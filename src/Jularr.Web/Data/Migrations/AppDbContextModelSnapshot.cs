@@ -1472,6 +1472,10 @@ namespace Jularr.Web.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SourceStoragePath")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Title")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
@@ -1728,6 +1732,9 @@ namespace Jularr.Web.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool?>("AutoContinueChapters")
+                        .HasColumnType("INTEGER");
+
                     b.Property<double?>("AutoScrollSpeed")
                         .HasColumnType("REAL");
 
@@ -1764,27 +1771,15 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<bool?>("FuriganaEnabled")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool?>("AutoContinueChapters")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool?>("Hyphenation")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool?>("ParagraphIndent")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool?>("ShowIllustrations")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool?>("ShowPageNumbers")
-                        .HasColumnType("INTEGER");
-
                     b.Property<bool?>("GenreArtworkEnabled")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("GenreTheme")
                         .HasMaxLength(48)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("Hyphenation")
+                        .HasColumnType("INTEGER");
 
                     b.Property<double?>("LineHeight")
                         .HasColumnType("REAL");
@@ -1796,6 +1791,9 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<string>("PaperStyle")
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("ParagraphIndent")
+                        .HasColumnType("INTEGER");
 
                     b.Property<double?>("ParagraphSpacingEm")
                         .HasColumnType("REAL");
@@ -1813,6 +1811,12 @@ namespace Jularr.Web.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool?>("ShowIllustrations")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool?>("ShowPageNumbers")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("TextAlignment")
                         .HasMaxLength(24)
