@@ -1924,6 +1924,90 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("SubtitleCues");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleLanguageProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CutoffPosition")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("SubtitleLanguageProfiles");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleLanguageProfileItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Forced")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LanguageTag")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Sdh")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "SortOrder");
+
+                    b.ToTable("SubtitleLanguageProfileItems");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleProfileAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("LibraryRootId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MediaType")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryRootId");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("MediaType", "LibraryRootId");
+
+                    b.ToTable("SubtitleProfileAssignments");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleTrack", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1932,6 +2016,9 @@ namespace Jularr.Web.Data.Migrations
 
                     b.Property<Guid>("EpisodeId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Forced")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Format")
                         .IsRequired()
@@ -1950,6 +2037,9 @@ namespace Jularr.Web.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(2048)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Sdh")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("SourceUpdatedAt")
                         .HasColumnType("TEXT");
@@ -2300,6 +2390,29 @@ namespace Jularr.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("SubtitleTrackId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleLanguageProfileItem", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Subtitles.SubtitleLanguageProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleProfileAssignment", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Library.LibraryRoot", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryRootId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Jularr.Web.Features.Subtitles.SubtitleLanguageProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
