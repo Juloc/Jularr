@@ -625,6 +625,372 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("LearningVariants");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumBlueprint", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumBlueprints");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumChapter", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("LevelId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LevelId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("LevelId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumChapters");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumExercise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("LessonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Prompt")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LessonId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("LessonId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumExercises");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumLesson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChapterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChapterId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("ChapterId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumLessons");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumLevel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BlueprintId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BlueprintId", "Key")
+                        .IsUnique();
+
+                    b.HasIndex("BlueprintId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("CurriculumLevels");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DisplayNameOverride")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("EnrolledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LearningCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProfileId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("SharedInstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LearningCourseId");
+
+                    b.HasIndex("ProfileId");
+
+                    b.HasIndex("SharedInstanceId");
+
+                    b.HasIndex("ProfileId", "SharedInstanceId")
+                        .IsUnique();
+
+                    b.ToTable("LearnerCourses");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourseItemDelta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("CustomOrdinal")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ItemType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("LearnerCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LearnerCourseId", "ItemType", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("LearnerCourseItemDeltas");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourseProgress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CompletedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ItemType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("LearnerCourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LearnerCourseId", "Status");
+
+                    b.HasIndex("LearnerCourseId", "ItemType", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("LearnerCourseProgress");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.SharedCourseInstance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BlueprintId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SourceLanguage")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)");
+
+                    b.Property<string>("TargetLanguage")
+                        .IsRequired()
+                        .HasMaxLength(35)
+                        .HasColumnType("character varying(35)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentFingerprint")
+                        .IsUnique();
+
+                    b.HasIndex("BlueprintId", "SourceLanguage", "TargetLanguage");
+
+                    b.ToTable("SharedCourseInstances");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Learning.LearningPreferences", b =>
                 {
                     b.Property<string>("ProfileId")
@@ -2828,6 +3194,83 @@ namespace Jularr.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumChapter", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.CurriculumLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumExercise", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.CurriculumLesson", null)
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumLesson", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.CurriculumChapter", null)
+                        .WithMany()
+                        .HasForeignKey("ChapterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.CurriculumLevel", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.CurriculumBlueprint", null)
+                        .WithMany()
+                        .HasForeignKey("BlueprintId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourse", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Courses.LearningCourse", null)
+                        .WithMany()
+                        .HasForeignKey("LearningCourseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.SharedCourseInstance", null)
+                        .WithMany()
+                        .HasForeignKey("SharedInstanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourseItemDelta", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.LearnerCourse", null)
+                        .WithMany()
+                        .HasForeignKey("LearnerCourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.LearnerCourseProgress", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.LearnerCourse", null)
+                        .WithMany()
+                        .HasForeignKey("LearnerCourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Learning.Curriculum.SharedCourseInstance", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Learning.Curriculum.CurriculumBlueprint", null)
+                        .WithMany()
+                        .HasForeignKey("BlueprintId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
