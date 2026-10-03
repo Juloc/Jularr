@@ -3088,6 +3088,283 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("ReaderPreferences");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationFileLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AudioLanguage")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("CommittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("LibraryRootId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OriginalRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PlanItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("QualitySource")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("RelativePath")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("SubtitleLanguage")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("WorkChapterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkEditionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkEpisodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkVolumeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("PlanItemId")
+                        .IsUnique();
+
+                    b.HasIndex("WorkChapterId");
+
+                    b.HasIndex("WorkEditionId");
+
+                    b.HasIndex("WorkEpisodeId");
+
+                    b.HasIndex("WorkId");
+
+                    b.HasIndex("WorkVersionId");
+
+                    b.HasIndex("WorkVolumeId");
+
+                    b.HasIndex("LibraryRootId", "RelativePath")
+                        .IsUnique();
+
+                    b.ToTable("LibraryReconciliationFileLinks");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationLogicalGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("LibraryReconciliationLogicalGroups");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AnalyzeFilenameEvidence")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ExecutionOperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Failure")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IncludeSubfolders")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LibraryRootId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("OnlyUnclearItems")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("OrganizationMode")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("RemoveEmptySourceFolders")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ScannedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("SkipConfidentAssignments")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("StartFolder")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryRootId");
+
+                    b.ToTable("LibraryReconciliationPlans");
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlanItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkChapterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkEditionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkEpisodeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkVersionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AssignedWorkVolumeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AudioLanguage")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("Confidence")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DetectionSummary")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("FileCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDirectory")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsExplicitlyIgnored")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("LogicalGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ObservedLastWriteTimeUtc")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("ObservedSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("QualitySource")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("RelativePath")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SubtitleLanguage")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("UnresolvedCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedWorkChapterId");
+
+                    b.HasIndex("AssignedWorkEditionId");
+
+                    b.HasIndex("AssignedWorkEpisodeId");
+
+                    b.HasIndex("AssignedWorkId");
+
+                    b.HasIndex("AssignedWorkVersionId");
+
+                    b.HasIndex("AssignedWorkVolumeId");
+
+                    b.HasIndex("LogicalGroupId");
+
+                    b.HasIndex("PlanId", "RelativePath")
+                        .IsUnique();
+
+                    b.ToTable("LibraryReconciliationPlanItems");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleCue", b =>
                 {
                     b.Property<long>("Id")
@@ -3849,6 +4126,120 @@ namespace Jularr.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationFileLink", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Library.LibraryRoot", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryRootId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlanItem", null)
+                        .WithMany()
+                        .HasForeignKey("PlanItemId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkChapter", null)
+                        .WithMany()
+                        .HasForeignKey("WorkChapterId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkEdition", null)
+                        .WithMany()
+                        .HasForeignKey("WorkEditionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkEpisode", null)
+                        .WithMany()
+                        .HasForeignKey("WorkEpisodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.Work", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkVersion", null)
+                        .WithMany()
+                        .HasForeignKey("WorkVersionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkVolume", null)
+                        .WithMany()
+                        .HasForeignKey("WorkVolumeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationLogicalGroup", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlan", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Library.LibraryRoot", null)
+                        .WithMany()
+                        .HasForeignKey("LibraryRootId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlanItem", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkChapter", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkChapterId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkEdition", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkEditionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkEpisode", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkEpisodeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.Work", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkVersion", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkVersionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkVolume", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedWorkVolumeId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationLogicalGroup", null)
+                        .WithMany()
+                        .HasForeignKey("LogicalGroupId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Jularr.Web.Features.Storage.Reconciliation.LibraryReconciliationPlan", null)
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Jularr.Web.Features.Subtitles.SubtitleCue", b =>
