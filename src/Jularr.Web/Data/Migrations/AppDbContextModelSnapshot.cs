@@ -3105,6 +3105,10 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<DateTime>("AddedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("AddedByProfileId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<DateTime?>("LastRefreshedAt")
                         .HasColumnType("timestamp with time zone");
 
