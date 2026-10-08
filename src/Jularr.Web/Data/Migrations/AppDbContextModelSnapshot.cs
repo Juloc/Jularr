@@ -3072,9 +3072,6 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("Monitored")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("MusicBrainzReleaseGroupId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -3087,11 +3084,11 @@ namespace Jularr.Web.Data.Migrations
 
                     b.HasKey("WorkId");
 
+                    b.HasIndex("ArtistId");
+
                     b.HasIndex("MusicBrainzReleaseGroupId")
                         .IsUnique()
                         .HasFilter("\"MusicBrainzReleaseGroupId\" IS NOT NULL");
-
-                    b.HasIndex("ArtistId", "Monitored");
 
                     b.ToTable("MusicAlbums");
                 });
@@ -3110,12 +3107,6 @@ namespace Jularr.Web.Data.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<DateTime?>("LastRefreshedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Monitor")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("MonitorFromUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MusicBrainzId")
