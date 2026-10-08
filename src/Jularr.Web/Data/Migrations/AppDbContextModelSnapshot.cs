@@ -115,6 +115,39 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("AcquisitionHistory");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Acquisition.Wanted.WantedItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("TargetKind")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkId");
+
+                    b.HasIndex("TargetKind", "TargetId")
+                        .IsUnique();
+
+                    b.ToTable("WantedItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WantedItems_TargetKind", "\"TargetKind\" >= 0 AND \"TargetKind\" <= 6");
+                        });
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Ai.AiSentenceExplanationCache", b =>
                 {
                     b.Property<string>("CacheKey")
@@ -4487,6 +4520,15 @@ namespace Jularr.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("AnimeId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Acquisition.Wanted.WantedItem", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.MediaCore.Work", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
