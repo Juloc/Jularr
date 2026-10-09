@@ -2090,11 +2090,19 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<bool>("IsSpecial")
                         .HasColumnType("boolean");
 
                     b.Property<double>("Number")
                         .HasColumnType("double precision");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Title")
                         .HasMaxLength(500)
@@ -2113,7 +2121,14 @@ namespace Jularr.Web.Data.Migrations
                     b.HasIndex("WorkId", "Number")
                         .IsUnique();
 
-                    b.ToTable("WorkChapters");
+                    b.HasIndex("WorkId", "Provider", "ExternalId")
+                        .IsUnique()
+                        .HasFilter("\"ExternalId\" IS NOT NULL");
+
+                    b.ToTable("WorkChapters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkChapters_Identity", "(\"Provider\" IS NULL) = (\"ExternalId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkCredit", b =>
@@ -2802,6 +2817,54 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("WorkTracks");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkUnitBinding", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsOwnerMapping")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LocalId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<short>("LocalKind")
+                        .HasColumnType("smallint");
+
+                    b.Property<Guid?>("WorkChapterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("WorkVolumeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkChapterId");
+
+                    b.HasIndex("WorkId");
+
+                    b.HasIndex("WorkVolumeId");
+
+                    b.HasIndex("LocalKind", "LocalId")
+                        .IsUnique();
+
+                    b.ToTable("WorkUnitBindings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkUnitBindings_OneUnit", "(\"WorkVolumeId\" IS NULL) <> (\"WorkChapterId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkVersion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2863,8 +2926,16 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Number")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Title")
                         .HasMaxLength(500)
@@ -2878,7 +2949,14 @@ namespace Jularr.Web.Data.Migrations
                     b.HasIndex("WorkId", "Number")
                         .IsUnique();
 
-                    b.ToTable("WorkVolumes");
+                    b.HasIndex("WorkId", "Provider", "ExternalId")
+                        .IsUnique()
+                        .HasFilter("\"ExternalId\" IS NOT NULL");
+
+                    b.ToTable("WorkVolumes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkVolumes_Identity", "(\"Provider\" IS NULL) = (\"ExternalId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Jularr.Web.Features.MediaSegments.EpisodeMediaSegment", b =>
@@ -5014,6 +5092,25 @@ namespace Jularr.Web.Data.Migrations
                         .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkUnitBinding", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkChapter", null)
+                        .WithMany()
+                        .HasForeignKey("WorkChapterId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.Work", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkVolume", null)
+                        .WithMany()
+                        .HasForeignKey("WorkVolumeId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkVersion", b =>
