@@ -237,6 +237,52 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("Audiobooks");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Audiobooks.AudiobookEditionMetadata", b =>
+                {
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Asin")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("CoverUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<int?>("DurationSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.PrimitiveCollection<string[]>("Narrators")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("EditionId");
+
+                    b.ToTable("AudiobookEditionMetadata");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Audiobooks.AudiobookFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4639,6 +4685,15 @@ namespace Jularr.Web.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Audiobooks.AudiobookEditionMetadata", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.MediaCore.WorkEdition", null)
+                        .WithOne()
+                        .HasForeignKey("Jularr.Web.Features.Audiobooks.AudiobookEditionMetadata", "EditionId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
