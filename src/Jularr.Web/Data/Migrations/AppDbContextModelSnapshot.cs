@@ -1978,6 +1978,33 @@ namespace Jularr.Web.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.MediaCore.MusicRecording", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MusicBrainzId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MusicBrainzId")
+                        .IsUnique();
+
+                    b.ToTable("MusicRecordings");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.MediaCore.Work", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2794,9 +2821,8 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<int?>("DurationMs")
                         .HasColumnType("integer");
 
-                    b.Property<string>("MusicBrainzRecordingId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                    b.Property<Guid?>("MusicRecordingId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("Number")
                         .HasColumnType("integer");
@@ -2810,6 +2836,8 @@ namespace Jularr.Web.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MusicRecordingId");
 
                     b.HasIndex("WorkId", "Disc", "Number")
                         .IsUnique();
@@ -3184,6 +3212,10 @@ namespace Jularr.Web.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("MusicBrainzReleaseGroupId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("MusicBrainzReleaseId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
@@ -5087,6 +5119,11 @@ namespace Jularr.Web.Data.Migrations
 
             modelBuilder.Entity("Jularr.Web.Features.MediaCore.WorkTrack", b =>
                 {
+                    b.HasOne("Jularr.Web.Features.MediaCore.MusicRecording", null)
+                        .WithMany()
+                        .HasForeignKey("MusicRecordingId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Jularr.Web.Features.MediaCore.Work", null)
                         .WithMany()
                         .HasForeignKey("WorkId")
