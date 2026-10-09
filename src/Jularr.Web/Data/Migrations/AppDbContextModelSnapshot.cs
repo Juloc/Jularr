@@ -2065,6 +2065,9 @@ namespace Jularr.Web.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsAnime")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("MediaType")
                         .HasColumnType("integer");
 
@@ -2075,6 +2078,9 @@ namespace Jularr.Web.Data.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("IsAnime")
+                        .HasFilter("\"IsAnime\"");
 
                     b.HasIndex("MediaType");
 
