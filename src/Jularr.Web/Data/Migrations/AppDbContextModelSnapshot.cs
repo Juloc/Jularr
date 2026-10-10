@@ -3803,6 +3803,45 @@ namespace Jularr.Web.Data.Migrations
                     b.ToTable("NovelVolumes");
                 });
 
+            modelBuilder.Entity("Jularr.Web.Features.Novels.NovelVolumeEdition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Quality")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("StoragePath")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("VolumeId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VolumeId", "ContentHash")
+                        .IsUnique();
+
+                    b.ToTable("NovelVolumeEditions");
+                });
+
             modelBuilder.Entity("Jularr.Web.Features.Novels.NovelWork", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5478,6 +5517,15 @@ namespace Jularr.Web.Data.Migrations
                     b.HasOne("Jularr.Web.Features.Novels.NovelWork", null)
                         .WithMany()
                         .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Jularr.Web.Features.Novels.NovelVolumeEdition", b =>
+                {
+                    b.HasOne("Jularr.Web.Features.Novels.NovelVolume", null)
+                        .WithMany()
+                        .HasForeignKey("VolumeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
