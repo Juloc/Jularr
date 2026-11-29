@@ -132,10 +132,11 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         }
 
         // Takes a download out: the client's job and files go first, then the operation closes and its target is searched again (at once when the release is blocked); Jularr's own folders are cleared last.
+        // Ignored (Sonarr's "ignore download"), the client and the files are left as they are; blocked only, the target is searched in the usual rhythm.
         public static async Task RemoveAsync(LogicContext context, SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DownloadStorage downloads, IDataProtector protector, DateTime now,
-            DownloadActionData download, bool blocksRelease, CancellationToken ct)
+            DownloadActionData download, bool blocksRelease, CancellationToken ct, bool removesFromClient = true, bool? searchesNow = null)
         {
-            if (IsSabnzbd(download) && download.ExternalId is { } nzoId)
+            if (removesFromClient && IsSabnzbd(download) && download.ExternalId is { } nzoId)
             {
                 var connection = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAcquisitionConnectionAsync(download.AcquisitionConnectionId, token), ct);
                 try
@@ -148,7 +149,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 }
             }
 
-            if (IsQbittorrent(download) && download.ExternalId is { } torrentHash)
+            if (removesFromClient && IsQbittorrent(download) && download.ExternalId is { } torrentHash)
             {
                 var connection = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAcquisitionConnectionAsync(download.AcquisitionConnectionId, token), ct);
                 try
@@ -163,14 +164,14 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 }
             }
 
-            var nextSearchAt = blocksRelease ? now : now + RemovedRetry;
+            var nextSearchAt = (searchesNow ?? blocksRelease) ? now : now + RemovedRetry;
             await context.ExecuteBatchAsync(async (ctx, token) =>
             {
                 await ctx.RemoveDownloadAsync(new DownloadRemovalData(download.OperationId, blocksRelease, nextSearchAt), token);
                 return true;
             }, ct);
 
-            if (IsNative(download))
+            if (removesFromClient && IsNative(download))
             {
                 await ClearOwnFoldersAsync(context, downloads, download, ct);
             }
@@ -417,6 +418,59 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override void OnCommitted()
         {
             if (Data.DownloadBulkActionTypeId == DownloadBulkActionType.RemoveAndBlock) _searchSignal.RequestSearch();
+        }
+    }
+
+    // Sonarr's remove dialog for the chosen entries of the queue, each as if it had been removed on its own: from the client or only ignored, the release blocked (and its target searched
+    // at once) or left allowed. Only a finished download whose import waits can be ignored; one that has left the queue, or cannot be ignored, is skipped.
+    [ServiceEndpoint("POST", "/api/v1/admin/activity/downloads/remove")]
+    public sealed class RemoveActivityDownloadsV1 : AdminService<ApplyActivityDownloadsParametersV1, RemoveActivityDownloadsDataV1>
+    {
+        private readonly SabnzbdClient _sabnzbd;
+        private readonly QbittorrentClient _qbittorrent;
+        private readonly DownloadStorage _downloads;
+        private readonly TimeProvider _time;
+        private readonly IDataProtector _protector;
+        private readonly AcquisitionSearchSignal _searchSignal;
+
+        internal RemoveActivityDownloadsV1(SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DownloadStorage downloads, TimeProvider time, IDataProtectionProvider protection, AcquisitionSearchSignal searchSignal)
+        {
+            _sabnzbd = sabnzbd;
+            _qbittorrent = qbittorrent;
+            _downloads = downloads;
+            _time = time;
+            _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
+            _searchSignal = searchSignal;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(ApplyActivityDownloadsParametersV1 parameters) => ModuleRequirement.All("Acquisition");
+        protected override ServicePermission GetPermission(ApplyActivityDownloadsParametersV1 parameters, Type resultType) => new("acquisition.manage");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var ignores = Data.QueueRemovalMethodTypeId == QueueRemovalMethodType.Ignore;
+            var blocks = Data.QueueBlocklistMethodTypeId != QueueBlocklistMethodType.DoNotBlocklist;
+            var searches = Data.QueueBlocklistMethodTypeId == QueueBlocklistMethodType.BlocklistAndSearch;
+            foreach (var id in Data.OperationIds.Distinct())
+            {
+                if (await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadDownloadActionAsync(id, ct), CancellationToken) is not { } download || ignores && !download.CanIgnore)
+                {
+                    continue;
+                }
+
+                await DownloadActions.RemoveAsync(Context, _sabnzbd, _qbittorrent, _downloads, _protector, _time.GetUtcNow().UtcDateTime, download, blocks, CancellationToken,
+                    removesFromClient: !ignores, searchesNow: searches);
+            }
+
+            return new UpdateResult(true);
+        }
+
+        // A blocked release's target is searched now, not on the next round.
+        protected override void OnCommitted()
+        {
+            if (Data.QueueBlocklistMethodTypeId == QueueBlocklistMethodType.BlocklistAndSearch) _searchSignal.RequestSearch();
         }
     }
 

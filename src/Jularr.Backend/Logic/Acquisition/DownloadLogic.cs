@@ -1359,7 +1359,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     operation."AttentionProposal" IS NOT NULL AS "HasProposal",
                     operation."DownloadStateTypeId",
                     operation."DownloadPriorityTypeId",
-                    operation."QueuePosition"
+                    operation."QueuePosition",
+                    operation."AttentionKey" IS NOT NULL AND operation."AttentionUrl" IS NULL AS "CanIgnore"
                 FROM
                     "Operations" AS operation
                     JOIN "AcquisitionConnections" AS connection ON connection."Id" = operation."AcquisitionConnectionId"
