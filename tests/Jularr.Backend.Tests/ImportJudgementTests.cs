@@ -99,6 +99,12 @@ namespace Jularr.Backend.Tests
             var low = Series(["Example.Show.S01E04.720p.WEB-DL.H264-GRP.mkv"], profile: profile);
             Assert.AreEqual((ImportVerdictKind.Doubt, ImportJudgement.QualityNotAllowed), (low.Kind, low.ReasonKey));
             Assert.AreEqual(ImportVerdictKind.Clear, Series(["Example.Show.S01E04.720p.WEB-DL.H264-GRP.mkv"]).Kind, "Without a profile nothing is against it.");
+
+            // A file name without its source and resolution takes the grabbed release's quality, as Sonarr's; a name that says another quality still counts.
+            Assert.AreEqual(ImportVerdictKind.Clear, Series(["[Grp] Example Show - S01E04.mkv"], profile: profile).Kind, "The release was allowed when it was taken.");
+            Assert.AreEqual(ImportVerdictKind.Clear, Series(["Example.Show.S01E04.1080p.mkv"], profile: profile).Kind, "Only the resolution: the release names the source.");
+            var lowRelease = Series(["[Grp] Example Show - S01E04.mkv"], profile: profile, release: "Example.Show.S01E04.720p.WEB-DL.H264-GRP");
+            Assert.AreEqual(ImportJudgement.QualityNotAllowed, lowRelease.ReasonKey, "A release the profile does not allow stays not allowed.");
         }
 
         [TestMethod]

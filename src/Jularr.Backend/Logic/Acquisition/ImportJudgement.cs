@@ -69,7 +69,7 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             return mediaType == MediaType.Movie
-                ? JudgeMovie(titles[0], year, videos, profile)
+                ? JudgeMovie(titles[0], year, releaseTitle, videos, profile)
                 : JudgeSeries(subtype == MediaSubtype.Anime ? AcquisitionKind.Anime : AcquisitionKind.Tv, titles, year, releaseTitle, expectedSeason, expectedStart, expectedEnd, videos, units, profile);
         }
 
@@ -82,7 +82,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     || name.EndsWith("-featurette", StringComparison.OrdinalIgnoreCase));
         }
 
-        private static ImportVerdict JudgeMovie(string title, int? year, StorageFile[] videos, QualityProfile? profile)
+        private static ImportVerdict JudgeMovie(string title, int? year, string releaseTitle, StorageFile[] videos, QualityProfile? profile)
         {
             // The largest video is the feature, as the placement takes it.
             var feature = videos.MaxBy(video => video.SizeBytes)!;
@@ -99,7 +99,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 }
             }
 
-            return IsQualityNotAllowed(profile, parsed)
+            return IsQualityNotAllowed(profile, parsed, Parse(releaseTitle))
                 ? new ImportVerdict(ImportVerdictKind.Doubt, QualityNotAllowed, [new ImportFileProposal(feature.RelativePath, null, null, null, null)])
                 : ImportVerdict.Clear;
         }
@@ -145,7 +145,8 @@ namespace Jularr.Backend.Logic.Acquisition
                         candidate.Mapped!.Value.Season, candidate.Mapped.Value.Start, only?.ParentNumber, only?.Number))]);
                 }
 
-                return mapped.Any(candidate => IsQualityNotAllowed(profile, candidate.Parsed))
+                var release = Parse(releaseTitle);
+                return mapped.Any(candidate => IsQualityNotAllowed(profile, candidate.Parsed, release))
                     ? new ImportVerdict(ImportVerdictKind.Doubt, QualityNotAllowed, [.. mapped.Select(candidate => new ImportFileProposal(candidate.Video.RelativePath,
                         candidate.Mapped!.Value.Season, candidate.Mapped.Value.Start, null, null))])
                     : ImportVerdict.Clear;
@@ -165,8 +166,13 @@ namespace Jularr.Backend.Logic.Acquisition
             parsed.SeasonNumber is not null || parsed.AbsoluteEpisodeStart is not null || parsed.AirDate is not null || parsed.Resolution is not null || parsed.ReleaseGroup is not null;
 
         // The profile's own reading of a quality: the same key, its group and the allowed groups as when the release was chosen.
-        private static bool IsQualityNotAllowed(QualityProfile? profile, ReleaseInfo? parsed) =>
-            profile is not null && parsed is not null && profile.AllowedQualities.Length > 0
-                && !profile.AllowedQualities.Contains(profile.Item(ReleaseQuality.GetKey(parsed, profile.IsMovie)), StringComparer.OrdinalIgnoreCase);
+        // As Sonarr's aggregated quality, a file name that does not name both its source and its resolution ("[Grp] Show - 01.mkv") takes the quality of the grabbed
+        // release, which the profile allowed when it was taken; otherwise such a name read as Unknown and a good download waited for a person.
+        private static bool IsQualityNotAllowed(QualityProfile? profile, ReleaseInfo? parsed, ReleaseInfo? release)
+        {
+            var quality = parsed is not null && (!string.IsNullOrWhiteSpace(parsed.DocumentFormat) || parsed.Source != ReleaseSource.Unknown && parsed.Resolution is not null) ? parsed : release ?? parsed;
+            return profile is not null && quality is not null && profile.AllowedQualities.Length > 0
+                && !profile.AllowedQualities.Contains(profile.Item(ReleaseQuality.GetKey(quality, profile.IsMovie)), StringComparer.OrdinalIgnoreCase);
+        }
     }
 }
