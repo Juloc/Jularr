@@ -139,14 +139,16 @@ namespace Jularr.Frontend.Pages.Admin.Storage
         private IUiComponent MountCard(StorageMountDetailsV1 mount, string? csrf)
         {
             var health = mount.StorageHealthTypeId;
-            var chip = new StateChip(new Text("storage.health." + (health?.ToString() ?? "Unknown")), HealthTone(health), Glyph(HealthIcon(health), 14));
+            // A folder whose NAS dropped on the host says so on its chip, not only "Offline".
+            var shown = IsNotMounted(mount) ? StorageHealthType.Offline : health;
+            var chip = new StateChip(new Text("storage.health." + (IsNotMounted(mount) ? "NotMounted" : health?.ToString() ?? "Unknown")), HealthTone(shown), Glyph(HealthIcon(shown), 14));
             var line = texts["storage.protocol." + mount.StorageProtocolTypeId] + (mount.TotalBytes is { } total ? " · " + ByteSize.Format(total) : "");
             var location = mount.Host is null ? mount.SharePath : mount.Host + mount.SharePath;
 
             // A connection that is not online shows why instead of a stale measurement; it is never forgotten.
             var measured = health == StorageHealthType.Online ? mount : null;
-            var unknown = health is null ? texts["storage.health.Unknown"] : health == StorageHealthType.Sleeping ? texts["storage.health.Sleeping"]
-                : mount.DiagnosticCode is { } code ? texts["storage.problem." + (code is "permission_denied" or "probe_timeout" ? code : "storage_unavailable")] : texts["storage.health." + health];
+            var unknown = health is null ? texts["storage.health.Unknown"] : health == StorageHealthType.Sleeping && !IsNotMounted(mount) ? texts["storage.health.Sleeping"]
+                : mount.DiagnosticCode is { } code ? texts["storage.problem." + Problem(code)] : texts["storage.health." + health];
             var percent = SpaceBar.Percent(measured?.FreeBytes, measured?.TotalBytes);
             var space = new SpaceBar(measured?.FreeBytes, measured?.TotalBytes, texts["storage.kpi.free"],
                 measured is { FreeBytes: { } freeBytes, TotalBytes: { } totalBytes } ? string.Format(CultureInfo.CurrentCulture, texts["storage.space"], ByteSize.Format(freeBytes), ByteSize.Format(totalBytes)) : "",
@@ -166,6 +168,11 @@ namespace Jularr.Frontend.Pages.Admin.Storage
 
             return new FeatureCard(new IconTile(Glyph("drive", 18), UiTone.Accent), mount.Name, line, chip, body, start, end);
         }
+
+        private static string Problem(string code) => code is "permission_denied" or "probe_timeout" or "storage_not_mounted" or "storage_mount_changed" ? code : "storage_unavailable";
+
+        private static bool IsNotMounted(StorageMountDetailsV1 mount) =>
+            mount.StorageHealthTypeId != StorageHealthType.Online && mount.DiagnosticCode is "storage_not_mounted" or "storage_mount_changed";
 
         // A folder of this installation that is not connected yet: one click connects it.
         private IUiComponent LocalPathCard(StorageLocalPathV1 path, string? csrf)
@@ -348,7 +355,7 @@ namespace Jularr.Frontend.Pages.Admin.Storage
             }
             else if (health != StorageHealthType.Online && mount.DiagnosticCode is { } code)
             {
-                parts.Add(texts["storage.problem." + (code is "permission_denied" or "probe_timeout" ? code : "storage_unavailable")]);
+                parts.Add(texts["storage.problem." + Problem(code)]);
             }
 
             return new P(new ValueText(string.Join(" · ", parts) + " · "), LocalTime.Format(texts["storage.checkedAt"], checkedAt)).Class("storage__health").Attribute("role", "status");

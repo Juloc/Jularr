@@ -146,6 +146,23 @@ namespace Jularr.E2E.Tests
                 Assert.IsTrue(session.Problems.All(problem => problem.Contains("503", StringComparison.Ordinal)), string.Join(Environment.NewLine, session.Problems));
                 session.Problems.Clear();
 
+                // Only the empty mount point is left, as when the NAS drops on the host: not mounted, said on every screen size.
+                Directory.CreateDirectory(folders.Library);
+                StringAssert.Contains(await CheckLibraryAsync(page), "Not mounted");
+                var card = page.Locator(".feature-card", new() { HasText = "Library" });
+                var desktop = page.ViewportSize!;
+                foreach (var (width, height) in new[] { (375, 812), (820, 1180), (1440, 900) })
+                {
+                    await page.SetViewportSizeAsync(width, height);
+                    await page.ReloadAsync();
+                    await Assertions.Expect(card).ToContainTextAsync("the folder is there, but the NAS behind it is missing");
+                    Assert.IsFalse(await page.Locator("body").EvaluateAsync<bool>("body => body.scrollWidth > innerWidth + 1"), "The storage page runs wider than " + width + " px.");
+                    await Evidence.SaveAsync(page, "storage-not-mounted-" + width);
+                }
+
+                await page.SetViewportSizeAsync(desktop.Width, desktop.Height);
+                Directory.Delete(folders.Library);
+
                 // Back again, it can be played as before.
                 await MoveAsync(offline, folders.Library);
                 StringAssert.Contains(await CheckLibraryAsync(page), "Online");

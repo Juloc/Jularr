@@ -8,7 +8,8 @@ namespace Jularr.Backend.Data.Logic.Storage
     internal sealed class StorageMountData : BaseData
     {
         public StorageMountData(long id, string name, StorageProtocolType storageProtocolTypeId, string? host, string sharePath, string? protocolVersion,
-            string? username, string? domain, bool isReadOnly, byte[]? protectedPassword, string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long version, bool isVolume = false)
+            string? username, string? domain, bool isReadOnly, byte[]? protectedPassword, string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long version, bool isVolume = false,
+            string? filesystemIdentity = null, bool hasStoredFiles = false)
         {
             Id = id;
             Name = name;
@@ -25,7 +26,17 @@ namespace Jularr.Backend.Data.Logic.Storage
             WakeOnDemand = wakeOnDemand;
             Version = version;
             IsVolume = isVolume;
+            FilesystemIdentity = filesystemIdentity;
+            HasStoredFiles = hasStoredFiles;
         }
+
+        // The filesystem the folder showed while it held files; local paths and volumes only.
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.FilesystemIdentity))]
+        public string? FilesystemIdentity { get; }
+
+        // The library knows files here, so an empty folder is a missing mount.
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.HasStoredFiles))]
+        public bool HasStoredFiles { get; }
 
         [DataField(typeof(StorageMountFields), nameof(StorageMountFields.IsVolume))]
         public bool IsVolume { get; }

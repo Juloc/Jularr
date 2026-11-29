@@ -28,7 +28,18 @@ namespace Jularr.Backend.Logic.Storage
                     mount."WakeBroadcastAddress",
                     mount."WakeOnDemand",
                     mount."Version",
-                    mount."IsVolume"
+                    mount."IsVolume",
+                    mount."FilesystemIdentity",
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "LibraryRoots" AS root
+                            JOIN "StoredFiles" AS file ON file."LibraryRootId" = root."Id"
+                        WHERE
+                            root."StorageMountId" = mount."Id"
+                            AND file."MissingSince" IS NULL
+                    ) AS "HasStoredFiles"
                 FROM
                     "StorageMounts" AS mount
                 WHERE
@@ -80,6 +91,7 @@ namespace Jularr.Backend.Logic.Storage
                     "WakeOnDemand" = @WakeOnDemand,
                     "IsVolume" = CASE @StorageProtocolTypeId WHEN 1 THEN @IsVolume WHEN 2 THEN TRUE ELSE FALSE END,
                     "Version" = mount."Version" + 1,
+                    "FilesystemIdentity" = NULL,
                     "UpdatedAt" = statement_timestamp()
                 WHERE
                     mount."Id" = @Id;
