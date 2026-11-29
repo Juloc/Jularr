@@ -88,6 +88,26 @@ namespace Jularr.Backend.Tests
                 Path.Combine(incomplete, "workspace"), Path.Combine(complete, "workspace"), new DownloadStorageReservations());
         }
 
+        // Live: downloads waited with "storage unreachable" although the disk answered. A folder that cannot be read, a mount other than the confirmed one and
+        // a reserve above the free space each name their own reason.
+        [TestMethod]
+        public void WaitingReason_NamesUnreachableChangedMountAndReserveApart()
+        {
+            using var folder = new TemporaryDirectory();
+            var incomplete = Directory.CreateDirectory(Path.Combine(folder.Path, "Incomplete")).FullName;
+            var complete = Directory.CreateDirectory(Path.Combine(folder.Path, "Complete")).FullName;
+            DownloadStoragePaths Paths(string? identity, long reserve) => new(new DownloadStorageSettingsData(DownloadStorageArea.Direct, 1, "Incomplete", identity,
+                1, "Complete", StorageFileSystem.DownloadFilesystemIdentity(complete), reserve, null, null, 2, 1, Guid.NewGuid()),
+                Path.Combine(incomplete, "workspace"), Path.Combine(complete, "workspace"), new DownloadStorageReservations());
+            string Reason(DownloadStoragePaths paths) => Assert.Throws<ServiceUnavailableException>(() => paths.CheckCapacity()).Code;
+
+            var confirmed = StorageFileSystem.DownloadFilesystemIdentity(incomplete);
+            Assert.AreEqual("download_storage_changed", Reason(Paths("ext4:" + new string('0', 64), 0)));
+            Assert.AreEqual("download_storage_reserve", Reason(Paths(confirmed, long.MaxValue / 2)));
+            Paths(confirmed, 0).CheckCapacity();
+            Assert.AreEqual("download_storage_unavailable", Assert.Throws<ServiceUnavailableException>(() => DownloadStoragePaths.CompareIdentity(null, confirmed)).Code);
+        }
+
         [TestMethod]
         public async Task JobWorkspace_MediaAndJobIdAreStableAcrossDownloadAndImport()
         {

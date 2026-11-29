@@ -53,6 +53,7 @@ namespace Jularr.Frontend.Pages.Admin.DownloadStorage
                     settings.MaxParallelJobs, settings.Version, true);
                 page.Content.Add(new UiSection("downloadStorage.area." + area,
                 [
+                    ReserveWarning(settings),
                     new Form<SaveDownloadStorageDataV1>(form =>
                     {
                         form.Hidden(item => item.IncompleteStorageMountId);
@@ -76,6 +77,18 @@ namespace Jularr.Frontend.Pages.Admin.DownloadStorage
             }
 
             if (FormError is not null && _failedArea is null) page.Content.Add(new P(ErrorText.Of(FormError)).Attribute("role", "alert"));
+        }
+
+        // A reserve above what is free on the download volume holds every download back.
+        private IUiComponent ReserveWarning(DownloadStorageSettingsV1 settings)
+        {
+            var free = new[] { settings.IncompleteStorageMountId, settings.CompleteStorageMountId }
+                .Select(id => id is { } mountId && _mounts.TryGetValue(mountId, out var connection) && connection is { StorageHealthTypeId: StorageHealthType.Online, FreeBytes: { } bytes } ? bytes : (long?)null)
+                .Min();
+            return settings.FreeSpaceReserveBytes is { } reserve && free is { } least && reserve > least
+                ? new P(new ValueText(string.Format(CultureInfo.CurrentCulture, texts["downloadStorage.reserveAboveFree"], ByteSize.Format(reserve), ByteSize.Format(least))))
+                    .Attribute("role", "status")
+                : new Span();
         }
 
         // What Jularr last measured on the connection's volume; an unreachable one shows nothing.
