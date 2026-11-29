@@ -6016,6 +6016,10 @@
    "Download interrupted",
    "Download unterbrochen"
   ],
+  "acquisition.outcome.download_not_a_file": [
+   "The source sent a web page instead of the file; another release is searched",
+   "Die Quelle schickte eine Webseite statt der Datei; ein anderes Release wird gesucht"
+  ],
   "acquisition.outcome.acquisition_unavailable": [
    "Download client unavailable",
    "Download-Client nicht verfügbar"

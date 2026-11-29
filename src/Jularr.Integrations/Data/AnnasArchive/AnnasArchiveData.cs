@@ -8,7 +8,8 @@ namespace Jularr.Integrations.Data.AnnasArchive
         InvalidResponse,
         RateLimited,
         TimedOut,
-        UntrustedOrigin
+        UntrustedOrigin,
+        NotAFile
     }
 
     internal sealed class AnnasArchiveException : Exception

@@ -353,11 +353,16 @@ namespace Jularr.Integrations.Logic.AnnasArchive
                 }
 
                 File.Delete(destination);
+                if (!browser.IsAvailable)
+                {
+                    throw new AnnasArchiveException(AnnasArchiveFailure.NotAFile, "The site sent no supported book file.");
+                }
+
                 if (progress is not null) await progress(0, null);
                 await browser.SaveFileAsync(file, destination, maximumBytes, reserveWrite, ct, progress);
                 if (!await IsDocumentAsync(destination, ct))
                 {
-                    throw new AnnasArchiveException(AnnasArchiveFailure.InvalidResponse, "The browser did not download a supported book file.");
+                    throw new AnnasArchiveException(AnnasArchiveFailure.NotAFile, "The browser did not download a supported book file.");
                 }
 
                 complete = true;
@@ -386,7 +391,13 @@ namespace Jularr.Integrations.Logic.AnnasArchive
             }
         }
 
-        private static AnnasArchiveFailure Failure(DirectDownloadException exception) => exception.Failure == DirectDownloadFailure.Gate ? AnnasArchiveFailure.Gate : AnnasArchiveFailure.Unavailable;
+        private static AnnasArchiveFailure Failure(DirectDownloadException exception) => exception.Failure switch
+        {
+            DirectDownloadFailure.Gate => AnnasArchiveFailure.Gate,
+            DirectDownloadFailure.NotAFile => AnnasArchiveFailure.NotAFile,
+            DirectDownloadFailure.TimedOut => AnnasArchiveFailure.TimedOut,
+            _ => AnnasArchiveFailure.Unavailable
+        };
 
         // A book is a ZIP, a PDF, a MOBI or an AZW3; a page in place of it means the site answered with its site.
         private static async Task<bool> IsDocumentAsync(string path, CancellationToken ct)

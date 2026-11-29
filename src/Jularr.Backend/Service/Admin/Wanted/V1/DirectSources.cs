@@ -47,6 +47,9 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         // The download waits for a person to pass the source's own check and paste the file link.
         public const string ManualLinkKey = "source_manual_link";
 
+        // The source sent a web page in place of the file; the release is not taken again.
+        public const string NotAFileKey = DownloadLogic.NotAFileReasonKey;
+
         public static bool IsDirect(AcquisitionConnectionType type) => type is AcquisitionConnectionType.Gutenberg or AcquisitionConnectionType.Opds or AcquisitionConnectionType.AnnasArchive
             or AcquisitionConnectionType.Narou;
 
@@ -265,6 +268,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 {
                     DirectDownloadFailure.Gate => "source_gate",
                     DirectDownloadFailure.Unauthorized => "acquisition_authentication_failed",
+                    DirectDownloadFailure.NotAFile => NotAFileKey,
                     _ => "acquisition_unavailable"
                 });
             }
@@ -274,6 +278,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 {
                     AnnasArchiveFailure.Gate => "source_gate",
                     AnnasArchiveFailure.Refused => "acquisition_authentication_failed",
+                    AnnasArchiveFailure.NotAFile => NotAFileKey,
                     _ => "acquisition_unavailable"
                 });
             }

@@ -9,7 +9,8 @@ namespace Jularr.Integrations.Data.Common
         ForbiddenRedirect,
         NotFound,
         RateLimited,
-        TimedOut
+        TimedOut,
+        NotAFile
     }
 
     internal sealed class DirectDownloadException : Exception

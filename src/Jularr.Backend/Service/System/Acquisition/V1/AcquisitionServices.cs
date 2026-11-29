@@ -584,10 +584,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         private readonly StorageAccess _storage;
         private readonly RunDirectDownloadJobV1 _runner;
         private readonly SourceGateRelease _gates;
+        private readonly ILogger<MonitorDownloadsV1> _logger;
 
         internal MonitorDownloadsV1(SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DownloadImport import, IDataProtectionProvider protection, TimeProvider time, StorageAccess storage, RunDirectDownloadJobV1 runner,
-            SourceGateRelease gates)
+            SourceGateRelease gates, ILogger<MonitorDownloadsV1> logger)
         {
+            _logger = logger;
             _runner = runner;
             _gates = gates;
             _storage = storage;
@@ -621,7 +623,18 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     var settings = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadDownloadStorageSettingsAsync(DownloadStorageArea.Direct, ct), CancellationToken);
                     await Parallel.ForEachAsync(group.Take(DirectPerCycle),
                         new ParallelOptions { MaxDegreeOfParallelism = settings.MaxParallelJobs, CancellationToken = CancellationToken },
-                        async (download, ct) => await _runner.ExecuteAsync<UpdateResult>(new DownloadJobParametersV1(download.OperationId), default, ct));
+                        async (download, ct) =>
+                        {
+                            // One broken direct download never stops the others or the rest of the cycle.
+                            try
+                            {
+                                await _runner.ExecuteAsync<UpdateResult>(new DownloadJobParametersV1(download.OperationId), default, ct);
+                            }
+                            catch (Exception exception) when (!ct.IsCancellationRequested)
+                            {
+                                _logger.LogWarning(exception, "Direct download {OperationId} failed in this cycle.", download.OperationId);
+                            }
+                        });
 
                     continue;
                 }
@@ -911,6 +924,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     public sealed class RunDirectDownloadJobV1 : SystemService<DownloadJobParametersV1, NoData>
     {
         private static readonly TimeSpan InterruptedRetry = TimeSpan.FromMinutes(30);
+
+        // A download that brings no new byte for this long ends as interrupted instead of holding its slot and the cycle.
+        internal static TimeSpan StallLimit { get; set; } = TimeSpan.FromMinutes(15);
         private readonly DirectSources _direct;
         private readonly DownloadImport _import;
         private readonly DownloadStorage _downloads;
@@ -960,6 +976,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var path = Path.Combine(staging, name);
             if (!paths.IsComplete(download.OperationId, download.MediaTypeId, download.MediaSubtypeId) && !File.Exists(path))
             {
+                // Narō downloads in passes that report no bytes; every other source is watched for a stall.
+                using var stall = new CancellationTokenSource(Timeout.InfiniteTimeSpan, _time);
+                using var downloading = connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Narou
+                    ? CancellationTokenSource.CreateLinkedTokenSource(CancellationToken)
+                    : CancellationTokenSource.CreateLinkedTokenSource(CancellationToken, stall.Token);
                 try
                 {
                     await paths.PrepareIncompleteAsync(download.OperationId, CancellationToken, download.MediaTypeId, download.MediaSubtypeId);
@@ -970,8 +991,16 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     }, CancellationToken);
                     File.Delete(path + ".part");
                     var elapsed = global::System.Diagnostics.Stopwatch.StartNew();
+                    var lastDone = 0L;
+                    stall.CancelAfter(StallLimit);
                     async Task ReportAsync(long done, long? size)
                     {
+                        if (done != lastDone)
+                        {
+                            lastDone = done;
+                            stall.CancelAfter(StallLimit);
+                        }
+
                         var remaining = size is { } total ? (long?)Math.Max(0, total - done) : null;
                         var speed = done / Math.Max(0.001, elapsed.Elapsed.TotalSeconds);
                         var progress = new[] { new { download.OperationId, SizeBytes = size, RemainingBytes = remaining,
@@ -984,7 +1013,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                             return true;
                         }, CancellationToken);
                     }
-                    if (await _direct.DownloadAsync(connection, download, path + ".part", paths, CancellationToken, ReportAsync) is { } pass)
+                    if (await _direct.DownloadAsync(connection, download, path + ".part", paths, downloading.Token, ReportAsync) is { } pass)
                     {
                         // A pass kept its part; the next job continues where it ended.
                         var progress = new[]
@@ -1034,12 +1063,17 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     await _import.AttentionAsync(Context, download.OperationId, "download_storage_unavailable", null, CancellationToken);
                     return;
                 }
-                catch (DirectSourceException)
+                catch (Exception exception) when (exception is DirectSourceException
+                    || exception is OperationCanceledException && stall.IsCancellationRequested && !CancellationToken.IsCancellationRequested)
                 {
                     File.Delete(path + ".part");
-                    // What the failed attempt left behind goes; the next one starts clean.
+                    // What the failed attempt left behind goes; the next one starts clean. A web page in place of the file is the release's fault,
+                    // so the search takes another one; a stall or an unavailable source may be retried.
                     paths.RemoveCompleted(download.OperationId);
-                    await _import.FailAsync(Context, download.OperationId, DownloadLogic.InterruptedReasonKey, _time.GetUtcNow().UtcDateTime + InterruptedRetry, CancellationToken);
+                    var releaseFault = exception is DirectSourceException { ErrorKey: DirectSources.NotAFileKey };
+                    var now = _time.GetUtcNow().UtcDateTime;
+                    await _import.FailAsync(Context, download.OperationId, releaseFault ? DownloadLogic.NotAFileReasonKey : DownloadLogic.InterruptedReasonKey,
+                        releaseFault ? now : now + InterruptedRetry, CancellationToken);
                     return;
                 }
             }
