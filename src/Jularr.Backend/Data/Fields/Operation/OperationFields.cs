@@ -8,7 +8,7 @@ namespace Jularr.Backend.Data.Fields.Operation
     public static class OperationFields
     {
         public static readonly LongField Id = new() { Minimum = 1 };
-        public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 64 };
+        public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 100 };
         public static readonly LongArrayField QueueOrder = new() { Minimum = 1, MaximumLength = 10000 };
         public static readonly BoolField IsMissing = new();
         public static readonly EnumField OperationTypeId = new(typeof(OperationType));
@@ -37,6 +37,9 @@ namespace Jularr.Backend.Data.Fields.Operation
         public static readonly EnumField ActivityFilterTypeId = new(typeof(ActivityFilterType));
         public static readonly EnumField DownloadClientKindId = new(typeof(DownloadClientKind)) { Required = false };
         public static readonly EnumField DownloadBulkActionTypeId = new(typeof(DownloadBulkActionType));
+        public static readonly EnumField QueueRemovalMethodTypeId = new(typeof(QueueRemovalMethodType));
+        public static readonly EnumField QueueBlocklistMethodTypeId = new(typeof(QueueBlocklistMethodType));
+        public static readonly BoolField CanIgnore = new();
         public static readonly BoolField DownloadsOnly = new();
         public static readonly BoolField TasksOnly = new();
         public static readonly BoolField QueueOnly = new();
