@@ -128,6 +128,7 @@
   "downloads.waiting": ["{0} waiting", "{0} wartend"],
   "downloads.free": ["Free space", "Freier Speicher"],
   "downloads.reserve": ["reserve {0}", "Reserve {0}"],
+  "downloads.reserveAboveFree": ["reserve {0}, more than is free", "Reserve {0}, mehr als frei"],
   "downloads.queue": ["Queue", "Warteschlange"],
   "downloads.queue.empty": ["No downloads in the queue", "Keine Downloads in der Warteschlange"],
   "downloads.history": ["History", "Verlauf"],
@@ -10543,6 +10544,10 @@
    "The download storage cannot be read or written. Check its mount and permissions.",
    "Der Download-Speicher kann nicht gelesen oder beschrieben werden. Prüfe seine Einbindung und die Rechte."
   ],
+  "errors.download_storage_changed": [
+   "The download storage is now on another filesystem or mount than the confirmed one. Check it under Admin > Download storage with \"Check and confirm storage\".",
+   "Der Download-Speicher liegt jetzt auf einem anderen Dateisystem oder einer anderen Einbindung als bestätigt. Prüfe ihn unter Admin › Download-Speicher mit „Speicher prüfen und bestätigen“."
+  ],
   "errors.download_storage_paths_overlap": [
    "Incomplete and Complete must be separate folders; neither may contain the other.",
    "Unvollständig und Fertig müssen getrennte Ordner sein; keiner darf den anderen enthalten."
@@ -13841,6 +13846,10 @@
    "{0} free",
    "{0} frei"
   ],
+  "downloadStorage.reserveAboveFree": [
+   "The reserve ({0}) is larger than the free space ({1}). Downloads wait until space is freed or the reserve is lowered.",
+   "Die Reserve ({0}) ist größer als der freie Speicher ({1}). Downloads warten, bis Platz frei wird oder die Reserve kleiner ist."
+  ],
   "admin.mediaServers.title": [
    "Media servers",
    "Medienserver"
@@ -16584,12 +16593,16 @@
    "Der VPN-Tunnel steht nicht; bis dahin wird nichts gesendet"
   ],
   "acquisition.outcome.download_storage_unavailable": [
-   "Download storage is unavailable or its mount changed",
-   "Der Download-Speicher ist nicht erreichbar oder seine Einbindung hat sich geändert"
+   "Download storage cannot be read or written",
+   "Der Download-Speicher ist nicht erreichbar"
+  ],
+  "acquisition.outcome.download_storage_changed": [
+   "The download storage's mount changed: confirm it under Admin > Download storage with \"Check and confirm storage\"",
+   "Die Einbindung des Download-Speichers hat sich geändert: unter Admin › Download-Speicher „Speicher prüfen und bestätigen“"
   ],
   "acquisition.outcome.download_storage_reserve": [
-   "Free space is below the reserve or could not be checked",
-   "Der freie Speicherplatz liegt unter der Reserve oder konnte nicht geprüft werden"
+   "Too little free space: less is free than the reserve set under Admin > Download storage",
+   "Zu wenig freier Speicher: weniger frei als die Reserve unter Admin › Download-Speicher"
   ],
   "acquisition.outcome.download_workspace_limit": [
    "Download workspace limit reached",

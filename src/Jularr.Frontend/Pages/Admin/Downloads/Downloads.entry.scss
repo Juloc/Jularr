@@ -91,6 +91,7 @@
     &__label, &__foot { display: block; color: var(--muted); font-size: var(--text-small); }
     &__value { display: block; font-size: 20px; font-weight: 700; line-height: 1.1; }
     &__value--large { font-size: 30px; }
+    &__foot--warning { color: var(--warning); }
 }
 
 @media (max-width: 840px) {

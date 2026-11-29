@@ -196,8 +196,10 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             };
             if (_space is { } space)
             {
+                // A reserve above the free space holds every download back; the card says so.
                 cards.Add(Stat("downloads.free", new Strong(new ValueText(ByteSize.Format(space.Free))).Class("downloads-stat__value"), space.Reserve is { } reserve
-                    ? new Small(new ValueText(string.Format(CultureInfo.CurrentCulture, texts["downloads.reserve"], ByteSize.Format(reserve)))).Class("downloads-stat__foot") : new Span()));
+                    ? new Small(new ValueText(string.Format(CultureInfo.CurrentCulture, texts[reserve > space.Free ? "downloads.reserveAboveFree" : "downloads.reserve"], ByteSize.Format(reserve))))
+                        .Class(reserve > space.Free ? "downloads-stat__foot downloads-stat__foot--warning" : "downloads-stat__foot") : new Span()));
             }
 
             return new Div([.. cards]).Class(cards.Count == 4 ? "downloads-figures" : "downloads-figures downloads-figures--three");

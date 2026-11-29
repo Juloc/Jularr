@@ -44,6 +44,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.storage_access_denied", "The storage refused Jularr's login or access. Check the account and the share permissions on the NAS."),
             new("errors.download_storage_mount_required", "Choose writable folders on storage mounted inside Jularr. A direct SMB library connection alone cannot run the native downloader and unpack tools."),
             new("errors.download_storage_unavailable", "The download storage cannot be read or written. Check its mount and permissions."),
+            new("errors.download_storage_changed", "The download storage is now on another filesystem or mount than the confirmed one. Check it under Admin > Download storage with \"Check and confirm storage\"."),
             new("errors.download_storage_paths_overlap", "Incomplete and Complete must be separate folders; neither may contain the other."),
             new("errors.download_storage_reserve", "The free space cannot be verified or is below the selected reserve."),
             new("errors.download_size_limit", "The download exceeds the configured download size limit."),

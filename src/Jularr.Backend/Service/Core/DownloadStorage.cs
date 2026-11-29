@@ -36,11 +36,8 @@ namespace Jularr.Backend.Service.Core
 
                 var sourceRoot = source.ResolveDirectory(settings.IncompletePath!);
                 var destinationRoot = destination.ResolveDirectory(settings.CompletePath!);
-                if (StorageFileSystem.DownloadFilesystemIdentity(sourceRoot) != settings.IncompleteFilesystemIdentity
-                    || StorageFileSystem.DownloadFilesystemIdentity(destinationRoot) != settings.CompleteFilesystemIdentity)
-                {
-                    throw new ServiceUnavailableException("download_storage_unavailable");
-                }
+                DownloadStoragePaths.CompareIdentity(StorageFileSystem.DownloadFilesystemIdentity(sourceRoot), settings.IncompleteFilesystemIdentity);
+                DownloadStoragePaths.CompareIdentity(StorageFileSystem.DownloadFilesystemIdentity(destinationRoot), settings.CompleteFilesystemIdentity);
 
                 if (!skipCapacityCheck) foreach (var path in new[] { sourceRoot, destinationRoot })
                 {
@@ -222,12 +219,15 @@ namespace Jularr.Backend.Service.Core
         private static void CheckIdentity(string root, string? expected)
         {
             var directory = Path.GetDirectoryName(root)!;
-            if (StorageFileSystem.DownloadFilesystemIdentity(directory) != expected)
-            {
-                throw new ServiceUnavailableException("download_storage_unavailable");
-            }
-
+            CompareIdentity(StorageFileSystem.DownloadFilesystemIdentity(directory), expected);
             if (Directory.Exists(root)) StorageFileSystem.ResolveDirectory(directory, Path.GetFileName(root));
+        }
+
+        // A folder that cannot be read is unavailable; one on another filesystem than the confirmed one waits for the Owner to confirm it again.
+        internal static void CompareIdentity(string? found, string? expected)
+        {
+            if (found == expected) return;
+            throw new ServiceUnavailableException(found is null ? "download_storage_unavailable" : "download_storage_changed");
         }
 
         public async Task<string> CompleteAsync(long operationId, string source, IReadOnlySet<string>? extensions, CancellationToken ct,
