@@ -12,8 +12,10 @@ namespace Jularr.Backend.Data.Logic.Operation
     internal sealed class ActivityFilterData : BaseData
     {
         public ActivityFilterData(ActivityFilterType activityFilterTypeId, bool torrentOnly = false, bool downloadsOnly = false, bool failedOnly = false, DownloadClientKind? downloadClientKindId = null,
-            long? acquisitionConnectionId = null, MediaType? mediaTypeId = null, DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false)
+            long? acquisitionConnectionId = null, MediaType? mediaTypeId = null, DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
+            QueueReasonType? queueReasonTypeId = null)
         {
+            QueueReasonTypeId = queueReasonTypeId;
             QueueOnly = queueOnly;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
@@ -45,6 +47,9 @@ namespace Jularr.Backend.Data.Logic.Operation
 
         [DataField(typeof(OperationFields), nameof(OperationFields.QueueOnly))]
         public bool QueueOnly { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.QueueReasonTypeId), false)]
+        public QueueReasonType? QueueReasonTypeId { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadClientKindId), false)]
         public DownloadClientKind? DownloadClientKindId { get; }
