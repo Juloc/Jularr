@@ -811,6 +811,46 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(true, await host.ScalarAsync("SELECT \"NextSearchAt\" <= now() FROM \"WantedItems\" WHERE \"Id\" = 600"));
         }
 
+        // The queue's filter by reason: a running download is Downloading, then its refused quality, its files to assign, its source check; the page keeps the choice.
+        [TestMethod]
+        public async Task Queue_FilterByReason_ShowsOnlyEntriesWithThatReason()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet, razor: true);
+            var operation = await GrabbedOperationAsync(host, usenet);
+            async Task<int> CountAsync(string reason)
+            {
+                using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity?QueueOnly=true&QueueReasonTypeId=" + reason);
+                Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+                return (await read.Content.ReadFromJsonAsync<PageResult<ActivityItemV1>>())!.Items.Count(item => item.Id == operation);
+            }
+
+            var all = new[] { "Downloading", "QualityNotAllowed", "Mapping", "Source", "OtherWait", "Limited" };
+            async Task ExpectAsync(string only)
+            {
+                foreach (var reason in all) Assert.AreEqual(reason == only ? 1 : 0, await CountAsync(reason), reason + " while " + only);
+            }
+
+            await ExpectAsync("Downloading");
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"AttentionKey\" = 'import_quality_not_allowed', \"AttentionProposal\" = '[]'::jsonb WHERE \"Id\" = {operation}");
+            await ExpectAsync("QualityNotAllowed");
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"AttentionKey\" = 'import_ambiguous_title' WHERE \"Id\" = {operation}");
+            await ExpectAsync("Mapping");
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"AttentionKey\" = 'source_check', \"AttentionUrl\" = 'https://source.example/book', \"AttentionProposal\" = NULL WHERE \"Id\" = {operation}");
+            await ExpectAsync("Source");
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"AttentionKey\" = 'import_storage_full', \"AttentionUrl\" = NULL WHERE \"Id\" = {operation}");
+            await ExpectAsync("OtherWait");
+
+            using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Queue?reason=Mapping");
+            var html = await page.Content.ReadAsStringAsync();
+            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
+            StringAssert.Contains(html, "name=\"reason\"");
+            StringAssert.Contains(html, "value=\"Mapping\" selected=\"selected\"");
+            Assert.IsFalse(html.Contains($"data-queue-remove=\"{operation}\"", StringComparison.Ordinal), "A wait of another kind is not shown.");
+        }
+
         // SABnzbd hears a priority, a move to the top and its speed limit through its own API; a download added by hand goes to it like a grab.
         [TestMethod]
         public async Task QueueAction_SabnzbdPriorityMoveLimitAndAdd_UseItsApi()
