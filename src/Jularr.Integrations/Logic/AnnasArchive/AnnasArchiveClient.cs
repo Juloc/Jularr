@@ -76,7 +76,8 @@ namespace Jularr.Integrations.Logic.AnnasArchive
             try
             {
                 if (context.Answers.TryGetValue(key, out var cached)) return cached;
-                if (context.BlockedOrigins.Contains(origin))
+                // A source that refused the browser or limited requests is not asked on any mirror before its wait is over.
+                if (context.BlockedOrigins.Contains(origin) || browser.RetryAt(site) > DateTimeOffset.UtcNow)
                 {
                     throw new AnnasArchiveException(AnnasArchiveFailure.Gate, "Anna's Archive needs a browser confirmation.");
                 }
@@ -119,6 +120,13 @@ namespace Jularr.Integrations.Logic.AnnasArchive
                     catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.Gate)
                     {
                         blocked.Add(mirror);
+                    }
+                    catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.RateLimited)
+                    {
+                        // The source limits requests: no other mirror is asked now, and the source waits as long as it asked.
+                        browser.Refused(mirror, exception.RetryAfter);
+                        _mirrors.Record(mirror, AnnasArchiveFailure.RateLimited);
+                        throw new AnnasArchiveException(AnnasArchiveFailure.RateLimited, "Anna's Archive limits requests.", exception);
                     }
                     catch (DirectDownloadException exception)
                     {
@@ -281,6 +289,11 @@ namespace Jularr.Integrations.Logic.AnnasArchive
         public async Task<AnnasArchivePage> ReadSlowPageAsync(Uri site, string md5, CancellationToken ct)
         {
             AnnasArchiveException? last = null;
+            if (browser.RetryAt(site) > DateTimeOffset.UtcNow)
+            {
+                throw new AnnasArchiveException(AnnasArchiveFailure.Gate, "The source waits after it refused a request.");
+            }
+
             for (var server = 0; server < SlowServers; server++)
             {
                 string page;
@@ -298,6 +311,12 @@ namespace Jularr.Integrations.Logic.AnnasArchive
                 catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.Gate)
                 {
                     throw new AnnasArchiveException(AnnasArchiveFailure.Gate, "The slow download asks for a manual confirmation.", exception);
+                }
+                catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.RateLimited)
+                {
+                    // The other download servers are the same source: none of them is asked before the wait is over, and the download waits with the check.
+                    browser.Refused(site, exception.RetryAfter);
+                    throw new AnnasArchiveException(AnnasArchiveFailure.Gate, "The source limits requests.", exception);
                 }
                 catch (DirectDownloadException exception)
                 {

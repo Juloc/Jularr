@@ -21,6 +21,9 @@ namespace Jularr.Integrations.Data.Common
         }
 
         public DirectDownloadFailure Failure { get; }
+
+        // How long a source that limits requests asked to be left alone (its Retry-After).
+        public TimeSpan? RetryAfter { get; init; }
     }
 
     // Credentials are sent to their own origin only, never to download hosts it redirects to.

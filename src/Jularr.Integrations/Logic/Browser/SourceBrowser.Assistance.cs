@@ -152,6 +152,8 @@ namespace Jularr.Integrations.Logic.Browser
             {
                 Interlocked.Exchange(ref _manualUntil, 0);
                 _personWaiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                // A person went through the check: the sources are asked again now, with the session the person left.
+                _pacing.Clear();
                 Note("manual-ended", "the source browser is available to automatic work again");
             }
             finally

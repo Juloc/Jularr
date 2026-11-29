@@ -697,6 +697,43 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(new Service.Core.SourceGateRelease(new BrowserAssistanceTests.Interaction { LastOutcome = "read" }, new Clock()).IsDue());
         }
 
+        // A source that refused the browser holds every waiting download until its wait is over; then they are released once, and without a new
+        // refusal the next release waits an interval. A browser through the check releases at once.
+        [TestMethod]
+        public void AnnasArchive_ARefusalHoldsTheWaitingDownloadsUntilTheSourcesWaitIsOver()
+        {
+            var clock = new Clock();
+            var browser = new BrowserAssistanceTests.Interaction { LastOutcome = "refused", Retry = clock.Now.AddMinutes(15) };
+            var gates = new Service.Core.SourceGateRelease(browser, clock);
+            Assert.IsFalse(gates.IsDue());
+            Assert.AreEqual(clock.Now.AddMinutes(15), gates.NextAt(), "The queue says when it is tried again.");
+            clock.Now += TimeSpan.FromMinutes(14);
+            Assert.IsFalse(gates.IsDue());
+            clock.Now += TimeSpan.FromMinutes(1);
+            Assert.IsTrue(gates.IsDue());
+            gates.Released();
+
+            // The first released download was refused again: the others wait for the next, longer wait without a page of their own.
+            browser.Retry = clock.Now.AddMinutes(30);
+            Assert.IsFalse(gates.IsDue());
+            clock.Now += TimeSpan.FromMinutes(30);
+            Assert.IsTrue(gates.IsDue());
+            gates.Released();
+
+            // Released after the wait without a new refusal: the next release waits an interval.
+            clock.Now += TimeSpan.FromMinutes(5);
+            Assert.IsFalse(gates.IsDue());
+            clock.Now += Service.Core.SourceGateRelease.Interval;
+            Assert.IsTrue(gates.IsDue());
+
+            // The browser read the source (a person went through the check): the source has no wait, and the downloads go at once.
+            browser.Retry = null;
+            browser.LastOutcome = "read";
+            gates.Released();
+            clock.Now += Service.Core.SourceGateRelease.Gap;
+            Assert.IsTrue(gates.IsDue());
+        }
+
         private sealed class Clock : TimeProvider
         {
             public DateTimeOffset Now { get; set; } = new(2026, 11, 14, 12, 0, 0, TimeSpan.Zero);
