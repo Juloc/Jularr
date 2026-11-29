@@ -17,6 +17,12 @@ namespace Jularr.Integrations.Logic.Common
         // A page behind a browser check is read by a real browser; without one the check stands and a person takes over.
         public static async Task<string> ReadPageAsync(HttpClient http, Uri uri, ISourceGateResolver gates, ISourceBrowser browser, CancellationToken ct)
         {
+            // A source that refused or limited requests is left alone until its wait is over; its check stands meanwhile.
+            if (browser.RetryAt(uri) > DateTimeOffset.UtcNow)
+            {
+                throw new DirectDownloadException(DirectDownloadFailure.Gate, "The source waits after it refused a request.");
+            }
+
             try
             {
                 using var response = await SendAsync(http, uri, null, gates, ct);
@@ -75,8 +81,9 @@ namespace Jularr.Integrations.Logic.Common
 
                 if (response.StatusCode == HttpStatusCode.TooManyRequests)
                 {
+                    var retryAfter = Newznab.NewznabGate.ReadRetryAfter(response.Headers);
                     response.Dispose();
-                    throw new DirectDownloadException(DirectDownloadFailure.RateLimited, "The source limits requests right now.");
+                    throw new DirectDownloadException(DirectDownloadFailure.RateLimited, "The source limits requests right now.") { RetryAfter = retryAfter > TimeSpan.Zero ? retryAfter : null };
                 }
 
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)

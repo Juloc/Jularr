@@ -63,8 +63,10 @@ namespace Jularr.Integrations.Logic.Browser
         private string? _lastOutcome;
         private string? _lastError;
         private DateTime? _lastAttemptAt;
+        private readonly SourcePacing _pacing;
+        private readonly TimeProvider _time;
 
-        public SourceBrowser(BrowserOptions options, BrowserPackages? packages = null)
+        public SourceBrowser(BrowserOptions options, BrowserPackages? packages = null, TimeProvider? time = null)
         {
             _options = options;
             _packages = packages;
@@ -76,6 +78,45 @@ namespace Jularr.Integrations.Logic.Browser
                 : options.ProfilePath;
             _profile = Path.Combine(profileRoot, "profile");
             _downloads = Path.Combine(profileRoot, "downloads");
+            // The waits live beside the profile: they outlast a restart, and a new client starts without them.
+            _time = time ?? TimeProvider.System;
+            // Local test fixtures answer at once; the gap between pages is for real sources.
+            _pacing = new SourcePacing(_time, Path.Combine(profileRoot, PacingFile), options.AllowPrivateAddressesForTests ? TimeSpan.Zero : null);
+        }
+
+        private const string PacingFile = "source-pacing.json";
+
+        public DateTimeOffset? RetryAt(Uri? address = null) => _pacing.RetryAt(address);
+
+        public void Refused(Uri address, TimeSpan? retryAfter)
+        {
+            var wait = _pacing.Refused(address, retryAfter);
+            Note("waiting", $"{DiagnosticOrigin(address)} limits requests; asked again in {Minutes(wait)} min");
+        }
+
+        private static int Minutes(TimeSpan wait) => Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes));
+
+        // A source that refused the browser is not asked before its wait is over.
+        private bool Waits(Uri address)
+        {
+            if (!_pacing.IsWaiting(address)) return false;
+            _lastOutcome = "waiting";
+            return true;
+        }
+
+        // The source's check stayed: it is asked again only after its wait, and the page stays for a person to finish the check.
+        private void NoteRefused(Uri address)
+        {
+            var wait = _pacing.Refused(address);
+            Note("refused", "the source refused this browser");
+            Note("waiting", $"{DiagnosticOrigin(address)} is asked again in {Minutes(wait)} min");
+        }
+
+        // Pages of one source open no closer than a person would click.
+        private async Task PaceAsync(Uri address, CancellationToken ct)
+        {
+            var wait = _pacing.Open(address);
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, _time, ct);
         }
 
         private string? BrowserPath => _path ?? (_options.Path is null && string.IsNullOrWhiteSpace(_options.RemoteAddress)
@@ -83,7 +124,8 @@ namespace Jularr.Integrations.Logic.Browser
 
         public bool IsAvailable => (_packages?.Enabled ?? true) && (BrowserPath is not null || !string.IsNullOrWhiteSpace(_options.RemoteAddress));
 
-        public SourceBrowserStatus Status => new(BrowserPath, _options.RemoteAddress, _profile, _client is not null, _version, _lastUrl, _lastOutcome, _lastError, _lastAttemptAt, Events.Count, _client is null ? null : _displayMode);
+        public SourceBrowserStatus Status => new(BrowserPath, _options.RemoteAddress, _profile, _client is not null, _version, _lastUrl, _lastOutcome, _lastError, _lastAttemptAt, Events.Count,
+            _client is null ? null : _displayMode, _pacing.RetryAt() is { } retry && retry > _time.GetUtcNow() ? retry.UtcDateTime : null);
 
         public IReadOnlyList<SourceBrowserEvent> Events
         {
@@ -168,6 +210,7 @@ namespace Jularr.Integrations.Logic.Browser
                 await CloseRunningBrowserAsync(CancellationToken.None);
                 await CloseAsync();
                 await DeleteProfileAsync(CancellationToken.None);
+                _pacing.Clear();
 
                 Note("reset", "the browser begins as a new client");
             }
@@ -229,10 +272,31 @@ namespace Jularr.Integrations.Logic.Browser
                     return;
                 }
 
-                var socket = await ReadPageSocketAsync(new Uri($"http://127.0.0.1:{port}"), ct);
+                var address = new Uri($"http://127.0.0.1:{port}");
+                var socket = await ReadPageSocketAsync(address, ct);
                 await using var client = new DevToolsClient();
                 await client.ConnectAsync(socket, ct);
                 await client.SendAsync("Browser.close", null, ct);
+
+                // The old browser writes its cookies while it leaves; the next one starts on the profile only after that, so the source's session stays.
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(1) };
+                for (var look = 0; look < 20; look++)
+                {
+                    try
+                    {
+                        using var _ = await http.GetAsync(new Uri(address, "/json/version"), ct);
+                    }
+                    catch (HttpRequestException)
+                    {
+                        return;
+                    }
+                    catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    await Task.Delay(250, ct);
+                }
             }
             catch (Exception exception) when (exception is SourceBrowserException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or OperationCanceledException)
             {
@@ -255,24 +319,28 @@ namespace Jularr.Integrations.Logic.Browser
             await _gate.WaitAsync(ct);
             try
             {
-                if (HasManualControl) return null;
+                if (HasManualControl || Waits(uri)) return null;
                 await StartBrowserAsync(ct);
+                await PaceAsync(uri, ct);
                 _lastUrl = DiagnosticOrigin(uri);
                 _lastAttemptAt = DateTime.UtcNow;
                 Note("navigate", DiagnosticOrigin(uri));
+                _refused = false;
                 await _client!.SendAsync("Page.navigate", new { url = uri.AbsoluteUri }, ct);
                 var page = await WaitForPageAsync(uri, ct);
                 if (page is null)
                 {
                     _lastOutcome = _refused ? "refused" : "no answer";
                     _lastError = _refused ? "the source refused this browser" : null;
-                    Note(_lastOutcome, _lastError ?? $"no answer for {DiagnosticOrigin(uri)}");
                     // Keep the check page and its live session available for manual assistance.
+                    if (_refused) NoteRefused(uri);
+                    else Note(_lastOutcome, $"no answer for {DiagnosticOrigin(uri)}");
                     return null;
                 }
 
                 _lastOutcome = "read";
                 _lastError = null;
+                _pacing.Answered(uri);
                 Note("read", $"{DiagnosticOrigin(uri)} ({page.Length} bytes)");
                 return page;
             }
@@ -281,7 +349,21 @@ namespace Jularr.Integrations.Logic.Browser
                 _lastOutcome = "error";
                 _lastError = exception.Message;
                 Note("error", exception.Message);
-                // A browser that cannot answer leaves the source as it was; the next attempt starts a new one.
+                // A browser that cannot answer leaves the source as it was; the next attempt starts a new one. It is asked to close first,
+                // so it keeps the source's cookies in the profile.
+                await CloseBrowserAsync(CancellationToken.None);
+                if (_process is { } process)
+                {
+                    try
+                    {
+                        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                    }
+                    catch (Exception wait) when (wait is TimeoutException or InvalidOperationException)
+                    {
+                        // A stuck browser is terminated by CloseAsync below.
+                    }
+                }
+
                 await CloseAsync();
                 return null;
             }
@@ -302,7 +384,7 @@ namespace Jularr.Integrations.Logic.Browser
             var safe = new List<Uri>();
             foreach (var address in addresses)
             {
-                if (await IsSafeSourceAsync(address, ct))
+                if (!_pacing.IsWaiting(address) && await IsSafeSourceAsync(address, ct))
                 {
                     safe.Add(address);
                 }
@@ -310,6 +392,7 @@ namespace Jularr.Integrations.Logic.Browser
 
             if (safe.Count == 0)
             {
+                if (addresses.Any(_pacing.IsWaiting)) _lastOutcome = "waiting";
                 return null;
             }
 
@@ -317,20 +400,21 @@ namespace Jularr.Integrations.Logic.Browser
             var opened = new List<OpenPage>();
             try
             {
-                if (HasManualControl) return null;
+                if (HasManualControl || Waits(safe[0])) return null;
                 await StartBrowserAsync(ct);
                 _lastAttemptAt = DateTime.UtcNow;
                 var current = await _client!.EvaluateAsync("location.href", ct);
                 var preferred = Uri.TryCreate(current, UriKind.Absolute, out var currentAddress)
                     ? safe.FindIndex(address => SameOrigin(currentAddress, address)) : -1;
                 if (preferred > 0) (safe[0], safe[preferred]) = (safe[preferred], safe[0]);
-                for (var index = 0; index < safe.Count; index++)
+
+                // One mirror per attempt, the one whose session the browser holds: the mirrors of a source share its check, and opening them
+                // all at once asks the check several times. Another mirror is asked when this one fails without a check.
+                for (var index = 0; index < safe.Count && opened.Count == 0; index++)
                 {
-                    var page = await OpenPageAsync(safe[index], index == 0, ct);
-                    if (page is not null)
-                    {
-                        opened.Add(page);
-                    }
+                    if (index > 0 && _pacing.IsWaiting(safe[index])) break;
+                    await PaceAsync(safe[index], ct);
+                    if (await OpenPageAsync(safe[index], index == 0, ct) is { } page) opened.Add(page);
                 }
 
                 if (opened.Count == 0)
@@ -340,6 +424,7 @@ namespace Jularr.Integrations.Logic.Browser
                 }
 
                 var deadline = DateTime.UtcNow.AddSeconds(_options.PageTimeoutSeconds);
+                Uri? checking = null;
                 while (DateTime.UtcNow < deadline)
                 {
                     // A person took the browser over; the search is left for later.
@@ -352,14 +437,21 @@ namespace Jularr.Integrations.Logic.Browser
                             continue;
                         }
 
-                        if (state.Ready != "complete" || state.Html.Length == 0 || IsCheck(state.Html))
+                        if (state.Ready != "complete" || state.Html.Length == 0)
                         {
+                            continue;
+                        }
+
+                        if (IsCheck(state.Html))
+                        {
+                            checking = page.Address;
                             continue;
                         }
 
                         _lastUrl = DiagnosticOrigin(page.Address);
                         _lastOutcome = "read";
                         _lastError = null;
+                        _pacing.Answered(page.Address);
                         Note("read", $"{DiagnosticOrigin(page.Address)} ({state.Html.Length} bytes)");
                         return new BrowserPage(page.Address, state.Html);
                     }
@@ -367,8 +459,9 @@ namespace Jularr.Integrations.Logic.Browser
                     await PollPauseAsync(ct);
                 }
 
-                // The pages stayed on the source's check; the browser is not through it.
-                _lastOutcome = _refused ? "refused" : "no answer";
+                // The page stayed on the source's check; the browser is not through it and the source waits before it is asked again.
+                _lastOutcome = checking is null ? "no answer" : "refused";
+                if (checking is not null) NoteRefused(checking);
                 return null;
             }
             catch (Exception exception) when (exception is SourceBrowserException or JsonException)
@@ -846,6 +939,13 @@ namespace Jularr.Integrations.Logic.Browser
 
                 if (string.Equals(Location(page.Href), Location(uri.AbsoluteUri), StringComparison.Ordinal))
                 {
+                    // A source that limits requests (429) refused the page as its check does; waiting longer on it changes nothing.
+                    if (page.Status == 429)
+                    {
+                        _refused = true;
+                        return null;
+                    }
+
                     if (page.Ready == "complete" && page.Html.Length > 0)
                     {
                         if (!IsCheck(page.Html))
@@ -871,7 +971,7 @@ namespace Jularr.Integrations.Logic.Browser
             string answer;
             try
             {
-                answer = await _client!.EvaluateAsync("JSON.stringify({href: location.href, ready: document.readyState, html: document.documentElement ? document.documentElement.outerHTML.slice(0, 4194305) : ''})", ct, session);
+                answer = await _client!.EvaluateAsync("JSON.stringify({href: location.href, ready: document.readyState, status: (performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0, html: document.documentElement ? document.documentElement.outerHTML.slice(0, 4194305) : ''})", ct, session);
             }
             catch (Exception exception) when (exception is SourceBrowserException or OperationCanceledException)
             {
@@ -888,7 +988,8 @@ namespace Jularr.Integrations.Logic.Browser
                 using var document = JsonDocument.Parse(answer);
                 var root = document.RootElement;
                 var html = root.GetProperty("html").GetString() ?? "";
-                return html.Length > MaximumPageChars ? null : new BrowserState(root.GetProperty("href").GetString() ?? "", root.GetProperty("ready").GetString() ?? "", html);
+                return html.Length > MaximumPageChars ? null : new BrowserState(root.GetProperty("href").GetString() ?? "", root.GetProperty("ready").GetString() ?? "", html,
+                    root.TryGetProperty("status", out var status) && status.TryGetInt32(out var code) ? code : 0);
             }
             catch (JsonException)
             {
@@ -1020,7 +1121,7 @@ namespace Jularr.Integrations.Logic.Browser
         private static partial Regex Title();
 
         // What one page says about itself.
-        private sealed record BrowserState(string Href, string Ready, string Html);
+        private sealed record BrowserState(string Href, string Ready, string Html, int Status = 0);
 
         // The primary page has no temporary target or attached session to close.
         private sealed record OpenPage(string? Target, string? Session, Uri Address);

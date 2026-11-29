@@ -1709,6 +1709,34 @@ namespace Jularr.Backend.Logic.Acquisition
             return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The downloads that wait for the source's check say when they are tried again; the release clears it with the check.
+        public static Task<int> ShowSourceRetryAsync(this LogicContext ctx, SourceRetryData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "Operations" AS operation
+                SET
+                    "DownloadWaitUntil" = @DownloadWaitUntil
+                FROM
+                    "AcquisitionConnections" AS connection
+                WHERE
+                    connection."Id" = operation."AcquisitionConnectionId"
+                    AND connection."AcquisitionConnectionTypeId" = 5
+                    AND connection."IsEnabled"
+                    AND operation."OperationTypeId" = 2
+                    AND operation."OperationStatusTypeId" IN (1, 2)
+                    AND operation."AttentionKey" = 'source_manual_link'
+                    AND operation."AttentionUrl" IS NOT NULL
+                    AND operation."SourceLinkUrl" IS NULL
+                    AND operation."AttentionProposal" IS NULL
+                    AND operation."DownloadWaitUntil" IS DISTINCT FROM @DownloadWaitUntil;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task SetSourceLinkAsync(this LogicContext ctx, SourceLinkData data, CancellationToken ct)
         {
             // Files are fetched over HTTPS only.

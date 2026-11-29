@@ -24,6 +24,7 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly StringField InstalledVersion = new(NpgsqlDbType.Varchar) { MaximumLength = 64, Required = false, Trim = true };
         public static readonly LongField ManagedSizeBytes = new() { Minimum = 0 };
         public static readonly DateTimeField LastAttemptAt = new() { Required = false };
+        public static readonly DateTimeField NextTryAt = new() { Required = false };
         public static readonly DateTimeField At = new();
         public static readonly StringField Kind = new(NpgsqlDbType.Varchar) { MaximumLength = 64, Trim = true };
         public static readonly StringField Message = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Trim = true };

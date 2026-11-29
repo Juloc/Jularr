@@ -18,7 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Frontend.Pages.Admin.Browser
 {
     // Temporary: the browser of the instance, what it does and what an administrator can make it do.
-    public sealed class BrowserModel(ReadBrowserStatusV1 status, RunBrowserActionV1 run, ReadAcquisitionConnectionsV1 connections, ReadAcquisitionConnectionV1 connection,
+    public sealed partial class BrowserModel(ReadBrowserStatusV1 status, RunBrowserActionV1 run, ReadAcquisitionConnectionsV1 connections, ReadAcquisitionConnectionV1 connection,
         TestAcquisitionConnectionV1 test, UpdateAcquisitionConnectionV1 update, ReadWantedV1 wanted, SearchWantedV1 search, OpenBrowserAssistanceV1 openView,
         CloseBrowserAssistanceV1 closeView, OpenDownloadBrowserAssistanceV1 openDownloadView, ReadInstanceModulesV1 readModules, UpdateInstanceModuleV1 updateModule, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
@@ -41,7 +41,12 @@ namespace Jularr.Frontend.Pages.Admin.Browser
 
         private string KindText(string kind) => texts.Has("admin.browser.kind." + kind) ? texts["admin.browser.kind." + kind] : kind;
 
-        private string NoteText(string note) => NoteKeys.TryGetValue(note, out var key) ? texts[key] : note;
+        private string NoteText(string note) => NoteKeys.TryGetValue(note, out var key) ? texts[key]
+            : WaitingNote().Match(note) is { Success: true } waiting ? string.Format(CultureInfo.CurrentCulture, texts["admin.browser.note.waiting"], waiting.Groups[1].Value, waiting.Groups[2].Value)
+            : note;
+
+        [global::System.Text.RegularExpressions.GeneratedRegex(@"^(\S+) is asked again in (\d+) min$")]
+        private static partial global::System.Text.RegularExpressions.Regex WaitingNote();
 
         protected override void Define(Page page)
         {
@@ -102,6 +107,13 @@ namespace Jularr.Frontend.Pages.Admin.Browser
 
             var sources = _status is { IsAvailable: true, RemoteAddress: null }
                 ? _connections?.Items.Where(item => item.IsEnabled && item.AcquisitionConnectionTypeId == AcquisitionConnectionType.AnnasArchive).ToArray() ?? [] : [];
+            // A source that refused the browser waits; the person may go through its check at once instead.
+            if (_status?.NextTryAt is { } next && next > DateTime.UtcNow)
+            {
+                page.Content.Add(new P(new Text("admin.browser.nextTry"), new ValueText(" "), new LocalTime(next, "time"),
+                    sources.Length > 0 ? new Span(new ValueText(" "), new Text("admin.browser.nextTryOrOperate")) : new Span()));
+            }
+
             if (sources.Length > 0)
             {
                 var selected = _status?.ManualView?.AcquisitionConnectionId ?? sources[0].Id;

@@ -380,7 +380,10 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             if (reason.Length == 0 && DownloadState(item) == DownloadStateType.Queued)
                 reason = texts["downloads.waitingSlot"];
             return new Div(pick, new Div(new Strong(title).Class("downloads-name"),
-                DownloadState(item) == DownloadStateType.Queued && (item.WaitUntil ?? item.DownloadWaitUntil) is { } until ? new Span(new Text("queue.limitedUntil"), new ValueText(" "), new LocalTime(until, "time")).Class("downloads-reason")
+                item is { ReasonKey: "source_manual_link", DownloadWaitUntil: { } retry }
+                    ? new Span(new Text("downloads.sourceNextTry"), new ValueText(" "), new LocalTime(retry, "time"), new ValueText(" "),
+                        new A(new Text("downloads.sourceNextTryOrOperate")).Attribute("href", "/Admin/Browser")).Class("downloads-reason")
+                : DownloadState(item) == DownloadStateType.Queued && (item.WaitUntil ?? item.DownloadWaitUntil) is { } until ? new Span(new Text("queue.limitedUntil"), new ValueText(" "), new LocalTime(until, "time")).Class("downloads-reason")
                     : new Span(new ValueText(reason)).Class("downloads-reason"),
                 LiveValue(item, "bytes", LiveFacts.Progress(null, item.SizeBytes, item.RemainingBytes)))).Class("downloads-namecell");
         }

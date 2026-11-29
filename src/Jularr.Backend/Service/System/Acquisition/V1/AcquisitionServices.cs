@@ -607,10 +607,16 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            // The source browser is through the source's check again: what waited for a person asks once more.
-            if (_gates.IsDue() && await Context.ExecuteBatchAsync((ctx, ct) => ctx.ResumeSourceDownloadsAsync(new SourceResumeData(null), ct), CancellationToken) > 0)
+            // The source's wait is over or the browser is through its check: what waited for it asks once more. Until then it says when.
+            if (_gates.IsDue())
             {
-                _gates.Released();
+                if (await Context.ExecuteBatchAsync((ctx, ct) => ctx.ResumeSourceDownloadsAsync(new SourceResumeData(null), ct), CancellationToken) > 0) _gates.Released();
+            }
+            else
+            {
+                var at = _gates.NextAt().UtcDateTime;
+                var next = new DateTime(at.Ticks - at.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+                await Context.ExecuteBatchAsync((ctx, ct) => ctx.ShowSourceRetryAsync(new SourceRetryData(next), ct), CancellationToken);
             }
 
             var downloads = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadActiveDownloadsAsync(ct), CancellationToken);

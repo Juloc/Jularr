@@ -421,6 +421,13 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public long? AcquisitionConnectionId { get; } = acquisitionConnectionId;
     }
 
+    // When the downloads that wait for a source's check are tried again.
+    internal sealed class SourceRetryData(DateTime downloadWaitUntil) : BaseData
+    {
+        [DataField(typeof(OperationFields), nameof(OperationFields.DownloadWaitUntil), true)]
+        public DateTime DownloadWaitUntil { get; } = downloadWaitUntil;
+    }
+
     internal sealed class DownloadLookupData(long? operationId) : BaseData
     {
         [DataField(typeof(OperationFields), nameof(OperationFields.Id), false)]

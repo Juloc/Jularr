@@ -24,6 +24,13 @@ namespace Jularr.Integrations.Data.Browser
         Task<SourceBrowserStatus> StartAsync(CancellationToken ct);
         Task StopAsync();
         Task ResetAsync();
+
+        // When the source of this address may be asked again after it refused: in the future while it waits, in the past once the wait is over,
+        // null once it answered. Without an address the latest of all sources counts.
+        DateTimeOffset? RetryAt(Uri? address = null) => null;
+
+        // The source refused a plain request (429): it waits like after a refusal of the browser, or as long as it asked.
+        void Refused(Uri address, TimeSpan? retryAfter) { }
     }
 
     internal sealed class SourceBrowserException : Exception
@@ -36,8 +43,9 @@ namespace Jularr.Integrations.Data.Browser
     // What the browser is and what it did last.
     internal sealed class SourceBrowserStatus
     {
-        public SourceBrowserStatus(string? path, string? remoteAddress, string profilePath, bool isRunning, string? version, string? lastUrl, string? lastOutcome, string? lastError, DateTime? lastAttemptAt, int eventCount, string? display = null)
+        public SourceBrowserStatus(string? path, string? remoteAddress, string profilePath, bool isRunning, string? version, string? lastUrl, string? lastOutcome, string? lastError, DateTime? lastAttemptAt, int eventCount, string? display = null, DateTime? nextTryAt = null)
         {
+            NextTryAt = nextTryAt;
             Path = path;
             RemoteAddress = remoteAddress;
             ProfilePath = profilePath;
@@ -64,6 +72,9 @@ namespace Jularr.Integrations.Data.Browser
 
         // How the running browser draws its pages: "virtual" on Xvfb, "headless" without a display, null on a display of the host's own.
         public string? Display { get; }
+
+        // While a source that refused the browser waits: when it is asked again.
+        public DateTime? NextTryAt { get; }
     }
 
     // One thing the browser did.
