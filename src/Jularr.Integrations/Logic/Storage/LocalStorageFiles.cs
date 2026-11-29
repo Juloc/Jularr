@@ -4,8 +4,13 @@ using Jularr.Integrations.Data.Storage;
 namespace Jularr.Integrations.Logic.Storage
 {
     // A connection that is a folder on this host: a local path or a Docker volume. Links below it are never followed.
-    internal sealed class LocalStorageFiles(string root) : StorageFiles
+    // A dropped NAS mount on the host leaves its empty folder behind: another filesystem than the one confirmed, or no files where the library
+    // knows some, counts as not mounted, so nothing scans or writes onto the host disk.
+    internal sealed class LocalStorageFiles(string root, string? confirmedIdentity = null, bool holdsFiles = false) : StorageFiles
     {
+        public const string NotMounted = "storage_not_mounted";
+        public const string MountChanged = "storage_mount_changed";
+
         private static readonly EnumerationOptions Options = new()
         {
             AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint,
@@ -122,7 +127,7 @@ namespace Jularr.Integrations.Logic.Storage
 
         protected override Task CreateDirectoryCoreAsync(string path, CancellationToken ct) => Run(() =>
         {
-            RequireRoot();
+            RequireMounted();
             var full = Full(path);
             Directory.CreateDirectory(full);
             if (!IsInside(full)) throw new NasMountException("storage_unavailable");
@@ -141,20 +146,30 @@ namespace Jularr.Integrations.Logic.Storage
                 }
 
                 // One entry proves an answer.
+                bool empty;
                 using (var entries = Directory.EnumerateFileSystemEntries(_root).GetEnumerator())
                 {
-                    entries.MoveNext();
+                    empty = !entries.MoveNext();
                 }
+
+                var identity = Identity();
+                if (MountProblem(identity, empty) is { } problem)
+                {
+                    return new StorageProbe(false, problem, null, null);
+                }
+
+                // Only a folder with files confirms its filesystem.
+                identity = empty ? null : identity;
 
                 // Windows reports drive roots only.
                 try
                 {
                     var drive = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(_root)! : _root);
-                    return drive.IsReady ? new StorageProbe(true, null, drive.AvailableFreeSpace, drive.TotalSize) : new StorageProbe(true, null, null, null);
+                    return drive.IsReady ? new StorageProbe(true, null, drive.AvailableFreeSpace, drive.TotalSize, identity) : new StorageProbe(true, null, null, null, identity);
                 }
                 catch (ArgumentException)
                 {
-                    return new StorageProbe(true, null, null, null);
+                    return new StorageProbe(true, null, null, null, identity);
                 }
             }
             catch (UnauthorizedAccessException)
@@ -200,7 +215,7 @@ namespace Jularr.Integrations.Logic.Storage
         // The parent folders exist below an existing root.
         private string Prepare(string path)
         {
-            RequireRoot();
+            RequireMounted();
             var full = Full(path);
             var parent = Path.GetDirectoryName(full)!;
             Directory.CreateDirectory(parent);
@@ -211,6 +226,30 @@ namespace Jularr.Integrations.Logic.Storage
         private void RequireRoot()
         {
             if (!Directory.Exists(_root)) throw new NasMountException("storage_unavailable");
+        }
+
+        // Writes never land on the host disk below a dropped mount.
+        private void RequireMounted()
+        {
+            RequireRoot();
+            if (confirmedIdentity is null && !holdsFiles) return;
+            var empty = holdsFiles && !Directory.EnumerateFileSystemEntries(_root).Any();
+            if (MountProblem(confirmedIdentity is null ? null : Identity(), empty) is { } problem) throw new NasMountException(problem);
+        }
+
+        private string? MountProblem(string? identity, bool empty) =>
+            confirmedIdentity is not null && identity != confirmedIdentity ? MountChanged : empty && holdsFiles ? NotMounted : null;
+
+        private string? Identity()
+        {
+            try
+            {
+                return StorageFileSystem.DownloadFilesystemIdentity(_root);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         private static StorageEntry Entry(FileSystemInfo info) =>

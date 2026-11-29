@@ -35,6 +35,25 @@ namespace Jularr.Backend.Logic.Storage
                 """;
             sql.Parameters.Add(data);
             var failure = await ctx.ReadRequiredAsync<StorageCheckFailureData>(sql, ct);
+
+            // The filesystem a folder first showed with files is the one it must keep; saving the connection forgets it.
+            if (data.FilesystemIdentity is not null)
+            {
+                sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    UPDATE
+                        "StorageMounts" AS mount
+                    SET
+                        "FilesystemIdentity" = @FilesystemIdentity
+                    WHERE
+                        mount."Id" = @StorageMountId
+                        AND mount."FilesystemIdentity" IS NULL;
+                    """;
+                sql.Parameters.Add(data);
+                await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            }
+
             if (failure.FailedChecks == 3)
             {
                 await ctx.NotifyStaffAsync(new StaffNotificationData(NotificationType.StorageOffline, null, failure.Name, "/Admin/Storage?storageMountId=" + data.StorageMountId), ct);

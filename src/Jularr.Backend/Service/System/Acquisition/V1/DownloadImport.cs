@@ -242,6 +242,13 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 var mount = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadStorageMountAsync(root.StorageMountId, token), ct);
                 libraryName = mount.Name;
                 library = storage.Open(mount);
+
+                // A folder whose NAS dropped on the host is never written to: the files would land on the host disk.
+                if (library is LocalStorageFiles && (await library.ProbeAsync(ct)).Code is { } code)
+                {
+                    throw new NasMountException(code);
+                }
+
                 if (await library.GetAsync(directory, ct) is not { IsDirectory: true })
                 {
                     throw new NasMountException("storage_unavailable");
@@ -249,7 +256,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {
-                return new ImportCommit("import_library_unavailable", []);
+                return new ImportCommit(exception is NasMountException { Code: LocalStorageFiles.NotMounted or LocalStorageFiles.MountChanged }
+                    ? "import_library_not_mounted" : "import_library_unavailable", []);
             }
 
             // A name the inventory still gives an assigned file is taken, also when that file went missing: the new file could never be assigned under it.
