@@ -282,6 +282,106 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(File.Exists(Path.Combine(previousProfile, "manual.cookie")));
         }
 
+        // After a refusal the source waits 1, 2, 5, 15, 30, then 60 minutes; a longer Retry-After wins. A source that let a page through keeps its count
+        // for a while, so refusing every other page still makes it wait longer each time; after a quiet while it starts anew.
+        [TestMethod]
+        public void Pacing_WaitsLongerAfterEachRefusal()
+        {
+            var clock = new PacingClock();
+            var pacing = new SourcePacing(clock);
+            var pk = new Uri("https://annas-archive.pk/slow_download/abc/0/0");
+            var gl = new Uri("https://annas-archive.gl/search?q=x");
+            int[] minutes = [1, 2, 5, 15, 30, 60, 60];
+            foreach (var expected in minutes)
+            {
+                Assert.AreEqual(TimeSpan.FromMinutes(expected), pacing.Refused(pk));
+                Assert.IsTrue(pacing.IsWaiting(gl), "The mirrors of a source share its wait.");
+                Assert.IsFalse(pacing.IsWaiting(new Uri("https://other.example/")));
+                clock.Now = pacing.RetryAt(pk)!.Value;
+                Assert.IsFalse(pacing.IsWaiting(pk));
+                Assert.IsNotNull(pacing.RetryAt(pk), "A wait that is over stays known until the source answers.");
+            }
+
+            pacing.Answered(gl);
+            Assert.IsNull(pacing.RetryAt(pk));
+            Assert.AreEqual(TimeSpan.FromMinutes(60), pacing.Refused(pk), "One answer does not start the schedule anew.");
+            Assert.AreEqual(TimeSpan.FromHours(2), pacing.Refused(pk, TimeSpan.FromHours(2)), "A longer Retry-After wins.");
+            clock.Now += SourcePacing.Forget + TimeSpan.FromHours(2);
+            Assert.AreEqual(TimeSpan.FromMinutes(1), pacing.Refused(pk));
+            pacing.Clear();
+            Assert.IsFalse(pacing.IsWaiting(pk), "A person who operated the browser lets the source be asked at once.");
+        }
+
+        // One page of a source at a time, at least the gap apart; the gap is the source's, not the mirror's.
+        [TestMethod]
+        public void Pacing_OpensPagesOfASourceAGapApart()
+        {
+            var clock = new PacingClock();
+            var pacing = new SourcePacing(clock);
+            Assert.AreEqual(TimeSpan.Zero, pacing.Open(new Uri("https://annas-archive.gl/")));
+            Assert.AreEqual(SourcePacing.Gap, pacing.Open(new Uri("https://annas-archive.pk/")));
+            Assert.AreEqual(SourcePacing.Gap * 2, pacing.Open(new Uri("https://annas-archive.gd/")));
+            Assert.AreEqual(TimeSpan.Zero, pacing.Open(new Uri("https://other.example/")));
+            clock.Now += SourcePacing.Gap * 3;
+            Assert.AreEqual(TimeSpan.Zero, pacing.Open(new Uri("https://annas-archive.gl/")));
+        }
+
+        // A source that refused the browser is not asked again before its wait is over, after a restart too: however often the queue asks,
+        // the browser neither starts nor opens a page.
+        [TestMethod]
+        public async Task Browser_AWaitingSourceGetsNoPageLoads_AcrossARestart()
+        {
+            using var folder = new TemporaryDirectory();
+            var clock = new PacingClock { Now = DateTimeOffset.UtcNow };
+            new SourcePacing(clock, Path.Combine(folder.Path, "source-pacing.json")).Refused(new Uri("https://annas-archive.gl/search?q=x"));
+
+            var options = new BrowserOptions { Path = Path.Combine(folder.Path, "no-such-browser"), ProfilePath = folder.Path, AllowPrivateAddressesForTests = true };
+            using var source = new SourceBrowser(options, time: clock);
+            Assert.IsTrue(source.IsAvailable);
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                Assert.IsNull(await source.ReadPageAsync(new Uri("https://annas-archive.pk/slow_download/abc/0/" + attempt), default));
+                Assert.IsNull(await source.ReadPagesAsync([new Uri("https://annas-archive.gl/search?q=x"), new Uri("https://annas-archive.gd/search?q=x")], default));
+            }
+
+            Assert.IsFalse(source.Events.Any(item => item.Kind is "navigate" or "started" or "error"), string.Join(", ", source.Events.Select(item => item.Kind)));
+            Assert.AreEqual("waiting", source.Status.LastOutcome);
+            Assert.AreEqual(clock.Now.AddMinutes(1).UtcDateTime, source.Status.NextTryAt);
+
+            // A person operated the browser, or it begins as a new client: the source may be asked at once.
+            await source.ResetAsync();
+            Assert.IsNull(source.Status.NextTryAt);
+            Assert.IsNull(new SourcePacing(clock, Path.Combine(folder.Path, "source-pacing.json")).RetryAt());
+        }
+
+        // The session the browser got through the check with stays in its profile: after a restart of Jularr the source is not asked to check again.
+        [TestMethod]
+        public async Task Browser_KeepsTheSourcesSessionAcrossARestart()
+        {
+            var executable = Environment.GetEnvironmentVariable("JULARR_BROWSER");
+            if (string.IsNullOrWhiteSpace(executable)) Assert.Inconclusive("JULARR_BROWSER names no browser.");
+            using var folder = new TemporaryDirectory();
+            using var server = new CheckPage { CheckCookie = "passed=yes; Max-Age=3600; path=/" };
+            var options = new BrowserOptions { Path = executable, ProfilePath = folder.Path, PageTimeoutSeconds = 60, AllowPrivateAddressesForTests = true };
+            await using (var first = new SourceBrowser(options))
+            {
+                StringAssert.Contains(await first.ReadPageAsync(server.Address, default), "The page behind the check");
+                await first.StopAsync();
+            }
+
+            Assert.AreEqual(1, server.Checks);
+            await using var second = new SourceBrowser(options);
+            StringAssert.Contains(await second.ReadPageAsync(new Uri(server.Address, "/next"), default), "The page behind the check");
+            Assert.AreEqual(1, server.Checks, "The restarted browser came back with its session and met no new check.");
+            await second.StopAsync();
+        }
+
+        private sealed class PacingClock : TimeProvider
+        {
+            public DateTimeOffset Now { get; set; } = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
+            public override DateTimeOffset GetUtcNow() => Now;
+        }
+
         [TestMethod]
         public async Task Browser_ReadsAPageBehindACheckAndFetchesItsFile()
         {
@@ -456,7 +556,9 @@ namespace Jularr.Backend.Tests
                 var primary = (await TabsAsync()).Single();
                 using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
                 var reading = source.ReadPagesAsync([new Uri(server.Address, "/needs-person?mirror=1"), new Uri(server.Address, "/needs-person?mirror=2")], cancelled.Token);
-                while ((await TabsAsync("DDoS-Guard")).Length < 2) await Task.Delay(50, limit.Token);
+                // One mirror per attempt: the source's check is asked once, in the primary page.
+                while ((await TabsAsync("DDoS-Guard")).Length < 1) await Task.Delay(50, limit.Token);
+                Assert.AreEqual(1, (await TabsAsync()).Length, "The second mirror is not opened beside the first.");
                 cancelled.Cancel();
                 await Assert.ThrowsAsync<OperationCanceledException>(async () => { await reading; });
                 var remaining = await TabsAsync();
@@ -496,7 +598,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Browser_ReadsSeveralAddressesAtTheSameTime()
+        public async Task Browser_ReadsTheFirstOfSeveralMirrors()
         {
             var browser = Environment.GetEnvironmentVariable("JULARR_BROWSER");
             if (string.IsNullOrWhiteSpace(browser))
@@ -508,7 +610,7 @@ namespace Jularr.Backend.Tests
             using var server = new CheckPage();
             using var source = new SourceBrowser(new BrowserOptions { Path = browser, ProfilePath = folder.Path, PageTimeoutSeconds = 60, AllowPrivateAddressesForTests = true });
 
-            // The first address that answers wins; the mirrors are read at the same time.
+            // One mirror per attempt: the first one answers.
             var page = await source.ReadPagesAsync([server.Address, new Uri(server.Address, "/other")], CancellationToken.None);
             Assert.IsNotNull(page);
             StringAssert.Contains(page.Html, "The page behind the check");
@@ -704,6 +806,10 @@ namespace Jularr.Backend.Tests
 
             public Uri Address { get; }
             public string? LastCookie { get; private set; }
+
+            // The cookie the check leaves, and how often the check was shown.
+            public string CheckCookie { get; init; } = "passed";
+            public int Checks { get; private set; }
             public TaskCompletionSource<string> ManualInput { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public TaskCompletionSource<string> SecondManualInput { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public TaskCompletionSource<Uri> ManualPageOpened { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -783,7 +889,8 @@ namespace Jularr.Backend.Tests
                     }
                     else
                     {
-                        var check = Encoding.UTF8.GetBytes("<html><head><title>DDoS-Guard</title></head><body>Checking your browser<script>document.cookie='passed';location.reload();</script></body></html>");
+                        Checks++;
+                        var check = Encoding.UTF8.GetBytes("<html><head><title>DDoS-Guard</title></head><body>Checking your browser<script>document.cookie='" + CheckCookie + "';location.reload();</script></body></html>");
                         context.Response.StatusCode = 403;
                         context.Response.ContentType = "text/html";
                         context.Response.ContentLength64 = check.Length;

@@ -431,6 +431,8 @@ namespace Jularr.Backend.Tests
             public bool HasManualControl { get; set; }
             public bool IsAvailable => true;
             public string? LastOutcome { get; set; }
+            public DateTimeOffset? Retry { get; set; }
+            public DateTimeOffset? RetryAt(Uri? address = null) => Retry;
             public SourceBrowserStatus Status => new("fixture-browser", null, "fixture-profile", true, null, null, LastOutcome, null, null, 0);
             public IReadOnlyList<SourceBrowserEvent> Events { get; set; } = [];
             public int Starts { get; private set; }

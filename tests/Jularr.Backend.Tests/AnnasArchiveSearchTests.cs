@@ -98,6 +98,49 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(2, pages.Calls.Count(uri => uri.Host == "annas-archive.pk"));
         }
 
+        // A source that refused the browser is left alone on every mirror until its wait is over: no request, no page.
+        [TestMethod]
+        public async Task Search_WhileTheSourceWaits_AsksNoMirror()
+        {
+            var pages = new Pages(_ => Html(Fixture("search-list.html")));
+            using var http = new HttpClient(pages);
+            var browser = new Browser { IsRunning = true, Page = Fixture("search-list.html"), Retry = DateTimeOffset.UtcNow.AddMinutes(5) };
+            var client = new AnnasArchiveClient(http, new NoSourceGateResolver(), browser);
+            var error = await Assert.ThrowsExactlyAsync<AnnasArchiveException>(() => client.SearchAsync(new Uri("https://annas-archive.gl/"), "book", CancellationToken.None));
+            Assert.AreEqual(AnnasArchiveFailure.Gate, error.Failure);
+            await Assert.ThrowsExactlyAsync<AnnasArchiveException>(() => client.ReadSlowPageAsync(new Uri("https://annas-archive.pk/"), "2bb80dfcf9d670598bd71910e1001ecc", CancellationToken.None));
+            Assert.AreEqual(0, pages.Calls.Count);
+            Assert.AreEqual(0, browser.Reads + browser.SingleReads);
+
+            // Once the wait is over the source is asked again.
+            browser.Retry = DateTimeOffset.UtcNow.AddMinutes(-1);
+            Assert.AreEqual(1, (await client.SearchAsync(new Uri("https://annas-archive.gl/"), "book", CancellationToken.None)).Count);
+        }
+
+        // A 429 holds the whole source as long as its Retry-After asks; the next mirror is not tried at once.
+        [TestMethod]
+        public async Task Search_RateLimited_WaitsForRetryAfterAndAsksNoOtherMirror()
+        {
+            var pages = new Pages(_ =>
+            {
+                var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(20));
+                return limited;
+            });
+            using var http = new HttpClient(pages);
+            var browser = new Browser();
+            var client = new AnnasArchiveClient(http, new NoSourceGateResolver(), browser);
+            var error = await Assert.ThrowsExactlyAsync<AnnasArchiveException>(() => client.SearchAsync(new Uri("https://annas-archive.gl/"), "book", CancellationToken.None));
+            Assert.AreEqual(AnnasArchiveFailure.RateLimited, error.Failure);
+            Assert.AreEqual(1, pages.Calls.Count);
+            Assert.AreEqual(TimeSpan.FromMinutes(20), browser.Refusals.Single().RetryAfter);
+
+            // The slow download page holds the download like the source's check, for the same wait.
+            await Assert.ThrowsExactlyAsync<AnnasArchiveException>(() => client.ReadSlowPageAsync(new Uri("https://annas-archive.pk/"), "2bb80dfcf9d670598bd71910e1001ecc", CancellationToken.None));
+            Assert.AreEqual(2, pages.Calls.Count, "The other download servers are not asked after a 429.");
+            Assert.AreEqual(2, browser.Refusals.Count);
+        }
+
         [TestMethod]
         public async Task Search_CooldownExpires_ProbeCanRecover()
         {
@@ -262,6 +305,10 @@ namespace Jularr.Backend.Tests
             public Task<SourceBrowserStatus> StartAsync(CancellationToken ct) => Task.FromResult(Status);
             public Task StopAsync() => Task.CompletedTask;
             public Task ResetAsync() => Task.CompletedTask;
+            public DateTimeOffset? Retry { get; set; }
+            public List<(Uri Address, TimeSpan? RetryAfter)> Refusals { get; } = [];
+            public DateTimeOffset? RetryAt(Uri? address = null) => Retry;
+            public void Refused(Uri address, TimeSpan? retryAfter) => Refusals.Add((address, retryAfter));
         }
     }
 }

@@ -31,8 +31,10 @@ namespace Jularr.Backend.Data.Admin.Browser.V1
     {
         public BrowserStatusV1(string? path, string? remoteAddress, string profilePath, bool isAvailable, bool isRunning, string? version, string? lastUrl, string? lastOutcome, string? lastError,
             DateTime? lastAttemptAt, PageResult<BrowserEventV1> events, string installationState = "disabled", string? installationError = null,
-            long downloadedBytes = 0, long totalBytes = 0, string? installedVersion = null, long managedSizeBytes = 0, BrowserViewV1? manualView = null, string? display = null)
+            long downloadedBytes = 0, long totalBytes = 0, string? installedVersion = null, long managedSizeBytes = 0, BrowserViewV1? manualView = null, string? display = null,
+            DateTime? nextTryAt = null)
         {
+            NextTryAt = nextTryAt;
             Path = path;
             RemoteAddress = remoteAddress;
             ProfilePath = profilePath;
@@ -104,6 +106,10 @@ namespace Jularr.Backend.Data.Admin.Browser.V1
 
         [DataField(typeof(BrowserFields), nameof(BrowserFields.LastAttemptAt), false)]
         public DateTime? LastAttemptAt { get; }
+
+        // While a source that refused the browser waits: when it is asked again.
+        [DataField(typeof(BrowserFields), nameof(BrowserFields.NextTryAt), false)]
+        public DateTime? NextTryAt { get; }
 
         public PageResult<BrowserEventV1> Events { get; }
         public BrowserViewV1? ManualView { get; }
