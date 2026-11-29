@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Integrations.Data.Nas;
 using Jularr.Integrations.Logic.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.Core
 {
@@ -33,15 +34,16 @@ namespace Jularr.Backend.Service.Core
             return await PrepareAsync(await open(mountId), mountId, path, ct);
         }
 
-        // The relative path of the moved file inside the folder, "" when deleted, null when it stays.
-        public static async Task<string?> RecycleAsync(StorageFiles library, long storageMountId, string source, RecycleFolder? folder, string relativeTarget, CancellationToken ct)
+        // The relative path of the moved file inside the folder, "" when deleted; a file that stays says why, in the result and in the log.
+        public static async Task<Recycled> RecycleAsync(StorageFiles library, long storageMountId, string source, RecycleFolder? folder, string relativeTarget, ILogger logger,
+            CancellationToken ct)
         {
             try
             {
                 if (folder is null)
                 {
                     await library.DeleteFileAsync(source, ct);
-                    return "";
+                    return new Recycled("", null);
                 }
 
                 // An earlier recycled file of that name is kept beside it.
@@ -55,7 +57,7 @@ namespace Jularr.Backend.Service.Core
 
                 if (folder.StorageMountId == storageMountId)
                 {
-                    if (!await library.MoveAsync(source, target, ct)) return null;
+                    if (!await library.MoveAsync(source, target, ct)) throw new IOException("The recycle folder already holds that name.");
                 }
                 else
                 {
@@ -69,13 +71,35 @@ namespace Jularr.Backend.Service.Core
                     await library.DeleteFileAsync(source, ct);
                 }
 
-                return target[(folder.FolderPath.Length == 0 ? 0 : folder.FolderPath.Length + 1)..];
+                return new Recycled(target[(folder.FolderPath.Length == 0 ? 0 : folder.FolderPath.Length + 1)..], null);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NasMountException)
             {
-                return null;
+                return new Recycled(null, Kept(logger, source, exception));
             }
         }
+
+        // One warning per file that stays, with the reason and the storage's own words; never the connection's address or login.
+        public static FileKeptReason Kept(ILogger logger, string path, Exception exception)
+        {
+            var reason = Reason(exception);
+            var cause = exception.InnerException ?? exception;
+            logger.LogWarning("{Path} stays; it could not be moved or deleted: {Reason} ({Error}{Code}: {Message})", path, reason, exception.GetType().Name,
+                exception is NasMountException mount ? " " + mount.Code : "", cause.Message);
+            return reason;
+        }
+
+        // The NAS's refusal in plain terms: an SMB status, or the error number of a folder on this host (Linux errno, Windows HRESULT).
+        public static FileKeptReason Reason(Exception exception) => exception switch
+        {
+            NasMountException { Code: NasMountException.AccessDenied } or UnauthorizedAccessException => FileKeptReason.NoPermission,
+            NasMountException => FileKeptReason.Unreachable,
+            NasStatusException { Status: "STATUS_SHARING_VIOLATION" or "STATUS_FILE_LOCK_CONFLICT" or "STATUS_LOCK_NOT_GRANTED" } => FileKeptReason.InUse,
+            NasStatusException { Status: "STATUS_CANNOT_DELETE" or "STATUS_MEDIA_WRITE_PROTECTED" } => FileKeptReason.ReadOnly,
+            IOException { HResult: 16 or 26 or unchecked((int)0x80070020) or unchecked((int)0x80070021) } => FileKeptReason.InUse,
+            IOException { HResult: 30 or unchecked((int)0x80070013) } => FileKeptReason.ReadOnly,
+            _ => FileKeptReason.Other
+        };
 
         // A recycled file leaves with the folders it leaves empty, up to the recycle folder; false when it has to wait.
         public static async Task<bool> DeleteAsync(StorageFiles files, string folderPath, string relativePath, CancellationToken ct)
@@ -111,4 +135,7 @@ namespace Jularr.Backend.Service.Core
     }
 
     internal sealed record RecycleFolder(StorageFiles Files, long StorageMountId, string FolderPath);
+
+    // Where the file went (see RecycleAsync), or why it stays.
+    internal readonly record struct Recycled(string? RelativePath, FileKeptReason? KeptReason);
 }

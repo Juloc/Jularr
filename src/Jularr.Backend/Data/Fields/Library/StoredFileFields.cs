@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Enums.Field;
+using Jularr.Backend.Data.Enums.Library;
 using NpgsqlTypes;
 
 namespace Jularr.Backend.Data.Fields.Library
@@ -36,6 +37,7 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly BoolField IsMedia = new();
         public static readonly IntField DeletedCount = new() { Minimum = 0 };
         public static readonly IntField KeptCount = new() { Minimum = 0 };
+        public static readonly EnumField KeptReasonId = new(typeof(FileKeptReason)) { Required = false };
         public static readonly IntField UpdatedCount = new() { Minimum = 0 };
         public static readonly IntField PageCount = new() { Minimum = 1, Required = false };
         public static readonly StringField TrackLanguages = new() { MaximumLength = 4000, Required = false };

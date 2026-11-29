@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Admin.Wanted.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Admin.Activity.V1;
@@ -256,8 +257,7 @@ namespace Jularr.Frontend.Pages.Admin.Work
             }
 
             var result = await deleteFiles.ExecuteAsync<DeleteLibraryFilesResultV1>(new DeleteLibraryFilesParametersV1(), new DeleteLibraryFilesDataV1(storedFileIds), HttpContext.RequestAborted);
-            HintText(string.Format(CultureInfo.CurrentCulture, texts["work.files.deleted"], result.DeletedCount)
-                + (result.KeptCount > 0 ? " · " + string.Format(CultureInfo.CurrentCulture, texts["work.files.kept"], result.KeptCount) : ""));
+            HintText(string.Format(CultureInfo.CurrentCulture, texts["work.files.deleted"], result.DeletedCount) + Kept(result));
             return LocalRedirect(Address(Tab));
         }
 
@@ -265,11 +265,21 @@ namespace Jularr.Frontend.Pages.Admin.Work
         public async Task<IActionResult> OnPostDeleteUnitFilesAsync([BindRequired] long workUnitId)
         {
             var result = await deleteUnitFiles.ExecuteAsync<DeleteLibraryFilesResultV1>(new WorkUnitParametersV1(Id, workUnitId), default, HttpContext.RequestAborted);
-            HintText(string.Format(CultureInfo.CurrentCulture, texts["work.files.deleted"], result.DeletedCount)
-                + (result.KeptCount > 0 ? " · " + string.Format(CultureInfo.CurrentCulture, texts["work.files.kept"], result.KeptCount) : "")
+            HintText(string.Format(CultureInfo.CurrentCulture, texts["work.files.deleted"], result.DeletedCount) + Kept(result)
                 + (result.DeletedCount > 0 ? " · " + texts["work.files.unmonitored"] : ""));
             return LocalRedirect(Address(Tab));
         }
+
+        // Files that stay say why, in plain words: the most frequent reason of the storage.
+        private string Kept(DeleteLibraryFilesResultV1 result) => result.KeptCount == 0 ? "" : " · " + string.Format(CultureInfo.CurrentCulture, texts["work.files.kept"], result.KeptCount,
+            texts[result.KeptReasonId switch
+            {
+                FileKeptReason.NoPermission => "work.files.kept.noPermission",
+                FileKeptReason.Unreachable => "work.files.kept.unreachable",
+                FileKeptReason.InUse => "work.files.kept.inUse",
+                FileKeptReason.ReadOnly => "work.files.kept.readOnly",
+                _ => "work.files.kept.other"
+            }]);
 
         public async Task<IActionResult> OnPostEditFilesAsync(long[]? storedFileIds, string? qualityKey, string? audioLanguage)
         {
