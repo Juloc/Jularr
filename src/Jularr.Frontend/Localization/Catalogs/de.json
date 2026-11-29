@@ -6173,6 +6173,10 @@
    "Download folder is unreachable",
    "Download-Ordner ist nicht erreichbar"
   ],
+  "acquisition.outcome.import_library_not_mounted": [
+   "The library is not mounted: its folder is there, but the NAS is missing. Check the mount on the server.",
+   "Die Bibliothek ist nicht eingebunden: der Ordner ist da, aber das NAS fehlt. Mount auf dem Server prüfen."
+  ],
   "acquisition.outcome.import_library_unavailable": [
    "Library storage is unreachable",
    "Bibliotheksspeicher ist nicht erreichbar"
@@ -7686,6 +7690,18 @@
    "The share does not answer",
    "Die Freigabe antwortet nicht"
   ],
+  "storage.problem.storage_not_mounted": [
+   "Not mounted: the folder is there, but the NAS behind it is missing. Check the mount on the server.",
+   "Nicht eingebunden: der Ordner ist da, aber das NAS fehlt. Mount auf dem Server prüfen."
+  ],
+  "storage.problem.storage_mount_changed": [
+   "Mount changed: the folder now lies on another filesystem than before, usually because the NAS is missing. Check the mount on the server; if the change is intended, save the connection again.",
+   "Einbindung geändert: der Ordner liegt jetzt auf einem anderen Dateisystem als vorher, meist fehlt das NAS. Mount auf dem Server prüfen; ist das gewollt, die Verbindung neu speichern."
+  ],
+  "storage.health.NotMounted": [
+   "Not mounted",
+   "Nicht eingebunden"
+  ],
   "storage.problem.storage_unavailable": [
    "Not reachable or not mounted",
    "Nicht erreichbar oder nicht eingehängt"
@@ -9148,6 +9164,18 @@
   "errors.import_storage_unavailable": [
    "The storage became unavailable while importing.",
    "Der Speicher war beim Import nicht mehr erreichbar."
+  ],
+  "errors.storage_not_mounted": [
+   "Not mounted: the folder is there, but the NAS behind it is missing. Check the mount on the server.",
+   "Nicht eingebunden: der Ordner ist da, aber das NAS fehlt. Mount auf dem Server prüfen."
+  ],
+  "errors.storage_mount_changed": [
+   "Mount changed: the folder now lies on another filesystem than before, usually because the NAS is missing. Check the mount on the server; if the change is intended, save the connection again.",
+   "Einbindung geändert: der Ordner liegt jetzt auf einem anderen Dateisystem als vorher, meist fehlt das NAS. Mount auf dem Server prüfen; ist das gewollt, die Verbindung neu speichern."
+  ],
+  "errors.import_library_not_mounted": [
+   "The library is not mounted: its folder is there, but the NAS is missing. Check the mount on the server.",
+   "Die Bibliothek ist nicht eingebunden: der Ordner ist da, aber das NAS fehlt. Mount auf dem Server prüfen."
   ],
   "errors.import_library_unavailable": [
    "The library storage is not reachable.",

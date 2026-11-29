@@ -8,6 +8,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
@@ -189,6 +190,15 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await ctx.SaveStorageMountProbeAsync(probe, ct);
                 return true;
             }, CancellationToken);
+
+            // A folder whose NAS is gone would read as empty and mark every file missing: the scan does not run.
+            if (probe.StorageAvailabilityTypeId != StorageAvailabilityType.Available)
+            {
+                await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, 0, OperationStatusType.Failed,
+                    probe.DiagnosticCode ?? "storage_unavailable"), ct), CancellationToken);
+                return new UpdateResult(false);
+            }
+
             var storage = _storage.Open(mount);
             var directory = StoragePath.Check(root.RelativePath);
             var processed = 0L;

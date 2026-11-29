@@ -7,8 +7,10 @@ namespace Jularr.Backend.Data.Logic.Storage
 {
     internal sealed class StorageMountProbeData : BaseData
     {
-        public StorageMountProbeData(long storageMountId, StorageAvailabilityType storageAvailabilityTypeId, string? diagnosticCode, long? freeBytes, long? totalBytes)
+        public StorageMountProbeData(long storageMountId, StorageAvailabilityType storageAvailabilityTypeId, string? diagnosticCode, long? freeBytes, long? totalBytes,
+            string? filesystemIdentity = null)
         {
+            FilesystemIdentity = filesystemIdentity;
             StorageMountId = storageMountId;
             StorageAvailabilityTypeId = storageAvailabilityTypeId;
             DiagnosticCode = diagnosticCode;
@@ -30,6 +32,10 @@ namespace Jularr.Backend.Data.Logic.Storage
 
         [DataField(typeof(StorageMountStateFields), nameof(StorageMountStateFields.TotalBytes))]
         public long? TotalBytes { get; }
+
+        // A readable local folder with files; the first one is kept as the confirmed filesystem.
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.FilesystemIdentity))]
+        public string? FilesystemIdentity { get; }
     }
 
     // A mount the background check looks at again.

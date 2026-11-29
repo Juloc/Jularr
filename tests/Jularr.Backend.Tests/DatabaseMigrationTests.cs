@@ -1434,6 +1434,21 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task StorageMountIdentityMigration_AddsAnEmptyIdentity_AndKeepsTheConnections()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(StorageMountIdentityMigration_AddsAnEmptyIdentity_AndKeepsTheConnections));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, "INSERT INTO \"StorageMounts\" (\"Name\", \"StorageProtocolTypeId\", \"SharePath\", \"IsReadOnly\") VALUES ('media', 3, '/media', FALSE);");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0068_storage_mount_identity.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"StorageMounts\" WHERE \"Name\" = 'media' AND \"FilesystemIdentity\" IS NULL;"));
+            await ExecuteAsync(cs, "UPDATE \"StorageMounts\" SET \"FilesystemIdentity\" = 'nfs4:AB' WHERE \"Name\" = 'media';");
+        }
+
+        [TestMethod]
         public async Task LegacyBaselineDatabase_WithAPendingMigration_BacksUpThenMarksVersionOneAndMigrates()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

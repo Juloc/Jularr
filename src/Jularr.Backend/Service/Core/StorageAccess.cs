@@ -36,7 +36,11 @@ namespace Jularr.Backend.Service.Core
             var interactive = http?.HttpContext is not null;
             if (mount.StorageProtocolTypeId != StorageProtocolType.Smb || mount.IsVolume)
             {
-                return new LocalStorageFiles(options.Value.GetConnectionPath(mount.StorageProtocolTypeId, mount.Id, mount.SharePath)) { Gate = gate, Interactive = interactive };
+                return new LocalStorageFiles(options.Value.GetConnectionPath(mount.StorageProtocolTypeId, mount.Id, mount.SharePath), mount.FilesystemIdentity, mount.HasStoredFiles)
+                {
+                    Gate = gate,
+                    Interactive = interactive
+                };
             }
 
             // The share path names the share, then a folder inside it.
@@ -72,7 +76,7 @@ namespace Jularr.Backend.Service.Core
 
             var availability = probe.IsReadable ? StorageAvailabilityType.Available
                 : probe.Code == "permission_denied" ? StorageAvailabilityType.AccessDenied : StorageAvailabilityType.Offline;
-            return new StorageMountProbeData(mount.Id, availability, probe.Code, probe.FreeBytes, probe.TotalBytes);
+            return new StorageMountProbeData(mount.Id, availability, probe.Code, probe.FreeBytes, probe.TotalBytes, probe.FilesystemIdentity);
         }
     }
 }

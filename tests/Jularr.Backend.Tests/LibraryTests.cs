@@ -263,6 +263,71 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Storage_LocalPathWhoseNasDropped_IsNotMountedAndNeverScannedOrWritten()
+        {
+            using var storage = new TemporaryDirectory();
+            var library = System.IO.Path.Combine(storage.Path, "media");
+            Directory.CreateDirectory(System.IO.Path.Combine(library, "Movies"));
+            File.WriteAllText(System.IO.Path.Combine(library, "Movies", "Film (2020).mkv"), "film");
+            await using var host = await CreateHostAsync(storage.Path, settings: new Dictionary<string, string> { ["Storage:LocalPaths:2"] = library });
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/storage/mounts",
+                new SaveStorageMountDataV1("media", StorageProtocolType.Local, null, library, null, null, null, false, null));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var mountId = (await created.Content.ReadFromJsonAsync<CreateStorageMountResultV1>())!.Id;
+            using var rooted = await host.SendAsync(HttpMethod.Post, Roots, new CreateLibraryRootDataV1("Movies", MediaType.Movie, mountId, ""));
+            Assert.AreEqual(HttpStatusCode.OK, rooted.StatusCode, await rooted.Content.ReadAsStringAsync());
+            var rootId = (await rooted.Content.ReadFromJsonAsync<CreateLibraryRootResultV1>())!.Id;
+
+            // Online with files: the folder's filesystem is confirmed and the scan finds the film.
+            Assert.AreEqual(StorageAvailabilityType.Available, (await CheckAsync()).StorageAvailabilityTypeId);
+            var confirmed = await host.ScalarAsync("SELECT \"FilesystemIdentity\" FROM \"StorageMounts\" WHERE \"Id\" = " + mountId) as string;
+            Assert.IsNotNull(confirmed);
+            await ScanAsync(host, rootId);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NULL"));
+
+            // The NAS drops: only the empty mount point stays. Not online, the scan refuses and no file turns missing.
+            Directory.Move(library, library + ".nas");
+            Directory.CreateDirectory(library);
+            var empty = await CheckAsync();
+            Assert.AreEqual(StorageAvailabilityType.Offline, empty.StorageAvailabilityTypeId);
+            Assert.AreEqual("storage_not_mounted", empty.DiagnosticCode);
+            await ScanAsync(host, rootId);
+            Assert.AreEqual("storage_not_mounted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" ORDER BY \"Id\" DESC LIMIT 1"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NOT NULL"));
+            Assert.AreEqual(confirmed, await host.ScalarAsync("SELECT \"FilesystemIdentity\" FROM \"StorageMounts\" WHERE \"Id\" = " + mountId));
+
+            // Another filesystem than the confirmed one (stray files on the host disk) is no NAS either, also for writes.
+            File.WriteAllText(System.IO.Path.Combine(library, "stray.txt"), "host disk");
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"FilesystemIdentity\" = 'nfs4:00' WHERE \"Id\" = " + mountId);
+            var changed = await CheckAsync();
+            Assert.AreEqual("storage_mount_changed", changed.DiagnosticCode);
+            await ScanAsync(host, rootId);
+            Assert.AreEqual("storage_mount_changed", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" ORDER BY \"Id\" DESC LIMIT 1"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MissingSince\" IS NOT NULL"));
+            var files = new Jularr.Integrations.Logic.Storage.LocalStorageFiles(library, "nfs4:00");
+            var refused = await Assert.ThrowsExactlyAsync<Jularr.Integrations.Data.Nas.NasMountException>(() => files.CreateDirectoryAsync("Movies", CancellationToken.None));
+            Assert.AreEqual("storage_mount_changed", refused.Code);
+            Assert.IsFalse(Directory.Exists(System.IO.Path.Combine(library, "Movies")));
+
+            // The NAS is back: online again, and saving the connection forgets the confirmed filesystem.
+            Directory.Delete(library, true);
+            Directory.Move(library + ".nas", library);
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"FilesystemIdentity\" = '" + confirmed + "' WHERE \"Id\" = " + mountId);
+            Assert.AreEqual(StorageAvailabilityType.Available, (await CheckAsync()).StorageAvailabilityTypeId);
+            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/storage/mounts/" + mountId,
+                new SaveStorageMountDataV1("media", StorageProtocolType.Local, null, library, null, null, null, false, null));
+            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"FilesystemIdentity\" IS NULL FROM \"StorageMounts\" WHERE \"Id\" = " + mountId));
+
+            async Task<StorageMountStatusV1> CheckAsync()
+            {
+                using var check = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/storage/mounts/" + mountId + "/check");
+                Assert.AreEqual(HttpStatusCode.OK, check.StatusCode, await check.Content.ReadAsStringAsync());
+                return (await check.Content.ReadFromJsonAsync<StorageMountStatusV1>())!;
+            }
+        }
+
+        [TestMethod]
         public async Task Storage_LocalPathsWakeAndBrowsing_StayInsideConfiguredConnections()
         {
             using var storage = new TemporaryDirectory();
