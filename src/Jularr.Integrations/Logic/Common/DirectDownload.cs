@@ -134,21 +134,7 @@ namespace Jularr.Integrations.Logic.Common
                 throw new DirectDownloadException(DirectDownloadFailure.TimedOut, "The source stopped sending the file.", exception);
             }
 
-            // A page sent under a file's type is no file either.
-            if (await IsPageAsync(destination, ct))
-            {
-                throw new DirectDownloadException(DirectDownloadFailure.NotAFile, "The source returned a web page instead of the file.");
-            }
-        }
-
-        // The start of a written file shows a web page: markup that opens with a document or html tag.
-        public static async Task<bool> IsPageAsync(string path, CancellationToken ct)
-        {
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024, useAsync: true);
-            var head = new byte[1024];
-            var read = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
-            var text = global::System.Text.Encoding.UTF8.GetString(head, 0, read).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
-            return text.StartsWith('<') && (text.Contains("<!doctype html", StringComparison.OrdinalIgnoreCase) || text.Contains("<html", StringComparison.OrdinalIgnoreCase));
+            // Bytes under a file's type stay the source's file: the source checks them (Anna's Archive) or the import holds them for a person.
         }
 
         private static bool IsPageType(string? mediaType) =>
