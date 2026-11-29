@@ -49,12 +49,13 @@ namespace Jularr.Backend.Service.Core
         }
 
         // An administrator deletes files: each goes as a replaced file does (deleted or recycled); the unit is missing again and its target is searched at once.
-        // A file that cannot be removed stays and is counted as kept. Subtitles beside a chosen media file go with it.
-        public async Task<(int Deleted, int Kept)> DeleteAsync(LogicContext context, IReadOnlyList<long> storedFileIds, long accountId, CancellationToken ct)
+        // A file that cannot be removed stays and is counted as kept, with the most frequent reason. Subtitles beside a chosen media file go with it.
+        // unmonitorsEmptied switches off every unit left without a file, whatever the setting says.
+        public async Task<FilesDeleted> DeleteAsync(LogicContext context, IReadOnlyList<long> storedFileIds, long accountId, CancellationToken ct, bool unmonitorsEmptied = false)
         {
             var (settings, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ctx.ReadReplacementSettingsAsync(token), await ctx.ReadDeletableFilesAsync(new DeletableFilesQueryData([.. storedFileIds]), token)), ct);
-            var gone = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing)), ct);
+            var (gone, kept) = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing)), ct);
             if (gone.Count > 0)
             {
                 var chosen = files.Where(file => file.IsMedia || storedFileIds.Contains(file.StoredFileId)).Select(file => file.StoredFileId).ToHashSet();
@@ -65,19 +66,19 @@ namespace Jularr.Backend.Service.Core
                         await ctx.RecordActivityAsync(new ActivityEventData(ActivityEventType.FileDeleted, storedFileId: retired.StoredFileId, accountId: accountId), token);
                     }
 
-                    await ctx.ForgetDeletedFilesAsync(new DeletedFilesData(JsonSerializer.Serialize(gone), settings.UnmonitorsDeletedUnits), token);
+                    await ctx.ForgetDeletedFilesAsync(new DeletedFilesData(JsonSerializer.Serialize(gone), settings.UnmonitorsDeletedUnits || unmonitorsEmptied), token);
                     return true;
                 }, ct);
             }
 
-            return (gone.Count, files.Count - gone.Count);
+            return new FilesDeleted(gone.Count, kept.Count, FilesDeleted.MostFrequent(kept));
         }
 
         // A file that cannot be moved, on an unreachable library or with an unusable recycle folder, stays as a further version. The history names each file that went.
         private async Task RetireAsync(LogicContext context, ReplacementSettingsData settings, IReadOnlyList<ReplacedFileData> files, ActivityEventType eventType, long? accountId,
             CancellationToken ct)
         {
-            var retired = await MoveOutAsync(context, settings, files.DistinctBy(file => file.StoredFileId)
+            var (retired, _) = await MoveOutAsync(context, settings, files.DistinctBy(file => file.StoredFileId)
                 .Select(file => new FileToRetire(file.StoredFileId, file.NewMediaAssetId, file.StorageMountId, file.RootPath, file.RelativePath, false)), ct);
             if (retired.Count > 0)
             {
@@ -94,10 +95,11 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        // Deletes or recycles each file as configured; the files that went are returned, the others stay where they are.
-        private async Task<List<RetiredFile>> MoveOutAsync(LogicContext context, ReplacementSettingsData settings, IEnumerable<FileToRetire> files, CancellationToken ct)
+        // Deletes or recycles each file as configured; the files that went are returned, the others stay where they are and give their reason.
+        private async Task<(List<RetiredFile> Retired, List<FileKeptReason> Kept)> MoveOutAsync(LogicContext context, ReplacementSettingsData settings, IEnumerable<FileToRetire> files, CancellationToken ct)
         {
             var retired = new List<RetiredFile>();
+            var kept = new List<FileKeptReason>();
             var connections = new Dictionary<long, StorageFiles>();
             async Task<StorageFiles> OpenAsync(long storageMountId)
             {
@@ -119,28 +121,36 @@ namespace Jularr.Backend.Service.Core
                     continue;
                 }
 
+                var source = StoragePath.Combine(file.RootPath, file.RelativePath);
                 try
                 {
                     var library = await OpenAsync(file.StorageMountId);
-                    var source = StoragePath.Combine(file.RootPath, file.RelativePath);
                     var folder = await LibraryRecycleBin.FolderAsync(OpenAsync, settings, file.StorageMountId, file.RootPath, ct);
                     var target = settings.RecycleModeId == RecycleMode.OwnFolder ? source : file.RelativePath;
-                    if (await LibraryRecycleBin.RecycleAsync(library, file.StorageMountId, source, folder, target, ct) is not { } recycled)
+                    var recycled = await LibraryRecycleBin.RecycleAsync(library, file.StorageMountId, source, folder, target, _logger, ct);
+                    if (recycled.RelativePath is { } path)
                     {
-                        _logger.LogWarning("{Path} stays; it could not be moved or deleted.", file.RelativePath);
+                        retired.Add(new RetiredFile(file.StoredFileId, file.NewMediaAssetId, folder?.StorageMountId, folder?.FolderPath, path.Length == 0 ? null : path));
                     }
                     else
                     {
-                        retired.Add(new RetiredFile(file.StoredFileId, file.NewMediaAssetId, folder?.StorageMountId, folder?.FolderPath, recycled.Length == 0 ? null : recycled));
+                        kept.Add(recycled.KeptReason ?? FileKeptReason.Other);
                     }
                 }
                 catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
                 {
-                    _logger.LogWarning(exception, "{Path} stays; it could not be removed.", file.RelativePath);
+                    // The library or the recycle folder cannot be opened.
+                    kept.Add(LibraryRecycleBin.Kept(_logger, source, exception));
                 }
             }
 
-            return retired;
+            return (retired, kept);
+        }
+
+        internal sealed record FilesDeleted(int Deleted, int Kept, FileKeptReason? KeptReason)
+        {
+            public static FileKeptReason? MostFrequent(IReadOnlyList<FileKeptReason> reasons) =>
+                reasons.Count == 0 ? null : reasons.GroupBy(reason => reason).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).First().Key;
         }
 
         private sealed record FileToRetire(long StoredFileId, long? NewMediaAssetId, long StorageMountId, string RootPath, string RelativePath, bool IsMissing);

@@ -113,7 +113,7 @@ namespace Jularr.Integrations.Logic.Storage
                 case NTStatus.STATUS_NETWORK_NAME_DELETED or NTStatus.STATUS_USER_SESSION_DELETED:
                     throw new SessionLostException();
                 default:
-                    throw new IOException("The SMB server answered " + status + ".");
+                    throw new NasStatusException(status.ToString());
             }
         }
 

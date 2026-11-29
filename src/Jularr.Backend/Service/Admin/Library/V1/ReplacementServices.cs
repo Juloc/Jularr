@@ -110,8 +110,8 @@ namespace Jularr.Backend.Service.Admin.Library.V1
         protected override async Task<IServiceOutput> OnExecute()
         {
             // At once and without a second question, like Sonarr: the setting of replaced files decides between deleting and recycling.
-            var (deleted, kept) = await _replacements.DeleteAsync(Context, Data.StoredFileIds, Auth.AccountId!.Value, CancellationToken);
-            return new DeleteLibraryFilesResultV1(deleted, kept);
+            var result = await _replacements.DeleteAsync(Context, Data.StoredFileIds, Auth.AccountId!.Value, CancellationToken);
+            return new DeleteLibraryFilesResultV1(result.Deleted, result.Kept, result.KeptReason);
         }
     }
 

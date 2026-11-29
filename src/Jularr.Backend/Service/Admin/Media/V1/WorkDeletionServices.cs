@@ -89,8 +89,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             // A file that cannot be removed, on a library that is not reachable, keeps the title: it never counts as deleted.
             if (deletesFiles && facts.StoredFileIds.Length > 0)
             {
-                var (_, kept) = await replacements.DeleteAsync(context, facts.StoredFileIds, accountId, ct);
-                if (kept > 0)
+                var deleted = await replacements.DeleteAsync(context, facts.StoredFileIds, accountId, ct);
+                if (deleted.Kept > 0)
                 {
                     throw new DataValidationException(nameof(DeleteWorkDataV1.DeletesFiles), "files_stay");
                 }

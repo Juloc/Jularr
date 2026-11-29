@@ -264,6 +264,34 @@ namespace Jularr.E2E.Tests
 
                 await page.SetViewportSizeAsync(1280, 900);
 
+                // A folder Jularr may not write to keeps every file: the hint says why, nothing is switched off, and it fits every screen.
+                var showFolder = Path.Combine(folders.Library, "Series", "Test");
+                var mode = File.GetUnixFileMode(showFolder);
+                var monitored = await jularr.ScalarAsync($"SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkId\" = {workId} AND \"WorkUnitTypeId\" = 2 AND \"IsMonitored\"");
+                File.SetUnixFileMode(showFolder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                try
+                {
+                    await page.Locator(".work-season__head [data-delete-kind=season]").First.ClickAsync();
+                    await Steps.FollowAsync(page, question.GetByRole(AriaRole.Button, new() { Name = "Delete files", Exact = true }));
+                    var toast = page.Locator("[data-action-toast]");
+                    await Assertions.Expect(toast).ToContainTextAsync(episodeNumbers.Length + " stay: the NAS does not let Jularr delete them (no rights)");
+                    await Assertions.Expect(toast).Not.ToContainTextAsync("not monitored any more");
+                    foreach (var (name, width, height) in new[] { ("mobile", 375, 812), ("tablet", 820, 1180), ("desktop", 1440, 900) })
+                    {
+                        await page.SetViewportSizeAsync(width, height);
+                        Assert.IsFalse(await page.Locator("body").EvaluateAsync<bool>("body => body.scrollWidth > innerWidth + 1"), "The hint runs wider than the " + name + ".");
+                        await Evidence.SaveAsync(page, "work-files-kept-" + name);
+                    }
+                }
+                finally
+                {
+                    File.SetUnixFileMode(showFolder, mode);
+                }
+
+                Assert.AreEqual(episodeNumbers.Length, Directory.EnumerateFiles(showFolder).Count(), "A file went from a folder Jularr may not write to.");
+                Assert.AreEqual(monitored, await jularr.ScalarAsync($"SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkId\" = {workId} AND \"WorkUnitTypeId\" = 2 AND \"IsMonitored\""), "Kept files switched their episodes off.");
+                await page.SetViewportSizeAsync(1280, 900);
+
                 // The season takes the files of all its episodes and every episode of it is not monitored any more; the episodes stay in the list.
                 await page.Locator(".work-season__head [data-delete-kind=season]").First.ClickAsync();
                 await Assertions.Expect(question).ToContainTextAsync("every episode of");

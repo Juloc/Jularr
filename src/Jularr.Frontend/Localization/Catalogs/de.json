@@ -9674,8 +9674,28 @@
    "{0} gelöscht"
   ],
   "work.files.kept": [
-   "{0} could not be removed and stay",
-   "{0} konnten nicht entfernt werden und bleiben"
+   "{0} stay: {1}",
+   "{0} bleiben: {1}"
+  ],
+  "work.files.kept.noPermission": [
+   "the NAS does not let Jularr delete them (no rights)",
+   "Das NAS erlaubt Jularr das Löschen nicht (keine Rechte)"
+  ],
+  "work.files.kept.unreachable": [
+   "the share is not reachable",
+   "Die Freigabe ist nicht erreichbar"
+  ],
+  "work.files.kept.inUse": [
+   "they are in use (locked)",
+   "Sie sind gerade in Benutzung (gesperrt)"
+  ],
+  "work.files.kept.readOnly": [
+   "they are read-only",
+   "Sie sind schreibgeschützt"
+  ],
+  "work.files.kept.other": [
+   "the storage reported an error, see the log",
+   "Der Speicher meldete einen Fehler, siehe Log"
   ],
   "work.files.renamed": [
    "{0} renamed, {1} skipped",
