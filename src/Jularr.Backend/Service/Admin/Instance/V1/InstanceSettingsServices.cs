@@ -41,8 +41,7 @@ namespace Jularr.Backend.Service.Admin.Instance.V1
                     settings."BackupIntervalHours",
                     settings."BackupKeep",
                     settings."ProviderSyncIntervalMinutes",
-                    settings."WantedSearchIntervalMinutes",
-                    settings."RedownloadFailed"
+                    settings."WantedSearchIntervalMinutes"
                 FROM
                     "InstanceSettings" AS settings
                 WHERE
@@ -77,7 +76,7 @@ namespace Jularr.Backend.Service.Admin.Instance.V1
             await Context.UpdateInstanceSettingsAsync(new InstanceSettingsUpdateData(Data.Name, Data.UiLocaleId, Data.Version, Data.ReadingCacheMegabytes, Data.ReadingCacheWorks,
                 Data.UsersConfirmSources, Data.LibraryScanIntervalHours, Data.HistoryRetentionDays, Data.HistoryMegabytes,
                 Data.CollectionLimit, Data.UnitGroupLimit, Data.SubtitleLanguages, Data.PublicUrl, Data.TrustedProxies, Data.BackupIntervalHours, Data.BackupKeep, Data.ProviderSyncIntervalMinutes,
-                Data.WantedSearchIntervalMinutes, Data.RedownloadFailed), CancellationToken);
+                Data.WantedSearchIntervalMinutes), CancellationToken);
             _saved = await Context.ReadTrustedProxiesAsync(CancellationToken);
             _workerSettings = await Context.ReadWorkerSettingsAsync(CancellationToken);
             return new UpdateResult(true);

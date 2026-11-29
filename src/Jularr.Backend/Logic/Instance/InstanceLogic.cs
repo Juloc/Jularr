@@ -81,6 +81,22 @@ namespace Jularr.Backend.Logic.Instance
             return (await ctx.ReadOptionalAsync<RedownloadFailedData>(sql, ct))?.RedownloadFailed ?? true;
         }
 
+        public static async Task SetRedownloadFailedAsync(this LogicContext ctx, RedownloadFailedData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "InstanceSettings" AS settings
+                SET
+                    "RedownloadFailed" = @RedownloadFailed
+                WHERE
+                    settings."Id" = 1;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task UpdateInstanceSettingsAsync(this LogicContext ctx, InstanceSettingsUpdateData data, CancellationToken ct)
         {
             await ctx.RequireEnabledUiLocaleAsync(data.UiLocaleId, nameof(data.UiLocaleId), ct);
@@ -126,7 +142,6 @@ namespace Jularr.Backend.Logic.Instance
                     "BackupKeep" = coalesce(@BackupKeep, settings."BackupKeep"),
                     "ProviderSyncIntervalMinutes" = coalesce(@ProviderSyncIntervalMinutes, settings."ProviderSyncIntervalMinutes"),
                     "WantedSearchIntervalMinutes" = coalesce(@WantedSearchIntervalMinutes, settings."WantedSearchIntervalMinutes"),
-                    "RedownloadFailed" = coalesce(@RedownloadFailed, settings."RedownloadFailed"),
                     "HistoryRetentionDays" = coalesce(@HistoryRetentionDays, settings."HistoryRetentionDays"),
                     "HistoryMegabytes" = coalesce(@HistoryMegabytes, settings."HistoryMegabytes"),
                     "CollectionLimit" = coalesce(@CollectionLimit, settings."CollectionLimit"),

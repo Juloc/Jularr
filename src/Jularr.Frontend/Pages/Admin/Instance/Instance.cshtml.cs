@@ -51,13 +51,7 @@ namespace Jularr.Frontend.Pages.Admin.Instance
                         schedules.Range(item => item.BackupIntervalHours, "admin.instance.backupIntervalHours");
                         schedules.Range(item => item.BackupKeep, "admin.instance.backupKeep");
                         schedules.Range(item => item.ProviderSyncIntervalMinutes, "admin.instance.providerSyncIntervalMinutes");
-                        if (texts.Can(null, "Acquisition"))
-                        {
-                            schedules.Range(item => item.WantedSearchIntervalMinutes, "admin.instance.wantedSearchIntervalMinutes");
-                            // As Sonarr's "Redownload failed": a download of a quality the profile does not allow fails, is blocked and searched again.
-                            schedules.Select(item => item.RedownloadFailed, "admin.instance.redownloadFailed",
-                                [new SelectOption("True", texts["common.yes"]), new SelectOption("False", texts["common.no"])], new FieldHelp(Info: "admin.instance.redownloadFailedHint"));
-                        }
+                        if (texts.Can(null, "Acquisition")) schedules.Range(item => item.WantedSearchIntervalMinutes, "admin.instance.wantedSearchIntervalMinutes");
                     });
 
                     form.Section("settings.instance.history", history =>
@@ -84,7 +78,7 @@ namespace Jularr.Frontend.Pages.Admin.Instance
                     _input ?? new UpdateInstanceSettingsDataV1(settings.Name, settings.UiLocaleId, settings.Version, settings.ReadingCacheMegabytes, settings.ReadingCacheWorks, settings.UsersConfirmSources,
                         settings.LibraryScanIntervalHours, settings.HistoryRetentionDays, settings.HistoryMegabytes, settings.CollectionLimit,
                         settings.UnitGroupLimit, settings.SubtitleLanguages, settings.PublicUrl, settings.TrustedProxies, settings.BackupIntervalHours, settings.BackupKeep,
-                        settings.ProviderSyncIntervalMinutes, settings.WantedSearchIntervalMinutes, settings.RedownloadFailed), FormError));
+                        settings.ProviderSyncIntervalMinutes, settings.WantedSearchIntervalMinutes), FormError));
             }
             else if (FormError is not null)
             {
@@ -102,13 +96,13 @@ namespace Jularr.Frontend.Pages.Admin.Instance
         public async Task<IActionResult> OnPostAsync(string? name, long uiLocaleId, long version, int? readingCacheMegabytes, int? readingCacheWorks,
             bool? usersConfirmSources, int? libraryScanIntervalHours, int? historyRetentionDays, int? historyMegabytes,
             int? collectionLimit, int? unitGroupLimit, string? subtitleLanguages, string? publicUrl, string? trustedProxies, int? backupIntervalHours, int? backupKeep,
-            int? providerSyncIntervalMinutes, int? wantedSearchIntervalMinutes, bool? redownloadFailed)
+            int? providerSyncIntervalMinutes, int? wantedSearchIntervalMinutes)
         {
             // Save through the service.
             _input = new UpdateInstanceSettingsDataV1(name ?? "", uiLocaleId, version, readingCacheMegabytes, readingCacheWorks, usersConfirmSources, libraryScanIntervalHours,
                 historyRetentionDays, historyMegabytes, collectionLimit, unitGroupLimit,
                 subtitleLanguages is null ? null : [subtitleLanguages], publicUrl, trustedProxies is null ? null : [trustedProxies], backupIntervalHours, backupKeep,
-                providerSyncIntervalMinutes, wantedSearchIntervalMinutes, redownloadFailed);
+                providerSyncIntervalMinutes, wantedSearchIntervalMinutes);
             await update.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), _input, HttpContext.RequestAborted);
             return LocalRedirect(Home);
         }

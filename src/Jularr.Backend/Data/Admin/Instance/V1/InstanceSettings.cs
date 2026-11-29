@@ -15,9 +15,8 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
     {
         public InstanceSettingsDetailsV1(string name, long uiLocaleId, long version, int readingCacheMegabytes, int readingCacheWorks, bool usersConfirmSources, int libraryScanIntervalHours,
             int historyRetentionDays, int historyMegabytes, int collectionLimit, int unitGroupLimit, string[] subtitleLanguages, string? publicUrl, string[] trustedProxies,
-            int backupIntervalHours, int backupKeep, int providerSyncIntervalMinutes, int wantedSearchIntervalMinutes, bool redownloadFailed = true)
+            int backupIntervalHours, int backupKeep, int providerSyncIntervalMinutes, int wantedSearchIntervalMinutes)
         {
-            RedownloadFailed = redownloadFailed;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             BackupKeep = backupKeep;
@@ -78,10 +77,6 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.WantedSearchIntervalMinutes))]
         public int WantedSearchIntervalMinutes { get; }
 
-        // As Sonarr's "Redownload failed": a download whose files' quality the profile does not allow fails, is blocked and searched again instead of waiting for a person.
-        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
-        public bool RedownloadFailed { get; }
-
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.HistoryRetentionDays))]
         public int HistoryRetentionDays { get; }
 
@@ -111,9 +106,8 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
         public UpdateInstanceSettingsDataV1(string name, long uiLocaleId, long version, int? readingCacheMegabytes = null, int? readingCacheWorks = null, bool? usersConfirmSources = null,
             int? libraryScanIntervalHours = null, int? historyRetentionDays = null, int? historyMegabytes = null, int? collectionLimit = null, int? unitGroupLimit = null,
             string[]? subtitleLanguages = null, string? publicUrl = null, string[]? trustedProxies = null,
-            int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null, bool? redownloadFailed = null)
+            int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null)
         {
-            RedownloadFailed = redownloadFailed;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             BackupKeep = backupKeep;
@@ -158,9 +152,6 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.WantedSearchIntervalMinutes), false)]
         public int? WantedSearchIntervalMinutes { get; }
-
-        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed), false)]
-        public bool? RedownloadFailed { get; }
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.HistoryRetentionDays), false)]
         public int? HistoryRetentionDays { get; }

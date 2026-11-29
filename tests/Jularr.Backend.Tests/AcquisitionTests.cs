@@ -6,7 +6,6 @@ using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Acquisition.V1;
 using Jularr.Backend.Data.Admin.Activity.V1;
-using Jularr.Backend.Data.Admin.Instance.V1;
 using Jularr.Backend.Data.Admin.Library.V1;
 using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Admin.Provider.V1;
@@ -245,14 +244,18 @@ namespace Jularr.Backend.Tests
                 using var storage = new TemporaryDirectory();
                 using var downloads = new TemporaryDirectory();
                 var usenet = new FakeUsenet();
-                await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet);
-                using (var read = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/instance/settings"))
+                await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet, razor: true);
+                using (var read = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/failed-handling"))
                 {
-                    var instance = (await read.Content.ReadFromJsonAsync<InstanceSettingsDetailsV1>())!;
-                    Assert.IsTrue(instance.RedownloadFailed, "On by default.");
-                    using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/instance/settings",
-                        new UpdateInstanceSettingsDataV1(instance.Name, instance.UiLocaleId, instance.Version, redownloadFailed: redownload));
-                    Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+                    Assert.IsTrue((await read.Content.ReadFromJsonAsync<FailedDownloadHandlingV1>())!.RedownloadFailed, "On by default.");
+                    // The Downloads page's card for every downloader saves it.
+                    using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Downloads");
+                    StringAssert.Contains(await page.Content.ReadAsStringAsync(), "id=\"downloads-redownload-failed\"");
+                    using var saved = await host.SendAsync(HttpMethod.Post, "/Admin/Downloads?handler=FailedHandling",
+                        new Dictionary<string, string> { ["redownloadFailed"] = redownload ? "true" : "false" });
+                    Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+                    using var again = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/failed-handling");
+                    Assert.AreEqual(redownload, (await again.Content.ReadFromJsonAsync<FailedDownloadHandlingV1>())!.RedownloadFailed);
                 }
 
                 var movies = (await ReadProfilesAsync(host)).Single(profile => profile.DefaultFor.Contains(AcquisitionMediaKind.Movie));
