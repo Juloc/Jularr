@@ -435,6 +435,91 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, reader.StatusCode, await reader.Content.ReadAsStringAsync());
         }
 
+        // Live: books stood at "downloading 99 %" with 29.3 KB, a page of the site in place of the book. Such a page fails the release, so the search takes
+        // another one, also when it comes under a file's type.
+        [TestMethod]
+        [DataRow("text/html")]
+        [DataRow("application/octet-stream")]
+        public async Task AnnasArchive_A29KbPageInPlaceOfTheBookFailsTheReleaseInsteadOfStandingAt99(string mediaType)
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var page = "<!DOCTYPE html><html><head><title>Anna's Archive</title></head><body>" + new string('x', 30000) + "</body></html>";
+            var sources = new FakeSources { FileContent = () => new StringContent(page, Encoding.UTF8, mediaType) };
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var created = await host.SendAsync(HttpMethod.Post, Connections, new SaveAcquisitionConnectionDataV1("Anna", AcquisitionConnectionType.AnnasArchive,
+                "https://annas.example.test", null, true, 60, [], null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var wantedId = await CreateWantedBookAsync(host);
+            await GrabAnnaAsync(host, wantedId);
+            await RunAsync<MonitorDownloadsV1>(host);
+            await WaitForSlowPageAsync(host);
+
+            Assert.IsTrue(sources.Requests.Any(request => request.StartsWith("files.example.test/", StringComparison.Ordinal)));
+            Assert.AreEqual("download_not_a_file", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
+            Assert.AreEqual("download_not_a_file", await host.ScalarAsync("SELECT \"ReasonKey\" FROM \"AcquisitionReleases\" WHERE \"WantedItemId\" = " + wantedId));
+            Assert.AreEqual(0, Directory.EnumerateFiles(downloads.Path, "*", SearchOption.AllDirectories).Count(file => file.Contains("book.", StringComparison.Ordinal)));
+            Assert.AreEqual(0, Directory.EnumerateFiles(storage.Path, "*.epub", SearchOption.AllDirectories).Count());
+        }
+
+        // A source that stops sending ends the download as interrupted instead of leaving it at its last percent forever.
+        [TestMethod]
+        public async Task DirectDownload_AStalledFileEndsAsInterrupted()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeSources { FileContent = () => new StreamContent(new StallingStream(4096)) { Headers = { ContentLength = 100_000 } } };
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var created = await host.SendAsync(HttpMethod.Post, Connections, new SaveAcquisitionConnectionDataV1("Anna", AcquisitionConnectionType.AnnasArchive,
+                "https://annas.example.test", FakeSources.MemberKey, true, 60, [], null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var wantedId = await CreateWantedBookAsync(host);
+            await GrabAnnaAsync(host, wantedId);
+            var limit = Service.System.Acquisition.V1.RunDirectDownloadJobV1.StallLimit;
+            Service.System.Acquisition.V1.RunDirectDownloadJobV1.StallLimit = TimeSpan.FromSeconds(2);
+            try
+            {
+                await RunAsync<MonitorDownloadsV1>(host).WaitAsync(TimeSpan.FromSeconds(60));
+            }
+            finally
+            {
+                Service.System.Acquisition.V1.RunDirectDownloadJobV1.StallLimit = limit;
+            }
+
+            Assert.AreEqual("download_interrupted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
+        }
+
+        // Sends its first bytes, then nothing more until the reader gives up.
+        private sealed class StallingStream(int first) : Stream
+        {
+            private int _left = first;
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                if (_left == 0)
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+
+                var count = Math.Min(_left, buffer.Length);
+                buffer.Span[..count].Fill((byte)'P');
+                _left -= count;
+                return count;
+            }
+        }
+
         [TestMethod]
         public async Task AnnasArchive_ClosingAssistanceResolvesWaitingDownloadsWithoutPastedLinks()
         {
@@ -1236,6 +1321,9 @@ namespace Jularr.Backend.Tests
             public ConcurrentBag<string> Requests { get; } = [];
             public Func<CancellationToken, Task>? BeforeDownloadAsync { get; set; }
 
+            // What the file host sends in place of the book.
+            public Func<HttpContent>? FileContent { get; set; }
+
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 var uri = request.RequestUri!;
@@ -1252,6 +1340,7 @@ namespace Jularr.Backend.Tests
                     "cdn.example.test" => Signed(uri),
                     "annas.example.test" or "other.example.test" or "annas-archive.gl" or "annas-archive.pk" or "annas-archive.org" => Annas(request),
                     "files.example.test" when uri.AbsolutePath == "/expired.epub" => new HttpResponseMessage(HttpStatusCode.Gone),
+                    "files.example.test" when FileContent is { } content => new HttpResponseMessage(HttpStatusCode.OK) { Content = content() },
                     "files.example.test" => Bytes(ReadingTests.BuildEpub("Pride and Prejudice")),
                     _ => Text("""{"queue":{"paused":false,"slots":[]},"history":{"slots":[]},"version":"4.5.0"}""", "application/json")
                 };

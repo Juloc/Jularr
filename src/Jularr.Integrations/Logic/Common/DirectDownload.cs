@@ -45,13 +45,17 @@ namespace Jularr.Integrations.Logic.Common
         public static async Task SaveFileAsync(HttpClient http, Uri uri, string destination, ISourceGateResolver gates, ISourceBrowser browser, long? maximumBytes,
             Func<long, IDisposable>? reserveWrite, CancellationToken ct, Func<long, long?, Task>? progress = null)
         {
+            var existed = File.Exists(destination);
             try
             {
                 using var response = await SendAsync(http, uri, null, gates, ct);
                 await SaveAsync(response, destination, maximumBytes, ct, reserveWrite, progress);
             }
-            catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.Gate)
+            catch (DirectDownloadException exception) when (exception.Failure == DirectDownloadFailure.Gate
+                || exception.Failure == DirectDownloadFailure.NotAFile && browser.IsAvailable)
             {
+                // A page in place of the file may still lead a real browser to it; without one it is no file.
+                if (!existed) File.Delete(destination);
                 if (progress is not null) await progress(0, null);
                 await browser.SaveFileAsync(uri, destination, maximumBytes, reserveWrite, ct, progress);
             }
@@ -109,10 +113,46 @@ namespace Jularr.Integrations.Logic.Common
                 throw new DirectDownloadException(DirectDownloadFailure.TooLarge, "The file is too large.");
             }
 
-            await using var source = await response.Content.ReadAsStreamAsync(ct);
-            if (progress is not null) await progress(0, response.Content.Headers.ContentLength);
-            await CopyAsync(source, destination, maximumBytes, reserveWrite, ct, progress, response.Content.Headers.ContentLength);
+            // A web page is never the file: a check page goes to the browser, any other page fails the download.
+            if (IsPageType(response.Content.Headers.ContentType?.MediaType))
+            {
+                var page = await ReadPageContentAsync(response, ct);
+                throw IsGatePage(page)
+                    ? new DirectDownloadException(DirectDownloadFailure.Gate, "The source returned a browser check instead of the file.")
+                    : new DirectDownloadException(DirectDownloadFailure.NotAFile, "The source returned a web page instead of the file.");
+            }
+
+            try
+            {
+                await using var source = await response.Content.ReadAsStreamAsync(ct);
+                if (progress is not null) await progress(0, response.Content.Headers.ContentLength);
+                await CopyAsync(source, destination, maximumBytes, reserveWrite, ct, progress, response.Content.Headers.ContentLength);
+            }
+            catch (Exception exception) when (exception is TaskCanceledException { InnerException: TimeoutException } or HttpIOException && !ct.IsCancellationRequested)
+            {
+                // The source stopped sending: the download ends instead of waiting.
+                throw new DirectDownloadException(DirectDownloadFailure.TimedOut, "The source stopped sending the file.", exception);
+            }
+
+            // A page sent under a file's type is no file either.
+            if (await IsPageAsync(destination, ct))
+            {
+                throw new DirectDownloadException(DirectDownloadFailure.NotAFile, "The source returned a web page instead of the file.");
+            }
         }
+
+        // The start of a written file shows a web page: markup that opens with a document or html tag.
+        public static async Task<bool> IsPageAsync(string path, CancellationToken ct)
+        {
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1024, useAsync: true);
+            var head = new byte[1024];
+            var read = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+            var text = global::System.Text.Encoding.UTF8.GetString(head, 0, read).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            return text.StartsWith('<') && (text.Contains("<!doctype html", StringComparison.OrdinalIgnoreCase) || text.Contains("<html", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool IsPageType(string? mediaType) =>
+            string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase) || string.Equals(mediaType, "application/xhtml+xml", StringComparison.OrdinalIgnoreCase);
 
         // The file is written in pieces; the limit and the reservation are the storage's rules.
         public static async Task CopyAsync(Stream source, string destination, long? maximumBytes, Func<long, IDisposable>? reserveWrite, CancellationToken ct, Func<long, long?, Task>? progress = null, long? sizeBytes = null)

@@ -2491,6 +2491,7 @@ namespace Jularr.Frontend.Localization
             new("acquisition.outcome.profile_missing", "No acquisition profile"),
             new("acquisition.outcome.download_failed", "Download failed"),
             new("acquisition.outcome.download_interrupted", "Download interrupted"),
+            new("acquisition.outcome.download_not_a_file", "The source sent a web page instead of the file; another release is searched"),
             new("acquisition.outcome.acquisition_unavailable", "Download client unavailable"),
             new("acquisition.outcome.usenet_credentials_rejected", "The news server rejected the user name or password"),
             new("acquisition.outcome.usenet_connection_limit", "The news server allows no more connections"),

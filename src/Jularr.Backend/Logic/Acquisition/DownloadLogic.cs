@@ -19,9 +19,10 @@ namespace Jularr.Backend.Logic.Acquisition
         // Failed releases are skipped automatically; interrupted downloads may be retried.
         public const string FailedReasonKey = "download_failed";
         public const string InterruptedReasonKey = "download_interrupted";
+        public const string NotAFileReasonKey = "download_not_a_file";
 
-        // A release that failed to download ("usenet_...": incomplete, repair or unpack failed) or that the import threw out ("import_...": no video, wrong series, only extras) is never taken again; an interrupted download may be.
-        public const string ReleaseFaultSql = "(release.\"ReasonKey\" = 'download_failed' OR release.\"ReasonKey\" LIKE 'import\\_%' OR release.\"ReasonKey\" LIKE 'usenet\\_%')";
+        // A release that failed to download (a web page in place of the file, "usenet_...": incomplete, repair or unpack failed) or that the import threw out ("import_...": no video, wrong series, only extras) is never taken again; an interrupted download may be.
+        public const string ReleaseFaultSql = "(release.\"ReasonKey\" IN ('download_failed', 'download_not_a_file') OR release.\"ReasonKey\" LIKE 'import\\_%' OR release.\"ReasonKey\" LIKE 'usenet\\_%')";
 
         public static Task<WantedTargetData> ReadWantedTargetAsync(this LogicContext ctx, long wantedItemId, CancellationToken ct)
         {

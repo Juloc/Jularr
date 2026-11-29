@@ -143,7 +143,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
         // Crash recovery: completion is committed before the caller can enqueue its remote cleanup.
         // The failures that are the release's own fault, as DownloadLogic.ReleaseFaultSql names them for the release.
-        private const string ReleaseFaultKeysSql = "(operation.\"ErrorKey\" = 'download_failed' OR operation.\"ErrorKey\" LIKE 'import\\_%' OR operation.\"ErrorKey\" LIKE 'usenet\\_%')";
+        private const string ReleaseFaultKeysSql = "(operation.\"ErrorKey\" IN ('download_failed', 'download_not_a_file') OR operation.\"ErrorKey\" LIKE 'import\\_%' OR operation.\"ErrorKey\" LIKE 'usenet\\_%')";
 
         // Rebuild missing ledger rows from finished Operations, but never touch attention/waiting imports.
         public static Task QueueMissedDownloadCleanupsAsync(this LogicContext ctx, CancellationToken ct)
