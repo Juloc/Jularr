@@ -20,13 +20,16 @@ namespace Jularr.Frontend.Pages.Admin.Queue
     // episode, quality, language, protocol, time left and progress, what a person can do with it and a drawer of details. A failed download is not in it: it is blocked when the
     // release was at fault, its target searched again and the failure kept in the History. An import that waits for a person stays with an orange warning and its reason,
     // a grab its indexer limited waits until the pause ends. Scans, imports and background jobs are the Jobs entry's Tasks.
-    public sealed partial class QueueModel(ReadActivityV1 read, RetryActivityV1 retry, DismissActivityV1 dismiss, SaveActivitySourceLinkV1 sourceLink, RemoveActivityDownloadV1 remove,
-        PauseActivityDownloadV1 pause, RetryActivityImportV1 retryImport, PauseActivityQueueV1 pauseQueue, ReadTorrentFilesV1 torrentFiles, FindManualImportWorksV1 find, ReadManualImportWorkV1 readWork,
+    public sealed partial class QueueModel(ReadActivityV1 read, RetryActivityV1 retry, DismissActivityV1 dismiss, SaveActivitySourceLinkV1 sourceLink,
+        PauseActivityDownloadV1 pause, RetryActivityImportV1 retryImport, RemoveActivityDownloadsV1 removeMany, ApplyActivityDownloadsV1 apply, PrioritizeActivityDownloadsV1 prioritize, PauseActivityQueueV1 pauseQueue, ReadTorrentFilesV1 torrentFiles, FindManualImportWorksV1 find, ReadManualImportWorkV1 readWork,
         ReadManualImportFilesV1 readFiles, PreviewManualImportV1 preview, RunManualImportV1 run, ReadManualImportDownloadV1 readDownload, RunManualImportDownloadV1 runDownload, ReadStorageMountsV1 mounts,
         ReadStorageMountV1 mount, ReadStorageDirectoriesV1 directories, ReadStorageLocalPathsV1 localPaths, IAntiforgery antiforgery, UiText texts, FrontendAssets assets, ILogger<QueueModel> logger) : JularrPage
     {
         private PageResult<ActivityItemV1>? _items;
         private BaseDataList<TorrentFileV1>? _openedTorrentFiles;
+        private const string BulkForm = "queue-bulk";
+        private const string BulkRemoveDialog = "queue-remove-selected";
+        private const string PriorityDialog = "queue-priority";
         private bool _torrentFileLookupFailed;
 
         [BindProperty(SupportsGet = true)]
@@ -43,6 +46,10 @@ namespace Jularr.Frontend.Pages.Admin.Queue
         // The entry whose drawer is open: its address works without script, with script the drawer opens in place.
         [BindProperty(SupportsGet = true, Name = "operation")]
         public long? OpenOperationId { get; set; }
+
+        // The entry whose remove dialog is open (the row's bin); with script it opens over the queue in place.
+        [BindProperty(SupportsGet = true, Name = "remove")]
+        public long? RemoveId { get; set; }
 
         [BindProperty(SupportsGet = true, Name = "files")]
         public bool ShowFiles { get; set; }
@@ -63,6 +70,8 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             page.Asset("Framework/Components/Truncated.entry.ts");
             page.Asset("Framework/Components/Drawer.entry.ts");
             page.Asset("Framework/Components/ActionDock.entry.ts");
+            page.Asset("Framework/Components/Modal.entry.ts");
+            page.Asset("Pages/Admin/Queue/Queue.entry.ts");
             var csrf = antiforgery.GetAndStoreTokens(HttpContext).RequestToken;
 
             // The media-type bar, then the row of the entry's views with the files switch, then the one table (or, in the files view, the torrent downloads).
@@ -73,7 +82,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             if (_items is { } items)
             {
                 var empty = new Div(new IconTile(Glyph("search", 22), UiTone.Neutral), new P(new Text(ShowFiles ? "activity.files.noJobs" : "activity.empty.Queue")));
-                var list = new ListPanel("activity.list", QueueColumns, [.. items.Items.Select(item => QueueRow(item, csrf))], empty).Modifier("activity-list activity-queue");
+                var list = new ListPanel("activity.list", Columns(), [.. items.Items.Select(item => QueueRow(item, csrf))], empty).Modifier("activity-list activity-queue");
                 page.Content.Add(ShowFiles ? list.Paged() : list);
                 if (!ShowFiles && items.Items.Count == QueueSize) page.Content.Add(new P(new Text("activity.limit")).Class("list-notice"));
                 page.Content.AddRange(items.Items.Select(item => DrawerOf(item, csrf)));
@@ -82,14 +91,34 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             if (FormError is not null && !IsImporting) page.Content.Add(new P(new Text(FormError.ResourceKey)).Attribute("role", "alert"));
 
             // The manual import is a dialog over the queue with its own dock; the queue's waits behind it.
-            if (IsImporting && texts.Can("acquisition.manage", "Acquisition")) ImportDialog(page, csrf!);
-            else page.Content.Add(Dock(csrf));
+            if (IsImporting && Manages) ImportDialog(page, csrf!);
+            else
+            {
+                if (Selects)
+                {
+                    page.Content.Add(new PostForm(Address(handler: "Bulk"), csrf, []).Attribute("id", BulkForm));
+                    page.Content.Add(BulkRemove());
+                    if (HasPriorities) page.Content.Add(PriorityChoice());
+                    page.Content.Add(RemoveDialog(RemoveId is { } removing ? _items?.Items.FirstOrDefault(item => item.Id == removing) : null, csrf));
+                }
+
+                page.Content.Add(Dock(csrf));
+            }
         }
 
+        private bool Manages => texts.Can("acquisition.manage", "Acquisition");
+
+        // The queue's rows are chosen as Sonarr's: a box on each, all of them in the head, shift-click for a range; the files view has none.
+        private bool Selects => Manages && !ShowFiles && _items is { Items.Count: > 0 };
+
+        // A priority is for a client that has them (SABnzbd).
+        private bool HasPriorities => _items?.Items.Any(item => item.DownloadClientKindId is { } kind && DownloadClientKinds.HasPriorities(kind)) == true;
+
         // Sonarr's columns: the state, the title, the episode and its title, quality, language, protocol, time left, progress and the actions; the narrower the list, the fewer.
-        private static readonly ListColumn[] QueueColumns =
+        private ListColumn[] Columns() =>
         [
-            new("table.status", ListRole.Status, Head: new Span(new Text("table.status")).Class("visually-hidden")), new("activity.item", ListRole.Main), new("queue.episode", ListRole.Data, 2), new("queue.episodeTitle", ListRole.Data, 1),
+            new("table.status", ListRole.Status, Head: new Span(new Text("table.status")).Class("visually-hidden")),
+            new("activity.item", ListRole.Main, Head: Selects ? ListIdentity.SelectAllHead(new Text("activity.item"), "queue.selectAll") : null), new("queue.episode", ListRole.Data, 2), new("queue.episodeTitle", ListRole.Data, 1),
             new("queue.quality", ListRole.Data, 2), new("queue.language", ListRole.Data, 1), new("queue.protocol", ListRole.Data, 1), new("queue.timeLeft"), new("queue.progress"),
             new("common.actions", ListRole.Actions)
         ];
@@ -112,13 +141,75 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             }
 
             // As Sonarr's queue: any folder is imported by hand.
-            if (texts.Can("acquisition.manage", "Acquisition"))
+            if (Manages)
             {
                 actions.Add(new A(Glyph("folder", 16), new Span(new Text("admin.manualImport.title")).Class("action-dock__text")).Class("button").Attribute("href", ImportAddress()));
             }
 
-            return new ActionDock(assets, "activity.actions", actions);
+            return new ActionDock(assets, "activity.actions", actions, Selects ? Bulk() : null);
         }
+
+        // The chosen rows, as Sonarr's bar: remove (Sonarr's dialog), read the waiting imports again, a priority where the client has them, and clear the choice.
+        private List<IUiComponent> Bulk()
+        {
+            var bulk = new List<IUiComponent>
+            {
+                Modal.Opener(new Button(Glyph("trash", 16), new Span(new Text("queue.remove")).Class("action-dock__text")).Class("button button--danger"), BulkRemoveDialog),
+                new Button(Glyph("sync", 16), new Span(new Text("activity.retryImport")).Class("action-dock__text")).Submit().Attribute("form", BulkForm).Attribute("name", "bulk").Attribute("value", "Retry")
+            };
+            if (HasPriorities) bulk.Add(Modal.Opener(new Button(Glyph("star", 16), new Span(new Text("queue.priority")).Class("action-dock__text")), PriorityDialog));
+            bulk.Add(new Button(Glyph("close", 18)).IconOnly(texts["downloads.clearSelection"]).Attribute("title", texts["downloads.clearSelection"]).Attribute("data-dock-clear", ""));
+            return bulk;
+        }
+
+        // Sonarr's remove dialog: how the entries leave (from the client, or only ignored when their import waits) and whether their releases are blocked, each choice with its line.
+        // The row's bin opens it for its entry: with script at once (Queue.entry.ts puts the entry in), without it the bin's address opens it filled in.
+        // The bar's opens it for the chosen ones, whose boxes belong to the bulk form.
+        private IUiComponent RemoveDialog(ActivityItemV1? item, string? csrf) => new Modal(assets, "queue-remove", "queue.remove.one",
+            [new P(new ValueText(item is null ? "" : string.Format(CultureInfo.CurrentCulture, texts["queue.remove.question"], item.WorkTitle ?? item.Title)))
+                    .Class("queue-remove__intro").Attribute("data-queue-remove-question", texts["queue.remove.question"]),
+                new PostForm(Address(handler: "Remove"), csrf, [("operationId", item?.Id.ToString(CultureInfo.InvariantCulture) ?? "")],
+                    RemovalChoices(null, item?.CanRetryImport ?? true), RemoveActions(null))],
+            open: item is not null, returnTo: item is null ? null : Address());
+
+        private IUiComponent BulkRemove() => new Modal(assets, BulkRemoveDialog, "queue.remove.selected",
+            [new P(new Text("queue.remove.selectedQuestion")).Class("queue-remove__intro"), RemovalChoices(BulkForm, true), RemoveActions(BulkForm)]);
+
+        private IUiComponent RemovalChoices(string? form, bool canIgnore) => new Div(
+            new Fieldset(new Legend(new Text("queue.remove.method")),
+                Choice(form, "queueRemovalMethodTypeId", nameof(QueueRemovalMethodType.RemoveFromClient), "queue.remove.fromClient", "queue.remove.fromClientHint", true),
+                Choice(form, "queueRemovalMethodTypeId", nameof(QueueRemovalMethodType.Ignore), "queue.remove.ignore", "queue.remove.ignoreHint", false, disabled: !canIgnore, ignore: true)).Class("queue-remove__group"),
+            new Fieldset(new Legend(new Text("queue.remove.blocklist")), new P(new Text("queue.remove.blocklistHelp")).Class("queue-remove__help"),
+                Choice(form, "queueBlocklistMethodTypeId", nameof(QueueBlocklistMethodType.DoNotBlocklist), "queue.remove.doNotBlock", "queue.remove.doNotBlockHint", true),
+                Choice(form, "queueBlocklistMethodTypeId", nameof(QueueBlocklistMethodType.BlocklistAndSearch), "queue.remove.blockAndSearch", "queue.remove.blockAndSearchHint", false),
+                Choice(form, "queueBlocklistMethodTypeId", nameof(QueueBlocklistMethodType.BlocklistOnly), "queue.remove.blockOnly", "queue.remove.blockOnlyHint", false)).Class("queue-remove__group")).Class("queue-remove");
+
+        // One choice as a row: the round box, its name and under it what it does.
+        private static IUiComponent Choice(string? form, string name, string value, string labelKey, string hintKey, bool chosen, bool disabled = false, bool ignore = false)
+        {
+            var input = new Input().Attribute("type", "radio").Attribute("name", name).Attribute("value", value);
+            if (form is not null) input.Attribute("form", form);
+            if (chosen) input.Attribute("checked", "checked");
+            if (disabled) input.Attribute("disabled", "disabled");
+            if (ignore) input.Attribute("data-queue-ignore", "");
+            return new Label(input, new Span(new Strong(new Text(labelKey)), new Small(new Text(hintKey))).Class("queue-remove__text")).Class("queue-remove__choice");
+        }
+
+        private IUiComponent RemoveActions(string? form)
+        {
+            var remove = new Button(new Text("queue.remove")).Warn().Submit();
+            if (form is not null) remove.Attribute("form", form).Attribute("name", "bulk").Attribute("value", "Remove");
+            return new Div(new Button(new Text("common.cancel")).Attribute("data-dialog-close", "").Attribute("type", "button"), remove).Class("ui-form__actions");
+        }
+
+        // The chosen rows take one of the four priorities; a client without priorities leaves its rows as they are.
+        private IUiComponent PriorityChoice() => new Modal(assets, PriorityDialog, "queue.priority",
+            [new Div([new Button(new Text("common.cancel")).Attribute("data-dialog-close", "").Attribute("type", "button"), .. Enum.GetValues<DownloadPriorityType>().Reverse().Select(priority =>
+                (IUiComponent)new Button(new Text("downloads.priority." + priority)).Submit().Attribute("form", BulkForm).Attribute("name", "priority").Attribute("value", priority.ToString()))]).Class("ui-form__actions")]);
+
+        private sealed class Fieldset(params IUiComponent[] children) : HtmlElement("fieldset", children);
+
+        private sealed class Legend(params IUiComponent[] children) : HtmlElement("legend", children);
 
         private IUiComponent QueueButton(string handler, string icon, string labelKey, string? csrf) =>
             new PostForm(Address(handler: handler), csrf, [], new Button(Glyph(icon, 16), new Span(new Text(labelKey)).Class("action-dock__text")).Submit());
@@ -159,7 +250,10 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             // The phone card has no progress column: the bar and the time left stand under the title there.
             IUiComponent? phone = Limited(item) || OperationState.Says(item) || item.ProgressPercent is null ? null
                 : new Div(Progress(item), TimeLeft(item)).Class("queue-progress-phone");
-            return new ListIdentity(new IconTile(Glyph("download"), UiTone.Info), title, line, phone);
+            // The box marks an entry whose import waits: only those can be ignored instead of removed from the client.
+            var select = Selects ? ListIdentity.Select("operationIds", item.Id.ToString(CultureInfo.InvariantCulture), BulkForm, "queue.select") : null;
+            if (select is not null && item.CanRetryImport) select.Attribute("data-queue-ignorable", "");
+            return new ListIdentity(new IconTile(Glyph("download"), UiTone.Info), title, line, phone, select);
         }
 
         // S01E05, S01E05–E07 or the season of a pack; a volume and its chapter for books; a film has none.
@@ -241,6 +335,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
                 if (item.CanBrowseFiles) actions.Add(IconLink("folder", "activity.files.view", Address(operation: item.Id) + "&files=true"));
             }
 
+            if (Selects) actions.Add(RemoveLink(item, new A(Glyph("trash", 18)).Class("button button--icon button--danger").TextAttribute("aria-label", "queue.remove").TextAttribute("title", "queue.remove")));
             actions.Add(Drawer.Opener(new A(Glyph("dots", 18)).Class("button button--icon").Attribute("href", Address(operation: item.Id)).TextAttribute("aria-label", "activity.details").TextAttribute("title", "activity.details"), DrawerId(item)));
             return new Div([.. actions]).Class("list-actions");
         }
@@ -288,7 +383,6 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             if (item.OperationStatusTypeId != OperationStatusType.Failed)
             {
                 if (item.ManualUrl is { } manual) body.Add(Drawer.Block("activity.source.check", ManualLink(item, manual, csrf)));
-                body.Add(new Div(Confirmed(item, "Remove", "activity.remove", "activity.removeConfirm", csrf), Confirmed(item, "RemoveAndBlock", "activity.removeAndBlock", "activity.removeAndBlockConfirm", csrf)).Class("activity-confirms"));
             }
 
             if (item.CanBrowseFiles)
@@ -337,6 +431,15 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             if (item.CanImportManually) yield return new A(new Text("activity.importManually")).Class("button").Attribute("href", ImportAddress(operationId: item.Id));
             if (item.CanRetryImport) yield return Action(item, "RetryImport", "activity.retryImport", csrf);
             if (item.CanPause) yield return item.DownloadStateTypeId == DownloadStateType.Paused ? Action(item, "Resume", "activity.resume", csrf, primary: true) : Action(item, "Pause", "activity.pause", csrf, primary: true);
+            if (Selects) yield return RemoveLink(item, new A(new Text("queue.remove")).Class("button button--danger"));
+        }
+
+        // The bin of an entry: its address opens the remove dialog without script; the data the script fills the dialog with.
+        private HtmlElement RemoveLink(ActivityItemV1 item, HtmlElement link)
+        {
+            link.Attribute("href", Address(remove: item.Id)).Attribute("data-queue-remove", item.Id.ToString(CultureInfo.InvariantCulture)).Attribute("data-queue-title", item.WorkTitle ?? item.Title)
+                .Attribute("aria-haspopup", "dialog").Attribute("aria-controls", "queue-remove");
+            return item.CanRetryImport ? link.Attribute("data-queue-ignorable", "") : link;
         }
 
         private IUiComponent Action(ActivityItemV1 item, string handler, string labelKey, string? csrf, bool primary = false)
@@ -344,10 +447,6 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             var button = new Button(new Text(labelKey)).Submit();
             return new PostForm(Address(handler: handler) + "&operationId=" + item.Id.ToString(CultureInfo.InvariantCulture), csrf, [], primary ? button.Primary() : button);
         }
-
-        // Taking a job out deletes its partial files, so the button first asks: it opens the one that does it.
-        private IUiComponent Confirmed(ActivityItemV1 item, string handler, string labelKey, string confirmKey, string? csrf) =>
-            new Details(new Summary(new Text(labelKey)), Action(item, handler, confirmKey, csrf)).Class("activity-confirm");
 
         // The shared browser resumes automatic links; pasting a file URL remains an optional fallback.
         private IUiComponent ManualLink(ActivityItemV1 item, string manual, string? csrf) => new Div(
@@ -376,14 +475,42 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             return LocalRedirect(Address());
         }
 
-        public async Task<IActionResult> OnPostRemoveAsync([BindRequired] long operationId) => await RemoveAsync(operationId, false);
-
-        public async Task<IActionResult> OnPostRemoveAndBlockAsync([BindRequired] long operationId) => await RemoveAsync(operationId, true);
-
-        private async Task<IActionResult> RemoveAsync(long operationId, bool blocks)
+        // The remove dialog of one entry; without a choice it is removed from the client and its release stays allowed, as Sonarr's defaults.
+        public async Task<IActionResult> OnPostRemoveAsync([BindRequired] long operationId, QueueRemovalMethodType queueRemovalMethodTypeId = QueueRemovalMethodType.RemoveFromClient,
+            QueueBlocklistMethodType queueBlocklistMethodTypeId = QueueBlocklistMethodType.DoNotBlocklist)
         {
-            await remove.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(operationId), new RemoveActivityDownloadDataV1(blocks), HttpContext.RequestAborted);
+            await RemoveManyAsync([operationId], queueRemovalMethodTypeId, queueBlocklistMethodTypeId);
             return LocalRedirect(Address());
+        }
+
+        // The chosen rows: removed with the dialog's choices, their imports read again, or a priority; none chosen does nothing.
+        public async Task<IActionResult> OnPostBulkAsync(long[]? operationIds, string? bulk, DownloadPriorityType? priority,
+            QueueRemovalMethodType queueRemovalMethodTypeId = QueueRemovalMethodType.RemoveFromClient, QueueBlocklistMethodType queueBlocklistMethodTypeId = QueueBlocklistMethodType.DoNotBlocklist)
+        {
+            if (operationIds is { Length: > 0 } ids)
+            {
+                if (priority is { } level && Enum.IsDefined(level))
+                {
+                    await prioritize.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new PrioritizeActivityDownloadsDataV1(ids, level), HttpContext.RequestAborted);
+                }
+                else if (bulk == "Remove")
+                {
+                    await RemoveManyAsync(ids, queueRemovalMethodTypeId, queueBlocklistMethodTypeId);
+                }
+                else if (bulk == "Retry")
+                {
+                    await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1(ids, DownloadBulkActionType.Retry), HttpContext.RequestAborted);
+                }
+            }
+
+            return LocalRedirect(Address());
+        }
+
+        private async Task RemoveManyAsync(long[] ids, QueueRemovalMethodType method, QueueBlocklistMethodType blocklist)
+        {
+            if (!Enum.IsDefined(method)) method = QueueRemovalMethodType.RemoveFromClient;
+            if (!Enum.IsDefined(blocklist)) blocklist = QueueBlocklistMethodType.DoNotBlocklist;
+            await removeMany.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new RemoveActivityDownloadsDataV1(ids, method, blocklist), HttpContext.RequestAborted);
         }
 
         public async Task<IActionResult> OnPostPauseAsync([BindRequired] long operationId) => await PauseAsync(operationId, true);
@@ -447,7 +574,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
         }
 
         // The page's own address with what was chosen (the media types, the paging and view of the files); defaults stay out of it.
-        private string Address(int? pageNumber = null, IReadOnlyList<string>? types = null, string? handler = null, long? operation = null, bool? files = null)
+        private string Address(int? pageNumber = null, IReadOnlyList<string>? types = null, string? handler = null, long? operation = null, bool? files = null, long? remove = null)
         {
             var more = new List<string>();
             var number = pageNumber ?? (types is null && files is null ? Math.Max(1, PageNumber) : 1);
@@ -455,6 +582,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             if (files ?? (types is null && ShowFiles)) more.Add("files=true");
             if (handler is not null) more.Add("handler=" + handler);
             if (operation is { } open) more.Add("operation=" + open.ToString(CultureInfo.InvariantCulture));
+            if (remove is { } removing) more.Add("remove=" + removing.ToString(CultureInfo.InvariantCulture));
             return Views.Address("/Admin/Queue", types, [.. more]);
         }
     }

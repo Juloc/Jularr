@@ -218,14 +218,14 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(waiting.GetByRole(AriaRole.Button, new() { Name = "Pause", Exact = true })).ToHaveCountAsync(0);
                 await Evidence.SaveAsync(page, "queue-waiting");
 
-                // Removing is in the entry's panel and asks first: the summary opens the button that deletes the partial files.
-                await waiting.GetByRole(AriaRole.Link, new() { Name = "Details", Exact = true }).ClickAsync();
-                var panel = page.Locator("dialog.drawer[open]");
-                await Assertions.Expect(panel.Locator("details.activity-confirm summary", new() { HasText = "Remove" }).First).ToBeVisibleAsync();
-                await Evidence.SaveAsync(page, "queue-panel");
+                // As Sonarr's queue: the row's bin opens the remove dialog at once, which asks how to remove and whether to block.
+                await waiting.GetByRole(AriaRole.Link, new() { Name = "Remove", Exact = true }).ClickAsync();
+                var dialog = page.Locator("dialog#queue-remove[open]");
+                await Assertions.Expect(dialog.GetByText("Remove from download client", new() { Exact = true })).ToBeVisibleAsync();
+                await Evidence.SaveAsync(page, "queue-remove-dialog");
                 fakes.Offer(LowerFilm with { File = video });
-                await panel.Locator("details.activity-confirm summary", new() { HasText = "Remove and block" }).ClickAsync();
-                await Steps.SubmitAsync(page, panel.Locator("form").Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "Remove, delete its partial files and block this release" }) }));
+                await dialog.GetByText("Block and search again", new() { Exact = true }).ClickAsync();
+                await Steps.SubmitAsync(page, dialog.Locator("form"));
                 // The removal deletes the job from SABnzbd's queue and history; the next release may already be grabbed, imported and cleared after it.
                 var commands = fakes.Commands.ToArray();
                 CollectionAssert.AreEqual(new[] { "queue:delete:SABnzbd_nzo_bunny", "history:delete:SABnzbd_nzo_bunny" }, commands.Take(2).ToArray(), string.Join(", ", commands));

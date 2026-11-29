@@ -890,8 +890,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class DownloadActionData : BaseData
     {
         public DownloadActionData(long operationId, long acquisitionConnectionId, string? externalId, AcquisitionConnectionType acquisitionConnectionTypeId, string? attentionKey, bool hasProposal,
-            DownloadStateType? downloadStateTypeId, DownloadPriorityType downloadPriorityTypeId = DownloadPriorityType.Normal, int? queuePosition = null)
+            DownloadStateType? downloadStateTypeId, DownloadPriorityType downloadPriorityTypeId = DownloadPriorityType.Normal, int? queuePosition = null, bool canIgnore = false)
         {
+            CanIgnore = canIgnore;
             DownloadPriorityTypeId = downloadPriorityTypeId;
             QueuePosition = queuePosition;
             OperationId = operationId;
@@ -929,6 +930,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(OperationFields), nameof(OperationFields.QueuePosition))]
         public int? QueuePosition { get; }
+
+        // A finished download whose import waits for a person: Sonarr's "ignore" leaves its files in the client.
+        [DataField(typeof(OperationFields), nameof(OperationFields.CanIgnore))]
+        public bool CanIgnore { get; }
     }
 
     // One client's part of the queue: a kind, and for SABnzbd and qBittorrent its connection.

@@ -565,6 +565,26 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         public DownloadBulkActionType DownloadBulkActionTypeId { get; }
     }
 
+    // Sonarr's remove dialog for the chosen entries of the queue: how they leave it and whether their releases are blocked.
+    public sealed class RemoveActivityDownloadsDataV1 : BaseData
+    {
+        public RemoveActivityDownloadsDataV1(long[] operationIds, QueueRemovalMethodType queueRemovalMethodTypeId, QueueBlocklistMethodType queueBlocklistMethodTypeId)
+        {
+            OperationIds = operationIds;
+            QueueRemovalMethodTypeId = queueRemovalMethodTypeId;
+            QueueBlocklistMethodTypeId = queueBlocklistMethodTypeId;
+        }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.Ids))]
+        public long[] OperationIds { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.QueueRemovalMethodTypeId))]
+        public QueueRemovalMethodType QueueRemovalMethodTypeId { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.QueueBlocklistMethodTypeId))]
+        public QueueBlocklistMethodType QueueBlocklistMethodTypeId { get; }
+    }
+
     public sealed class ReadActivitySummaryParametersV1 : BaseParameters
     {
     }

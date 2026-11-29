@@ -8337,14 +8337,6 @@
    "Resume the whole queue",
    "Ganze Warteschlange fortsetzen"
   ],
-  "activity.removeConfirm": [
-   "Remove the job and delete its partial files",
-   "Auftrag entfernen und Teildateien löschen"
-  ],
-  "activity.removeAndBlockConfirm": [
-   "Remove, delete its partial files and block this release",
-   "Entfernen, Teildateien löschen und dieses Release sperren"
-  ],
   "activity.pause": [
    "Pause",
    "Pausieren"
@@ -17789,6 +17781,90 @@
   "tasks.translation": [
    "Book translation",
    "Buchübersetzung"
+  ],
+  "queue.select": [
+   "Select entry",
+   "Eintrag auswählen"
+  ],
+  "queue.selectAll": [
+   "Select all entries",
+   "Alle Einträge auswählen"
+  ],
+  "queue.remove": [
+   "Remove",
+   "Entfernen"
+  ],
+  "queue.priority": [
+   "Priority",
+   "Priorität"
+  ],
+  "queue.remove.one": [
+   "Remove entry",
+   "Eintrag entfernen"
+  ],
+  "queue.remove.question": [
+   "Remove “{0}” from the queue?",
+   "„{0}“ aus der Warteschlange entfernen?"
+  ],
+  "queue.remove.selected": [
+   "Remove selected entries",
+   "Markierte Einträge entfernen"
+  ],
+  "queue.remove.selectedQuestion": [
+   "Remove the selected entries from the queue?",
+   "Die markierten Einträge aus der Warteschlange entfernen?"
+  ],
+  "queue.remove.method": [
+   "Removal method",
+   "Entfernmethode"
+  ],
+  "queue.remove.fromClient": [
+   "Remove from download client",
+   "Aus dem Download-Client entfernen"
+  ],
+  "queue.remove.fromClientHint": [
+   "Removes the download and its files from the download client.",
+   "Entfernt den Download und seine Dateien aus dem Download-Client."
+  ],
+  "queue.remove.ignore": [
+   "Ignore download",
+   "Nur ignorieren"
+  ],
+  "queue.remove.ignoreHint": [
+   "Stops Jularr from processing it further; the files stay in the download client. Only for a finished download whose import waits.",
+   "Jularr verarbeitet den Download nicht weiter, die Dateien bleiben im Download-Client. Nur für fertige Downloads, deren Import wartet."
+  ],
+  "queue.remove.blocklist": [
+   "Block release",
+   "Release sperren"
+  ],
+  "queue.remove.blocklistHelp": [
+   "A blocked release is never downloaded again, neither by the automatic search nor by RSS.",
+   "Ein gesperrtes Release wird nie wieder geladen, weder von der automatischen Suche noch per RSS."
+  ],
+  "queue.remove.doNotBlock": [
+   "Do not block",
+   "Nicht sperren"
+  ],
+  "queue.remove.doNotBlockHint": [
+   "Remove without blocking; the release may be taken again.",
+   "Entfernen ohne zu sperren; das Release darf wieder genommen werden."
+  ],
+  "queue.remove.blockAndSearch": [
+   "Block and search again",
+   "Sperren und neu suchen"
+  ],
+  "queue.remove.blockAndSearchHint": [
+   "Blocks the release and searches for a replacement at once.",
+   "Sperrt das Release und sucht sofort nach einem Ersatz."
+  ],
+  "queue.remove.blockOnly": [
+   "Block only",
+   "Nur sperren"
+  ],
+  "queue.remove.blockOnlyHint": [
+   "Blocks the release without searching for a replacement now.",
+   "Sperrt das Release, ohne jetzt nach Ersatz zu suchen."
   ],
   "queue.episode": [
    "Episode",

@@ -762,6 +762,55 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual((short)5, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""), "Removed without blocking, the release stays allowed.");
         }
 
+        // Sonarr's remove dialog: a running download cannot be ignored and stays; one whose import waits is ignored without telling SABnzbd and its release stays allowed;
+        // taken again and removed from the client with "block and search", SABnzbd deletes the job, the release is blocked and the target searched at once.
+        [TestMethod]
+        public async Task QueueAction_RemoveDialog_IgnoresOnlyWaitingImportsAndBlocksAsChosen()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var usenet = new FakeUsenet();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet, razor: true);
+            var operation = await GrabbedOperationAsync(host, usenet);
+            async Task<object?> StatusAsync() => await host.ScalarAsync($"SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"Id\" = {operation}");
+
+            using var skipped = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/activity/downloads/remove",
+                new RemoveActivityDownloadsDataV1([operation, 999_999], QueueRemovalMethodType.Ignore, QueueBlocklistMethodType.BlocklistOnly));
+            Assert.AreEqual(HttpStatusCode.OK, skipped.StatusCode, await skipped.Content.ReadAsStringAsync());
+            Assert.AreEqual((short)2, await StatusAsync(), "A running download is not ignored.");
+
+            // The queue page's bulk form, as the bar and the dialog post it.
+            await host.Fixture.RunSqlAsync($"UPDATE \"Operations\" SET \"AttentionKey\" = 'import_quality_not_allowed' WHERE \"Id\" = {operation}");
+            using var queue = await host.SendAsync(HttpMethod.Get, "/Admin/Queue");
+            var html = await queue.Content.ReadAsStringAsync();
+            StringAssert.Contains(html, "data-dock-select-all");
+            StringAssert.Contains(html, $"data-queue-remove=\"{operation}\"");
+            StringAssert.Contains(html, "id=\"queue-remove-selected\"");
+            using var ignored = await host.SendAsync(HttpMethod.Post, "/Admin/Queue?handler=Bulk", new FormUrlEncodedContent(new[]
+            {
+                new KeyValuePair<string, string>("operationIds", operation.ToString(System.Globalization.CultureInfo.InvariantCulture)), new("bulk", "Remove"),
+                new("queueRemovalMethodTypeId", "Ignore"), new("queueBlocklistMethodTypeId", "DoNotBlocklist")
+            }));
+            Assert.AreEqual(HttpStatusCode.Redirect, ignored.StatusCode, await ignored.Content.ReadAsStringAsync());
+            Assert.AreEqual((short)4, await StatusAsync());
+            Assert.AreEqual(0, usenet.Commands.Count, "Ignored, SABnzbd keeps the job and its files.");
+            Assert.AreEqual((short)5, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"NextSearchAt\" > now() + interval '20 minutes' FROM \"WantedItems\" WHERE \"Id\" = 600"), "Not blocked, no search now.");
+
+            // The allowed release is taken again, then removed from the client and blocked with a search.
+            await host.Fixture.RunSqlAsync("UPDATE \"WantedItems\" SET \"NextSearchAt\" = now() - interval '1 minute' WHERE \"Id\" = 600");
+            await RunAsync<SearchDueWantedV1>(host);
+            var next = (long?)await host.ScalarAsync("SELECT \"Id\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)");
+            Assert.IsNotNull(next, "The allowed release is taken again.");
+            var second = next.Value;
+            using var blocked = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/activity/downloads/remove",
+                new RemoveActivityDownloadsDataV1([second], QueueRemovalMethodType.RemoveFromClient, QueueBlocklistMethodType.BlocklistAndSearch));
+            Assert.AreEqual(HttpStatusCode.OK, blocked.StatusCode, await blocked.Content.ReadAsStringAsync());
+            Assert.IsTrue(usenet.Commands.Any(command => command.StartsWith("queue:delete:", StringComparison.Ordinal)), string.Join(", ", usenet.Commands));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionReleases\" WHERE \"AcquisitionReleaseStatusTypeId\" <> 4"));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"NextSearchAt\" <= now() FROM \"WantedItems\" WHERE \"Id\" = 600"));
+        }
+
         // SABnzbd hears a priority, a move to the top and its speed limit through its own API; a download added by hand goes to it like a grab.
         [TestMethod]
         public async Task QueueAction_SabnzbdPriorityMoveLimitAndAdd_UseItsApi()
@@ -3487,7 +3536,7 @@ namespace Jularr.Backend.Tests
             using var panel = await host.SendAsync(HttpMethod.Get, "/Admin/Queue?operation=1");
             var panelHtml = await panel.Content.ReadAsStringAsync();
             StringAssert.Matches(panelHtml, new System.Text.RegularExpressions.Regex("<dialog[^>]* open=\"open\""));
-            StringAssert.Contains(panelHtml, "handler=RemoveAndBlock&amp;operationId=1");
+            StringAssert.Contains(panelHtml, "data-queue-remove=\"1\"");
 
             // An entry that says why it waits has no bar, as the stream sets it: a bar here would vanish with the first snapshot and the rows below would jump.
             await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"ProgressPercent\" = 30 WHERE \"Id\" = 4");
