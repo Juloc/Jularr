@@ -133,6 +133,17 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     AND (NOT @TasksOnly OR operation."OperationTypeId" <> 2)
                     -- The Queue: what is still open, a grab its indexer limited among it (it waits for the indexer's pause).
                     AND (NOT @QueueOnly OR operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (1, 2))
+                    -- Why it stands there: a grab its indexer limited, files of a quality the profile does not allow, files for a person to assign, a check at the source,
+                    -- anything else a person decides, or a running download.
+                    AND (
+                        @QueueReasonTypeId::smallint IS NULL
+                        OR @QueueReasonTypeId = 6 AND release."ProtectedDownloadUrl" IS NOT NULL AND operation."DownloadWaitUntil" IS NOT NULL
+                        OR @QueueReasonTypeId = 1 AND operation."AttentionKey" IS NULL AND NOT (release."ProtectedDownloadUrl" IS NOT NULL AND operation."DownloadWaitUntil" IS NOT NULL)
+                        OR @QueueReasonTypeId = 2 AND operation."AttentionKey" = 'import_quality_not_allowed'
+                        OR @QueueReasonTypeId = 3 AND operation."AttentionKey" <> 'import_quality_not_allowed' AND operation."AttentionUrl" IS NULL AND operation."AttentionProposal" IS NOT NULL
+                        OR @QueueReasonTypeId = 4 AND operation."AttentionKey" IS NOT NULL AND operation."AttentionUrl" IS NOT NULL
+                        OR @QueueReasonTypeId = 5 AND operation."AttentionKey" <> 'import_quality_not_allowed' AND operation."AttentionUrl" IS NULL AND operation."AttentionProposal" IS NULL
+                    )
                     AND (@AcquisitionConnectionId::bigint IS NULL OR connection."Id" = @AcquisitionConnectionId)
                     AND (@MediaTypeId::smallint IS NULL OR work."MediaTypeId" = @MediaTypeId)
                     AND (@DownloadPriorityTypeId::smallint IS NULL OR operation."DownloadPriorityTypeId" = @DownloadPriorityTypeId)
@@ -166,7 +177,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 OFFSET @Offset;
                 """;
             sql.Parameters.Add(new ActivityFilterData(Parameters.ActivityFilterTypeId, Parameters.TorrentOnly, Parameters.DownloadsOnly, Parameters.FailedOnly, Parameters.DownloadClientKindId,
-                Parameters.AcquisitionConnectionId, Parameters.MediaTypeId, Parameters.DownloadPriorityTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.TasksOnly, Parameters.QueueOnly));
+                Parameters.AcquisitionConnectionId, Parameters.MediaTypeId, Parameters.DownloadPriorityTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.TasksOnly, Parameters.QueueOnly,
+                Parameters.QueueReasonTypeId));
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<ActivityItemV1>(sql, CancellationToken);
         }

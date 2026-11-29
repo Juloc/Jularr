@@ -17,8 +17,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
     {
         public ReadActivityParametersV1(ActivityFilterType activityFilterTypeId = ActivityFilterType.All, int page = 1, int pageSize = 25, bool torrentOnly = false, bool downloadsOnly = false,
             bool failedOnly = false, DownloadClientKind? downloadClientKindId = null, long? acquisitionConnectionId = null, MediaType? mediaTypeId = null,
-            DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false)
+            DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
+            QueueReasonType? queueReasonTypeId = null)
         {
+            QueueReasonTypeId = queueReasonTypeId;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
             DownloadPriorityTypeId = downloadPriorityTypeId;
@@ -55,6 +57,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         // The Queue, as Sonarr's: the open downloads and a grab that waits for its indexer's pause; a failed download is the History's.
         [DataField(typeof(OperationFields), nameof(OperationFields.QueueOnly))]
         public bool QueueOnly { get; }
+
+        // The queue's filter by why an entry stands there; none shows every entry.
+        [DataField(typeof(OperationFields), nameof(OperationFields.QueueReasonTypeId), false)]
+        public QueueReasonType? QueueReasonTypeId { get; }
 
         // One client's downloads: a kind, and for SABnzbd and qBittorrent the connection.
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadClientKindId), false)]

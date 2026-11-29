@@ -17866,6 +17866,38 @@
    "Blocks the release without searching for a replacement now.",
    "Sperrt das Release, ohne jetzt nach Ersatz zu suchen."
   ],
+  "queue.reason": [
+   "Reason",
+   "Grund"
+  ],
+  "queue.reason.all": [
+   "All reasons",
+   "Alle Gründe"
+  ],
+  "queue.reason.Downloading": [
+   "Downloading",
+   "Lädt"
+  ],
+  "queue.reason.QualityNotAllowed": [
+   "Quality not allowed",
+   "Qualität nicht erlaubt"
+  ],
+  "queue.reason.Mapping": [
+   "Waiting for mapping",
+   "Wartet auf Zuordnung"
+  ],
+  "queue.reason.Source": [
+   "Waiting for the source",
+   "Wartet auf Quelle"
+  ],
+  "queue.reason.OtherWait": [
+   "Waiting for another reason",
+   "Wartet aus anderem Grund"
+  ],
+  "queue.reason.Limited": [
+   "Indexer pause",
+   "Indexer-Pause"
+  ],
   "queue.episode": [
    "Episode",
    "Episode"

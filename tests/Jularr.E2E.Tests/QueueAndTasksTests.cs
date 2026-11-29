@@ -123,7 +123,7 @@ namespace Jularr.E2E.Tests
             }
         }
 
-        // As Sonarr's queue: rows are chosen with their box (shift-click for a range), the bar removes them together through Sonarr's dialog, blocked with a new search;
+        // As Sonarr's queue: the filter leaves the entries of one reason, rows are chosen with their box (shift-click for a range), the bar removes them together through Sonarr's dialog, blocked with a new search;
         // a row's bin opens the same dialog for its entry, where only a waiting import can be ignored. The phone card keeps the box and the bin.
         [TestMethod]
         [Timeout(300_000)]
@@ -142,9 +142,11 @@ namespace Jularr.E2E.Tests
                 INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "QualityKey", "AcquisitionReleaseStatusTypeId")
                 VALUES (9621, 9621, 'first-blocked', 'First.Blocked.2020.2160p.HEVC-JLR', 'WEBDL-2160p', 1), (9622, 9622, 'second-blocked', 'Second.Blocked.2021.2160p.HEVC-JLR', 'WEBDL-2160p', 1),
                     (9623, 9623, 'third-blocked', 'Third.Blocked.2022.2160p.HEVC-JLR', 'WEBDL-2160p', 1), (9624, 9624, 'running-film', 'Running.Film.2023.1080p.WEB-DL-JLR', 'WEBDL-1080p', 1);
-                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "DownloadStateTypeId", "ProgressPercent", "AttentionKey", "StartedAt")
-                VALUES (9621, 2, 2, 9621, 9621, 5, NULL, 'import_quality_not_allowed', now() - interval '3 minutes'), (9622, 2, 2, 9622, 9621, 5, NULL, 'import_quality_not_allowed', now() - interval '2 minutes'),
-                    (9623, 2, 2, 9623, 9621, 5, NULL, 'import_quality_not_allowed', now() - interval '1 minute'), (9624, 2, 2, 9624, 9621, 2, 30, NULL, now());
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "DownloadStateTypeId", "ProgressPercent", "AttentionKey", "AttentionProposal", "StartedAt")
+                VALUES (9621, 2, 2, 9621, 9621, 5, NULL, 'import_quality_not_allowed', '{"Source":{"Directory":"x"},"Files":[{"Path":"first.mkv","Reason":null}]}'::jsonb, now() - interval '3 minutes'),
+                    (9622, 2, 2, 9622, 9621, 5, NULL, 'import_quality_not_allowed', '{"Source":{"Directory":"x"},"Files":[{"Path":"second.mkv","Reason":null}]}'::jsonb, now() - interval '2 minutes'),
+                    (9623, 2, 2, 9623, 9621, 5, NULL, 'import_quality_not_allowed', '{"Source":{"Directory":"x"},"Files":[{"Path":"third.mkv","Reason":null}]}'::jsonb, now() - interval '1 minute'),
+                    (9624, 2, 2, 9624, 9621, 2, 30, NULL, NULL, now());
                 """);
 
             try
@@ -153,6 +155,12 @@ namespace Jularr.E2E.Tests
                 await page.GotoAsync("/Admin/Queue");
                 var rows = page.Locator("main .list-body .list-row");
                 await Assertions.Expect(rows).ToHaveCountAsync(4);
+
+                // The filter by reason leaves the three whose quality the profile does not allow.
+                await page.Locator("select[name=reason]").SelectOptionAsync("QualityNotAllowed");
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("reason=QualityNotAllowed"));
+                await Assertions.Expect(rows).ToHaveCountAsync(3);
+                await Assertions.Expect(Steps.ListRow(page, "Running Film")).ToHaveCountAsync(0);
                 var first = Steps.ListRow(page, "First Blocked");
                 var second = Steps.ListRow(page, "Second Blocked");
                 var bulk = page.Locator(".action-dock__bulk");
@@ -180,6 +188,7 @@ namespace Jularr.E2E.Tests
                 await page.GotoAsync("/Admin/Queue");
                 var running = Steps.ListRow(page, "Running Film");
                 await Assertions.Expect(running.Locator("input[data-dock-select]")).ToBeVisibleAsync();
+                await Evidence.SaveAsync(page, "queue-phone");
                 await running.GetByRole(AriaRole.Link, new() { Name = "Remove", Exact = true }).ClickAsync();
                 var single = page.Locator("dialog#queue-remove[open]");
                 await Assertions.Expect(single).ToContainTextAsync("Running Film");

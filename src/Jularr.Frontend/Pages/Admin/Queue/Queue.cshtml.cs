@@ -51,6 +51,10 @@ namespace Jularr.Frontend.Pages.Admin.Queue
         [BindProperty(SupportsGet = true, Name = "remove")]
         public long? RemoveId { get; set; }
 
+        // The filter by why an entry stands there (Sonarr's queue filter); none shows every entry.
+        [BindProperty(SupportsGet = true, Name = "reason")]
+        public QueueReasonType? ReasonFilterId { get; set; }
+
         [BindProperty(SupportsGet = true, Name = "files")]
         public bool ShowFiles { get; set; }
 
@@ -72,12 +76,13 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             page.Asset("Framework/Components/ActionDock.entry.ts");
             page.Asset("Framework/Components/Modal.entry.ts");
             page.Asset("Pages/Admin/Queue/Queue.entry.ts");
+            page.Asset("Framework/Components/ChoiceSelect.entry.ts");
             var csrf = antiforgery.GetAndStoreTokens(HttpContext).RequestToken;
 
             // The media-type bar, then the row of the entry's views with the files switch, then the one table (or, in the files view, the torrent downloads).
             page.NoPageRow();
             page.Content.Add(new MediaTypeBar(assets, Views.Scopes.ListedSlugs, Views.Scopes.ChosenSlugs, "library.scope.", types => Address(types: types)));
-            page.Content.Add(new ListToolbar(Views.Tabs(), Modes()));
+            page.Content.Add(ShowFiles ? new ListToolbar(Views.Tabs(), Modes()) : new ListToolbar(Views.Tabs(), ReasonFilter(), Modes()));
 
             if (_items is { } items)
             {
@@ -122,6 +127,15 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             new("queue.quality", ListRole.Data, 2), new("queue.language", ListRole.Data, 1), new("queue.protocol", ListRole.Data, 1), new("queue.timeLeft"), new("queue.progress"),
             new("common.actions", ListRole.Actions)
         ];
+
+        // Why the entries stand there: all, downloading, each kind of wait, the indexer's pause; the chosen media types stay.
+        private IUiComponent ReasonFilter()
+        {
+            var keep = new Dictionary<string, string>();
+            if (Views.Scopes.Parameter(Views.Scopes.Picked) is { } types) keep["type"] = types;
+            return new ChoiceSelect("/Admin/Queue", "reason", "queue.reason",
+                [new ChoiceOption("queue.reason.all", "", ReasonFilterId is null), .. Enum.GetValues<QueueReasonType>().Select(reason => new ChoiceOption("queue.reason." + reason, reason.ToString(), ReasonFilterId == reason))], keep);
+        }
 
         // The queue's own switch: the queue or the torrent files of its downloads.
         private ViewSwitch Modes() => new("activity.views",
@@ -557,7 +571,8 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             var (types, subtypes) = Views.Filter;
             _items = await read.ExecuteAsync<PageResult<ActivityItemV1>>(ShowFiles
                 ? new ReadActivityParametersV1(page: Math.Max(1, PageNumber), torrentOnly: true, mediaTypeIds: types, mediaSubtypeIds: subtypes, queueOnly: true)
-                : new ReadActivityParametersV1(pageSize: QueueSize, mediaTypeIds: types, mediaSubtypeIds: subtypes, queueOnly: true), HttpContext.RequestAborted);
+                : new ReadActivityParametersV1(pageSize: QueueSize, mediaTypeIds: types, mediaSubtypeIds: subtypes, queueOnly: true, queueReasonTypeId: ReasonFilterId is { } reason && Enum.IsDefined(reason) ? reason : null),
+                    HttpContext.RequestAborted);
             if (ShowFiles && OpenOperationId is { } id
                 && _items.Items.Any(item => item.Id == id && item.CanBrowseFiles && item.SabnzbdConnectionId is null))
             {
@@ -580,6 +595,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             var number = pageNumber ?? (types is null && files is null ? Math.Max(1, PageNumber) : 1);
             if (number > 1) more.Add("PageNumber=" + number.ToString(CultureInfo.InvariantCulture));
             if (files ?? (types is null && ShowFiles)) more.Add("files=true");
+            else if (files is null && ReasonFilterId is { } reason && Enum.IsDefined(reason)) more.Add("reason=" + reason);
             if (handler is not null) more.Add("handler=" + handler);
             if (operation is { } open) more.Add("operation=" + open.ToString(CultureInfo.InvariantCulture));
             if (remove is { } removing) more.Add("remove=" + removing.ToString(CultureInfo.InvariantCulture));
