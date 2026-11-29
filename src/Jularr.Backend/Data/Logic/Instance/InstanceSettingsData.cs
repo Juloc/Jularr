@@ -7,8 +7,9 @@ namespace Jularr.Backend.Data.Logic.Instance
     {
         public InstanceSettingsUpdateData(string name, long uiLocaleId, long version, int? readingCacheMegabytes, int? readingCacheWorks, bool? usersConfirmSources, int? libraryScanIntervalHours,
             int? historyRetentionDays, int? historyMegabytes, int? collectionLimit, int? unitGroupLimit, string[]? subtitleLanguages, string? publicUrl,
-            string[]? trustedProxies, int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null)
+            string[]? trustedProxies, int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null, bool? redownloadFailed = null)
         {
+            RedownloadFailed = redownloadFailed;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             BackupKeep = backupKeep;
@@ -37,6 +38,9 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.UsersConfirmSources), false)]
         public bool? UsersConfirmSources { get; }
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed), false)]
+        public bool? RedownloadFailed { get; }
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.LibraryScanIntervalHours), false)]
         public int? LibraryScanIntervalHours { get; }
@@ -112,5 +116,14 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.TrustedProxies))]
         public string[] TrustedProxies { get; }
+    }
+
+    // Whether a refused download fails and is searched again (Sonarr's "Redownload failed").
+    internal sealed class RedownloadFailedData : BaseData
+    {
+        public RedownloadFailedData(bool redownloadFailed) => RedownloadFailed = redownloadFailed;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
+        public bool RedownloadFailed { get; }
     }
 }

@@ -65,6 +65,22 @@ namespace Jularr.Backend.Logic.Instance
             return (await ctx.ReadSql.ReadRequiredAsync<TrustedProxiesData>(sql, ct)).TrustedProxies;
         }
 
+        // Sonarr's "Redownload failed": a finished download whose files' quality the profile does not allow fails and its target is searched again.
+        public static async Task<bool> ReadRedownloadFailedAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    settings."RedownloadFailed"
+                FROM
+                    "InstanceSettings" AS settings
+                WHERE
+                    settings."Id" = 1;
+                """;
+            return (await ctx.ReadOptionalAsync<RedownloadFailedData>(sql, ct))?.RedownloadFailed ?? true;
+        }
+
         public static async Task UpdateInstanceSettingsAsync(this LogicContext ctx, InstanceSettingsUpdateData data, CancellationToken ct)
         {
             await ctx.RequireEnabledUiLocaleAsync(data.UiLocaleId, nameof(data.UiLocaleId), ct);
@@ -110,6 +126,7 @@ namespace Jularr.Backend.Logic.Instance
                     "BackupKeep" = coalesce(@BackupKeep, settings."BackupKeep"),
                     "ProviderSyncIntervalMinutes" = coalesce(@ProviderSyncIntervalMinutes, settings."ProviderSyncIntervalMinutes"),
                     "WantedSearchIntervalMinutes" = coalesce(@WantedSearchIntervalMinutes, settings."WantedSearchIntervalMinutes"),
+                    "RedownloadFailed" = coalesce(@RedownloadFailed, settings."RedownloadFailed"),
                     "HistoryRetentionDays" = coalesce(@HistoryRetentionDays, settings."HistoryRetentionDays"),
                     "HistoryMegabytes" = coalesce(@HistoryMegabytes, settings."HistoryMegabytes"),
                     "CollectionLimit" = coalesce(@CollectionLimit, settings."CollectionLimit"),

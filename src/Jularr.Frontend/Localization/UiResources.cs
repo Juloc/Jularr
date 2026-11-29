@@ -817,6 +817,8 @@ namespace Jularr.Frontend.Localization
             new("admin.instance.backupKeep", "Backups to keep"),
             new("admin.instance.providerSyncIntervalMinutes", "Plex, Jellyfin and Emby sync interval"),
             new("admin.instance.wantedSearchIntervalMinutes", "Wanted search period"),
+            new("admin.instance.redownloadFailed", "Redownload failed"),
+            new("admin.instance.redownloadFailedHint", "A finished download whose quality the profile does not allow is blocked, removed and searched again. Off: it waits in the queue for you."),
             new("admin.instance.historyRetentionDays", "Keep finished activity for"),
             new("admin.instance.historyMegabytes", "Activity history size"),
             new("admin.instance.collectionLimit", "Collections per profile"),

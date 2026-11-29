@@ -2017,6 +2017,14 @@
    "Plex, Jellyfin and Emby sync interval",
    "Intervall des Plex-, Jellyfin- und Emby-Abgleichs"
   ],
+  "admin.instance.redownloadFailed": [
+   "Redownload failed",
+   "Fehlgeschlagene neu laden"
+  ],
+  "admin.instance.redownloadFailedHint": [
+   "A finished download whose quality the profile does not allow is blocked, removed and searched again. Off: it waits in the queue for you.",
+   "Ein fertiger Download, dessen Qualität das Profil nicht erlaubt, wird gesperrt, entfernt und neu gesucht. Aus: Er wartet in der Warteschlange auf dich."
+  ],
   "admin.instance.wantedSearchIntervalMinutes": [
    "Wanted search period",
    "Suchintervall für Gesuchtes"
