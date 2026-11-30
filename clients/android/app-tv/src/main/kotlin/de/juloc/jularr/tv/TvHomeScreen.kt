@@ -124,8 +124,10 @@ fun TvHomeScreen(
             formats[item.animeId]?.let { filter.includes(it.format) } ?: (filter == TvContentFilter.ALL)
         }
     }
-    val movies = selected.filter { it.format.equals("MOVIE", ignoreCase = true) || it.format.equals("ANIME_MOVIE", ignoreCase = true) }
-    val series = selected.filterNot { it.format.equals("MOVIE", ignoreCase = true) || it.format.equals("ANIME_MOVIE", ignoreCase = true) }
+    // Split once per data change, not on every focus move.
+    val (movies, series) = remember(selected) {
+        selected.partition { it.format.equals("MOVIE", ignoreCase = true) || it.format.equals("ANIME_MOVIE", ignoreCase = true) }
+    }
     val rows = buildList {
         add("filters")
         if (featured != null || selectedHero != null) add("hero")
