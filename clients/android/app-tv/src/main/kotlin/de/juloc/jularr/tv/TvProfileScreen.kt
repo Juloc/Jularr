@@ -34,8 +34,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Button
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.model.ClientAccount
 import de.juloc.jularr.core.model.ClientPlaybackPreferences
@@ -88,9 +90,9 @@ fun TvProfileScreen(
     val accent = remember(context) { TvPlayerDesignLoader.load(context).accent }
     BackHandler(enabled = selectedPanel != null) { selectedPanel = null }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(modifier = Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(28.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             LazyColumn(
@@ -238,7 +240,8 @@ private fun TvSettingRow(
                 Text(
                     it,
                     modifier = Modifier.weight(0.9f),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    // Follow the button's content colour, so the value stays readable on the bright focused row.
+                    color = LocalContentColor.current.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
