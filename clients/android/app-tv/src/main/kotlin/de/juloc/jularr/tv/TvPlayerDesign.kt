@@ -26,7 +26,14 @@ data class TvPlayerDesign(
 )
 
 object TvPlayerDesignLoader {
-    fun load(context: Context): TvPlayerDesign {
+    // The tokens are a read-only asset: parse them once per process, not once per card on the main thread.
+    @Volatile
+    private var cached: TvPlayerDesign? = null
+
+    fun load(context: Context): TvPlayerDesign =
+        cached ?: parse(context.applicationContext ?: context).also { cached = it }
+
+    private fun parse(context: Context): TvPlayerDesign {
         val config = PlayerDesignConfigLoader.load(context)
         return TvPlayerDesign(
             overlay = Color(config.overlayColor),
