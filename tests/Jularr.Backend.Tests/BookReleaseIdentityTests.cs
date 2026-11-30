@@ -92,6 +92,33 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("MatchesTitleAndAuthor", judgement.Evidence.Code);
         }
 
+        // Seen on 0.2.21 (#1639): a set of two books ranked above the single book that was requested.
+        [TestMethod]
+        [DataRow("Robert Greene, Joost Elffers - Robert Greene 2 Books Collection Set (The Laws of Human Nature, The 48 Laws Of Power) (EN) (epub)")]
+        [DataRow("Robert Greene - The 48 Laws of Power Box Set (EN) (epub)")]
+        [DataRow("Robert Greene - The 48 Laws of Power and Mastery 2-Book Bundle (EN) (epub)")]
+        [DataRow("Robert Greene - The 48 Laws of Power 3 in 1 Omnibus (EN) (epub)")]
+        public void SetOfSeveralBooks_IsLeftToAPerson(string release)
+        {
+            var judgement = Judge([Original], release);
+            Assert.AreEqual(BookIdentityMatch.AmbiguousTitle, judgement.Match);
+            Assert.AreEqual("SeveralBooks", judgement.Evidence.Code);
+        }
+
+        [TestMethod]
+        public void RequestedSet_MatchesItself()
+        {
+            Assert.AreEqual(BookIdentityMatch.Matches, Judge(["The Robert Greene Box Set"], "Robert Greene - The Robert Greene Box Set (EN) (epub)").Match);
+        }
+
+        [TestMethod]
+        [DataRow("Robert Greene - The 48 Laws of Power Book 2 (EN) (epub)")]
+        [DataRow("Robert Greene - The 48 Laws of Power (Penguin Collection) (EN) (epub)")]
+        public void BookNumberOrPublisherLine_IsNotASet(string release)
+        {
+            Assert.AreNotEqual("SeveralBooks", Judge([Original], release).Evidence.Code);
+        }
+
         private static ReleaseJudgement<BookIdentityMatch> Judge(string[] titles, string release, string? author = "Robert Greene", string stage = "title") =>
             BookReleaseJudge.Judge(titles, author, new ReleaseOffer(release, 1, "Anna", 50, release,
                 new Uri("https://annas.example.test/md5/0123456789abcdef0123456789abcdef"), null, 1_000_000, null, [stage]));
