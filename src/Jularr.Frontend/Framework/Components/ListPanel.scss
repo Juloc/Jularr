@@ -7,9 +7,10 @@
     min-width: 0;
 }
 
+// More columns than room: the panel scrolls them sideways inside itself (a row is at least as wide as its columns' minimums), never the page.
 .list-panel {
     --list-columns: minmax(0, 2.4fr) repeat(5, minmax(0, 1.2fr));
-    overflow: hidden;
+    overflow: auto hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--surface);
@@ -212,6 +213,12 @@
     text-align: center;
 
     &[hidden] { display: none; }
+}
+
+// Rows of columns (not the phone's cards, whose long names wrap instead) are as wide as their columns need.
+@container list (min-width: 691px) {
+    .list-head,
+    .list-row { min-width: min-content; }
 }
 
 // Medium: the least important columns leave.
