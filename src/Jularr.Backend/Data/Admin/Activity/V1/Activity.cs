@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Data.Fields.Acquisition;
+using Jularr.Backend.Data.Fields.Instance;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Live;
 using Jularr.Backend.Data.Fields.Media;
@@ -589,6 +590,27 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(OperationFields), nameof(OperationFields.QueueBlocklistMethodTypeId))]
         public QueueBlocklistMethodType QueueBlocklistMethodTypeId { get; }
+    }
+
+    // Sonarr's failed download handling for every downloader: whether a download of a quality the profile does not allow fails, is blocked and searched again.
+    public sealed class FailedDownloadHandlingParametersV1 : BaseParameters
+    {
+    }
+
+    public sealed class FailedDownloadHandlingV1 : BaseResponse
+    {
+        public FailedDownloadHandlingV1(bool redownloadFailed) => RedownloadFailed = redownloadFailed;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
+        public bool RedownloadFailed { get; }
+    }
+
+    public sealed class SaveFailedDownloadHandlingDataV1 : BaseData
+    {
+        public SaveFailedDownloadHandlingDataV1(bool redownloadFailed) => RedownloadFailed = redownloadFailed;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
+        public bool RedownloadFailed { get; }
     }
 
     public sealed class ReadActivitySummaryParametersV1 : BaseParameters

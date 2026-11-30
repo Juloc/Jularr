@@ -8,6 +8,8 @@ using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Data.Logic.Storage;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Data.Logic.Instance;
+using Jularr.Backend.Logic.Instance;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Admin.Wanted.V1;
@@ -471,6 +473,32 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override void OnCommitted()
         {
             if (Data.QueueBlocklistMethodTypeId == QueueBlocklistMethodType.BlocklistAndSearch) _searchSignal.RequestSearch();
+        }
+    }
+
+    // Sonarr's failed download handling, for every downloader: "Redownload failed" (on by default).
+    [ServiceEndpoint("GET", "/api/v1/admin/activity/failed-handling")]
+    public sealed class ReadFailedDownloadHandlingV1 : AdminService<FailedDownloadHandlingParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<FailedDownloadHandlingV1>()];
+        protected override ModuleRequirement GetInstanceModules(FailedDownloadHandlingParametersV1 parameters) => ModuleRequirement.All("Acquisition");
+        protected override ServicePermission GetPermission(FailedDownloadHandlingParametersV1 parameters, Type resultType) => new("acquisition.manage");
+
+        protected override async Task<IServiceOutput> OnRead() => new FailedDownloadHandlingV1(await Context.ReadRedownloadFailedAsync(CancellationToken));
+    }
+
+    [ServiceEndpoint("PUT", "/api/v1/admin/activity/failed-handling")]
+    public sealed class SaveFailedDownloadHandlingV1 : AdminService<FailedDownloadHandlingParametersV1, SaveFailedDownloadHandlingDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(FailedDownloadHandlingParametersV1 parameters) => ModuleRequirement.All("Acquisition");
+        protected override ServicePermission GetPermission(FailedDownloadHandlingParametersV1 parameters, Type resultType) => new("acquisition.manage");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            await Context.SetRedownloadFailedAsync(new RedownloadFailedData(Data.RedownloadFailed), CancellationToken);
+            return new UpdateResult(true);
         }
     }
 
