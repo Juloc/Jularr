@@ -44,7 +44,7 @@ Locally, `eval "$(scripts/local-ffmpeg.sh)"` fetches CI's pinned FFmpeg (no root
 `scripts/dev-instance.sh` starts a Jularr to click through on the test server: a catalog and library in the live proportions, covers, progress and
 real files that play; it prints the address and sign-in, logs warnings to `~/.cache/jularr-dev/host.log` and is removed again on Ctrl+C.
 `scripts/test-instance.sh` keeps a local Jularr with its own database on the test server and folders in `~/.local/share/jularr-test`: the Owner enters a real indexer, download server and VPN once, `save` keeps that state and `copy` makes a fresh instance of it for every test. The states hold the entered keys and never leave the machine.
-Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fresh copy of `eingerichtet`) or `scripts/walkthrough.sh <address>` and look at the pictures: screenshots of the main pages at 375, 820 and 1440 px in `~/.local/share/jularr-test/walkthrough/`, with console errors, failed requests, sideways scroll and load time in `summary.md`.
+Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fresh copy of `eingerichtet`) or `scripts/walkthrough.sh <address>` and look at the pictures: screenshots of the main pages and every admin page at 375, 820 and 1440 px in `~/.local/share/jularr-test/walkthrough/`, with console errors, failed requests, sideways scroll (and what sticks out) and load time in `summary.md`.
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 
@@ -115,4 +115,6 @@ A trap seen twice becomes a line here; remove lines that no longer apply.
 - Layers use the `--z-*` tokens of `Theme.scss`, never a bare number; menus slid under tabs and off the phone screen (#1823, #1891).
 - Phone taps use `HitArea.phone-hit-area`, and an absolute child (tap area, hidden label) needs a positioned parent inside its overflow wrapper,
   or it escapes its pane or widens the page (#1853, #1871, #2043).
+- Nothing is wider than the shell: `.app-main` clips sideways overflow, so a too-wide part is cut, not scrolled. Wide tables scroll in their own
+  wrapper; a new page goes into `NoSidewaysScrollTests`, which finds what the clip hides (#2043, #2053).
 - After merging main, build and run `UiLocalizationTests`: merges dropped keys and allowlist entries and broke main (#1503).
