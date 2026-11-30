@@ -8,6 +8,15 @@ namespace Jularr.E2E.Tests
     [TestClass]
     public sealed class QueueAndTasksTests
     {
+        // Every divider of a list dock that shows has a zone that shows on both of its sides.
+        private const string DockDividersStandBetweenZones = """
+            () => [...document.querySelectorAll('.action-dock:not(.action-dock--form)')].every(dock => {
+                const shown = [...dock.children].filter(part => part.getClientRects().length > 0);
+                const zone = part => part !== undefined && part.classList.contains('action-dock__zone');
+                return shown.every((part, index) => !part.classList.contains('action-dock__divider') || zone(shown[index - 1]) && zone(shown[index + 1]));
+            })
+            """;
+
         [TestMethod]
         [Timeout(300_000)]
         public async Task Queue_HoldsTheDownloads_AndTasks_TheRestWithRetryAndDismiss()
@@ -165,12 +174,14 @@ namespace Jularr.E2E.Tests
                 var second = Steps.ListRow(page, "Second Blocked");
                 var bulk = page.Locator(".action-dock__bulk");
                 await Assertions.Expect(bulk).ToBeHiddenAsync();
+                Assert.IsTrue(await page.EvaluateAsync<bool>(DockDividersStandBetweenZones), "Without chosen rows no divider hangs at an end of the dock (#1860).");
 
                 // Two boxes by a range: the first, then the second with shift.
                 await first.Locator("input[data-dock-select]").ClickAsync();
                 await second.Locator("input[data-dock-select]").ClickAsync(new() { Modifiers = [KeyboardModifier.Shift] });
                 await Assertions.Expect(bulk).ToBeVisibleAsync();
                 await Assertions.Expect(page.Locator("[data-dock-count]")).ToHaveTextAsync("2 selected");
+                Assert.IsTrue(await page.EvaluateAsync<bool>(DockDividersStandBetweenZones), "With chosen rows no divider stands before the bulk zone (#1860).");
                 await bulk.GetByRole(AriaRole.Button, new() { Name = "Remove", Exact = true }).ClickAsync();
                 var dialog = page.Locator("dialog#queue-remove-selected[open]");
                 await Assertions.Expect(dialog.Locator("input[data-queue-ignore]")).ToBeEnabledAsync();
