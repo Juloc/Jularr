@@ -14,7 +14,7 @@ namespace Jularr.Backend.Logic.Acquisition
         public static partial Regex YearToken();
 
         public static string[] Tokens(string value) =>
-            value.Split([' ', '.', '_', '-', ':', ',', '(', ')', '[', ']', '{', '}', '\'', '"', '!', '?', '&', '/', '#', '+', '~'], StringSplitOptions.RemoveEmptyEntries);
+            value.Split([' ', '.', '_', '-', ':', ';', ',', '(', ')', '[', ']', '{', '}', '\'', '"', '!', '?', '&', '/', '#', '+', '~'], StringSplitOptions.RemoveEmptyEntries);
 
         public static HashSet<string> Words(string value, IReadOnlySet<string> noise) =>
             Tokens(value).Select(word => word.ToLowerInvariant()).Where(word => !noise.Contains(word)).ToHashSet(StringComparer.OrdinalIgnoreCase);
