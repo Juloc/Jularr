@@ -80,6 +80,18 @@ namespace Jularr.Backend.Tests
                 "Robert Greene - A Guide to A Guide to The 48 Laws of Power (EN) (epub)").Match);
         }
 
+        // Seen on 0.2.21 (#1639): the release names two authors after a semicolon and the requested one counted as missing.
+        [TestMethod]
+        [DataRow("Robert Greene; Joost Elffers - The 48 Laws of Power (EN) (pdf)")]
+        [DataRow("Greene, Robert; Elffers, Joost - The 48 Laws of Power (EN) (pdf)")]
+        [DataRow("Joost Elffers & Robert Greene - The 48 Laws of Power (EN) (epub)")]
+        public void RequestedAuthorAmongSeveral_IsNamed(string release)
+        {
+            var judgement = Judge([Original], release);
+            Assert.AreEqual(BookIdentityMatch.Matches, judgement.Match);
+            Assert.AreEqual("MatchesTitleAndAuthor", judgement.Evidence.Code);
+        }
+
         private static ReleaseJudgement<BookIdentityMatch> Judge(string[] titles, string release, string? author = "Robert Greene", string stage = "title") =>
             BookReleaseJudge.Judge(titles, author, new ReleaseOffer(release, 1, "Anna", 50, release,
                 new Uri("https://annas.example.test/md5/0123456789abcdef0123456789abcdef"), null, 1_000_000, null, [stage]));
