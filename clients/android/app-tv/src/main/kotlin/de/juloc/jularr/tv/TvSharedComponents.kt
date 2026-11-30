@@ -193,7 +193,7 @@ internal fun TvPillTab(
                     else -> Color.Transparent
                 },
             )
-            .selectable(selected = selected, onClick = onClick)
+            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
         val color = when {
