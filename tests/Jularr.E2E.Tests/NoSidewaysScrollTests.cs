@@ -89,6 +89,17 @@ namespace Jularr.E2E.Tests
                     """);
                 await jularr.SeedLibraryFilesAsync();
                 await jularr.RunSqlAsync($$"""UPDATE "StoredFiles" SET "RelativePath" = '{{LongName}}/{{LongName}}.mkv' WHERE "MediaAssetId" = 9801;""");
+                // A series as on a large library: its file has many audio and subtitle languages, and it has a related title, so every tab of its page shows.
+                var languages = string.Join(", ", new[] { "eng", "deu", "jpn", "fra", "spa", "ita", "por", "rus", "kor", "zho", "ara", "hin", "pol", "nld", "swe", "nor", "dan", "fin", "tur", "ces", "hun", "ell", "heb", "tha", "vie" }.Select(code => $"'{code}'"));
+                await jularr.RunSqlAsync($$"""
+                    INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Language", "IsDefault", "IsForced")
+                    SELECT file."Id", track.index + type.base, type.id, track.code, track.index = 1, FALSE
+                    FROM "StoredFiles" AS file
+                        CROSS JOIN unnest(ARRAY[{{languages}}]) WITH ORDINALITY AS track(code, index)
+                        CROSS JOIN (VALUES (2, 1), (3, 100)) AS type(id, base)
+                    WHERE file."MediaAssetId" = 9802;
+                    INSERT INTO "WorkRelations" ("WorkId", "RelatedWorkId", "WorkRelationTypeId", "SourceKey") VALUES (9802, 9801, 1, 'tmdb');
+                    """);
 
                 var problems = new List<string>();
                 foreach (var (width, height) in new[] { (375, 812), (820, 1180) })
