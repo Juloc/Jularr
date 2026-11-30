@@ -146,7 +146,7 @@ private fun TvSidebarLink(
             }
             .clip(RoundedCornerShape(24.dp))
             .background(if (focused) scheme.inverseSurface else Color.Transparent)
-            .selectable(selected = selectedHere, onClick = { onSelect(item.route) })
+            .selectable(selected = selectedHere, interactionSource = null, indication = null, onClick = { onSelect(item.route) })
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
