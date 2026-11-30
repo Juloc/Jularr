@@ -217,7 +217,11 @@
 }
 
 .details-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-td .details-chips { flex-wrap: nowrap; }
+// Many languages in a table wrap inside their cell instead of stretching the table; on a phone (a card of "label value" lines) they wrap beside their label.
+td .details-chips { min-width: 12rem; }
+@media (max-width: 640px) {
+    .page-table-wrap--stack td .details-chips { flex: 0 1 auto; justify-content: flex-end; min-width: 0; }
+}
 .details-chip { white-space: nowrap; }
 
 .details-chip {
