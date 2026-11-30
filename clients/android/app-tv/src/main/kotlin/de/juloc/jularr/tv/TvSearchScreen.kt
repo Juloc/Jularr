@@ -185,11 +185,11 @@ fun TvSearchScreen(
                             .background(MaterialTheme.colorScheme.surface)
                             .tvFocusIndication(focused, focusColor, shape)
                             .focusRequester(itemFocus)
-                            .clickable { onAnime(anime) }
                             .reportFocus {
                                 focused = it
                                 if (it) focusMemory.remember("search", "anime:${anime.id}")
-                            },
+                            }
+                            .clickable { onAnime(anime) },
                     ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                             TvArtwork(

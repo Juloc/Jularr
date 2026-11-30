@@ -147,8 +147,8 @@ internal fun PlayerControls(
                     .clip(CircleShape)
                     .background(if (backFocused) design.accent else design.sheet)
                     .tvFocusIndication(backFocused, focusColor, CircleShape)
-                    .clickable(onClick = onExit)
-                    .reportFocus { backFocused = it },
+                    .reportFocus { backFocused = it }
+                    .clickable(onClick = onExit),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -286,8 +286,8 @@ internal fun PlayerControls(
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (previousFocused) design.accent else design.sheet)
                         .tvFocusIndication(previousFocused, focusColor, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onPreviousEpisode)
-                        .reportFocus { previousFocused = it },
+                        .reportFocus { previousFocused = it }
+                        .clickable(onClick = onPreviousEpisode),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -307,8 +307,8 @@ internal fun PlayerControls(
                     .background(if (playFocused) design.accent else design.accent.copy(alpha = 0.55f))
                     .focusRequester(primaryControlFocus)
                     .tvFocusIndication(playFocused, focusColor, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onPlayPause)
-                    .reportFocus { playFocused = it },
+                    .reportFocus { playFocused = it }
+                    .clickable(onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -328,8 +328,8 @@ internal fun PlayerControls(
                         .background(if (nextFocused) design.accent else design.sheet)
                         .focusRequester(nextEpisodeFocus)
                         .tvFocusIndication(nextFocused, focusColor, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onNextEpisode)
-                        .reportFocus { nextFocused = it },
+                        .reportFocus { nextFocused = it }
+                        .clickable(onClick = onNextEpisode),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -447,12 +447,12 @@ private fun TvSeekScenes(
                         .height(72.dp)
                         .clip(shape)
                         .tvFocusIndication(focused, rememberTvFocusColor(), shape)
-                        .clickable {
-                            onSeekTo((sample.toLong() * intervalMs).coerceIn(0L, durationMs))
-                        }
                         .reportFocus {
                             focused = it
                             selectedSample = if (it) sample else if (selectedSample == sample) null else selectedSample
+                        }
+                        .clickable {
+                            onSeekTo((sample.toLong() * intervalMs).coerceIn(0L, durationMs))
                         },
                 ) {
                     TvArtwork(
