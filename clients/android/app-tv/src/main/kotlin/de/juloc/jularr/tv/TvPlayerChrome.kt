@@ -606,7 +606,7 @@ internal fun TvTrackSelectionPanel(
                         onClick = { onSelect(track.id) },
                     ) {
                         if (selected) Icon(Icons.Filled.Check, contentDescription = null)
-                        Text(track.title ?: track.language ?: track.id, maxLines = 2)
+                        Text(trackName(track), maxLines = 2)
                     }
                 }
             }
@@ -621,8 +621,19 @@ private fun trackLabel(
     fallback: String,
 ): String =
     selectedId?.let { id ->
-        tracks.firstOrNull { it.id == id }?.let { it.title ?: it.language ?: it.id }
+        tracks.firstOrNull { it.id == id }?.let(::trackName)
     } ?: fallback
+
+/** A track's own title, else its language in the TV's language ("ja" becomes "Japanisch"), else its id. */
+internal fun trackName(track: MediaTrack): String =
+    track.title?.takeIf { it.isNotBlank() }
+        ?: track.language?.takeIf { it.isNotBlank() }?.let { code ->
+            java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault())
+                .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+                ?.replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) }
+                ?: code
+        }
+        ?: track.id
 
 private fun formatTime(valueMs: Long): String {
     val totalSeconds = valueMs.coerceAtLeast(0) / 1000

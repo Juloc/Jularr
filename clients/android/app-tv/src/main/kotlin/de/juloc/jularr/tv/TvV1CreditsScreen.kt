@@ -1,5 +1,18 @@
 package de.juloc.jularr.tv
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,37 +109,49 @@ internal fun TvV1PersonScreen(
     loadingMore: Boolean = false,
     pagingError: String? = null,
 ) {
-    TvCenteredPanel(person?.name ?: "Person", "Film- und Serienwerke dieser Person") {
-        if (loading) Text("Person und Werke werden geladen …")
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-        if (!loading && error == null && works.isEmpty()) Text("Keine lokalen Film- oder Serienwerke.")
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(works, key = { it.id }) { work ->
-                Button(onClick = { onWork(work.id) }, modifier = Modifier.fillMaxWidth()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!work.posterUrl.isNullOrBlank()) {
-                            TvArtwork(
-                                url = work.posterUrl,
-                                serverOrigin = serverOrigin,
-                                requestHeaders = requestHeaders,
-                                contentDescription = work.title,
-                                modifier = Modifier.width(48.dp).height(64.dp),
-                            )
-                        }
-                        Column {
-                            Text(work.title, style = MaterialTheme.typography.titleMedium)
-                            work.releaseYear?.let { Text(it.toString(), style = MaterialTheme.typography.bodySmall) }
-                        }
+    // A person's films and series as the same poster wall as Favorites; the focused title shows at the top right.
+    val gridState = rememberLazyGridState()
+    var focusedTitle by remember { mutableStateOf<TvWorkCardV1?>(null) }
+    TvGridLoadMoreNearEnd(gridState, if (loadingMore) null else onLoadMore)
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(start = 48.dp, top = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(person?.name.orEmpty(), style = MaterialTheme.typography.displaySmall, modifier = Modifier.weight(1f))
+            focusedTitle?.let { work ->
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(work.title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+                    work.releaseYear?.let {
+                        Text(it.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
-        if (pagingError != null) Text(pagingError, color = MaterialTheme.colorScheme.error)
-        if (loadingMore) Text("Weitere Filmografie wird geladen …")
-        if (onLoadMore != null) Button(onClick = onLoadMore, enabled = !loadingMore) {
-            Text("Weitere Werke laden")
-        }
+        listOfNotNull(error, pagingError).forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         if (error != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
-        Button(onClick = onBack) { Text("Zurück zu Mitwirkenden") }
+        if (!loading && error == null && works.isEmpty()) {
+            Text("Keine lokalen Film- oder Serienwerke.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(112.dp),
+            state = gridState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = 4.dp, end = 48.dp, top = 12.dp, bottom = 96.dp),
+            horizontalArrangement = Arrangement.spacedBy(TvCardSize.RowSpacing),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            items(works, key = { it.id }) { work ->
+                TvPosterCard(
+                    title = work.title,
+                    imageUrl = work.posterUrl,
+                    serverOrigin = serverOrigin,
+                    requestHeaders = requestHeaders,
+                    onClick = { onWork(work.id) },
+                    fillWidth = true,
+                    onFocused = { focusedTitle = work },
+                )
+            }
+        }
     }
 }
