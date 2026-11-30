@@ -289,7 +289,7 @@ private fun TvSearchField(
 }
 
 @Composable
-private fun TvGridLoadMoreNearEnd(state: androidx.compose.foundation.lazy.grid.LazyGridState, onLoadMore: (() -> Unit)?) {
+internal fun TvGridLoadMoreNearEnd(state: androidx.compose.foundation.lazy.grid.LazyGridState, onLoadMore: (() -> Unit)?) {
     val load by rememberUpdatedState(onLoadMore)
     LaunchedEffect(state) {
         snapshotFlow {
