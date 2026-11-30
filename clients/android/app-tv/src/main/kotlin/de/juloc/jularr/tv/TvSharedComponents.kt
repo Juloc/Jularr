@@ -143,9 +143,6 @@ internal fun TvFilterChipRow(
     screenKey: String,
     onSelect: (TvContentFilter) -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val chipShape = RoundedCornerShape(20.dp)
-
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp),
@@ -157,38 +154,54 @@ internal fun TvFilterChipRow(
                     runCatching { focusRequester.requestFocus() }
                 }
             }
-            var focused by remember(filter) { mutableStateOf(false) }
-            val isSelected = filter == selected
-            // Focus is the bright pill; the active filter is a quiet filled one; the rest are plain text.
-            Box(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(
-                        when {
-                            focused -> scheme.inverseSurface
-                            isSelected -> scheme.surfaceVariant
-                            else -> Color.Transparent
-                        },
-                    )
-                    .focusRequester(focusRequester)
-                    .reportFocus { hasFocus ->
-                        focused = hasFocus
-                        if (hasFocus) focusMemory.remember(screenKey, "filter:${filter.name}")
-                    }
-                    .selectable(selected = isSelected, onClick = { onSelect(filter) })
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(filter.labelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when {
-                        focused -> scheme.inverseOnSurface
-                        isSelected -> scheme.onSurface
-                        else -> scheme.onSurfaceVariant
-                    },
-                )
-            }
+            TvPillTab(
+                text = stringResource(filter.labelRes),
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                modifier = Modifier.focusRequester(focusRequester),
+                onFocused = { focusMemory.remember(screenKey, "filter:${filter.name}") },
+            )
         }
+    }
+}
+
+/** A tab as a quiet pill: bright while focused, softly filled while selected, plain text otherwise. */
+@Composable
+internal fun TvPillTab(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .reportFocus { hasFocus ->
+                focused = hasFocus
+                if (hasFocus) onFocused()
+            }
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                when {
+                    focused -> scheme.inverseSurface
+                    selected -> scheme.surfaceVariant
+                    else -> Color.Transparent
+                },
+            )
+            .selectable(selected = selected, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = when {
+                focused -> scheme.inverseOnSurface
+                selected -> scheme.onSurface
+                else -> scheme.onSurfaceVariant
+            },
+        )
     }
 }
 
