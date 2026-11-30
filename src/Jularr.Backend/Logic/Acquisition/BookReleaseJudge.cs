@@ -96,6 +96,11 @@ namespace Jularr.Backend.Logic.Acquisition
         [GeneratedRegex(@"(?<![\p{L}])(?:audio[\s._-]?book|h[öo]rbuch)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex Audiobook();
 
+        // A set of several books in one release ("2 Books Collection Set", "Box Set", "3-Book Bundle", "Omnibus", "3 in 1").
+        [GeneratedRegex(@"(?<![\p{L}\d])(?:\d{1,3}\s*books|\d{1,3}-book|box(?:ed)?[\s._-]?set|collection[\s._-]set|books?[\s._-]collection|bundle|omnibus|\d{1,2}[\s._-]?in[\s._-]?1)(?![\p{L}\d])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex SeveralBooks();
+
         public static ReleaseJudgement<BookIdentityMatch> Judge(string title, string? author, ReleaseOffer offer) => Judge([title], author, offer);
 
         // The work's title or the title of an edition in a requested language.
@@ -133,7 +138,9 @@ namespace Jularr.Backend.Logic.Acquisition
             var authorNamed = surnames.Any(words.Contains);
             var extra = ReleaseWords.Tokens(name.Title).Select(word => word.ToLowerInvariant())
                 .Where(word => !Noise.Contains(word) && !wanted.Contains(word) && !authorWords.Contains(word)).Distinct(StringComparer.Ordinal).ToArray();
+            // A set of several books is more than the one requested: a person may take it, the automatic choice never does (owner, #1639).
             var identity = name.Editions.Contains("WebNovel") && !titles.Any(title => WebNovel().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("WebNovel")
+                : SeveralBooks().IsMatch(offer.Title) && !titles.Any(title => SeveralBooks().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("SeveralBooks")
                 : authorNamed || viaId && surnames.Length > 0 ? ReleaseIdentityEvidence.Exact("MatchesTitleAndAuthor")
                 : viaId ? ReleaseIdentityEvidence.Strong("Matches")
                 : extra.Length > 0 ? ReleaseIdentityEvidence.Ambiguous("ExtraTitleWords", string.Join(' ', extra))
