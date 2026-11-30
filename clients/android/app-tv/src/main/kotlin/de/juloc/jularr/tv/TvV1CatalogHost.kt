@@ -799,7 +799,7 @@ fun TvV1CatalogHost(
                                     asset.height?.let { "${it}p" },
                                     asset.audioLanguages.takeIf { it.isNotEmpty() }?.joinToString(", "),
                                     asset.sizeBytes.takeIf { it > 0 }?.let { "${it / 1_000_000} MB" },
-                                ).joinToString(" · ").ifEmpty { "MediaAsset ${asset.id}" },
+                                ).joinToString("   ").ifEmpty { "Version ${asset.id}" },
                             )
                         }
                     }
@@ -814,9 +814,6 @@ fun TvV1CatalogHost(
                     } }
                     if (movieAssetNextPage != null && !movieAssetPagingBusy) item {
                         Button(onClick = ::loadMoreMovieAssets) { Text("Weitere Filmversionen laden") }
-                    }
-                    item {
-                        Button(onClick = ::back) { Text("Zurück") }
                     }
                 }
             }
