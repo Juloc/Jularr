@@ -311,11 +311,11 @@ fun TvAnimeScreen(
                                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
                                     shape,
                                 )
+                                .reportFocus { focused = it }
                                 .clickable {
                                     selectedSeason = season.number
                                     focusMemory.remember("anime-season:${anime.id}", season.number.toString())
                                 }
-                                .reportFocus { focused = it }
                                 .padding(horizontal = 20.dp, vertical = 13.dp),
                         ) {
                             Text(
@@ -354,11 +354,11 @@ fun TvAnimeScreen(
                             shape,
                         )
                         .focusRequester(focusRequester)
-                        .clickable { onEpisode(episode) }
                         .reportFocus {
                             focused = it
                             if (it) focusMemory.remember("anime:${anime.id}", "episode:${episode.id}")
-                        },
+                        }
+                        .clickable { onEpisode(episode) },
                 ) {
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(16f / 9f)
