@@ -1,0 +1,50 @@
+package de.juloc.jularr.tv
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.tv.material3.ColorScheme
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.darkColorScheme
+
+/**
+ * The app-wide dark TV theme. tv-material3 defaults to a light scheme, which painted the sidebar white and
+ * row titles dark-on-dark; every screen now reads its surfaces and text from this scheme instead.
+ * Accent and muted text come from the shared player tokens, so TV, phone and player agree.
+ */
+internal fun jularrTvColorScheme(design: TvPlayerDesign): ColorScheme = darkColorScheme(
+    primary = design.accent,
+    onPrimary = TvPalette.Background,
+    primaryContainer = design.accent.copy(alpha = 0.22f),
+    onPrimaryContainer = TvPalette.OnSurface,
+    secondary = design.focus,
+    onSecondary = TvPalette.Background,
+    secondaryContainer = TvPalette.SurfaceHigh,
+    onSecondaryContainer = TvPalette.OnSurface,
+    background = TvPalette.Background,
+    onBackground = TvPalette.OnSurface,
+    surface = TvPalette.Surface,
+    onSurface = TvPalette.OnSurface,
+    surfaceVariant = TvPalette.SurfaceHigh,
+    onSurfaceVariant = design.muted,
+    inverseSurface = TvPalette.OnSurface,
+    inverseOnSurface = TvPalette.Background,
+    border = TvPalette.OnSurface,
+    borderVariant = TvPalette.SurfaceHigh,
+    scrim = Color.Black.copy(alpha = 0.6f),
+)
+
+internal object TvPalette {
+    val Background = Color(0xFF0A0C10)
+    val Surface = Color(0xFF16191F)
+    val SurfaceHigh = Color(0xFF242833)
+    val OnSurface = Color(0xFFF2F2F4)
+}
+
+@Composable
+internal fun JularrTvTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val scheme = remember(context) { jularrTvColorScheme(TvPlayerDesignLoader.load(context)) }
+    MaterialTheme(colorScheme = scheme, content = content)
+}

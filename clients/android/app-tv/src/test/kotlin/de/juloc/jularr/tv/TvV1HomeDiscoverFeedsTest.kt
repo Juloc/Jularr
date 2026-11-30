@@ -30,7 +30,7 @@ class TvV1HomeDiscoverFeedsTest {
         )
         val feeds = tvV1HomeVideoFeeds(scopes, shelves)
         assertEquals(listOf(1, 2, 3, 4), feeds.map { it.feedTypeId })
-        assertEquals(listOf("Filme · Trending", "Filme · Top", "Filme · Neu", "Filme · Demnächst"),
+        assertEquals(listOf("Angesagte Filme", "Beliebteste Filme", "Neue Filme", "Bald erscheinende Filme"),
             feeds.map(::tvV1HomeFeedTitle))
         assertEquals(1001L, feeds[0].items.single().workId)
         assertEquals(1001, feeds[0].items.single().tmdbId)
