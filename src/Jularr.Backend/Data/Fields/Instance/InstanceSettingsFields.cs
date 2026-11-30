@@ -12,6 +12,7 @@ namespace Jularr.Backend.Data.Fields.Instance
         public static readonly IntField ReadingCacheMegabytes = new() { Minimum = 0, Maximum = 1_048_576 };
         public static readonly IntField ReadingCacheWorks = new() { Minimum = 0, Maximum = 10_000 };
         public static readonly BoolField UsersConfirmSources = new();
+        public static readonly BoolField RedownloadFailed = new();
         public static readonly IntField LibraryScanIntervalHours = new() { Minimum = 0, Maximum = 720 };
         public static readonly IntField BackupIntervalHours = new() { Minimum = 0, Maximum = 720 };
         public static readonly IntField BackupKeep = new() { Minimum = 1, Maximum = 365 };

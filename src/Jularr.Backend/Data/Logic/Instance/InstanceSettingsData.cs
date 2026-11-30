@@ -113,4 +113,13 @@ namespace Jularr.Backend.Data.Logic.Instance
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.TrustedProxies))]
         public string[] TrustedProxies { get; }
     }
+
+    // Whether a refused download fails and is searched again (Sonarr's "Redownload failed").
+    internal sealed class RedownloadFailedData : BaseData
+    {
+        public RedownloadFailedData(bool redownloadFailed) => RedownloadFailed = redownloadFailed;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
+        public bool RedownloadFailed { get; }
+    }
 }

@@ -132,6 +132,19 @@
     .downloads-panel { margin-bottom: 0; }
 }
 
+// Failed download handling: what it does on the left, the choice on the right; on a phone the choice goes under the text.
+.downloads-failed {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding: 12px 16px 16px;
+
+    &__text { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
+    &__text small { color: var(--muted); font-size: var(--text-small); }
+}
+
 @media (max-width: 840px) {
     .downloads-pair, .downloads-facts { grid-template-columns: 1fr; }
 }

@@ -30,7 +30,7 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
         RemoveActivityDownloadV1 remove, RetryActivityV1 retry, RetryActivityImportV1 retryImport, SaveActivitySourceLinkV1 sourceLink, PrioritizeActivityDownloadsV1 prioritize,
         MoveActivityDownloadV1 move, DeleteActivityHistoryV1 deleteHistory, ClearActivityHistoryV1 clearHistory, ReadDownloadSpeedLimitV1 readSpeedLimit, SetDownloadSpeedLimitV1 setSpeedLimit,
         AddActivityDownloadV1 add, FindManualImportWorksV1 findTitles, ReadNewsServersV1 newsServers, ReadAcquisitionConnectionsV1 connections, TestAcquisitionConnectionV1 test, ReadTorrentEngineV1 torrentEngine,
-        ReadVpnProfilesV1 vpnProfiles, ReadDownloadStorageSettingsV1 storageSettings, ReadStorageMountV1 storageMount, InspectDownloadClientV1 inspect, IAntiforgery antiforgery, UiText texts,
+        ReadVpnProfilesV1 vpnProfiles, ReadFailedDownloadHandlingV1 readFailedHandling, SaveFailedDownloadHandlingV1 saveFailedHandling, ReadDownloadStorageSettingsV1 storageSettings, ReadStorageMountV1 storageMount, InspectDownloadClientV1 inspect, IAntiforgery antiforgery, UiText texts,
         FrontendAssets assets) : JularrPage
     {
         private const string BulkForm = "downloads-bulk";
@@ -56,6 +56,7 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
         private VpnProfileV1? _vpn;
         private DownloadStorageSettingsV1? _storage;
         private DownloadClientDashboardV1? _dashboard;
+        private FailedDownloadHandlingV1? _failedHandling;
 
         // The free space where the shown downloads land, with the reserve kept there: a native workspace's last measure, SABnzbd's own report; on All the fullest workspace.
         private (long Free, long? Reserve)? _space;
@@ -115,6 +116,7 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             page.Content.Add(controls);
             _liveParts.Add(controls);
             page.Content.Add(Figures(csrf));
+            if (_failedHandling is { } handling) page.Content.Add(FailedHandling(handling, csrf));
             page.Content.Add(new P(new Text("downloads.liveInterrupted")).Class("downloads-live-status").Attribute("role", "status")
                 .Attribute("data-downloads-live-error", "").Attribute("hidden", "hidden"));
             if (_queue is { } queue)
@@ -203,6 +205,18 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             }
 
             return new Div([.. cards]).Class(cards.Count == 4 ? "downloads-figures" : "downloads-figures downloads-figures--three");
+        }
+
+        // Sonarr's failed download handling, for every downloader (on All): a download of a quality the profile does not allow fails, is blocked and searched again,
+        // or waits in the queue for a person. The choice is the submit, as the speed limit's.
+        private IUiComponent FailedHandling(FailedDownloadHandlingV1 handling, string? csrf)
+        {
+            var select = new Select(Option(new Text("common.yes"), "true", handling.RedownloadFailed), Option(new Text("common.no"), "false", !handling.RedownloadFailed))
+                .Class("choice-select__control").Attribute("name", "redownloadFailed").Attribute("id", "downloads-redownload-failed").TextAttribute("aria-label", "downloads.redownloadFailed");
+            return new Section(new Div(new H2(new Text("downloads.failedHandling"))).Class("downloads-panel__head"),
+                new Div(new Div(new Strong(new Text("downloads.redownloadFailed")), new Small(new Text("downloads.redownloadFailedHint"))).Class("downloads-failed__text"),
+                    new PostForm(Address(handler: "FailedHandling"), csrf, [], select, new Button(new Text("common.apply")).Compact().Submit().Class("button button--compact choice-select__apply"))
+                        .Class("choice-select")).Class("downloads-failed")).Class("downloads-panel downloads-failed-panel");
         }
 
         private static IUiComponent LiveFigure(string key, string name, IReadOnlyDictionary<string, string> figures, string className)
@@ -826,6 +840,12 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             return LocalRedirect(Address());
         }
 
+        public async Task<IActionResult> OnPostFailedHandlingAsync(bool redownloadFailed)
+        {
+            await saveFailedHandling.ExecuteAsync<UpdateResult>(new FailedDownloadHandlingParametersV1(), new SaveFailedDownloadHandlingDataV1(redownloadFailed), HttpContext.RequestAborted);
+            return LocalRedirect(Address());
+        }
+
         public async Task<IActionResult> OnPostAddAsync([BindRequired] long wantedItemId, string? downloadUrl)
         {
             await add.ExecuteAsync<UpdateResult>(new DownloadClientParametersV1(Client, ConnectionId), new AddActivityDownloadDataV1(wantedItemId, downloadUrl ?? ""), HttpContext.RequestAborted);
@@ -866,6 +886,8 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             {
                 _titles = await findTitles.ExecuteAsync<BaseDataList<ManualImportWorkV1>>(new ManualImportWorksParametersV1(AddQuery, anyMediaType: true), ct);
             }
+
+            if (_client is null) _failedHandling = await readFailedHandling.ExecuteAsync<FailedDownloadHandlingV1>(new FailedDownloadHandlingParametersV1(), ct);
 
             // The client's speed limit; a client that does not answer shows none.
             if (_client is { } client && DownloadClientKinds.LimitsSpeed(client.DownloadClientKindId))

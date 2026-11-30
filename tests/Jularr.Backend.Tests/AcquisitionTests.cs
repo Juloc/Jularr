@@ -234,6 +234,62 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, Directory.EnumerateFiles(storage.Path, "*.mkv", SearchOption.AllDirectories).Count(), "The files placed for the failed import must not stay in the library.");
         }
 
+        // As Sonarr's "Redownload failed": files of a quality the profile does not allow fail the download, exclude its release and search again at once;
+        // switched off, the download waits for a person with its reason.
+        [TestMethod]
+        public async Task CompletedSabImport_QualityNotAllowed_FailsAndSearchesAgainUnlessSwitchedOff()
+        {
+            foreach (var redownload in new[] { true, false })
+            {
+                using var storage = new TemporaryDirectory();
+                using var downloads = new TemporaryDirectory();
+                var usenet = new FakeUsenet();
+                await using var host = await CreateHostAsync(storage.Path, downloads.Path, usenet, razor: true);
+                using (var read = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/failed-handling"))
+                {
+                    Assert.IsTrue((await read.Content.ReadFromJsonAsync<FailedDownloadHandlingV1>())!.RedownloadFailed, "On by default.");
+                    // The Downloads page's card for every downloader saves it.
+                    using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Downloads");
+                    StringAssert.Contains(await page.Content.ReadAsStringAsync(), "id=\"downloads-redownload-failed\"");
+                    using var saved = await host.SendAsync(HttpMethod.Post, "/Admin/Downloads?handler=FailedHandling",
+                        new Dictionary<string, string> { ["redownloadFailed"] = redownload ? "true" : "false" });
+                    Assert.AreEqual(HttpStatusCode.Redirect, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+                    using var again = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/failed-handling");
+                    Assert.AreEqual(redownload, (await again.Content.ReadFromJsonAsync<FailedDownloadHandlingV1>())!.RedownloadFailed);
+                }
+
+                var movies = (await ReadProfilesAsync(host)).Single(profile => profile.DefaultFor.Contains(AcquisitionMediaKind.Movie));
+                using var narrowed = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/acquisition/profiles/" + movies.Id,
+                    new SaveAcquisitionProfileDataV1(movies.Name, movies.MediaKinds, movies.DefaultFor, ["WEBDL-1080p"], false, null, null, null, movies.Version));
+                Assert.AreEqual(HttpStatusCode.OK, narrowed.StatusCode, await narrowed.Content.ReadAsStringAsync());
+                await CreateWantedMovieAsync(host);
+                await RunAsync<SearchDueWantedV1>(host);
+                Assert.AreEqual(1, usenet.Grabbed.Count);
+
+                var completed = Path.Combine(downloads.Path, "movies", Feature);
+                Directory.CreateDirectory(completed);
+                File.WriteAllBytes(Path.Combine(completed, "Example.Movie.2020.720p.WEB-DL.H264-GRP.mkv"), new byte[4096]);
+                usenet.Queue = FakeUsenet.EmptyQueue;
+                usenet.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Example","status":"Completed","storage":"/downloads/movies/FEATURE"}]}}""".Replace("FEATURE", Feature, StringComparison.Ordinal);
+                await RunAsync<MonitorDownloadsV1>(host);
+
+                if (redownload)
+                {
+                    Assert.AreEqual(((short)4, "import_quality_not_allowed"), ((short)(await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"))!,
+                        (string)(await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"))!));
+                    Assert.AreEqual((short)3, await host.ScalarAsync("SELECT \"AcquisitionReleaseStatusTypeId\" FROM \"AcquisitionReleases\""), "The release is not taken again.");
+                    Assert.AreEqual(true, await host.ScalarAsync("SELECT \"NextSearchAt\" IS NOT NULL AND \"NextSearchAt\" <= now() FROM \"WantedItems\" WHERE \"Id\" = 600"));
+                }
+                else
+                {
+                    Assert.AreEqual((short)2, await host.ScalarAsync("SELECT \"OperationStatusTypeId\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+                    Assert.AreEqual("import_quality_not_allowed", await host.ScalarAsync("SELECT \"AttentionKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+                }
+
+                Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"StoredFiles\" WHERE \"MediaAssetId\" IS NOT NULL"));
+            }
+        }
+
         // A finished download of another film is excluded and the target is searched again at once.
         [TestMethod]
         public async Task CompletedSabImport_AnotherFilm_IsExcludedAndSearchedAgainAtOnce()

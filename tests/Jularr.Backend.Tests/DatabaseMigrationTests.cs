@@ -1449,6 +1449,21 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task RedownloadFailedMigration_SwitchesItOn_AndKeepsTheSettings()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(RedownloadFailedMigration_SwitchesItOn_AndKeepsTheSettings));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, "UPDATE \"InstanceSettings\" SET \"WantedSearchIntervalMinutes\" = 7 WHERE \"Id\" = 1;");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0069_redownload_failed.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(true, await ScalarAsync(cs, "SELECT \"RedownloadFailed\" FROM \"InstanceSettings\" WHERE \"Id\" = 1;"));
+            Assert.AreEqual((short)7, await ScalarAsync(cs, "SELECT \"WantedSearchIntervalMinutes\" FROM \"InstanceSettings\" WHERE \"Id\" = 1;"));
+        }
+
+        [TestMethod]
         public async Task LegacyBaselineDatabase_WithAPendingMigration_BacksUpThenMarksVersionOneAndMigrates()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

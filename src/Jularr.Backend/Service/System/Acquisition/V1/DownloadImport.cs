@@ -10,6 +10,7 @@ using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Instance;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Operation;
@@ -96,6 +97,15 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
 
                 await FailAsync(context, download.OperationId, reasonKey, time.GetUtcNow().UtcDateTime, ct);
+                return;
+            }
+
+            // As Sonarr's failed download handling with "Redownload failed": files of a quality the profile does not allow are no use, the release is excluded and the target
+            // searched again at once; switched off, the download waits for a person as any doubt.
+            if (verdict.Kind == ImportVerdictKind.Doubt && verdict.ReasonKey == ImportJudgement.QualityNotAllowed
+                && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadRedownloadFailedAsync(token), ct))
+            {
+                await FailAsync(context, download.OperationId, verdict.ReasonKey, time.GetUtcNow().UtcDateTime, ct);
                 return;
             }
 
