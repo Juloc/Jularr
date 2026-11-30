@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-required_identity='Juloc <juli.hiresch@gmail.com>'
+required_identity='Juloc <25334456+Juloc@users.noreply.github.com>'
 forbidden_trailer_pattern='^[[:space:]]*co-authored-by:|^[[:space:]]*(author|generated-by|assisted-by):.*(claude|julocae|chatgpt|codex|copilot|anthropic|openai)'
 
 failures=0

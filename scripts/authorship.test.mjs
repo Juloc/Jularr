@@ -12,8 +12,8 @@ test("Feature and PR checks preserve merged history but reject new foreign autho
     const bash = process.platform === "win32" ? resolve(process.env.ProgramFiles, "Git/bin/bash.exe") : "bash";
     const owner = {
         ...process.env,
-        GIT_AUTHOR_NAME: "Juloc", GIT_AUTHOR_EMAIL: "juli.hiresch@gmail.com",
-        GIT_COMMITTER_NAME: "Juloc", GIT_COMMITTER_EMAIL: "juli.hiresch@gmail.com"
+        GIT_AUTHOR_NAME: "Juloc", GIT_AUTHOR_EMAIL: "25334456+Juloc@users.noreply.github.com",
+        GIT_COMMITTER_NAME: "Juloc", GIT_COMMITTER_EMAIL: "25334456+Juloc@users.noreply.github.com"
     };
     const run = (command, args, options = {}) => spawnSync(command, args, { cwd: directory, env: owner, encoding: "utf8", ...options });
     const git = (...args) => {
