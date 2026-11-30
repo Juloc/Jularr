@@ -21,6 +21,32 @@ var sizes = new (string Name, int Width, int Height)[] { ("phone", 375, 812), ("
 var results = new List<Result>();
 var urls = new Dictionary<string, string?>();
 
+// The admin and user pages without an id, walked after the main pages (only the sideways scroll and errors matter there).
+string[] adminPages =
+[
+    "/Admin/Dashboard", "/Admin/Works/Matches", "/Admin/Wanted", "/Admin/Queue/History", "/Admin/Queue/Blocked", "/Admin/Import",
+    "/Admin/Downloads/Speed", "/Admin/DownloadStorage", "/Admin/Storage", "/Admin/Library", "/Admin/Acquisition", "/Admin/Acquisition/Profiles",
+    "/Admin/Acquisition/Sources", "/Admin/Acquisition/Takeover", "/Admin/Providers", "/Admin/Catalog", "/Admin/Requests", "/Admin/Requests/Users",
+    "/Admin/Accounts", "/Admin/Instance", "/Admin/Instance/Modules", "/Admin/Instance/MediaTypes", "/Admin/Instance/Naming", "/Admin/Instance/Languages",
+    "/Admin/Instance/Speech", "/Admin/Instance/Translation", "/Admin/Network", "/Admin/Transcoding", "/Admin/Rules", "/Admin/Ai", "/Admin/Backup",
+    "/Admin/Jobs", "/Admin/Jobs/Tasks", "/Admin/Logs", "/Admin/Performance", "/Admin/Localization", "/Admin/Browser"
+];
+string[] userPages = ["/Calendar", "/Collections", "/Favorites", "/Requests", "/Settings", "/Statistics", "/Notifications"];
+
+// The outermost elements whose right edge passes the screen, each once: not a child of a listed element, not inside a wrapper that scrolls or clips.
+const string WideElements = """
+    () => {
+        const limit = document.documentElement.clientWidth + 1, found = [];
+        const clipped = element => { for (let p = element.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible' && p.getBoundingClientRect().right <= limit) return true; return false; };
+        for (const element of document.body.querySelectorAll('*')) {
+            const box = element.getBoundingClientRect();
+            if (box.width === 0 || box.right <= limit || found.some(f => f.contains(element)) || clipped(element)) continue;
+            found.push(element);
+        }
+        return found.slice(0, 6).map(e => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${[...e.classList].join('.')} ${Math.round(e.getBoundingClientRect().right)}px`);
+    }
+    """;
+
 using var playwright = await Playwright.CreateAsync();
 await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
 
@@ -54,6 +80,7 @@ foreach (var size in sizes)
             try { await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 5_000 }); } catch (TimeoutException) { current.Note = "network still busy after 5 s"; }
             current.Url = Rel(page.Url);
             current.ScrollWidth = await page.EvaluateAsync<int>("() => Math.max(document.documentElement.scrollWidth, document.body ? document.body.scrollWidth : 0)");
+            if (current.ScrollWidth > size.Width) current.Wide.AddRange(await page.EvaluateAsync<string[]>(WideElements));
             await page.ScreenshotAsync(new() { Path = System.IO.Path.Combine(output, $"{size.Name}-{size.Width}-{name}.png"), FullPage = true });
         }
         catch (Exception e)
@@ -133,6 +160,9 @@ foreach (var size in sizes)
         return path;
     });
     await Visit("admin-system", () => Go("/Admin/System"));
+    foreach (var path in adminPages) await Visit("admin" + path[6..].Replace('/', '-').ToLowerInvariant(), () => Go(path));
+    foreach (var path in userPages) await Visit("user" + path.Replace('/', '-').ToLowerInvariant(), () => Go(path));
+    await Visit("admin-wanted-item", () => Find("wanted-item", "a[href^='/Admin/Wanted/']", "/Admin/Wanted"));
 }
 
 // The summary: one line per page and size, then the totals.
@@ -149,7 +179,7 @@ text.AppendLine();
 text.AppendLine($"{results.Count} views, {results.Count(r => r.ScrollWidth > r.Width)} with sideways scroll, {results.Sum(r => r.Console.Count)} console errors, " +
     $"{results.Sum(r => r.Requests.Count)} failed requests, {results.Count(r => r.Note?.StartsWith("failed") == true)} failed to open, slowest load {results.Max(r => r.LoadMs ?? 0)} ms.");
 foreach (var r in problems)
-    foreach (var line in r.Console.Select(c => "console: " + c).Concat(r.Requests.Select(q => "request: " + q)).Distinct())
+    foreach (var line in r.Console.Select(c => "console: " + c).Concat(r.Requests.Select(q => "request: " + q)).Concat(r.Wide.Select(w => "wider than the screen: " + w)).Distinct())
         text.AppendLine($"- {r.Page} @{r.Width}: {line}");
 text.AppendLine();
 text.AppendLine("Screenshots: " + output);
@@ -171,4 +201,5 @@ sealed class Result(string page, string size, int width)
     public string? Note { get; set; }
     public List<string> Console { get; } = [];
     public List<string> Requests { get; } = [];
+    public List<string> Wide { get; } = [];
 }
