@@ -2,34 +2,25 @@ package de.juloc.jularr.tv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.RadioButtonChecked
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,16 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.catalog.TvCollectionV1
 import de.juloc.jularr.core.model.ContinueWatchingItem
@@ -147,9 +133,6 @@ fun TvWatchlistScreen(
         return
     }
 
-    val context = LocalContext.current
-    val design = remember(context) { TvPlayerDesignLoader.load(context) }
-    val focusColor = rememberTvFocusColor()
     var category by remember {
         mutableStateOf(
             TvWatchlistCategory.entries.firstOrNull {
@@ -173,12 +156,10 @@ fun TvWatchlistScreen(
         }
     }
     val sort = serverSort ?: localSort
-    var sortOpen by remember { mutableStateOf(false) }
-    var sortPreviouslyOpened by remember { mutableStateOf(false) }
+    val sortOptions = if (serverSort != null) listOf(TvWatchlistSort.NEWEST, TvWatchlistSort.TITLE_ASC) else TvWatchlistSort.entries
     var infoEntry by remember { mutableStateOf<WatchlistItem?>(null) }
     var focusRevision by remember { mutableStateOf(0) }
-    val sortFocus = remember { FocusRequester() }
-    val optionFocus = remember { FocusRequester() }
+    var focusedTitle by remember { mutableStateOf<WatchlistItem?>(null) }
     val infoFocus = remember { FocusRequester() }
     val restoreId = remember { focusMemory.recall("watchlist") }
     val gridState = rememberLazyGridState()
@@ -186,405 +167,149 @@ fun TvWatchlistScreen(
         if (serverSort != null) entries.filter(category::includes) // Server supplies global order across pages.
         else watchlistVisibleItems(entries, category, sort)
     }
-    val progressByAnime = remember(continueWatching) {
-        continueWatching
-            .filter { it.percent in 1..99 && it.resumePositionMs > 0 }
-            .groupBy { it.animeId }
-            .mapValues { (_, episodes) -> episodes.maxByOrNull { it.updatedAtUtc }!! }
-    }
     val restoreIndex = visible.indexOfFirst { "item:${it.id}" == restoreId }
-
     LaunchedEffect(restoreIndex, category, sort) {
-        if (restoreIndex >= 0) gridState.scrollToItem(restoreIndex)
-        else gridState.scrollToItem(0)
-    }
-    LaunchedEffect(sortOpen) {
-        if (sortOpen) {
-            sortPreviouslyOpened = true
-            runCatching { optionFocus.requestFocus() }
-        } else if (sortPreviouslyOpened) {
-            runCatching { sortFocus.requestFocus() }
-        }
+        if (restoreIndex >= 0) gridState.scrollToItem(restoreIndex) else gridState.scrollToItem(0)
     }
     LaunchedEffect(infoEntry?.id) {
         if (infoEntry != null) runCatching { infoFocus.requestFocus() }
     }
-    BackHandler(enabled = sortOpen || infoEntry != null || selectedCollectionId != null) {
+    TvGridLoadMoreNearEnd(gridState, onLoadMore)
+    BackHandler(enabled = infoEntry != null || selectedCollectionId != null) {
         when {
             infoEntry != null -> {
                 infoEntry = null
                 focusRevision += 1
             }
-            sortOpen -> sortOpen = false
             selectedCollectionId != null -> onSelectCollection(null)
         }
     }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF0B0D16))) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.tv_watchlist_title),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selectedCollectionId == null) Button(
-                        onClick = { sortOpen = true },
-                        modifier = Modifier.focusRequester(sortFocus),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Sort,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Text("  " + stringResource(sort.labelRes))
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
-                    }
-                }
-
-                if (collections.isNotEmpty()) {
-                    Text(
-                        "Sammlungen",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item(key = "all-favorites") {
-                            Button(onClick = { onSelectCollection(null) }) {
-                                Text(if (selectedCollectionId == null) "✓ Alle Favoriten" else "Alle Favoriten")
-                            }
-                        }
-                        items(collections, key = { "collection:${it.id}" }) { collection ->
-                            Button(onClick = { onSelectCollection(collection.id) }) {
-                                Text(
-                                    (if (collection.id == selectedCollectionId) "✓ " else "") +
-                                        collection.name +
-                                        (collection.workCount?.let { " · $it" } ?: ""),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-                collectionError?.let { message ->
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(start = 44.dp, top = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                     items(
                         TvWatchlistCategory.entries.filter {
                             (selectedCollectionId == null && serverSort == null) || it != TvWatchlistCategory.BOOKS
                         },
                         key = { it.name },
                     ) { option ->
-                        var focused by remember(option) { mutableStateOf(false) }
-                        val shape = RoundedCornerShape(24.dp)
-                        Box(
-                            modifier = Modifier
-                                .clip(shape)
-                                .background(
-                                    if (category == option) design.accent
-                                    else if (focused) design.accent.copy(alpha = 0.28f)
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                                .tvFocusIndication(focused, focusColor, shape)
-                                .reportFocus { focused = it }
-                                .clickable {
-                                    category = option
-                                    focusMemory.remember("watchlist-filter", option.name)
-                                }
-                                .padding(horizontal = 21.dp, vertical = 10.dp),
-                        ) {
-                            Text(
-                                stringResource(option.labelRes),
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                        }
+                        TvPillTab(stringResource(option.labelRes), category == option, onClick = {
+                            category = option
+                            focusMemory.remember("watchlist-filter", option.name)
+                        })
+                    }
+                    if (selectedCollectionId == null) item(key = "sort") {
+                        // One press moves to the next order; no menu to open and close.
+                        TvPillTab(stringResource(sort.labelRes), selected = false, icon = Icons.AutoMirrored.Filled.Sort, onClick = {
+                            val next = sortOptions[(sortOptions.indexOf(sort) + 1) % sortOptions.size]
+                            if (serverSort != null) onServerSortChange(next) else localSort = next
+                            focusMemory.remember("watchlist-sort", next.name)
+                        })
                     }
                 }
-
-                if (pagingError != null) {
-                    Text(pagingError, color = MaterialTheme.colorScheme.error)
-                }
-                if (collectionLoading) {
-                    Text("Favoriten werden geladen …", color = Color.White)
-                } else if (entries.isEmpty()) {
-                    TvCenteredPanel(
-                        title = stringResource(R.string.tv_watchlist_title),
-                        description = stringResource(R.string.tv_watchlist_empty),
-                        content = {},
-                    )
-                } else if (visible.isEmpty()) {
-                    Text(stringResource(R.string.tv_watchlist_filter_empty), color = Color.White)
-                    // The chosen category may have no matches in the first server page.
-                    // Keep pagination reachable instead of trapping the viewer in an empty state.
-                    if (onLoadMore != null) Button(onClick = onLoadMore) {
-                        Text("Weitere Favoriten laden")
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 230.dp),
-                        state = gridState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        gridItems(visible, key = { it.id }) { entry ->
-                            val requester = remember(entry.id) { FocusRequester() }
-                            LaunchedEffect(entry.id, restoreId, category, sort, focusRevision) {
-                                if ("item:${entry.id}" == (if (focusRevision > 0) focusMemory.recall("watchlist") else restoreId)) {
-                                    runCatching { requester.requestFocus() }
-                                }
-                            }
-                            TvWatchlistCard(
-                                entry = entry,
-                                progress = entry.localMediaId
-                                    ?.takeIf { entry.mediaType.equals("anime", ignoreCase = true) }
-                                    ?.let(progressByAnime::get),
-                                serverOrigin = serverOrigin,
-                                requestHeaders = requestHeaders,
-                                focusColor = focusColor,
-                                accent = design.accent,
-                                focusRequester = requester,
-                                onFocused = { focusMemory.remember("watchlist", "item:${entry.id}") },
-                                onClick = {
-                                    val playableId = entry.localMediaId?.takeIf {
-                                        entry.mediaType.equals("anime", ignoreCase = true)
-                                    }
-                                    if (playableId != null) onOpenAnime(playableId)
-                                    else {
-                                        val workId = entry.localMediaId
-                                        if (workId != null && onOpenVideoWork != null) {
-                                            onOpenVideoWork(workId)
-                                        } else infoEntry = entry
-                                    }
-                                },
-                            )
-                        }
-                        if (onLoadMore != null) {
-                            item(key = "load-more") {
-                                Button(onClick = onLoadMore) { Text("Weitere Favoriten laden") }
-                            }
+                Spacer(Modifier.weight(1f))
+                focusedTitle?.let { entry ->
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(340.dp)) {
+                        Text(entry.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        watchlistStatusLabel(entry.status)?.let {
+                            Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-
-            if (sortOpen) {
-                Box(
-                    Modifier.fillMaxSize().padding(top = 84.dp, end = 30.dp),
-                    contentAlignment = Alignment.TopEnd,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .width(290.dp)
-                            .border(1.dp, focusColor.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        (if (serverSort != null) listOf(TvWatchlistSort.NEWEST, TvWatchlistSort.TITLE_ASC)
-                         else TvWatchlistSort.entries).forEach { option ->
-                            Button(
-                                modifier = Modifier.fillMaxWidth().then(
-                                    if (option == sort) Modifier.focusRequester(optionFocus) else Modifier,
-                                ),
-                                onClick = {
-                                    if (serverSort != null) onServerSortChange(option) else localSort = option
-                                    focusMemory.remember("watchlist-sort", option.name)
-                                    sortOpen = false
-                                },
-                            ) {
-                                Text(stringResource(option.labelRes))
-                            }
-                        }
+            if (collections.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 2.dp)) {
+                    item(key = "all-favorites") {
+                        TvPillTab("Alle Favoriten", selectedCollectionId == null, onClick = { onSelectCollection(null) })
+                    }
+                    items(collections, key = { "collection:${it.id}" }) { collection ->
+                        TvPillTab(collection.name, collection.id == selectedCollectionId, onClick = { onSelectCollection(collection.id) })
                     }
                 }
             }
+            listOfNotNull(collectionError, pagingError).forEach { Text(it, color = MaterialTheme.colorScheme.error) }
 
-            infoEntry?.let { item ->
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                    contentAlignment = Alignment.Center,
+            when {
+                collectionLoading -> Unit
+                entries.isEmpty() -> TvQuietMessage(stringResource(R.string.tv_watchlist_empty))
+                visible.isEmpty() -> TvQuietMessage(stringResource(R.string.tv_watchlist_filter_empty))
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 4.dp, end = 48.dp, top = 12.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TvCardSize.RowSpacing),
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.width(430.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(28.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text(item.title, style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            stringResource(
-                                if (item.availability == "in_library")
-                                    R.string.tv_watchlist_unsupported_media
-                                else R.string.tv_watchlist_not_in_library,
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Button(
-                            onClick = {
-                                infoEntry = null
-                                focusRevision += 1
+                    gridItems(visible, key = { it.id }) { entry ->
+                        val requester = remember(entry.id) { FocusRequester() }
+                        LaunchedEffect(entry.id, restoreId, category, sort, focusRevision) {
+                            if ("item:${entry.id}" == (if (focusRevision > 0) focusMemory.recall("watchlist") else restoreId)) {
+                                runCatching { requester.requestFocus() }
+                            }
+                        }
+                        TvPosterCard(
+                            title = entry.title,
+                            imageUrl = entry.artworkUrl,
+                            serverOrigin = serverOrigin,
+                            requestHeaders = requestHeaders,
+                            focusRequester = requester,
+                            fillWidth = true,
+                            onFocused = {
+                                focusedTitle = entry
+                                focusMemory.remember("watchlist", "item:${entry.id}")
                             },
-                            modifier = Modifier.focusRequester(infoFocus),
-                        ) {
-                            Text(stringResource(R.string.tv_action_back))
-                        }
+                            onClick = {
+                                val playableId = entry.localMediaId?.takeIf { entry.mediaType.equals("anime", ignoreCase = true) }
+                                val workId = entry.localMediaId
+                                when {
+                                    playableId != null -> onOpenAnime(playableId)
+                                    workId != null && onOpenVideoWork != null -> onOpenVideoWork(workId)
+                                    else -> infoEntry = entry
+                                }
+                            },
+                        )
                     }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun TvWatchlistCard(
-    entry: WatchlistItem,
-    progress: ContinueWatchingItem?,
-    serverOrigin: String,
-    requestHeaders: Map<String, String>,
-    focusColor: Color,
-    accent: Color,
-    focusRequester: FocusRequester,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-) {
-    var focused by remember(entry.id) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(15.dp)
-    val status = watchlistStatusLabel(entry.status)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(310.dp)
-            .clip(shape)
-            .background(Color(0xFF101522))
-            .tvFocusIndication(focused, focusColor, shape)
-            .focusRequester(focusRequester)
-            .reportFocus {
-                focused = it
-                if (it) onFocused()
-            }
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-        ) {
-            TvArtwork(
-                url = entry.artworkUrl,
-                serverOrigin = serverOrigin,
-                requestHeaders = requestHeaders,
-                contentDescription = entry.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (status != null) {
-                val (tint, symbol) = when (status) {
-                    R.string.tv_watchlist_status_airing -> Color(0xFF48E6AD) to Icons.Filled.RadioButtonChecked
-                    R.string.tv_watchlist_status_continuing -> Color(0xFF74B7FF) to Icons.Filled.Autorenew
-                    else -> Color(0xFFCED4E0) to Icons.Filled.Check
-                }
-                Row(
-                    modifier = Modifier.align(Alignment.TopStart)
-                        .padding(9.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(tint.copy(alpha = 0.13f))
-                        .border(1.dp, tint.copy(alpha = 0.77f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+        infoEntry?.let { item ->
+            Box(
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.width(430.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Icon(symbol, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = stringResource(status),
-                        color = tint,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            // "in_library" means Jularr has matched the title; it does NOT prove that
-            // every episode is downloaded. Do not show the green complete icon until
-            // the server provides authoritative complete/partial/downloading state.
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Text(
-                entry.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    mediaTypeLabel(entry.mediaType),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFF252B40))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                )
-                entry.format?.takeIf { it.isNotBlank() }?.let { format ->
-                    Text(
-                        format,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFF252B40))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (progress != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                    Text(item.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         stringResource(
-                            R.string.tv_watchlist_episode_number,
-                            progress.seasonNumber,
-                            progress.episodeNumber,
+                            if (item.availability == "in_library") R.string.tv_watchlist_unsupported_media
+                            else R.string.tv_watchlist_not_in_library,
                         ),
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        "${progress.percent.coerceIn(0, 100)}%",
-                        color = Color.White.copy(alpha = 0.8f),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(5.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2D334C)),
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth((progress.percent / 100f).coerceIn(0f, 1f))
-                            .height(5.dp).background(accent),
-                    )
+                    Button(
+                        onClick = {
+                            infoEntry = null
+                            focusRevision += 1
+                        },
+                        modifier = Modifier.focusRequester(infoFocus),
+                    ) {
+                        Text(stringResource(R.string.tv_action_back))
+                    }
                 }
             }
         }
@@ -592,12 +317,11 @@ private fun TvWatchlistCard(
 }
 
 @Composable
-private fun mediaTypeLabel(mediaType: String): String = when (mediaType) {
-    "anime" -> stringResource(R.string.tv_watchlist_media_anime)
-    "tv" -> stringResource(R.string.tv_watchlist_media_tv)
-    "movie" -> stringResource(R.string.tv_watchlist_media_movie)
-    "manga" -> stringResource(R.string.tv_watchlist_media_manga)
-    "light-novel" -> stringResource(R.string.tv_watchlist_media_light_novel)
-    "book" -> stringResource(R.string.tv_watchlist_media_book)
-    else -> mediaType
+private fun TvQuietMessage(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 24.dp),
+    )
 }
