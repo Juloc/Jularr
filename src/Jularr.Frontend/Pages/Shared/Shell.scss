@@ -398,6 +398,10 @@ html[data-mode="dark"] .theme-toggle { & > .theme-toggle__moon { display: none; 
 }
 .sidebar-navigation { display: grid; gap: 5px; padding: 21px 13px; }
 .sidebar-secondary { margin-top: auto; }
+// The foot of the sidebar stands on the bottom edge, so each of its links that arrives while the page still streams in would push the
+// block up (a slow first load painted it half-filled: a layout shift of the whole block). It shows once the sidebar is complete,
+// which is when the page has something after it; appearing is no shift.
+.app-sidebar:not(:has(~ *)) .sidebar-secondary { visibility: hidden; }
 
 // Original blossom framing.
 html[data-skin="original"] .app-header {
