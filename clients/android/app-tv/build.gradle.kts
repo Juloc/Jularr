@@ -38,6 +38,10 @@ android {
 
     buildTypes {
         getByName("release") {
+            // R8 makes Compose noticeably faster on TV hardware and shrinks the APK.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (!releaseKeyFile.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("production")
             }
