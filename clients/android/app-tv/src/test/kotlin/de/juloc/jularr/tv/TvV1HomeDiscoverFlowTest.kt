@@ -101,7 +101,7 @@ class TvV1HomeDiscoverFlowTest {
         assertTrue(result.all { it.isCatalog && it.items.isEmpty() })
         assertEquals("anilist", result.first().catalogItems.single().namespace)
         assertEquals("456789", result.first().catalogItems.single().externalId)
-        assertEquals("Anime · Trending", tvV1HomeFeedTitle(result.first()))
+        assertEquals("Angesagte Anime", tvV1HomeFeedTitle(result.first()))
         assertEquals("catalog:anime:1:anilist:456789",
             tvV1HomeCatalogFocusKey(result.first(), result.first().catalogItems.single()))
     }

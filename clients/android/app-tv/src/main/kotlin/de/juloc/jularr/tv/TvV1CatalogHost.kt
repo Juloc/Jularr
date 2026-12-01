@@ -462,6 +462,7 @@ fun TvV1CatalogHost(
                     onSelect = { route ->
                         when (route) {
                             TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                            TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                             TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                             TvRoute.Settings -> openPage(TvV1CatalogPage.Settings)
                             TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
@@ -473,14 +474,12 @@ fun TvV1CatalogHost(
                     when (page) {
                         TvV1CatalogPage.Home -> TvHomeScreen(
                             library = library,
-                            continueWatching = emptyList(), // Explicitly deferred: no invented WorkUnit / playback timestamps.
                             serverOrigin = serverOrigin,
                             requestHeaders = authorization,
-                            error = error ?: pagingError ?: if (loading) "Bibliothek wird geladen …" else null,
+                            error = error ?: pagingError,
+                            loading = loading,
                             focusMemory = focusMemory,
-                            onOpenSearch = { openPage(TvV1CatalogPage.Search) },
                             onAnime = { card -> openWork(card.id) },
-                            onContinueWatching = { /* Legacy bootstrap is intentionally disconnected. */ },
                             v1ContinueWatching = continueWatching,
                             showV1Continue = showContinueWatching,
                             shelfOrder = homeShelfOrder,
@@ -553,6 +552,7 @@ fun TvV1CatalogHost(
                 onSelect = { route ->
                     when (route) {
                         TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                        TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                         TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                         TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
                         else -> Unit
@@ -603,11 +603,12 @@ fun TvV1CatalogHost(
         )
         TvV1CatalogPage.Search -> Row(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
             TvSidebar(
-                selected = TvRoute.Home,
+                selected = TvRoute.Search,
                 focusMemory = focusMemory,
                 onSelect = { route ->
                     when (route) {
                         TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                        TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                         TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                         TvRoute.Settings -> openPage(TvV1CatalogPage.Settings)
                         TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
