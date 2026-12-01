@@ -63,6 +63,7 @@ internal fun TvV1PlaybackHost(
     onExit: () -> Unit,
     onNavigateAsset: (TvV1PlaybackAssetInfo) -> Unit,
     onUnauthorized: () -> Unit,
+    launchId: String? = null,
     createClient: (String, DeviceTokenStore) -> TvPlaybackV1Client = { server, tokens ->
         HttpTvPlaybackV1Client(server, tokens)
     },
@@ -97,6 +98,8 @@ internal fun TvV1PlaybackHost(
     var chapters by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackChapter>>(emptyList()) }
     var playbackPreferences by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackPreferences?>(null) }
     var seekPreview by remember(mediaAssetId) { mutableStateOf<ClientTrickplayDescriptor?>(null) }
+    // A title started from a phone arrives without its name; the asset lookup below supplies it.
+    var shownTitle by remember(mediaAssetId, title) { mutableStateOf(title) }
     var previousAsset by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackAssetInfo?>(null) }
     var nextAsset by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackAssetInfo?>(null) }
     var availableTracks by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackTrack>>(emptyList()) }
@@ -161,7 +164,7 @@ internal fun TvV1PlaybackHost(
                 uri = uri,
                 startPositionMs = current.resumePositionMs,
                 requestHeaders = mapOf("Authorization" to "Bearer $credential"),
-                metadata = JularrPlaybackMetadata(mediaAssetId.toString(), title),
+                metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
                 subtitleConfigurations = selectedSubtitleConfig?.let(::listOf).orEmpty(),
             )
         } catch (cancellation: CancellationException) {
@@ -194,6 +197,7 @@ internal fun TvV1PlaybackHost(
         }
         try {
             val current = findAsset(mediaAssetId)
+            if (current != null && title.isBlank()) shownTitle = tvV1PlaybackAssetTitle(current)
             if (current != null) {
                 previousAsset = try {
                     findAsset(current.previousMediaAssetId)
@@ -366,6 +370,23 @@ internal fun TvV1PlaybackHost(
         }
     }
 
+    // A playback a phone started ("Play on TV") is linked back once it runs; that phone is then its remote.
+    LaunchedEffect(plan?.playbackSessionId, launchId) {
+        val active = plan ?: return@LaunchedEffect
+        val launch = launchId ?: return@LaunchedEffect
+        try {
+            if (companion.attachLaunch(launch, active.playbackSessionId) && plan?.playbackSessionId == active.playbackSessionId) {
+                companionEnabled = true
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: AppApiException) {
+            if (failure.statusCode == 401) onUnauthorized()
+            // Otherwise the TV still plays; the phone just does not become its remote.
+        } catch (_: Exception) {
+        }
+    }
+
     // The server owns grants/commands; the TV alone executes them on the real Media3 player.
     // Each command is dispatched at most once and acknowledged only after the player action.
     LaunchedEffect(plan?.playbackSessionId, companionEnabled, finishing) {
@@ -514,7 +535,7 @@ internal fun TvV1PlaybackHost(
                     startPositionMs = position,
                     playWhenReady = wasPlaying,
                     requestHeaders = mapOf("Authorization" to "Bearer $credential"),
-                    metadata = JularrPlaybackMetadata(mediaAssetId.toString(), title),
+                    metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
                     subtitleConfigurations = configuration?.let(::listOf).orEmpty(),
                 )
             } catch (cancel: CancellationException) {
@@ -602,7 +623,7 @@ internal fun TvV1PlaybackHost(
         }
         else -> TvPlayerScreen(
             player = player,
-            episodeTitle = title,
+            episodeTitle = shownTitle,
             currentCue = null,
             skipSegments = TvV1PlayerUiMapping.skipSegments(markers, playbackPreferences),
             chapters = chapters,
