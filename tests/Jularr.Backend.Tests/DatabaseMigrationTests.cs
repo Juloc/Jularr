@@ -1464,6 +1464,24 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task PlayOnTvMigration_AddsEmptyLaunchTables_AndKeepsTheSessions()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PlayOnTvMigration_AddsEmptyLaunchTables_AndKeepsTheSessions));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            // Launches link to remote grants, which the earlier companion migration adds.
+            await ExecuteAsync(cs, await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0004_playback_companion.sql")));
+            var sessions = await ScalarAsync(cs, "SELECT count(*) FROM \"AccountSessions\";");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0070_play_on_tv.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, await ScalarAsync(cs, "SELECT count(*) FROM \"PlaybackLaunchTargets\";"));
+            Assert.AreEqual(0L, await ScalarAsync(cs, "SELECT count(*) FROM \"PlaybackLaunches\";"));
+            Assert.AreEqual(sessions, await ScalarAsync(cs, "SELECT count(*) FROM \"AccountSessions\";"));
+        }
+
+        [TestMethod]
         public async Task LegacyBaselineDatabase_WithAPendingMigration_BacksUpThenMarksVersionOneAndMigrates()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
