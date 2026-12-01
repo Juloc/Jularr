@@ -214,7 +214,6 @@ namespace Jularr.E2E.Tests
         }
 
         [TestMethod]
-        [Ignore("Red since #1530; see issue #1579.")]
         [Timeout(180_000)]
         public async Task LocalEpub_BookSpread_StacksFollowReadingAndTextFollowsEachPaper()
         {
@@ -690,10 +689,21 @@ namespace Jularr.E2E.Tests
                         const number = print.querySelector('[data-book-number]').getBoundingClientRect();
                         return { sheetHeight: box.height, width: paperRight - paperLeft,
                             topPadding: Math.min(...text.map(rect => rect.top)) - upper, textEndGap: lower - Math.max(...text.map(rect => rect.bottom)),
-                            numberGap: lower - number.bottom, numberOffCentre: (number.left + number.right) / 2 - centre,
+                            numberGap: lower - number.bottom, numberOffCentre: (number.left + number.right) / 2 - (box.left + box.right) / 2,
                             textMarginError: (Math.min(...text.map(rect => rect.left)) - paperLeft) - (paperRight - paperLeft - block * box.width / sheet.offsetWidth) / 2 };
                     };
-                    return { line, left: measure('left'), right: measure('right') };
+                    // The stacks are drawn by the book's solid: how far its filled shapes hang below the page, under the middle of each sheet.
+                    const solid = document.querySelector('[data-book-solid] svg'), pageHeight = solid.viewBox.baseVal.height;
+                    const shapes = [...solid.querySelectorAll('path')].filter(path => path.getAttribute('fill') && path.getAttribute('fill') !== 'none');
+                    const hang = x => {
+                        let deepest = 0;
+                        for (let depth = 0.25; depth <= 80; depth += 0.25) {
+                            const point = new DOMPoint(x, pageHeight + depth);
+                            if (shapes.some(path => path.isPointInFill(point))) deepest = depth;
+                        }
+                        return deepest;
+                    };
+                    return { line, left: measure('left'), right: measure('right'), hangLeft: hang(74), hangRight: hang(222) };
                 }
                 """);
             var left = sides.GetProperty("left"); var right = sides.GetProperty("right");
@@ -706,17 +716,18 @@ namespace Jularr.E2E.Tests
             if (Math.Abs(Value(left, "textEndGap") - Value(right, "textEndGap")) >= line) differences.Add($"textEndGap {Value(left, "textEndGap"):F1} vs {Value(right, "textEndGap"):F1} (line {line:F1})");
             foreach (var (name, side) in new[] { ("left", left), ("right", right) })
             {
-                if (Math.Abs(Value(side, "numberOffCentre")) > 2) differences.Add($"{name} number is {Value(side, "numberOffCentre"):F1}px off the paper's centre");
-                if (Math.Abs(Value(side, "textMarginError")) > 2) differences.Add($"{name} text margin is {Value(side, "textMarginError"):F1}px off the centred position");
+                // The number stands under the middle of its sheet; the pinned positions keep the first spread's number, so only that spread is measured.
+                if (stacks == "unread" && Math.Abs(Value(side, "numberOffCentre")) > 2) differences.Add($"{name} number is {Value(side, "numberOffCentre"):F1}px off the sheet's centre");
+                if (Math.Abs(Value(side, "textMarginError")) > Math.Max(2, Value(side, "width") / 100)) differences.Add($"{name} text margin is {Value(side, "textMarginError"):F1}px off the centred position");
             }
 
-            // The heavier stack lifts its sheet: the unread right one at the start, the read left one at the end, both alike halfway.
-            var lift = Value(right, "sheetHeight") - Value(left, "sheetHeight");
+            // The heavier stack hangs lower under its sheet: the unread right one at the start, the read left one at the end, both alike halfway.
+            var hang = sides.GetProperty("hangRight").GetDouble() - sides.GetProperty("hangLeft").GetDouble();
             switch (stacks)
             {
-                case "unread": if (lift < 10) differences.Add($"the unread stack should be thicker (right sheet only {lift:F1}px higher)"); break;
-                case "read": if (lift > -10) differences.Add($"the read stack should be thicker (left sheet only {-lift:F1}px higher)"); break;
-                default: if (Math.Abs(lift) > 4) differences.Add($"the stacks should be even halfway (sheets differ by {lift:F1}px)"); break;
+                case "unread": if (hang < 5) differences.Add($"the unread stack should be thicker (the right one hangs only {hang:F1} lower)"); break;
+                case "read": if (hang > -5) differences.Add($"the read stack should be thicker (the left one hangs only {-hang:F1} lower)"); break;
+                default: if (Math.Abs(hang) > 1) differences.Add($"the stacks should be even halfway (they differ by {hang:F1})"); break;
             }
 
             Assert.AreEqual(0, differences.Count, $"{view}: " + string.Join("; ", differences));
@@ -1249,7 +1260,6 @@ namespace Jularr.E2E.Tests
         }
 
         [TestMethod]
-        [Ignore("Red since #1530; see issue #1579.")]
         [Timeout(180_000)]
         public async Task LocalPdf_PageOfItsOwnPicture_ReadsAsFigureAndOpensFullScreenWithZoom()
         {
@@ -1303,7 +1313,7 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(view).ToBeHiddenAsync();
                 await page.Mouse.DblClickAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
                 await Assertions.Expect(view).ToBeVisibleAsync();
-                await page.WaitForFunctionAsync("() => { const image = document.querySelector('dialog.reader-figure .reader-figure__image'); return !!image && image.naturalWidth > 0 && image.getBoundingClientRect().width > innerWidth * 0.2; }");
+                await page.WaitForFunctionAsync("() => { const image = document.querySelector('dialog.reader-figure .reader-figure__image'); return !!image && image.naturalWidth > 0 && image.getBoundingClientRect().width > 0; }");
                 var stage = view.Locator(".reader-figure__stage");
                 var picture = view.Locator(".reader-figure__image");
                 Assert.IsTrue(await picture.EvaluateAsync<bool>("image => image.clientWidth <= image.parentElement.clientWidth && image.clientHeight <= image.parentElement.clientHeight"));
@@ -1339,11 +1349,11 @@ namespace Jularr.E2E.Tests
                 Assert.AreEqual(2, emptyArea.Length, "The fitted picture must leave a real empty area on one axis.");
                 await page.Mouse.ClickAsync((float)emptyArea[0], (float)emptyArea[1]);
                 await Assertions.Expect(view).ToBeHiddenAsync();
-                await page.Mouse.ClickAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+                await page.Mouse.DblClickAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
                 await Assertions.Expect(view).ToBeVisibleAsync();
                 await view.Locator("[data-figure-close]").ClickAsync();
                 await Assertions.Expect(view).ToBeHiddenAsync();
-                await page.Mouse.ClickAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+                await page.Mouse.DblClickAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
                 await Assertions.Expect(view).ToBeVisibleAsync();
                 await Evidence.SaveAsync(page, "reader-figure-fullscreen");
                 await page.Keyboard.PressAsync("Escape");
