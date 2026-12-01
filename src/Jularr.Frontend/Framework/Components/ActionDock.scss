@@ -24,6 +24,11 @@
     &[data-selecting] &__actions { display: none; }
     &__bulk[hidden] { display: none; }
 
+    // A divider stands only between two zones that show: none beside the hidden bulk zone, none after the actions that chosen rows replace.
+    &__divider:has(+ .action-dock__bulk[hidden]),
+    &__bulk[hidden]:first-child + &__divider,
+    &[data-selecting] &__actions + &__divider { display: none; }
+
     .button { flex: none; white-space: nowrap; }
     .button--icon { width: var(--control-height-compact); min-height: var(--control-height-compact); border-color: transparent; }
     select { min-height: var(--control-height-compact); padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--text-small); }
