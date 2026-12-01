@@ -4640,7 +4640,6 @@ namespace Jularr.Frontend.Localization
             new("dock.selected", "{0} selected"),
             new("dock.paging", "Pages"),
             new("works.kpi.total", "Titles"),
-            new("works.filters", "Library states"),
             new("works.views", "Library views"),
             new("works.view.Posters", "Posters"),
             new("works.view.Overview", "Overview"),
