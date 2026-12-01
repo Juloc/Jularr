@@ -102,6 +102,7 @@ fun TvSidebar(
             modifier = Modifier
                 .fillMaxHeight()
                 .width(width)
+                .background(background)
                 .onFocusChanged { expanded = it.hasFocus }
                 .focusRestorer(current)
                 .focusGroup()

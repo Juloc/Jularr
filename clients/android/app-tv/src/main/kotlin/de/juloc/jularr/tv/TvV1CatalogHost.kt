@@ -632,9 +632,9 @@ fun TvV1CatalogHost(
                         onAnime = { card -> openWork(card.id) },
                         serverQueryResults = true,
                         pagingError = pagingError,
-                        onOpenDiscover = {
-                            openPage(TvV1CatalogPage.Discover)
-                        },
+                        catalog = if (capabilities.hasModule("Library")) catalog else null,
+                        onCatalogWork = { workId, season -> openWork(workId.toString(), season) },
+                        onUnauthorized = onAuthenticationExpired,
                         onLoadMore = if (searchNextPage != null && !fetchingNextPage) {
                             { loadNextPage(TvV1CatalogPage.Search) }
                         } else null,
@@ -642,16 +642,8 @@ fun TvV1CatalogHost(
                 }
             }
         }
-        TvV1CatalogPage.Discover -> TvV1DiscoverScreen(
-            catalog = catalog,
-            serverOrigin = serverOrigin,
-            requestHeaders = authorization,
-            onLocalWork = { id -> openWork(id.toString()) },
-            onBack = ::back,
-            onUnauthorized = onAuthenticationExpired,
-            canRequest = capabilities.hasModule("Requests") &&
-                capabilities.hasPermission("profile.requests.update"),
-        )
+        // Catalog results now live in Search, which also suggests popular titles while the query is empty.
+        TvV1CatalogPage.Discover -> LaunchedEffect(Unit) { openPage(TvV1CatalogPage.Search) }
         TvV1CatalogPage.Details -> {
             when {
                 error != null -> TvV1ApiMessage("Mediendetails", requireNotNull(error), { reload += 1 }, ::back)
