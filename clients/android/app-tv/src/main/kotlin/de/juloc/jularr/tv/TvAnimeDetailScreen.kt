@@ -280,7 +280,7 @@ private fun TvEpisodeRow(
             }
             .clip(RoundedCornerShape(12.dp))
             .background(if (focused) scheme.inverseSurface else Color.Transparent)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp),
