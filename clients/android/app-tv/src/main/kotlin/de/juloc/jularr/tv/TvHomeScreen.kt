@@ -157,7 +157,7 @@ fun TvHomeScreen(
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TvSpotlightBackdrop(spotlight, serverOrigin, requestHeaders)
+        TvBackdrop(spotlight?.imageUrl, serverOrigin, requestHeaders)
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.padding(start = 44.dp, top = 24.dp)) {
                 TvFilterChipRow(filter, focusMemory, "home") {
@@ -262,11 +262,12 @@ private fun TvLoadMoreNearEnd(state: LazyListState, count: Int, onLoadMore: (() 
     }
 }
 
+/** A title's backdrop on the top right of the page, fading into the page under the text and towards the bottom. */
 @Composable
-private fun TvSpotlightBackdrop(spotlight: TvSpotlight?, serverOrigin: String, requestHeaders: Map<String, String>) {
+internal fun TvBackdrop(imageUrl: String?, serverOrigin: String, requestHeaders: Map<String, String>) {
     val background = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-        Crossfade(spotlight?.imageUrl, animationSpec = tween(450), label = "spotlight") { url ->
+        Crossfade(imageUrl, animationSpec = tween(450), label = "backdrop") { url ->
             if (url != null) {
                 Box(Modifier.fillMaxSize()) {
                     TvArtwork(url, serverOrigin, requestHeaders, contentDescription = null,
@@ -274,7 +275,6 @@ private fun TvSpotlightBackdrop(spotlight: TvSpotlight?, serverOrigin: String, r
                 }
             }
         }
-        // Fade the picture into the page on the left (under the text) and towards the rows below.
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
             0.0f to background, 0.30f to background, 0.62f to background.copy(alpha = 0.35f), 1.0f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
