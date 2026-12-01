@@ -27,14 +27,14 @@ namespace Jularr.Frontend.Pages.Admin.Works
         private bool FilteredBesidesQuery => TypeParameter is not null || MonitoredFilter is not null || StatusFilter is not null || LibraryFilter is not null || ProfileFilter is not null;
 
         // The filters of the drawer (the chips and the title field are the list's own controls).
-        private bool DrawerFiltered => MonitoredFilter is not null || LibraryFilter is not null || ProfileFilter is not null;
+        private bool DrawerFiltered => StatusFilter is not null || MonitoredFilter is not null || LibraryFilter is not null || ProfileFilter is not null;
 
         // Titles can be chosen for the mass editor by whoever may change them.
         private bool Selectable => CanManageWanted || CanManageMedia;
 
         // The address of the list with its filters and order, or of a handler that returns to it; paging, sorting, the chosen chip and the chosen types change one part of it.
         // Clearing the filters keeps the search words unless they are the only filter left.
-        private string Address(string? handler = null, int? pageNumber = null, WorkSortType? sort = null, bool? descending = null, bool clearFilters = false, WorkListStatus? status = null, bool anyStatus = false, WorksViewType? view = null,
+        private string Address(string? handler = null, int? pageNumber = null, WorkSortType? sort = null, bool? descending = null, bool clearFilters = false, WorksViewType? view = null,
             IReadOnlyList<string>? types = null)
         {
             var values = new List<string>();
@@ -47,7 +47,7 @@ namespace Jularr.Frontend.Pages.Admin.Works
             {
                 Add("type", types is null ? TypeParameter : Scopes.Parameter(types));
                 Add("monitored", MonitoredFilter is { } monitored ? (monitored ? "true" : "false") : null);
-                Add("status", (anyStatus ? null : status ?? StatusFilter) is { } chosen ? ((byte)chosen).ToString(CultureInfo.InvariantCulture) : null);
+                Add("status", StatusFilter is { } chosen ? ((byte)chosen).ToString(CultureInfo.InvariantCulture) : null);
                 Add("library", LibraryFilter?.ToString(CultureInfo.InvariantCulture));
                 Add("profile", ProfileFilter?.ToString(CultureInfo.InvariantCulture));
                 Add("q", QueryFilter);
@@ -95,11 +95,10 @@ namespace Jularr.Frontend.Pages.Admin.Works
             _ => _summary?.UnmonitoredCount
         };
 
-        // The one row of filters: a chip per state with its count, the title field and the button of the other filters.
+        // The one row of the list: its pages, the title field, the order, the view and the button of the filters. The status is one of those filters:
+        // as chips it ran out of the row at tablet width (#1842).
         private IUiComponent Toolbar()
         {
-            var chips = new List<NavigationTab> { new("common.all", Address(anyStatus: true), StatusFilter is null, Count: _summary?.TotalCount, Icon: Glyph("layers", 14)) };
-            chips.AddRange(Statuses.Select(status => new NavigationTab("works.status." + status, Address(status: status), StatusFilter == status, Count: CountOf(status), Icon: Glyph(StatusIcon(status), 14))));
 
             // The search keeps the filters and the order, the order keeps the filters and the search.
             var inv = CultureInfo.InvariantCulture;
@@ -118,7 +117,7 @@ namespace Jularr.Frontend.Pages.Admin.Works
             var views = new ViewSwitch("works.views", [new ViewChoice("works.view.Posters", Address(view: WorksViewType.Posters), Glyph("grid", 16), _view == WorksViewType.Posters),
                 new ViewChoice("works.view.Overview", Address(view: WorksViewType.Overview), Glyph("overview", 16), _view == WorksViewType.Overview),
                 new ViewChoice("works.view.Table", Address(view: WorksViewType.Table), Glyph("table", 16), _view == WorksViewType.Table)]);
-            return new ListToolbar(AdminMenu.Row(texts, Request, chips, ariaLabelKey: "works.filters"), new SearchBox("/Admin/Works", "works.search", QueryFilter, keep, null, Glyph("search", 15), live: true),
+            return new ListToolbar(AdminMenu.Row(texts, Request), new SearchBox("/Admin/Works", "works.search", QueryFilter, keep, null, Glyph("search", 15), live: true),
                 SortControls(filtered), views, filters);
         }
 
@@ -143,14 +142,19 @@ namespace Jularr.Frontend.Pages.Admin.Works
             _ => (UiTone.Neutral, "pause")
         };
 
-        private static string StatusIcon(WorkListStatus status) => StatusLook(status).Icon;
+        // A status as a choice of the filter: its name and how many titles it holds.
+        private string StatusChoice(WorkListStatus status, CultureInfo culture) =>
+            texts["works.status." + status] + (CountOf(status) is { } count ? " (" + count.ToString("N0", culture) + ")" : "");
 
-        // The filters of the toolbar's button, applied by the form of the drawer; the chip, the order and the title words stay.
+        // The filters of the toolbar's button, applied by the form of the drawer; the order and the title words stay. A status names how many titles it holds.
         private IUiComponent FilterDrawer()
         {
             var inv = CultureInfo.InvariantCulture;
+            var culture = CultureInfo.CurrentCulture;
             var body = new List<IUiComponent>
             {
+                Field("status", "works.col.status", FilterSelect("status", "works.filter.status", StatusFilter is { } chosen ? ((byte)chosen).ToString(inv) : null,
+                    Statuses.Select(status => (((byte)status).ToString(inv), (IUiComponent)new ValueText(StatusChoice(status, culture)))))),
                 Field("monitored", "works.col.monitored", FilterSelect("monitored", "works.filter.monitored", MonitoredFilter is { } monitored ? (monitored ? "true" : "false") : null,
                     [("true", new Text("works.filter.monitored.yes")), ("false", new Text("works.filter.monitored.no"))])),
                 Field("library", "works.col.library", FilterSelect("library", "works.filter.library", LibraryFilter?.ToString(inv), _libraries.Select(library => (library.Id.ToString(inv), (IUiComponent)new ValueText(library.Name)))))
@@ -163,7 +167,6 @@ namespace Jularr.Frontend.Pages.Admin.Works
 
             var kept = new Dictionary<string, string>();
             if (TypeParameter is { } types) kept["type"] = types;
-            if (StatusFilter is { } status) kept["status"] = ((byte)status).ToString(inv);
             KeepOrder(kept);
             if (!string.IsNullOrEmpty(QueryFilter)) kept["q"] = QueryFilter;
             body.AddRange(kept.Select(value => new Input().Attribute("type", "hidden").Attribute("name", value.Key).Attribute("value", value.Value)));
@@ -173,12 +176,11 @@ namespace Jularr.Frontend.Pages.Admin.Works
             return new Drawer(assets, "works-filter", [new DrawerPane("filter", "works.filter.drawer", "works.filter.drawer", "filter", body, footer, "/Admin/Works")]);
         }
 
-        // The list without the drawer's filters: the types, the chip, the words and the order stay.
+        // The list without the drawer's filters: the types, the words and the order stay.
         private string AddressWithoutDrawerFilters()
         {
             var values = new Dictionary<string, string>();
             if (TypeParameter is { } types) values["type"] = types;
-            if (StatusFilter is { } status) values["status"] = ((byte)status).ToString(CultureInfo.InvariantCulture);
             if (!string.IsNullOrEmpty(QueryFilter)) values["q"] = QueryFilter;
             KeepOrder(values);
             return "/Admin/Works" + (values.Count == 0 ? "" : "?" + string.Join('&', values.Select(value => value.Key + "=" + Uri.EscapeDataString(value.Value).Replace("%2C", ","))));
