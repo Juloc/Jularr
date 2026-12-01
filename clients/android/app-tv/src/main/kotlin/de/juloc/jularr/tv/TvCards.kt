@@ -79,8 +79,10 @@ internal fun TvPosterCard(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
+    fillWidth: Boolean = false,
 ) {
-    TvMediaCard(onClick, modifier.width(TvCardSize.PosterWidth).aspectRatio(2f / 3f), focusRequester, onFocused) {
+    val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(TvCardSize.PosterWidth)
+    TvMediaCard(onClick, modifier.then(size).aspectRatio(2f / 3f), focusRequester, onFocused) {
         TvArtwork(
             url = imageUrl,
             serverOrigin = serverOrigin,
