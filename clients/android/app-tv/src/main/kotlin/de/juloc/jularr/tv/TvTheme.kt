@@ -1,10 +1,12 @@
 package de.juloc.jularr.tv
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.tv.material3.ColorScheme
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
@@ -46,5 +48,8 @@ internal object TvPalette {
 internal fun JularrTvTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val scheme = remember(context) { jularrTvColorScheme(TvPlayerDesignLoader.load(context)) }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        // tv-material3 text outside a Surface defaults to black; on this dark app it must default to light.
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
+    }
 }

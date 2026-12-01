@@ -1,8 +1,25 @@
 package de.juloc.jularr.tv
 
+import androidx.tv.material3.Icon
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,24 +123,21 @@ internal fun TvV1ProfilesScreen(
                 error = null
             }) { Text("Andere Profile") }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // "Who is watching": large round avatars side by side; a lock marks a profile with a PIN.
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                contentPadding = PaddingValues(vertical = 16.dp, horizontal = 8.dp),
+            ) {
                 items(profiles, key = { it.id }) { profile ->
-                    Button(
-                        enabled = !busy,
-                        onClick = {
-                            if (profile.isLocked) {
-                                selected = profile
-                                pin = ""
-                            } else choose(profile, null)
-                        },
-                    ) {
-                        Text(profile.displayName + if (profile.isLocked) " · PIN" else "")
+                    TvProfileAvatar(profile.displayName, profile.isLocked) {
+                        if (profile.isLocked) {
+                            selected = profile
+                            pin = ""
+                        } else choose(profile, null)
                     }
                 }
             }
             if (profiles.isEmpty()) Text("Keine zugänglichen Profile gefunden.")
-            Button(onClick = { refresh += 1 }) { Text("Aktualisieren") }
-            Button(onClick = onBack) { Text("Zurück") }
         }
     }
 }
@@ -131,3 +145,32 @@ internal fun TvV1ProfilesScreen(
 private fun Exception.v1ProfilesError(): String =
     if (this is AppApiException) "Profil-API: $code (HTTP $statusCode)"
     else message ?: "Profile konnten nicht geladen werden."
+
+@Composable
+private fun TvProfileAvatar(name: String, locked: Boolean, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.1f else 1f, label = "avatar")
+    val scheme = MaterialTheme.colorScheme
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            modifier = Modifier
+                .size(112.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .onFocusChanged { focused = it.isFocused }
+                .clip(CircleShape)
+                .background(if (focused) scheme.inverseSurface else scheme.surfaceVariant)
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                name.trim().take(1).uppercase(),
+                style = MaterialTheme.typography.displaySmall,
+                color = if (focused) scheme.inverseOnSurface else scheme.onSurface,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (locked) Icon(Icons.Outlined.Lock, contentDescription = "PIN", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Text(name, style = MaterialTheme.typography.titleMedium, color = if (focused) scheme.onSurface else scheme.onSurfaceVariant)
+        }
+    }
+}
