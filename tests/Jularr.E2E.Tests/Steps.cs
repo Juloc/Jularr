@@ -493,9 +493,10 @@ namespace Jularr.E2E.Tests
                 var pictures = "";
                 if (number == picturePage || number == platePage)
                 {
-                    // 64 by 48 RGB samples, uncompressed, drawn below the text.
-                    var samples = new string([.. Enumerable.Range(0, 64 * 48).SelectMany(pixel => new[] { (char)(pixel % 64 * 4), (char)(pixel / 64 * 5), (char)160 })]);
-                    objects.Add("<< /Type /XObject /Subtype /Image /Width 64 /Height 48 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length " + samples.Length + " >>\nstream\n" + samples
+                    // RGB samples, uncompressed: 64 by 48 drawn below the text, or a plate of 320 by 400, large enough to zoom past the screen.
+                    var (wide, high) = number == platePage ? (320, 400) : (64, 48);
+                    var samples = new string([.. Enumerable.Range(0, wide * high).SelectMany(pixel => new[] { (char)(pixel % wide * 255 / wide), (char)(pixel / wide * 255 / high), (char)160 })]);
+                    objects.Add("<< /Type /XObject /Subtype /Image /Width " + wide + " /Height " + high + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length " + samples.Length + " >>\nstream\n" + samples
                         + "\nendstream");
                     pictures = " /XObject << /Im1 " + objects.Count + " 0 R >>";
                     stream += number == platePage ? "q 515 0 0 640 40 100 cm /Im1 Do Q\n" : "q 192 0 0 144 54 " + (780 - lines.Length * 15 - 160) + " cm /Im1 Do Q\n";
