@@ -417,6 +417,26 @@ namespace Jularr.E2E.Tests
                 await Steps.FollowAsync(page, page.Locator("#works-filter").GetByRole(AriaRole.Link, new() { Name = "Clear", Exact = true }));
                 await Assertions.Expect(rows).ToHaveCountAsync(2);
 
+                // The status is a filter of the drawer as well, each naming its titles: as chips of the bar it ran out of the row (#1842).
+                await page.GetByRole(AriaRole.Button, new() { Name = "Filters", Exact = true }).ClickAsync();
+                var status = page.Locator("#works-filter select[name=status]");
+                await Assertions.Expect(status.Locator("option", new() { HasTextString = "Unmonitored (1)" })).ToHaveCountAsync(1);
+                await status.SelectOptionAsync(new SelectOptionValue { Label = "Unmonitored (1)" });
+                await Steps.FollowAsync(page, page.Locator("#works-filter").GetByRole(AriaRole.Button, new() { Name = "Apply", Exact = true }));
+                await Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex("[?&]status=\\d"));
+                await Assertions.Expect(rows).ToHaveCountAsync(1);
+                await Assertions.Expect(movie).ToBeVisibleAsync();
+
+                // At a tablet's width every tab of the bar shows in full.
+                var wide = page.ViewportSize!;
+                await page.SetViewportSizeAsync(820, 900);
+                Assert.IsTrue(await page.Locator(".list-toolbar .navigation-tabs").EvaluateAsync<bool>("tabs => tabs.scrollWidth <= tabs.clientWidth"), "No tab of the Works bar is cut off at 820 px.");
+                await Evidence.SaveAsync(page, "works-toolbar-tablet");
+                await page.SetViewportSizeAsync(wide.Width, wide.Height);
+                await page.GetByRole(AriaRole.Button, new() { Name = "Filters", Exact = true }).ClickAsync();
+                await Steps.FollowAsync(page, page.Locator("#works-filter").GetByRole(AriaRole.Link, new() { Name = "Clear", Exact = true }));
+                await Assertions.Expect(rows).ToHaveCountAsync(2);
+
                 // The search of one row queues a background run for that title; its progress finishes and the offered release is grabbed.
                 await Steps.FollowAsync(page, movie.GetByRole(AriaRole.Switch));
                 await Assertions.Expect(movie.GetByRole(AriaRole.Switch)).ToHaveAttributeAsync("aria-label", "Stop monitoring");
