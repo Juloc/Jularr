@@ -298,11 +298,11 @@ fun TvWatchlistScreen(
                                     else MaterialTheme.colorScheme.surfaceVariant,
                                 )
                                 .tvFocusIndication(focused, focusColor, shape)
+                                .reportFocus { focused = it }
                                 .clickable {
                                     category = option
                                     focusMemory.remember("watchlist-filter", option.name)
                                 }
-                                .reportFocus { focused = it }
                                 .padding(horizontal = 21.dp, vertical = 10.dp),
                         ) {
                             Text(
@@ -476,11 +476,11 @@ private fun TvWatchlistCard(
             .background(Color(0xFF101522))
             .tvFocusIndication(focused, focusColor, shape)
             .focusRequester(focusRequester)
-            .clickable(onClick = onClick)
             .reportFocus {
                 focused = it
                 if (it) onFocused()
-            },
+            }
+            .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
