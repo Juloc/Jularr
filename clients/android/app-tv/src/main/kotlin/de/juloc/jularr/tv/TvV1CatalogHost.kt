@@ -1,7 +1,10 @@
 package de.juloc.jularr.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -470,7 +474,7 @@ fun TvV1CatalogHost(
                         }
                     },
                 )
-                Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                     when (page) {
                         TvV1CatalogPage.Home -> TvHomeScreen(
                             library = library,
@@ -559,7 +563,7 @@ fun TvV1CatalogHost(
                     }
                 },
             )
-            Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+            Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                 TvV1SettingsHost(
                     serverOrigin = serverOrigin,
                     error = error,
@@ -616,7 +620,7 @@ fun TvV1CatalogHost(
                     }
                 },
             )
-            Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+            Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                 if (error != null) {
                     TvV1ApiMessage("Suche", requireNotNull(error), { reload += 1 }, ::back)
                 } else {
@@ -777,7 +781,7 @@ fun TvV1CatalogHost(
             pagingError = personWorksPagingError,
             onBack = ::back,
         )
-        TvV1CatalogPage.MovieEditions -> Surface(modifier = Modifier.fillMaxSize()) {
+        TvV1CatalogPage.MovieEditions -> Surface(modifier = Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -862,4 +866,25 @@ private fun TvV1ApiMessage(title: String, message: String, onRetry: (() -> Unit)
         if (onRetry != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
         Button(onClick = onBack) { Text("Zurück") }
     }
+}
+
+/**
+ * The page beside the rail takes the focus when it opens, so choosing a page in the rail lands in that page.
+ * Pages that place their own first focus (a card, the search field) get a few frames to do so first.
+ */
+@Composable
+internal fun Modifier.tvPageFocus(page: TvV1CatalogPage): Modifier {
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        repeat(12) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (hasFocus) return@LaunchedEffect
+        }
+        runCatching { requester.requestFocus() }
+    }
+    return this
+        .onFocusChanged { hasFocus = it.hasFocus }
+        .focusRequester(requester)
+        .focusGroup()
 }
