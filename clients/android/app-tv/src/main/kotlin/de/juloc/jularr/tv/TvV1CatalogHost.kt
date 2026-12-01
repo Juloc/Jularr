@@ -30,6 +30,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
+import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
+import de.juloc.jularr.core.api.playback.TvCompanionV1Client
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvCollectionV1
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
@@ -48,6 +50,7 @@ import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.core.model.WatchlistItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +85,11 @@ fun TvV1CatalogHost(
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
+    val launches: TvCompanionV1Client = remember(serverOrigin, deviceSession) {
+        HttpTvCompanionV1Client(serverOrigin, deviceSession.authenticatedTokenStore())
+    }
+    // The phone request ("Play on TV") behind the current playback, if a phone started it.
+    var launchId by remember(serverOrigin) { mutableStateOf<String?>(null) }
     val focusMemory = remember(serverOrigin) { TvFocusMemory() }
     var navigation by remember(serverOrigin) { mutableStateOf(TvV1NavigationState()) }
     val page = navigation.page
@@ -144,6 +152,7 @@ fun TvV1CatalogHost(
     var selectedAssetId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
 
     fun playAsset(mediaAssetId: Long?, episodeId: String? = null) {
+        launchId = null
         selectedEpisodeId = episodeId
         selectedWorkUnitId = episodeId?.toLongOrNull()
         selectedAssetId = mediaAssetId
@@ -315,6 +324,32 @@ fun TvV1CatalogHost(
             } finally {
                 settingsSignOutRequested = false
             }
+        }
+    }
+
+    // "Play on TV": while the app is open it asks every few seconds whether a phone of this account and profile
+    // wants something played; asking is also what lists this TV in the phone's cast menu.
+    LaunchedEffect(launches, capabilities) {
+        if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) return@LaunchedEffect
+        while (isActive) {
+            try {
+                launches.nextLaunch()?.let { launch ->
+                    detailedTitle = "" // The player names the title from the asset itself.
+                    detailWorkId = null
+                    playAsset(launch.mediaAssetId)
+                    launchId = launch.id
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) {
+                    onAuthenticationExpired()
+                    return@LaunchedEffect
+                }
+            } catch (_: Exception) {
+                // A missed ask only delays the next one.
+            }
+            delay(4_000L)
         }
     }
 
@@ -831,6 +866,7 @@ fun TvV1CatalogHost(
                 // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
                 // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
                 selectedAssetId = asset.mediaAssetId
+                launchId = null
                 detailWorkId = asset.workId
                 selectedWorkUnitId = null
                 selectedEpisodeId = null
@@ -840,6 +876,7 @@ fun TvV1CatalogHost(
                 )
             },
             onUnauthorized = onAuthenticationExpired,
+            launchId = launchId,
         )
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
             "Kein abspielbares Medium",
