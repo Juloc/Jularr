@@ -29,7 +29,7 @@ namespace Jularr.Frontend.Framework
 
     public sealed class UiPlayer(PlayerSource source, FrontendAssets assets) : IUiComponent
     {
-        private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow", "cast_unreachable", "cast_insecure", "not_found", "failed"];
+        private static readonly string[] Statuses = ["storage_waking", "storage_unavailable", "playback_conversion_unavailable", "playback_capacity_exhausted", "playback_evicted", "playback_reduced", "playback_slow", "cast_unreachable", "cast_insecure", "tv_starting", "tv_unanswered", "not_found", "failed"];
         private static readonly string[] Kinds = ["Intro", "Credits", "Recap", "Preview"];
         private static readonly string[] Presets = ["0.25", "0.5", "0.75", "1", "1.25", "1.5", "2", "3", "4"];
         private static readonly PlaybackQuality[] Qualities = Enum.GetValues<PlaybackQuality>();
@@ -137,7 +137,8 @@ namespace Jularr.Frontend.Framework
                         ).Class("player__actions")
                     ).Class("player__bottom"),
                     Settings(),
-                    ChaptersPanel()
+                    ChaptersPanel(),
+                    CastPanel()
                 ).Class("player__chrome"),
                 // Skip offers and the note after an automatic skip stay above the picture.
                 new Button(new Span().Attribute("data-role", "skip-text")).Class("button button--primary player__skip").Attribute("data-action", "skip").Attribute("hidden", "hidden"),
@@ -219,6 +220,16 @@ namespace Jularr.Frontend.Framework
                 new Div([.. Chapters.Select((chapter, index) => new Button(new Span(new ValueText(ChapterName(chapter, index))), new Span(new ValueText(Clock(chapter.Start))).Class("player__chapter-time"))
                     .Class("button player__option player__chapter").Attribute("data-chapter", Seconds(chapter.Start)).Attribute("data-title", ChapterName(chapter, index)).Attribute("aria-pressed", "false"))]).Class("player__chapter-list")
             ).Class("player__chapters").Attribute("id", "player-chapters").Attribute("popover", "auto").Attribute("role", "dialog").Attribute("aria-label", texts["player.tab.chapters"]);
+
+            // Cast to a device: the account's open Jularr TVs (filled in by the script, they come and go) and Chromecast, like the cast menu of a
+            // streaming app. Without an open TV the button goes straight to Chromecast and this list never shows.
+            IUiComponent CastPanel() => new Div(
+                new Header(new Span(new Text("player.cast")),
+                    new Button(new Icon("close", assets)).IconOnly(texts["common.close"]).Attribute("popovertarget", "player-cast").Attribute("popovertargetaction", "hide")),
+                new Div().Class("player__chapter-list").Attribute("data-role", "cast-targets")
+            ).Class("player__chapters player__cast").Attribute("id", "player-cast").Attribute("popover", "auto").Attribute("role", "dialog")
+                .Attribute("aria-label", texts["player.cast"]).Attribute("data-chromecast", texts["player.castChromecast"])
+                .Attribute("data-tv", texts["player.castTv"]);
 
             // Compact fields from the shared form surface: the label sits in the outline.
             IUiComponent Surface(string id, string labelKey, IUiComponent control) => new Div(new Fieldset(
