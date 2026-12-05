@@ -23,7 +23,7 @@ namespace Jularr.Backend.Data.Public.Localization.V1
             Prefix = prefix;
         }
 
-        [DataField(typeof(UiTranslationMessageFields), nameof(UiTranslationMessageFields.KeyPrefix), false)]
+        [DataField(typeof(UiTextQueryFields), nameof(UiTextQueryFields.KeyPrefix), false)]
         public string? Prefix { get; }
     }
 
