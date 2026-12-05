@@ -604,14 +604,14 @@ internal fun TvV1PlaybackHost(
             }
             Button(onClick = {
                 if (plan != null) completePlayback(completed = false) else onExit()
-            }) { Text("Zurück") }
+            }) { Text(tvString(R.string.tv_action_back)) }
             if (plan != null) {
                 Button(onClick = {
                     // Explicit escape route when session close is blocked by a network error.
                     // Do not mark the media completed or claim that progress was saved.
                     player.player.stop()
                     onExit()
-                }) { Text("Ohne Speicherung beenden") }
+                }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
             }
         }
         loading || plan == null -> TvCenteredPanel(
@@ -619,7 +619,7 @@ internal fun TvV1PlaybackHost(
             description = storageWakeMessage ?: "Wiedergabesession wird vorbereitet …",
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            Button(onClick = { completePlayback(completed = false) }) { Text("Abbrechen") }
+            Button(onClick = { completePlayback(completed = false) }) { Text(tvString(R.string.tv_action_cancel)) }
         }
         else -> TvPlayerScreen(
             player = player,

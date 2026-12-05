@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -132,7 +131,7 @@ fun TvAnimeScreen(
                     )
                     val facts = listOfNotNull(
                         anime.seasonYear?.toString(),
-                        chapters.count { it.number > 0 }.takeIf { it > 0 }?.let { stringResource(R.string.tv_anime_seasons_count, it) },
+                        chapters.count { it.number > 0 }.takeIf { it > 0 }?.let { tvString(R.string.tv_anime_seasons_count, it) },
                         anime.nativeTitle?.takeIf { it.isNotBlank() && it != anime.title },
                     )
                     if (facts.isNotEmpty()) {
@@ -159,7 +158,7 @@ fun TvAnimeScreen(
                             Button(onClick = play, modifier = Modifier.focusRequester(heroFocus)) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                                 Text(
-                                    " " + stringResource(if (resume != null) R.string.tv_anime_continue else R.string.tv_anime_play),
+                                    " " + tvString(if (resume != null) R.string.tv_anime_continue else R.string.tv_anime_play),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                             }
@@ -174,12 +173,12 @@ fun TvAnimeScreen(
                             }
                         }
                         if (onOpenCredits != null) {
-                            Button(onClick = onOpenCredits) { Text("Mitwirkende") }
+                            Button(onClick = onOpenCredits) { Text(tvString(R.string.tv_credits_title)) }
                         }
                     }
                     resume?.let {
                         Text(
-                            stringResource(R.string.tv_anime_resume_info, it.seasonNumber, it.episodeNumber, it.percent),
+                            tvString(R.string.tv_anime_resume_info, it.seasonNumber, it.episodeNumber, it.percent),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -199,8 +198,8 @@ fun TvAnimeScreen(
                     ) {
                         items(chapters, key = { it.number }) { season ->
                             TvPillTab(
-                                text = if (season.number == 0) stringResource(R.string.tv_anime_specials)
-                                else stringResource(R.string.tv_anime_season_header, season.number),
+                                text = if (season.number == 0) tvString(R.string.tv_anime_specials)
+                                else tvString(R.string.tv_anime_season_header, season.number),
                                 selected = season.number == selectedSeason,
                                 onClick = {
                                     selectedSeason = season.number
@@ -212,7 +211,7 @@ fun TvAnimeScreen(
                 }
             }
             if (chapters.isNotEmpty() && episodes.isEmpty()) {
-                item { Text(stringResource(R.string.tv_anime_no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(tvString(R.string.tv_anime_no_episodes), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(episodes, key = { it.id }) { episode ->
                 val focusRequester = remember(episode.id) { FocusRequester() }
@@ -289,7 +288,7 @@ private fun TvEpisodeRow(
         Text(title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         when {
-            !available -> Text(stringResource(R.string.tv_episode_status_media_unavailable),
+            !available -> Text(tvString(R.string.tv_episode_status_media_unavailable),
                 style = MaterialTheme.typography.labelMedium, color = content)
             progress != null -> Text("$progress %", style = MaterialTheme.typography.labelMedium, color = content)
         }

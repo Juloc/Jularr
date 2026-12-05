@@ -46,7 +46,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -190,7 +189,7 @@ fun TvSearchScreen(
             if (searching && results.isEmpty() && catalogHits.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        stringResource(R.string.tv_search_no_results, query),
+                        tvString(R.string.tv_search_no_results, query),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -279,7 +278,7 @@ private fun TvSearchField(
                 Icon(Icons.Outlined.Search, contentDescription = null, tint = content.copy(alpha = 0.8f), modifier = Modifier.size(22.dp))
                 Box {
                     if (value.isEmpty()) {
-                        Text(stringResource(R.string.tv_search_extended_placeholder), color = content.copy(alpha = 0.55f), fontSize = 20.sp)
+                        Text(tvString(R.string.tv_search_extended_placeholder), color = content.copy(alpha = 0.55f), fontSize = 20.sp)
                     }
                     inner()
                 }

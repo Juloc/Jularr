@@ -65,24 +65,24 @@ internal fun TvV1StatisticsScreen(
             Button(onClick = { days = 90 }) { Text(if (days == 90) "✓ 90 Tage" else "90 Tage") }
             Button(onClick = { days = 0 }) { Text(if (days == 0) "✓ Gesamt" else "Gesamt") }
         }
-        if (loading) Text("Statistik wird geladen …")
+        if (loading) Text(tvString(R.string.tv_stats_loading))
         if (error != null) {
             Text(requireNotNull(error), color = MaterialTheme.colorScheme.error)
-            Button(onClick = { refresh++ }) { Text("Erneut versuchen") }
+            Button(onClick = { refresh++ }) { Text(tvString(R.string.tv_action_retry)) }
         }
         val value = if (!loading && error == null) statistics else null
         if (value != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sehzeit: ${tvV1WatchDuration(value.watchedMs)}",
+                Text(tvString(R.string.tv_stats_watch_time, tvV1WatchDuration(value.watchedMs)),
                     style = MaterialTheme.typography.titleMedium)
-                Text("Wiedergabe-Sessions: ${value.sessions}")
-                Text("Spielzeit: ${tvV1WatchDuration(value.gamePlayedMs)}")
+                Text(tvString(R.string.tv_stats_sessions, value.sessions))
+                Text(tvString(R.string.tv_stats_game_time, tvV1WatchDuration(value.gamePlayedMs)))
                 value.completed.forEach {
-                    Text("Abgeschlossene Medien (Typ ${it.mediaTypeId}): ${it.count}")
+                    Text(tvString(R.string.tv_stats_completed, it.mediaTypeId, it.count))
                 }
             }
             if (value.topWorks.isNotEmpty()) {
-                Text("Am häufigsten angesehen", style = MaterialTheme.typography.titleLarge)
+                Text(tvString(R.string.tv_stats_most_watched), style = MaterialTheme.typography.titleLarge)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(value.topWorks, key = { it.workId }) { work ->
                         Button(
@@ -95,7 +95,7 @@ internal fun TvV1StatisticsScreen(
                 }
             }
         }
-        Button(onClick = onBack) { Text("Zurück zu Einstellungen") }
+        Button(onClick = onBack) { Text(tvString(R.string.tv_settings_back)) }
     }
 }
 

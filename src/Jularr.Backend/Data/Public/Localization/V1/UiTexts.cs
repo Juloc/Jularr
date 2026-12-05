@@ -15,6 +15,18 @@ namespace Jularr.Backend.Data.Public.Localization.V1
         public long UiLocaleId { get; }
     }
 
+    /// <summary>The texts of the signed-in profile's language; with a prefix only the keys that start with it.</summary>
+    public sealed class ReadCurrentUiTextsParametersV1 : BaseParameters
+    {
+        public ReadCurrentUiTextsParametersV1(string? prefix = null)
+        {
+            Prefix = prefix;
+        }
+
+        [DataField(typeof(UiTextQueryFields), nameof(UiTextQueryFields.KeyPrefix), false)]
+        public string? Prefix { get; }
+    }
+
     public sealed class ReadUiTextsResultV1 : BaseResponse
     {
         public ReadUiTextsResultV1(long uiLocaleId, string locale, bool isRightToLeft,

@@ -86,6 +86,8 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 - Store timestamps as UTC and render them with `LocalTime`.
 - Server-rendered HTML from the C# components; every route works without JavaScript.
 - Every visible text is a UI resource key declared in English in `src/Jularr.Frontend/Localization/UiResources.cs`; no hard-coded language.
+  The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
+  never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.
@@ -107,6 +109,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 
 A trap seen twice becomes a line here; remove lines that no longer apply.
 
+- A change to the web player (`player.entry.ts`) gets the label `ci/full`: the PR checks skip the browser tests, and #2094 stopped every player on main.
 - A change to a list's default, bar, tab or label: search `tests/Jularr.E2E.Tests` for it and fix the test in the same PR; main went red this way (#1918, #1929, #1947).
 - E2E checks only its own downloads, commands and rows: the background search or the next release may already have acted (#1872, #1876, #2041).
 - E2E tests switch the keyless catalogs off; otherwise a health check or a live catalog races them (#1866, #1918, #1929).

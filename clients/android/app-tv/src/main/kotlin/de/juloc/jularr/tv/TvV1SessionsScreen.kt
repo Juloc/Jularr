@@ -90,13 +90,13 @@ internal fun TvV1SessionsScreen(
         title = "Aktive Sitzungen",
         description = "Geräte und Browser dieses Jularr-Accounts. Dies ist keine Accountauswahl.",
     ) {
-        if (loading) Text("Sitzungen werden geladen …")
+        if (loading) Text(tvString(R.string.tv_sessions_loading))
         if (error != null) {
             Text(requireNotNull(error), color = MaterialTheme.colorScheme.error)
-            Button(onClick = { reload++ }) { Text("Erneut versuchen") }
+            Button(onClick = { reload++ }) { Text(tvString(R.string.tv_action_retry)) }
         }
         if (!loading && error == null) {
-            if (sessions.isEmpty()) Text("Keine aktiven Sitzungen gemeldet.")
+            if (sessions.isEmpty()) Text(tvString(R.string.tv_sessions_empty))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(sessions, key = { it.id }) { session ->
                     Column(
@@ -119,27 +119,27 @@ internal fun TvV1SessionsScreen(
                         )
                         if (canManageSessions && !session.isCurrent) {
                             if (confirming == session.id) {
-                                Text("Diese Sitzung wirklich beenden?")
+                                Text(tvString(R.string.tv_sessions_end_confirm))
                                 Button(
                                     enabled = !changing,
                                     onClick = { revoke(session.id) },
-                                ) { Text("Ja, Sitzung beenden") }
+                                ) { Text(tvString(R.string.tv_sessions_end_yes)) }
                                 Button(
                                     enabled = !changing,
                                     onClick = { confirming = null },
-                                ) { Text("Abbrechen") }
+                                ) { Text(tvString(R.string.tv_action_cancel)) }
                             } else {
                                 Button(
                                     enabled = !changing,
                                     onClick = { confirming = session.id },
-                                ) { Text("Sitzung beenden") }
+                                ) { Text(tvString(R.string.tv_sessions_end)) }
                             }
                         }
                     }
                 }
             }
-            Button(onClick = { reload++ }) { Text("Aktualisieren") }
+            Button(onClick = { reload++ }) { Text(tvString(R.string.tv_action_refresh)) }
         }
-        Button(onClick = onBack) { Text("Zurück zu Einstellungen") }
+        Button(onClick = onBack) { Text(tvString(R.string.tv_settings_back)) }
     }
 }

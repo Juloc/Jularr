@@ -59,7 +59,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -143,7 +142,7 @@ internal fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TvRoundControl(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tv_action_back), size = 44.dp, onClick = onExit)
+            TvRoundControl(Icons.AutoMirrored.Filled.ArrowBack, tvString(R.string.tv_action_back), size = 44.dp, onClick = onExit)
 
             Text(
                 text = episodeTitle,
@@ -153,7 +152,7 @@ internal fun PlayerControls(
                 modifier = Modifier.weight(1f),
             )
             onOpenCompanion?.let { open ->
-                Button(onClick = open) { Text("Smartphone") }
+                Button(onClick = open) { Text(tvString(R.string.tv_player_phone)) }
             }
         }
 
@@ -169,22 +168,22 @@ internal fun PlayerControls(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     Button(onClick = { onSkipSegment(skipSegment) }) {
-                        Text(stringResource(skipLabelRes(skipSegment.kind)))
+                        Text(tvString(skipLabelRes(skipSegment.kind)))
                     }
                 }
             }
             var scrubFocused by remember { mutableStateOf(false) }
             if (scrubPreviewMs != null) {
                 Text(
-                    text = stringResource(R.string.tv_player_seek_hint, formatTime(scrubPreviewMs ?: positionMs)),
+                    text = tvString(R.string.tv_player_seek_hint, formatTime(scrubPreviewMs ?: positionMs)),
                     color = design.subtitleText,
                     style = MaterialTheme.typography.bodyLarge,
                 )
             }
             if (playbackEnded) {
                 Text(
-                    text = if (nextEpisodeTitle == null) stringResource(R.string.tv_player_finished)
-                    else stringResource(R.string.tv_player_finished_next, nextEpisodeTitle),
+                    text = if (nextEpisodeTitle == null) tvString(R.string.tv_player_finished)
+                    else tvString(R.string.tv_player_finished_next, nextEpisodeTitle),
                     color = design.subtitleText,
                     style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1,
@@ -287,11 +286,11 @@ internal fun PlayerControls(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.VolumeUp,
-                            contentDescription = stringResource(R.string.tv_player_audio),
+                            contentDescription = tvString(R.string.tv_player_audio),
                             modifier = Modifier.size(22.dp),
                         )
                         Text(
-                            "  ${trackLabel(audioTracks, selectedAudioTrackId, stringResource(R.string.tv_player_default))}",
+                            "  ${trackLabel(audioTracks, selectedAudioTrackId, tvString(R.string.tv_player_default))}",
                             maxLines = 1,
                         )
                     }
@@ -304,11 +303,11 @@ internal fun PlayerControls(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Subtitles,
-                            contentDescription = stringResource(R.string.tv_player_subtitles),
+                            contentDescription = tvString(R.string.tv_player_subtitles),
                             modifier = Modifier.size(22.dp),
                         )
                         Text(
-                            "  ${trackLabel(subtitleTracks, selectedSubtitleTrackId, stringResource(R.string.tv_player_off))}",
+                            "  ${trackLabel(subtitleTracks, selectedSubtitleTrackId, tvString(R.string.tv_player_off))}",
                             maxLines = 1,
                         )
                     }
@@ -318,8 +317,8 @@ internal fun PlayerControls(
                         onClick = onOpenSettingsPanel,
                         modifier = Modifier.focusRequester(settingsFocus),
                     ) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.tv_player_settings))
-                        Text(" " + stringResource(R.string.tv_player_more))
+                        Icon(Icons.Filled.Settings, contentDescription = tvString(R.string.tv_player_settings))
+                        Text(" " + tvString(R.string.tv_player_more))
                     }
                 }
             }
@@ -385,7 +384,7 @@ private fun TvSeekScenes(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         selectedSample?.let { sample ->
             Text(
-                stringResource(R.string.tv_player_scene_seek_to, formatTime(sample.toLong() * intervalMs)),
+                tvString(R.string.tv_player_scene_seek_to, formatTime(sample.toLong() * intervalMs)),
                 color = Color.White.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -466,20 +465,20 @@ internal fun TvSettingsPanel(
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.tv_player_settings), style = MaterialTheme.typography.headlineSmall)
+            Text(tvString(R.string.tv_player_settings), style = MaterialTheme.typography.headlineSmall)
             if (hasSpeedOptions) {
                 Button(
                     onClick = onOpenSpeed,
                     modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 ) {
-                    Text(stringResource(R.string.tv_player_speed_value, playbackSpeed.toString()))
+                    Text(tvString(R.string.tv_player_speed_value, playbackSpeed.toString()))
                 }
             }
             if (chaptersAvailable) {
                 Button(
                     onClick = onOpenChapters,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Kapitel") }
+                ) { Text(tvString(R.string.tv_chapters)) }
             }
             if (canLearn) {
                 Button(
@@ -487,19 +486,19 @@ internal fun TvSettingsPanel(
                     modifier = Modifier.fillMaxWidth()
                         .then(if (!hasSpeedOptions) Modifier.focusRequester(focusRequester) else Modifier),
                 ) {
-                    Text(stringResource(R.string.tv_player_repeat_line))
+                    Text(tvString(R.string.tv_player_repeat_line))
                 }
                 Button(
                     onClick = onLearn,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.tv_player_learn_line))
+                    Text(tvString(R.string.tv_player_learn_line))
                 }
             }
             Button(
                 onClick = onBack,
                 modifier = if (!hasSpeedOptions && !canLearn) Modifier.focusRequester(focusRequester) else Modifier,
-            ) { Text(stringResource(R.string.tv_player_close)) }
+            ) { Text(tvString(R.string.tv_player_close)) }
         }
     }
 }
@@ -525,7 +524,7 @@ internal fun TvSpeedSelectionPanel(
                 .padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.tv_player_speed), style = MaterialTheme.typography.headlineMedium)
+            Text(tvString(R.string.tv_player_speed), style = MaterialTheme.typography.headlineMedium)
             allowedSpeeds.ifEmpty { listOf(playbackSpeed) }.forEachIndexed { index, speed ->
                 val selected = speed == playbackSpeed
                 Button(
@@ -538,7 +537,7 @@ internal fun TvSpeedSelectionPanel(
                     Text("${speed}x")
                 }
             }
-            Button(onClick = onBack) { Text("Back") }
+            Button(onClick = onBack) { Text(tvString(R.string.tv_action_back)) }
         }
     }
 }
@@ -572,7 +571,7 @@ internal fun TvTrackSelectionPanel(
         ) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
             if (selectionFailed) {
-                Text(stringResource(R.string.tv_player_track_unavailable), color = MaterialTheme.colorScheme.error)
+                Text(tvString(R.string.tv_player_track_unavailable), color = MaterialTheme.colorScheme.error)
             }
             Column(
                 modifier = Modifier
@@ -590,7 +589,7 @@ internal fun TvTrackSelectionPanel(
                         onClick = { onSelect(null) },
                     ) {
                         if (selectedId == null) Icon(Icons.Filled.Check, contentDescription = null)
-                        Text(stringResource(R.string.tv_player_off))
+                        Text(tvString(R.string.tv_player_off))
                     }
                 }
                 tracks.forEachIndexed { index, track ->
@@ -610,7 +609,7 @@ internal fun TvTrackSelectionPanel(
                     }
                 }
             }
-            Button(onClick = onBack) { Text("Back") }
+            Button(onClick = onBack) { Text(tvString(R.string.tv_action_back)) }
         }
     }
 }

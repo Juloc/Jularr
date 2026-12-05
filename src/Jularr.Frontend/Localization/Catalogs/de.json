@@ -17960,6 +17960,966 @@
   "queue.chapter": [
    "Ch. {0}",
    "Kap. {0}"
+  ],
+  "tv.setup_title": [
+   "Connect Jularr",
+   "Jularr verbinden"
+  ],
+  "tv.setup_description": [
+   "Enter the address of your Jularr server.",
+   "Gib die Adresse deines Jularr-Servers ein."
+  ],
+  "tv.setup_label_server": [
+   "Server address",
+   "Serveradresse"
+  ],
+  "tv.setup_placeholder_server": [
+   "https://jularr.example",
+   "https://jularr.example"
+  ],
+  "tv.setup_button_connecting": [
+   "Connecting…",
+   "Wird verbunden …"
+  ],
+  "tv.setup_button_continue": [
+   "Continue",
+   "Weiter"
+  ],
+  "tv.login_title": [
+   "Sign in",
+   "Anmelden"
+  ],
+  "tv.login_label_username": [
+   "User name",
+   "Benutzername"
+  ],
+  "tv.login_placeholder_username": [
+   "Jularr user",
+   "Jularr-Benutzer"
+  ],
+  "tv.login_label_password": [
+   "Password",
+   "Passwort"
+  ],
+  "tv.login_placeholder_password": [
+   "Password",
+   "Passwort"
+  ],
+  "tv.login_button_signing_in": [
+   "Signing in…",
+   "Anmeldung läuft …"
+  ],
+  "tv.login_button_sign_in": [
+   "Sign in",
+   "Anmelden"
+  ],
+  "tv.login_button_change_server": [
+   "Change server",
+   "Server wechseln"
+  ],
+  "tv.setup_discovering": [
+   "Searching your network for Jularr…",
+   "Suche Jularr in deinem Netzwerk …"
+  ],
+  "tv.setup_discover_again": [
+   "Search again",
+   "Erneut suchen"
+  ],
+  "tv.setup_discovered_heading": [
+   "Found on your network",
+   "In deinem Netzwerk gefunden"
+  ],
+  "tv.setup_discovered_connect": [
+   "Connect",
+   "Verbinden"
+  ],
+  "tv.setup_manual_heading": [
+   "Or enter a server address",
+   "Oder Serveradresse eingeben"
+  ],
+  "tv.pairing_title": [
+   "Connect this TV",
+   "Diesen Fernseher verbinden"
+  ],
+  "tv.pairing_starting": [
+   "Getting a code…",
+   "Code wird geholt …"
+  ],
+  "tv.pairing_start_failed": [
+   "Could not reach the server. Retrying…",
+   "Server nicht erreichbar. Neuer Versuch …"
+  ],
+  "tv.pairing_instructions": [
+   "On your phone or computer, go to {0}/Pair and enter this code.",
+   "Öffne auf deinem Handy oder Computer {0}/Pair und gib diesen Code ein."
+  ],
+  "tv.pairing_waiting": [
+   "Waiting for approval…",
+   "Warte auf Bestätigung …"
+  ],
+  "tv.pairing_use_password": [
+   "Sign in with password instead",
+   "Stattdessen mit Passwort anmelden"
+  ],
+  "tv.pairing_use_code": [
+   "Use a code instead",
+   "Stattdessen einen Code verwenden"
+  ],
+  "tv.sidebar_home": [
+   "Home",
+   "Start"
+  ],
+  "tv.sidebar_watchlist": [
+   "Favorites",
+   "Favoriten"
+  ],
+  "tv.sidebar_activity": [
+   "Activity",
+   "Aktivität"
+  ],
+  "tv.sidebar_profile": [
+   "Profile",
+   "Profil"
+  ],
+  "tv.home_search_placeholder": [
+   "Search Jularr",
+   "Jularr durchsuchen"
+  ],
+  "tv.home_filter_all": [
+   "All",
+   "Alle"
+  ],
+  "tv.home_filter_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.home_filter_series": [
+   "Series",
+   "Serien"
+  ],
+  "tv.home_filter_movies": [
+   "Movies",
+   "Filme"
+  ],
+  "tv.home_filter_books": [
+   "Books & Light Novels",
+   "Bücher & Light Novels"
+  ],
+  "tv.home_filter_manga": [
+   "Manga",
+   "Manga"
+  ],
+  "tv.home_filter_audiobooks": [
+   "Audiobooks",
+   "Hörbücher"
+  ],
+  "tv.home_button_filter": [
+   "Filter",
+   "Filter"
+  ],
+  "tv.home_button_sort": [
+   "Sort: Recently Added",
+   "Sortierung: Zuletzt hinzugefügt"
+  ],
+  "tv.top_tab_library": [
+   "Library",
+   "Bibliothek"
+  ],
+  "tv.top_tab_collections": [
+   "Collections",
+   "Sammlungen"
+  ],
+  "tv.home_row_continue_watching": [
+   "Continue Watching",
+   "Weiterschauen"
+  ],
+  "tv.home_row_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.home_empty": [
+   "No anime in the library yet.",
+   "Noch keine Anime in der Bibliothek."
+  ],
+  "tv.home_hero_details": [
+   "Details",
+   "Details"
+  ],
+  "tv.home_row_series": [
+   "Series & Anime",
+   "Serien & Anime"
+  ],
+  "tv.home_row_movies": [
+   "Films",
+   "Filme"
+  ],
+  "tv.home_no_media_of_type": [
+   "No media of this type in the connected TV library.",
+   "Keine Medien dieser Art in der verbundenen TV-Bibliothek."
+  ],
+  "tv.home_browse": [
+   "Browse library / Search",
+   "Bibliothek durchsuchen"
+  ],
+  "tv.player_skip_intro": [
+   "Skip intro",
+   "Intro überspringen"
+  ],
+  "tv.player_skip_recap": [
+   "Skip recap",
+   "Rückblick überspringen"
+  ],
+  "tv.player_skip_outro": [
+   "Skip outro",
+   "Outro überspringen"
+  ],
+  "tv.player_skip_credits": [
+   "Skip credits",
+   "Abspann überspringen"
+  ],
+  "tv.player_skip_preview": [
+   "Skip preview",
+   "Vorschau überspringen"
+  ],
+  "tv.player_skip_section": [
+   "Skip section",
+   "Abschnitt überspringen"
+  ],
+  "tv.player_more": [
+   "More",
+   "Mehr"
+  ],
+  "tv.player_settings": [
+   "Settings",
+   "Einstellungen"
+  ],
+  "tv.player_speed": [
+   "Playback speed",
+   "Geschwindigkeit"
+  ],
+  "tv.player_speed_value": [
+   "Playback speed · {0}x",
+   "Geschwindigkeit · {0}x"
+  ],
+  "tv.player_scenes": [
+   "Scenes",
+   "Szenen"
+  ],
+  "tv.player_repeat_line": [
+   "Repeat current line",
+   "Aktuelle Zeile wiederholen"
+  ],
+  "tv.player_learn_line": [
+   "Learn current line",
+   "Aktuelle Zeile lernen"
+  ],
+  "tv.player_scene_seek_to": [
+   "Seek to {0}",
+   "Springe zu {0}"
+  ],
+  "tv.player_seek_hint": [
+   "Seek to {0} · OK to confirm · Back to cancel",
+   "Springe zu {0} · OK bestätigt · Zurück bricht ab"
+  ],
+  "tv.player_finished": [
+   "Episode finished",
+   "Folge beendet"
+  ],
+  "tv.player_finished_next": [
+   "Episode finished · Next: {0}",
+   "Folge beendet · Als Nächstes: {0}"
+  ],
+  "tv.player_track_unavailable": [
+   "Track unavailable on this device",
+   "Spur auf diesem Gerät nicht verfügbar"
+  ],
+  "tv.player_subtitles": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "tv.player_audio": [
+   "Audio",
+   "Ton"
+  ],
+  "tv.player_off": [
+   "Off",
+   "Aus"
+  ],
+  "tv.player_default": [
+   "Default",
+   "Standard"
+  ],
+  "tv.player_close": [
+   "Close",
+   "Schließen"
+  ],
+  "tv.player_scenes_down": [
+   "Scenes · press Down to select a timestamp",
+   "Szenen · drücke Runter, um eine Stelle zu wählen"
+  ],
+  "tv.search_placeholder": [
+   "Search titles",
+   "Titel suchen"
+  ],
+  "tv.search_empty_query": [
+   "Start typing to search your library.",
+   "Tippe, um deine Bibliothek zu durchsuchen."
+  ],
+  "tv.search_no_results": [
+   "No titles match “{0}”.",
+   "Keine Titel passen zu „{0}“."
+  ],
+  "tv.watchlist_title": [
+   "Favorites",
+   "Favoriten"
+  ],
+  "tv.watchlist_unavailable": [
+   "This Jularr server doesn't support the watchlist yet. Use the Jularr web app to manage your watchlist for now.",
+   "Dieser Jularr-Server unterstützt die Merkliste noch nicht. Verwalte sie vorerst in der Jularr-Web-App."
+  ],
+  "tv.watchlist_empty": [
+   "Your watchlist is empty. Follow a title in the Jularr web app to see it here.",
+   "Deine Merkliste ist leer. Folge einem Titel in der Jularr-Web-App, um ihn hier zu sehen."
+  ],
+  "tv.watchlist_media_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.watchlist_media_tv": [
+   "TV",
+   "Serie"
+  ],
+  "tv.watchlist_media_movie": [
+   "Movie",
+   "Film"
+  ],
+  "tv.watchlist_media_manga": [
+   "Manga",
+   "Manga"
+  ],
+  "tv.watchlist_media_light_novel": [
+   "Light Novel",
+   "Light Novel"
+  ],
+  "tv.watchlist_media_book": [
+   "Book",
+   "Buch"
+  ],
+  "tv.watchlist_in_library": [
+   "In library",
+   "In der Bibliothek"
+  ],
+  "tv.activity_title": [
+   "Activity",
+   "Aktivität"
+  ],
+  "tv.activity_empty": [
+   "Nothing played yet.",
+   "Noch nichts abgespielt."
+  ],
+  "tv.activity_unavailable_note": [
+   "Recent activity isn't available from the server yet, so this shows Continue Watching instead.",
+   "Der Server liefert die letzte Aktivität noch nicht, daher steht hier Weiterschauen."
+  ],
+  "tv.activity_status_finished": [
+   "Finished",
+   "Beendet"
+  ],
+  "tv.activity_status_in_progress": [
+   "{0}%",
+   "{0}%"
+  ],
+  "tv.activity_last_played": [
+   "Last played {0}",
+   "Zuletzt abgespielt {0}"
+  ],
+  "tv.profile_title": [
+   "Profile",
+   "Profil"
+  ],
+  "tv.profile_role_owner": [
+   "Owner",
+   "Besitzer"
+  ],
+  "tv.profile_role_user": [
+   "User",
+   "Benutzer"
+  ],
+  "tv.profile_server_label": [
+   "Server",
+   "Server"
+  ],
+  "tv.profile_sign_out": [
+   "Sign out",
+   "Abmelden"
+  ],
+  "tv.profile_change_server": [
+   "Change server",
+   "Server wechseln"
+  ],
+  "tv.profile_switch_account": [
+   "Switch Account",
+   "Account wechseln"
+  ],
+  "tv.profile_select_title": [
+   "Who is watching?",
+   "Wer schaut?"
+  ],
+  "tv.profile_switch_profile": [
+   "Switch profile",
+   "Profil wechseln"
+  ],
+  "tv.profile_select_unavailable": [
+   "This Jularr server does not yet provide an authorized profile list and profile switching. You can change accounts or return to your current profile.",
+   "Dieser Jularr-Server bietet noch keine Profilliste und keinen Profilwechsel. Du kannst den Account wechseln oder zu deinem Profil zurückkehren."
+  ],
+  "tv.account_select_title": [
+   "Select account",
+   "Account wählen"
+  ],
+  "tv.account_select_loading": [
+   "Connecting to account…",
+   "Verbinde mit dem Account …"
+  ],
+  "tv.account_select_description": [
+   "Choose a saved account and server.",
+   "Wähle einen gespeicherten Account und Server."
+  ],
+  "tv.account_select_current": [
+   "Current account",
+   "Aktueller Account"
+  ],
+  "tv.account_select_other_account": [
+   "Add account",
+   "Account hinzufügen"
+  ],
+  "tv.account_select_sign_out": [
+   "Sign out",
+   "Abmelden"
+  ],
+  "tv.action_back": [
+   "Back",
+   "Zurück"
+  ],
+  "tv.action_sign_in": [
+   "Sign in",
+   "Anmelden"
+  ],
+  "tv.message_home_unavailable_title": [
+   "Home unavailable",
+   "Start nicht verfügbar"
+  ],
+  "tv.message_home_unavailable_body": [
+   "Sign in again to load your Jularr library.",
+   "Melde dich erneut an, um deine Jularr-Bibliothek zu laden."
+  ],
+  "tv.message_anime_unavailable_title": [
+   "Anime unavailable",
+   "Anime nicht verfügbar"
+  ],
+  "tv.message_anime_unavailable_body": [
+   "Could not load this anime.",
+   "Dieser Anime konnte nicht geladen werden."
+  ],
+  "tv.message_episode_unavailable_title": [
+   "Episode unavailable",
+   "Folge nicht verfügbar"
+  ],
+  "tv.message_episode_unavailable_body": [
+   "Could not load this episode.",
+   "Diese Folge konnte nicht geladen werden."
+  ],
+  "tv.update_section_title": [
+   "Updates",
+   "Aktualisierungen"
+  ],
+  "tv.update_current_version": [
+   "Current version: {0}",
+   "Aktuelle Version: {0}"
+  ],
+  "tv.update_toggle_automatic_checks": [
+   "Automatically check for updates",
+   "Automatisch nach Aktualisierungen suchen"
+  ],
+  "tv.update_action_check_now": [
+   "Check for updates",
+   "Nach Aktualisierungen suchen"
+  ],
+  "tv.update_status_checking": [
+   "Checking for updates…",
+   "Suche nach Aktualisierungen …"
+  ],
+  "tv.update_status_up_to_date": [
+   "Jularr is up to date.",
+   "Jularr ist aktuell."
+  ],
+  "tv.update_status_error": [
+   "Could not check for updates: {0}",
+   "Suche nach Aktualisierungen fehlgeschlagen: {0}"
+  ],
+  "tv.update_available_title": [
+   "Update available: v{0}",
+   "Aktualisierung verfügbar: v{0}"
+  ],
+  "tv.update_available_size": [
+   "{0} download",
+   "{0} zum Herunterladen"
+  ],
+  "tv.update_action_update_now": [
+   "Update now",
+   "Jetzt aktualisieren"
+  ],
+  "tv.update_action_later": [
+   "Later",
+   "Später"
+  ],
+  "tv.update_downloading": [
+   "Downloading update… {0}%",
+   "Aktualisierung wird geladen … {0}%"
+  ],
+  "tv.update_downloading_indeterminate": [
+   "Downloading update…",
+   "Aktualisierung wird geladen …"
+  ],
+  "tv.update_ready_title": [
+   "Update ready to install",
+   "Aktualisierung bereit zur Installation"
+  ],
+  "tv.update_ready_body": [
+   "Jularr v{0} has been downloaded and verified.",
+   "Jularr v{0} wurde geladen und geprüft."
+  ],
+  "tv.update_action_install": [
+   "Install",
+   "Installieren"
+  ],
+  "tv.update_permission_required": [
+   "Allow Jularr TV to install updates in the system settings that just opened, then select Install again.",
+   "Erlaube Jularr TV in den gerade geöffneten Systemeinstellungen, Aktualisierungen zu installieren, und wähle dann erneut Installieren."
+  ],
+  "tv.update_failed_checksum": [
+   "The downloaded update failed verification. Please retry.",
+   "Die geladene Aktualisierung hat die Prüfung nicht bestanden. Bitte erneut versuchen."
+  ],
+  "tv.update_action_retry": [
+   "Retry",
+   "Erneut versuchen"
+  ],
+  "tv.anime_episode_count": [
+   "{0} episodes",
+   "{0} Folgen"
+  ],
+  "tv.anime_season_header": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "tv.episode_status_ready": [
+   "Ready to play",
+   "Bereit zum Abspielen"
+  ],
+  "tv.episode_status_media_unavailable": [
+   "Media unavailable",
+   "Medium nicht verfügbar"
+  ],
+  "tv.episode_status_japanese_subtitles": [
+   "Japanese learning subtitles",
+   "Japanische Lern-Untertitel"
+  ],
+  "tv.episode_status_watched": [
+   "Watched",
+   "Gesehen"
+  ],
+  "tv.episode_continue_at": [
+   "Continue at {0}",
+   "Weiter bei {0}"
+  ],
+  "tv.episode_progress_percent": [
+   "{0}%",
+   "{0}%"
+  ],
+  "tv.episode_vocabulary": [
+   "Vocabulary · {0} known · {1} learning · {2} new",
+   "Wortschatz · {0} bekannt · {1} am Lernen · {2} neu"
+  ],
+  "tv.episode_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.episode_resume": [
+   "Resume",
+   "Fortsetzen"
+  ],
+  "tv.episode_loading": [
+   "Loading…",
+   "Wird geladen …"
+  ],
+  "tv.episode_episodes_button": [
+   "Episodes",
+   "Folgen"
+  ],
+  "tv.episode_number": [
+   "E{0}",
+   "F{0}"
+  ],
+  "tv.episode_season_and_number": [
+   "Season {0} · Episode {1}",
+   "Staffel {0} · Folge {1}"
+  ],
+  "tv.episode_japanese_label": [
+   "日本語",
+   "日本語"
+  ],
+  "tv.watchlist_filter_books": [
+   "Books",
+   "Bücher"
+  ],
+  "tv.watchlist_filter_empty": [
+   "No watchlist items match this category.",
+   "Keine Einträge der Merkliste in dieser Kategorie."
+  ],
+  "tv.watchlist_sort_newest": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
+  "tv.watchlist_sort_oldest": [
+   "Oldest first",
+   "Älteste zuerst"
+  ],
+  "tv.watchlist_sort_title_asc": [
+   "Title A–Z",
+   "Titel A–Z"
+  ],
+  "tv.watchlist_sort_title_desc": [
+   "Title Z–A",
+   "Titel Z–A"
+  ],
+  "tv.watchlist_status_airing": [
+   "Airing",
+   "Läuft"
+  ],
+  "tv.watchlist_status_continuing": [
+   "Continuing",
+   "Wird fortgesetzt"
+  ],
+  "tv.watchlist_status_ended": [
+   "Ended",
+   "Beendet"
+  ],
+  "tv.watchlist_status_upcoming": [
+   "Upcoming",
+   "Demnächst"
+  ],
+  "tv.watchlist_status_hiatus": [
+   "On hiatus",
+   "Pausiert"
+  ],
+  "tv.watchlist_status_cancelled": [
+   "Cancelled",
+   "Abgesetzt"
+  ],
+  "tv.watchlist_episode_number": [
+   "S{0} E{1}",
+   "S{0} F{1}"
+  ],
+  "tv.watchlist_not_in_library": [
+   "This title is not in your Jularr library yet.",
+   "Dieser Titel ist noch nicht in deiner Jularr-Bibliothek."
+  ],
+  "tv.watchlist_unsupported_media": [
+   "Opening this media type is not yet supported in the TV app.",
+   "Diese Medienart kann die TV-App noch nicht öffnen."
+  ],
+  "tv.sidebar_settings": [
+   "Settings",
+   "Einstellungen"
+  ],
+  "tv.sidebar_search": [
+   "Search",
+   "Suche"
+  ],
+  "tv.settings_description": [
+   "Adjust your TV experience.",
+   "Passe Jularr auf dem Fernseher an."
+  ],
+  "tv.settings_section_account": [
+   "Server & Account",
+   "Server & Account"
+  ],
+  "tv.settings_section_info": [
+   "Information",
+   "Informationen"
+  ],
+  "tv.settings_playback": [
+   "Playback",
+   "Wiedergabe"
+  ],
+  "tv.settings_autoplay": [
+   "Autoplay next episode",
+   "Nächste Folge automatisch abspielen"
+  ],
+  "tv.settings_on": [
+   "On",
+   "An"
+  ],
+  "tv.settings_off": [
+   "Off",
+   "Aus"
+  ],
+  "tv.settings_subtitles": [
+   "Preferred subtitle language",
+   "Bevorzugte Untertitelsprache"
+  ],
+  "tv.settings_audio": [
+   "Preferred audio language",
+   "Bevorzugte Tonsprache"
+  ],
+  "tv.settings_speed": [
+   "Default playback speed",
+   "Standardgeschwindigkeit"
+  ],
+  "tv.settings_saving": [
+   "Saving…",
+   "Wird gespeichert …"
+  ],
+  "tv.settings_playback_unavailable": [
+   "This server did not provide playback preferences.",
+   "Dieser Server liefert keine Wiedergabe-Einstellungen."
+  ],
+  "tv.search_heading": [
+   "Search",
+   "Suche"
+  ],
+  "tv.search_description": [
+   "Discover titles in your connected library.",
+   "Finde Titel in deiner verbundenen Bibliothek."
+  ],
+  "tv.search_extended_placeholder": [
+   "Title, genre or keyword",
+   "Titel, Genre oder Stichwort"
+  ],
+  "tv.search_results_count": [
+   "{0} results",
+   "{0} Treffer"
+  ],
+  "tv.search_empty_library": [
+   "No matching titles of this type in the TV library.",
+   "Keine passenden Titel dieser Art in der TV-Bibliothek."
+  ],
+  "tv.anime_seasons_count": [
+   "{0} seasons",
+   "{0} Staffeln"
+  ],
+  "tv.anime_continue": [
+   "Continue watching",
+   "Weiterschauen"
+  ],
+  "tv.anime_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.anime_resume_info": [
+   "S{0} E{1} · {2}%",
+   "S{0} F{1} · {2}%"
+  ],
+  "tv.anime_specials": [
+   "Specials / OVA",
+   "Specials / OVA"
+  ],
+  "tv.anime_no_episodes": [
+   "No episodes in this season.",
+   "Keine Folgen in dieser Staffel."
+  ],
+  "tv.anime_media_indexed": [
+   "In library · check playback availability",
+   "In der Bibliothek · Abspielbarkeit prüfen"
+  ],
+  "tv.anime_progress": [
+   "Continue",
+   "Weiter"
+  ],
+  "tv.chapters": [
+   "Chapters",
+   "Kapitel"
+  ],
+  "tv.companion_title": [
+   "Phone remote",
+   "Handy-Fernbedienung"
+  ],
+  "tv.companion_qr_failed": [
+   "Could not create the QR code.",
+   "QR-Code konnte nicht erstellt werden."
+  ],
+  "tv.companion_instructions": [
+   "Scan the QR code with your phone and confirm the sign-in to Jularr.",
+   "Scanne den QR-Code mit deinem Handy und bestätige die Anmeldung bei Jularr."
+  ],
+  "tv.companion_expires": [
+   "Invitation valid until: {0}",
+   "Einladung gültig bis: {0}"
+  ],
+  "tv.companion_connecting": [
+   "Connecting…",
+   "Wird verbunden …"
+  ],
+  "tv.companion_new_code": [
+   "Create a new QR code",
+   "Neuen QR-Code erzeugen"
+  ],
+  "tv.companion_disconnect": [
+   "Disconnect remote",
+   "Fernbedienung trennen"
+  ],
+  "tv.account_pair_another": [
+   "Pair another account",
+   "Weiteren Account koppeln"
+  ],
+  "tv.action_cancel": [
+   "Cancel",
+   "Abbrechen"
+  ],
+  "tv.action_retry": [
+   "Try again",
+   "Erneut versuchen"
+  ],
+  "tv.credits_loading": [
+   "Loading cast and crew…",
+   "Mitwirkende werden geladen …"
+  ],
+  "tv.credits_empty": [
+   "No cast and crew listed.",
+   "Keine Mitwirkenden hinterlegt."
+  ],
+  "tv.credits_back": [
+   "Back to details",
+   "Zurück zu Details"
+  ],
+  "tv.person_no_local_works": [
+   "No films or series of this person in the library.",
+   "Keine Filme oder Serien dieser Person in der Bibliothek."
+  ],
+  "tv.sessions_loading": [
+   "Loading sessions…",
+   "Sitzungen werden geladen …"
+  ],
+  "tv.sessions_empty": [
+   "No active sessions.",
+   "Keine aktiven Sitzungen."
+  ],
+  "tv.sessions_end_confirm": [
+   "End this session?",
+   "Diese Sitzung wirklich beenden?"
+  ],
+  "tv.sessions_end_yes": [
+   "Yes, end session",
+   "Ja, Sitzung beenden"
+  ],
+  "tv.sessions_end": [
+   "End session",
+   "Sitzung beenden"
+  ],
+  "tv.action_refresh": [
+   "Refresh",
+   "Aktualisieren"
+  ],
+  "tv.settings_back": [
+   "Back to settings",
+   "Zurück zu Einstellungen"
+  ],
+  "tv.player_phone": [
+   "Phone",
+   "Handy"
+  ],
+  "tv.credits_title": [
+   "Cast & crew",
+   "Mitwirkende"
+  ],
+  "tv.profile_open": [
+   "Open profile",
+   "Profil öffnen"
+  ],
+  "tv.profile_others": [
+   "Other profiles",
+   "Andere Profile"
+  ],
+  "tv.profile_none": [
+   "No profiles available.",
+   "Keine Profile verfügbar."
+  ],
+  "tv.movie_version_title": [
+   "Choose a version",
+   "Filmversion wählen"
+  ],
+  "tv.movie_version_none": [
+   "No playable versions on this page.",
+   "Auf dieser Seite sind keine abspielbaren Versionen vorhanden."
+  ],
+  "tv.movie_version_loading": [
+   "Loading more versions…",
+   "Weitere Filmversionen werden geladen …"
+  ],
+  "tv.movie_version_more": [
+   "Load more versions",
+   "Weitere Filmversionen laden"
+  ],
+  "tv.playback_exit_unsaved": [
+   "Stop without saving",
+   "Ohne Speicherung beenden"
+  ],
+  "tv.request_created": [
+   "Request created. You can follow it under Requests.",
+   "Anfrage erstellt. Den Fortschritt kannst du unter Anfragen verfolgen."
+  ],
+  "tv.request_title": [
+   "Request this title",
+   "Titel anfragen"
+  ],
+  "tv.request_loading_locales": [
+   "Loading languages…",
+   "Verfügbare Sprachen werden geladen …"
+  ],
+  "tv.request_no_locales": [
+   "No request language available.",
+   "Keine Anfragesprache verfügbar."
+  ],
+  "tv.stats_loading": [
+   "Loading statistics…",
+   "Statistik wird geladen …"
+  ],
+  "tv.stats_watch_time": [
+   "Watch time: {0}",
+   "Sehzeit: {0}"
+  ],
+  "tv.stats_sessions": [
+   "Playback sessions: {0}",
+   "Wiedergabe-Sessions: {0}"
+  ],
+  "tv.stats_game_time": [
+   "Play time: {0}",
+   "Spielzeit: {0}"
+  ],
+  "tv.stats_completed": [
+   "Finished media (type {0}): {1}",
+   "Abgeschlossene Medien (Typ {0}): {1}"
+  ],
+  "tv.stats_most_watched": [
+   "Most watched",
+   "Am häufigsten angesehen"
+  ],
+  "tv.player_repeat_short": [
+   "Repeat line",
+   "Zeile wiederholen"
+  ],
+  "tv.player_word_known": [
+   "Known",
+   "Bekannt"
+  ],
+  "tv.player_word_learning": [
+   "Learning",
+   "Am Lernen"
+  ],
+  "tv.player_open_on_phone": [
+   "Open on phone",
+   "Auf dem Handy öffnen"
   ]
  }
 }

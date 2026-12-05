@@ -35,7 +35,7 @@
 
     <!-- Sidebar -->
     <string name="tv_sidebar_home">Home</string>
-    <string name="tv_sidebar_watchlist">Favoriten</string>
+    <string name="tv_sidebar_watchlist">Favorites</string>
     <string name="tv_sidebar_activity">Activity</string>
     <string name="tv_sidebar_profile">Profile</string>
 
@@ -91,7 +91,7 @@
     <string name="tv_search_no_results">No titles match “%1$s”.</string>
 
     <!-- Watchlist -->
-    <string name="tv_watchlist_title">Favoriten</string>
+    <string name="tv_watchlist_title">Favorites</string>
     <string name="tv_watchlist_unavailable">This Jularr server doesn\'t support the watchlist yet. Use the Jularr web app to manage your watchlist for now.</string>
     <string name="tv_watchlist_empty">Your watchlist is empty. Follow a title in the Jularr web app to see it here.</string>
     <string name="tv_watchlist_media_anime">Anime</string>
@@ -218,4 +218,52 @@
     <string name="tv_anime_no_episodes">No episodes in this season.</string>
     <string name="tv_anime_media_indexed">In library · check playback availability</string>
     <string name="tv_anime_progress">Continue</string>
+
+    <!-- Texts that were written in the code; the server sends them too (tv.*) -->
+    <string name="tv_chapters">Chapters</string>
+    <string name="tv_companion_title">Phone remote</string>
+    <string name="tv_companion_qr_failed">Could not create the QR code.</string>
+    <string name="tv_companion_instructions">Scan the QR code with your phone and confirm the sign-in to Jularr.</string>
+    <string name="tv_companion_expires">Invitation valid until: %1$s</string>
+    <string name="tv_companion_connecting">Connecting…</string>
+    <string name="tv_companion_new_code">Create a new QR code</string>
+    <string name="tv_companion_disconnect">Disconnect remote</string>
+    <string name="tv_account_pair_another">Pair another account</string>
+    <string name="tv_action_cancel">Cancel</string>
+    <string name="tv_action_retry">Try again</string>
+    <string name="tv_credits_loading">Loading cast and crew…</string>
+    <string name="tv_credits_empty">No cast and crew listed.</string>
+    <string name="tv_credits_back">Back to details</string>
+    <string name="tv_person_no_local_works">No films or series of this person in the library.</string>
+    <string name="tv_sessions_loading">Loading sessions…</string>
+    <string name="tv_sessions_empty">No active sessions.</string>
+    <string name="tv_sessions_end_confirm">End this session?</string>
+    <string name="tv_sessions_end_yes">Yes, end session</string>
+    <string name="tv_sessions_end">End session</string>
+    <string name="tv_action_refresh">Refresh</string>
+    <string name="tv_settings_back">Back to settings</string>
+    <string name="tv_player_phone">Phone</string>
+    <string name="tv_credits_title">Cast &amp; crew</string>
+    <string name="tv_profile_open">Open profile</string>
+    <string name="tv_profile_others">Other profiles</string>
+    <string name="tv_profile_none">No profiles available.</string>
+    <string name="tv_movie_version_title">Choose a version</string>
+    <string name="tv_movie_version_none">No playable versions on this page.</string>
+    <string name="tv_movie_version_loading">Loading more versions…</string>
+    <string name="tv_movie_version_more">Load more versions</string>
+    <string name="tv_playback_exit_unsaved">Stop without saving</string>
+    <string name="tv_request_created">Request created. You can follow it under Requests.</string>
+    <string name="tv_request_title">Request this title</string>
+    <string name="tv_request_loading_locales">Loading languages…</string>
+    <string name="tv_request_no_locales">No request language available.</string>
+    <string name="tv_stats_loading">Loading statistics…</string>
+    <string name="tv_stats_watch_time">Watch time: %1$s</string>
+    <string name="tv_stats_sessions">Playback sessions: %1$d</string>
+    <string name="tv_stats_game_time">Play time: %1$s</string>
+    <string name="tv_stats_completed">Finished media (type %1$d): %2$d</string>
+    <string name="tv_stats_most_watched">Most watched</string>
+    <string name="tv_player_repeat_short">Repeat line</string>
+    <string name="tv_player_word_known">Known</string>
+    <string name="tv_player_word_learning">Learning</string>
+    <string name="tv_player_open_on_phone">Open on phone</string>
 </resources>
