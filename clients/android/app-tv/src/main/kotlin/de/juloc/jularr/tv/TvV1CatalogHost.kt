@@ -86,6 +86,7 @@ fun TvV1CatalogHost(
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
+    var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
     val textContext = LocalContext.current.applicationContext
     // At start: does the server need a newer app, and (at most once a day, when checks are on) has GitHub a newer one?
     LaunchedEffect(catalog) {
@@ -161,7 +162,6 @@ fun TvV1CatalogHost(
     var showContinueWatching by remember(serverOrigin) { mutableStateOf(true) }
     var homeShelfOrder by remember(serverOrigin) { mutableStateOf(listOf(1, 4, 5)) }
     var homeRows by remember(serverOrigin) { mutableStateOf<List<TvHomeRowV1>?>(null) }
-    var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
     var checkUpdateOnOpen by remember(serverOrigin) { mutableStateOf(false) }
     // Only the visit opened from the hint checks at once; Settings opened normally keeps its once-a-day rule.
     LaunchedEffect(page) { if (page != TvV1CatalogPage.Settings) checkUpdateOnOpen = false }
