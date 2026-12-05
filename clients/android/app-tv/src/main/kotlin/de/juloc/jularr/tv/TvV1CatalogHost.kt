@@ -1,7 +1,10 @@
 package de.juloc.jularr.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -26,6 +30,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
+import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
+import de.juloc.jularr.core.api.playback.TvCompanionV1Client
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvCollectionV1
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
@@ -44,6 +50,7 @@ import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.core.model.WatchlistItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -78,6 +85,11 @@ fun TvV1CatalogHost(
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
+    val launches: TvCompanionV1Client = remember(serverOrigin, deviceSession) {
+        HttpTvCompanionV1Client(serverOrigin, deviceSession.authenticatedTokenStore())
+    }
+    // The phone request ("Play on TV") behind the current playback, if a phone started it.
+    var launchId by remember(serverOrigin) { mutableStateOf<String?>(null) }
     val focusMemory = remember(serverOrigin) { TvFocusMemory() }
     var navigation by remember(serverOrigin) { mutableStateOf(TvV1NavigationState()) }
     val page = navigation.page
@@ -140,6 +152,7 @@ fun TvV1CatalogHost(
     var selectedAssetId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
 
     fun playAsset(mediaAssetId: Long?, episodeId: String? = null) {
+        launchId = null
         selectedEpisodeId = episodeId
         selectedWorkUnitId = episodeId?.toLongOrNull()
         selectedAssetId = mediaAssetId
@@ -314,6 +327,32 @@ fun TvV1CatalogHost(
         }
     }
 
+    // "Play on TV": while the app is open it asks every few seconds whether a phone of this account and profile
+    // wants something played; asking is also what lists this TV in the phone's cast menu.
+    LaunchedEffect(launches, capabilities) {
+        if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) return@LaunchedEffect
+        while (isActive) {
+            try {
+                launches.nextLaunch()?.let { launch ->
+                    detailedTitle = "" // The player names the title from the asset itself.
+                    detailWorkId = null
+                    playAsset(launch.mediaAssetId)
+                    launchId = launch.id
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) {
+                    onAuthenticationExpired()
+                    return@LaunchedEffect
+                }
+            } catch (_: Exception) {
+                // A missed ask only delays the next one.
+            }
+            delay(4_000L)
+        }
+    }
+
     // TvPlayerScreen handles Back itself so it can end its /api/v1 session first.
     BackHandler(enabled = page != TvV1CatalogPage.Home && page != TvV1CatalogPage.Player) { back() }
 
@@ -462,6 +501,7 @@ fun TvV1CatalogHost(
                     onSelect = { route ->
                         when (route) {
                             TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                            TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                             TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                             TvRoute.Settings -> openPage(TvV1CatalogPage.Settings)
                             TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
@@ -469,18 +509,16 @@ fun TvV1CatalogHost(
                         }
                     },
                 )
-                Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                     when (page) {
                         TvV1CatalogPage.Home -> TvHomeScreen(
                             library = library,
-                            continueWatching = emptyList(), // Explicitly deferred: no invented WorkUnit / playback timestamps.
                             serverOrigin = serverOrigin,
                             requestHeaders = authorization,
-                            error = error ?: pagingError ?: if (loading) "Bibliothek wird geladen …" else null,
+                            error = error ?: pagingError,
+                            loading = loading,
                             focusMemory = focusMemory,
-                            onOpenSearch = { openPage(TvV1CatalogPage.Search) },
                             onAnime = { card -> openWork(card.id) },
-                            onContinueWatching = { /* Legacy bootstrap is intentionally disconnected. */ },
                             v1ContinueWatching = continueWatching,
                             showV1Continue = showContinueWatching,
                             shelfOrder = homeShelfOrder,
@@ -553,13 +591,14 @@ fun TvV1CatalogHost(
                 onSelect = { route ->
                     when (route) {
                         TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                        TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                         TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                         TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
                         else -> Unit
                     }
                 },
             )
-            Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+            Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                 TvV1SettingsHost(
                     serverOrigin = serverOrigin,
                     error = error,
@@ -603,11 +642,12 @@ fun TvV1CatalogHost(
         )
         TvV1CatalogPage.Search -> Row(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
             TvSidebar(
-                selected = TvRoute.Home,
+                selected = TvRoute.Search,
                 focusMemory = focusMemory,
                 onSelect = { route ->
                     when (route) {
                         TvRoute.Home -> openPage(TvV1CatalogPage.Home)
+                        TvRoute.Search -> openPage(TvV1CatalogPage.Search)
                         TvRoute.Watchlist -> openPage(TvV1CatalogPage.Watchlist)
                         TvRoute.Settings -> openPage(TvV1CatalogPage.Settings)
                         TvRoute.ProfileSelect -> openPage(TvV1CatalogPage.ProfileSelect)
@@ -615,7 +655,7 @@ fun TvV1CatalogHost(
                     }
                 },
             )
-            Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+            Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                 if (error != null) {
                     TvV1ApiMessage("Suche", requireNotNull(error), { reload += 1 }, ::back)
                 } else {
@@ -631,9 +671,9 @@ fun TvV1CatalogHost(
                         onAnime = { card -> openWork(card.id) },
                         serverQueryResults = true,
                         pagingError = pagingError,
-                        onOpenDiscover = {
-                            openPage(TvV1CatalogPage.Discover)
-                        },
+                        catalog = if (capabilities.hasModule("Library")) catalog else null,
+                        onCatalogWork = { workId, season -> openWork(workId.toString(), season) },
+                        onUnauthorized = onAuthenticationExpired,
                         onLoadMore = if (searchNextPage != null && !fetchingNextPage) {
                             { loadNextPage(TvV1CatalogPage.Search) }
                         } else null,
@@ -641,16 +681,8 @@ fun TvV1CatalogHost(
                 }
             }
         }
-        TvV1CatalogPage.Discover -> TvV1DiscoverScreen(
-            catalog = catalog,
-            serverOrigin = serverOrigin,
-            requestHeaders = authorization,
-            onLocalWork = { id -> openWork(id.toString()) },
-            onBack = ::back,
-            onUnauthorized = onAuthenticationExpired,
-            canRequest = capabilities.hasModule("Requests") &&
-                capabilities.hasPermission("profile.requests.update"),
-        )
+        // Catalog results now live in Search, which also suggests popular titles while the query is empty.
+        TvV1CatalogPage.Discover -> LaunchedEffect(Unit) { openPage(TvV1CatalogPage.Search) }
         TvV1CatalogPage.Details -> {
             when {
                 error != null -> TvV1ApiMessage("Mediendetails", requireNotNull(error), { reload += 1 }, ::back)
@@ -784,7 +816,7 @@ fun TvV1CatalogHost(
             pagingError = personWorksPagingError,
             onBack = ::back,
         )
-        TvV1CatalogPage.MovieEditions -> Surface(modifier = Modifier.fillMaxSize()) {
+        TvV1CatalogPage.MovieEditions -> Surface(modifier = Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -802,7 +834,7 @@ fun TvV1CatalogHost(
                                     asset.height?.let { "${it}p" },
                                     asset.audioLanguages.takeIf { it.isNotEmpty() }?.joinToString(", "),
                                     asset.sizeBytes.takeIf { it > 0 }?.let { "${it / 1_000_000} MB" },
-                                ).joinToString(" · ").ifEmpty { "MediaAsset ${asset.id}" },
+                                ).joinToString("   ").ifEmpty { "Version ${asset.id}" },
                             )
                         }
                     }
@@ -817,9 +849,6 @@ fun TvV1CatalogHost(
                     } }
                     if (movieAssetNextPage != null && !movieAssetPagingBusy) item {
                         Button(onClick = ::loadMoreMovieAssets) { Text("Weitere Filmversionen laden") }
-                    }
-                    item {
-                        Button(onClick = ::back) { Text("Zurück") }
                     }
                 }
             }
@@ -837,6 +866,7 @@ fun TvV1CatalogHost(
                 // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
                 // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
                 selectedAssetId = asset.mediaAssetId
+                launchId = null
                 detailWorkId = asset.workId
                 selectedWorkUnitId = null
                 selectedEpisodeId = null
@@ -846,6 +876,7 @@ fun TvV1CatalogHost(
                 )
             },
             onUnauthorized = onAuthenticationExpired,
+            launchId = launchId,
         )
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
             "Kein abspielbares Medium",
@@ -869,4 +900,25 @@ private fun TvV1ApiMessage(title: String, message: String, onRetry: (() -> Unit)
         if (onRetry != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
         Button(onClick = onBack) { Text("Zurück") }
     }
+}
+
+/**
+ * The page beside the rail takes the focus when it opens, so choosing a page in the rail lands in that page.
+ * Pages that place their own first focus (a card, the search field) get a few frames to do so first.
+ */
+@Composable
+internal fun Modifier.tvPageFocus(page: TvV1CatalogPage): Modifier {
+    val requester = remember { androidx.compose.ui.focus.FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        repeat(12) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (hasFocus) return@LaunchedEffect
+        }
+        runCatching { requester.requestFocus() }
+    }
+    return this
+        .onFocusChanged { hasFocus = it.hasFocus }
+        .focusRequester(requester)
+        .focusGroup()
 }

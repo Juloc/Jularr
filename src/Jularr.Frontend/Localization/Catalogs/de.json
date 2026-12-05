@@ -6358,6 +6358,10 @@
    "Web novel, another text of the story",
    "Web-Novel, ein anderer Text der Geschichte"
   ],
+  "acquisition.reason.SeveralBooks": [
+   "Set of several books",
+   "Sammlung mehrerer Bücher"
+  ],
   "acquisition.reason.AudiobookNotWanted": [
    "Audiobook, not an e-book",
    "Hörbuch, kein E-Book"
@@ -15018,10 +15022,6 @@
   "works.kpi.total": [
    "Titles",
    "Titel"
-  ],
-  "works.filters": [
-   "Library states",
-   "Bibliothekszustände"
   ],
   "works.views": [
    "Library views",

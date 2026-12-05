@@ -1,71 +1,95 @@
 package de.juloc.jularr.tv
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverCatalogItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverItemV1
 import de.juloc.jularr.core.model.AnimeSummary
 import de.juloc.jularr.core.model.ClientLibrary
-import de.juloc.jularr.core.model.ContinueWatchingItem
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** What the top of Home shows for the card that has focus: its picture, name and a few facts. */
+internal data class TvSpotlight(
+    val title: String,
+    val imageUrl: String?,
+    val facts: List<String>,
+    val overview: String?,
+)
+
+/** One card of a Home row: how it looks, what the spotlight says about it and what opens it. */
+private class TvHomeCard(
+    val focusKey: String,
+    val title: String,
+    val imageUrl: String?,
+    val spotlight: TvSpotlight,
+    val progress: Float? = null,
+    val onClick: () -> Unit,
+)
+
+private class TvHomeRow(
+    val key: String,
+    val title: String,
+    val wide: Boolean,
+    val cards: List<TvHomeCard>,
+    val onLoadMore: (() -> Unit)? = null,
+)
+
+/**
+ * Home works like a streaming service: rows of bare posters, and the focused title fills the top of the
+ * screen with its backdrop, name, a few facts and its story. The focused row stays at the same height
+ * so the eye never has to hunt for the focus.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvHomeScreen(
     library: ClientLibrary,
-    continueWatching: List<ContinueWatchingItem>,
     serverOrigin: String,
     requestHeaders: Map<String, String>,
     error: String?,
+    loading: Boolean,
     focusMemory: TvFocusMemory,
-    onOpenSearch: () -> Unit,
     onAnime: (AnimeSummary) -> Unit,
-    onContinueWatching: (ContinueWatchingItem) -> Unit,
     v1ContinueWatching: List<TvContinueItemV1> = emptyList(),
     onContinueWork: (TvContinueItemV1) -> Unit = {},
     showV1Continue: Boolean = true,
@@ -76,550 +100,310 @@ fun TvHomeScreen(
     onDiscoverCatalogItem: (TvV1HomeVideoFeed, TvDiscoverCatalogItemV1) -> Unit = { _, _ -> },
 ) {
     var filter by remember {
-        mutableStateOf(
-            TvContentFilter.entries.firstOrNull {
-                it.name == focusMemory.recall("home-filter")
-            } ?: TvContentFilter.ALL,
-        )
+        mutableStateOf(TvContentFilter.entries.firstOrNull { it.name == focusMemory.recall("home-filter") } ?: TvContentFilter.ALL)
     }
     val restoringItem = remember { focusMemory.recall("home") }
-    val listState = rememberLazyListState()
-    val focusColor = rememberTvFocusColor()
-    val selected = remember(library, filter) {
-        library.anime.filter { filter.includes(it.format) }
-    }
-    val recentlyAdded = selected.take(20)
-    val visibleDiscoverFeeds = remember(discoverFeeds, filter) {
-        discoverFeeds.filter { feed ->
-            when (filter) {
-                TvContentFilter.ALL -> true
-                TvContentFilter.ANIME -> feed.mediaSubtypeId == 1
-                TvContentFilter.SERIES -> feed.mediaTypeId == 2
-                TvContentFilter.MOVIES -> feed.mediaTypeId == 1
-            }
-        }
-    }
-    val featured = selected.firstOrNull { !it.bannerImageUrl.isNullOrBlank() }
-        ?: selected.firstOrNull()
-    val heroCandidates = remember(visibleDiscoverFeeds) {
-        tvV1HomeHeroCandidates(visibleDiscoverFeeds)
-    }
-    val heroVisible by remember(listState) {
-        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "hero" } }
-    }
-    var heroIndex by remember(heroCandidates) { mutableIntStateOf(0) }
-    var heroFocused by remember { mutableStateOf(false) }
-    val selectedHero = heroCandidates.getOrNull(heroIndex)
-    // The original TV hero remains a single focus surface; switching is paused
-    // while the remote is focused on the hero, avoiding unexpected activations.
-    LaunchedEffect(heroCandidates, heroFocused, heroVisible) {
-        while (heroCandidates.size > 1 && !heroFocused && heroVisible) {
-            delay(9_000L)
-            heroIndex = (heroIndex + 1) % heroCandidates.size
-        }
-    }
-    val formats = remember(library) { library.anime.associateBy { it.id } }
-    val inProgress = remember(library, continueWatching, filter) {
-        continueWatching.filter { item ->
-            formats[item.animeId]?.let { filter.includes(it.format) } ?: (filter == TvContentFilter.ALL)
-        }
-    }
-    val movies = selected.filter { it.format.equals("MOVIE", ignoreCase = true) || it.format.equals("ANIME_MOVIE", ignoreCase = true) }
-    val series = selected.filterNot { it.format.equals("MOVIE", ignoreCase = true) || it.format.equals("ANIME_MOVIE", ignoreCase = true) }
-    val rows = buildList {
-        add("filters")
-        if (featured != null || selectedHero != null) add("hero")
-        if (error != null) add("error")
-        shelfOrder.forEach { shelf ->
-            when (shelf) {
-                1 -> if (showV1Continue && v1ContinueWatching.isNotEmpty())
-                    addAll(listOf("v1-continue-title", "v1-continue-row"))
-                4 -> if (recentlyAdded.isNotEmpty()) addAll(listOf("recent-title", "recent-row"))
-                5 -> visibleDiscoverFeeds.forEach { feed -> add("discover:${feed.key}") }
-            }
-        }
-        if (inProgress.isNotEmpty()) addAll(listOf("continue-title", "continue-row"))
-        if (series.isNotEmpty()) addAll(listOf("series-title", "series-row"))
-        if (movies.isNotEmpty()) addAll(listOf("movies-title", "movies-row"))
-        if (selected.isEmpty() && selectedHero == null) add("empty")
-        add("search")
-    }
-    LaunchedEffect(restoringItem, rows) {
-        val targetRow = when {
-            restoringItem == "hero" || restoringItem?.startsWith("hero:") == true -> "hero"
-            restoringItem?.startsWith("v1continue:") == true -> "v1-continue-row"
-            restoringItem?.startsWith("continue:") == true -> "continue-row"
-            restoringItem?.startsWith("discover:") == true -> visibleDiscoverFeeds
-                .firstOrNull { restoringItem.startsWith("discover:${it.key}:") }
-                ?.let { "discover:${it.key}" }
-            restoringItem?.startsWith("catalog:") == true -> visibleDiscoverFeeds
-                .firstOrNull { restoringItem.startsWith("catalog:${it.key}:") }
-                ?.let { "discover:${it.key}" }
-            restoringItem?.startsWith("anime:") == true -> {
-                val id = restoringItem.removePrefix("anime:")
-                if (movies.any { it.id == id }) "movies-row"
-                else if (series.any { it.id == id }) "series-row"
-                else null
-            }
-            else -> null
-        }
-        val index = targetRow?.let(rows::indexOf) ?: -1
-        if (index >= 0) listState.scrollToItem(index)
-    }
+    val continueTitle = stringResource(R.string.tv_home_row_continue_watching)
+    val seriesTitle = stringResource(R.string.tv_home_row_series)
+    val moviesTitle = stringResource(R.string.tv_home_row_movies)
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        colors = SurfaceDefaults.colors(containerColor = Color(0xFF0B0D14)),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 32.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item {
-                TvFilterChipRow(
-                    selected = filter,
-                    focusMemory = focusMemory,
-                    screenKey = "home",
-                    onSelect = {
-                        filter = it
-                        focusMemory.remember("home-filter", it.name)
-                    },
-                )
-            }
-
-            if (featured != null || selectedHero != null) {
-                item(key = "hero") {
-                    val heroFocus = remember { FocusRequester() }
-                    LaunchedEffect(restoringItem) {
-                        if (restoringItem == "hero" || restoringItem?.startsWith("hero:") == true) {
-                            runCatching { heroFocus.requestFocus() }
-                        }
-                    }
-                    val shape = RoundedCornerShape(20.dp)
-                    val image = selectedHero?.imageUrl ?: featured?.bannerImageUrl ?: featured?.coverImageUrl
-                    val title = selectedHero?.title ?: featured?.title.orEmpty()
-                    val context = if (selectedHero != null) {
-                        listOfNotNull(selectedHero.releaseYear?.toString(), selectedHero.subtitle)
-                            .joinToString(" · ")
-                    } else {
-                        listOfNotNull(
-                            featured?.seasonYear?.toString(), featured?.format,
-                            featured?.episodeCount?.takeIf { it > 0 }?.let {
-                                stringResource(R.string.tv_anime_episode_count, it)
-                            },
-                        ).joinToString(" · ")
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(340.dp)
-                            .clip(shape)
-                            .tvFocusIndication(heroFocused, focusColor, shape)
-                            .focusRequester(heroFocus)
-                            .clickable {
-                                val active = selectedHero
-                                if (active != null) {
-                                    active.discoverItem?.let(onDiscoverItem)
-                                        ?: active.catalogItem?.let { cat ->
-                                            active.catalogFeed?.let { feed ->
-                                                onDiscoverCatalogItem(feed, cat)
-                                            }
-                                        }
-                                } else featured?.let(onAnime)
-                            }
-                            .reportFocus {
-                                heroFocused = it
-                                if (it) focusMemory.remember("home", "hero")
-                            },
-                    ) {
-                        TvArtwork(
-                            url = image,
-                            serverOrigin = serverOrigin,
-                            requestHeaders = requestHeaders,
-                            contentDescription = title,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
-                            modifier = Modifier.fillMaxSize().background(
-                                Brush.horizontalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.85f),
-                                    0.65f to Color.Black.copy(alpha = 0.22f),
-                                    1.0f to Color.Transparent,
-                                ),
-                            ),
-                        )
-                        Column(
-                            modifier = Modifier.align(Alignment.BottomStart)
-                                .fillMaxWidth(0.72f).padding(28.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = title, color = Color.White,
-                                style = MaterialTheme.typography.headlineLarge,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = context, color = Color.White.copy(alpha = 0.8f),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            selectedHero?.overview?.takeIf(String::isNotBlank)?.let { overview ->
-                                Text(
-                                    text = overview, color = Color.White.copy(alpha = 0.88f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White)
-                                Text(
-                                    " " + stringResource(R.string.tv_home_hero_details),
-                                    color = Color.White, style = MaterialTheme.typography.titleMedium,
-                                )
-                                if (heroCandidates.size > 1) {
-                                    Text(
-                                        "   ${heroIndex + 1} / ${heroCandidates.size}",
-                                        color = Color.White.copy(alpha = 0.7f),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            error?.let { message ->
-                item { Text(message, color = MaterialTheme.colorScheme.error) }
-            }
-
+    val rows = remember(library, filter, v1ContinueWatching, showV1Continue, shelfOrder, discoverFeeds, onLoadMoreVideos) {
+        val selected = library.anime.filter { filter.includes(it.format) }
+        val (movies, series) = selected.partition { it.isMovie() }
+        val feeds = discoverFeeds.filter { feed -> filter.includesFeed(feed) }
+        fun libraryRow(key: String, title: String, entries: List<AnimeSummary>, more: (() -> Unit)?) =
+            TvHomeRow(key, title, wide = false, cards = entries.map { libraryCard(it, onAnime) }, onLoadMore = more)
+        buildList {
             shelfOrder.forEach { shelf ->
                 when (shelf) {
-                    1 -> {
-                        if (showV1Continue && v1ContinueWatching.isNotEmpty()) {
-                            item(key = "v1-continue-title") {
-                                Text(stringResource(R.string.tv_home_row_continue_watching), style = MaterialTheme.typography.titleLarge)
-                            }
-                            item(key = "v1-continue-row") {
-                                val rowState = rememberLazyListState()
-                                val restoreIndex = v1ContinueWatching.indexOfFirst {
-                                    restoringItem == "v1continue:${it.mediaAssetId}"
-                                }
-                                LaunchedEffect(restoreIndex) {
-                                    if (restoreIndex >= 0) rowState.scrollToItem(restoreIndex)
-                                }
-                                LazyRow(
-                                    state = rowState,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    items(v1ContinueWatching, key = { it.mediaAssetId }) { entry ->
-                                        val itemFocus = remember(entry.mediaAssetId) { FocusRequester() }
-                                        LaunchedEffect(restoringItem, entry.mediaAssetId) {
-                                            if (restoringItem == "v1continue:${entry.mediaAssetId}") {
-                                                runCatching { itemFocus.requestFocus() }
-                                            }
-                                        }
-                                        TvV1ContinueWatchingCard(
-                                            item = entry,
-                                            serverOrigin = serverOrigin,
-                                            requestHeaders = requestHeaders,
-                                            focusRequester = itemFocus,
-                                            onFocused = {
-                                                focusMemory.remember("home", "v1continue:${entry.mediaAssetId}")
-                                            },
-                                            onClick = { onContinueWork(entry) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-
+                    1 -> if (showV1Continue && v1ContinueWatching.isNotEmpty()) {
+                        add(TvHomeRow("v1-continue", continueTitle, wide = true,
+                            cards = v1ContinueWatching.map { continueCard(it, onContinueWork) }))
                     }
-                    4 -> if (recentlyAdded.isNotEmpty()) {
-                        item(key = "recent-title") {
-                            Text("Zuletzt hinzugefügt", style = MaterialTheme.typography.titleLarge)
-                        }
-                        item(key = "recent-row") {
-                            TvHomeAnimeRow(
-                                entries = recentlyAdded,
-                                restoringItem = restoringItem,
-                                serverOrigin = serverOrigin,
-                                requestHeaders = requestHeaders,
-                                focusMemory = focusMemory,
-                                focusColor = focusColor,
-                                onAnime = onAnime,
-                            )
-                        }
-                    }
-                    5 -> visibleDiscoverFeeds.forEach { feed ->
-                        item(key = "discover:${feed.key}") {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(
-                                    tvV1HomeFeedTitle(feed),
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                if (feed.isCatalog) {
-                                    TvV1HomeCatalogRow(
-                                        feed = feed,
-                                        serverOrigin = serverOrigin,
-                                        requestHeaders = requestHeaders,
-                                        focusMemory = focusMemory,
-                                        restoringItem = restoringItem,
-                                        onOpen = onDiscoverCatalogItem,
-                                    )
-                                } else {
-                                    TvV1HomeDiscoverRow(
-                                        feed = feed,
-                                        serverOrigin = serverOrigin,
-                                        requestHeaders = requestHeaders,
-                                        focusMemory = focusMemory,
-                                        restoringItem = restoringItem,
-                                        onOpen = onDiscoverItem,
-                                    )
-                                }
-                            }
-                        }
+                    4 -> if (selected.isNotEmpty()) add(libraryRow("recent", "Zuletzt hinzugefügt", selected.take(20), null))
+                    5 -> feeds.forEach { feed ->
+                        add(TvHomeRow("discover:${feed.key}", tvV1HomeFeedTitle(feed), wide = false,
+                            cards = discoverCards(feed, onDiscoverItem, onDiscoverCatalogItem)))
                     }
                 }
             }
+            if (series.isNotEmpty()) add(libraryRow("series", seriesTitle, series, onLoadMoreVideos))
+            if (movies.isNotEmpty()) add(libraryRow("movies", moviesTitle, movies, onLoadMoreVideos))
+        }.filter { it.cards.isNotEmpty() }
+    }
 
-            if (inProgress.isNotEmpty()) {
-                item(key = "continue-title") {
-                    Text(stringResource(R.string.tv_home_row_continue_watching), style = MaterialTheme.typography.titleLarge)
-                }
-                item(key = "continue-row") {
-                    val rowState = rememberLazyListState()
-                    val restoreIndex = inProgress.indexOfFirst { restoringItem == "continue:${it.episodeId}" }
-                    LaunchedEffect(restoreIndex) {
-                        if (restoreIndex >= 0) rowState.scrollToItem(restoreIndex)
-                    }
-                    LazyRow(
-                        state = rowState,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        items(items = inProgress, key = { it.episodeId }) { entry ->
-                            val itemFocus = remember(entry.episodeId) { FocusRequester() }
-                            LaunchedEffect(restoringItem, entry.episodeId) {
-                                if (restoringItem == "continue:${entry.episodeId}") {
-                                    runCatching { itemFocus.requestFocus() }
-                                }
-                            }
-                            ContinueWatchingCard(
-                                item = entry,
-                                serverOrigin = serverOrigin,
-                                requestHeaders = requestHeaders,
-                                focusRequester = itemFocus,
-                                onFocused = { focusMemory.remember("home", "continue:${entry.episodeId}") },
-                                onClick = { onContinueWatching(entry) },
-                            )
-                        }
-                    }
-                }
-            }
+    // The card the remote is on; the spotlight follows it only once the remote rests, so fast scrolling
+    // through a row does not fetch a backdrop for every poster on the way.
+    var focusedCard by remember { mutableStateOf<TvSpotlight?>(null) }
+    var spotlight by remember { mutableStateOf<TvSpotlight?>(null) }
+    LaunchedEffect(rows) { if (spotlight == null) spotlight = rows.firstOrNull()?.cards?.firstOrNull()?.spotlight }
+    LaunchedEffect(focusedCard) {
+        val next = focusedCard ?: return@LaunchedEffect
+        delay(220)
+        spotlight = next
+    }
 
-            if (series.isNotEmpty()) {
-                item(key = "series-title") { Text(stringResource(R.string.tv_home_row_series), style = MaterialTheme.typography.titleLarge) }
-                item(key = "series-row") {
-                    TvHomeAnimeRow(
-                        entries = series,
-                        restoringItem = restoringItem,
-                        serverOrigin = serverOrigin,
-                        requestHeaders = requestHeaders,
-                        focusMemory = focusMemory,
-                        focusColor = focusColor,
-                        onAnime = onAnime,
-                        onLoadMore = onLoadMoreVideos,
-                    )
-                }
-            }
-
-            if (movies.isNotEmpty()) {
-                item(key = "movies-title") { Text(stringResource(R.string.tv_home_row_movies), style = MaterialTheme.typography.titleLarge) }
-                item(key = "movies-row") {
-                    TvHomeAnimeRow(
-                        entries = movies,
-                        restoringItem = restoringItem,
-                        serverOrigin = serverOrigin,
-                        requestHeaders = requestHeaders,
-                        focusMemory = focusMemory,
-                        focusColor = focusColor,
-                        onAnime = onAnime,
-                        onLoadMore = onLoadMoreVideos,
-                    )
-                }
-            }
-
-            if (selected.isEmpty()) {
-                item {
-                    Text(
-                        if (library.anime.isEmpty()) stringResource(R.string.tv_home_empty)
-                        else stringResource(R.string.tv_home_no_media_of_type),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
-                // A type may be absent from the first server page, yet appear in later pages.
-                if (onLoadMoreVideos != null) item(key = "load-more-empty-filter") {
-                    Button(onClick = onLoadMoreVideos) { Text("Weitere Medien laden") }
-                }
-            }
-
-            item {
-                Button(onClick = onOpenSearch) { Text(stringResource(R.string.tv_home_browse)) }
-            }
+    val firstCard = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val restoreRow = rows.indexOfFirst { row -> row.cards.any { it.focusKey == restoringItem } }
+    LaunchedEffect(restoreRow) { if (restoreRow >= 0) listState.scrollToItem(restoreRow + 1) }
+    // Start on the first card; it exists only after the rows' first layout, so retry for a few frames.
+    LaunchedEffect(rows.isNotEmpty()) {
+        if (rows.isEmpty() || restoreRow >= 0) return@LaunchedEffect
+        repeat(10) {
+            withFrameNanos { }
+            if (runCatching { firstCard.requestFocus() }.isSuccess) return@LaunchedEffect
         }
     }
-}
 
-@Composable
-private fun TvHomeAnimeRow(
-    entries: List<AnimeSummary>,
-    restoringItem: String?,
-    serverOrigin: String,
-    requestHeaders: Map<String, String>,
-    focusMemory: TvFocusMemory,
-    focusColor: Color,
-    onAnime: (AnimeSummary) -> Unit,
-    onLoadMore: (() -> Unit)? = null,
-) {
-    val rowState = rememberLazyListState()
-    val restoreIndex = entries.indexOfFirst { restoringItem == "anime:${it.id}" }
-    LaunchedEffect(restoreIndex) {
-        if (restoreIndex >= 0) rowState.scrollToItem(restoreIndex)
-    }
-    LazyRow(
-        state = rowState,
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        items(items = entries, key = { it.id }) { anime ->
-            val itemFocus = remember(anime.id) { FocusRequester() }
-            LaunchedEffect(restoringItem, anime.id) {
-                if (restoringItem == "anime:${anime.id}") {
-                    runCatching { itemFocus.requestFocus() }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        TvBackdrop(spotlight?.imageUrl, serverOrigin, requestHeaders)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.padding(start = 44.dp, top = 24.dp)) {
+                TvFilterChipRow(filter, focusMemory, "home") {
+                    filter = it
+                    focusMemory.remember("home-filter", it.name)
                 }
             }
-            var focused by remember(anime.id) { mutableStateOf(false) }
-            AnimeButton(
-                anime = anime,
-                serverOrigin = serverOrigin,
-                requestHeaders = requestHeaders,
-                focused = focused,
-                focusColor = focusColor,
-                focusRequester = itemFocus,
-                onFocusChanged = {
-                    focused = it
-                    if (it) focusMemory.remember("home", "anime:${anime.id}")
-                },
-                onClick = { onAnime(anime) },
-            )
-        }
-        if (onLoadMore != null) {
-            item(key = "load-more") {
-                Button(onClick = onLoadMore) { Text("Weitere Medien laden") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContinueWatchingCard(
-    item: ContinueWatchingItem,
-    serverOrigin: String,
-    requestHeaders: Map<String, String>,
-    focusRequester: FocusRequester,
-    onFocused: () -> Unit,
-    onClick: () -> Unit,
-) {
-    val focusColor = rememberTvFocusColor()
-    var focused by remember(item.episodeId) { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(14.dp)
-    val cardBackground = if (focused) focusColor.copy(alpha = 0.28f) else Color(0xFF121520)
-
-    Box(
-        modifier = Modifier
-            .width(280.dp)
-            .clip(cardShape)
-            .background(cardBackground)
-            .tvFocusIndication(focused, focusColor, cardShape)
-            .focusRequester(focusRequester)
-            .clickable(onClick = onClick)
-            .reportFocus {
-                focused = it
-                if (it) onFocused()
-            },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TvArtwork(
-                url = item.coverImageUrl,
-                serverOrigin = serverOrigin,
-                requestHeaders = requestHeaders,
-                contentDescription = item.animeTitle,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = item.animeTitle,
-                    style = TextStyle(
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(
-                        R.string.tv_episode_season_and_number,
-                        item.seasonNumber,
-                        item.episodeNumber,
-                    ) + " · ${formatEpisodePosition(item.resumePositionMs)}",
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 12.sp,
-                    ),
-                    maxLines = 1,
-                )
-
-                val progressFraction = (item.percent / 100f).coerceIn(0f, 1f)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            TvSpotlightText(spotlight, Modifier.padding(start = 48.dp, top = 8.dp, end = 48.dp).height(156.dp))
+            CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(44.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(start = 34.dp, top = 20.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF2A2E3D)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(progressFraction)
-                                .background(focusColor),
+                    error?.let { message ->
+                        item(key = "error") { Text(message, color = MaterialTheme.colorScheme.error) }
+                    }
+                    rows.forEachIndexed { index, row ->
+                        item(key = row.key) {
+                            TvHomeCardRow(
+                                row = row,
+                                restoringItem = restoringItem,
+                                initialFocus = if (index == 0) firstCard else null,
+                                serverOrigin = serverOrigin,
+                                requestHeaders = requestHeaders,
+                                onFocused = { card ->
+                                    focusMemory.remember("home", card.focusKey)
+                                    focusedCard = card.spotlight
+                                },
+                            )
+                        }
+                    }
+                    if (rows.isEmpty() && !loading) item(key = "empty") {
+                        Text(
+                            stringResource(if (library.anime.isEmpty()) R.string.tv_home_empty else R.string.tv_home_no_media_of_type),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = "${item.percent}%",
-                        style = TextStyle(
-                            color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 11.sp,
-                        ),
-                    )
                 }
             }
         }
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TvHomeCardRow(
+    row: TvHomeRow,
+    restoringItem: String?,
+    initialFocus: FocusRequester?,
+    serverOrigin: String,
+    requestHeaders: Map<String, String>,
+    onFocused: (TvHomeCard) -> Unit,
+) {
+    val rowState = rememberLazyListState()
+    val restoreIndex = row.cards.indexOfFirst { it.focusKey == restoringItem }
+    LaunchedEffect(restoreIndex) { if (restoreIndex >= 0) rowState.scrollToItem(restoreIndex) }
+    TvLoadMoreNearEnd(rowState, row.cards.size, row.onLoadMore)
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            row.title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 14.dp),
+        )
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(14.dp)) {
+        LazyRow(
+            state = rowState,
+            horizontalArrangement = Arrangement.spacedBy(TvCardSize.RowSpacing),
+            contentPadding = TvRowPadding,
+        ) {
+            itemsIndexed(row.cards, key = { _, card -> card.focusKey }) { index, card ->
+                val requester = remember(card.focusKey) {
+                    if (index == 0 && initialFocus != null) initialFocus else FocusRequester()
+                }
+                LaunchedEffect(card.focusKey, restoringItem) {
+                    if (card.focusKey == restoringItem) runCatching { requester.requestFocus() }
+                }
+                if (row.wide) {
+                    TvWideCard(card.title, card.imageUrl, serverOrigin, requestHeaders, card.onClick,
+                        progress = card.progress, focusRequester = requester, onFocused = { onFocused(card) })
+                } else {
+                    TvPosterCard(card.title, card.imageUrl, serverOrigin, requestHeaders, card.onClick,
+                        focusRequester = requester, onFocused = { onFocused(card) })
+                }
+            }
+        }
+        }
+    }
+}
+
+/** Asks for the next page while a few cards are still ahead, so the end of a row is never a wall. */
+@Composable
+private fun TvLoadMoreNearEnd(state: LazyListState, count: Int, onLoadMore: (() -> Unit)?) {
+    val load by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(state, count) {
+        snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= count - 4 }
+            .distinctUntilChanged()
+            .collect { nearEnd -> if (nearEnd && count > 0) load?.invoke() }
+    }
+}
+
+/** A title's backdrop on the top right of the page, fading into the page under the text and towards the bottom. */
+@Composable
+internal fun TvBackdrop(imageUrl: String?, serverOrigin: String, requestHeaders: Map<String, String>) {
+    val background = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        Crossfade(imageUrl, animationSpec = tween(450), label = "backdrop") { url ->
+            if (url != null) {
+                Box(Modifier.fillMaxSize()) {
+                    TvArtwork(url, serverOrigin, requestHeaders, contentDescription = null,
+                        modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).aspectRatio(16f / 9f))
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
+            0.0f to background, 0.30f to background, 0.62f to background.copy(alpha = 0.35f), 1.0f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0.0f to Color.Transparent, 0.45f to background.copy(alpha = 0.25f), 0.72f to background)))
+    }
+}
+
+@Composable
+private fun TvSpotlightText(spotlight: TvSpotlight?, modifier: Modifier) {
+    Column(modifier.fillMaxWidth(0.5f), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom)) {
+        if (spotlight == null) return@Column
+        Text(
+            spotlight.title,
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (spotlight.facts.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                spotlight.facts.forEach { fact ->
+                    Text(fact, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        spotlight.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+            Text(
+                overview,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Keeps the focused row (and card) at the same place near the start of its list, like streaming apps,
+ * instead of scrolling only as far as the nearest edge. [lead] leaves room for the row title or the grown card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun rememberPinToStart(lead: androidx.compose.ui.unit.Dp): BringIntoViewSpec {
+    val px = with(androidx.compose.ui.platform.LocalDensity.current) { lead.toPx() }
+    return remember(px) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - px
+        }
+    }
+}
+
+/** Room around a card row for the focused card's growth and glow. */
+internal val TvRowPadding = PaddingValues(vertical = 14.dp, horizontal = 14.dp)
+
+private fun AnimeSummary.isMovie() =
+    format.equals("MOVIE", ignoreCase = true) || format.equals("ANIME_MOVIE", ignoreCase = true)
+
+private fun TvContentFilter.includesFeed(feed: TvV1HomeVideoFeed) = when (this) {
+    TvContentFilter.ALL -> true
+    TvContentFilter.ANIME -> feed.mediaSubtypeId == 1
+    TvContentFilter.SERIES -> feed.mediaTypeId == 2
+    TvContentFilter.MOVIES -> feed.mediaTypeId == 1
+}
+
+private fun libraryCard(anime: AnimeSummary, onAnime: (AnimeSummary) -> Unit) = TvHomeCard(
+    focusKey = "anime:${anime.id}",
+    title = anime.title,
+    imageUrl = anime.coverImageUrl,
+    spotlight = TvSpotlight(
+        title = anime.title,
+        imageUrl = anime.bannerImageUrl ?: anime.coverImageUrl,
+        facts = listOfNotNull(
+            anime.seasonYear?.toString(),
+            anime.episodeCount.takeIf { it > 1 && !anime.isMovie() }?.let { "$it Folgen" },
+        ),
+        overview = null,
+    ),
+    onClick = { onAnime(anime) },
+)
+
+private fun continueCard(item: TvContinueItemV1, onContinue: (TvContinueItemV1) -> Unit): TvHomeCard {
+    val episode = listOfNotNull(
+        item.parentUnitNumber?.stripTrailingZeros()?.toPlainString()?.let { "Staffel $it" },
+        item.unitNumber?.stripTrailingZeros()?.toPlainString()?.let { "Folge $it" },
+    )
+    val remaining = item.durationMs?.takeIf { it > item.positionMs }?.let { (it - item.positionMs) / 60_000 }
+    return TvHomeCard(
+        focusKey = "v1continue:${item.mediaAssetId}",
+        title = item.title,
+        imageUrl = item.posterUrl,
+        progress = item.durationMs?.takeIf { it > 0 }?.let { (item.positionMs.toFloat() / it).coerceIn(0f, 1f) },
+        spotlight = TvSpotlight(
+            title = item.title,
+            imageUrl = item.posterUrl,
+            facts = episode + listOfNotNull(remaining?.takeIf { it > 0 }?.let { "Noch $it Min." }),
+            overview = null,
+        ),
+        onClick = { onContinue(item) },
+    )
+}
+
+private fun discoverCards(
+    feed: TvV1HomeVideoFeed,
+    onItem: (TvDiscoverItemV1) -> Unit,
+    onCatalogItem: (TvV1HomeVideoFeed, TvDiscoverCatalogItemV1) -> Unit,
+): List<TvHomeCard> =
+    if (feed.isCatalog) feed.catalogItems.map { item ->
+        TvHomeCard(
+            focusKey = tvV1HomeCatalogFocusKey(feed, item),
+            title = item.title,
+            imageUrl = item.posterUrl,
+            spotlight = TvSpotlight(item.title, item.posterUrl, listOfNotNull(item.releaseYear?.toString(), item.author), null),
+            onClick = { onCatalogItem(feed, item) },
+        )
+    } else feed.items.map { item ->
+        TvHomeCard(
+            focusKey = "discover:${feed.key}:${item.mediaTypeId}:${item.workId}",
+            title = item.title,
+            imageUrl = item.posterUrl ?: item.backdropUrl,
+            spotlight = TvSpotlight(
+                title = item.title,
+                imageUrl = item.backdropUrl ?: item.posterUrl,
+                facts = listOfNotNull(
+                    item.releaseYear?.toString(),
+                    if (item.mediaStateTypeId == MEDIA_STATE_AVAILABLE) "In deiner Bibliothek" else null,
+                ),
+                overview = item.overview,
+            ),
+            onClick = { onItem(item) },
+        )
+    }

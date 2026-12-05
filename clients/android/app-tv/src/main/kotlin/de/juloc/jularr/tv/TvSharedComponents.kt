@@ -1,43 +1,38 @@
 package de.juloc.jularr.tv
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -45,209 +40,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
-import de.juloc.jularr.core.model.AnimeSummary
 import de.juloc.jularr.core.model.EpisodeSummary
 import java.net.URI
-
-@Composable
-internal fun TvTopBar(
-    selectedTab: String = "Library",
-    currentTime: String = "19:41",
-    onSelectTab: (String) -> Unit = {},
-) {
-    val focusColor = rememberTvFocusColor()
-    val pillShape = RoundedCornerShape(20.dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // Left: Logo & Brand Name
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF5B46F6)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Text(
-                text = "Jularr",
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-            )
-        }
-
-        // Center: Library / Collections Pills with Focus Indicator
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val tabs = listOf("Library", "Collections")
-            for (tab in tabs) {
-                val isSelected = tab == selectedTab
-                var focused by remember(tab) { mutableStateOf(false) }
-
-                Box(
-                    modifier = Modifier
-                        .clip(pillShape)
-                        .background(if (isSelected) Color(0xFF5B46F6) else Color(0xFF1E2230))
-                        .tvFocusIndication(focused, focusColor, pillShape)
-                        .clickable { onSelectTab(tab) }
-                        .reportFocus { focused = it }
-                        .padding(horizontal = 22.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = tab,
-                        style = TextStyle(
-                            color = if (isSelected) Color.White else Color.White.copy(alpha = 0.6f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    )
-                }
-            }
-        }
-
-        // Right: Time & Avatar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = currentTime,
-                style = TextStyle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF33384B)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AccountCircle,
-                    contentDescription = "Profile",
-                    tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TvSubFilterBar(
-    onOpenFilter: () -> Unit = {},
-    onOpenSort: () -> Unit = {},
-) {
-    val focusColor = rememberTvFocusColor()
-    val buttonShape = RoundedCornerShape(12.dp)
-    var filterFocused by remember { mutableStateOf(false) }
-    var sortFocused by remember { mutableStateOf(false) }
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(buttonShape)
-                .background(if (filterFocused) Color(0xFF2A1F60) else Color(0xFF1E2230))
-                .tvFocusIndication(filterFocused, focusColor, buttonShape)
-                .clickable(onClick = onOpenFilter)
-                .reportFocus { filterFocused = it }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.FilterList,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.tv_home_button_filter),
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .clip(buttonShape)
-                .background(if (sortFocused) Color(0xFF2A1F60) else Color(0xFF1E2230))
-                .tvFocusIndication(sortFocused, focusColor, buttonShape)
-                .clickable(onClick = onOpenSort)
-                .reportFocus { sortFocused = it }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.tv_home_button_sort),
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun TvCenteredPanel(
@@ -255,7 +63,7 @@ internal fun TvCenteredPanel(
     description: String,
     content: @Composable () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(modifier = Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -285,6 +93,7 @@ internal fun TvInput(
     focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -298,10 +107,11 @@ internal fun TvInput(
                 VisualTransformation.None
             },
             textStyle = TextStyle(
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (focused) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            // A quiet pill that turns bright while the remote is on it, like the search field; no frame.
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -309,25 +119,26 @@ internal fun TvInput(
                     focused = it.isFocused
                     onFocusChanged?.invoke(it.isFocused)
                 }
-                .border(
-                    width = if (focused) 3.dp else 1.dp,
-                    color = if (focused) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                    },
-                    shape = MaterialTheme.shapes.small,
-                )
+                // A text field keeps the D-pad for its cursor; up and down must still leave it.
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                        Key.DirectionUp -> focusManager.moveFocus(FocusDirection.Up)
+                        else -> false
+                    }
+                }
                 .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
+                    color = if (focused) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(26.dp),
                 )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 22.dp, vertical = 14.dp),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
                     Text(
                         placeholder,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        color = (if (focused) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface)
+                            .copy(alpha = 0.5f),
                     )
                 }
                 inner()
@@ -343,14 +154,9 @@ internal fun TvFilterChipRow(
     screenKey: String,
     onSelect: (TvContentFilter) -> Unit,
 ) {
-    val focusColor = rememberTvFocusColor()
-    val context = LocalContext.current
-    val accent = remember(context) { TvPlayerDesignLoader.load(context).accent }
-    val chipShape = RoundedCornerShape(20.dp)
-
     LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp),
     ) {
         items(TvContentFilter.visible) { filter ->
             val focusRequester = remember(filter) { FocusRequester() }
@@ -359,38 +165,54 @@ internal fun TvFilterChipRow(
                     runCatching { focusRequester.requestFocus() }
                 }
             }
-            var focused by remember(filter) { mutableStateOf(false) }
-            val isSelected = filter == selected
+            TvPillTab(
+                text = stringResource(filter.labelRes),
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                modifier = Modifier.focusRequester(focusRequester),
+                onFocused = { focusMemory.remember(screenKey, "filter:${filter.name}") },
+            )
+        }
+    }
+}
 
-            Box(
-                modifier = Modifier
-                    .clip(chipShape)
-                    .background(
-                        color = if (focused) accent.copy(alpha = 0.35f) else if (isSelected) accent else Color(0xFF1E2230),
-                    )
-                    .tvFocusIndication(focused, focusColor, chipShape)
-                    .focusRequester(focusRequester)
-                    .selectable(
-                        selected = isSelected,
-                        onClick = { onSelect(filter) },
-                    )
-                    .reportFocus { hasFocus ->
-                        focused = hasFocus
-                        if (hasFocus) {
-                            focusMemory.remember(screenKey, "filter:${filter.name}")
-                        }
-                    }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            ) {
-                Text(
-                    text = stringResource(filter.labelRes),
-                    style = TextStyle(
-                        color = if (isSelected || focused) Color.White else Color.White.copy(alpha = 0.65f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                )
+/** A tab as a quiet pill: bright while focused, softly filled while selected, plain text otherwise. */
+@Composable
+internal fun TvPillTab(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .reportFocus { hasFocus ->
+                focused = hasFocus
+                if (hasFocus) onFocused()
             }
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                when {
+                    focused -> scheme.inverseSurface
+                    selected -> scheme.surfaceVariant
+                    else -> Color.Transparent
+                },
+            )
+            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        val color = when {
+            focused -> scheme.inverseOnSurface
+            selected -> scheme.onSurface
+            else -> scheme.onSurfaceVariant
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+            Text(text = text, style = MaterialTheme.typography.labelLarge, color = color)
         }
     }
 }
@@ -421,138 +243,6 @@ internal fun formatEpisodePosition(valueMs: Long): String {
         "%d:%02d:%02d".format(hours, minutes, seconds)
     } else {
         "%d:%02d".format(minutes, seconds)
-    }
-}
-
-@Composable
-internal fun AnimeButton(
-    anime: AnimeSummary,
-    serverOrigin: String,
-    requestHeaders: Map<String, String>,
-    focused: Boolean,
-    focusColor: Color,
-    onFocusChanged: (Boolean) -> Unit,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester? = null,
-) {
-    val cardShape = RoundedCornerShape(14.dp)
-    val cardBackground = if (focused) focusColor.copy(alpha = 0.28f) else Color(0xFF121520)
-
-    Box(
-        modifier = Modifier
-            .width(210.dp)
-            .clip(cardShape)
-            .background(cardBackground)
-            .tvFocusIndication(focused, focusColor, cardShape)
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .clickable(onClick = onClick)
-            .reportFocus(onFocusChanged),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TvArtwork(
-                url = anime.coverImageUrl,
-                serverOrigin = serverOrigin,
-                requestHeaders = requestHeaders,
-                contentDescription = anime.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = anime.title,
-                        style = TextStyle(
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More",
-                        tint = Color.White.copy(alpha = 0.5f),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                val subtitleText = buildString {
-                    anime.seasonYear?.let { append(it).append(" · ") }
-                    append("${anime.episodeCount} ep.")
-                }
-                Text(
-                    text = subtitleText,
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 12.sp,
-                    ),
-                    maxLines = 1,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color(0xFF2A2E3D)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(0.72f)
-                                .background(Color(0xFF7B61FF)),
-                        )
-                    }
-                    Text(
-                        text = "72%",
-                        style = TextStyle(
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 11.sp,
-                        ),
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 2.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Headphones,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.6f),
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = "JP · CC EN +1",
-                        style = TextStyle(
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    )
-                }
-            }
-        }
     }
 }
 

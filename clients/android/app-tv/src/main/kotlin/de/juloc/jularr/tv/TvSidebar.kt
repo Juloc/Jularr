@@ -1,8 +1,14 @@
 package de.juloc.jularr.tv
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,13 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,12 +35,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -41,57 +54,65 @@ private data class TvSidebarItem(
     val route: TvRoute,
     val labelRes: Int,
     val icon: ImageVector,
+    val memoryKey: String,
 )
 
 private val mainNavigation = listOf(
-    TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Filled.Home),
-    TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Filled.Bookmark),
+    TvSidebarItem(TvRoute.Search, R.string.tv_sidebar_search, Icons.Outlined.Search, "search"),
+    TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Outlined.Home, "home"),
+    TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.BookmarkBorder, "watchlist"),
 )
 private val footerNavigation = listOf(
-    TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Filled.Settings),
-    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_profile_switch_profile, Icons.Filled.AccountCircle),
+    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_profile_switch_profile, Icons.Outlined.AccountCircle, "profile_select"),
+    TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Settings, "settings"),
 )
 
+/** Width the rail takes from the layout; when focused it widens over the content instead of pushing it. */
+internal val TvRailWidth = 80.dp
+private val TvRailExpandedWidth = 236.dp
+
+/**
+ * A slim icon rail like the system launcher's: icons only while browsing, labels only while the remote is in it.
+ */
 @Composable
 fun TvSidebar(
     selected: TvRoute,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
 ) {
-    val context = LocalContext.current
-    val accent = remember(context) { TvPlayerDesignLoader.load(context).accent }
-    Column(
+    var expanded by remember { mutableStateOf(false) }
+    // Entering the rail lands on the current page (then on whatever was last focused in it), not the nearest icon.
+    val current = remember { FocusRequester() }
+    val width by animateDpAsState(if (expanded) TvRailExpandedWidth else TvRailWidth, label = "rail")
+    val background = MaterialTheme.colorScheme.background
+    Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(208.dp)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+            .width(TvRailWidth)
+            .wrapContentWidth(Alignment.Start, unbounded = true)
+            .zIndex(1f),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // While open, the rail dims the page behind it with a soft fade instead of a hard panel edge.
+        val scrim by animateFloatAsState(if (expanded) 1f else 0f, label = "rail-scrim")
+        Box(
+            Modifier.fillMaxHeight().width(TvRailExpandedWidth * 2.2f).graphicsLayer { alpha = scrim }
+                .background(Brush.horizontalGradient(0f to background, 0.45f to background, 0.75f to background.copy(alpha = 0.8f), 1f to Color.Transparent)),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(width)
+                .background(background)
+                .onFocusChanged { expanded = it.hasFocus }
+                .focusRestorer(current)
+                .focusGroup()
+                .padding(horizontal = 16.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Jularr",
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = " TV",
-                color = accent,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        mainNavigation.forEach { item ->
-            TvSidebarLink(item, selected, accent, focusMemory, onSelect)
-        }
-        Spacer(Modifier.weight(1f))
-        footerNavigation.forEach { item ->
-            TvSidebarLink(item, selected, accent, focusMemory, onSelect)
+            Spacer(Modifier.weight(1f))
+            mainNavigation.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            Spacer(Modifier.weight(1f))
+            footerNavigation.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
         }
     }
 }
@@ -100,56 +121,39 @@ fun TvSidebar(
 private fun TvSidebarLink(
     item: TvSidebarItem,
     selected: TvRoute,
-    accent: Color,
+    expanded: Boolean,
+    current: FocusRequester,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
 ) {
     var focused by remember(item.route) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(13.dp)
     val selectedHere = selected == item.route
+    val scheme = MaterialTheme.colorScheme
+    val content = when {
+        focused -> scheme.inverseOnSurface
+        selectedHere -> scheme.onSurface
+        else -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .clip(shape)
-            .background(
-                when {
-                    selectedHere -> accent.copy(alpha = 0.31f)
-                    focused -> accent.copy(alpha = 0.13f)
-                    else -> Color.Transparent
-                },
-            )
-            .border(
-                if (focused) 2.dp else 1.dp,
-                if (focused) accent else if (selectedHere) accent.copy(alpha = 0.50f) else Color.Transparent,
-                shape,
-            )
-            .selectable(selected = selectedHere, onClick = { onSelect(item.route) })
-            .reportFocus { hasFocus ->
-                focused = hasFocus
-                if (hasFocus) focusMemory.remember("sidebar", when (item.route) {
-                    TvRoute.Home -> "home"
-                    TvRoute.Watchlist -> "watchlist"
-                    TvRoute.Settings -> "settings"
-                    TvRoute.ProfileSelect -> "profile_select"
-                })
+            .height(48.dp)
+            .then(if (selectedHere) Modifier.focusRequester(current) else Modifier)
+            // Observe focus before the focus target that selectable adds, or the change is never seen.
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) focusMemory.remember("sidebar", item.memoryKey)
             }
+            .clip(RoundedCornerShape(24.dp))
+            .background(if (focused) scheme.inverseSurface else Color.Transparent)
+            .selectable(selected = selectedHere, interactionSource = null, indication = null, onClick = { onSelect(item.route) })
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = null,
-            tint = if (selectedHere || focused) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-            modifier = Modifier.size(23.dp),
-        )
-        Text(
-            text = stringResource(item.labelRes),
-            maxLines = 1,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleSmall,
-        )
+        Icon(item.icon, contentDescription = stringResource(item.labelRes), tint = content, modifier = Modifier.size(24.dp))
+        AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
+            Text(stringResource(item.labelRes), color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
     }
 }

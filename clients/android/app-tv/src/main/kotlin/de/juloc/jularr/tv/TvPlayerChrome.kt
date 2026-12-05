@@ -1,6 +1,8 @@
 package de.juloc.jularr.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Icon
+import androidx.tv.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -51,6 +53,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -125,10 +128,10 @@ internal fun PlayerControls(
         modifier = modifier
             .background(
                 Brush.verticalGradient(
-                    0.0f to Color.Black.copy(alpha = 0.35f),
-                    0.24f to Color.Transparent,
-                    0.52f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.65f),
+                    0.0f to Color.Black.copy(alpha = 0.55f),
+                    0.22f to Color.Transparent,
+                    0.48f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.85f),
                 ),
             )
             .padding(horizontal = 48.dp, vertical = 32.dp),
@@ -140,24 +143,7 @@ internal fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            var backFocused by remember { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(if (backFocused) design.accent else design.sheet)
-                    .tvFocusIndication(backFocused, focusColor, CircleShape)
-                    .clickable(onClick = onExit)
-                    .reportFocus { backFocused = it },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.tv_action_back),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            TvRoundControl(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tv_action_back), size = 44.dp, onClick = onExit)
 
             Text(
                 text = episodeTitle,
@@ -169,11 +155,6 @@ internal fun PlayerControls(
             onOpenCompanion?.let { open ->
                 Button(onClick = open) { Text("Smartphone") }
             }
-            Text(
-                text = "${formatTime(scrubPreviewMs ?: positionMs)} / ${formatTime(durationMs)}",
-                color = design.muted,
-                style = MaterialTheme.typography.bodyMedium,
-            )
         }
 
         Column(
@@ -209,20 +190,16 @@ internal fun PlayerControls(
                     maxLines = 1,
                 )
             }
+            // A thin bar that thickens while the remote is on it; the times sit under its ends.
+            val barHeight by animateDpAsState(if (scrubFocused) 10.dp else 5.dp, label = "seek-bar")
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(18.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(design.sheet)
-                    .tvFocusIndication(scrubFocused, focusColor, RoundedCornerShape(9.dp))
-                    .clickable(enabled = durationMs > 0) {
-                        if (scrubPreviewMs == null) {
-                            scrubPreviewMs = positionMs.coerceIn(0L, durationMs)
-                        } else {
-                            onSeekTo(scrubPreviewMs ?: positionMs)
-                            scrubPreviewMs = null
-                        }
+                    // Observe focus before the click target, or leaving the bar never ends the preview.
+                    .reportFocus {
+                        scrubFocused = it
+                        if (!it) scrubPreviewMs = null
                     }
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown || durationMs <= 0) {
@@ -243,24 +220,28 @@ internal fun PlayerControls(
                             }
                         }
                     }
-                    .reportFocus {
-                        scrubFocused = it
-                        if (!it) scrubPreviewMs = null
+                    .clickable(enabled = durationMs > 0, interactionSource = null, indication = null) {
+                        if (scrubPreviewMs == null) {
+                            scrubPreviewMs = positionMs.coerceIn(0L, durationMs)
+                        } else {
+                            onSeekTo(scrubPreviewMs ?: positionMs)
+                            scrubPreviewMs = null
+                        }
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(bufferedProgress)
-                        .background(design.muted.copy(alpha = 0.55f)),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .background(design.accent),
-                )
+                    Modifier.fillMaxWidth().height(barHeight).clip(RoundedCornerShape(5.dp))
+                        .background(Color.White.copy(alpha = 0.22f)),
+                ) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(bufferedProgress).background(Color.White.copy(alpha = 0.35f)))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(if (scrubFocused) Color.White else design.accent))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatTime(scrubPreviewMs ?: positionMs), color = design.subtitleText, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(durationMs), color = design.muted, style = MaterialTheme.typography.bodyMedium)
             }
 
             if (trickplay?.state == "ready" && durationMs > 0) {
@@ -279,66 +260,17 @@ internal fun PlayerControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (previousEpisodeTitle != null) {
-                var previousFocused by remember { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (previousFocused) design.accent else design.sheet)
-                        .tvFocusIndication(previousFocused, focusColor, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onPreviousEpisode)
-                        .reportFocus { previousFocused = it },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
-                        contentDescription = "Previous: $previousEpisodeTitle",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
+                TvRoundControl(Icons.Filled.SkipPrevious, "Previous: $previousEpisodeTitle", onClick = onPreviousEpisode)
             }
-
-            var playFocused by remember { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (playFocused) design.accent else design.accent.copy(alpha = 0.55f))
-                    .focusRequester(primaryControlFocus)
-                    .tvFocusIndication(playFocused, focusColor, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onPlayPause)
-                    .reportFocus { playFocused = it },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-
+            TvRoundControl(
+                if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                if (isPlaying) "Pause" else "Play",
+                size = 68.dp,
+                focusRequester = primaryControlFocus,
+                onClick = onPlayPause,
+            )
             if (nextEpisodeTitle != null) {
-                var nextFocused by remember { mutableStateOf(false) }
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (nextFocused) design.accent else design.sheet)
-                        .focusRequester(nextEpisodeFocus)
-                        .tvFocusIndication(nextFocused, focusColor, RoundedCornerShape(12.dp))
-                        .clickable(onClick = onNextEpisode)
-                        .reportFocus { nextFocused = it },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SkipNext,
-                        contentDescription = "Next: $nextEpisodeTitle",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp),
-                    )
-                }
+                TvRoundControl(Icons.Filled.SkipNext, "Next: $nextEpisodeTitle", focusRequester = nextEpisodeFocus, onClick = onNextEpisode)
             }
         }
 
@@ -395,6 +327,32 @@ internal fun PlayerControls(
     }
 }
 
+/** A round player control: a soft glass circle, white with a dark icon while focused, like the system player. */
+@Composable
+private fun TvRoundControl(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    size: androidx.compose.ui.unit.Dp = 52.dp,
+    focusRequester: FocusRequester? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (focused) 1.1f else 1f, label = "control")
+    Box(
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .reportFocus { focused = it }
+            .clip(CircleShape)
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.14f))
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
 internal fun skipLabelRes(kind: String): Int =
     when (kind.lowercase()) {
         "intro" -> R.string.tv_player_skip_intro
@@ -447,12 +405,12 @@ private fun TvSeekScenes(
                         .height(72.dp)
                         .clip(shape)
                         .tvFocusIndication(focused, rememberTvFocusColor(), shape)
-                        .clickable {
-                            onSeekTo((sample.toLong() * intervalMs).coerceIn(0L, durationMs))
-                        }
                         .reportFocus {
                             focused = it
                             selectedSample = if (it) sample else if (selectedSample == sample) null else selectedSample
+                        }
+                        .clickable {
+                            onSeekTo((sample.toLong() * intervalMs).coerceIn(0L, durationMs))
                         },
                 ) {
                     TvArtwork(
@@ -648,7 +606,7 @@ internal fun TvTrackSelectionPanel(
                         onClick = { onSelect(track.id) },
                     ) {
                         if (selected) Icon(Icons.Filled.Check, contentDescription = null)
-                        Text(track.title ?: track.language ?: track.id, maxLines = 2)
+                        Text(trackName(track), maxLines = 2)
                     }
                 }
             }
@@ -663,8 +621,19 @@ private fun trackLabel(
     fallback: String,
 ): String =
     selectedId?.let { id ->
-        tracks.firstOrNull { it.id == id }?.let { it.title ?: it.language ?: it.id }
+        tracks.firstOrNull { it.id == id }?.let(::trackName)
     } ?: fallback
+
+/** A track's own title, else its language in the TV's language ("ja" becomes "Japanisch"), else its id. */
+internal fun trackName(track: MediaTrack): String =
+    track.title?.takeIf { it.isNotBlank() }
+        ?: track.language?.takeIf { it.isNotBlank() }?.let { code ->
+            java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault())
+                .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+                ?.replaceFirstChar { it.titlecase(java.util.Locale.getDefault()) }
+                ?: code
+        }
+        ?: track.id
 
 private fun formatTime(valueMs: Long): String {
     val totalSeconds = valueMs.coerceAtLeast(0) / 1000
