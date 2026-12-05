@@ -1339,7 +1339,8 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         void tvTargets().then(targets => { if (button && targets.length) button.hidden = false; });
     }
 
-    const chromecastPossible = (): boolean => /Chrome\//.test(navigator.userAgent);
+    // A function declaration, not a const: castSupport() runs while the player starts, before this line is reached.
+    function chromecastPossible(): boolean { return /Chrome\//.test(navigator.userAgent); }
 
     interface TvTarget { id: string; name: string | null }
     interface TvLaunchState { isDelivered: boolean; isExpired: boolean; companionId: string | null }
