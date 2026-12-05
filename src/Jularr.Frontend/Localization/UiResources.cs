@@ -4977,6 +4977,8 @@ namespace Jularr.Frontend.Localization
             new("tv.home_row_series", "Series & Anime"),
             new("tv.home_row_movies", "Films"),
             new("tv.home_row_recent", "Recently added"),
+            new("tv.update_hint_available", "Update {0} is ready. Open to install."),
+            new("tv.update_hint_required", "This server needs a newer Jularr TV app. Open to update."),
             new("tv.home_no_media_of_type", "No media of this type in the connected TV library."),
             new("tv.home_browse", "Browse library / Search"),
             new("tv.player_skip_intro", "Skip intro"),

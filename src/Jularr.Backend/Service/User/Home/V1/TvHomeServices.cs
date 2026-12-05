@@ -95,4 +95,17 @@ namespace Jularr.Backend.Service.User.Home.V1
             return name + " · " + texts["discover.type." + scope.Slug];
         }
     }
+
+    /// <summary>The lowest TV app version this server works with. Raise it when the server sends something older apps cannot show.</summary>
+    [ServiceEndpoint("GET", "/api/v1/tv/app")]
+    public sealed class ReadTvAppV1 : UserService<TvAppParametersV1>
+    {
+        public const string MinimumVersion = "0.3.0";
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<TvAppV1>()];
+        protected override ModuleRequirement GetInstanceModules(TvAppParametersV1 parameters) => ModuleRequirement.None;
+        protected override ServicePermission GetPermission(TvAppParametersV1 parameters, Type resultType) => new("instance.capabilities.read");
+
+        protected override Task<IServiceOutput> OnRead() => Task.FromResult<IServiceOutput>(new TvAppV1(MinimumVersion));
+    }
 }

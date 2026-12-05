@@ -18157,6 +18157,14 @@
    "Recently added",
    "Zuletzt hinzugefügt"
   ],
+  "tv.update_hint_available": [
+   "Update {0} is ready. Open to install.",
+   "Aktualisierung {0} ist bereit. Öffnen zum Installieren."
+  ],
+  "tv.update_hint_required": [
+   "This server needs a newer Jularr TV app. Open to update.",
+   "Dieser Server braucht eine neuere Jularr-TV-App. Öffnen zum Aktualisieren."
+  ],
   "tv.home_no_media_of_type": [
    "No media of this type in the connected TV library.",
    "Keine Medien dieser Art in der verbundenen TV-Bibliothek."

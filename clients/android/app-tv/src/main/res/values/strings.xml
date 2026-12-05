@@ -59,6 +59,8 @@
     <string name="tv_home_row_series">Series &amp; Anime</string>
     <string name="tv_home_row_movies">Films</string>
     <string name="tv_home_row_recent">Recently added</string>
+    <string name="tv_update_hint_available">Update %1$s is ready. Open to install.</string>
+    <string name="tv_update_hint_required">This server needs a newer Jularr TV app. Open to update.</string>
     <string name="tv_home_no_media_of_type">No media of this type in the connected TV library.</string>
     <string name="tv_home_browse">Browse library / Search</string>
     <string name="tv_player_skip_intro">Skip intro</string>
