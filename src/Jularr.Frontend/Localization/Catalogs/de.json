@@ -8902,6 +8902,22 @@
    "Casting to {0}",
    "Wird übertragen auf {0}"
   ],
+  "player.castChromecast": [
+   "Chromecast",
+   "Chromecast"
+  ],
+  "player.castTv": [
+   "Jularr TV",
+   "Jularr TV"
+  ],
+  "player.status.tv_starting": [
+   "Starting on your TV. This phone becomes its remote.",
+   "Startet auf deinem Fernseher. Dieses Handy wird seine Fernbedienung."
+  ],
+  "player.status.tv_unanswered": [
+   "The TV did not answer. Is the Jularr app open on it?",
+   "Der Fernseher hat nicht geantwortet. Ist die Jularr-App dort geöffnet?"
+  ],
   "player.status.cast_insecure": [
    "Chromecast needs a secure address (https). Open Jularr over https to cast.",
    "Chromecast braucht eine sichere Adresse (https). Öffne Jularr über https zum Übertragen."

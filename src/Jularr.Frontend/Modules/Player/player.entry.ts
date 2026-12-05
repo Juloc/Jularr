@@ -920,7 +920,7 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
         "audio-offset-reset": () => void setAudioOffset(0),
         "subtitle-offset-reset": () => setSubtitleOffset(0),
         airplay: () => (video as AirPlayVideo).webkitShowPlaybackTargetPicker?.(),
-        cast: () => { if (!casting && !window.isSecureContext) notice("cast_insecure"); else void (casting ? castSender?.stop() : startCastRequest()); },
+        cast: () => { if (casting) castSender?.stop(); else void chooseCastTarget(); },
         "copy-info": () => void copyInfo(),
         toggle: () => {
             if (casting) { castSender?.playOrPause(); return; }
@@ -1334,7 +1334,84 @@ async function start(player: HTMLElement, keepView = false): Promise<void> {
     function castSupport(): void {
         const button = player.querySelector<HTMLElement>("[data-action=cast]");
         // Chrome shows the button; on an address that is not secure it says what is missing instead of vanishing.
-        if (button) button.hidden = !/Chrome\//.test(navigator.userAgent);
+        if (button) button.hidden = !chromecastPossible();
+        // An open Jularr TV of this account and profile shows it in any browser.
+        void tvTargets().then(targets => { if (button && targets.length) button.hidden = false; });
+    }
+
+    const chromecastPossible = (): boolean => /Chrome\//.test(navigator.userAgent);
+
+    interface TvTarget { id: string; name: string | null }
+    interface TvLaunchState { isDelivered: boolean; isExpired: boolean; companionId: string | null }
+
+    async function tvTargets(): Promise<TvTarget[]> {
+        try {
+            const response = await fetch("/api/v1/playback/tvs", { credentials: "same-origin", headers: { Accept: "application/json" } });
+            return response.ok ? await response.json() as TvTarget[] : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function chromecast(): void {
+        if (!window.isSecureContext) notice("cast_insecure");
+        else void startCastRequest();
+    }
+
+    // Like a streaming app's cast menu: the open Jularr TVs, then Chromecast. Without an open TV the button goes straight to Chromecast.
+    async function chooseCastTarget(): Promise<void> {
+        const targets = await tvTargets();
+        if (!targets.length) { chromecast(); return; }
+        const panel = player.querySelector<HTMLElement>("#player-cast");
+        const list = panel?.querySelector<HTMLElement>("[data-role=cast-targets]");
+        if (!panel || !list) { chromecast(); return; }
+        const option = (label: string, choose: () => void): HTMLButtonElement => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button player__option";
+            button.append(Object.assign(document.createElement("span"), { textContent: label }));
+            button.addEventListener("click", () => { panel.hidePopover(); choose(); });
+            return button;
+        };
+        list.replaceChildren(
+            ...targets.map(target => option(target.name || panel.dataset.tv || "", () => void playOnTv(target))),
+            ...(chromecastPossible() ? [option(panel.dataset.chromecast || "", chromecast)] : []));
+        panel.showPopover();
+        list.querySelector<HTMLButtonElement>("button")?.focus();
+    }
+
+    // The TV plays the title itself; once it runs, this phone holds a remote grant for it and opens the remote page.
+    async function playOnTv(target: TvTarget): Promise<void> {
+        const headers = { "Content-Type": "application/json", Accept: "application/json", RequestVerificationToken: antiforgery };
+        try {
+            const started = await fetch(`/api/v1/playback/tvs/${encodeURIComponent(target.id)}/launches`, {
+                method: "POST", credentials: "same-origin", headers, body: JSON.stringify({ mediaAssetId: assetOf(player.dataset.startUrl!) })
+            });
+            if (!started.ok) { show("tv_unanswered"); return; }
+            const launch = await started.json() as { id: string };
+            video.pause();
+            show("tv_starting");
+            const until = Date.now() + 40_000;
+            while (Date.now() < until) {
+                await new Promise(resolve => setTimeout(resolve, 1_000));
+                const read = await fetch(`/api/v1/playback/launches/${encodeURIComponent(launch.id)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+                if (!read.ok) break;
+                const state = await read.json() as TvLaunchState;
+                if (state.isExpired) break;
+                if (!state.companionId) continue;
+                const remote = await fetch(`/api/v1/playback/companion/${encodeURIComponent(state.companionId)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+                if (!remote.ok) break;
+                const { playbackSessionId } = await remote.json() as { playbackSessionId: string };
+                // The remote page reads the same grant a QR pairing leaves there.
+                sessionStorage.setItem("jularr.companion.grant.v1", JSON.stringify({ id: state.companionId, playbackSessionId }));
+                closePlayer();
+                void visit("/Companion");
+                return;
+            }
+            show("tv_unanswered");
+        } catch {
+            show("tv_unanswered");
+        }
     }
 
     // A device cannot sign in and cannot see this computer's own address.
