@@ -527,8 +527,9 @@ fun TvV1CatalogHost(
         discoverHomeFeeds = emptyList()
         try {
             val wanted = homeRows?.mapNotNull { row ->
-                if (row.kind == "discover" && row.scopeSlug != null && row.discoverFeedTypeId != null) row.scopeSlug to row.discoverFeedTypeId
-                else null
+                val scope = row.scopeSlug
+                val feed = row.discoverFeedTypeId
+                if (row.kind == "discover" && scope != null && feed != null) scope to feed else null
             }
             TvV1HomeDiscoverFlow(catalog).load(wanted) { discoverHomeFeeds = it }
         } catch (cancel: CancellationException) {
