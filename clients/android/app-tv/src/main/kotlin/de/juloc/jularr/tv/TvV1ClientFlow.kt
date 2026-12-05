@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv
 
+import kotlinx.coroutines.CancellationException
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
@@ -63,9 +64,13 @@ internal class TvV1ClientFlow(
         else listOf(1, 4, 5)
         val rows = try {
             api.tvHome()
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (failure: AppApiException) {
             if (failure.statusCode == 401) throw failure
             null // The rows are optional; the app's own order stays.
+        } catch (_: Exception) {
+            null
         }
         val videoShelfOrder = if (rows == null) configured.filter { it == 1 || it == 4 || it == 5 }.distinct()
             else listOfNotNull(1.takeIf { rows.any { it.kind == "continue" } }, 5.takeIf { rows.any { it.kind == "discover" } })
