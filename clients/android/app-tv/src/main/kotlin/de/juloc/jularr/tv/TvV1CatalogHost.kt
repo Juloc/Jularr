@@ -1,5 +1,11 @@
 package de.juloc.jularr.tv
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import de.juloc.jularr.core.update.UpdatePreferences
+import de.juloc.jularr.core.update.UpdateManager
+import de.juloc.jularr.core.update.UpdateCheckResult
+import de.juloc.jularr.core.update.AppVariant
 import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
@@ -81,6 +87,35 @@ fun TvV1CatalogHost(
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
     val textContext = LocalContext.current.applicationContext
+    // At start: does the server need a newer app, and (at most once a day, when checks are on) has GitHub a newer one?
+    LaunchedEffect(catalog) {
+        val minimum = try {
+            catalog.tvMinimumVersion()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+        val preferences = UpdatePreferences(textContext)
+        val store = TvUpdateHintStore(textContext)
+        if (preferences.checksEnabled && UpdatePreferences.isCheckDue(preferences.lastCheckedAtMillis)) {
+            preferences.lastCheckedAtMillis = System.currentTimeMillis()
+            val result = try {
+                withContext(Dispatchers.IO) { UpdateManager().checkForUpdate(BuildConfig.VERSION_NAME, AppVariant.Tv) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> store.lastAvailableVersion = result.version
+                UpdateCheckResult.UpToDate -> store.lastAvailableVersion = null
+                else -> Unit
+            }
+        }
+        val available = store.lastAvailableVersion?.takeIf { preferences.checksEnabled && preferences.shouldPrompt(it) }
+        updateHint = TvUpdateHints.choose(BuildConfig.VERSION_NAME, minimum, available)
+    }
     // The texts in this profile's language. On an old server or offline the last ones (or the app's own English) stay.
     LaunchedEffect(profileApi, capabilities) {
         runCatching { profileApi.texts("tv.") }.onSuccess { if (it.isNotEmpty()) TvTexts.replace(textContext, it) }
@@ -126,6 +161,10 @@ fun TvV1CatalogHost(
     var showContinueWatching by remember(serverOrigin) { mutableStateOf(true) }
     var homeShelfOrder by remember(serverOrigin) { mutableStateOf(listOf(1, 4, 5)) }
     var homeRows by remember(serverOrigin) { mutableStateOf<List<TvHomeRowV1>?>(null) }
+    var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
+    var checkUpdateOnOpen by remember(serverOrigin) { mutableStateOf(false) }
+    // Only the visit opened from the hint checks at once; Settings opened normally keeps its once-a-day rule.
+    LaunchedEffect(page) { if (page != TvV1CatalogPage.Settings) checkUpdateOnOpen = false }
     var discoverHomeFeeds by remember(serverOrigin) { mutableStateOf<List<TvV1HomeVideoFeed>>(emptyList()) }
     var detailSeasonNumber by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var detailRequestable by remember(serverOrigin) { mutableStateOf(false) }
@@ -536,6 +575,11 @@ fun TvV1CatalogHost(
                             showV1Continue = showContinueWatching,
                             shelfOrder = homeShelfOrder,
                             serverRows = homeRows,
+                            updateHint = updateHint,
+                            onOpenUpdate = {
+                                checkUpdateOnOpen = true
+                                openPage(TvV1CatalogPage.Settings)
+                            },
                             discoverFeeds = discoverHomeFeeds,
                             onDiscoverItem = { item -> openWork(item.workId.toString()) },
                             onDiscoverCatalogItem = { _, item ->
@@ -633,6 +677,7 @@ fun TvV1CatalogHost(
                         } else error = "Abmeldung ist für diese Session nicht freigegeben."
                     },
                     onChangeServer = onChangeServer,
+                    checkOnOpen = checkUpdateOnOpen,
                 )
             }
         }

@@ -27,6 +27,8 @@ interface TvCatalogV1Client {
     suspend fun homeLayout(): List<TvHomeShelfV1>
     /** The TV home's rows as the server describes them; null when this server has no such list (it is older). */
     suspend fun tvHome(): List<TvHomeRowV1>? = null
+    /** The lowest TV app version this server works with; null when the server is older and does not say. */
+    suspend fun tvMinimumVersion(): String? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
     suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int = 1): List<TvDiscoverItemV1>
