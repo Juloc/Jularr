@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Home.V1;
+using Jularr.Backend.Service.User.Home.V1;
 
 namespace Jularr.Backend.Tests
 {
@@ -75,6 +76,11 @@ namespace Jularr.Backend.Tests
             rows = await ReadTvAsync(host);
             CollectionAssert.AreEqual(new[] { "recent", "continue", "series", "movies" }, rows.Select(row => row.Kind).ToArray());
             Assert.AreEqual("Recently added", rows[0].Title);
+
+            // The lowest TV app version the server works with: an older app shows "update needed".
+            using var app = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/app");
+            Assert.AreEqual(HttpStatusCode.OK, app.StatusCode, await app.Content.ReadAsStringAsync());
+            Assert.AreEqual(ReadTvAppV1.MinimumVersion, (await app.Content.ReadFromJsonAsync<TvAppV1>())!.MinimumVersion);
         }
 
         private static async Task<IReadOnlyList<TvHomeRowV1>> ReadTvAsync(AuthenticationTests.Host host)

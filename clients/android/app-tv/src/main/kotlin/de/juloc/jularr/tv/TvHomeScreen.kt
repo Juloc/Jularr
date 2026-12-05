@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
@@ -95,6 +96,8 @@ fun TvHomeScreen(
     showV1Continue: Boolean = true,
     shelfOrder: List<Int> = listOf(1, 4, 5),
     serverRows: List<TvHomeRowV1>? = null,
+    updateHint: TvUpdateHint? = null,
+    onOpenUpdate: () -> Unit = {},
     onLoadMoreVideos: (() -> Unit)? = null,
     discoverFeeds: List<TvV1HomeVideoFeed> = emptyList(),
     onDiscoverItem: (TvDiscoverItemV1) -> Unit = {},
@@ -192,6 +195,17 @@ fun TvHomeScreen(
                 ) {
                     error?.let { message ->
                         item(key = "error") { Text(message, color = MaterialTheme.colorScheme.error) }
+                    }
+                    // A newer app: one press opens the update screen, which downloads, checks and installs it.
+                    updateHint?.let { hint ->
+                        item(key = "update-hint") {
+                            Button(onClick = onOpenUpdate, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp)) {
+                                Text(when (hint) {
+                                    is TvUpdateHint.Required -> tvString(R.string.tv_update_hint_required)
+                                    is TvUpdateHint.Available -> tvString(R.string.tv_update_hint_available, hint.version)
+                                })
+                            }
+                        }
                     }
                     rows.forEachIndexed { index, row ->
                         item(key = row.key) {
