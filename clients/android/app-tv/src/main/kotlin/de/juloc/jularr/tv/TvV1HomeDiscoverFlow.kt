@@ -2,6 +2,7 @@ package de.juloc.jularr.tv
 
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
+import de.juloc.jularr.core.api.catalog.TvDiscoverScopeV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverShelfV1
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -29,7 +30,14 @@ internal class TvV1HomeDiscoverFlow(
         require(providerConcurrency in 1..8)
     }
 
-    suspend fun load(onUpdate: (List<TvV1HomeVideoFeed>) -> Unit): List<TvV1HomeVideoFeed> {
+    /** [wanted] holds the server's discover rows (scope slug, feed); without it the app's own four feeds per video type. */
+    suspend fun load(
+        wanted: List<Pair<String, Int>>? = null,
+        onUpdate: (List<TvV1HomeVideoFeed>) -> Unit,
+    ): List<TvV1HomeVideoFeed> {
+        val chosen = wanted?.toSet()
+        val allowed: (TvDiscoverScopeV1, Int) -> Boolean =
+            if (chosen == null) { _, feed -> feed in 1..4 } else { scope, feed -> (scope.slug to feed) in chosen }
         val scopes = catalog.discoverScopes().filter {
             it.mediaTypeId == 1 || it.mediaTypeId == 2
         }
@@ -38,7 +46,7 @@ internal class TvV1HomeDiscoverFlow(
             return emptyList()
         }
         val cached = optionalProviderRead { catalog.discoverShelves() }
-        val initial = tvV1HomeVideoFeeds(scopes, cached)
+        val initial = tvV1HomeVideoFeeds(scopes, cached, allowed)
         onUpdate(initial)
 
         // An existing complete shelf is authoritative even when one item has
@@ -47,7 +55,7 @@ internal class TvV1HomeDiscoverFlow(
         val missing = scopes
             .filter { it.isCatalog || it.mediaSubtypeId == null }
             .flatMap { scope ->
-                scope.feeds.filter { it in 1..4 }.distinct().map { feed -> scope to feed }
+                scope.feeds.filter { allowed(scope, it) }.distinct().map { feed -> scope to feed }
             }
             .distinctBy { (scope, feed) -> scope.slug to feed }
             .filterNot { (scope, feed) -> "${scope.slug}:$feed" in available }
@@ -99,7 +107,7 @@ internal class TvV1HomeDiscoverFlow(
                     it.discoverFeedTypeId == old.discoverFeedTypeId
             }
         } + extra
-        val complete = tvV1HomeVideoFeeds(scopes, merged)
+        val complete = tvV1HomeVideoFeeds(scopes, merged, allowed)
         onUpdate(complete)
         return complete
     }

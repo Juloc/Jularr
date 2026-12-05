@@ -152,6 +152,9 @@ data class TvWorkAvailabilityV1(
 
 data class TvHomeShelfV1(val homeShelfTypeId: Int, val isHidden: Boolean)
 
+/** One row of the TV home, in order. Kinds: continue, recent, discover (scope and feed), series, movies; the app skips others. */
+data class TvHomeRowV1(val kind: String, val title: String, val scopeSlug: String?, val discoverFeedTypeId: Int?)
+
 data class TvDiscoverScopeV1(
     val slug: String,
     val mediaTypeId: Int,

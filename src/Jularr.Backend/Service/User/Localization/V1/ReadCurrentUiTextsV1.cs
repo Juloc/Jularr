@@ -27,6 +27,19 @@ namespace Jularr.Backend.Service.User.Localization.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
+            var pack = await ReadForProfileAsync(Context, _cache, Auth.ProfileId ?? throw new KeyNotFoundException("Choose a profile first."), CancellationToken);
+            if (Parameters.Prefix is not { } prefix)
+            {
+                return pack;
+            }
+
+            return new ReadUiTextsResultV1(pack.UiLocaleId, pack.Locale, pack.IsRightToLeft, pack.Version,
+                pack.Texts.Where(text => text.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal));
+        }
+
+        /// <summary>The whole language pack of a profile's language, from the shared cache.</summary>
+        internal static async Task<ReadUiTextsResultV1> ReadForProfileAsync(LogicContext context, UiLocalizationCache cache, long profileId, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -37,17 +50,10 @@ namespace Jularr.Backend.Service.User.Localization.V1
                 WHERE
                     profile."Id" = @ProfileId;
                 """;
-            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId ?? throw new KeyNotFoundException("Choose a profile first.")));
-            var locale = await Context.ReadSql.ReadRequiredAsync<ProfileUiLocaleData>(sql, CancellationToken);
-            var pack = await _cache.GetOrLoadAsync(locale.UiLocaleId,
-                () => Context.ReadRequiredAsync<ReadUiTextsResultV1>(ReadUiTextsV1.Statement(locale.UiLocaleId), CancellationToken), CancellationToken);
-            if (Parameters.Prefix is not { } prefix)
-            {
-                return pack;
-            }
-
-            return new ReadUiTextsResultV1(pack.UiLocaleId, pack.Locale, pack.IsRightToLeft, pack.Version,
-                pack.Texts.Where(text => text.Key.StartsWith(prefix, StringComparison.Ordinal)).ToDictionary(StringComparer.Ordinal));
+            sql.Parameters.Add(new ProfileParameters(profileId));
+            var locale = await context.ReadSql.ReadRequiredAsync<ProfileUiLocaleData>(sql, ct);
+            return await cache.GetOrLoadAsync(locale.UiLocaleId,
+                () => context.ReadRequiredAsync<ReadUiTextsResultV1>(ReadUiTextsV1.Statement(locale.UiLocaleId), ct), ct);
         }
     }
 }
