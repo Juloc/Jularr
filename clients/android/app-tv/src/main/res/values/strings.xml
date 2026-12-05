@@ -192,6 +192,7 @@
     <string name="tv_watchlist_not_in_library">This title is not in your Jularr library yet.</string>
     <string name="tv_watchlist_unsupported_media">Opening this media type is not yet supported in the TV app.</string>
     <string name="tv_sidebar_settings">Settings</string>
+    <string name="tv_sidebar_search">Search</string>
     <string name="tv_settings_description">Adjust your TV experience.</string>
     <string name="tv_settings_section_account">Server &amp; Account</string>
     <string name="tv_settings_section_info">Information</string>

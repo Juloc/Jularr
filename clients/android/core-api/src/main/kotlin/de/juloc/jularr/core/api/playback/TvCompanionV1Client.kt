@@ -16,6 +16,9 @@ data class TvCompanionInvitationV1(val token: String, val expiresAt: String)
 data class TvCompanionStateV1(val revision: Long, val isPlaying: Boolean, val positionMs: Long, val durationMs: Long?)
 data class TvCompanionCommandV1(val id: String, val revision: Long, val action: String, val positionMs: Long?)
 
+/** A phone of the same account and profile asked this TV to play an asset ("Play on TV"). */
+data class TvLaunchV1(val id: String, val mediaAssetId: Long)
+
 interface TvCompanionV1Client {
     suspend fun createInvitation(playbackSessionId: String): TvCompanionInvitationV1
     suspend fun readState(playbackSessionId: String): TvCompanionStateV1
@@ -23,6 +26,12 @@ interface TvCompanionV1Client {
     suspend fun nextCommand(playbackSessionId: String): TvCompanionCommandV1?
     suspend fun acknowledge(playbackSessionId: String, command: TvCompanionCommandV1, succeeded: Boolean, state: TvCompanionStateV1): Boolean
     suspend fun revoke(playbackSessionId: String): Boolean
+
+    /** Asks for the next "Play on TV" request; asking is also what lists this TV as open. */
+    suspend fun nextLaunch(): TvLaunchV1? = null
+
+    /** Links the playback started for a launch; the phone that asked becomes its remote. */
+    suspend fun attachLaunch(launchId: String, playbackSessionId: String): Boolean = false
 }
 
 /** Owner-only /api/v1 TV transport, using the existing rotating device bearer. Never a cookie or a remote grant. */
@@ -68,6 +77,20 @@ class HttpTvCompanionV1Client(origin: String, private val tokens: DeviceTokenSto
 
     override suspend fun revoke(playbackSessionId: String): Boolean =
         request("DELETE", path(playbackSessionId)).getBoolean("success")
+
+    override suspend fun nextLaunch(): TvLaunchV1? {
+        val value = request("POST", "/api/v1/playback/launches/next")
+        if (value.isNull("id") || value.isNull("mediaAssetId")) return null
+        val assetId = value.getLong("mediaAssetId")
+        require(assetId > 0) { "Invalid launch asset." }
+        return TvLaunchV1(UUID.fromString(value.getString("id")).toString(), assetId)
+    }
+
+    override suspend fun attachLaunch(launchId: String, playbackSessionId: String): Boolean =
+        request(
+            "PUT", "/api/v1/playback/launches/${UUID.fromString(launchId)}/session",
+            JSONObject().put("playbackSessionId", UUID.fromString(playbackSessionId).toString()),
+        ).getBoolean("success")
 
     private fun TvCompanionStateV1.body(revision: Long = this.revision): JSONObject =
         JSONObject().put("revision", revision).put("isPlaying", isPlaying)
