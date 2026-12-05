@@ -1,5 +1,6 @@
 package de.juloc.jularr.core.api.catalog
 
+import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.AppApiRoutes
 import de.juloc.jularr.core.api.DeviceTokenStore
 import de.juloc.jularr.core.api.appApiException
@@ -63,6 +64,15 @@ class HttpTvCatalogV1Client(
 
     override suspend fun homeLayout(): List<TvHomeShelfV1> =
         readArray(TvCatalogV1Routes.HomeLayout).objects { homeShelf() }
+
+    override suspend fun tvHome(): List<TvHomeRowV1>? = try {
+        readArray(TvCatalogV1Routes.TvHome).objects {
+            TvHomeRowV1(getString("kind"), getString("title"), nullableString("scopeSlug"), nullableInt("discoverFeedTypeId"))
+        }
+    } catch (missing: AppApiException) {
+        // An older server has no TV home list: the app keeps its own rows.
+        if (missing.statusCode == 404) null else throw missing
+    }
 
     override suspend fun discoverScopes(): List<TvDiscoverScopeV1> =
         readArray(TvCatalogV1Routes.DiscoverScopes).objects { discoverScope() }

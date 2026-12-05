@@ -4976,6 +4976,7 @@ namespace Jularr.Frontend.Localization
             new("tv.home_hero_details", "Details"),
             new("tv.home_row_series", "Series & Anime"),
             new("tv.home_row_movies", "Films"),
+            new("tv.home_row_recent", "Recently added"),
             new("tv.home_no_media_of_type", "No media of this type in the connected TV library."),
             new("tv.home_browse", "Browse library / Search"),
             new("tv.player_skip_intro", "Skip intro"),

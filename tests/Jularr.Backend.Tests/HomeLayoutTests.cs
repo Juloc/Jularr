@@ -56,6 +56,34 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse((await plain.Content.ReadAsStringAsync()).Contains("handler=HomeLayout", StringComparison.Ordinal));
         }
 
+        [TestMethod]
+        public async Task TvHome_FollowsTheProfileOrder_WithTitlesAndTheLibraryRowsLast()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+
+            var rows = await ReadTvAsync(host);
+            Assert.AreEqual("continue", rows[0].Kind);
+            Assert.AreEqual("Continue watching", rows[0].Title);
+            CollectionAssert.AreEqual(new[] { "series", "movies" }, rows.TakeLast(2).Select(row => row.Kind).ToArray());
+            Assert.IsTrue(rows.Where(row => row.Kind == "discover").All(row => row.ScopeSlug is not null && row.DiscoverFeedTypeId is not null));
+
+            // The profile's own order and hidden shelves hold on the TV too.
+            using var saved = await host.SendAsync(HttpMethod.Put, Route,
+                new SaveHomeLayoutDataV1(["RecentlyAdded", "ContinueWatching", "ContinueListening", "ContinueReading", "Recommendations"], ["Recommendations"]));
+            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+            rows = await ReadTvAsync(host);
+            CollectionAssert.AreEqual(new[] { "recent", "continue", "series", "movies" }, rows.Select(row => row.Kind).ToArray());
+            Assert.AreEqual("Recently added", rows[0].Title);
+        }
+
+        private static async Task<IReadOnlyList<TvHomeRowV1>> ReadTvAsync(AuthenticationTests.Host host)
+        {
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/home");
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<BaseDataList<TvHomeRowV1>>())!;
+        }
+
         private static async Task<IReadOnlyList<HomeShelfV1>> ReadAsync(AuthenticationTests.Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, Route);

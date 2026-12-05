@@ -22,10 +22,11 @@ data class TvV1HomeVideoFeed(
 internal fun tvV1HomeVideoFeeds(
     scopes: List<TvDiscoverScopeV1>,
     shelves: List<TvDiscoverShelfV1>,
+    allowed: (TvDiscoverScopeV1, Int) -> Boolean = { _, feed -> feed in 1..4 },
 ): List<TvV1HomeVideoFeed> =
     scopes.filter { it.mediaTypeId == 1 || it.mediaTypeId == 2 }
         .flatMap { scope ->
-            scope.feeds.filter { it in 1..4 }.distinct().sorted().mapNotNull { feed ->
+            scope.feeds.filter { allowed(scope, it) }.distinct().sorted().mapNotNull { feed ->
                 val kept = shelves.firstOrNull {
                     it.scopeSlug == scope.slug && it.discoverFeedTypeId == feed
                 }
