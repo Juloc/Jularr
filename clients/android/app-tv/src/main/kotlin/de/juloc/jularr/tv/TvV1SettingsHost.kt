@@ -42,6 +42,7 @@ internal fun TvV1SettingsHost(
     onOpenSessions: (() -> Unit)? = null,
     onSignOut: () -> Unit,
     onChangeServer: () -> Unit,
+    checkOnOpen: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -118,7 +119,8 @@ internal fun TvV1SettingsHost(
     // Settings opens if the cached result is stale; never download or install
     // without the user's explicit confirmation in the Android TV UI.
     LaunchedEffect(checksEnabled) {
-        if (checksEnabled && UpdatePreferences.isCheckDue(preferences.lastCheckedAtMillis)) {
+        // Opened from the home screen's update hint: look at once, so the update is ready to download.
+        if (checkOnOpen || checksEnabled && UpdatePreferences.isCheckDue(preferences.lastCheckedAtMillis)) {
             checkUpdates()
         }
     }
