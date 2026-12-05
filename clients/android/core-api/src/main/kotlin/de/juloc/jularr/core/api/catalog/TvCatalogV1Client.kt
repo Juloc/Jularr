@@ -25,6 +25,8 @@ interface TvCatalogV1Client {
     ): TvPageV1<TvWorkCardV1>
     suspend fun setWatchlisted(workId: Long, isWatchlisted: Boolean): Boolean
     suspend fun homeLayout(): List<TvHomeShelfV1>
+    /** The TV home's rows as the server describes them; null when this server has no such list (it is older). */
+    suspend fun tvHome(): List<TvHomeRowV1>? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
     suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int = 1): List<TvDiscoverItemV1>

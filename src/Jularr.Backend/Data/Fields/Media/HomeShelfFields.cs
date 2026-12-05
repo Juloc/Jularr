@@ -8,4 +8,11 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly BoolField IsHidden = new();
         public static readonly StringArrayField Keys = new() { ItemMaximumLength = 32, MaximumLength = 32 };
     }
+
+    /// <summary>One row of the TV's home page as the server describes it.</summary>
+    public static class TvHomeRowFields
+    {
+        public static readonly StringField Kind = new() { MaximumLength = 32, AllowBlank = false };
+        public static readonly StringField Title = new() { MaximumLength = 200, AllowBlank = false };
+    }
 }

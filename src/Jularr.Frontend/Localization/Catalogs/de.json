@@ -18153,6 +18153,10 @@
    "Films",
    "Filme"
   ],
+  "tv.home_row_recent": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
   "tv.home_no_media_of_type": [
    "No media of this type in the connected TV library.",
    "Keine Medien dieser Art in der verbundenen TV-Bibliothek."
