@@ -62,8 +62,8 @@ internal fun TvV1CreditsScreen(
 ) {
     TvCenteredPanel("Mitwirkende", title) {
         if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
-        if (loading) Text("Mitwirkende werden geladen …")
-        if (!loading && error == null && credits.isEmpty()) Text("Keine Mitwirkenden hinterlegt.")
+        if (loading) Text(tvString(R.string.tv_credits_loading))
+        if (!loading && error == null && credits.isEmpty()) Text(tvString(R.string.tv_credits_empty))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(credits, key = { "${it.personId}:${it.personRoleId}:${it.credit.orEmpty()}" }) { credit ->
                 Button(onClick = { onPerson(credit.personId) }, modifier = Modifier.fillMaxWidth()) {
@@ -89,8 +89,8 @@ internal fun TvV1CreditsScreen(
                 }
             }
         }
-        if (error != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
-        Button(onClick = onBack) { Text("Zurück zu Details") }
+        if (error != null) Button(onClick = onRetry) { Text(tvString(R.string.tv_action_retry)) }
+        Button(onClick = onBack) { Text(tvString(R.string.tv_credits_back)) }
     }
 }
 
@@ -129,9 +129,9 @@ internal fun TvV1PersonScreen(
             }
         }
         listOfNotNull(error, pagingError).forEach { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (error != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
+        if (error != null) Button(onClick = onRetry) { Text(tvString(R.string.tv_action_retry)) }
         if (!loading && error == null && works.isEmpty()) {
-            Text("Keine lokalen Film- oder Serienwerke.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tvString(R.string.tv_person_no_local_works), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(112.dp),

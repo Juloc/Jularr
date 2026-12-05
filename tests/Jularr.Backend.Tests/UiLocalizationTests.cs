@@ -12,6 +12,7 @@ using Jularr.Backend.Logic.Localization;
 using Jularr.Backend.Service.Core.Localization;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Localization.V1;
+using Jularr.Backend.Service.User.Localization.V1;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
@@ -124,6 +125,32 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(locales.Any(locale => locale.Locale == "en"));
             Assert.IsFalse(locales.Any(locale => locale.Id == 5));
             Assert.AreEqual(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/localization/texts/0")).StatusCode);
+        }
+
+        [TestMethod]
+        public async Task CurrentTexts_FollowTheProfileLanguage_AndAPrefixKeepsOnlyItsKeys()
+        {
+            await using var fixture = await Fixture.CreateAsync();
+            await SynchronizeAsync(fixture, new UiTextResource("tv.play", "Play"), new UiTextResource("tv.back", "Back"),
+                new UiTextResource("web.title", "Library"));
+            // Profile A speaks de-DE (locale 1): the TV gets its German text, an untranslated key in English.
+            await fixture.RunSqlAsync(
+                """
+                INSERT INTO "UiTranslations" ("UiLocaleId", "UiTranslationMessageId", "Text", "UiTranslationStatusTypeId", "MessageVersion")
+                SELECT 1, "Id", 'Abspielen', 4, "Version" FROM "UiTranslationMessages" WHERE "Key" = 'tv.play';
+                """);
+            using var cache = new UiLocalizationCache(new CatalogClock());
+            var service = new ServiceRuntime(new SqlDatabase(fixture.Database), fixture.NewGate(), new ServiceTimings(TimeProvider.System))
+                .Create(new ReadCurrentUiTextsV1(cache));
+
+            var tv = await service.ExecuteAsync<ReadUiTextsResultV1>(new ReadCurrentUiTextsParametersV1("tv."));
+            Assert.AreEqual("de-DE", tv.Locale);
+            CollectionAssert.AreEquivalent(new[] { "tv.back", "tv.play" }, tv.Texts.Keys.ToArray());
+            Assert.AreEqual("Abspielen", tv["tv.play"]);
+            Assert.AreEqual("Back", tv["tv.back"]);
+
+            var all = await service.ExecuteAsync<ReadUiTextsResultV1>(new ReadCurrentUiTextsParametersV1());
+            Assert.AreEqual("Library", all["web.title"]);
         }
 
         [TestMethod]

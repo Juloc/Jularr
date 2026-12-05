@@ -162,10 +162,10 @@ fun TvV1EntryHost(
                 pairing = null
                 error = null
                 phase = TvV1EntryPhase.Pairing
-            }) { Text("Weiteren Account koppeln") }
+            }) { Text(tvString(R.string.tv_account_pair_another)) }
             Button(onClick = {
                 phase = TvV1EntryPhase.Restoring
-            }) { Text("Abbrechen") }
+            }) { Text(tvString(R.string.tv_action_cancel)) }
         }
 
         TvV1EntryPhase.Restoring -> TvCenteredPanel(
@@ -198,7 +198,7 @@ fun TvV1EntryHost(
                 error = null
                 phase = TvV1EntryPhase.Setup
             }) {
-                Text("Server wechseln")
+                Text(tvString(R.string.tv_login_button_change_server))
             }
         }
 
@@ -245,14 +245,14 @@ fun TvV1EntryHost(
                     error = null
                     phase = TvV1EntryPhase.Restoring
                 }) {
-                    Text("Erneut versuchen")
+                    Text(tvString(R.string.tv_action_retry))
                 }
                 Button(onClick = {
                     error = null
                     pairing = null
                     phase = TvV1EntryPhase.Setup
                 }) {
-                    Text("Server ändern")
+                    Text(tvString(R.string.tv_login_button_change_server))
                 }
             }
         }

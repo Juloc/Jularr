@@ -7,6 +7,8 @@ namespace Jularr.Backend.Data.Fields.Localization
     {
         public static readonly LongField Id = new() { Minimum = 1 };
         public static readonly StringField Key = new(NpgsqlDbType.Varchar) { MaximumLength = 200, AllowBlank = false };
+        /// <summary>Only the keys that start with this, such as "tv." for the TV app.</summary>
+        public static readonly StringField KeyPrefix = new(NpgsqlDbType.Varchar) { MaximumLength = 40, AllowBlank = false, Required = false };
         public static readonly StringField EnglishText = new(NpgsqlDbType.Varchar) { MaximumLength = 8192, AllowBlank = false };
         public static readonly StringField Description = new(NpgsqlDbType.Varchar) { MaximumLength = 8192, AllowBlank = false, Required = false };
         public static readonly LongField Version = new() { Minimum = 1 };
