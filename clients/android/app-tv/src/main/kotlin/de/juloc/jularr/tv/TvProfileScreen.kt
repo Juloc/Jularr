@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Button
@@ -101,44 +100,44 @@ fun TvProfileScreen(
             ) {
                 item {
                     Text(
-                        stringResource(R.string.tv_sidebar_settings),
+                        tvString(R.string.tv_sidebar_settings),
                         style = MaterialTheme.typography.displaySmall,
                     )
                     Text(
-                        stringResource(R.string.tv_settings_description),
+                        tvString(R.string.tv_settings_description),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                     )
                 }
                 item {
-                    TvSettingSectionTitle(stringResource(R.string.tv_settings_playback))
+                    TvSettingSectionTitle(tvString(R.string.tv_settings_playback))
                 }
                 if (preferencesAvailable) {
                     item {
                         TvSettingRow(
-                            stringResource(R.string.tv_settings_autoplay),
-                            if (playbackPreferences.autoplayNext) stringResource(R.string.tv_settings_on)
-                                else stringResource(R.string.tv_settings_off),
+                            tvString(R.string.tv_settings_autoplay),
+                            if (playbackPreferences.autoplayNext) tvString(R.string.tv_settings_on)
+                                else tvString(R.string.tv_settings_off),
                             modifier = Modifier.focusRequester(rowFocus.getValue(TvSettingPanel.AUTOPLAY)),
                         ) { selectedPanel = TvSettingPanel.AUTOPLAY }
                     }
                     item {
                         TvSettingRow(
-                            stringResource(R.string.tv_settings_subtitles),
+                            tvString(R.string.tv_settings_subtitles),
                             displayTvLanguage(playbackPreferences.preferredSubtitleLanguage),
                             modifier = Modifier.focusRequester(rowFocus.getValue(TvSettingPanel.SUBTITLE)),
                         ) { selectedPanel = TvSettingPanel.SUBTITLE }
                     }
                     item {
                         TvSettingRow(
-                            stringResource(R.string.tv_settings_audio),
+                            tvString(R.string.tv_settings_audio),
                             displayTvLanguage(playbackPreferences.preferredAudioLanguage),
                             modifier = Modifier.focusRequester(rowFocus.getValue(TvSettingPanel.AUDIO)),
                         ) { selectedPanel = TvSettingPanel.AUDIO }
                     }
                     item {
                         TvSettingRow(
-                            stringResource(R.string.tv_settings_speed),
+                            tvString(R.string.tv_settings_speed),
                             "${playbackPreferences.defaultPlaybackSpeed}x",
                             modifier = Modifier.focusRequester(rowFocus.getValue(TvSettingPanel.SPEED)),
                         ) { selectedPanel = TvSettingPanel.SPEED }
@@ -146,18 +145,18 @@ fun TvProfileScreen(
                 } else {
                     item {
                         Text(
-                            error ?: stringResource(R.string.tv_settings_playback_unavailable),
+                            error ?: tvString(R.string.tv_settings_playback_unavailable),
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
                         )
                     }
                 }
                 item {
-                    TvSettingSectionTitle(stringResource(R.string.tv_settings_section_account))
+                    TvSettingSectionTitle(tvString(R.string.tv_settings_section_account))
                 }
-                item { TvSettingRow(stringResource(R.string.tv_profile_server_label), serverOrigin, onClick = onChangeServer) }
+                item { TvSettingRow(tvString(R.string.tv_profile_server_label), serverOrigin, onClick = onChangeServer) }
                 if (onSwitchProfile != null) {
                     item {
-                        TvSettingRow(stringResource(R.string.tv_profile_switch_profile), null, onClick = onSwitchProfile)
+                        TvSettingRow(tvString(R.string.tv_profile_switch_profile), null, onClick = onSwitchProfile)
                     }
                 }
                 if (onOpenStatistics != null) {
@@ -169,15 +168,15 @@ fun TvProfileScreen(
                 if (onSwitchAccount != null) {
                     item {
                         TvSettingRow(
-                            stringResource(R.string.tv_profile_switch_account),
+                            tvString(R.string.tv_profile_switch_account),
                             account?.userName,
                             onClick = onSwitchAccount,
                         )
                     }
                 }
-                item { TvSettingRow(stringResource(R.string.tv_profile_sign_out), null, onClick = onSignOut) }
+                item { TvSettingRow(tvString(R.string.tv_profile_sign_out), null, onClick = onSignOut) }
                 item {
-                    TvSettingSectionTitle(stringResource(R.string.tv_settings_section_info))
+                    TvSettingSectionTitle(tvString(R.string.tv_settings_section_info))
                 }
                 item {
                     TvUpdateSection(
@@ -278,8 +277,8 @@ private fun TvSettingOptions(
     val playbackSpeeds = remember(context) { TvPlayerDesignLoader.load(context).playbackSpeeds }
     val options: List<Pair<String, ClientPlaybackPreferencesUpdate>> = when (selected) {
         TvSettingPanel.AUTOPLAY -> listOf(
-            stringResource(R.string.tv_settings_on) to ClientPlaybackPreferencesUpdate(autoplayNext = true),
-            stringResource(R.string.tv_settings_off) to ClientPlaybackPreferencesUpdate(autoplayNext = false),
+            tvString(R.string.tv_settings_on) to ClientPlaybackPreferencesUpdate(autoplayNext = true),
+            tvString(R.string.tv_settings_off) to ClientPlaybackPreferencesUpdate(autoplayNext = false),
         )
         TvSettingPanel.AUDIO -> tvLanguageOptions(includeOff = false).map { (language, label) ->
             label to ClientPlaybackPreferencesUpdate(preferredAudioLanguage = language)
@@ -315,7 +314,7 @@ private fun TvSettingOptions(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            stringResource(
+            tvString(
                 when (selected) {
                     TvSettingPanel.AUTOPLAY -> R.string.tv_settings_autoplay
                     TvSettingPanel.AUDIO -> R.string.tv_settings_audio
@@ -325,7 +324,7 @@ private fun TvSettingOptions(
             ),
             style = MaterialTheme.typography.headlineSmall,
         )
-        if (busy) Text(stringResource(R.string.tv_settings_saving))
+        if (busy) Text(tvString(R.string.tv_settings_saving))
         if (!busy && error != null) Text(error, color = MaterialTheme.colorScheme.error)
         LazyColumn(
             state = optionsState,
@@ -344,7 +343,7 @@ private fun TvSettingOptions(
                 }
             }
         }
-        Button(onClick = onClose) { Text(stringResource(R.string.tv_action_back)) }
+        Button(onClick = onClose) { Text(tvString(R.string.tv_action_back)) }
     }
 }
 

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
@@ -126,8 +125,8 @@ fun TvWatchlistScreen(
 ) {
     if (!supported) {
         TvCenteredPanel(
-            title = stringResource(R.string.tv_watchlist_title),
-            description = stringResource(R.string.tv_watchlist_unavailable),
+            title = tvString(R.string.tv_watchlist_title),
+            description = tvString(R.string.tv_watchlist_unavailable),
             content = {},
         )
         return
@@ -198,14 +197,14 @@ fun TvWatchlistScreen(
                         },
                         key = { it.name },
                     ) { option ->
-                        TvPillTab(stringResource(option.labelRes), category == option, onClick = {
+                        TvPillTab(tvString(option.labelRes), category == option, onClick = {
                             category = option
                             focusMemory.remember("watchlist-filter", option.name)
                         })
                     }
                     if (selectedCollectionId == null) item(key = "sort") {
                         // One press moves to the next order; no menu to open and close.
-                        TvPillTab(stringResource(sort.labelRes), selected = false, icon = Icons.AutoMirrored.Filled.Sort, onClick = {
+                        TvPillTab(tvString(sort.labelRes), selected = false, icon = Icons.AutoMirrored.Filled.Sort, onClick = {
                             val next = sortOptions[(sortOptions.indexOf(sort) + 1) % sortOptions.size]
                             if (serverSort != null) onServerSortChange(next) else localSort = next
                             focusMemory.remember("watchlist-sort", next.name)
@@ -218,7 +217,7 @@ fun TvWatchlistScreen(
                         Text(entry.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         watchlistStatusLabel(entry.status)?.let {
-                            Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tvString(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -237,8 +236,8 @@ fun TvWatchlistScreen(
 
             when {
                 collectionLoading -> Unit
-                entries.isEmpty() -> TvQuietMessage(stringResource(R.string.tv_watchlist_empty))
-                visible.isEmpty() -> TvQuietMessage(stringResource(R.string.tv_watchlist_filter_empty))
+                entries.isEmpty() -> TvQuietMessage(tvString(R.string.tv_watchlist_empty))
+                visible.isEmpty() -> TvQuietMessage(tvString(R.string.tv_watchlist_filter_empty))
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(112.dp),
                     state = gridState,
@@ -294,7 +293,7 @@ fun TvWatchlistScreen(
                 ) {
                     Text(item.title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                     Text(
-                        stringResource(
+                        tvString(
                             if (item.availability == "in_library") R.string.tv_watchlist_unsupported_media
                             else R.string.tv_watchlist_not_in_library,
                         ),
@@ -308,7 +307,7 @@ fun TvWatchlistScreen(
                         },
                         modifier = Modifier.focusRequester(infoFocus),
                     ) {
-                        Text(stringResource(R.string.tv_action_back))
+                        Text(tvString(R.string.tv_action_back))
                     }
                 }
             }

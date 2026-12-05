@@ -13,6 +13,13 @@ namespace Jularr.Backend.Data.Fields.Localization
         public static readonly DateTimeField UpdatedAt = new();
     }
 
+    /// <summary>Inputs of a texts read that are no column.</summary>
+    public static class UiTextQueryFields
+    {
+        /// <summary>Only the keys that start with this, such as "tv." for the TV app.</summary>
+        public static readonly StringField KeyPrefix = new(NpgsqlDbType.Varchar) { MaximumLength = 40, AllowBlank = false, Required = false };
+    }
+
     public static class UiTranslationFields
     {
         public static readonly LongField Id = new() { Minimum = 1 };

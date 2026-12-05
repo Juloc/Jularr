@@ -116,12 +116,12 @@ internal fun TvV1ProfilesScreen(
                 enabled = !busy && pin.isNotBlank() &&
                     (current.pinLength == null || pin.length == current.pinLength),
                 onClick = { choose(current, pin) },
-            ) { Text("Profil öffnen") }
+            ) { Text(tvString(R.string.tv_profile_open)) }
             Button(onClick = {
                 selected = null
                 pin = ""
                 error = null
-            }) { Text("Andere Profile") }
+            }) { Text(tvString(R.string.tv_profile_others)) }
         } else {
             // "Who is watching": large round avatars side by side; a lock marks a profile with a PIN.
             LazyRow(
@@ -137,7 +137,7 @@ internal fun TvV1ProfilesScreen(
                     }
                 }
             }
-            if (profiles.isEmpty()) Text("Keine zugänglichen Profile gefunden.")
+            if (profiles.isEmpty()) Text(tvString(R.string.tv_profile_none))
         }
     }
 }

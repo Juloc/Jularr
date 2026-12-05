@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Icon
@@ -151,9 +150,9 @@ private fun TvSidebarLink(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(item.icon, contentDescription = stringResource(item.labelRes), tint = content, modifier = Modifier.size(24.dp))
+        Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(24.dp))
         AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
-            Text(stringResource(item.labelRes), color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(tvString(item.labelRes), color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1)
         }
     }
 }
