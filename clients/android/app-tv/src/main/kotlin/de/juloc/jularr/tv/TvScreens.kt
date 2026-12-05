@@ -12,7 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -34,18 +33,18 @@ fun TvSetupScreen(
     var localError by remember { mutableStateOf<String?>(null) }
 
     TvCenteredPanel(
-        title = stringResource(R.string.tv_setup_title),
-        description = stringResource(R.string.tv_setup_description),
+        title = tvString(R.string.tv_setup_title),
+        description = tvString(R.string.tv_setup_description),
     ) {
         if (discovering) {
             Text(
-                text = stringResource(R.string.tv_setup_discovering),
+                text = tvString(R.string.tv_setup_discovering),
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else if (discovered.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = stringResource(R.string.tv_setup_discovered_heading),
+                    text = tvString(R.string.tv_setup_discovered_heading),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 for (server in discovered) {
@@ -63,20 +62,20 @@ fun TvSetupScreen(
                             )
                         }
                         Button(enabled = !busy, onClick = { onConnect(server.origin) }) {
-                            Text(stringResource(R.string.tv_setup_discovered_connect))
+                            Text(tvString(R.string.tv_setup_discovered_connect))
                         }
                     }
                 }
             }
             Text(
-                text = stringResource(R.string.tv_setup_manual_heading),
+                text = tvString(R.string.tv_setup_manual_heading),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
 
         if (!discovering && onDiscoverAgain != null) {
             Button(enabled = !busy, onClick = onDiscoverAgain) {
-                Text(stringResource(R.string.tv_setup_discover_again))
+                Text(tvString(R.string.tv_setup_discover_again))
             }
         }
 
@@ -86,8 +85,8 @@ fun TvSetupScreen(
                 origin = it
                 localError = null
             },
-            label = stringResource(R.string.tv_setup_label_server),
-            placeholder = stringResource(R.string.tv_setup_placeholder_server),
+            label = tvString(R.string.tv_setup_label_server),
+            placeholder = tvString(R.string.tv_setup_placeholder_server),
         )
 
         (localError ?: error)?.let {
@@ -112,9 +111,9 @@ fun TvSetupScreen(
         ) {
             Text(
                 if (busy) {
-                    stringResource(R.string.tv_setup_button_connecting)
+                    tvString(R.string.tv_setup_button_connecting)
                 } else {
-                    stringResource(R.string.tv_setup_button_continue)
+                    tvString(R.string.tv_setup_button_continue)
                 },
             )
         }

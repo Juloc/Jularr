@@ -58,20 +58,20 @@ internal fun TvV1CompanionOverlay(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Smartphone-Fernbedienung", style = MaterialTheme.typography.headlineMedium)
+        Text(tvString(R.string.tv_companion_title), style = MaterialTheme.typography.headlineMedium)
         if (bitmap != null) {
             Image(bitmap = bitmap.asImageBitmap(), contentDescription = "QR-Code zur Kopplung", modifier = Modifier.size(280.dp))
         } else if (!busy) {
-            Text("QR-Code konnte nicht erstellt werden.")
+            Text(tvString(R.string.tv_companion_qr_failed))
         }
-        Text("Öffne den QR-Code auf deinem Smartphone und bestätige die Anmeldung bei Jularr.")
-        Text("Einladung gültig bis: $expiresAt", style = MaterialTheme.typography.bodySmall)
-        if (busy) Text("Wird verbunden …")
+        Text(tvString(R.string.tv_companion_instructions))
+        Text(tvString(R.string.tv_companion_expires, expiresAt), style = MaterialTheme.typography.bodySmall)
+        if (busy) Text(tvString(R.string.tv_companion_connecting))
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(enabled = !busy, onClick = onRenew, modifier = Modifier.focusRequester(primaryFocus)) {
-            Text("Neuen QR-Code erzeugen")
+            Text(tvString(R.string.tv_companion_new_code))
         }
-        Button(enabled = !busy, onClick = onDisconnect) { Text("Fernbedienung trennen") }
-        Button(onClick = onClose) { Text("Schließen") }
+        Button(enabled = !busy, onClick = onDisconnect) { Text(tvString(R.string.tv_companion_disconnect)) }
+        Button(onClick = onClose) { Text(tvString(R.string.tv_player_close)) }
     }
 }

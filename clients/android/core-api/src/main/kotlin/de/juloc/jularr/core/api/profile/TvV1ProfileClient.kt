@@ -35,6 +35,8 @@ interface TvV1ProfileClient {
     /** Returns true only if the server reports this was the current session. */
     suspend fun revokeSession(sessionId: UUID): Boolean
     suspend fun signOut()
+    /** The server's texts for the current profile's language whose keys start with [prefix]. */
+    suspend fun texts(prefix: String): Map<String, String>
 }
 
 /** Uses the same device-token object as pairing, catalog and playback. */
@@ -109,6 +111,12 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
         val response = JSONObject(request("DELETE", "/api/v1/auth/session"))
         check(response.getBoolean("endsCurrentSession")) { "Server did not close the session." }
         tokens.clear()
+    }
+
+    override suspend fun texts(prefix: String): Map<String, String> {
+        require(prefix.matches(Regex("[a-z]+\\.")))
+        val texts = JSONObject(request("GET", "/api/v1/localization/texts/current?prefix=$prefix")).getJSONObject("texts")
+        return texts.keys().asSequence().associateWith { texts.getString(it) }
     }
 
     private suspend fun request(method: String, path: String, body: JSONObject? = null): String =

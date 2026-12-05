@@ -36,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -103,9 +102,9 @@ fun TvHomeScreen(
         mutableStateOf(TvContentFilter.entries.firstOrNull { it.name == focusMemory.recall("home-filter") } ?: TvContentFilter.ALL)
     }
     val restoringItem = remember { focusMemory.recall("home") }
-    val continueTitle = stringResource(R.string.tv_home_row_continue_watching)
-    val seriesTitle = stringResource(R.string.tv_home_row_series)
-    val moviesTitle = stringResource(R.string.tv_home_row_movies)
+    val continueTitle = tvString(R.string.tv_home_row_continue_watching)
+    val seriesTitle = tvString(R.string.tv_home_row_series)
+    val moviesTitle = tvString(R.string.tv_home_row_movies)
 
     val rows = remember(library, filter, v1ContinueWatching, showV1Continue, shelfOrder, discoverFeeds, onLoadMoreVideos) {
         val selected = library.anime.filter { filter.includes(it.format) }
@@ -193,7 +192,7 @@ fun TvHomeScreen(
                     }
                     if (rows.isEmpty() && !loading) item(key = "empty") {
                         Text(
-                            stringResource(if (library.anime.isEmpty()) R.string.tv_home_empty else R.string.tv_home_no_media_of_type),
+                            tvString(if (library.anime.isEmpty()) R.string.tv_home_empty else R.string.tv_home_no_media_of_type),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

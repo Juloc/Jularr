@@ -38,7 +38,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -619,8 +618,8 @@ fun TvPlayerScreen(
                 )
             } else if (trackPanel != null) {
                 TvTrackSelectionPanel(
-                    title = if (trackPanel == TvPlayerPanel.AUDIO) stringResource(R.string.tv_player_audio)
-                        else stringResource(R.string.tv_player_subtitles),
+                    title = if (trackPanel == TvPlayerPanel.AUDIO) tvString(R.string.tv_player_audio)
+                        else tvString(R.string.tv_player_subtitles),
                     tracks = if (trackPanel == TvPlayerPanel.AUDIO) audioTracks else subtitleTracks,
                     selectedId = if (trackPanel == TvPlayerPanel.AUDIO) {
                         selectedAudioTrackId
@@ -725,8 +724,8 @@ fun TvPlayerScreen(
                         Button(
                             onClick = onRetryPlayback,
                             modifier = Modifier.focusRequester(retryFocus),
-                        ) { Text("Retry") }
-                        Button(onClick = onExit) { Text("Back") }
+                        ) { Text(tvString(R.string.tv_action_retry)) }
+                        Button(onClick = onExit) { Text(tvString(R.string.tv_action_back)) }
                     }
                 }
             }
@@ -742,7 +741,7 @@ fun TvPlayerScreen(
                         .padding(end = 52.dp, bottom = 48.dp)
                         .focusRequester(skipFocus),
                 ) {
-                    Text(stringResource(skipLabelRes(skipSegment.kind)))
+                    Text(tvString(skipLabelRes(skipSegment.kind)))
                 }
             }
 
@@ -841,20 +840,20 @@ private fun LearningOverlay(
                     .onFocusChanged { if (it.isFocused) onWordFocusChanged(false) },
                 onClick = onRepeatLine,
             ) {
-                Text("Repeat line")
+                Text(tvString(R.string.tv_player_repeat_short))
             }
             if (layer == TvLearningLayer.WORD && focused?.termId != null) {
                 Button(
                     modifier = Modifier.onFocusChanged { if (it.isFocused) onWordFocusChanged(false) },
                     onClick = onMarkKnown,
                 ) {
-                    Text("Known")
+                    Text(tvString(R.string.tv_player_word_known))
                 }
                 Button(
                     modifier = Modifier.onFocusChanged { if (it.isFocused) onWordFocusChanged(false) },
                     onClick = onAddToLearning,
                 ) {
-                    Text("Learning")
+                    Text(tvString(R.string.tv_player_word_learning))
                 }
             }
             if (onOpenOnPhone != null) {
@@ -862,7 +861,7 @@ private fun LearningOverlay(
                     modifier = Modifier.onFocusChanged { if (it.isFocused) onWordFocusChanged(false) },
                     onClick = onOpenOnPhone,
                 ) {
-                    Text("Open on phone")
+                    Text(tvString(R.string.tv_player_open_on_phone))
                 }
             }
         }

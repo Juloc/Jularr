@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -51,79 +50,79 @@ internal fun TvUpdateSection(
     onInstall: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.tv_update_section_title), style = MaterialTheme.typography.titleLarge)
+        Text(tvString(R.string.tv_update_section_title), style = MaterialTheme.typography.titleLarge)
         Text(
-            stringResource(R.string.tv_update_current_version, currentVersionName),
+            tvString(R.string.tv_update_current_version, currentVersionName),
             style = MaterialTheme.typography.bodyMedium,
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onToggleChecksEnabled) {
                 Text(
-                    stringResource(R.string.tv_update_toggle_automatic_checks) +
+                    tvString(R.string.tv_update_toggle_automatic_checks) +
                         if (checksEnabled) " ✓" else "",
                 )
             }
             Button(onClick = onCheckNow) {
-                Text(stringResource(R.string.tv_update_action_check_now))
+                Text(tvString(R.string.tv_update_action_check_now))
             }
         }
 
         when (state) {
             TvUpdateState.Idle -> Unit
 
-            TvUpdateState.Checking -> Text(stringResource(R.string.tv_update_status_checking))
+            TvUpdateState.Checking -> Text(tvString(R.string.tv_update_status_checking))
 
-            TvUpdateState.UpToDate -> Text(stringResource(R.string.tv_update_status_up_to_date))
+            TvUpdateState.UpToDate -> Text(tvString(R.string.tv_update_status_up_to_date))
 
             is TvUpdateState.Available -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.tv_update_available_title, state.info.version),
+                    tvString(R.string.tv_update_available_title, state.info.version),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 state.info.apkAsset.sizeBytes.takeIf { it > 0 }?.let { size ->
-                    Text(stringResource(R.string.tv_update_available_size, formatMegabytes(size)))
+                    Text(tvString(R.string.tv_update_available_size, formatMegabytes(size)))
                 }
                 state.info.release.body?.takeIf { it.isNotBlank() }?.let { notes ->
                     Text(notes, style = MaterialTheme.typography.bodyMedium, maxLines = 5)
                 }
                 Button(onClick = { onStartDownload(state.info) }) {
-                    Text(stringResource(R.string.tv_update_action_update_now))
+                    Text(tvString(R.string.tv_update_action_update_now))
                 }
             }
 
             is TvUpdateState.Downloading -> Text(
                 if (state.totalBytes > 0) {
-                    stringResource(
+                    tvString(
                         R.string.tv_update_downloading,
                         ((state.bytesRead * 100) / state.totalBytes).toInt(),
                     )
                 } else {
-                    stringResource(R.string.tv_update_downloading_indeterminate)
+                    tvString(R.string.tv_update_downloading_indeterminate)
                 },
             )
 
             is TvUpdateState.ReadyToInstall -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.tv_update_ready_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.tv_update_ready_body, state.info.version))
+                Text(tvString(R.string.tv_update_ready_title), style = MaterialTheme.typography.titleMedium)
+                Text(tvString(R.string.tv_update_ready_body, state.info.version))
                 if (!canInstallPackages) {
                     Text(
-                        stringResource(R.string.tv_update_permission_required),
+                        tvString(R.string.tv_update_permission_required),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
                 Button(onClick = onInstall) {
-                    Text(stringResource(R.string.tv_update_action_install))
+                    Text(tvString(R.string.tv_update_action_install))
                 }
             }
 
             is TvUpdateState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.tv_update_status_error, state.message),
+                    tvString(R.string.tv_update_status_error, state.message),
                     color = MaterialTheme.colorScheme.error,
                 )
                 Button(onClick = onCheckNow) {
-                    Text(stringResource(R.string.tv_update_action_retry))
+                    Text(tvString(R.string.tv_update_action_retry))
                 }
             }
         }
@@ -150,7 +149,7 @@ internal fun TvUpdatePromptOverlay(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            stringResource(R.string.tv_update_available_title, info.version),
+            tvString(R.string.tv_update_available_title, info.version),
             style = MaterialTheme.typography.titleLarge,
         )
         info.release.body?.takeIf { it.isNotBlank() }?.let { notes ->
@@ -158,10 +157,10 @@ internal fun TvUpdatePromptOverlay(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onUpdateNow) {
-                Text(stringResource(R.string.tv_update_action_update_now))
+                Text(tvString(R.string.tv_update_action_update_now))
             }
             Button(onClick = onLater) {
-                Text(stringResource(R.string.tv_update_action_later))
+                Text(tvString(R.string.tv_update_action_later))
             }
         }
     }

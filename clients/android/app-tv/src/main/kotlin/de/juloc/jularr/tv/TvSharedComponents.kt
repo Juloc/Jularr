@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -166,7 +165,7 @@ internal fun TvFilterChipRow(
                 }
             }
             TvPillTab(
-                text = stringResource(filter.labelRes),
+                text = tvString(filter.labelRes),
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
                 modifier = Modifier.focusRequester(focusRequester),
@@ -264,12 +263,12 @@ internal fun EpisodeButton(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    stringResource(R.string.tv_episode_number, episode.number),
+                    tvString(R.string.tv_episode_number, episode.number),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (episode.hasJapaneseLearningSubtitle) {
                     Text(
-                        stringResource(R.string.tv_episode_japanese_label),
+                        tvString(R.string.tv_episode_japanese_label),
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -281,7 +280,7 @@ internal fun EpisodeButton(
             )
             if (!episode.hasMedia) {
                 Text(
-                    stringResource(R.string.tv_episode_status_media_unavailable),
+                    tvString(R.string.tv_episode_status_media_unavailable),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,11 @@ fun TvV1CatalogHost(
     }
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
+    }
+    val textContext = LocalContext.current.applicationContext
+    // The texts in this profile's language. On an old server or offline the last ones (or the app's own English) stay.
+    LaunchedEffect(profileApi, capabilities) {
+        runCatching { profileApi.texts("tv.") }.onSuccess { if (it.isNotEmpty()) TvTexts.replace(textContext, it) }
     }
     val scope = rememberCoroutineScope()
     val playbackExtras = remember(serverOrigin, deviceSession) {
@@ -821,7 +827,7 @@ fun TvV1CatalogHost(
                 modifier = Modifier.fillMaxSize().padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Filmversion wählen", style = MaterialTheme.typography.headlineLarge)
+                Text(tvString(R.string.tv_movie_version_title), style = MaterialTheme.typography.headlineLarge)
                 Text(detailedTitle, style = MaterialTheme.typography.bodyLarge)
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -839,16 +845,16 @@ fun TvV1CatalogHost(
                         }
                     }
                     if (playableMovieAssets.isEmpty() && movieAssetNextPage != null) item {
-                        Text("Auf dieser Seite sind keine abspielbaren Versionen vorhanden.")
+                        Text(tvString(R.string.tv_movie_version_none))
                     }
                     if (movieAssetPagingBusy) item {
-                        Text("Weitere Filmversionen werden geladen …")
+                        Text(tvString(R.string.tv_movie_version_loading))
                     }
                     movieAssetPagingError?.let { message -> item {
                         Text(message, color = MaterialTheme.colorScheme.error)
                     } }
                     if (movieAssetNextPage != null && !movieAssetPagingBusy) item {
-                        Button(onClick = ::loadMoreMovieAssets) { Text("Weitere Filmversionen laden") }
+                        Button(onClick = ::loadMoreMovieAssets) { Text(tvString(R.string.tv_movie_version_more)) }
                     }
                 }
             }
@@ -897,8 +903,8 @@ private fun TvV1Waiting(message: String) {
 @Composable
 private fun TvV1ApiMessage(title: String, message: String, onRetry: (() -> Unit)?, onBack: () -> Unit) {
     TvCenteredPanel(title = title, description = message) {
-        if (onRetry != null) Button(onClick = onRetry) { Text("Erneut versuchen") }
-        Button(onClick = onBack) { Text("Zurück") }
+        if (onRetry != null) Button(onClick = onRetry) { Text(tvString(R.string.tv_action_retry)) }
+        Button(onClick = onBack) { Text(tvString(R.string.tv_action_back)) }
     }
 }
 

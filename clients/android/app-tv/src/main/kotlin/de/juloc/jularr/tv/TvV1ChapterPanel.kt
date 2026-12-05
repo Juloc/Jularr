@@ -39,7 +39,7 @@ internal fun TvV1ChapterPanel(
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Kapitel", style = MaterialTheme.typography.headlineSmall)
+            Text(tvString(R.string.tv_chapters), style = MaterialTheme.typography.headlineSmall)
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f, fill = false),
@@ -57,7 +57,7 @@ internal fun TvV1ChapterPanel(
                     }
                 }
             }
-            Button(onClick = onBack) { Text("Zurück") }
+            Button(onClick = onBack) { Text(tvString(R.string.tv_action_back)) }
         }
     }
 }

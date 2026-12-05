@@ -57,12 +57,12 @@ internal fun TvV1RequestActions(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (createdId != null) {
-            Text("Anfrage erstellt. Den Fortschritt kannst du unter Anfragen verfolgen.")
+            Text(tvString(R.string.tv_request_created))
             return@Column
         }
-        Text("Medium anfragen", style = MaterialTheme.typography.titleMedium)
-        if (loading) Text("Verfügbare Sprachen werden geladen …")
-        if (!loading && locales.isEmpty()) Text("Keine Anfragesprache verfügbar.")
+        Text(tvString(R.string.tv_request_title), style = MaterialTheme.typography.titleMedium)
+        if (loading) Text(tvString(R.string.tv_request_loading_locales))
+        if (!loading && locales.isEmpty()) Text(tvString(R.string.tv_request_no_locales))
         locales.forEach { locale ->
             Button(
                 enabled = !busy,
