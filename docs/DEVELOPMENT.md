@@ -88,6 +88,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 - Every visible text is a UI resource key declared in English in `src/Jularr.Frontend/Localization/UiResources.cs`; no hard-coded language.
   The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
   never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
+  The TV home's rows and their order come from `/api/v1/tv/home` (`ReadTvHomeV1.DiscoverRows`); the app draws the kinds it knows and skips the rest.
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.

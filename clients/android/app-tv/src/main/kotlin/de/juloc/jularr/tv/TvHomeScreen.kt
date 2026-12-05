@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv
 
+import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -93,6 +94,7 @@ fun TvHomeScreen(
     onContinueWork: (TvContinueItemV1) -> Unit = {},
     showV1Continue: Boolean = true,
     shelfOrder: List<Int> = listOf(1, 4, 5),
+    serverRows: List<TvHomeRowV1>? = null,
     onLoadMoreVideos: (() -> Unit)? = null,
     discoverFeeds: List<TvV1HomeVideoFeed> = emptyList(),
     onDiscoverItem: (TvDiscoverItemV1) -> Unit = {},
@@ -106,20 +108,36 @@ fun TvHomeScreen(
     val seriesTitle = tvString(R.string.tv_home_row_series)
     val moviesTitle = tvString(R.string.tv_home_row_movies)
 
-    val rows = remember(library, filter, v1ContinueWatching, showV1Continue, shelfOrder, discoverFeeds, onLoadMoreVideos) {
+    val recentTitle = tvString(R.string.tv_home_row_recent)
+    val rows = remember(library, filter, v1ContinueWatching, showV1Continue, shelfOrder, serverRows, discoverFeeds, onLoadMoreVideos) {
         val selected = library.anime.filter { filter.includes(it.format) }
         val (movies, series) = selected.partition { it.isMovie() }
         val feeds = discoverFeeds.filter { feed -> filter.includesFeed(feed) }
         fun libraryRow(key: String, title: String, entries: List<AnimeSummary>, more: (() -> Unit)?) =
             TvHomeRow(key, title, wide = false, cards = entries.map { libraryCard(it, onAnime) }, onLoadMore = more)
+        fun continueRow(title: String) = if (showV1Continue && v1ContinueWatching.isNotEmpty()) {
+            TvHomeRow("v1-continue", title, wide = true, cards = v1ContinueWatching.map { continueCard(it, onContinueWork) })
+        } else null
+        // The server's rows in its order and with its titles; a kind this app does not know is skipped.
+        if (serverRows != null) return@remember buildList {
+            serverRows.forEach { row ->
+                when (row.kind) {
+                    "continue" -> continueRow(row.title)?.let(::add)
+                    "recent" -> if (selected.isNotEmpty()) add(libraryRow("recent", row.title, selected.take(20), null))
+                    "discover" -> feeds.firstOrNull { it.scopeSlug == row.scopeSlug && it.feedTypeId == row.discoverFeedTypeId }?.let { feed ->
+                        add(TvHomeRow("discover:${feed.key}", row.title, wide = false,
+                            cards = discoverCards(feed, onDiscoverItem, onDiscoverCatalogItem)))
+                    }
+                    "series" -> if (series.isNotEmpty()) add(libraryRow("series", row.title, series, onLoadMoreVideos))
+                    "movies" -> if (movies.isNotEmpty()) add(libraryRow("movies", row.title, movies, onLoadMoreVideos))
+                }
+            }
+        }.filter { it.cards.isNotEmpty() }
         buildList {
             shelfOrder.forEach { shelf ->
                 when (shelf) {
-                    1 -> if (showV1Continue && v1ContinueWatching.isNotEmpty()) {
-                        add(TvHomeRow("v1-continue", continueTitle, wide = true,
-                            cards = v1ContinueWatching.map { continueCard(it, onContinueWork) }))
-                    }
-                    4 -> if (selected.isNotEmpty()) add(libraryRow("recent", "Zuletzt hinzugefügt", selected.take(20), null))
+                    1 -> continueRow(continueTitle)?.let(::add)
+                    4 -> if (selected.isNotEmpty()) add(libraryRow("recent", recentTitle, selected.take(20), null))
                     5 -> feeds.forEach { feed ->
                         add(TvHomeRow("discover:${feed.key}", tvV1HomeFeedTitle(feed), wide = false,
                             cards = discoverCards(feed, onDiscoverItem, onDiscoverCatalogItem)))

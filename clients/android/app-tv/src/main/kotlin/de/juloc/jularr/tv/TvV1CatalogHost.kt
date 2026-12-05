@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv
 
+import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -124,6 +125,7 @@ fun TvV1CatalogHost(
     var continueWatching by remember(serverOrigin) { mutableStateOf<List<TvContinueItemV1>>(emptyList()) }
     var showContinueWatching by remember(serverOrigin) { mutableStateOf(true) }
     var homeShelfOrder by remember(serverOrigin) { mutableStateOf(listOf(1, 4, 5)) }
+    var homeRows by remember(serverOrigin) { mutableStateOf<List<TvHomeRowV1>?>(null) }
     var discoverHomeFeeds by remember(serverOrigin) { mutableStateOf<List<TvV1HomeVideoFeed>>(emptyList()) }
     var detailSeasonNumber by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var detailRequestable by remember(serverOrigin) { mutableStateOf(false) }
@@ -374,6 +376,7 @@ fun TvV1CatalogHost(
                     continueWatching = home.continueWatching
                     showContinueWatching = home.showContinueWatching
                     homeShelfOrder = home.shelfOrder
+                    homeRows = home.rows
                     homeNextPage = if (home.hasMoreVideo) 2 else null
                     pagingError = null
                 }
@@ -474,7 +477,7 @@ fun TvV1CatalogHost(
     // Remote rankings are optional: the library/Continue sections are independent.
     // Refresh only while Home is mounted; scoped concurrency and timeout are
     // implemented in the typed V1 flow, not in the Compose presentation layer.
-    LaunchedEffect(catalog, capabilities, page, homeShelfOrder, reload) {
+    LaunchedEffect(catalog, capabilities, page, homeShelfOrder, homeRows, reload) {
         if (page != TvV1CatalogPage.Home || 5 !in homeShelfOrder ||
             !capabilities.hasModule("Library") ||
             !capabilities.hasPermission("profile.media.read")
@@ -484,7 +487,12 @@ fun TvV1CatalogHost(
         }
         discoverHomeFeeds = emptyList()
         try {
-            TvV1HomeDiscoverFlow(catalog).load { discoverHomeFeeds = it }
+            val wanted = homeRows?.mapNotNull { row ->
+                val scope = row.scopeSlug
+                val feed = row.discoverFeedTypeId
+                if (row.kind == "discover" && scope != null && feed != null) scope to feed else null
+            }
+            TvV1HomeDiscoverFlow(catalog).load(wanted) { discoverHomeFeeds = it }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: AppApiException) {
@@ -528,6 +536,7 @@ fun TvV1CatalogHost(
                             v1ContinueWatching = continueWatching,
                             showV1Continue = showContinueWatching,
                             shelfOrder = homeShelfOrder,
+                            serverRows = homeRows,
                             discoverFeeds = discoverHomeFeeds,
                             onDiscoverItem = { item -> openWork(item.workId.toString()) },
                             onDiscoverCatalogItem = { _, item ->
