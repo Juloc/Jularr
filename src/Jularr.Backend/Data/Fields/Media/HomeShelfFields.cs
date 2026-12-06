@@ -16,5 +16,7 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly StringField Title = new() { MaximumLength = 200, AllowBlank = false };
         /// <summary>A TV app version such as 0.3.0.</summary>
         public static readonly StringField Version = new() { MaximumLength = 32, AllowBlank = false };
+        /// <summary>Where a TV menu entry sits: "main" or "footer".</summary>
+        public static readonly StringField Place = new() { MaximumLength = 16, AllowBlank = false };
     }
 }
