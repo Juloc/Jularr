@@ -4717,7 +4717,7 @@ namespace Jularr.Frontend.Localization
             new("jobs.about.renamePlan", "Plans the renames of the Rename tab again after scans, downloads and naming changes, at the latest every hour."),
             new("jobs.about.backup", "Creates a backup when the newest one is older than the interval set by the Owner."),
             new("jobs.about.maintenance", "Cleans up expired sessions, finished operations and old files."),
-            new("jobs.about.trickplay", "Creates the thumbnails shown while seeking in videos."),
+            new("jobs.about.trickplay", "Creates the thumbnails shown while seeking, for videos played in the last 90 days; removes them from videos not played for that long."),
             new("jobs.about.subtitles", "Searches subtitles for monitored titles in the wanted languages."),
             new("jobs.about.benchmarkQueue", "Measures how fast this server transcodes video, to set the transcoding limits."),
             new("jobs.about.readingPreparation", "Prepares every book before anyone opens it, new books first: text, pictures, chapters and language, scans read by the recognizer, so a book opens ready and can be translated ahead."),
