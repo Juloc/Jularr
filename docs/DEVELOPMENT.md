@@ -92,6 +92,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
   The TV side menu comes from `/api/v1/tv/menu` (`ReadTvMenuV1`): an entry whose module is off or whose permission is missing is left out. The app always keeps home and settings.
   The TV's accent is the profile's accent from the web (`/api/v1/tv/look`); its other colours stay in the app (`TvTheme.kt`).
   Raise `ReadTvAppV1.MinimumVersion` when the server sends something older TV apps cannot show: they then show "update needed" on their home.
+- Trickplay sheets exist only for videos played within `GenerateTrickplayV1.KeepDays` (90); the job removes the others first, to keep the data volume small.
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.

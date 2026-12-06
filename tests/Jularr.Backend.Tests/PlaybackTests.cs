@@ -923,6 +923,50 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(true, await host.ScalarAsync("SELECT \"TrickplayCheckedAt\" IS NULL FROM \"StoredFiles\""));
         }
 
+        [TestMethod]
+        public async Task Trickplay_OfAVideoNobodyPlayed_IsRemoved_AndAPlayedOneKeepsItsSheets()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var thumbnails = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string> { ["Media:TrickplayPath"] = thumbnails.Path });
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false);
+            var fileId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\""))!;
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Trickplay'");
+            var folder = Path.Combine(thumbnails.Path, fileId.ToString());
+
+            async Task<bool> RunAsync()
+            {
+                await using var scope = host.Services.CreateAsyncScope();
+                return (await scope.ServiceProvider.GetRequiredService<GenerateTrickplayV1>().ExecuteAsync<UpdateResult>(new TrickplayParametersV1(), default, CancellationToken.None)).Success;
+            }
+
+            async Task GiveSheetsAsync()
+            {
+                await host.Fixture.RunSqlAsync($"UPDATE \"StoredFiles\" SET \"TrickplayFrames\" = 50, \"TrickplayCheckedAt\" = now() WHERE \"Id\" = {fileId}");
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(Path.Combine(folder, "001.jpg"), [0xFF, 0xD8, 0xFF]);
+            }
+
+            // Never played: the sheets leave and the file forgets them; it is not made again until someone plays it.
+            await GiveSheetsAsync();
+            Assert.IsTrue(await RunAsync());
+            Assert.IsFalse(Directory.Exists(folder));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"TrickplayFrames\" IS NULL AND \"TrickplayCheckedAt\" IS NULL FROM \"StoredFiles\""));
+            Assert.IsFalse(await RunAsync(), "Without FFmpeg, and with nobody playing it, there is nothing to do.");
+
+            // Played lately: the sheets stay.
+            using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", Browser);
+            Assert.AreEqual(HttpStatusCode.OK, started.StatusCode, await started.Content.ReadAsStringAsync());
+            await GiveSheetsAsync();
+            Assert.IsFalse(await RunAsync());
+            Assert.IsTrue(Directory.Exists(folder));
+
+            // Last played longer ago than the days: they leave.
+            await host.Fixture.RunSqlAsync($"UPDATE \"PlaybackSessions\" SET \"StartedAt\" = now() - interval '{GenerateTrickplayV1.KeepDays + 1} days'");
+            Assert.IsTrue(await RunAsync());
+            Assert.IsFalse(Directory.Exists(folder));
+        }
+
         internal static async Task<(long AssetId, long WorkId)> CreatePlayableAsync(Host host, string storagePath, bool wakeOnDemand, string fileName = "Film.mp4")
         {
             var mountId = await LibraryTests.CreateMountAsync(host);
