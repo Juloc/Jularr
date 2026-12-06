@@ -53,3 +53,13 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly LongField Downloads = new() { Minimum = 0 };
     }
 }
+
+namespace Jularr.Backend.Data.Fields.Library
+{
+    /// <summary>The trickplay job's own values: how long sheets stay after the last play, and the files a pass removes them from.</summary>
+    public static class TrickplayQueryFields
+    {
+        public static readonly IntField KeepDays = new() { Minimum = 1 };
+        public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 100 };
+    }
+}

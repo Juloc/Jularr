@@ -651,3 +651,39 @@ namespace Jularr.Backend.Data.Logic.Library
         public int TrackCount { get; }
     }
 }
+
+namespace Jularr.Backend.Data.Logic.Library
+{
+    internal sealed class TrickplayKeepData : BaseData
+    {
+        public TrickplayKeepData(int keepDays)
+        {
+            KeepDays = keepDays;
+        }
+
+        [DataField(typeof(TrickplayQueryFields), nameof(TrickplayQueryFields.KeepDays))]
+        public int KeepDays { get; }
+    }
+
+    internal sealed class TrickplayForgetData : BaseData
+    {
+        public TrickplayForgetData(long[] ids)
+        {
+            Ids = ids;
+        }
+
+        [DataField(typeof(TrickplayQueryFields), nameof(TrickplayQueryFields.Ids))]
+        public long[] Ids { get; }
+    }
+
+    internal sealed class TrickplayUnusedData : BaseData
+    {
+        public TrickplayUnusedData(long id)
+        {
+            Id = id;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long Id { get; }
+    }
+}

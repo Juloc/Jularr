@@ -13652,8 +13652,8 @@
    "Räumt abgelaufene Sitzungen, erledigte Vorgänge und alte Dateien auf."
   ],
   "jobs.about.trickplay": [
-   "Creates the thumbnails shown while seeking in videos.",
-   "Erstellt die Vorschaubilder, die beim Spulen in Videos erscheinen."
+   "Creates the thumbnails shown while seeking, for videos played in the last 90 days; removes them from videos not played for that long.",
+   "Erstellt die Vorschaubilder beim Spulen für Videos, die in den letzten 90 Tagen abgespielt wurden; entfernt sie bei Videos, die so lange nicht liefen."
   ],
   "jobs.about.subtitles": [
    "Searches subtitles for monitored titles in the wanted languages.",

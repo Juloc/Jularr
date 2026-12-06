@@ -13,7 +13,8 @@ using Microsoft.Extensions.Options;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // Renders the seek thumbnails of one video file per call; returns whether there was one.
+    // Renders the seek thumbnails of one video file per call, only for videos played within the days below; returns whether there was work. Sheets of a video not
+    // played for that long leave first, so the folder holds only what is watched (the owner's choice: on demand). They can always be made again.
     public sealed class GenerateTrickplayV1 : SystemService<TrickplayParametersV1, NoData>
     {
         private readonly MediaOptions _media;
@@ -32,15 +33,23 @@ namespace Jularr.Backend.Service.System.Media.V1
         protected override ModuleRequirement GetInstanceModules(TrickplayParametersV1 parameters) => ModuleRequirement.All("Library", "Playback", "Trickplay");
         protected override ServicePermission GetPermission(TrickplayParametersV1 parameters, Type resultType) => new("system.media");
 
+        // A video's sheets are kept this long after it was last played.
+        internal const int KeepDays = 90;
+
         protected override async Task<IServiceOutput> OnExecute()
         {
             var root = _media.TrickplayPath;
+            if (await RemoveUnusedAsync(root) > 0)
+            {
+                return new UpdateResult(true);
+            }
+
             if (!_transcoder.IsAvailable)
             {
                 return new UpdateResult(false);
             }
 
-            // Analysed videos on storage that is not known to be offline; failed ones again after a day.
+            // Analysed videos played within the days, on storage that is not known to be offline; the latest played first; failed ones again after a day.
             var source = await Context.ExecuteBatchAsync((ctx, ct) =>
             {
                 var sql = new SqlStatement();
@@ -77,6 +86,15 @@ namespace Jularr.Backend.Service.System.Media.V1
                                 track."StreamIndex"
                             LIMIT 1
                         ) AS video ON TRUE
+                        LEFT JOIN LATERAL (
+                            SELECT
+                                max(session."StartedAt") AS "StartedAt"
+                            FROM
+                                "PlaybackSessions" AS session
+                            WHERE
+                                session."StoredFileId" = file."Id"
+                                AND session."StartedAt" >= now() - make_interval(days => @KeepDays)
+                        ) AS played ON TRUE
                     WHERE
                         file."TrickplayFrames" IS NULL
                         AND (file."TrickplayCheckedAt" IS NULL OR file."TrickplayCheckedAt" < now() - interval '1 day')
@@ -85,11 +103,14 @@ namespace Jularr.Backend.Service.System.Media.V1
                         AND file."MissingSince" IS NULL
                         AND NOT file."IsSubtitle"
                         AND coalesce(state."StorageAvailabilityTypeId", 1) = 1
+                        AND played."StartedAt" IS NOT NULL
                     ORDER BY
                         file."TrickplayCheckedAt" NULLS FIRST,
+                        played."StartedAt" DESC,
                         file."Id"
                     LIMIT 1;
                     """;
+                sql.Parameters.Add(new TrickplayKeepData(KeepDays));
                 return ctx.ReadSql.ReadOptionalAsync<TrickplaySourceData>(sql, ct);
             }, CancellationToken);
             if (source is null)
@@ -139,6 +160,28 @@ namespace Jularr.Backend.Service.System.Media.V1
 
             await SaveAsync(source, frames);
             return new UpdateResult(true);
+        }
+
+        // The sheets of up to a pass of videos not played within the days: the folder leaves, then the file forgets its frames, so it is made again when played.
+        private async Task<int> RemoveUnusedAsync(string root)
+        {
+            var unused = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadUnusedTrickplayAsync(new TrickplayKeepData(KeepDays), ct), CancellationToken);
+            foreach (var fileId in unused)
+            {
+                var folder = Trickplay.Folder(root, fileId);
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+
+            if (unused.Count > 0)
+            {
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.ForgetTrickplayAsync(new TrickplayForgetData([.. unused]), ct);
+                    return true;
+                }, CancellationToken);
+            }
+
+            return unused.Count;
         }
 
         private Task<bool> SaveAsync(TrickplaySourceData source, int? frames) =>

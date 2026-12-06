@@ -184,6 +184,53 @@ namespace Jularr.Backend.Logic.Library
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // Files with sheets that nobody played within the days, a pass at a time.
+        public static async Task<IReadOnlyList<long>> ReadUnusedTrickplayAsync(this LogicContext ctx, TrickplayKeepData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    file."Id"
+                FROM
+                    "StoredFiles" AS file
+                WHERE
+                    file."TrickplayFrames" IS NOT NULL
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "PlaybackSessions" AS session
+                        WHERE
+                            session."StoredFileId" = file."Id"
+                            AND session."StartedAt" >= now() - make_interval(days => @KeepDays)
+                    )
+                ORDER BY
+                    file."Id"
+                LIMIT 100;
+                """;
+            sql.Parameters.Add(data);
+            return [.. (await ctx.ReadSql.ReadListAsync<TrickplayUnusedData>(sql, ct)).Select(file => file.Id)];
+        }
+
+        // The sheets are gone: the files forget their frames and are looked at again when played.
+        public static async Task ForgetTrickplayAsync(this LogicContext ctx, TrickplayForgetData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "StoredFiles" AS file
+                SET
+                    "TrickplayFrames" = NULL,
+                    "TrickplayCheckedAt" = NULL
+                WHERE
+                    file."Id" = ANY(@Ids);
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         // Looked at now; a file changed meanwhile is looked at again.
         public static async Task SaveSubtitlesCheckedAsync(this LogicContext ctx, SubtitleCheckData data, CancellationToken ct)
         {
