@@ -30,8 +30,11 @@ object TvPlayerDesignLoader {
     @Volatile
     private var cached: TvPlayerDesign? = null
 
-    fun load(context: Context): TvPlayerDesign =
-        cached ?: parse(context.applicationContext ?: context).also { cached = it }
+    /** The built-in tokens, with the server's accent (TvLook) in place of the built-in one when it sent one. */
+    fun load(context: Context): TvPlayerDesign {
+        val design = cached ?: parse(context.applicationContext ?: context).also { cached = it }
+        return TvLook.accent?.let { design.copy(accent = Color(it)) } ?: design
+    }
 
     private fun parse(context: Context): TvPlayerDesign {
         val config = PlayerDesignConfigLoader.load(context)
