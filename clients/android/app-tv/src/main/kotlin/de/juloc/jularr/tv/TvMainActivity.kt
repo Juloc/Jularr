@@ -16,6 +16,7 @@ class TvMainActivity : ComponentActivity() {
         val sessionStore = TvSessionStore(applicationContext)
         val deviceSession = TvV1DeviceSession(sessionStore)
         TvTexts.restore(applicationContext)
+        TvMenu.restore(applicationContext)
 
         setContent {
             JularrTvTheme {

@@ -89,6 +89,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
   The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
   never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
   The TV home's rows and their order come from `/api/v1/tv/home` (`ReadTvHomeV1.DiscoverRows`); the app draws the kinds it knows and skips the rest.
+  The TV side menu comes from `/api/v1/tv/menu` (`ReadTvMenuV1`): an entry whose module is off or whose permission is missing is left out. The app always keeps home and settings.
   Raise `ReadTvAppV1.MinimumVersion` when the server sends something older TV apps cannot show: they then show "update needed" on their home.
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.

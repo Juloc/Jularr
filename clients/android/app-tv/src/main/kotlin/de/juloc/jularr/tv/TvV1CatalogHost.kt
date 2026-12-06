@@ -121,6 +121,15 @@ fun TvV1CatalogHost(
     LaunchedEffect(profileApi, capabilities) {
         runCatching { profileApi.texts("tv.") }.onSuccess { if (it.isNotEmpty()) TvTexts.replace(textContext, it) }
     }
+    // The side menu as this server and profile have it. Offline the last one stays.
+    LaunchedEffect(catalog, capabilities) {
+        try {
+            TvMenu.replace(textContext, catalog.tvMenu())
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+        }
+    }
     val scope = rememberCoroutineScope()
     val playbackExtras = remember(serverOrigin, deviceSession) {
         HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())

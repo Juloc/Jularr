@@ -80,6 +80,13 @@ class HttpTvCatalogV1Client(
         if (missing.statusCode == 404) null else throw missing
     }
 
+    override suspend fun tvMenu(): List<TvMenuEntryV1>? = try {
+        readArray(TvCatalogV1Routes.TvMenu).objects { TvMenuEntryV1(getString("kind"), getString("place")) }
+    } catch (missing: AppApiException) {
+        // An older server has no TV menu: the app keeps its own.
+        if (missing.statusCode == 404) null else throw missing
+    }
+
     override suspend fun discoverScopes(): List<TvDiscoverScopeV1> =
         readArray(TvCatalogV1Routes.DiscoverScopes).objects { discoverScope() }
 

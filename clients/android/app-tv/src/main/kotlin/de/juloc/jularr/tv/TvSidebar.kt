@@ -56,15 +56,14 @@ private data class TvSidebarItem(
     val memoryKey: String,
 )
 
-private val mainNavigation = listOf(
+// Every entry the app can draw. Which of them show, and in which order, is the server's (TvMenu).
+private val sidebarItems = listOf(
     TvSidebarItem(TvRoute.Search, R.string.tv_sidebar_search, Icons.Outlined.Search, "search"),
     TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Outlined.Home, "home"),
     TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.BookmarkBorder, "watchlist"),
-)
-private val footerNavigation = listOf(
     TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_profile_switch_profile, Icons.Outlined.AccountCircle, "profile_select"),
     TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Settings, "settings"),
-)
+).associateBy { it.route }
 
 /** Width the rail takes from the layout; when focused it widens over the content instead of pushing it. */
 internal val TvRailWidth = 80.dp
@@ -109,9 +108,10 @@ fun TvSidebar(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Spacer(Modifier.weight(1f))
-            mainNavigation.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            val layout = TvMenu.layout
+            layout.main.mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
             Spacer(Modifier.weight(1f))
-            footerNavigation.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            layout.footer.mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
         }
     }
 }

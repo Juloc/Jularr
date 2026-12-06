@@ -14,6 +14,7 @@ object TvCatalogV1Routes {
     const val HomeLayout = "$base/home/layout"
     const val TvHome = "$base/tv/home"
     const val TvApp = "$base/tv/app"
+    const val TvMenu = "$base/tv/menu"
     const val DiscoverScopes = "$base/discover/scopes"
     const val DiscoverShelves = "$base/discover/shelves"
     const val DiscoverFeed = "$base/discover/feed"
