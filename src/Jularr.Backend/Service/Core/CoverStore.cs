@@ -144,7 +144,8 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        // The original as downloaded, then each width in the one format; a width the tools cannot make in it is made in the next one, and without any the original answers.
+        // The original as downloaded, then each width in the one format; a width the tools cannot make in it is made in the next one. Once every width is made the
+        // original leaves (the owner's choice: only the sizes the pages show are kept); without the tools it stays and answers.
         private async Task WriteAsync(WorkCoverTargetData target, byte[] bytes, string contentType, CoverFormat format, CancellationToken ct)
         {
             var folder = Folder(target.WorkId);
@@ -161,9 +162,15 @@ namespace Jularr.Backend.Service.Core
 
                 var original = Path.Combine(folder, name + "." + CoverClient.Extension(contentType));
                 File.Move(temporary, original, overwrite: true);
+                var made = true;
                 foreach (var width in CoverPaths.Widths(target.CoverKindId))
                 {
-                    await ScaleAsync(original, Path.Combine(folder, name + "-" + width.ToString(CultureInfo.InvariantCulture)), width, format, ct);
+                    made &= await ScaleAsync(original, Path.Combine(folder, name + "-" + width.ToString(CultureInfo.InvariantCulture)), width, format, ct) is not null;
+                }
+
+                if (made)
+                {
+                    File.Delete(original);
                 }
             }
             finally
@@ -249,7 +256,14 @@ namespace Jularr.Backend.Service.Core
                 return chosen;
             }
 
-            return File.Exists(original) ? new CoverFile(original, null, originalContentType, Written(original)) : null;
+            if (File.Exists(original))
+            {
+                return new CoverFile(original, null, originalContentType, Written(original));
+            }
+
+            // The original is not kept: the largest width answers for it.
+            var largest = CoverPaths.Widths(kind).Max();
+            return width == largest ? null : await ChooseAsync(Path.Combine(folder, name + "-" + largest.ToString(CultureInfo.InvariantCulture)), original, largest, accepts, ct);
         }
 
         // The stored width the client takes; when the only stored format is one it does not name, a WebP or JPEG made from the original for this answer and kept nowhere.
@@ -268,8 +282,29 @@ namespace Jularr.Backend.Service.Core
             }
 
             var extension = CoverPaths.Derive(accepts);
-            var bytes = File.Exists(original) ? await DeriveAsync(original, width, extension, ct) : null;
-            return bytes is null ? null : new CoverFile(null, bytes, WidthContentType(extension), Written(original));
+            var stored = stem + "." + present[0].Extension;
+            var source = File.Exists(original) ? original : stored;
+            var bytes = await WithReadableAsync(source, path => DeriveAsync(path, width, extension, ct), ct);
+            return bytes is null ? null : new CoverFile(null, bytes, WidthContentType(extension), Written(source));
+        }
+
+        // Runs the work on a file ffmpeg can read: the file itself, or a JPEG XL width decoded to PNG for it alone. Null when it cannot be decoded.
+        private async Task<T?> WithReadableAsync<T>(string path, Func<string, Task<T?>> work, CancellationToken ct) where T : class
+        {
+            if (!path.EndsWith(".jxl", StringComparison.Ordinal))
+            {
+                return await work(path);
+            }
+
+            var decoded = Path.Combine(Path.GetTempPath(), "jularr-cover-" + Guid.NewGuid().ToString("N") + ".png");
+            try
+            {
+                return await jxl.DecodeAsync(path, decoded, ct) ? await work(decoded) : null;
+            }
+            finally
+            {
+                File.Delete(decoded);
+            }
         }
 
         private async Task<byte[]?> DeriveAsync(string original, int width, string extension, CancellationToken ct)
@@ -291,17 +326,13 @@ namespace Jularr.Backend.Service.Core
 
         private static DateTimeOffset Written(string path) => new(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
 
-        // The widths of one stored cover in this format, made again from its download; a width already in it only loses the files of other formats, and the download is never touched. False when it is gone or no tool could make a width.
+        // The widths of one stored cover in this format, made again from its download, or where that is not kept from the width's own file; a width already in it only
+        // loses the files of other formats. False when nothing is left to make it from or no tool could make a width.
         public async Task<bool> ConvertAsync(WorkCoverConvertData cover, CoverFormat format, CancellationToken ct)
         {
             var folder = Folder(cover.WorkId);
             var name = CoverPaths.Name(cover.CoverKindId, cover.WorkUnitId);
             var original = Path.Combine(folder, name + "." + CoverClient.Extension(cover.ContentType));
-            if (!File.Exists(original))
-            {
-                return false;
-            }
-
             var converted = true;
             foreach (var width in CoverPaths.Widths(cover.CoverKindId))
             {
@@ -311,9 +342,17 @@ namespace Jularr.Backend.Service.Core
                 {
                     RemoveOtherFormats(stem, target);
                 }
-                else
+                else if (File.Exists(original))
                 {
                     converted &= await ScaleAsync(original, stem, width, format, ct) is not null;
+                }
+                else if (CoverPaths.WidthFormats.FirstOrDefault(stored => File.Exists(stem + "." + stored.Extension)) is { Extension: { } extension })
+                {
+                    converted &= await WithReadableAsync(stem + "." + extension, path => ScaleAsync(path, stem, width, format, ct), ct) is not null;
+                }
+                else
+                {
+                    converted = false;
                 }
             }
 
@@ -498,7 +537,8 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        // Files no stored cover refers to: those of deleted Works, of replaced images and of interrupted writes.
+        // Files no stored cover refers to: those of deleted Works, of replaced images and of interrupted writes. An original whose widths are all made leaves too, so
+        // covers kept before originals were given up shrink with the next sweep.
         public async Task<int> SweepAsync(LogicContext context, CancellationToken ct)
         {
             if (!IsEnabled || !Directory.Exists(options.Value.CoversPath))
@@ -521,7 +561,8 @@ namespace Jularr.Backend.Service.Core
                     {
                         var match = StoredFile().Match(global::System.IO.Path.GetFileName(file));
                         // A file just written may not be recorded yet.
-                        var stale = !match.Success || names is null || !names.Contains(match.Groups[1].Value);
+                        var stale = !match.Success || names is null || !names.Contains(match.Groups[1].Value)
+                            || match.Groups[2].Length == 0 && WidthsMade(folder.Path, match.Groups[1].Value);
                         if (stale && File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-1))
                         {
                             File.Delete(file);
@@ -539,7 +580,15 @@ namespace Jularr.Backend.Service.Core
             return removed;
         }
 
-        [GeneratedRegex("^(poster|backdrop|unit-[0-9]+)(?:-[0-9]+)?\\.(?:jpg|png|gif|webp|avif|jxl)$", RegexOptions.CultureInvariant)]
+        // Every width of this cover is stored in one of the width formats.
+        private static bool WidthsMade(string folder, string name)
+        {
+            var kind = name switch { "poster" => CoverKind.Poster, "backdrop" => CoverKind.Backdrop, _ => CoverKind.UnitImage };
+            return CoverPaths.Widths(kind).All(width => CoverPaths.WidthFormats.Any(format =>
+                File.Exists(Path.Combine(folder, name + "-" + width.ToString(CultureInfo.InvariantCulture) + "." + format.Extension))));
+        }
+
+        [GeneratedRegex("^(poster|backdrop|unit-[0-9]+)(-[0-9]+)?\\.(?:jpg|png|gif|webp|avif|jxl)$", RegexOptions.CultureInvariant)]
         private static partial Regex StoredFile();
 
         [GeneratedRegex("^([0-9a-f]{32})-([0-9]{3,4})\\.(jxl|webp|jpg)$", RegexOptions.CultureInvariant)]

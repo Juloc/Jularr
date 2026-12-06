@@ -140,6 +140,9 @@ namespace Jularr.Backend.Tests
 
             Assert.AreEqual(0, Directory.EnumerateFiles(folder, "*.webp").Count() + Directory.EnumerateFiles(folder, "*.jpg").Count());
             Assert.IsFalse(Directory.EnumerateFiles(folder, "*.partial*").Any());
+            // Every width is made, so the originals are not kept.
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "poster.png")));
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "backdrop.png")));
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"WorkCovers\" WHERE \"FormatId\" = 1"));
             var poster = (string)(await host.ScalarAsync("SELECT \"Value\" FROM \"WorkMetadataFacts\" WHERE \"FactKey\" = 'Poster'"))!;
             var narrowAddress = poster.Replace("poster?", "poster-250?", StringComparison.Ordinal);
@@ -172,7 +175,12 @@ namespace Jularr.Backend.Tests
             }
 
             Assert.AreEqual(0, Directory.EnumerateFiles(folder, "*.jxl").Count());
-            Assert.IsTrue(File.Exists(Path.Combine(folder, "poster.png")));
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "poster.png")));
+
+            // Without an original, the address with no width is answered by the largest width.
+            using var full = await GetAsync(host, poster, "image/webp,*/*");
+            Assert.AreEqual(HttpStatusCode.OK, full.StatusCode);
+            Assert.AreEqual("image/webp", full.Content.Headers.ContentType!.MediaType);
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"WorkCovers\" WHERE \"FormatId\" = 2"));
         }
 
@@ -509,6 +517,23 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(Directory.Exists(orphanFolder.FullName));
             Assert.IsFalse(File.Exists(leftover));
             Assert.IsTrue(File.Exists(Path.Combine(root, workId.ToString(), "poster.png")));
+
+            // An original from before, once its widths are all stored, leaves with the next sweep; one with a width missing stays.
+            var folder = Path.Combine(root, workId.ToString());
+            foreach (var name in new[] { "poster-250.webp", "poster-500.webp", "backdrop-500.webp" })
+            {
+                await File.WriteAllBytesAsync(Path.Combine(folder, name), [1, 2, 3]);
+            }
+
+            foreach (var name in new[] { "poster.png", "backdrop.png" })
+            {
+                File.SetLastWriteTimeUtc(Path.Combine(folder, name), DateTime.UtcNow.AddDays(-1));
+            }
+
+            await RunAsync(host, scope => scope.ServiceProvider.GetRequiredService<CleanCoversV1>().ExecuteAsync<Jularr.Backend.Data.Common.UpdateResult>(new CoverParametersV1(), default));
+            Assert.IsFalse(File.Exists(Path.Combine(folder, "poster.png")));
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "backdrop.png")), "backdrop-1280 is missing, so the original still answers.");
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "poster-250.webp")));
         }
 
         [TestMethod]
