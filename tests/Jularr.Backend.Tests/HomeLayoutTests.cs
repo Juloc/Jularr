@@ -83,6 +83,29 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(ReadTvAppV1.MinimumVersion, (await app.Content.ReadFromJsonAsync<TvAppV1>())!.MinimumVersion);
         }
 
+        [TestMethod]
+        public async Task TvMenu_LeavesOutEntriesWhoseModuleIsOff_AndKeepsHomeAndSettings()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+
+            var menu = await ReadTvMenuAsync(host);
+            CollectionAssert.AreEqual(new[] { "search:main", "home:main", "watchlist:main", "profiles:footer", "settings:footer" },
+                menu.Select(entry => entry.Kind + ":" + entry.Place).ToArray());
+
+            // With the library off, its search and watchlist leave the TV's menu; home and settings stay.
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Library'");
+            menu = await ReadTvMenuAsync(host);
+            CollectionAssert.AreEqual(new[] { "home", "profiles", "settings" }, menu.Select(entry => entry.Kind).ToArray());
+        }
+
+        private static async Task<IReadOnlyList<TvMenuEntryV1>> ReadTvMenuAsync(AuthenticationTests.Host host)
+        {
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/menu");
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<BaseDataList<TvMenuEntryV1>>())!;
+        }
+
         private static async Task<IReadOnlyList<TvHomeRowV1>> ReadTvAsync(AuthenticationTests.Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/home");

@@ -34,4 +34,27 @@ namespace Jularr.Backend.Data.User.Home.V1
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.DiscoverFeedTypeId), false)]
         public DiscoverFeedType? DiscoverFeedTypeId { get; }
     }
+
+    public sealed class TvMenuParametersV1 : BaseParameters
+    {
+    }
+
+    /// <summary>
+    /// One entry of the TV's side menu, in order. Kinds: "search", "home", "watchlist", "profiles", "settings"; places: "main", "footer".
+    /// The TV draws the kinds it knows and skips the others, and always keeps home and settings, so nobody is locked out.
+    /// </summary>
+    public sealed class TvMenuEntryV1 : BaseResponse
+    {
+        public TvMenuEntryV1(string kind, string place)
+        {
+            Kind = kind;
+            Place = place;
+        }
+
+        [DataField(typeof(TvHomeRowFields), nameof(TvHomeRowFields.Kind))]
+        public string Kind { get; }
+
+        [DataField(typeof(TvHomeRowFields), nameof(TvHomeRowFields.Place))]
+        public string Place { get; }
+    }
 }
