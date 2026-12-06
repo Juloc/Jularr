@@ -47,7 +47,8 @@ internal object TvPalette {
 @Composable
 internal fun JularrTvTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val scheme = remember(context) { jularrTvColorScheme(TvPlayerDesignLoader.load(context)) }
+    val accent = TvLook.accent // read here, so a new accent from the server redraws the app
+    val scheme = remember(context, accent) { jularrTvColorScheme(TvPlayerDesignLoader.load(context)) }
     MaterialTheme(colorScheme = scheme) {
         // tv-material3 text outside a Surface defaults to black; on this dark app it must default to light.
         CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)

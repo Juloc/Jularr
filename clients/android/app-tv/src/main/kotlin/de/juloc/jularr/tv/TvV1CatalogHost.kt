@@ -130,6 +130,15 @@ fun TvV1CatalogHost(
         } catch (_: Exception) {
         }
     }
+    // The profile's accent, as chosen on the web. Offline the last one stays.
+    LaunchedEffect(catalog, capabilities) {
+        try {
+            TvLook.replace(textContext, catalog.tvAccent())
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+        }
+    }
     val scope = rememberCoroutineScope()
     val playbackExtras = remember(serverOrigin, deviceSession) {
         HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())

@@ -87,6 +87,13 @@ class HttpTvCatalogV1Client(
         if (missing.statusCode == 404) null else throw missing
     }
 
+    override suspend fun tvAccent(): String? = try {
+        readObject(TvCatalogV1Routes.TvLook).getString("accentHex")
+    } catch (missing: AppApiException) {
+        // An older server sends no colours: the app keeps its own.
+        if (missing.statusCode == 404) null else throw missing
+    }
+
     override suspend fun discoverScopes(): List<TvDiscoverScopeV1> =
         readArray(TvCatalogV1Routes.DiscoverScopes).objects { discoverScope() }
 

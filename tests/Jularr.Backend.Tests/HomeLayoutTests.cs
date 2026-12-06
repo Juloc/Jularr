@@ -99,6 +99,24 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new[] { "home", "profiles", "settings" }, menu.Select(entry => entry.Kind).ToArray());
         }
 
+        [TestMethod]
+        public async Task TvLook_GivesTheProfilesAccent()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+
+            Assert.AreEqual("#8040f7", await ReadTvAccentAsync(host));
+            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"AccentHex\" = '#c8102e'");
+            Assert.AreEqual("#c8102e", await ReadTvAccentAsync(host));
+        }
+
+        private static async Task<string> ReadTvAccentAsync(AuthenticationTests.Host host)
+        {
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/look");
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<TvLookV1>())!.AccentHex;
+        }
+
         private static async Task<IReadOnlyList<TvMenuEntryV1>> ReadTvMenuAsync(AuthenticationTests.Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/tv/menu");

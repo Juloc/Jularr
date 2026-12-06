@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Fields.Profile;
 
 namespace Jularr.Backend.Data.User.Home.V1
 {
@@ -56,5 +57,24 @@ namespace Jularr.Backend.Data.User.Home.V1
 
         [DataField(typeof(TvHomeRowFields), nameof(TvHomeRowFields.Place))]
         public string Place { get; }
+    }
+
+    public sealed class TvLookParametersV1 : BaseParameters
+    {
+    }
+
+    /// <summary>
+    /// The TV's colours, from the current profile: the accent the profile chose on the web. The TV keeps its own colours for a value it
+    /// cannot read, and on an older server.
+    /// </summary>
+    public sealed class TvLookV1 : BaseResponse
+    {
+        public TvLookV1(string accentHex)
+        {
+            AccentHex = accentHex;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.AccentHex))]
+        public string AccentHex { get; }
     }
 }
