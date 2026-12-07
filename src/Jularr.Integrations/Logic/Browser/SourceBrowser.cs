@@ -671,6 +671,36 @@ namespace Jularr.Integrations.Logic.Browser
             _display = null;
         }
 
+        // Chrome's cache may grow while it runs; this caps it.
+        private const long DiskCacheBytes = 100L * 1024 * 1024;
+
+        // What Chrome only keeps to load pages faster. Cookies, local storage and logins stay, so a source keeps its session.
+        private static readonly string[] CacheFolders =
+        [
+            "Default/Cache", "Default/Code Cache", "Default/GPUCache", "Default/DawnGraphiteCache", "Default/DawnWebGPUCache",
+            "Default/Service Worker/CacheStorage", "GrShaderCache", "GraphiteDawnCache", "ShaderCache", "component_crx_cache",
+        ];
+
+        // Before the browser starts, its caches are emptied; a folder still in use stays for the next start.
+        internal static void ClearCaches(string profile)
+        {
+            foreach (var folder in CacheFolders)
+            {
+                var path = Path.Combine(profile, folder);
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        Directory.Delete(path, true);
+                    }
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // It is emptied at the next start.
+                }
+            }
+        }
+
         // The browser starts on the first use and keeps its profile, so the source's check is passed once.
         private async Task StartBrowserAsync(CancellationToken ct)
         {
@@ -713,10 +743,12 @@ namespace Jularr.Integrations.Logic.Browser
                 }
             }
 
+            ClearCaches(_profile);
+
             // A browser with a chosen port answers the source's check; one that picks its own does not.
             var port = _options.Port > 0 ? _options.Port : FreePort();
             var executable = BrowserPath ?? throw new SourceBrowserException("Chrome is not installed.");
-            var arguments = $"--remote-debugging-port={port} --user-data-dir=\"{_profile}\" --no-first-run --no-default-browser-check --window-size=1280,900 about:blank";
+            var arguments = $"--remote-debugging-port={port} --user-data-dir=\"{_profile}\" --disk-cache-size={DiskCacheBytes} --no-first-run --no-default-browser-check --window-size=1280,900 about:blank";
             if (!_options.AllowPrivateAddressesForTests)
             {
                 _egress = new BrowserEgressProxy();
