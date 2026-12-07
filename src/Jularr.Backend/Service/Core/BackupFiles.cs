@@ -61,6 +61,33 @@ namespace Jularr.Backend.Service.Core
         private static Task WriteManifestAsync(string folder, DateTime createdAt, int schemaVersion, string fingerprint, BackupKindType kind, CancellationToken ct) =>
             File.WriteAllTextAsync(Path.Combine(folder, ManifestName), JsonSerializer.Serialize(new BackupManifest(fingerprint, createdAt, schemaVersion, kind), ManifestJson), ct);
 
+        // The folder backups go to: the Owner's choice, else the deployment's default.
+        public static string Folder(string? chosen, BackupOptions options) => string.IsNullOrWhiteSpace(chosen) ? options.Path : chosen;
+
+        // The same options with the Owner's folder.
+        public static BackupOptions In(BackupOptions options, string folder) => new() { Path = folder, KeyDirectory = options.KeyDirectory, Passphrase = options.Passphrase };
+
+        // A folder the Owner names must exist and take a file; checked when it is saved, so a backup never fails on it later.
+        public static bool IsUsable(string folder)
+        {
+            if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
+            {
+                return false;
+            }
+
+            var probe = Path.Combine(folder, ".jularr-write-check-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                File.WriteAllBytes(probe, []);
+                File.Delete(probe);
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
         // Startup upgrades and scheduled backups publish the same complete folder format.
         public static async Task CreateAsync(BackupOptions options, PostgresBackupTools tools, DateTime now, int schemaVersion, string fingerprint, BackupKindType kind, CancellationToken ct, bool requiresKeys = false)
         {

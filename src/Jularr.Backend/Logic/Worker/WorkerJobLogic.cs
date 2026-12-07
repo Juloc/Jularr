@@ -38,6 +38,7 @@ namespace Jularr.Backend.Logic.Worker
                 SELECT
                     settings."BackupIntervalHours",
                     settings."BackupKeep",
+                    settings."BackupPath",
                     settings."ProviderSyncIntervalMinutes",
                     settings."WantedSearchIntervalMinutes"
                 FROM

@@ -10,9 +10,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Frontend.Pages.Admin.Backup
 {
     // Database backups of the instance; during setup a backup can replace the new instance.
-    public sealed class BackupModel(ReadBackupsV1 read, QueueBackupV1 queue, DeleteBackupV1 delete, RestoreBackupV1 restore, IAntiforgery antiforgery) : JularrPage
+    public sealed class BackupModel(ReadBackupsV1 read, QueueBackupV1 queue, DeleteBackupV1 delete, RestoreBackupV1 restore, SaveBackupFolderV1 saveFolder, IAntiforgery antiforgery) : JularrPage
     {
         private string? _failedRestore;
+        private SaveBackupFolderDataV1? _folderInput;
 
         private BackupsV1? _backups;
 
@@ -24,7 +25,7 @@ namespace Jularr.Frontend.Pages.Admin.Backup
             page.Navigation("nav.admin");
             page.Asset("Pages/Admin/Backup/Backup.entry.scss");
             var csrf = antiforgery.GetAndStoreTokens(HttpContext).RequestToken;
-            if (FormError is not null && _failedRestore is null) page.Content.Add(new P(new Text(FormError.ResourceKey)).Attribute("role", "alert"));
+            if (FormError is not null && _failedRestore is null && _folderInput is null) page.Content.Add(new P(new Text(FormError.ResourceKey)).Attribute("role", "alert"));
             if (_backups is not { } backups) return;
 
             // State of the latest run.
@@ -44,6 +45,17 @@ namespace Jularr.Frontend.Pages.Admin.Backup
                     .Content("admin.backup.compatible", item => new Text(item.IsCompatible ? "common.yes" : "admin.backup.otherVersion"))
                     .Content("common.actions", item => new Div([.. Actions(item, backups.CanRestore, csrf)]).Class("backup__actions"))
                 : new P(new Text("admin.backup.empty")));
+
+            // Where backups go: the Owner may name a folder outside the data volume.
+            page.Content.Add(new Section(
+                new H2(new Text("admin.backup.folder")),
+                new P(new Text("admin.backup.folderNow"), new ValueText(" "), backups.ChosenFolder is null ? new Text("admin.backup.folderDefault") : new Strong(new ValueText(backups.Folder)),
+                    new ValueText(".")),
+                new Form<SaveBackupFolderDataV1>(form =>
+                {
+                    form.Text(data => data.Folder, "admin.backup.folder", "off");
+                    form.Submit("common.save");
+                }, Home + "?handler=Folder", csrf, _folderInput ?? new SaveBackupFolderDataV1(backups.ChosenFolder), _folderInput is not null ? FormError : null)).Class("ui-section"));
         }
 
         private IEnumerable<IUiComponent> Actions(BackupV1 item, bool canRestore, string? csrf)
@@ -75,6 +87,13 @@ namespace Jularr.Frontend.Pages.Admin.Backup
         public async Task<IActionResult> OnPostCreateAsync()
         {
             await queue.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), default, HttpContext.RequestAborted);
+            return LocalRedirect(Home);
+        }
+
+        public async Task<IActionResult> OnPostFolderAsync(string? folder)
+        {
+            _folderInput = new SaveBackupFolderDataV1(folder);
+            await saveFolder.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), _folderInput, HttpContext.RequestAborted);
             return LocalRedirect(Home);
         }
 

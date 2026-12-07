@@ -495,7 +495,8 @@ Ein Release ist ein Git-Tag `vX.Y.Z`; der Workflow baut das Image und veröffent
 (und `latest`). Ablauf von Migration und Release: [Entwicklung](docs/DEVELOPMENT.md).
 
 Backups (`/Admin/Backup`) sichern die Datenbank mit `pg_dump` samt
-Schlüsselbund in `DataPath/backups` (abweichend `Backup:Path`); automatisch im
+Schlüsselbund in `DataPath/backups` (abweichend `Backup:Path`, oder ein Ordner, der unter `/Admin/Backup` gewählt wird;
+im Container muss er gemountet sein); automatisch im
 Intervall der Instanz-Einstellungen (Standard 24 Stunden, 0 aus). Jedes Backup trägt seine Art (Automatisch, Update vor einer
 Migration, Manuell über „Jetzt sichern“); von automatischen und Update-Backups bleiben die neuesten (Standard 3, mindestens 1),
 aufgeräumt wird nach jedem davon. Manuelle Backups zählen nicht mit und werden nur von Hand gelöscht.

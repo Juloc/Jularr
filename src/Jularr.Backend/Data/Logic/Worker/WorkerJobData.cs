@@ -110,9 +110,10 @@ namespace Jularr.Backend.Data.Logic.Worker
     // The Owner's intervals for the jobs that have one.
     internal sealed class WorkerSettingsData : BaseData
     {
-        public WorkerSettingsData(int backupIntervalHours, int backupKeep, int providerSyncIntervalMinutes, int wantedSearchIntervalMinutes)
+        public WorkerSettingsData(int backupIntervalHours, int backupKeep, int providerSyncIntervalMinutes, int wantedSearchIntervalMinutes, string? backupPath = null)
         {
             BackupKeep = backupKeep;
+            BackupPath = backupPath;
             BackupIntervalHours = backupIntervalHours;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
@@ -123,6 +124,9 @@ namespace Jularr.Backend.Data.Logic.Worker
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupKeep))]
         public int BackupKeep { get; }
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath), false)]
+        public string? BackupPath { get; }
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.ProviderSyncIntervalMinutes))]
         public int ProviderSyncIntervalMinutes { get; }
