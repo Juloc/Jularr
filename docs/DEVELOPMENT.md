@@ -55,6 +55,7 @@ CI runs on PRs to `main`; the label `ci/full` adds the full regression. The clas
 - New file `database/migrations/NNNN_short_name.sql`: the next number without gaps, plain SQL without `BEGIN`/`COMMIT`, guards such as
   `IF NOT EXISTS` where they help.
 - Never change a released migration; fix it with the next one. Test it in `DatabaseMigrationTests` (baseline, data, migration, data kept).
+- The account-only test host (`AuthenticationTests.Host` without library) applies only the migrations it names. A new column that code reads on every host (for example `InstanceSettings`, read by the worker) goes into that list, and the PR runs with label `ci/full`.
 - On start Jularr backs up the database and keys, then runs all pending migrations in one transaction. On failure nothing changes and a
   maintenance page is shown; start the previous version.
 - `node scripts/freeze-baseline.mjs` is for releases only.
