@@ -656,6 +656,12 @@ namespace Jularr.Backend.Tests
                     {
                         await template.RunSqlAsync(migration.Statement);
                     }
+
+                    // The worker reads the instance settings on every host, so their columns are current too.
+                    foreach (var migration in DatabaseBaseline.Migrations.Where(migration => migration.Name is "0072_backup_folder"))
+                    {
+                        await template.RunSqlAsync(migration.Statement);
+                    }
                 }
 
                 await template.RunSqlAsync("UPDATE \"Accounts\" SET \"AccountRoleTypeId\" = 1 WHERE \"Id\" = 41");
