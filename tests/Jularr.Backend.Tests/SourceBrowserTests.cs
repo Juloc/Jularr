@@ -26,6 +26,35 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void Caches_AreEmptiedBeforeTheBrowserStarts_ButCookiesAndStorageStay()
+        {
+            using var directory = new TemporaryDirectory();
+            var profile = directory.Path;
+            string[] kept = ["Default/Cookies", "Default/Local Storage/leveldb/000001.log", "Default/Service Worker/Database/CURRENT", "Local State"];
+            string[] removed = ["Default/Cache/Cache_Data/data_0", "Default/Code Cache/js/index", "Default/GPUCache/data_1", "Default/Service Worker/CacheStorage/abc/index", "GrShaderCache/data_0"];
+            foreach (var file in kept.Concat(removed))
+            {
+                var path = Path.Combine(profile, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "x");
+            }
+
+            SourceBrowser.ClearCaches(profile);
+
+            foreach (var file in kept)
+            {
+                Assert.IsTrue(File.Exists(Path.Combine(profile, file)), file);
+            }
+
+            Assert.IsFalse(Directory.Exists(Path.Combine(profile, "Default/Cache")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(profile, "Default/Code Cache")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(profile, "Default/GPUCache")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(profile, "Default/Service Worker/CacheStorage")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(profile, "GrShaderCache")));
+            SourceBrowser.ClearCaches(Path.Combine(profile, "missing"));
+        }
+
+        [TestMethod]
         [DataRow("CONNECT 127.0.0.1:443 HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\n\\r\\n")]
         [DataRow("CONNECT 169.254.169.254:443 HTTP/1.1\\r\\nHost: 169.254.169.254\\r\\n\\r\\n")]
         [DataRow("CONNECT localhost:443 HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n")]

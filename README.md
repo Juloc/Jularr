@@ -89,6 +89,8 @@ für Linux x64 oder arm64 nach `DataPath/browser/managed`. Die Versionsmetadaten
 und das Paket stammen von festgelegten offiziellen HTTPS-Adressen; bei einem Update
 wird die bisherige Installation bis zur geprüften Bereitstellung behalten.
 Download und Entpacken haben Größen- und Pfadgrenzen.
+Vor jedem Start leert Jularr die Caches im Profil des Browsers (höchstens 100 MB, solange er läuft);
+Cookies und Local Storage bleiben, damit eine Quelle ihre Sitzung behält.
 Der Hintergrunddienst aktiviert Chrome nach der Installation automatisch. Ein Neustart
 oder eine Container-Neuerstellung behält den Browser unter dem persistenten `/data`.
 Der Installationsfortschritt und Fehler erscheinen unter `/Admin/Browser`; die
