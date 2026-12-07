@@ -35,7 +35,6 @@ namespace Jularr.Backend.Service.System.Backup.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            var root = _options.Path;
             var (settings, request) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var sql = new SqlStatement();
@@ -51,6 +50,7 @@ namespace Jularr.Backend.Service.System.Backup.V1
                 sql.Parameters.Add(Parameters);
                 return (await ctx.ReadWorkerSettingsAsync(ct), await ctx.ReadSql.ReadRequiredAsync<BackupRequestData>(sql, ct));
             }, CancellationToken);
+            var root = BackupFiles.Folder(settings.BackupPath, _options);
             if (!_tools.CanBackUp)
             {
                 throw new ServiceUnavailableException("backup_unavailable");
@@ -58,7 +58,7 @@ namespace Jularr.Backend.Service.System.Backup.V1
 
             try
             {
-                await BackupFiles.CreateAsync(_options, _tools, _time.GetUtcNow().UtcDateTime, DatabaseBaseline.CurrentVersion, BackupFiles.SchemaFingerprint,
+                await BackupFiles.CreateAsync(BackupFiles.In(_options, root), _tools, _time.GetUtcNow().UtcDateTime, DatabaseBaseline.CurrentVersion, BackupFiles.SchemaFingerprint,
                     request.IsManual ? BackupKindType.Manual : BackupKindType.Automatic, CancellationToken);
             }
             catch (PostgresToolException exception)
@@ -101,7 +101,6 @@ namespace Jularr.Backend.Service.System.Backup.V1
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            var root = _options.Path;
             if (Parameters.IsForced)
             {
                 // The Owner asked for one: it is queued unless one is already waiting or running.
@@ -109,7 +108,9 @@ namespace Jularr.Backend.Service.System.Backup.V1
                 return new UpdateResult(_isQueued);
             }
 
-            var intervalHours = (await Context.ReadWorkerSettingsAsync(CancellationToken)).BackupIntervalHours;
+            var settings = await Context.ReadWorkerSettingsAsync(CancellationToken);
+            var intervalHours = settings.BackupIntervalHours;
+            var root = BackupFiles.Folder(settings.BackupPath, _options);
             var since = _time.GetUtcNow().UtcDateTime - TimeSpan.FromHours(Math.Max(1, intervalHours));
             if (!_tools.CanBackUp || intervalHours <= 0 || BackupFiles.Newest(root) > since)
             {

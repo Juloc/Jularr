@@ -219,6 +219,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.validation.naming_invalid_folder", "Use one folder name without slashes; '.' and '..' are not allowed."),
             new("errors.validation.setup_completed", "Only an instance that has not finished setup can be replaced by a backup."),
             new("errors.validation.backup_incompatible", "This backup belongs to another Jularr version."),
+            new("errors.validation.backup_folder_unusable", "Jularr cannot write to this folder. It must exist and, in Docker, be mounted into the container."),
             new("errors.validation.library_rename_changed", "The library changed since the preview. Please check the new preview."),
             new("errors.validation.excluded", "This title was deleted with an exclusion. Remove the exclusion first."),
             new("errors.validation.download_active", "A download of this title is running. Cancel it first."),

@@ -57,3 +57,17 @@ namespace Jularr.Backend.Data.Logic.Operation
         public bool CanRestore { get; }
     }
 }
+
+namespace Jularr.Backend.Data.Logic.Operation
+{
+    internal sealed class BackupFolderData : BaseData
+    {
+        public BackupFolderData(string? backupPath)
+        {
+            BackupPath = backupPath;
+        }
+
+        [DataField(typeof(Fields.Instance.InstanceSettingsFields), nameof(Fields.Instance.InstanceSettingsFields.BackupPath), false)]
+        public string? BackupPath { get; }
+    }
+}

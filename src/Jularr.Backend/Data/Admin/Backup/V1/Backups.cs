@@ -1,5 +1,6 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Operation;
+using Jularr.Backend.Data.Fields.Instance;
 using Jularr.Backend.Data.Fields.Operation;
 
 namespace Jularr.Backend.Data.Admin.Backup.V1
@@ -66,8 +67,10 @@ namespace Jularr.Backend.Data.Admin.Backup.V1
 
     public sealed class BackupsV1 : BaseResponse
     {
-        public BackupsV1(BaseDataList<BackupV1> items, bool isConfigured, bool isRunning, string? errorKey, bool canRestore)
+        public BackupsV1(BaseDataList<BackupV1> items, bool isConfigured, bool isRunning, string? errorKey, bool canRestore, string folder, string? chosenFolder)
         {
+            Folder = folder;
+            ChosenFolder = chosenFolder;
             Items = items;
             IsConfigured = isConfigured;
             IsRunning = isRunning;
@@ -90,5 +93,24 @@ namespace Jularr.Backend.Data.Admin.Backup.V1
         // Only an instance that has not finished setup is replaced by a backup.
         [DataField(typeof(BackupFields), nameof(BackupFields.CanRestore))]
         public bool CanRestore { get; }
+
+        // Where backups go now; the Owner's choice, or none for the default.
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath))]
+        public string Folder { get; }
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath), false)]
+        public string? ChosenFolder { get; }
+    }
+
+    public sealed class SaveBackupFolderDataV1 : BaseData
+    {
+        public SaveBackupFolderDataV1(string? folder)
+        {
+            Folder = folder;
+        }
+
+        // Empty goes back to the default folder.
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath), false)]
+        public string? Folder { get; }
     }
 }

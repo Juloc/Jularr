@@ -58,9 +58,11 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                     setup."Id" = 1;
                 """;
             var state = await Context.ReadSql.ReadRequiredAsync<BackupStateData>(sql, CancellationToken);
-            var items = BackupFiles.List(_options.Path);
+            var chosen = await Context.ReadBackupFolderAsync(CancellationToken);
+            var folder = BackupFiles.Folder(chosen, _options);
+            var items = BackupFiles.List(folder);
             return new BackupsV1(new BaseDataList<BackupV1>(items.Select(item => new BackupV1(item.Name, item.CreatedAt, item.SizeBytes, item.IsCompatible, item.IsSealed, item.Kind))), _tools.CanBackUp,
-                state.IsRunning, state.ErrorKey, state.CanRestore && _tools.CanRestore);
+                state.IsRunning, state.ErrorKey, state.CanRestore && _tools.CanRestore, folder, chosen);
         }
     }
 
@@ -111,10 +113,33 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
         protected override ModuleRequirement GetInstanceModules(BackupParametersV1 parameters) => ModuleRequirement.None;
         protected override ServicePermission GetPermission(BackupParametersV1 parameters, Type resultType) => new("backup.update");
 
-        protected override Task<IServiceOutput> OnExecute()
+        protected override async Task<IServiceOutput> OnExecute()
         {
-            Directory.Delete(BackupFiles.Resolve(_options.Path, Parameters.Name), true);
-            return Task.FromResult<IServiceOutput>(new UpdateResult(true));
+            var folder = BackupFiles.Folder(await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadBackupFolderAsync(ct), CancellationToken), _options);
+            Directory.Delete(BackupFiles.Resolve(folder, Parameters.Name), true);
+            return new UpdateResult(true);
+        }
+    }
+
+    // Where backups go. A folder must exist and take a file; inside a container it must be mounted there. Empty goes back to the default.
+    [ServiceEndpoint("PUT", "/api/v1/admin/backups/folder")]
+    public sealed class SaveBackupFolderV1 : AdminService<BackupsParametersV1, SaveBackupFolderDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(BackupsParametersV1 parameters) => ModuleRequirement.None;
+        protected override ServicePermission GetPermission(BackupsParametersV1 parameters, Type resultType) => new("backup.update");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            var folder = string.IsNullOrWhiteSpace(Data.Folder) ? null : Data.Folder;
+            if (folder is not null && !BackupFiles.IsUsable(folder))
+            {
+                throw new DataValidationException(nameof(SaveBackupFolderDataV1.Folder), "backup_folder_unusable");
+            }
+
+            await Context.SaveBackupFolderAsync(new BackupFolderData(folder), CancellationToken);
+            return new UpdateResult(true);
         }
     }
 
@@ -158,8 +183,9 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                 throw new DataValidationException(nameof(BackupParametersV1.Name), "setup_completed");
             }
 
-            var folder = BackupFiles.Resolve(_options.Path, Parameters.Name);
-            if (!BackupFiles.List(_options.Path).Any(item => item.Name == Parameters.Name && item.IsCompatible))
+            var root = BackupFiles.Folder(await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadBackupFolderAsync(ct), CancellationToken), _options);
+            var folder = BackupFiles.Resolve(root, Parameters.Name);
+            if (!BackupFiles.List(root).Any(item => item.Name == Parameters.Name && item.IsCompatible))
             {
                 throw new DataValidationException(nameof(BackupParametersV1.Name), "backup_incompatible");
             }
