@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Enums.Instance;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Database;
 using Jularr.Integrations.Logic.Media;
@@ -81,7 +82,7 @@ namespace Jularr.Backend.Service.Admin.System.V1
                 new("sevenZip", _archives.CanExtract),
                 new("pgDump", _backups.CanBackUp)
             ];
-            var lastBackup = _backupOptions.Path is { } path ? BackupFiles.Newest(path) : null;
+            var lastBackup = BackupFiles.Newest(BackupFiles.Folder(await Context.ReadBackupFolderAsync(CancellationToken), _backupOptions));
             return new SystemHealthV1(totals.DatabaseBytes, totals.QueuedOperations, totals.FailedOperations, totals.Profiles, totals.StorageOffline, totals.CatalogWorks, totals.CatalogCountedAt, lastBackup,
                 new BaseDataList<ToolStateV1>(tools), new BaseDataList<MediaTypeCountV1>(library));
         }

@@ -74,6 +74,53 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Backups_OwnersFolder_IsCheckedOnSave_ListsAndDeletesThere_AndEmptyGoesBack()
+        {
+            using var standard = new LibraryTests.TemporaryDirectory();
+            using var chosen = new LibraryTests.TemporaryDirectory();
+            var missingTool = Path.Combine(standard.Path, "missing", "pg_tool.exe");
+            await using var host = await CreateHostAsync(new Dictionary<string, string>
+            {
+                ["Backup:Path"] = standard.Path,
+                ["Backup:PgDumpPath"] = missingTool,
+                ["Backup:PgRestorePath"] = missingTool
+            });
+            await WriteBackupAsync(standard.Path, "jularr-20261001-120000", BackupFiles.SchemaFingerprint);
+            await WriteBackupAsync(chosen.Path, "jularr-20261005-120000", BackupFiles.SchemaFingerprint);
+
+            var backups = await ReadAsync(host);
+            Assert.AreEqual(standard.Path, backups.Folder);
+            Assert.IsNull(backups.ChosenFolder);
+
+            // A folder that does not exist, or is not absolute, is refused and nothing changes.
+            foreach (var wrong in new[] { Path.Combine(chosen.Path, "missing"), "relative/folder" })
+            {
+                using var refused = await host.SendAsync(HttpMethod.Put, Route + "/folder", new SaveBackupFolderDataV1(wrong));
+                Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode, wrong);
+            }
+
+            Assert.IsNull((await ReadAsync(host)).ChosenFolder);
+
+            // The Owner's folder: the list and deleting work there.
+            using var saved = await host.SendAsync(HttpMethod.Put, Route + "/folder", new SaveBackupFolderDataV1(chosen.Path));
+            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+            backups = await ReadAsync(host);
+            Assert.AreEqual(chosen.Path, backups.ChosenFolder);
+            CollectionAssert.AreEqual(new[] { "jularr-20261005-120000" }, backups.Items.Select(item => item.Name).ToArray());
+            Assert.IsFalse(Directory.EnumerateFiles(chosen.Path, ".jularr-write-check-*").Any(), "The write check leaves nothing behind.");
+            using var deleted = await host.SendAsync(HttpMethod.Post, Route + "/jularr-20261005-120000/removal");
+            Assert.AreEqual(HttpStatusCode.OK, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
+            Assert.IsFalse(Directory.Exists(Path.Combine(chosen.Path, "jularr-20261005-120000")));
+
+            // Empty goes back to the default folder.
+            using var reset = await host.SendAsync(HttpMethod.Put, Route + "/folder", new SaveBackupFolderDataV1(""));
+            Assert.AreEqual(HttpStatusCode.OK, reset.StatusCode, await reset.Content.ReadAsStringAsync());
+            backups = await ReadAsync(host);
+            Assert.IsNull(backups.ChosenFolder);
+            CollectionAssert.AreEqual(new[] { "jularr-20261001-120000" }, backups.Items.Select(item => item.Name).ToArray());
+        }
+
+        [TestMethod]
         public async Task Backups_Queue_RunOneAtATimeAndFailWithoutPgDumpLeavingNothingBehind()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

@@ -136,7 +136,7 @@ namespace Jularr.Backend.Service.Core
                 Progress?.Invoke(new DatabaseUpgradeProgress(DatabaseUpgradePhase.BackingUp));
                 try
                 {
-                    await BackupFiles.CreateAsync(_backup, _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
+                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, await ReadBackupFolderAsync(connection, cancellationToken)), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -172,6 +172,13 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // The Owner's backup folder, else the default. Read through JSON, so it works before the migration that adds the setting has run.
+        private async Task<string> ReadBackupFolderAsync(NpgsqlConnection connection, CancellationToken ct)
+        {
+            await using var read = new NpgsqlCommand("SELECT to_jsonb(settings) ->> 'BackupPath' FROM \"InstanceSettings\" AS settings WHERE settings.\"Id\" = 1;", connection);
+            return BackupFiles.Folder(await read.ExecuteScalarAsync(ct) as string, _backup);
+        }
+
         // The update backup counts towards the Owner's limit like a scheduled one. Pruning never stops the start: the update is already applied.
         private async Task PruneBackupsAsync(NpgsqlConnection connection, CancellationToken ct)
         {
@@ -179,7 +186,7 @@ namespace Jularr.Backend.Service.Core
             {
                 await using var keep = new NpgsqlCommand("SELECT \"BackupKeep\" FROM \"InstanceSettings\" WHERE \"Id\" = 1;", connection);
                 var limit = await keep.ExecuteScalarAsync(ct) as short? ?? throw new InvalidDataException("The instance settings have no backup limit.");
-                BackupFiles.Prune(_backup.Path, limit);
+                BackupFiles.Prune(await ReadBackupFolderAsync(connection, ct), limit);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

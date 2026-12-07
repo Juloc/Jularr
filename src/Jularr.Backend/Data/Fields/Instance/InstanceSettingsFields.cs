@@ -31,6 +31,8 @@ namespace Jularr.Backend.Data.Fields.Instance
         // The Owner's default translation model as a provider-qualified id; none keeps the largest installed TranslateGemma.
         public static readonly StringField TranslationModel = new(NpgsqlDbType.Varchar) { MaximumLength = 80, Required = false, Trim = true };
         public static readonly StringField PublicUrl = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false, Trim = true, Format = Enums.Field.StringFormat.HttpUrl };
+        // The Owner's backup folder; none is the default folder of the deployment.
+        public static readonly StringField BackupPath = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false, Trim = true, Format = Enums.Field.StringFormat.AbsolutePath };
         public static readonly BoolField KeepsReleases = new();
         public static readonly EnumField RecycleModeId = new(typeof(Enums.Library.RecycleMode));
         public static readonly LongField RecycleStorageMountId = new() { Minimum = 1, Required = false };
