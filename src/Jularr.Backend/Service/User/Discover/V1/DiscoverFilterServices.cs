@@ -68,7 +68,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
                 var rows = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([DiscoverFilterScopes.Shelf(scope, Data, sort)], profileId,
                     DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime), (Data.Page - 1) * ExternalWorkLogic.ShelfSize), ct);
                 return scope.IsCatalog
-                    ? new DiscoverFilteredV1(new([]), new([.. rows.Select(DiscoverQueries.CatalogItem)]))
+                    ? new DiscoverFilteredV1(new([]), new([.. await DiscoverQueries.CatalogItemsInBatchAsync(ctx, rows, ct)]))
                     : new DiscoverFilteredV1(new([.. rows.Select(row => DiscoverQueries.ToItem(scope.MediaTypeId, row))]), new([]));
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
             if (local is not null)

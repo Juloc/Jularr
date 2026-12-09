@@ -15509,6 +15509,18 @@
    "Loads the AniBridge mappings from AniList to TheTVDB once a day.",
    "Lädt einmal täglich die AniBridge-Zuordnungen von AniList zu TheTVDB."
   ],
+  "jobs.job.animeDubs": [
+   "Anime dubs",
+   "Anime-Synchros"
+  ],
+  "jobs.about.animeDubs": [
+   "Loads MyDubList's list of anime with a German dub once a day.",
+   "Lädt einmal täglich die MyDubList-Liste der Anime mit deutscher Synchro."
+  ],
+  "media.germanDub": [
+   "German dub",
+   "Deutsche Synchro"
+  ],
   "jobs.about.aniListSync": [
    "Reads each connected profile's AniList list, takes over what is watched or read there and sends the progress made here.",
    "Liest die AniList-Liste jedes verbundenen Profils, übernimmt, was dort gesehen oder gelesen ist, und sendet den hier gemachten Fortschritt."

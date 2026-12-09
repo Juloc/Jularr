@@ -11,6 +11,7 @@ using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.AniBridge;
 using Jularr.Integrations.Data.AniList;
 using Jularr.Integrations.Logic.AniBridge;
+using Jularr.Integrations.Logic.MyDubList;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
@@ -117,6 +118,61 @@ namespace Jularr.Backend.Service.System.Media.V1
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.SaveAnimeMappingsAsync(new AnimeMappingLoadData(rows, release.ETag, release.SchemaVersion, release.GeneratedAt?.UtcDateTime), ct);
+                return true;
+            }, CancellationToken);
+            return new UpdateResult(true);
+        }
+    }
+
+    // Once a day MyDubList's German dub list (data CC BY 4.0) replaces the loaded one, while the AniList module is on. Unchanged files are not downloaded again;
+    // a failed, unreadable or much smaller list leaves the loaded rows as they are.
+    public sealed class SyncAnimeDubsV1 : SystemService<MediaMatchParametersV1, NoData>
+    {
+        private readonly MyDubListClient _client;
+
+        internal SyncAnimeDubsV1(MyDubListClient client)
+        {
+            _client = client;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(MediaMatchParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
+        protected override ServicePermission GetPermission(MediaMatchParametersV1 parameters, Type resultType) => new("system.media");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var source = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadAnimeDubSourceAsync(ct), CancellationToken);
+            Integrations.Data.MyDubList.MyDubListRelease? release;
+            try
+            {
+                release = await _client.ReadAsync(source.ETag, source.MappingETag, CancellationToken);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or InvalidDataException or JsonException
+                || exception is TaskCanceledException && !CancellationToken.IsCancellationRequested)
+            {
+                throw new ServiceUnavailableException("metadata_unavailable");
+            }
+
+            if (release is null)
+            {
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.MarkAnimeDubsCheckedAsync(ct);
+                    return true;
+                }, CancellationToken);
+                return new UpdateResult(false);
+            }
+
+            // A list with less than half the loaded entries is a broken one, not a smaller list.
+            if (release.AniListIds.Count * 2L < source.Rows)
+            {
+                throw new ServiceUnavailableException("metadata_unavailable");
+            }
+
+            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.SaveAnimeDubsAsync(new AnimeDubLoadData(JsonSerializer.Serialize(release.AniListIds), release.ListETag, release.MappingETag), ct);
                 return true;
             }, CancellationToken);
             return new UpdateResult(true);

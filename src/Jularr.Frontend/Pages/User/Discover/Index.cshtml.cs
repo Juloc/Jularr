@@ -1344,6 +1344,9 @@ namespace Jularr.Frontend.Pages.User.Discover
                 : item.CatalogFormatId is { } format ? "discover.format." + format : MediaTypeLabel.Key(scope.MediaTypeId, scope.MediaSubtypeId);
             var card = new MediaCard(assets, item.Title, href, item.PosterUrl).Facts(item.ReleaseYear, label, item.Rating)
                 .HoverPreview(MediaPreviewAddress.Work(item.WorkId)).State(item.MediaStateTypeId);
+            // An anime with a German dub says so on its cover: "DE", the full words for screen readers.
+            if (item.HasGermanDub)
+                card.Label(new Span(new Icon("globe", assets, 11), new ValueText("DE")).Class("media-card__dub").Attribute("aria-label", texts["media.germanDub"]));
             if (_availabilityByWork.TryGetValue(item.WorkId, out var availability))
                 card.Availability(new MediaAvailability(assets, availability.AvailabilityStateId, availability.AvailableUnits, availability.MonitoredUnits));
             if (item.MediaStateTypeId == MediaStateType.NotRequested && texts.CanRequest()) card.Request(item.WorkId, Csrf);

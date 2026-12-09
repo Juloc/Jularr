@@ -248,6 +248,20 @@
     // A short label over the cover, bottom left.
     &__label { position: absolute; bottom: 8px; left: 6px; z-index: 3; max-width: calc(100% - 12px); pointer-events: none; }
 
+    // A German dub, as a small tag in the label's place.
+    &__dub {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 6px;
+        border-radius: 999px;
+        background: rgb(0 0 0 / 0.66);
+        color: #fff;
+        font-size: 10px;
+        font-weight: 760;
+        letter-spacing: 0.03em;
+    }
+
     // Where the profile is, inside the cover: a small label on a soft shade over a thin bar on the bottom edge (the cover's rounded corners cut it).
     // Neither takes room from the title, and the round action in the middle and the corner buttons never reach it.
     &__foot {

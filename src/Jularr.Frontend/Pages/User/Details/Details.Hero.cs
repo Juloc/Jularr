@@ -32,6 +32,7 @@ namespace Jularr.Frontend.Pages.User.Details
                 new MediaAvailability(assets, work.AvailabilityStateId, work.AvailableUnits, work.MonitoredUnits).Badge(style: MediaAvailabilityBadgeStyle.Inline)
             };
             if (work.ProgressStateId == ProgressStateType.Finished && FinishedKey(kind) is { } finished) chips.Add(Chip(new Text(finished), UiTone.Success, "check"));
+            if (work.HasGermanDub) chips.Add(Chip(new Text("media.germanDub"), UiTone.Info, "globe"));
 
             var hero = new MediaHero(work.CanonicalTitle, work.BackdropUrl, facts.Length == 0 ? null : facts, work.Overview)
                 .Poster(work.PosterUrl, new Icon(TypeIcon(kind, work), assets, 48)).Square(kind == WorkKind.Music)

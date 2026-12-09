@@ -96,4 +96,72 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.GeneratedAt))]
         public DateTime? GeneratedAt { get; }
     }
+
+    // MyDubList's loaded German dub list: the ETags of its two files and how many AniList entries it gave.
+    internal sealed class AnimeDubSourceData : BaseData
+    {
+        public AnimeDubSourceData(string? eTag, string? mappingETag, long rows)
+        {
+            ETag = eTag;
+            MappingETag = mappingETag;
+            Rows = rows;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ETag))]
+        public string? ETag { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.MappingETag))]
+        public string? MappingETag { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.Rows))]
+        public long Rows { get; }
+    }
+
+    // A new German dub list replacing every row: a JSON array of AniList ids.
+    internal sealed class AnimeDubLoadData : BaseData
+    {
+        public AnimeDubLoadData(string aniListIds, string? eTag, string? mappingETag)
+        {
+            AniListIds = aniListIds;
+            ETag = eTag;
+            MappingETag = mappingETag;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.AniListIds))]
+        public string AniListIds { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ETag))]
+        public string? ETag { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.MappingETag))]
+        public string? MappingETag { get; }
+    }
+
+    // Works, each as a whole or at one season, to look up: a JSON array of WorkId and SeasonNumber.
+    internal sealed class AnimeDubLookupData : BaseData
+    {
+        public AnimeDubLookupData(string works)
+        {
+            Works = works;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.Works))]
+        public string Works { get; }
+    }
+
+    // A Work, as a whole or at one season, that has a German dub.
+    internal sealed class AnimeDubWorkData : BaseData
+    {
+        public AnimeDubWorkData(long workId, int? seasonNumber)
+        {
+            WorkId = workId;
+            SeasonNumber = seasonNumber;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.SeasonNumber), false)]
+        public int? SeasonNumber { get; }
+    }
 }
