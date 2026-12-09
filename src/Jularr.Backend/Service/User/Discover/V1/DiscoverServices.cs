@@ -401,7 +401,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
 
                 var scopes = await DiscoverQueries.ReadScopesAsync(ctx, Auth.ProfileId!.Value, ct);
                 var shelves = scopes.Where(scope => (Data.ScopeSlug is null || scope.Slug == Data.ScopeSlug) && whole.Contains(DiscoverScopes.Namespace(scope)))
-                    .SelectMany(scope => scope.Feeds.Where(feed => Data.DiscoverFeedTypeIds is null || Data.DiscoverFeedTypeIds.Contains(feed)).Select(feed => (Scope: scope, Feed: feed))).ToArray();
+                    .SelectMany(scope => scope.Feeds.Where(feed => (Data.DiscoverFeedTypeIds is null || Data.DiscoverFeedTypeIds.Contains(feed))
+                        && !DiscoverScopes.IsProviderOrdered(scope.MediaSubtypeId, feed, null)).Select(feed => (Scope: scope, Feed: feed))).ToArray();
                 if (shelves.Length == 0) return new BaseDataList<DiscoverShelfV1>([]);
 
                 var query = new ExternalWorkShelfQueryData([.. shelves.Select((shelf, index) => new ExternalWorkShelfData(index, DiscoverScopes.Namespace(shelf.Scope), shelf.Scope.MediaTypeId,
@@ -577,7 +578,8 @@ namespace Jularr.Backend.Service.User.Discover.V1
             var cached = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await DiscoverQueries.RequireCatalogTypeInBatchAsync(ctx, Data.MediaTypeId, Data.MediaSubtypeId, Auth.ProfileId!.Value, ct);
-                if (scope is not null && scope.Feeds.Contains(Data.DiscoverFeedTypeId) && (await ctx.ReadWholeExternalWorkCatalogsAsync(ct)).Contains(DiscoverScopes.Namespace(scope)))
+                if (scope is not null && scope.Feeds.Contains(Data.DiscoverFeedTypeId) && !DiscoverScopes.IsProviderOrdered(Data.MediaSubtypeId, Data.DiscoverFeedTypeId, sort)
+                    && (await ctx.ReadWholeExternalWorkCatalogsAsync(ct)).Contains(DiscoverScopes.Namespace(scope)))
                 {
                     var shelf = new ExternalWorkShelfData(0, DiscoverScopes.Namespace(scope), Data.MediaTypeId, Data.MediaSubtypeId, Data.DiscoverFeedTypeId, sort);
                     var rows = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([shelf], Auth.ProfileId!.Value,

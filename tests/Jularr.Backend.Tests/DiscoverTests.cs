@@ -8,6 +8,8 @@ using Jularr.Backend.Data.Admin.Provider.V1;
 using AdminMedia = Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Enums.Sql;
+using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Discover.V1;
@@ -188,12 +190,12 @@ namespace Jularr.Backend.Tests
                     (9101, 'anilist', '101'), (9102, 'anilist', '102'), (9103, 'anilist', '103'), (9201, 'anilist', '201'), (9202, 'anilist', '202');
                 """);
 
-            // The whole catalog answers AniList's shelves itself.
+            // The whole catalog answers AniList's shelves itself, but its trending lists, which stay AniList's own.
             using var read = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1());
             Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
             var shelves = (await read.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!.ToArray();
             string Shelf(string scope, DiscoverFeedType feed) => string.Join(",", shelves.Single(shelf => shelf.ScopeSlug == scope && shelf.DiscoverFeedTypeId == feed).CatalogItems.Select(item => item.ExternalId));
-            Assert.AreEqual("101", Shelf("anime", DiscoverFeedType.Season));
+            Assert.IsFalse(shelves.Any(shelf => shelf.DiscoverFeedTypeId is DiscoverFeedType.Season or DiscoverFeedType.Trending && shelf.ScopeSlug is "anime" or "manga"));
             Assert.AreEqual("102", Shelf("anime", DiscoverFeedType.NextSeason));
             Assert.AreEqual("103,101,102", Shelf("anime", DiscoverFeedType.Popular));
             Assert.AreEqual("102,103,101", Shelf("anime", DiscoverFeedType.Top100));
@@ -612,6 +614,55 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Catalog_ReadWhole_AnimeTrendingListsStayAniListsOwn_WithANewSeasonOfASeries()
+        {
+            var aniList = new FakeAniList();
+            await using var host = await CreateHostAsync(anime: aniList);
+            // AniList's catalog read whole, with only a stale trend; the series holds the season AniList ranks.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'LocalDiscovery';
+                UPDATE "ExternalWorkSyncs" SET "CompletedAt" = now() WHERE "Namespace" = 'anilist';
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "ImageUrl", "TrendingRank", "CatalogNamespace") VALUES
+                    (900, 2, 1, 'Stale trend', 'https://img.test/stale.jpg', 1, 'anilist');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (900, 'anilist', '900');
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "ReleaseYear", "DetailedAt", "CatalogNamespace") VALUES
+                    (950, 2, 1, 'The Matrix Show', 2020, now(), 'tvdb');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (950, 'tvdb', '81189');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (950, 950, 1, 1), (951, 950, 1, 2);
+                INSERT INTO "WorkUnitExternalIdentities" ("WorkUnitId", "Namespace", "Value") VALUES (951, 'anilist', '21');
+                """);
+
+            // This season's list is AniList's, trending first: the new season opens its series there.
+            using var season = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/catalog/feed", new ReadDiscoverCatalogFeedDataV1(MediaType.Series, DiscoverFeedType.Season, MediaSubtype.Anime));
+            Assert.AreEqual(HttpStatusCode.OK, season.StatusCode, await season.Content.ReadAsStringAsync());
+            var seasonItem = (await season.Content.ReadFromJsonAsync<BaseDataList<DiscoverCatalogItemV1>>())!.Single();
+            Assert.AreEqual((950L, (int?)2), (seasonItem.WorkId, seasonItem.SeasonNumber));
+            var asked = JsonDocument.Parse(aniList.Variables.Last()).RootElement;
+            Assert.AreEqual("TRENDING_DESC", asked.GetProperty("sort")[0].GetString());
+            Assert.IsTrue(asked.TryGetProperty("season", out _) && asked.TryGetProperty("seasonYear", out _));
+
+            // The refresh keeps both trending lists over the whole catalog; the shelves of the start page leave them to these lists.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
+                VALUES ('anilist:trending-test', 'anilist', 2, 1, 1, 1, now() - interval '7 hours');
+                """);
+            await using (var read = new SqlContext(host.Fixture.Database))
+            {
+                await read.BeginAsync(SqlAccessMode.ReadOnly);
+                var context = new LogicContext(read);
+                var selection = new ExternalFeedRefreshData(DateTime.UtcNow, 50, [], new HashSet<string>(StringComparer.Ordinal) { "anilist" });
+                Assert.IsTrue((await context.ReadDueExternalFeedsAsync(selection, default)).Any(feed => feed.Namespace == "anilist" && feed.DiscoverFeedTypeId == DiscoverFeedType.Trending));
+                var missing = new ExternalFeedRefreshData(DateTime.UtcNow, 50, [new ExternalFeedData("anilist", MediaType.Series, MediaSubtype.Anime, DiscoverFeedType.Popular, 1, null, null),
+                    new ExternalFeedData("anilist", MediaType.Series, MediaSubtype.Anime, DiscoverFeedType.NextSeason, 1, null, null)], new HashSet<string>(StringComparer.Ordinal) { "anilist" });
+                Assert.IsEmpty(await context.ReadMissingExternalFeedsAsync(missing, default), "The other lists come from the whole catalog.");
+            }
+
+            using var shelves = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1("anime"));
+            var kept = (await shelves.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!;
+            CollectionAssert.AreEquivalent(new[] { DiscoverFeedType.NextSeason, DiscoverFeedType.Popular, DiscoverFeedType.Top100 }, kept.Select(shelf => shelf.DiscoverFeedTypeId).ToArray());
+        }
+
+        [TestMethod]
         public async Task Catalog_ReadWhole_AnswersEveryShelfAndSuggestsWhileTyping()
         {
             var tmdb = new FakeTmdb();
@@ -645,13 +696,12 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("603,604", Shelf("movies", DiscoverFeedType.Top));
             Assert.AreEqual("701", Shelf("movies", DiscoverFeedType.New));
             Assert.AreEqual("702", Shelf("movies", DiscoverFeedType.Upcoming));
-            Assert.AreEqual("21", Shelf("anime", DiscoverFeedType.Trending));
-            Assert.IsFalse(shelves.Any(shelf => shelf.ScopeSlug == "series"));
+            Assert.IsFalse(shelves.Any(shelf => shelf.ScopeSlug == "series" || shelf.ScopeSlug == "anime" && shelf.DiscoverFeedTypeId == DiscoverFeedType.Trending));
 
             // The rating of the catalog travels with its title; a title without one carries none.
             Assert.AreEqual(8.7m, shelves.Single(shelf => shelf.ScopeSlug == "movies" && shelf.DiscoverFeedTypeId == DiscoverFeedType.Trending).Items.Single().Rating);
             Assert.IsNull(shelves.Single(shelf => shelf.ScopeSlug == "movies" && shelf.DiscoverFeedTypeId == DiscoverFeedType.New).Items.Single().Rating);
-            Assert.AreEqual(8.0m, shelves.Single(shelf => shelf.ScopeSlug == "anime" && shelf.DiscoverFeedTypeId == DiscoverFeedType.Trending).CatalogItems.Single().Rating);
+            Assert.AreEqual(8.0m, shelves.Single(shelf => shelf.ScopeSlug == "anime" && shelf.DiscoverFeedTypeId == DiscoverFeedType.Popular).CatalogItems.First(item => item.ExternalId == "21").Rating);
             Assert.IsFalse(tmdb.Requests.Any(request => request.AbsolutePath.StartsWith("/3/trending/movie", StringComparison.Ordinal)));
 
             // A browse page goes on in the catalog; a requested title carries its state.
@@ -868,8 +918,8 @@ namespace Jularr.Backend.Tests
             using var scopes = await host.SendAsync(HttpMethod.Get, "/api/v1/discover/scopes");
             var anime = (await scopes.Content.ReadFromJsonAsync<BaseDataList<DiscoverScopeV1>>())!.Single(scope => scope.Slug == "anime");
             Assert.AreEqual((MediaType.Series, (MediaSubtype?)MediaSubtype.Anime, true), (anime.MediaTypeId, anime.MediaSubtypeId, anime.IsCatalog));
-            CollectionAssert.AreEqual(new[] { DiscoverFeedType.Trending, DiscoverFeedType.Season, DiscoverFeedType.NextSeason, DiscoverFeedType.Popular, DiscoverFeedType.Top100 }, anime.Feeds);
-            CollectionAssert.AreEqual(new[] { DiscoverSort.Trending, DiscoverSort.Popularity, DiscoverSort.Popularity, DiscoverSort.Popularity, DiscoverSort.Score }, anime.FeedSorts);
+            CollectionAssert.AreEqual(new[] { DiscoverFeedType.Season, DiscoverFeedType.Trending, DiscoverFeedType.NextSeason, DiscoverFeedType.Popular, DiscoverFeedType.Top100 }, anime.Feeds);
+            CollectionAssert.AreEqual(new[] { DiscoverSort.Trending, DiscoverSort.Trending, DiscoverSort.Popularity, DiscoverSort.Popularity, DiscoverSort.Score }, anime.FeedSorts);
             Assert.AreEqual(7, anime.Sorts.Length, "AniList orders its lists every way.");
 
             // The anime tab ranks AniList seasons; a season no series holds yet is a catalog Work of its own and opens its page and preview.
