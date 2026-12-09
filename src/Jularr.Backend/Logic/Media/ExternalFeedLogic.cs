@@ -75,7 +75,8 @@ namespace Jularr.Backend.Logic.Media
                         (candidate."MediaSubtypeId" IS NULL OR subtype."IsEnabled")
                         AND provider."IsEnabled"
                         AND (provider."Key" <> 'tmdb' OR provider."ProtectedSecret" IS NOT NULL)
-                        AND (candidate."SourceValue" IS NOT NULL OR candidate."Namespace" <> ALL(@WholeCatalogs))
+                        -- AniList's trending lists (1 trending, 5 this season) are kept also over its whole catalog (DiscoverScopes.IsProviderOrdered).
+                        AND (candidate."SourceValue" IS NOT NULL OR candidate."Namespace" <> ALL(@WholeCatalogs) OR candidate."Namespace" = 'anilist' AND candidate."DiscoverFeedTypeId" IN (1, 5))
                 )
                 SELECT
                     candidate."Namespace",
@@ -136,7 +137,8 @@ namespace Jularr.Backend.Logic.Media
                     AND provider."IsEnabled"
                     AND (provider."Key" <> 'tmdb' OR provider."ProtectedSecret" IS NOT NULL)
                     AND (provider."Key" <> 'tmdb' OR feed."Language" = locale."Locale")
-                    AND (feed."SourceValue" IS NOT NULL OR feed."Namespace" <> ALL(@WholeCatalogs))
+                    -- AniList's trending lists (1 trending, 5 this season) are kept also over its whole catalog (DiscoverScopes.IsProviderOrdered).
+                    AND (feed."SourceValue" IS NOT NULL OR feed."Namespace" <> ALL(@WholeCatalogs) OR feed."Namespace" = 'anilist' AND feed."DiscoverFeedTypeId" IN (1, 5))
                     AND feed."RetryAfter" <= @Now
                     AND (
                         feed."RefreshedAt" IS NULL

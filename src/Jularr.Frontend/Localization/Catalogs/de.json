@@ -4465,7 +4465,7 @@
   "discover.feed.Retro": ["Retro", "Retro"],
   "discover.feed.movies.New": ["New in cinemas", "Neu im Kino"],
   "discover.feed.series.New": ["New episodes", "Neue Folgen"],
-  "discover.feed.anime.Season": ["This season", "Diese Season"],
+  "discover.feed.anime.Season": ["Trending this season", "Diese Season – Trending"],
   "discover.feed.anime.NextSeason": ["Next season", "Nächste Season"],
   "discover.feed.anime.Popular": ["Popular", "Beliebt"],
   "discover.feed.manga.New": ["New", "Neu"],
@@ -4498,8 +4498,8 @@
    "Demnächst"
   ],
   "discover.feed.Season": [
-   "Popular this season",
-   "Beliebt diese Saison"
+   "Trending this season",
+   "Trending diese Saison"
   ],
   "discover.feed.NextSeason": [
    "Upcoming next season",
