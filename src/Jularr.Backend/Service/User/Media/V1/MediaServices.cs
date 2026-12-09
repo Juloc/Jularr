@@ -190,7 +190,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                             JOIN "Profiles" AS profile ON profile."Id" = @ProfileId AND profile."UiLocaleId" = title."UiLocaleId"
                         WHERE
                             title."WorkId" = work."Id"
-                    ) AS "IsTitleLocalized"
+                    ) AS "IsTitleLocalized",
+                    ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"

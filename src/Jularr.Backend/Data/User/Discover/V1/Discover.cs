@@ -250,8 +250,9 @@ namespace Jularr.Backend.Data.User.Discover.V1
     public sealed class DiscoverCatalogItemV1 : BaseResponse
     {
         public DiscoverCatalogItemV1(string @namespace, string externalId, string title, int? releaseYear, string? author, long workId, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId,
-            int? seasonNumber = null, CatalogFormat? catalogFormatId = null)
+            int? seasonNumber = null, CatalogFormat? catalogFormatId = null, bool hasGermanDub = false)
         {
+            HasGermanDub = hasGermanDub;
             PosterUrl = posterUrl;
             Rating = rating;
             MediaStateTypeId = mediaStateTypeId;
@@ -300,6 +301,10 @@ namespace Jularr.Backend.Data.User.Discover.V1
         // The catalog's format (TV, film, OVA, manga, one-shot, light novel …), when it names one.
         [DataField(typeof(WorkFields), nameof(WorkFields.CatalogFormatId))]
         public CatalogFormat? CatalogFormatId { get; }
+
+        // An anime (at its season) MyDubList names with a German dub.
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.HasGermanDub))]
+        public bool HasGermanDub { get; }
     }
 
     public sealed class ReadDiscoverCatalogFeedDataV1 : BaseData

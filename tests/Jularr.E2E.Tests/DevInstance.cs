@@ -222,6 +222,9 @@ namespace Jularr.E2E.Tests
             SELECT "Id", "CatalogNamespace", CASE "CatalogNamespace" WHEN 'openlibrary' THEN 'OL' || "Id" || 'W' WHEN 'musicbrainz' THEN md5("Id"::text)::uuid::text ELSE "Id"::text END
             FROM "Works" WHERE "Id" >= 100000;
 
+            -- Every third anime has a German dub (MyDubList's list, as AniList entries).
+            INSERT INTO "AnimeGermanDubs" ("AniListId") SELECT "Id" FROM "Works" WHERE "Id" BETWEEN 300001 AND 399999 AND "CatalogNamespace" = 'anilist' AND "Id" % 3 = 0;
+
             -- AniList's trending lists stay its own kept lists over the whole catalog (DiscoverScopes.IsProviderOrdered): trending and this season's, twenty each, not refreshed from the fake AniList while the instance runs.
             INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
             VALUES ('anilist/2/1/1/1//', 'anilist', 2, 1, 1, 1, now() + interval '1 day'), ('anilist/2/1/5/1//', 'anilist', 2, 1, 5, 1, now() + interval '1 day');

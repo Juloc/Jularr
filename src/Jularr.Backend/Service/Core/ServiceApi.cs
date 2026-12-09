@@ -18,6 +18,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Integrations.Data.Common;
 using Jularr.Integrations.Data.Browser;
 using Jularr.Integrations.Logic.AniBridge;
+using Jularr.Integrations.Logic.MyDubList;
 using Jularr.Integrations.Logic.AniList;
 using Jularr.Integrations.Logic.AnnasArchive;
 using Jularr.Integrations.Logic.Browser;
@@ -417,6 +418,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(providers);
             AddClient<AniListClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.AniList, provider: "anilist");
             AddClient<AniBridgeClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeMappings,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
