@@ -224,6 +224,13 @@ namespace Jularr.E2E.Tests
 
             -- Every third anime has a German dub (MyDubList's list, as AniList entries).
             INSERT INTO "AnimeGermanDubs" ("AniListId") SELECT "Id" FROM "Works" WHERE "Id" BETWEEN 300001 AND 399999 AND "CatalogNamespace" = 'anilist' AND "Id" % 3 = 0;
+
+            -- AniList's trending lists stay its own kept lists over the whole catalog (DiscoverScopes.IsProviderOrdered): trending and this season's, twenty each, not refreshed from the fake AniList while the instance runs.
+            INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
+            VALUES ('anilist/2/1/1/1//', 'anilist', 2, 1, 1, 1, now() + interval '1 day'), ('anilist/2/1/5/1//', 'anilist', 2, 1, 5, 1, now() + interval '1 day');
+            INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
+            SELECT feed."Id", place, 300000 + CASE feed."DiscoverFeedTypeId" WHEN 1 THEN place ELSE 40 + place * 3 END
+            FROM "ExternalWorkFeeds" AS feed CROSS JOIN generate_series(1, 20) AS place WHERE feed."Namespace" = 'anilist';
             """;
 
         // The library: films, series with seasons and episodes, anime, books, manga and light novels in volumes, albums with tracks; files with tracks of their languages.
