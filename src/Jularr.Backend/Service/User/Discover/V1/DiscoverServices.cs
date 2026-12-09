@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
@@ -406,9 +407,11 @@ namespace Jularr.Backend.Service.User.Discover.V1
 
                 var query = new ExternalWorkShelfQueryData([.. shelves.Select((shelf, index) => new ExternalWorkShelfData(index, DiscoverScopes.Namespace(shelf.Scope), shelf.Scope.MediaTypeId,
                     shelf.Scope.MediaSubtypeId, shelf.Feed))], Auth.ProfileId!.Value, DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime));
-                var rows = (await ctx.ReadExternalWorkShelvesAsync(query, ct)).ToLookup(row => row.Shelf);
+                var read = await ctx.ReadExternalWorkShelvesAsync(query, ct);
+                var dubbed = await DiscoverQueries.ReadGermanDubsInBatchAsync(ctx, read.Select(row => (row.Namespace, row.WorkId, (int?)null)), ct);
+                var rows = read.ToLookup(row => row.Shelf);
                 return new BaseDataList<DiscoverShelfV1>([.. shelves.Select((shelf, index) => shelf.Scope.IsCatalog
-                    ? new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [], [.. rows[index].Select(DiscoverQueries.CatalogItem)])
+                    ? new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [], [.. rows[index].Select(row => DiscoverQueries.CatalogItem(row, dubbed))])
                     : new DiscoverShelfV1(shelf.Scope.Slug, shelf.Feed, [.. rows[index].Select(row => DiscoverQueries.ToItem(shelf.Scope.MediaTypeId, row))], []))]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
@@ -472,10 +475,12 @@ namespace Jularr.Backend.Service.User.Discover.V1
                     }
                 }
 
-                var found = (await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([.. rows.Select(row => row.Shelf)], profileId,
-                    DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime)), ct)).ToLookup(row => row.Shelf);
+                var read = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([.. rows.Select(row => row.Shelf)], profileId,
+                    DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime)), ct);
+                var dubbed = await DiscoverQueries.ReadGermanDubsInBatchAsync(ctx, read.Select(row => (row.Namespace, row.WorkId, (int?)null)), ct);
+                var found = read.ToLookup(row => row.Shelf);
                 return new BaseDataList<DiscoverTasteShelfV1>([.. rows.Select((row, index) => row.Scope.IsCatalog
-                    ? new DiscoverTasteShelfV1(row.Genre, row.Scope.Slug, [], [.. found[index].Select(DiscoverQueries.CatalogItem)])
+                    ? new DiscoverTasteShelfV1(row.Genre, row.Scope.Slug, [], [.. found[index].Select(item => DiscoverQueries.CatalogItem(item, dubbed))])
                     : new DiscoverTasteShelfV1(row.Genre, row.Scope.Slug, [.. found[index].Select(item => DiscoverQueries.ToItem(row.Scope.MediaTypeId, item))], []))]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
@@ -582,7 +587,7 @@ namespace Jularr.Backend.Service.User.Discover.V1
                     var shelf = new ExternalWorkShelfData(0, DiscoverScopes.Namespace(scope), Data.MediaTypeId, Data.MediaSubtypeId, Data.DiscoverFeedTypeId, sort);
                     var rows = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([shelf], Auth.ProfileId!.Value,
                         DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime), (Data.Page - 1) * ExternalWorkLogic.ShelfSize), ct);
-                    return new BaseDataList<DiscoverCatalogItemV1>([.. rows.Select(DiscoverQueries.CatalogItem)]);
+                    return new BaseDataList<DiscoverCatalogItemV1>([.. await DiscoverQueries.CatalogItemsInBatchAsync(ctx, rows, ct)]);
                 }
                 if (sort is not null)
                 {
@@ -657,8 +662,16 @@ namespace Jularr.Backend.Service.User.Discover.V1
         private static int? TmdbId(string @namespace, string value) =>
             @namespace is "tmdb_movie" or "tmdb_tv" && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
-        public static DiscoverCatalogItemV1 CatalogItem(ExternalWorkShelfItemData work) => new(work.Namespace, work.Value, work.Title, work.ReleaseYear, work.Creator, work.WorkId, work.ImageUrl, work.Rating,
-            work.MediaStateTypeId ?? MediaStateType.NotRequested, catalogFormatId: work.CatalogFormatId);
+        // The cards of a catalog shelf's rows, each with whether it has a German dub.
+        public static async Task<DiscoverCatalogItemV1[]> CatalogItemsInBatchAsync(LogicContext context, IReadOnlyList<ExternalWorkShelfItemData> rows, CancellationToken ct)
+        {
+            var dubbed = await ReadGermanDubsInBatchAsync(context, rows.Select(row => (row.Namespace, row.WorkId, (int?)null)), ct);
+            return [.. rows.Select(row => CatalogItem(row, dubbed))];
+        }
+
+        public static DiscoverCatalogItemV1 CatalogItem(ExternalWorkShelfItemData work, IReadOnlySet<(long WorkId, int? SeasonNumber)> dubbed) => new(work.Namespace, work.Value, work.Title,
+            work.ReleaseYear, work.Creator, work.WorkId, work.ImageUrl, work.Rating, work.MediaStateTypeId ?? MediaStateType.NotRequested, catalogFormatId: work.CatalogFormatId,
+            hasGermanDub: dubbed.Contains((work.WorkId, null)));
 
         // Films and series are discovered through TMDB's lists, series as TheTVDB's; anime series and the other types through their catalogs.
         public static Task RequireCatalogTypeAsync(LogicContext context, MediaType mediaType, MediaSubtype? subtype, long profileId, CancellationToken ct) =>
@@ -750,12 +763,27 @@ namespace Jularr.Backend.Service.User.Discover.V1
         {
             var ids = WorkIds(works);
             var states = await ReadStatesInBatchAsync(context, ids, profileId, ct);
+            var dubbed = await ReadGermanDubsInBatchAsync(context, works.Select((work, index) => (work.Namespace, ids[index], work.SeasonNumber)), ct);
             return new BaseDataList<DiscoverCatalogItemV1>([.. works.Select((work, index) =>
             {
                 var state = states.GetValueOrDefault(ids[index]);
                 return new DiscoverCatalogItemV1(work.Namespace, work.Value, work.Title, work.ReleaseYear, work.Creator, ids[index], state?.PosterUrl ?? work.ImageUrl, work.Rating,
-                    state?.MediaStateTypeId ?? MediaStateType.NotRequested, work.SeasonNumber, state?.CatalogFormatId ?? work.CatalogFormatId);
+                    state?.MediaStateTypeId ?? MediaStateType.NotRequested, work.SeasonNumber, state?.CatalogFormatId ?? work.CatalogFormatId, dubbed.Contains((ids[index], work.SeasonNumber)));
             })]);
+        }
+
+        // Which anime of a list (at their season) have a German dub; other catalogs are not looked up.
+        public static async Task<HashSet<(long WorkId, int? SeasonNumber)>> ReadGermanDubsInBatchAsync(LogicContext context, IEnumerable<(string Namespace, long WorkId, int? SeasonNumber)> works,
+            CancellationToken ct)
+        {
+            var anime = works.Where(work => work.Namespace is "anilist" or "tvdb").Select(work => new { work.WorkId, work.SeasonNumber }).Distinct().ToArray();
+            if (anime.Length == 0)
+            {
+                return [];
+            }
+
+            var found = await context.ReadGermanDubWorksAsync(new AnimeDubLookupData(JsonSerializer.Serialize(anime)), ct);
+            return [.. found.Select(work => (work.WorkId, work.SeasonNumber))];
         }
 
         // Every title of a kept or saved list is a Work.

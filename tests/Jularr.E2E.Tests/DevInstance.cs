@@ -221,6 +221,9 @@ namespace Jularr.E2E.Tests
             INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value")
             SELECT "Id", "CatalogNamespace", CASE "CatalogNamespace" WHEN 'openlibrary' THEN 'OL' || "Id" || 'W' WHEN 'musicbrainz' THEN md5("Id"::text)::uuid::text ELSE "Id"::text END
             FROM "Works" WHERE "Id" >= 100000;
+
+            -- Every third anime has a German dub (MyDubList's list, as AniList entries).
+            INSERT INTO "AnimeGermanDubs" ("AniListId") SELECT "Id" FROM "Works" WHERE "Id" BETWEEN 300001 AND 399999 AND "CatalogNamespace" = 'anilist' AND "Id" % 3 = 0;
             """;
 
         // The library: films, series with seasons and episodes, anime, books, manga and light novels in volumes, albums with tracks; files with tracks of their languages.

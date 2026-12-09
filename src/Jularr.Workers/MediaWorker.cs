@@ -23,6 +23,10 @@ namespace Jularr.Workers
             await Runner.RunAsync("animeMappings", (services, token) =>
                 services.GetRequiredService<SyncAnimeMappingsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
+            // MyDubList's anime with a German dub, for the mark on cards and title pages.
+            await Runner.RunAsync("animeDubs", (services, token) =>
+                services.GetRequiredService<SyncAnimeDubsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
+
             await Runner.RunAsync("aniListMatching", (services, token) =>
                 services.GetRequiredService<MatchAniListV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 

@@ -140,8 +140,9 @@ namespace Jularr.Backend.Data.User.Media.V1
         public WorkDetailsV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, bool isWatchlisted, int? releaseYear, string? overview, string? posterUrl, string? backdropUrl,
             string? plexUrl, string[] platforms, long? franchiseId, string? franchiseName, bool isRequestable, long? requestId, AcquisitionRequestStatusType? requestStatusTypeId,
             int? runtimeMinutes, string? genres, string? trailerKey, string? studio, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, ProgressStateType progressStateId,
-            int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false)
+            int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false)
         {
+            HasGermanDub = hasGermanDub;
             AvailabilityStateId = availabilityStateId;
             AvailableUnits = availableUnits;
             MonitoredUnits = monitoredUnits;
@@ -231,6 +232,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // True when the title is named in the profile's language already; a catalog title's own name may still give way to that one with its details.
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.IsDetailed))]
         public bool IsTitleLocalized { get; }
+
+        // An anime MyDubList names with a German dub.
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.HasGermanDub))]
+        public bool HasGermanDub { get; }
 
         // A Work with media and without episodes or volumes to come, or with an open request of the profile, needs no request.
         [DataField(typeof(WorkFields), nameof(WorkFields.IsRequestable))]
