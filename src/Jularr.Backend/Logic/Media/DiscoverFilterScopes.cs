@@ -118,7 +118,7 @@ namespace Jularr.Backend.Logic.Media
         {
             (_, MediaSubtype.Anime) => new(
                 [DiscoverFilter.Genre, DiscoverFilter.Year, DiscoverFilter.Season, DiscoverFilter.Format, DiscoverFilter.Status, DiscoverFilter.Country, DiscoverFilter.Source,
-                    DiscoverFilter.Tag, DiscoverFilter.Site, DiscoverFilter.Episodes, DiscoverFilter.Duration, DiscoverFilter.Adult],
+                    DiscoverFilter.Tag, DiscoverFilter.Site, DiscoverFilter.Episodes, DiscoverFilter.Duration, DiscoverFilter.Adult, DiscoverFilter.GermanDub],
                 AniListGenres, [CatalogFormat.Tv, CatalogFormat.TvShort, CatalogFormat.Movie, CatalogFormat.Special, CatalogFormat.Ova, CatalogFormat.Ona, CatalogFormat.Music],
                 AniListStatuses, Enum.GetValues<CatalogSource>(), AniListCountries, [], [.. DiscoverScopes.AniListSorts], tags, sites),
             (_, MediaSubtype.Manga) => new(
@@ -164,7 +164,8 @@ namespace Jularr.Backend.Logic.Media
                 VolumesTo = data.VolumesTo,
                 DurationFrom = data.DurationFrom,
                 DurationTo = data.DurationTo,
-                Adult = data.IncludesAdult
+                Adult = data.IncludesAdult,
+                GermanDub = data.GermanDub
             };
 
         // AniList's query of the same choice; a season with one year asks for that season's year, tags go by name.

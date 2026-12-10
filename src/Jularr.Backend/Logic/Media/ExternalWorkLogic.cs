@@ -429,7 +429,7 @@ namespace Jularr.Backend.Logic.Media
                     jsonb_to_recordset(@Shelves::jsonb) AS shelf ("Shelf" integer, "Namespace" text, "MediaTypeId" smallint, "MediaSubtypeId" smallint, "Feed" smallint, "Sort" smallint,
                         "Genres" smallint[], "Tags" integer[], "Formats" smallint[], "Statuses" smallint[], "Sources" smallint[], "Sites" integer[], "Country" text, "Season" smallint,
                         "YearFrom" integer, "YearTo" integer, "EpisodesFrom" integer, "EpisodesTo" integer, "ChaptersFrom" integer, "ChaptersTo" integer, "VolumesFrom" integer,
-                        "VolumesTo" integer, "DurationFrom" integer, "DurationTo" integer, "Adult" boolean, "AnyGenres" smallint[], "Unseen" boolean)
+                        "VolumesTo" integer, "DurationFrom" integer, "DurationTo" integer, "Adult" boolean, "GermanDub" boolean, "AnyGenres" smallint[], "Unseen" boolean)
                     CROSS JOIN LATERAL unnest(CASE
                         WHEN shelf."Sort" > 0 THEN ARRAY(
                             SELECT work."Id" FROM "Works" AS work
@@ -457,6 +457,8 @@ namespace Jularr.Backend.Logic.Media
                                 AND (shelf."VolumesFrom" IS NULL OR work."Volumes" >= shelf."VolumesFrom") AND (shelf."VolumesTo" IS NULL OR work."Volumes" <= shelf."VolumesTo")
                                 AND (shelf."DurationFrom" IS NULL OR work."DurationMinutes" >= shelf."DurationFrom")
                                 AND (shelf."DurationTo" IS NULL OR work."DurationMinutes" <= shelf."DurationTo")
+                                AND (shelf."GermanDub" IS NOT TRUE OR listed."Namespace" = 'anilist'
+                                    AND CASE WHEN listed."Value" ~ '^[0-9]{1,9}$' THEN listed."Value"::integer END IN (SELECT dub."AniListId" FROM "AnimeGermanDubs" AS dub))
                                 AND (shelf."Feed" NOT IN (2, 9) OR work."Votes" >= @TopVotes)
                                 AND (shelf."Feed" <> 3 OR work."ReleasedOn" BETWEEN @NewSince AND @Today)
                                 AND (shelf."Feed" <> 4 OR work."ReleasedOn" > @Today AND work."ReleasedOn" <= @UpcomingUntil)

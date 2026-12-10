@@ -127,6 +127,7 @@ namespace Jularr.Backend.Data.Enums.Media
         Volumes = 12,
         Duration = 13,
         Language = 14,
-        Adult = 15
+        Adult = 15,
+        GermanDub = 16
     }
 }

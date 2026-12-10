@@ -468,7 +468,7 @@ mit FFmpeg nach `DataPath/trickplay`.
 Metadaten-Spiegel ersetzen die Adressen von TMDB, MusicBrainz, AniList und Open Library über
 `Providers:Tmdb`, `Providers:MusicBrainz`, `Providers:AniList` und `Providers:OpenLibrary` (HTTPS, auf dem eigenen Rechner auch HTTP).
 Anime finden ihre TheTVDB-Serie über die [AniBridge-Mappings](https://github.com/anibridge/anibridge-mappings) (MIT, täglich geladen, Modul „AniList“; Adresse `Providers:AnimeMappings`).
-Anime mit deutscher Synchro tragen auf Karten „DE“ und auf ihrer Seite „Deutsche Synchro“ (Modul „AniList“, täglich geladen; Adresse `Providers:AnimeDubs`).
+Anime mit deutscher Synchro tragen auf Karten „DE“ und auf ihrer Seite „Deutsche Synchro“; der Discover-Filter „Deutsche Synchro“ zeigt nur sie (Modul „AniList“, täglich geladen; Adresse `Providers:AnimeDubs`).
 Dub data © [MyDubList](https://mydublist.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); Jularr behält davon nur die AniList-Einträge mit deutscher Synchro, die mindestens zwei Quellen bestätigen.
 Filme nennen ihre TMDB-Filmreihe (Modul „Franchises“, eigene Seite `/Franchise/{id}`). Jede Datei
 behält die Release-Angaben ihres Namens (Gruppe, Qualität, Edition, Proper); Admin → Bibliothek → Benennung
