@@ -11,7 +11,8 @@ namespace Jularr.Backend.Data.User.Discover.V1
         public ReadDiscoverFilteredDataV1(string scopeSlug, int page = 1, DiscoverSort? discoverSortId = null, Genre[]? genreIds = null, int[]? tagIds = null,
             CatalogFormat[]? catalogFormatIds = null, ReleaseStatus[]? releaseStatusIds = null, CatalogSource[]? catalogSourceIds = null, int[]? siteIds = null, string? countryCode = null,
             string? languageCode = null, int? season = null, int? yearFrom = null, int? yearTo = null, int? episodesFrom = null, int? episodesTo = null, int? chaptersFrom = null,
-            int? chaptersTo = null, int? volumesFrom = null, int? volumesTo = null, int? durationFrom = null, int? durationTo = null, bool includesAdult = false)
+            int? chaptersTo = null, int? volumesFrom = null, int? volumesTo = null, int? durationFrom = null, int? durationTo = null, bool includesAdult = false,
+            bool germanDub = false)
         {
             ScopeSlug = scopeSlug;
             Page = page;
@@ -36,6 +37,7 @@ namespace Jularr.Backend.Data.User.Discover.V1
             DurationFrom = durationFrom;
             DurationTo = durationTo;
             IncludesAdult = includesAdult;
+            GermanDub = germanDub;
         }
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.ScopeSlug))]
@@ -112,6 +114,10 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.IncludesAdult))]
         public bool IncludesAdult { get; }
+
+        // Only anime with a German dub, as MyDubList knows them.
+        [DataField(typeof(DiscoverFields), nameof(DiscoverFields.GermanDub))]
+        public bool GermanDub { get; }
     }
 
     // A page of filtered titles: films and series as TMDB's cards, the other types as their catalog's.

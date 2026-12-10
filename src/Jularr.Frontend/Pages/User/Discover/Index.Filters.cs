@@ -80,6 +80,9 @@ namespace Jularr.Frontend.Pages.User.Discover
         [BindProperty(SupportsGet = true, Name = "adult")]
         public bool Adult { get; set; }
 
+        [BindProperty(SupportsGet = true, Name = "dub")]
+        public bool Dub { get; set; }
+
         // What the chosen types offer together: one type its own filters, several only the shared ones with the genres all of them know.
         private DiscoverFilterOptionsV1? Offered
         {
@@ -109,6 +112,7 @@ namespace Jularr.Frontend.Pages.User.Discover
         private int? YearFrom => Offers(DiscoverFilter.Year) ? Bounded(YearFromValue, 1800, 2200) : null;
         private int? YearTo => Offers(DiscoverFilter.Year) ? Bounded(YearToValue, 1800, 2200) : null;
         private bool IncludesAdult => Offers(DiscoverFilter.Adult) && Adult;
+        private bool GermanDub => Offers(DiscoverFilter.GermanDub) && Dub;
 
         private (int? From, int? To) Range(DiscoverFilter filter, int? from, int? to) => Offers(filter) ? (Bounded(from, 0, 100000), Bounded(to, 0, 100000)) : (null, null);
 
@@ -116,7 +120,7 @@ namespace Jularr.Frontend.Pages.User.Discover
         private int FilterCount => new[]
         {
             Genres.Length > 0, Formats.Length > 0, Statuses.Length > 0, Sources.Length > 0, Tags.Length > 0, Sites.Length > 0, Country is not null, Language is not null, Season is not null,
-            Year is not null || YearFrom is not null || YearTo is not null, IncludesAdult,
+            Year is not null || YearFrom is not null || YearTo is not null, IncludesAdult, GermanDub,
             Range(DiscoverFilter.Episodes, EpisodesFromValue, EpisodesToValue) != (null, null), Range(DiscoverFilter.Chapters, ChaptersFromValue, ChaptersToValue) != (null, null),
             Range(DiscoverFilter.Volumes, VolumesFromValue, VolumesToValue) != (null, null), Range(DiscoverFilter.Duration, DurationFromValue, DurationToValue) != (null, null)
         }.Count(set => set);
@@ -147,7 +151,7 @@ namespace Jularr.Frontend.Pages.User.Discover
             var reads = Chosen.Where(scope => _filterOptions.GetValueOrDefault(scope.Slug) is { Filters.Length: > 0 } options && Genres.All(options.GenreIds.Contains)).Select(async scope =>
             {
                 var data = new ReadDiscoverFilteredDataV1(scope.Slug, PageNumber, FilterSort, Genres, Tags, Formats, Statuses, Sources, Sites, Country, Language, Season, YearFrom ?? Year,
-                    YearTo ?? Year, episodesFrom, episodesTo, chaptersFrom, chaptersTo, volumesFrom, volumesTo, durationFrom, durationTo, IncludesAdult);
+                    YearTo ?? Year, episodesFrom, episodesTo, chaptersFrom, chaptersTo, volumesFrom, volumesTo, durationFrom, durationTo, IncludesAdult, GermanDub);
                 try
                 {
                     return (Scope: scope, Page: await filtered.ExecuteAsync<DiscoverFilteredV1>(data, HttpContext.RequestAborted));
@@ -279,6 +283,7 @@ namespace Jularr.Frontend.Pages.User.Discover
                 foreach (var site in offered.Sites.Where(site => Sites.Contains(site.Id))) Tag("site", site.Id.ToString(CultureInfo.InvariantCulture), site.Name);
                 foreach (var tag in offered.Tags.Where(tag => Tags.Contains(tag.Id))) Tag("tag", tag.Id.ToString(CultureInfo.InvariantCulture), tag.Name);
             }
+            if (GermanDub) Tag("dub", "true", texts["media.germanDub"]);
 
             var parts = new List<IUiComponent>(tags)
             {
@@ -377,9 +382,16 @@ namespace Jularr.Frontend.Pages.User.Discover
                 yield return toggle;
             }
 
+            if (Offers(DiscoverFilter.GermanDub))
+            {
+                var toggle = new Toggle("media.germanDub", GermanDub);
+                toggle.Control.Attribute("name", "dub");
+                yield return toggle;
+            }
+
             // The drawer holds every filter but the single year of the row, which travels along hidden.
             string[] drawer = ["type", "availability", "feed", "genre", "season", "format", "status", "country", "lang", "source", "site", "tag", "yearFrom", "yearTo", "episodesFrom",
-                "episodesTo", "chaptersFrom", "chaptersTo", "volumesFrom", "volumesTo", "durationFrom", "durationTo", "adult"];
+                "episodesTo", "chaptersFrom", "chaptersTo", "volumesFrom", "volumesTo", "durationFrom", "durationTo", "adult", "dub"];
             foreach (var field in Hidden(except: drawer))
             {
                 yield return field;
@@ -453,6 +465,7 @@ namespace Jularr.Frontend.Pages.User.Discover
             }
 
             if (IncludesAdult) yield return ("adult", "true");
+            if (GermanDub) yield return ("dub", "true");
         }
 
         // The page's other choices as hidden fields of a filter form, so that submitting one form keeps the other's.

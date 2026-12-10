@@ -307,6 +307,8 @@ namespace Jularr.Backend.Data.Logic.Media
         public int? DurationFrom { get; init; }
         public int? DurationTo { get; init; }
         public bool Adult { get; init; }
+        // Only titles on MyDubList's German list (AniList's catalog).
+        public bool GermanDub { get; init; }
 
         // A profile's own shelf: any of these genres, the most of them first, and only what the profile has not watched, read or kept on its watchlist.
         public short[]? AnyGenres { get; init; }
