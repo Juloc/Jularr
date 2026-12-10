@@ -30,6 +30,7 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly IntField Year = new() { Minimum = 1800, Maximum = 2200, Required = false };
         public static readonly IntField Count = new() { Minimum = 0, Maximum = 100000, Required = false };
         public static readonly BoolField IncludesAdult = new();
+        public static readonly BoolField GermanDub = new();
         public static readonly BoolField IncludesNames = new();
         public static readonly IntField OptionId = new() { Minimum = 1 };
         public static readonly StringField OptionName = new() { MaximumLength = 200, AllowBlank = false };

@@ -82,7 +82,9 @@ namespace Jularr.Backend.Service.User.Discover.V1
                 var tagNames = Data.TagIds.Length == 0 ? new Dictionary<int, string>() : (await _aniList.ReadFilterOptionsAsync(CancellationToken)).Tags.ToDictionary(tag => tag.Id, tag => tag.Name);
                 var works = await _catalog.ReadFilteredAniListAsync(Context, subtype, DiscoverFilterScopes.AniListFormats(options, Data, subtype),
                     DiscoverFilterScopes.AniListQuery(Data, sort, tagNames), Data.Page, CancellationToken);
-                return new DiscoverFilteredV1(new([]), await DiscoverQueries.CatalogItemsAsync(Context, works, profileId, CancellationToken));
+                var items = await DiscoverQueries.CatalogItemsAsync(Context, works, profileId, CancellationToken);
+                // AniList knows no dubs: its page keeps only the titles MyDubList names, so a page may hold fewer.
+                return new DiscoverFilteredV1(new([]), Data.GermanDub ? new([.. items.Where(item => item.HasGermanDub)]) : items);
             }
 
             if (scope.MediaTypeId == MediaType.Book)
