@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fixed walkthrough before a PR: screenshots of the main pages at 375, 820 and 1440 px, plus console errors, failed requests,
+# The fixed walkthrough before a PR: screenshots of the main pages at 375, 820 and 1440 px (light) and 375 and 1440 px (dark), plus console errors, failed requests,
 # sideways scroll and load time per page. Look at the pictures before the PR. Local only, never in CI.
 #   scripts/walkthrough.sh            copies the test-instance state "eingerichtet" to instance "walk", starts it, walks, removes it
 #   scripts/walkthrough.sh <address>  walks an already running Jularr (for example http://127.0.0.1:8190)
@@ -38,11 +38,23 @@ if [[ -z "${address}" ]]; then
   trap cleanup EXIT
   echo "Starting instance ${name} on ${address} (builds first)..."
   for _ in $(seq 1 900); do
-    curl -fsS -o /dev/null "${address}/Account/Login" 2>/dev/null && break
+    # Up (200) or stopped for good (the maintenance page after a failed update); the start-up page also answers 503, but it passes.
+    body="$(curl -sS -w '\n%{http_code}' "${address}/Account/Login" 2>/dev/null || true)"
+    [[ "${body}" == *$'\n200' ]] && break
+    [[ "${body}" == *'data-error-code="503"'* ]] && break
     kill -0 "${starter}" 2>/dev/null || { tail -n 20 "${home}/instances/${name}.start.log" >&2; exit 1; }
     sleep 1
   done
 fi
+
+# The app must be up: a maintenance or start-up page (503) is no walk.
+code="$(curl -sS -o "${home}/.login-probe.html" -w '%{http_code}' "${address}/Account/Login" || true)"
+if [[ "${code}" == 503 ]] || grep -q -e 'data-error-code="503"' -e 'data-startup-elapsed' "${home}/.login-probe.html" 2>/dev/null; then
+  rm -f "${home}/.login-probe.html"
+  echo "The app at ${address} serves a maintenance or start-up page (HTTP ${code}). Nothing was walked." >&2
+  exit 1
+fi
+rm -f "${home}/.login-probe.html"
 
 mkdir -p "${out}"
 status=0
