@@ -48,7 +48,7 @@ Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fres
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 
-CI runs on PRs to `main`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
+CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
 ## Migrations
 
@@ -62,14 +62,17 @@ CI runs on PRs to `main`; the label `ci/full` adds the full regression. The clas
 
 ## Release
 
-The release commit's Frontend and Backend Full runs on `main` are green (`gh run list --commit <sha>`; start Frontend by hand with
-`gh workflow run Frontend --ref main` if the commit changed no frontend file).
-A docs-only commit (`docs/**`, `AGENTS.md`, `README.md`) gets no Backend Full on push: start it with `gh workflow run backend.yml --ref main`. Then:
+Chats work on `dev` (see `AGENTS.md`). A release merges `dev` into `main` with the owner's yes. The release commit's Frontend and
+Backend Full runs are green (`gh run list --commit <sha>`; start Frontend by hand with `gh workflow run Frontend --ref main` if the
+commit changed no frontend file). A docs-only commit (`docs/**`, `AGENTS.md`, `README.md`) gets no Backend Full on push: start it with
+`gh workflow run backend.yml --ref main`. Then:
 
 ```bash
 git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z
 ```
 
+A dev release needs no yes: a prerelease tag on a commit of `dev` (`v0.2.94-dev.1`), after Frontend and Backend Full are green for it
+(`gh workflow run backend.yml --ref dev`). It gets only its version tag, never `latest`.
 A suffix (`v0.3.0-rc.1`) makes a prerelease; the TV app has its own tag `tv-vX.Y.Z`. A server updates with `JULARR_VERSION` in `.env` and
 `docker compose pull && docker compose up -d`.
 
