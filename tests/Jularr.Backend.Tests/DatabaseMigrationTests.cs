@@ -1514,17 +1514,47 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(await DatabaseUpgrade.RunAsync(current));
         }
 
-        // The maintenance page names the migration in German, never the reason (SQL, paths) that only the log holds.
+        // The maintenance page is self-contained (the 503 server serves no asset), names the failed step in German, never the reason (SQL, paths).
         [TestMethod]
-        public void MaintenancePage_NamesTheMigration_InGerman_WithoutTheReason()
+        public void MaintenancePage_IsSelfContained_AndNamesTheMigration_WithoutTheReason()
         {
             var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_<script>", "relation \"Works\" secret detail"));
             StringAssert.Contains(page, "Datenbank-Update fehlgeschlagen");
-            StringAssert.Contains(page, "vorherige Version kann wieder gestartet werden");
-            StringAssert.Contains(page, "0002_&lt;script&gt;");
+            StringAssert.Contains(page, "Die Datenbank-Änderung 0002_&lt;script&gt; ist fehlgeschlagen und wurde zurückgenommen.");
+            StringAssert.Contains(page, "Starte die vorherige Version wieder");
+            StringAssert.Contains(page, "data-error-code=\"503\"");
+            StringAssert.Contains(page, "<style>");
+            StringAssert.Contains(page, "<svg");
             Assert.DoesNotContain("secret detail", page);
             Assert.DoesNotContain("<script>", page);
-            Assert.DoesNotContain("style=", page);
+            Assert.DoesNotContain("<link", page);
+            Assert.DoesNotContain("src=", page);
+            Assert.DoesNotContain("http-equiv", page);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_NamesTheStep_ForBackupAndBaseline()
+        {
+            var backup = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            StringAssert.Contains(backup, "Die Sicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert.");
+            Assert.DoesNotContain("Datenbank-Änderung", backup);
+            Assert.DoesNotContain("class=\"hint\"", backup);
+
+            var baseline = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("baseline 0001_x", "reason"));
+            StringAssert.Contains(baseline, "Die Datenbank passt nicht zu dem, was diese Version erwartet.");
+            Assert.DoesNotContain("0001_x", baseline);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_ShowsTheHint_ForAKnownCode_AndNeverTheMessage()
+        {
+            var full = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "pg_dump: /var/secret/path: No space left", "backup_disk_full"));
+            StringAssert.Contains(full, "Auf dem Datenträger ist nicht genug Platz für die Sicherung.");
+            Assert.DoesNotContain("/var/secret/path", full);
+
+            var unknown = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason", "<b>unknown</b>"));
+            Assert.DoesNotContain("class=\"hint\"", unknown);
+            Assert.DoesNotContain("unknown", unknown);
         }
 
         [TestMethod]

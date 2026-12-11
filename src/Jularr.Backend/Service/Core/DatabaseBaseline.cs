@@ -140,7 +140,7 @@ namespace Jularr.Backend.Service.Core
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception);
+                    throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception, ToolCode(exception));
                 }
 
                 _logger.LogInformation("Backup before the update took {Seconds:0.0} s.", clock.Elapsed.TotalSeconds);
@@ -306,6 +306,20 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // The code of the backup tool's failure somewhere in the exception chain, or null.
+        private static string? ToolCode(Exception exception)
+        {
+            for (var current = exception; current is not null; current = current.InnerException)
+            {
+                if (current is Jularr.Integrations.Data.Database.PostgresToolException tool)
+                {
+                    return tool.Code;
+                }
+            }
+
+            return null;
+        }
+
         private string NameOf(int version) => version == 1 ? "baseline"
             : version > 1 && version - 2 < _migrations.Count ? _migrations[version - 2].Name
             : "version " + version.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
@@ -413,10 +427,13 @@ namespace Jularr.Backend.Service.Core
     }
 
     // A failed or refused database update: the step that failed (a migration name, "backup" or "baseline") and why.
-    public sealed class DatabaseUpgradeException(string migration, string reason, Exception? inner = null)
+    public sealed class DatabaseUpgradeException(string migration, string reason, Exception? inner = null, string? code = null)
         : InvalidOperationException("Database update failed at " + migration + ": " + reason, inner)
     {
         public string Migration { get; } = migration;
         public string Reason { get; } = reason;
+
+        // A short machine code (a PostgresToolException code such as backup_disk_full) the maintenance page may turn into a hint; never the message.
+        public string? Code { get; } = code;
     }
 }
