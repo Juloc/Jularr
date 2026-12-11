@@ -41,6 +41,20 @@ and removed from the old host in the same branch.
 
 **Stage 3: the old host goes.** When no page is left, `Jularr.Frontend` is removed; `/api/v1` moves to an `ApiDoor` in `Jularr.Web`.
 
+## How every step is checked (the owner's rule of 2026-12-11)
+
+Step by step: a step is done only when all of this was run and looked at, and the next step starts only then.
+
+1. **Plan first.** The chief (Opus) writes the step: files, what moves, what stays, what done looks like. A build agent (Sonnet) builds only that.
+2. **Backend, technically.** The affected backend tests and the migration tests are green; for a data step also a copy of a real-sized database
+   is migrated and counted (rows before and after); `/Admin/Performance` shows no page slower than before.
+3. **Frontend, technically.** The walkthrough (light and dark, 375, 820 and 1440 px) has no console errors, failed requests or sideways scroll
+   on any page; the moved pages load no asset of the old host.
+4. **Function.** Each moved page is used by hand like a person would: sign in (password and JulOS), open in a desk window, the page's own
+   actions (request, download, play, read), sign out everywhere; the TV and phone apps still pair and play.
+5. **Review.** The chief (Opus) reads the diff and looks at the screenshots before the merge into `dev`; findings are fixed in the same branch.
+6. **Way back.** Every deploy names the image before it; a data step has its backup and a tested restore.
+
 ## Parts base lacks (C-14: built here as a stopgap, handed to base)
 
 1. Backup before migrations (Jularr has it; base's `Migrator` has none).
