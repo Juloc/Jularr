@@ -3,6 +3,11 @@
 The owner's choice of 2026-12-11: Jularr moves onto the family framework `base` instead of adding its own JulOS sign-in.
 This page is the plan. Each stage is its own branch line on `dev` and needs the owner's go before it starts.
 
+**Every small step is planned and accepted together with the owner** (his rule of 2026-12-12): before it is built, the chief shows him
+the step's technique, structure and look in detail (what changes in code and data, which files and parts, a mockup or screenshots of the
+pages), and the step is built only after his yes. After it is built, he accepts it on the running app. Nothing is pushed on him or argued
+past him: an open question is asked, with the options laid out, and his answer stands.
+
 ## Where it stands
 
 | | Jularr today | base (2.0.0-dev.68) |

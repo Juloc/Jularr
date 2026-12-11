@@ -7,3 +7,4 @@ One line per decision, with its reason. Newest last.
 - 2026-12-11: Jularr moves onto the family framework `base` (plan in `docs/BASE-MIGRATION.md`). *Why:* the owner's choice; base brings the JulOS sign-in and desk window instead of Jularr adding its own.
 - 2026-12-11: The `arr` stack (Sonarr, Radarr, SABnzbd) stays untouched. *Why:* the owner's choice.
 - 2026-12-11: During the move onto base every step is checked on its own, backend and frontend, technically and by use, before the next starts (`docs/BASE-MIGRATION.md`). *Why:* the owner's rule; a big move only stays safe in small checked steps.
+- 2026-12-12: Every small step of the move onto base is planned with the owner (technique, structure, look) and built only after his yes; he accepts it on the running app. *Why:* the owner's rule; the move is his product, and nothing is pushed on him.
