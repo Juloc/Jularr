@@ -54,6 +54,7 @@ Step by step: a step is done only when all of this was run and looked at, and th
    actions (request, download, play, read), sign out everywhere; the TV and phone apps still pair and play.
 5. **Review.** The chief (Opus) reads the diff and looks at the screenshots before the merge into `dev`; findings are fixed in the same branch.
 6. **Way back.** Every deploy names the image before it; a data step has its backup and a tested restore.
+7. **Issues.** The step's open issues (docs/ISSUES-BY-AREA.md) are fixed in the same branch or named in its plan with a reason; fixed ones are closed with a link to the commit.
 
 ## Parts base lacks (C-14: built here as a stopgap, handed to base)
 
