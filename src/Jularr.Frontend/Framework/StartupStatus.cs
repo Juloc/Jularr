@@ -147,7 +147,6 @@ namespace Jularr.Frontend.Framework
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(5));
             var app = builder.Build();
             var status = new StartupStatus();
-            var assets = new Lazy<FrontendAssets>(() => new FrontendAssets(app.Environment));
             app.Run(async context =>
             {
                 if (await Health.AnswerStartingAsync(context))
@@ -162,7 +161,7 @@ namespace Jularr.Frontend.Framework
                 context.Response.ContentType = "text/html; charset=utf-8";
                 if (!HttpMethods.IsHead(context.Request.Method))
                 {
-                    await context.Response.WriteAsync(snapshot.Failure is { } failure ? DatabaseMaintenance.Page(failure, assets.Value) : StartupStatusPage.Render(snapshot));
+                    await context.Response.WriteAsync(snapshot.Failure is { } failure ? DatabaseMaintenance.Page(failure) : StartupStatusPage.Render(snapshot));
                 }
             });
 
@@ -185,7 +184,7 @@ namespace Jularr.Frontend.Framework
         public const int ReloadSeconds = 4;
 
         // The page is UTF-8: German letters stay readable in its source instead of becoming character references.
-        private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.BasicLatin, System.Text.Unicode.UnicodeRanges.Latin1Supplement);
+        internal static readonly HtmlEncoder Encoder = HtmlEncoder.Create(System.Text.Unicode.UnicodeRanges.BasicLatin, System.Text.Unicode.UnicodeRanges.Latin1Supplement);
 
         public static string Render(StartupSnapshot snapshot)
         {
@@ -261,7 +260,7 @@ namespace Jularr.Frontend.Framework
         }
 
         // The brand mark that ships inside the assembly, so the page needs no file or asset.
-        private static string Mark()
+        internal static string Mark()
         {
             using var stream = typeof(StartupStatusPage).Assembly.GetManifestResourceStream("Jularr.Frontend.Pages.Shared.brand-clean.svg");
             if (stream is null)
@@ -274,7 +273,7 @@ namespace Jularr.Frontend.Framework
         }
 
         // The Jularr clean skin: lavender page, white panel, the accent purple; dark when the system is.
-        private const string Styles = """
+        internal const string Styles = """
             :root{color-scheme:light dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
             --background:light-dark(#faf9ff,#12121d);--surface:light-dark(#fff,#1d1b2b);--border:light-dark(#eae6f4,#38334e);
             --text:light-dark(#26223d,#f4f1ff);--muted:light-dark(#938fa9,#aba5bf);--accent:light-dark(#8040f7,#9a70ff);

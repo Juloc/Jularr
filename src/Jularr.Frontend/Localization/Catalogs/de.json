@@ -16991,9 +16991,41 @@
    "Database update failed",
    "Datenbank-Update fehlgeschlagen"
   ],
-  "maintenance.databaseUpdate.text": [
-   "The update {0} could not be applied. See the log; the previous version can be started again.",
-   "Das Update {0} konnte nicht angewendet werden. Siehe Log; die vorherige Version kann wieder gestartet werden."
+  "maintenance.databaseUpdate.text.backup": [
+   "The backup before the update failed. Nothing was changed.",
+   "Die Sicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.text.baseline": [
+   "The database does not match what this version expects. Nothing was changed.",
+   "Die Datenbank passt nicht zu dem, was diese Version erwartet. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.text.migration": [
+   "The database change {0} failed and was rolled back.",
+   "Die Datenbank-Änderung {0} ist fehlgeschlagen und wurde zurückgenommen."
+  ],
+  "maintenance.databaseUpdate.todo": [
+   "Start the previous version again. The reason is in the log.",
+   "Starte die vorherige Version wieder. Der Grund steht im Log."
+  ],
+  "maintenance.databaseUpdate.hint.backup_version_mismatch": [
+   "The backup programs do not match the version of the database server.",
+   "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."
+  ],
+  "maintenance.databaseUpdate.hint.backup_disk_full": [
+   "There is not enough free disk space for the backup.",
+   "Auf dem Datenträger ist nicht genug Platz für die Sicherung."
+  ],
+  "maintenance.databaseUpdate.hint.backup_auth_failed": [
+   "The sign-in to the database for the backup failed.",
+   "Die Anmeldung an der Datenbank für die Sicherung ist fehlgeschlagen."
+  ],
+  "maintenance.databaseUpdate.hint.backup_tool_missing": [
+   "The backup program was not found.",
+   "Das Sicherungsprogramm wurde nicht gefunden."
+  ],
+  "maintenance.databaseUpdate.hint.backup_timeout": [
+   "The backup took too long.",
+   "Die Sicherung hat zu lange gedauert."
   ],
   "maintenance.startup.title.starting": [
    "Jularr is starting",
