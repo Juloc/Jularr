@@ -1,0 +1,54 @@
+# Moving Jularr onto base
+
+The owner's choice of 2026-12-11: Jularr moves onto the family framework `base` instead of adding its own JulOS sign-in.
+This page is the plan. Each stage is its own branch line on `dev` and needs the owner's go before it starts.
+
+## Where it stands
+
+| | Jularr today | base (2.0.0-dev.68) |
+|---|---|---|
+| Pages | Razor Pages: 98 page models, 105 `.cshtml`, own C# HTML components (`Framework/`, 252 files) | Own `Html` writer and `[Page]` classes; no MVC, no Razor (`Base.Ui/PageHost.cs`) |
+| Client code | Vite build: player (hls.js), reader (pdf.js), subtitles (jassub), emulator, 320 TS/SCSS files | Plain CSS, no build (CODE-06); the Kit (`tokens.css`, `kit.css`, `icons.svg`) |
+| Sign-in | Cookie + PBKDF2 (ASP.NET Identity hasher), TOTP, Plex sign-in, owner-approved sign-up | Argon2id, TOTP, passkeys, sessions, **sign-in through JulOS** (OIDC), sign out everywhere |
+| Native apps | TV and phone apps paired with a 6-digit code, bearer device tokens (`/api/v1/...`) | No general token API; an app may declare its own `ApiDoor` with its own key check |
+| Desk window | Not allowed to be framed | `BaseAppOptions.Embeddable`: framed by the JulOS desk only |
+| Data | Raw Npgsql, 147 tables, own migration runner: **backup first**, all pending migrations in one transaction | Raw Npgsql, `Migrator`: one transaction per file, no backup before it |
+| Size | Backend 137k lines, Integrations 22k, Frontend 42k, tests 80k | |
+
+The backend and the integrations do not depend on the pages, so they stay. What moves is the web front: sign-in, shell, pages.
+
+## The way: a new front door, then page by page
+
+Rewriting all pages at once would leave the owner without a working media app for months. Instead a new base host
+`src/Jularr.Web` becomes the front door, and the old Razor host stays behind it until its last page has moved.
+
+**Stage 0: base inside Jularr (about 2 days, nothing deployed).**
+Copy base into `base/` with `base/scripts/sync-base.sh <repo> --head`; add `src/Jularr.Web` with `AddBase`/`UseBase`/`MapBase`/`StartBaseAsync`,
+base's tables in their own schema of the same database, CI builds it. Done when it builds, its tests are green and it starts locally beside the old host.
+
+**Stage 1: sign-in and desk through base (1 to 2 weeks).**
+- `Jularr.Web` serves sign-in, the shell and the settings menu: password, TOTP, passkeys and "Sign in with JulOS"; `Embeddable` for the desk window.
+- Accounts move once into base's users (a migration that keeps ids in a mapping table). The old PBKDF2 hashes are accepted once and replaced by Argon2id at the next sign-in.
+- The old host accepts base's session (a small authentication handler that looks the session up in base's table), so a person signs in once.
+- Paths not moved yet go to the old host (path routing in the stack's proxy or inside the container); `/api/v1` with the TV and phone apps' device tokens stays in the old host.
+- Deployed as a second process in the stack `jularr`, with a way back to the image before.
+Done when the owner signs in through JulOS, Jularr opens in a desk window, and the TV app still works.
+
+**Stage 2: pages move area by area (months, one branch per area).**
+Order: account and settings pages, then admin (Dashboard, Downloads, Queue, System, ...), then browsing (Discover, Library, Details, Search),
+player, reader and games last. Each area is rewritten on base's `[Page]` classes and the Kit, looked at at 375 and 1440, light and dark,
+and removed from the old host in the same branch.
+
+**Stage 3: the old host goes.** When no page is left, `Jularr.Frontend` is removed; `/api/v1` moves to an `ApiDoor` in `Jularr.Web`.
+
+## Parts base lacks (C-14: built here as a stopgap, handed to base)
+
+1. Backup before migrations (Jularr has it; base's `Migrator` has none).
+2. Importing old password hashes (PBKDF2) once.
+3. Device pairing and bearer tokens for native apps.
+4. Built client code (Vite) for player, reader and emulator: base's rule CODE-06 allows no build. Needs the owner's decision: an exception for these parts, or a rewrite without a build.
+
+## Open questions for the owner
+
+- Go for stage 0 and 1?
+- Player, reader and emulator keep their Vite build (exception to CODE-06), yes or no?
