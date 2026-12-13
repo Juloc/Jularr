@@ -1580,6 +1580,17 @@ namespace Jularr.Backend.Tests
             }
         }
 
+        // Every request to the status listener builds a page: the catalogs are parsed once, not per lookup.
+        [TestMethod]
+        public void MaintenancePage_ReadsTheCatalogsOnce()
+        {
+            var first = DatabaseMaintenance.GermanTexts;
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_x", "reason"));
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            Assert.IsGreaterThan(1000, first.Count);
+            Assert.AreSame(first, DatabaseMaintenance.GermanTexts);
+        }
+
         [TestMethod]
         public async Task Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode()
         {
