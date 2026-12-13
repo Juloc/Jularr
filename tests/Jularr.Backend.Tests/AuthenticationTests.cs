@@ -417,6 +417,60 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task ChangePassword_KeepsTheOwnSession_AndEndsOtherSessions_DeviceTokens_AndOpenResetLinks()
+        {
+            await using var host = await Host.CreateAsync();
+            await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var first = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("A@example.test", Password));
+            Assert.AreEqual(HttpStatusCode.OK, first.StatusCode);
+            var firstCookies = new Dictionary<string, string>(host.Cookies);
+
+            // A second browser signs in; the one that changes the password is this second one.
+            host.Cookies.Clear();
+            await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var second = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("A@example.test", Password));
+            Assert.AreEqual(HttpStatusCode.OK, second.StatusCode);
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"RevokedAt\" IS NULL"));
+
+            // A paired device of the same account and an open reset link.
+            await host.Fixture.RunSqlAsync(
+                "INSERT INTO \"AccountSessions\" (\"PublicId\", \"AccountId\", \"ActiveProfileId\", \"TokenHash\", \"CredentialRevision\", \"ExpiresAt\", \"DeviceName\", \"DevicePlatform\") "
+                + "SELECT gen_random_uuid(), \"AccountId\", \"ActiveProfileId\", decode('aa', 'hex'), \"CredentialRevision\", \"ExpiresAt\", 'Living room TV', 'AndroidTV' "
+                + "FROM \"AccountSessions\" ORDER BY \"CreatedAt\" DESC LIMIT 1");
+            using var link = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/password-link");
+            Assert.AreEqual(HttpStatusCode.OK, link.StatusCode, await link.Content.ReadAsStringAsync());
+            var token = (await link.Content.ReadFromJsonAsync<Jularr.Backend.Data.Admin.Account.V1.AccountPasswordLinkResultV1>())!.Token;
+
+            const string next = "Another-Password-77";
+            using var changed = await host.SendAsync(HttpMethod.Put, "/api/v1/account/password", new { currentPassword = Password, newPassword = next, newPasswordConfirmation = next });
+            Assert.AreEqual(HttpStatusCode.OK, changed.StatusCode, await changed.Content.ReadAsStringAsync());
+
+            // The caller stays signed in; every other session and the device are revoked.
+            using var own = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles/101");
+            Assert.AreEqual(HttpStatusCode.OK, own.StatusCode);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"RevokedAt\" IS NULL"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"DeviceName\" IS NOT NULL AND \"RevokedAt\" IS NULL"));
+            var secondCookies = new Dictionary<string, string>(host.Cookies);
+            host.Cookies.Clear();
+            foreach (var cookie in firstCookies)
+            {
+                host.Cookies[cookie.Key] = cookie.Value;
+            }
+
+            using var other = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles/101");
+            Assert.AreEqual(HttpStatusCode.Unauthorized, other.StatusCode);
+            host.Cookies.Clear();
+            foreach (var cookie in secondCookies)
+            {
+                host.Cookies[cookie.Key] = cookie.Value;
+            }
+
+            // The reset link made before the change no longer sets a password.
+            using var reset = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/password-reset", new Jularr.Backend.Data.Public.Authentication.V1.ResetPasswordDataV1(token, "Reset-Password-55", "Reset-Password-55"));
+            Assert.AreEqual(HttpStatusCode.BadRequest, reset.StatusCode);
+        }
+
+        [TestMethod]
         public async Task Login_ProfilePinAndConfirmedSecondFactor_AreNotBypassed()
         {
             await using var host = await Host.CreateAsync();
