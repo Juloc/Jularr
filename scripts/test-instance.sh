@@ -48,6 +48,12 @@ start() {
   # they are not installed (no root needed); 7-Zip unpacks as installed.
   eval "$("${repo}/scripts/local-ffmpeg.sh")"
   local cjxl par2; cjxl="$(tool libjxl-tools cjxl)"; par2="$(tool par2 par2)"
+  # The update backup uses the PostgreSQL tools of the test server itself (a local pg_dump older than the server cannot dump it).
+  mkdir -p "${dir}/bin"
+  for tool in pg_dump pg_restore; do
+    printf '#!/usr/bin/env bash\nexec "%s/scripts/test-pg-tool.sh" %s "$@"\n' "${repo}" "${tool}" > "${dir}/bin/${tool}"
+    chmod +x "${dir}/bin/${tool}"
+  done
   local address="http://127.0.0.1:$(port "${name}")"
   echo "Jularr ${name}: ${address} (Ctrl+C stops it; the database and the folders stay)"
   echo "Downloads and the library belong under ${dir}/storage; the log is ${dir}/host.log."
@@ -55,6 +61,7 @@ start() {
   ASPNETCORE_URLS="${address}" ASPNETCORE_ENVIRONMENT=Development \
   JULARR_DB="Host=127.0.0.1;Port=15433;Username=${pg_user};Password=${PGPASSWORD};Database=${db}" \
   DataPath="${dir}/data" Storage__MountRoot="${dir}/storage" Storage__RequireMountPoint=false Storage__LocalPaths__0="${dir}/storage" \
+  Backup__PgDumpPath="${dir}/bin/pg_dump" Backup__PgRestorePath="${dir}/bin/pg_restore" \
   Media__FfmpegPath="${JULARR_TEST_FFMPEG}" Media__FfprobePath="$(dirname "${JULARR_TEST_FFMPEG}")/ffprobe" Media__CjxlPath="${cjxl}" Usenet__Par2Path="${par2}" \
     dotnet bin/Release/net10.0/Jularr.Frontend.dll > >(tee -a "${dir}/host.log" | grep --line-buffered -E "fail|crit|Now listening") 2>&1 &
   echo $! > "${dir}/pid"
