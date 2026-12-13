@@ -27,7 +27,8 @@ namespace Jularr.Frontend.Framework
             ["history_mismatch"] = "historyMismatch",
             ["changed_during_backup"] = "changedDuringBackup",
             ["install_failed"] = "installFailed",
-            ["database_unreachable"] = "databaseUnreachable"
+            ["database_unreachable"] = "databaseUnreachable",
+            ["database_error"] = "databaseError"
         };
 
         // The text and the to-do for a failure, German as the catalog ships it. Pure; the page only encodes them.
