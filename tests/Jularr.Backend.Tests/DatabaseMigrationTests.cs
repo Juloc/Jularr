@@ -1566,7 +1566,8 @@ namespace Jularr.Backend.Tests
             {
                 ("database_newer", "gehört zu einer neueren Version", "Starte die neuere Version wieder"),
                 ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
-                ("changed_during_backup", "während der Sicherung", "nur ein Jularr")
+                ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
+                ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
             })
             {
                 var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("version 9", "reason", code));
@@ -1574,7 +1575,7 @@ namespace Jularr.Backend.Tests
                 StringAssert.Contains(page, todo);
                 Assert.DoesNotContain("zurückgenommen", page);
                 Assert.DoesNotContain("version 9", page);
-                Assert.DoesNotContain("Starte die vorherige Version", page);
+                Assert.DoesNotContain("Starte die vorherige Version wieder", page);
                 StringAssert.Contains(page, "data-error-code=\"503\"");
             }
         }

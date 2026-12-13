@@ -264,7 +264,7 @@ namespace Jularr.Backend.Service.Core
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    throw new DatabaseUpgradeException("baseline " + name, exception.Message, exception);
+                    throw new DatabaseUpgradeException("baseline " + name, exception.Message, exception, "install_failed");
                 }
             }
 
