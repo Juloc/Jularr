@@ -1569,7 +1569,7 @@ namespace Jularr.Backend.Tests
                 ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
                 ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
                 ("database_unreachable", "Die Datenbank ist nicht erreichbar", "JULARR_DB"),
-                ("database_error", "unerwartet", "Der Grund steht im Log"),
+                ("database_error", "unerwartet", "Grund aus dem Log"),
                 ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
             })
             {
@@ -1684,7 +1684,7 @@ namespace Jularr.Backend.Tests
         {
             var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode));
             await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
-            await ExecuteAsync(cs, "INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (2, '0002_future', 'x');");
+            await ExecuteAsync(cs, "INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (2, '0002_future', repeat('a', 64));");
             var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None));
             Assert.AreEqual("database_newer", failure.Code);
         }
