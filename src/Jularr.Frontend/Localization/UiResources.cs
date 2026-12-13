@@ -2259,6 +2259,8 @@ namespace Jularr.Frontend.Localization
             new("maintenance.databaseUpdate.todo.historyMismatch", "Start the version that last updated the database, or restore a backup. The reason is in the log."),
             new("maintenance.databaseUpdate.text.changedDuringBackup", "The database was changed by something else while the backup was made. Nothing was changed."),
             new("maintenance.databaseUpdate.todo.changedDuringBackup", "Make sure only one Jularr uses this database, then start again."),
+            new("maintenance.databaseUpdate.text.installFailed", "The first installation of the database failed. The database is still empty."),
+            new("maintenance.databaseUpdate.todo.installFailed", "There is no previous version. Fix the reason named in the log (for example the database user's rights), then start again."),
             new("maintenance.databaseUpdate.hint.backup_version_mismatch", "The backup programs do not match the version of the database server."),
             new("maintenance.databaseUpdate.hint.backup_disk_full", "There is not enough free disk space for the backup."),
             new("maintenance.databaseUpdate.hint.backup_auth_failed", "The sign-in to the database for the backup failed."),

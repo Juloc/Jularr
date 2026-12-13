@@ -17031,6 +17031,14 @@
    "Make sure only one Jularr uses this database, then start again.",
    "Stelle sicher, dass nur ein Jularr diese Datenbank benutzt, und starte dann neu."
   ],
+  "maintenance.databaseUpdate.text.installFailed": [
+   "The first installation of the database failed. The database is still empty.",
+   "Die erste Einrichtung der Datenbank ist fehlgeschlagen. Die Datenbank ist weiterhin leer."
+  ],
+  "maintenance.databaseUpdate.todo.installFailed": [
+   "There is no previous version. Fix the reason named in the log (for example the database user's rights), then start again.",
+   "Es gibt keine vorherige Version. Behebe den Grund aus dem Log (zum Beispiel die Rechte des Datenbankbenutzers) und starte dann neu."
+  ],
   "maintenance.databaseUpdate.hint.backup_version_mismatch": [
    "The backup programs do not match the version of the database server.",
    "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."
