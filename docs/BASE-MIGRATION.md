@@ -61,12 +61,14 @@ Step by step: a step is done only when all of this was run and looked at, and th
 6. **Way back.** Every deploy names the image before it; a data step has its backup and a tested restore.
 7. **Issues.** The step's open issues (docs/ISSUES-BY-AREA.md) are fixed in the same branch or named in its plan with a reason; fixed ones are closed with a link to the commit.
 
-## Parts base lacks (C-14: built here as a stopgap, handed to base)
+## Parts base lacks (asked of the base chief; Jularr builds none of them itself, the owner's no-stopgap rule of 2026-12-13)
 
 1. Backup before migrations (Jularr has it; base's `Migrator` has none).
 2. Importing old password hashes (PBKDF2) once.
 3. Device pairing and bearer tokens for native apps.
-4. Built client code (Vite) for player, reader and emulator: base's rule CODE-06 allows no build. Needs the owner's decision: an exception for these parts, or a rewrite without a build.
+4. Its tables in their own schema of a database that already holds Jularr's tables (needed for stage 0).
+5. Base's build settings for its projects inside an existing repository, without changing the old projects (needed for stage 0).
+6. Built client code (Vite) for player, reader and emulator: base's rule CODE-06 allows no build. Needs the owner's decision: an exception for these parts, or a rewrite without a build.
 
 ## Open questions for the owner
 
