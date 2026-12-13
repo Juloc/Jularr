@@ -9,11 +9,14 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Move onto base (2026-12-13)
 
-- Stage 0, step 0.1 is done: the authorship check (`.githooks/pre-push`, `.github/workflows/authorship.yml`) no longer checks commits already on `origin/main` or `origin/dev`; a push to `main` still checks its whole range. `dev`, `fix/maintenance-page` and `docs/readme-product-page` are pushed.
-- Next: step 0.2 (copy base into `base/`), only after the owner has looked at 0.1. Steps 0.3 (an empty `src/Jularr.Web` host beside the old one) and 0.4 (CI for it, with issue #1456) follow, each shown to him first.
-- The owner's rule of 2026-12-13: open issues are done inside the steps of the move, not on their own, and nothing is called done until he has gone through every page and every piece of logic.
-- Branch `fix/maintenance-page`: the failed-update page with step-specific text. **Not compiled, not tested, not looked at.**
-- Branch `docs/readme-product-page`: README as an English product page. **No screenshots yet**; `scripts/readme-screens.cs` has never run.
-- Issue #1625 (resuming direct downloads) is built with tests but uncommitted on a local branch; it waits for the owner's decision and the step it belongs to.
+- Build phase (the owner, 13 Dec): chats build on `dev` without asking per step; he guards the user concept and a clean structure (logic, data and look apart); design questions and pictures go to him through the coordinator. No stopgaps: parts base lacks are asked of the base chief (`docs/BASE-MIGRATION.md`).
+- Stage 0: 0.1 (authorship check skips public history) is on `dev`. 0.2 (`base/` = base 2.0.0, nothing references it yet) is on branch `base/0.2-copy`; it is merged into `dev` once the full check has run.
+  0.3 (`src/Jularr.Web`, an empty base host) is a draft on branch `base/0.3-web-host`, never built or run; it waits for base to offer its own schema and build settings for an existing repository. 0.4 (CI for it) follows 0.3.
+- Branch `fix/maintenance-page`: not compiled, not tested, not looked at. Branch `docs/readme-product-page`: no screenshots yet.
+- Issue #1625 (resuming direct downloads): built with tests, committed only on the local branch `direct-download-resume`, not pushed, not through the full check.
+- Review of 13 Dec: eleven areas read, every finding checked by a second reader; the confirmed ones are in `docs/reviews/2026-12-13-FIXES.md` as slices S1 to S11, nothing built yet. S1 (sign-in: a password change ends no other session) matters most and is live today.
 - Live is unchanged (`0.2.93`); nothing was deployed.
-- Releasing `dev` into `main` later carries the six October commits into `main`'s range, which the check refuses there; that is decided with the owner before the first release.
+
+## Ready for release
+
+Not ready. Before a release: `fix/maintenance-page` checked and looked at, the README screenshots, the October commits in `dev`'s history (the authorship check refuses them on a push to `main`) settled, and `main`'s red nightly "Backend Full" and the red release run of v0.2.93 explained.
