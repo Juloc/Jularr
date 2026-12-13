@@ -1365,6 +1365,7 @@ namespace Jularr.Backend.Tests
             var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => edited.StartAsync(CancellationToken.None));
             Assert.AreEqual("0002_probe", failure.Migration);
             StringAssert.Contains(failure.Message, "checksum");
+            Assert.AreEqual("history_mismatch", failure.Code);
             Assert.AreEqual("Kept Film", await ScalarAsync(cs, "SELECT \"CanonicalTitle\" FROM \"Works\" WHERE \"Id\" = 501;"));
             Assert.AreEqual(1, Directory.GetDirectories(backups).Length);
         }
@@ -1555,6 +1556,37 @@ namespace Jularr.Backend.Tests
             var unknown = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason", "<b>unknown</b>"));
             Assert.DoesNotContain("class=\"hint\"", unknown);
             Assert.DoesNotContain("unknown", unknown);
+        }
+
+        // A refusal (nothing ran, nothing was rolled back) must not get the "change X failed and was rolled back" sentence or its advice.
+        [TestMethod]
+        public void MaintenancePage_ARefusalWithACode_NeverSaysAMigrationWasRolledBack()
+        {
+            foreach (var (code, text, todo) in new[]
+            {
+                ("database_newer", "gehört zu einer neueren Version", "Starte die neuere Version wieder"),
+                ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
+                ("changed_during_backup", "während der Sicherung", "nur ein Jularr")
+            })
+            {
+                var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("version 9", "reason", code));
+                StringAssert.Contains(page, text);
+                StringAssert.Contains(page, todo);
+                Assert.DoesNotContain("zurückgenommen", page);
+                Assert.DoesNotContain("version 9", page);
+                Assert.DoesNotContain("Starte die vorherige Version", page);
+                StringAssert.Contains(page, "data-error-code=\"503\"");
+            }
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode()
+        {
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode));
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, "INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (2, '0002_future', 'x');");
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None));
+            Assert.AreEqual("database_newer", failure.Code);
         }
 
         [TestMethod]
