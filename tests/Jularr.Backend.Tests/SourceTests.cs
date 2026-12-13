@@ -464,12 +464,18 @@ namespace Jularr.Backend.Tests
         }
 
         // A source that stops sending ends the download as interrupted instead of leaving it at its last percent forever.
+        // A source that names when its file changed lets the part stay for the next attempt, which continues it; without that the part goes.
         [TestMethod]
-        public async Task DirectDownload_AStalledFileEndsAsInterrupted()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task DirectDownload_AStalledFileEndsAsInterrupted(bool validated)
         {
             using var storage = new TemporaryDirectory();
             using var downloads = new TemporaryDirectory();
-            var sources = new FakeSources { FileContent = () => new StreamContent(new StallingStream(4096)) { Headers = { ContentLength = 100_000 } } };
+            var sources = new FakeSources { FileContent = () => new StreamContent(new StallingStream(4096))
+            {
+                Headers = { ContentLength = 100_000, LastModified = validated ? new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero) : null }
+            } };
             await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
             using var created = await host.SendAsync(HttpMethod.Post, Connections, new SaveAcquisitionConnectionDataV1("Anna", AcquisitionConnectionType.AnnasArchive,
                 "https://annas.example.test", FakeSources.MemberKey, true, 60, [], null, null, null));
@@ -487,8 +493,27 @@ namespace Jularr.Backend.Tests
                 Service.System.Acquisition.V1.RunDirectDownloadJobV1.StallLimit = limit;
             }
 
-            Assert.AreEqual("download_interrupted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
+            var parts = Directory.EnumerateFiles(downloads.Path, "book.*.part", SearchOption.AllDirectories).ToArray();
+            if (!validated)
+            {
+                Assert.AreEqual("download_interrupted", await host.ScalarAsync("SELECT \"ErrorKey\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
+                Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
+                Assert.AreEqual(0, parts.Length);
+                return;
+            }
+
+            // The part grew and may continue: the download stays, waits a moment and keeps its bytes.
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2) AND \"DownloadWaitUntil\" IS NOT NULL"));
+            Assert.AreEqual(4096, new FileInfo(parts.Single()).Length);
+            Assert.IsTrue(File.Exists(parts.Single() + ".resume"));
+
+            // This source ignores the range and sends the whole book again: the part starts over and the book arrives whole.
+            sources.FileContent = null;
+            await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"DownloadWaitUntil\" = now() - interval '1 second' WHERE \"OperationTypeId\" = 2");
+            await RunAsync<MonitorDownloadsV1>(host).WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 2 AND \"OperationStatusTypeId\" = 3"));
+            Assert.AreEqual(0, Directory.EnumerateFiles(downloads.Path, "*.resume", SearchOption.AllDirectories).Count());
+            Assert.AreEqual(1, Directory.EnumerateFiles(storage.Path, "*.epub", SearchOption.AllDirectories).Count());
         }
 
         // Sends its first bytes, then nothing more until the reader gives up.

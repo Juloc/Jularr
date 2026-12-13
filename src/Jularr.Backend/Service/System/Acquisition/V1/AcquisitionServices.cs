@@ -23,6 +23,7 @@ using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Admin.Provider.V1;
 using Jularr.Backend.Service.Admin.Wanted.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Data.Sabnzbd;
 using Jularr.Integrations.Data.Qbittorrent;
 using Jularr.Integrations.Data.Usenet;
@@ -931,6 +932,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     {
         private static readonly TimeSpan InterruptedRetry = TimeSpan.FromMinutes(30);
 
+        // A download that stopped after it got further waits this long, then continues its part.
+        internal static TimeSpan ResumeRetry { get; set; } = TimeSpan.FromMinutes(1);
+
         // A download that brings no new byte for this long ends as interrupted instead of holding its slot and the cycle.
         internal static TimeSpan StallLimit { get; set; } = TimeSpan.FromMinutes(15);
         private readonly DirectSources _direct;
@@ -987,6 +991,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 using var downloading = connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Narou
                     ? CancellationTokenSource.CreateLinkedTokenSource(CancellationToken)
                     : CancellationTokenSource.CreateLinkedTokenSource(CancellationToken, stall.Token);
+                var kept = 0L;
                 try
                 {
                     await paths.PrepareIncompleteAsync(download.OperationId, CancellationToken, download.MediaTypeId, download.MediaSubtypeId);
@@ -995,7 +1000,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         await ctx.SetDownloadStageAsync(new DownloadOperationParameters(download.OperationId), DownloadStateType.Resolving, ct);
                         return true;
                     }, CancellationToken);
-                    File.Delete(path + ".part");
+                    // A part of a stopped attempt stays when it may continue; any other leftover goes.
+                    if (!DirectDownload.CanResume(path + ".part")) DirectDownload.Discard(path + ".part");
+                    kept = File.Exists(path + ".part") ? new FileInfo(path + ".part").Length : 0;
                     var elapsed = global::System.Diagnostics.Stopwatch.StartNew();
                     var lastDone = 0L;
                     stall.CancelAfter(StallLimit);
@@ -1072,11 +1079,22 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 catch (Exception exception) when (exception is DirectSourceException
                     || exception is OperationCanceledException && stall.IsCancellationRequested && !CancellationToken.IsCancellationRequested)
                 {
-                    File.Delete(path + ".part");
-                    // What the failed attempt left behind goes; the next one starts clean. A web page in place of the file is the release's fault,
-                    // so the search takes another one; a stall or an unavailable source may be retried.
-                    paths.RemoveCompleted(download.OperationId);
+                    // A web page in place of the file is the release's fault, so the search takes another one. A part that grew and may continue
+                    // stays with its download, which tries again shortly from where it stopped; a part that did not grow ends the attempt like before.
                     var releaseFault = exception is DirectSourceException { ErrorKey: DirectSources.NotAFileKey };
+                    if (!releaseFault && DirectDownload.CanResume(path + ".part") && new FileInfo(path + ".part").Length > kept)
+                    {
+                        await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                        {
+                            await ctx.SetDownloadWaitAsync(new DownloadWaitData(download.OperationId, _time.GetUtcNow().UtcDateTime + ResumeRetry,
+                                (int)ResumeRetry.TotalSeconds), ct);
+                            return true;
+                        }, CancellationToken);
+                        return;
+                    }
+
+                    DirectDownload.Discard(path + ".part");
+                    paths.RemoveCompleted(download.OperationId);
                     var now = _time.GetUtcNow().UtcDateTime;
                     await _import.FailAsync(Context, download.OperationId, releaseFault ? DownloadLogic.NotAFileReasonKey : DownloadLogic.InterruptedReasonKey,
                         releaseFault ? now : now + InterruptedRetry, CancellationToken);

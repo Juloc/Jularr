@@ -228,7 +228,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         {
                             if (download.SourceLinkUrl is { } link)
                             {
-                                await _annas.DownloadFileAsync(new Uri(link), destination, ct, paths.Settings.MaxJobBytes, Reserve, report);
+                                await _annas.DownloadFileAsync(new Uri(link), destination, ct, paths.Settings.MaxJobBytes, Reserve, report, AnnasArchiveClient.Identity(md5));
                             }
                             else
                             {
@@ -248,7 +248,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                                     throw new DirectSourceException("acquisition_grab_failed");
                                 }
 
-                                await _annas.DownloadFileAsync(page.File, destination, ct, paths.Settings.MaxJobBytes, Reserve, report);
+                                await _annas.DownloadFileAsync(page.File, destination, ct, paths.Settings.MaxJobBytes, Reserve, report, AnnasArchiveClient.Identity(md5));
                             }
                         }
                         catch (AnnasArchiveException exception) when (download.SourceLinkUrl is not null || exception.Failure is AnnasArchiveFailure.Gate)

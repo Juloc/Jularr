@@ -282,8 +282,11 @@ namespace Jularr.Integrations.Logic.AnnasArchive
                 throw new AnnasArchiveException(AnnasArchiveFailure.InvalidResponse, "Anna's Archive returned invalid JSON.", exception);
             }
 
-            await DownloadFileAsync(target, destination, ct, maximumBytes, reserveWrite, progress);
+            await DownloadFileAsync(target, destination, ct, maximumBytes, reserveWrite, progress, Identity(md5));
         }
+
+        // A file of Anna's Archive keeps its name across the signed links it is served under, so a stopped download may continue on the next one.
+        public static string Identity(string md5) => "annas-archive:md5:" + md5.ToLowerInvariant();
 
         // The public slow download: the page's own countdown is handed to the caller, its check is never passed.
         public async Task<AnnasArchivePage> ReadSlowPageAsync(Uri site, string md5, CancellationToken ct)
@@ -357,13 +360,14 @@ namespace Jularr.Integrations.Logic.AnnasArchive
         }
 
         // A file link a person obtained after the site's own check; no key is sent.
-        public async Task DownloadFileAsync(Uri file, string destination, CancellationToken ct, long? maximumBytes = null, Func<long, IDisposable>? reserveWrite = null, Func<long, long?, Task>? progress = null)
+        public async Task DownloadFileAsync(Uri file, string destination, CancellationToken ct, long? maximumBytes = null, Func<long, IDisposable>? reserveWrite = null,
+            Func<long, long?, Task>? progress = null, string? identity = null)
         {
             var complete = false;
-            var destinationExisted = File.Exists(destination);
+            var foreign = File.Exists(destination) && !DirectDownload.CanResume(destination);
             try
             {
-                await DirectDownload.SaveFileAsync(http, file, destination, gates, browser, maximumBytes, reserveWrite, ct, progress);
+                await DirectDownload.SaveFileAsync(http, file, destination, gates, browser, maximumBytes, reserveWrite, ct, progress, identity);
                 // The site may answer with a page instead of the file; then the browser fetches it.
                 if (await IsDocumentAsync(destination, ct))
                 {
@@ -371,7 +375,7 @@ namespace Jularr.Integrations.Logic.AnnasArchive
                     return;
                 }
 
-                File.Delete(destination);
+                DirectDownload.Discard(destination);
                 if (!browser.IsAvailable)
                 {
                     throw new AnnasArchiveException(AnnasArchiveFailure.NotAFile, "The site sent no supported book file.");
@@ -396,11 +400,12 @@ namespace Jularr.Integrations.Logic.AnnasArchive
             }
             finally
             {
-                if (!complete && !destinationExisted)
+                // A file that was there before stays; a part that may continue stays for the next attempt; anything else goes.
+                if (!complete && !foreign && !DirectDownload.CanResume(destination))
                 {
                     try
                     {
-                        File.Delete(destination);
+                        DirectDownload.Discard(destination);
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {

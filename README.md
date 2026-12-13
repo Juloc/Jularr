@@ -66,6 +66,8 @@ Anna-Suchen unterscheiden bestätigte Nulltreffer von unlesbaren Seiten, Browser
 Rate-Limits und Zeitüberschreitungen. Erfolgreiche Seiten werden nur innerhalb eines
 Suchlaufs wiederverwendet. Zuletzt erfolgreiche vertrauenswürdige Mirrors werden bevorzugt;
 unlesbare Mirrors pausieren fünf Minuten, andere Verbindungsfehler eine Minute.
+Ein Direkt-Download (Anna, OPDS), der mittendrin abbricht, setzt nach einer Minute an der gespeicherten Stelle fort (`Range`/`If-Range`),
+wenn die Quelle per ETag oder Last-Modified belegt, dass die Datei dieselbe ist; sonst beginnt er neu.
 
 Bei der Buchauswahl gelten erkennbare Zusammenfassungen, Kurzfassungen, Workbooks
 und Guides zum angefragten Original als anderes Werk. Autorname oder eine Suche
