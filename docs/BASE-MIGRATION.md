@@ -33,8 +33,8 @@ base's tables in their own schema of the same database, CI builds it. Done when 
 
 **Stage 0 as built (branch line `base/0.2-copy`, `base/0.3-web-host`, `base/0.4-ci`; nothing merged into `dev` before the owner accepts each step).**
 - 0.2: `base/` is a copy of base **v2.0.0** (the stable release of 2026-12-13; the plan named the pre-release `2.0.0-dev.74`, the stable tag differs from it by chart fixes and docs only),
-  made as `scripts/new-app.sh` and `sync-base.sh` copy it (`base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh --pre` again).
-  Nothing references it yet; the old projects build unchanged.
+  made as `scripts/new-app.sh` and `sync-base.sh` copy it (`base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh` again).
+  Nothing references it yet, so the old projects are untouched; their full build runs before the merge into `dev`.
 
 **Stage 1: sign-in and desk through base (1 to 2 weeks).**
 - `Jularr.Web` serves sign-in, the shell and the settings menu: password, TOTP, passkeys and "Sign in with JulOS"; `Embeddable` for the desk window.
