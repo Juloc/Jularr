@@ -1,0 +1,9 @@
+<Project>
+  <!-- The projects on base (base/, src/Jularr.Web, tests/Jularr.Web.Tests) take the build settings of base's app template; every other project of this repository is left as it was. -->
+  <PropertyGroup>
+    <_JularrProjectDir>$([System.String]::Copy('$(MSBuildProjectDirectory)').Replace('\', '/'))/</_JularrProjectDir>
+    <_JularrRepoDir>$([System.String]::Copy('$(MSBuildThisFileDirectory)').Replace('\', '/'))</_JularrRepoDir>
+    <_JularrOnBase Condition="$(_JularrProjectDir.StartsWith('$(_JularrRepoDir)base/', System.StringComparison.OrdinalIgnoreCase)) Or $(_JularrProjectDir.StartsWith('$(_JularrRepoDir)src/Jularr.Web/', System.StringComparison.OrdinalIgnoreCase)) Or $(_JularrProjectDir.StartsWith('$(_JularrRepoDir)tests/Jularr.Web.Tests/', System.StringComparison.OrdinalIgnoreCase))">true</_JularrOnBase>
+  </PropertyGroup>
+  <Import Project="eng/base-projects.props" Condition="'$(_JularrOnBase)' == 'true'" />
+</Project>
