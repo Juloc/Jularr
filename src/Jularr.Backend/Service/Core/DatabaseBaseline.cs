@@ -57,7 +57,7 @@ namespace Jularr.Backend.Service.Core
         public virtual async Task StartAsync(CancellationToken cancellationToken)
         {
             await using var connection = new NpgsqlConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken);
+            await OpenAsync(connection, cancellationToken);
 
             // The lock is kept while backing up, without a long database transaction: two instances never migrate at the same time.
             await using (var schemaLock = new NpgsqlCommand("SELECT pg_advisory_lock(1247104082);", connection))
@@ -78,6 +78,42 @@ namespace Jularr.Backend.Service.Core
                 }
             }
         }
+
+        // How long the start waits for a database that is not up yet (a host reboot starts both containers at once); the status page shows "checking".
+        internal TimeSpan ConnectRetryFor { get; set; } = TimeSpan.FromSeconds(60);
+        internal TimeSpan ConnectRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+        // Opens the connection, retrying while the database is only late (refused or still starting up). A wrong password or name is not late and
+        // fails at once. A database that stays unreachable becomes a refusal with a code, so the maintenance page can say so.
+        private async Task OpenAsync(NpgsqlConnection connection, CancellationToken ct)
+        {
+            var clock = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    await connection.OpenAsync(ct);
+                    return;
+                }
+                catch (Exception exception) when (exception is NpgsqlException or global::System.Net.Sockets.SocketException or TimeoutException)
+                {
+                    if (IsLate(exception) && clock.Elapsed < ConnectRetryFor)
+                    {
+                        _logger.LogWarning("The database is not reachable yet ({Reason}); trying again.", exception.Message);
+                        await Task.Delay(ConnectRetryDelay, ct);
+                        continue;
+                    }
+
+                    throw new DatabaseUpgradeException("database", "The database could not be opened: " + exception.Message, exception, "database_unreachable");
+                }
+            }
+        }
+
+        // Refused, no route, timed out, or PostgreSQL's "starting up" (57P03); never a rejected sign-in or a missing database.
+        private static bool IsLate(Exception exception) =>
+            exception is TimeoutException or global::System.Net.Sockets.SocketException
+            || exception is NpgsqlException { IsTransient: true }
+            || exception is PostgresException { SqlState: "57P03" };
 
         private async Task UpgradeAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
         {

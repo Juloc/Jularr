@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -1567,6 +1568,7 @@ namespace Jularr.Backend.Tests
                 ("database_newer", "gehört zu einer neueren Version", "Starte die neuere Version wieder"),
                 ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
                 ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
+                ("database_unreachable", "Die Datenbank ist nicht erreichbar", "JULARR_DB"),
                 ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
             })
             {
@@ -1589,6 +1591,37 @@ namespace Jularr.Backend.Tests
             DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
             Assert.IsGreaterThan(1000, first.Count);
             Assert.AreSame(first, DatabaseMaintenance.GermanTexts);
+        }
+
+        // Nothing listens on the port: the start waits a moment, then reports a failure the page can show, instead of an unhandled exception.
+        [TestMethod]
+        public async Task Upgrade_AnUnreachableDatabase_IsRetriedThenReportedWithItsCode()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var cs = $"Host=127.0.0.1;Port={port};Username=u;Password=p;Database=d;Timeout=2";
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromMilliseconds(300), ConnectRetryDelay = TimeSpan.FromMilliseconds(50) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.AreEqual("database", failure.Migration);
+            Assert.IsGreaterThanOrEqualTo(250, clock.ElapsedMilliseconds);
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ARejectedSignIn_IsNotRetried()
+        {
+            var admin = TestPostgres.ResolveConnectionString(nameof(Upgrade_ARejectedSignIn_IsNotRetried));
+            var cs = new Npgsql.NpgsqlConnectionStringBuilder(admin) { Password = "not-the-password" }.ConnectionString;
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromSeconds(30), ConnectRetryDelay = TimeSpan.FromSeconds(10) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.IsLessThan(8000, clock.ElapsedMilliseconds);
         }
 
         [TestMethod]

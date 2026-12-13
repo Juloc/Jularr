@@ -17039,6 +17039,14 @@
    "There is no previous version. Fix the reason named in the log (for example the database user's rights), then start again.",
    "Es gibt keine vorherige Version. Behebe den Grund aus dem Log (zum Beispiel die Rechte des Datenbankbenutzers) und starte dann neu."
   ],
+  "maintenance.databaseUpdate.text.databaseUnreachable": [
+   "The database cannot be reached. Nothing was changed.",
+   "Die Datenbank ist nicht erreichbar. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.databaseUnreachable": [
+   "Start the database and check host, user and password in JULARR_DB, then restart Jularr. The reason is in the log.",
+   "Starte die Datenbank und prüfe Host, Benutzer und Passwort in JULARR_DB, und starte dann Jularr neu. Der Grund steht im Log."
+  ],
   "maintenance.databaseUpdate.hint.backup_version_mismatch": [
    "The backup programs do not match the version of the database server.",
    "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."
