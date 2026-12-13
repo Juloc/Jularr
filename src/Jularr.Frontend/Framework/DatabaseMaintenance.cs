@@ -19,6 +19,33 @@ namespace Jularr.Frontend.Framework
 
         private static readonly string[] HintCodes = ["backup_version_mismatch", "backup_disk_full", "backup_auth_failed", "backup_tool_missing", "backup_timeout"];
 
+        // A code that has its own text and to-do wins over the step: a refusal is not a failed migration, and nothing was rolled back.
+        // Everything else falls back to the step (the backup, the baseline or a migration) with the generic to-do.
+        private static readonly Dictionary<string, string> CodeKeys = new(StringComparer.Ordinal)
+        {
+            ["database_newer"] = "databaseNewer",
+            ["history_mismatch"] = "historyMismatch",
+            ["changed_during_backup"] = "changedDuringBackup"
+        };
+
+        // The text and the to-do for a failure, German as the catalog ships it. Pure; the page only encodes them.
+        internal static (string Text, string Todo) Describe(DatabaseUpgradeFailure failure)
+        {
+            ArgumentNullException.ThrowIfNull(failure);
+            if (failure.Code is { } code && CodeKeys.TryGetValue(code, out var key))
+            {
+                return (Text("maintenance.databaseUpdate.text." + key), Text("maintenance.databaseUpdate.todo." + key));
+            }
+
+            var text = failure.Migration switch
+            {
+                "backup" => Text("maintenance.databaseUpdate.text.backup"),
+                var step when step.StartsWith("baseline", StringComparison.Ordinal) => Text("maintenance.databaseUpdate.text.baseline"),
+                var step => string.Format(CultureInfo.InvariantCulture, Text("maintenance.databaseUpdate.text.migration"), step)
+            };
+            return (text, Text("maintenance.databaseUpdate.todo"));
+        }
+
         // The page, in German and self-contained like the status page (same inline styles and mark, no asset, no reload: the 503 server could not
         // serve one anyway): what failed (the backup, the baseline or a migration), what to do, and for a known tool code one short hint. The
         // reason and the exception message stay in the log; they can hold paths.
@@ -27,12 +54,7 @@ namespace Jularr.Frontend.Framework
             ArgumentNullException.ThrowIfNull(failure);
             var encoder = StartupStatusPage.Encoder;
             var title = Text("maintenance.databaseUpdate.title");
-            var text = failure.Migration switch
-            {
-                "backup" => Text("maintenance.databaseUpdate.text.backup"),
-                var step when step.StartsWith("baseline", StringComparison.Ordinal) => Text("maintenance.databaseUpdate.text.baseline"),
-                var step => string.Format(CultureInfo.InvariantCulture, Text("maintenance.databaseUpdate.text.migration"), step)
-            };
+            var (text, todo) = Describe(failure);
             var hint = failure.Code is { } code && HintCodes.Contains(code, StringComparer.Ordinal)
                 ? $"<p class=\"hint\">{encoder.Encode(Text("maintenance.databaseUpdate.hint." + code))}</p>"
                 : "";
@@ -53,7 +75,7 @@ namespace Jularr.Frontend.Framework
                 <h1>{{encoder.Encode(title)}}</h1>
                 <p class="text" role="alert">{{encoder.Encode(text)}}</p>
                 {{hint}}
-                <p class="todo">{{encoder.Encode(Text("maintenance.databaseUpdate.todo"))}}</p>
+                <p class="todo">{{encoder.Encode(todo)}}</p>
                 </main>
                 </body>
                 </html>

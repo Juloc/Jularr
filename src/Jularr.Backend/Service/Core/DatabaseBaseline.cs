@@ -151,7 +151,7 @@ namespace Jularr.Backend.Service.Core
             {
                 if (await HasVersionTableAsync(connection, migrationTransaction, cancellationToken))
                 {
-                    throw new DatabaseUpgradeException("baseline", "The database schema changed during its pre-upgrade backup. No migrations were applied.");
+                    throw new DatabaseUpgradeException("baseline", "The database schema changed during its pre-upgrade backup. No migrations were applied.", code: "changed_during_backup");
                 }
 
                 await ApplyBaselineAsync(connection, migrationTransaction, "Schema", cancellationToken);
@@ -159,7 +159,7 @@ namespace Jularr.Backend.Service.Core
             }
             else if (await ReadVersionAsync(connection, migrationTransaction, cancellationToken) != installedVersion)
             {
-                throw new DatabaseUpgradeException(NameOf(installedVersion), "The database schema changed during its pre-upgrade backup. No migrations were applied.");
+                throw new DatabaseUpgradeException(NameOf(installedVersion), "The database schema changed during its pre-upgrade backup. No migrations were applied.", code: "changed_during_backup");
             }
 
             var migrating = Stopwatch.StartNew();
@@ -347,12 +347,12 @@ namespace Jularr.Backend.Service.Core
                 var next = reader.GetInt32(0);
                 if (next > 1 + _migrations.Count)
                 {
-                    throw new DatabaseUpgradeException(NameOf(next), "The database belongs to a newer Jularr release. Start a compatible image or recover the previous image and backup together.");
+                    throw new DatabaseUpgradeException(NameOf(next), "The database belongs to a newer Jularr release. Start a compatible image or recover the previous image and backup together.", code: "database_newer");
                 }
 
                 if (next != version + 1 || reader.GetString(1) != Fingerprint(next, _migrations))
                 {
-                    throw new DatabaseUpgradeException(NameOf(next), "The recorded checksum of this applied migration differs from the one in this release (a migration was changed after it was applied, or a version is missing). No schema changes were applied.");
+                    throw new DatabaseUpgradeException(NameOf(next), "The recorded checksum of this applied migration differs from the one in this release (a migration was changed after it was applied, or a version is missing). No schema changes were applied.", code: "history_mismatch");
                 }
 
                 version = next;
