@@ -90,9 +90,17 @@ namespace Jularr.Frontend.Framework
             .todo{margin:22px 0 0;max-width:440px;font-size:15px;font-weight:600;line-height:1.55;text-wrap:balance}
             """;
 
+        // The German texts, parsed once on first use: the status and failure pages answer every request (no sign-in) and the start page reloads every
+        // few seconds, so a lookup must not read and parse all catalogs again.
+        private static readonly Lazy<IReadOnlyDictionary<string, (string English, string Text)>> German = new(() =>
+            UiCatalogs.Load().FirstOrDefault(catalog => catalog.Locale == "de")?.Texts ?? new Dictionary<string, (string English, string Text)>());
+
+        // The cached German catalog; the same instance on every call.
+        public static IReadOnlyDictionary<string, (string English, string Text)> GermanTexts => German.Value;
+
         // German as the catalog ships it, English when the catalog lacks the text.
         internal static string Text(string key) =>
-            UiCatalogs.Load().FirstOrDefault(catalog => catalog.Locale == "de")?.Texts.GetValueOrDefault(key).Text is { Length: > 0 } german
+            German.Value.GetValueOrDefault(key).Text is { Length: > 0 } german
                 ? german
                 : UiResources.English.First(resource => resource.Key == key).EnglishText;
     }

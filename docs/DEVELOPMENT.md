@@ -61,7 +61,7 @@ CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression
 - The page's text follows the failed step and the `Code` of the `DatabaseUpgradeException` (a short safe word, never the message, which can hold paths):
   `database_newer`, `history_mismatch` and `changed_during_backup` are refusals (nothing ran, so no "rolled back" and a to-do of their own); `install_failed` is a failed first installation (no previous version to start).
   A new refusal gets a code and the keys `maintenance.databaseUpdate.text.<key>` and `.todo.<key>` (`UiResources.cs`, `de.json`) in
-  `DatabaseMaintenance.CodeKeys`; test it in `DatabaseMigrationTests`.
+  `DatabaseMaintenance.CodeKeys`; test it in `DatabaseMigrationTests`. The status and failure pages read the German catalog once (`DatabaseMaintenance.GermanTexts`), never per request.
 - `node scripts/freeze-baseline.mjs` is for releases only.
 
 ## Release
