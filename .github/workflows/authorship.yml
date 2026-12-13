@@ -42,7 +42,12 @@ jobs:
           else
             range="${HEAD_SHA}"
           fi
-          bash scripts/verify-authorship.sh --range "${range}"
+          excludes=()
+          # main's history is public and cannot change; a push to dev does not check it again.
+          if [[ "${EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/dev" ]] && git rev-parse -q --verify refs/remotes/origin/main >/dev/null; then
+            excludes+=(--exclude "$(git rev-parse refs/remotes/origin/main)")
+          fi
+          bash scripts/verify-authorship.sh --range "${range}" "${excludes[@]}"
 
       # The only check of verify-authorship.sh itself (with the runner's Node; it runs the script above on throwaway repositories).
       - name: Verify the authorship check's own test cases

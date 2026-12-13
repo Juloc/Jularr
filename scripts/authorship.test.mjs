@@ -28,6 +28,10 @@ test("Feature and PR checks preserve merged history but reject new foreign autho
         env: { ...owner, EVENT_NAME: "pull_request", BASE_SHA: eventBase, BASE_REF: target, HEAD_SHA: head }
     });
 
+    const checkPush = (head, before, branch) => run(bash, ["-c", workflowScript], {
+        env: { ...owner, EVENT_NAME: "push", BASE_SHA: before, BASE_REF: "", HEAD_SHA: head, GITHUB_REF: `refs/heads/${branch}` }
+    });
+
     try {
         git("init", "--quiet");
         git("commit", "--allow-empty", "-m", "Original baseline");
@@ -72,7 +76,7 @@ test("Feature and PR checks preserve merged history but reject new foreign autho
         assert.equal(verify("HEAD", base).status, 1);
         assert.equal(checkPullRequest(git("rev-parse", "HEAD"), original, "clean-start").status, 1);
 
-        // The hook only permits exclusions on feature pushes.
+        // Commits already on the remote's main or dev are public; only a push to main checks its whole range.
         git("update-ref", "refs/remotes/origin/main", base);
         const hook = resolve(repository, ".githooks/pre-push");
         const push = (sha, target, previous) => run(bash, [hook, "origin"], {
@@ -82,9 +86,12 @@ test("Feature and PR checks preserve merged history but reject new foreign autho
         assert.equal(push(good, "codex/test", zero).status, 0);
         assert.equal(push(good, "fix/test", zero).status, 0);
         assert.equal(push(good, "fix/test", original).status, 0);
-        for (const target of ["dev", "main"]) {
-            assert.equal(push(good, target, original).status, 1);
-        }
+        assert.equal(push(good, "dev", original).status, 0);
+        assert.equal(push(good, "main", original).status, 1);
+        assert.equal(push(git("rev-parse", "HEAD"), "dev", original).status, 1);
+        assert.equal(checkPush(good, original, "dev").status, 0);
+        assert.equal(checkPush(good, original, "main").status, 1);
+        assert.equal(checkPush(git("rev-parse", "HEAD"), original, "dev").status, 1);
         assert.equal(push(git("rev-parse", "HEAD"), "codex/test", good).status, 1);
         assert.equal(push(git("rev-parse", "HEAD"), "fix/test", good).status, 1);
     } finally {

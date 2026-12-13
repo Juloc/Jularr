@@ -21,11 +21,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     range="${remote_sha}..${local_sha}"
   fi
 
-  # Existing history of main stays unchanged.
-  base_ref="refs/remotes/${remote_name}/main"
-  if [[ "${remote_ref}" == refs/heads/* && "${remote_ref}" != refs/heads/dev && "${remote_ref}" != refs/heads/main ]] && git merge-base --is-ancestor "${base_ref}" "${local_sha}" 2>/dev/null; then
-    "${repository_root}/scripts/verify-authorship.sh" --range "${range}" --exclude "$(git rev-parse "${base_ref}")"
-  else
-    "${repository_root}/scripts/verify-authorship.sh" --range "${range}"
+  # Commits already on the remote's main or dev are public and cannot change, so they are not checked again.
+  # A push to main excludes nothing beyond its own range: what enters main is always checked.
+  excludes=()
+  if [[ "${remote_ref}" != refs/heads/main ]]; then
+    for public in main dev; do
+      public_ref="refs/remotes/${remote_name}/${public}"
+      if git rev-parse -q --verify "${public_ref}" >/dev/null; then
+        excludes+=(--exclude "$(git rev-parse "${public_ref}")")
+      fi
+    done
   fi
+  "${repository_root}/scripts/verify-authorship.sh" --range "${range}" "${excludes[@]}"
 done
