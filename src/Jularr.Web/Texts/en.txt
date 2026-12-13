@@ -1,0 +1,1 @@
+# The texts of Jularr.Web (the new host on base). No page of its own yet, so no text yet; the base brings its own.
