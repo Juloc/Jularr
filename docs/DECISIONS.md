@@ -8,3 +8,4 @@ One line per decision, with its reason. Newest last.
 - 2026-12-11: The `arr` stack (Sonarr, Radarr, SABnzbd) stays untouched. *Why:* the owner's choice.
 - 2026-12-11: During the move onto base every step is checked on its own, backend and frontend, technically and by use, before the next starts (`docs/BASE-MIGRATION.md`). *Why:* the owner's rule; a big move only stays safe in small checked steps.
 - 2026-12-12: Every small step of the move onto base is planned with the owner (technique, structure, look) and built only after his yes; he accepts it on the running app. *Why:* the owner's rule; the move is his product, and nothing is pushed on him.
+- 2026-12-13: The authorship check skips commits already on `origin/main` or `origin/dev`, except on a push to `main`. *Why:* public history cannot change without a force push, and checking it again blocked every push to `dev`; new commits are still checked strictly.
