@@ -37,11 +37,14 @@ verify_current_identity_and_message() {
 verify_commit_range() {
   local range="$1"
   local commit
+  shift
   local revisions=("$range")
+  local excluded
 
-  if [[ -n "${2:-}" ]]; then
-    revisions+=("^$2")
-  fi
+  # Every further argument is a public commit whose history is not checked again.
+  for excluded in "$@"; do
+    revisions+=("^${excluded}")
+  done
 
   while IFS= read -r commit; do
     verify_identity "author of ${commit}" "$(git show -s --format='%an <%ae>' "$commit")"
@@ -60,14 +63,20 @@ case "${1:-}" in
     verify_current_identity_and_message "$2"
     ;;
   --range)
-    if [[ "$#" -eq 4 && "$3" == --exclude && "$4" =~ ^[0-9a-f]{40}$ ]]; then
-      verify_commit_range "$2" "$4"
-    elif [[ "$#" -eq 2 ]]; then
-      verify_commit_range "$2"
-    else
-      echo "Usage: $0 --range <git-range> [--exclude <existing-base-sha>]" >&2
-      exit 2
-    fi
+    test "$#" -ge 2 || { echo "Usage: $0 --range <git-range> [--exclude <existing-base-sha>]..." >&2; exit 2; }
+    range="$2"
+    shift 2
+    excludes=()
+    while [[ "$#" -gt 0 ]]; do
+      if [[ "$1" == --exclude && "$#" -ge 2 && "$2" =~ ^[0-9a-f]{40}$ ]]; then
+        excludes+=("$2")
+        shift 2
+      else
+        echo "Usage: $0 --range <git-range> [--exclude <existing-base-sha>]..." >&2
+        exit 2
+      fi
+    done
+    verify_commit_range "$range" "${excludes[@]}"
     ;;
   *)
     echo "Usage: $0 --message-file <path> | --range <git-range>" >&2
