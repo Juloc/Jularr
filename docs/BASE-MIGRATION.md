@@ -32,8 +32,8 @@ Copy base into `base/` with `base/scripts/sync-base.sh <repo> --head`; add `src/
 base's tables in their own schema of the same database, CI builds it. Done when it builds, its tests are green and it starts locally beside the old host.
 
 **Stage 0 as built (branch line `base/0.2-copy`, `base/0.3-web-host`, `base/0.4-ci`; nothing merged into `dev` before the owner accepts each step).**
-- 0.2: `base/` is a copy of base **v2.0.0-dev.74** (commit 8bdfc69), made as `scripts/new-app.sh` copies it for an app (`base/MANIFEST` lists every file).
-  Never edit inside `base/`: change it in the base repository and run `base`'s `scripts/sync-base.sh <repo> --pre` again.
+- 0.2: `base/` is a copy of base **v2.0.0** (the stable release of 2026-12-13; the plan named the pre-release `2.0.0-dev.74`, the stable tag differs from it by chart fixes and docs only),
+  made as `scripts/new-app.sh` and `sync-base.sh` copy it (`base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh --pre` again).
   Nothing references it yet; the old projects build unchanged.
 
 **Stage 1: sign-in and desk through base (1 to 2 weeks).**
