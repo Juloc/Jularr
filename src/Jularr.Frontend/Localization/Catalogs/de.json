@@ -17075,6 +17075,10 @@
    "The backup took too long.",
    "Die Sicherung hat zu lange gedauert."
   ],
+  "maintenance.databaseUpdate.hint.backup_folder_unusable": [
+   "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?",
+   "Der in den Einstellungen gewählte Sicherungsordner existiert nicht oder ist nicht beschreibbar. Ist sein Laufwerk verbunden?"
+  ],
   "maintenance.startup.title.starting": [
    "Jularr is starting",
    "Jularr startet"

@@ -17,7 +17,7 @@ namespace Jularr.Frontend.Framework
             await server.WaitForShutdownAsync(cancellationToken);
         }
 
-        private static readonly string[] HintCodes = ["backup_version_mismatch", "backup_disk_full", "backup_auth_failed", "backup_tool_missing", "backup_timeout"];
+        private static readonly string[] HintCodes = ["backup_version_mismatch", "backup_disk_full", "backup_auth_failed", "backup_tool_missing", "backup_timeout", "backup_folder_unusable"];
 
         // A code that has its own text and to-do wins over the step: a refusal is not a failed migration, and nothing was rolled back.
         // Everything else falls back to the step (the backup, the baseline or a migration) with the generic to-do.

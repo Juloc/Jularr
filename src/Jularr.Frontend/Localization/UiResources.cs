@@ -2270,6 +2270,7 @@ namespace Jularr.Frontend.Localization
             new("maintenance.databaseUpdate.hint.backup_auth_failed", "The sign-in to the database for the backup failed."),
             new("maintenance.databaseUpdate.hint.backup_tool_missing", "The backup program was not found."),
             new("maintenance.databaseUpdate.hint.backup_timeout", "The backup took too long."),
+            new("maintenance.databaseUpdate.hint.backup_folder_unusable", "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?"),
             new("maintenance.startup.title.starting", "Jularr is starting"),
             new("maintenance.startup.title.updating", "Jularr is being updated"),
             new("maintenance.startup.text.checking", "The database is being checked."),
