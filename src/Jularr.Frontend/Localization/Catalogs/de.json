@@ -17047,6 +17047,14 @@
    "Start the database and check host, user and password in JULARR_DB, then restart Jularr. The reason is in the log.",
    "Starte die Datenbank und prüfe Host, Benutzer und Passwort in JULARR_DB, und starte dann Jularr neu. Der Grund steht im Log."
   ],
+  "maintenance.databaseUpdate.text.databaseError": [
+   "The database update stopped with an unexpected error. Nothing was changed by the failed step.",
+   "Das Datenbank-Update ist mit einem unerwarteten Fehler abgebrochen. Der fehlgeschlagene Schritt hat nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.databaseError": [
+   "Fix the reason named in the log, then restart Jularr. If a backup was made, it is in the backup folder.",
+   "Behebe den Grund aus dem Log und starte Jularr dann neu. Wurde eine Sicherung gemacht, liegt sie im Sicherungsordner."
+  ],
   "maintenance.databaseUpdate.hint.backup_version_mismatch": [
    "The backup programs do not match the version of the database server.",
    "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."

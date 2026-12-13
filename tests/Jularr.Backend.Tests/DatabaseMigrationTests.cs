@@ -1569,6 +1569,7 @@ namespace Jularr.Backend.Tests
                 ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
                 ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
                 ("database_unreachable", "Die Datenbank ist nicht erreichbar", "JULARR_DB"),
+                ("database_error", "unerwartet", "Der Grund steht im Log"),
                 ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
             })
             {
@@ -1609,6 +1610,28 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("database_unreachable", failure!.Code);
             Assert.AreEqual("database", failure.Migration);
             Assert.IsGreaterThanOrEqualTo(250, clock.ElapsedMilliseconds);
+        }
+
+        // Any other exception (not a DatabaseUpgradeException) is a failure for the page too; only the caller's own cancel passes through.
+        [TestMethod]
+        public async Task Upgrade_AnyOtherException_BecomesAFailure_AndOnlyTheCallersCancelPassesThrough()
+        {
+            using var failing = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new InvalidOperationException("secret detail"))).BuildServiceProvider();
+            var failure = await DatabaseUpgrade.RunAsync(failing);
+            Assert.AreEqual("database", failure!.Migration);
+            Assert.AreEqual("database_error", failure.Code);
+            var page = DatabaseMaintenance.Page(failure);
+            Assert.DoesNotContain("secret detail", page);
+
+            using var source = new CancellationTokenSource();
+            await source.CancelAsync();
+            using var cancelled = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new OperationCanceledException(source.Token))).BuildServiceProvider();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => DatabaseUpgrade.RunAsync(cancelled, source.Token));
+        }
+
+        private sealed class ThrowingBaseline(Exception exception) : DatabaseBaseline("Host=127.0.0.1", migrations: [])
+        {
+            public override Task StartAsync(CancellationToken cancellationToken) => Task.FromException(exception);
         }
 
         [TestMethod]
