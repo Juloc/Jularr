@@ -88,6 +88,11 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // A folder the Owner chose (not the deployment's default) that is gone or not writable, for example a mount that is missing at start: backing up there
+        // would create the path and put the backup in a wrong place. Only the default folder may be created.
+        public static bool IsUnusableChoice(string folder, string defaultFolder) =>
+            !string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(defaultFolder), StringComparison.Ordinal) && !IsUsable(folder);
+
         // Startup upgrades and scheduled backups publish the same complete folder format.
         public static async Task CreateAsync(BackupOptions options, PostgresBackupTools tools, DateTime now, int schemaVersion, string fingerprint, BackupKindType kind, CancellationToken ct, bool requiresKeys = false)
         {

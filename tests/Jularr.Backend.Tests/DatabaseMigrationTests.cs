@@ -1648,6 +1648,38 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void BackupFolder_AChosenFolderThatIsGone_IsUnusable_TheDefaultMayBeCreated()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var gone = Path.Combine(folder.Path, "unmounted");
+            var defaultFolder = Path.Combine(folder.Path, "default");
+            Assert.IsTrue(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(defaultFolder + Path.DirectorySeparatorChar, defaultFolder));
+            Directory.CreateDirectory(gone);
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsTrue(BackupFiles.IsUnusableChoice("relative/folder", defaultFolder));
+        }
+
+        [TestMethod]
+        public async Task Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), []).StartAsync(CancellationToken.None);
+            var gone = Path.Combine(folder.Path, "unmounted", "backups");
+            await ExecuteAsync(cs, "ALTER TABLE \"InstanceSettings\" ADD COLUMN \"BackupPath\" varchar(500) NULL; UPDATE \"InstanceSettings\" SET \"BackupPath\" = '" + gone + "' WHERE \"Id\" = 1;");
+
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() =>
+                new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, AddColumnAndTable)]).StartAsync(CancellationToken.None));
+            Assert.AreEqual("backup", failure.Migration);
+            Assert.AreEqual("backup_folder_unusable", failure.Code);
+            Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(gone)));
+            Assert.AreEqual(1, await ScalarAsync(cs, "SELECT max(\"Version\") FROM \"DatabaseSchemaVersions\";"));
+            StringAssert.Contains(DatabaseMaintenance.Page(new DatabaseUpgradeFailure(failure.Migration, failure.Reason, failure.Code)), "Sicherungsordner");
+        }
+
+        [TestMethod]
         public async Task Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode()
         {
             var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode));

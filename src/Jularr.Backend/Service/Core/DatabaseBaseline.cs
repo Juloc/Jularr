@@ -170,9 +170,15 @@ namespace Jularr.Backend.Service.Core
 
                 var clock = Stopwatch.StartNew();
                 Progress?.Invoke(new DatabaseUpgradeProgress(DatabaseUpgradePhase.BackingUp));
+                var folder = await ReadBackupFolderAsync(connection, cancellationToken);
+                if (BackupFiles.IsUnusableChoice(folder, _backup.Path))
+                {
+                    throw new DatabaseUpgradeException("backup", "The backup folder chosen in the settings does not exist or cannot be written to. No migration was applied.", code: "backup_folder_unusable");
+                }
+
                 try
                 {
-                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, await ReadBackupFolderAsync(connection, cancellationToken)), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
+                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, folder), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
