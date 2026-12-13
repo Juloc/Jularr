@@ -35,6 +35,12 @@ base's tables in their own schema of the same database, CI builds it. Done when 
 - 0.2: `base/` is a copy of base **v2.0.0** (the stable release of 2026-12-13; the plan named the pre-release `2.0.0-dev.74`, the stable tag differs from it by chart fixes and docs only),
   made as `scripts/new-app.sh` and `sync-base.sh` copy it (`base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh` again).
   Nothing references it yet, so the old projects are untouched; their full build runs before the merge into `dev`.
+- 0.3 (written, NOT yet built or run: the build queue never gave a slot; check before accepting): `src/Jularr.Web` is an empty base host (no pages, no migrations of its own; `/settings` is its only place, admin its only role) and `tests/Jularr.Web.Tests` tests it, both in `Jularr.sln`.
+  Base's tables live in the schema `base` of Jularr's own database (the connection's Search Path); the host makes the schema before base runs its migrations (`JularrWebHost.EnsureSchemaAsync`; a stopgap until base offers it, see the open question below). Only `base/`, `src/Jularr.Web` and `tests/Jularr.Web.Tests`
+  take base's build settings by a path condition (`eng/base-projects.props`, imported from the root `Directory.Build.props`; central package versions in `Directory.Packages.props`), also a stopgap until base supports an existing repository; the old projects' properties were compared before and after and are equal.
+  Start locally: `JULARR_DB='Host=127.0.0.1;Database=jularr_dev;Username=...;Password=...' dotnet run --project src/Jularr.Web` (a throwaway database, never the live one) listens on `http://127.0.0.1:5180`
+  (`--urls` or `ASPNETCORE_URLS` change it). Settings: `BASE_DB` (a full connection string with `Search Path=base`; wins over `JULARR_DB`), `JULARR_DB` (the old host's string; `Search Path=base` is added), and base's own `BASE_SECRET_KEY`,
+  `BASE_SETUP_CODE`, `BASE_DATA`. Tests: `JULARR_TEST_DB` (the isolated test server of `docs/DEVELOPMENT.md`; every test makes and drops its own database), `dotnet test tests/Jularr.Web.Tests`.
 
 **Stage 1: sign-in and desk through base (1 to 2 weeks).**
 - `Jularr.Web` serves sign-in, the shell and the settings menu: password, TOTP, passkeys and "Sign in with JulOS"; `Embeddable` for the desk window.
