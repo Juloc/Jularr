@@ -17,7 +17,8 @@ namespace Jularr.Backend.Service.User.Account.V1
         protected override async Task<IServiceOutput> OnUpdate()
         {
             // Only the signed-in account's own password.
-            await Context.ChangePasswordAsync(Auth.AccountId ?? throw new UnauthorizedAccessException("No signed-in account."), Data.CurrentPassword, Data.NewPassword, CancellationToken);
+            await Context.ChangePasswordAsync(Auth.AccountId ?? throw new UnauthorizedAccessException("No signed-in account."),
+                Auth.SessionPublicId ?? throw new UnauthorizedAccessException("No signed-in session."), Data.CurrentPassword, Data.NewPassword, CancellationToken);
             return new UpdateResult(true);
         }
     }
