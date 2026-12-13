@@ -10,7 +10,7 @@ past him: an open question is asked, with the options laid out, and his answer s
 
 ## Where it stands
 
-| | Jularr today | base (2.0.0-dev.68) |
+| | Jularr today | base (2.0.0) |
 |---|---|---|
 | Pages | Razor Pages: 98 page models, 105 `.cshtml`, own C# HTML components (`Framework/`, 252 files) | Own `Html` writer and `[Page]` classes; no MVC, no Razor (`Base.Ui/PageHost.cs`) |
 | Client code | Vite build: player (hls.js), reader (pdf.js), subtitles (jassub), emulator, 320 TS/SCSS files | Plain CSS, no build (CODE-06); the Kit (`tokens.css`, `kit.css`, `icons.svg`) |
