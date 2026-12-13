@@ -14,7 +14,7 @@ past him: an open question is asked, with the options laid out, and his answer s
 |---|---|---|
 | Pages | Razor Pages: 98 page models, 105 `.cshtml`, own C# HTML components (`Framework/`, 252 files) | Own `Html` writer and `[Page]` classes; no MVC, no Razor (`Base.Ui/PageHost.cs`) |
 | Client code | Vite build: player (hls.js), reader (pdf.js), subtitles (jassub), emulator, 320 TS/SCSS files | Plain CSS, no build (CODE-06); the Kit (`tokens.css`, `kit.css`, `icons.svg`) |
-| Sign-in | Cookie + PBKDF2 (ASP.NET Identity hasher), TOTP, Plex sign-in, owner-approved sign-up | Argon2id, TOTP, passkeys, sessions, **sign-in through JulOS** (OIDC), sign out everywhere |
+| Sign-in | Cookie + PBKDF2 (ASP.NET Identity hasher), Plex sign-in (TOTP and passkey tables exist, but nothing writes them), owner-approved sign-up | Argon2id, TOTP, passkeys, sessions, **sign-in through JulOS** (OIDC), sign out everywhere |
 | Native apps | TV and phone apps paired with a 6-digit code, bearer device tokens (`/api/v1/...`) | No general token API; an app may declare its own `ApiDoor` with its own key check |
 | Desk window | Not allowed to be framed | `BaseAppOptions.Embeddable`: framed by the JulOS desk only |
 | Data | Raw Npgsql, 147 tables, own migration runner: **backup first**, all pending migrations in one transaction | Raw Npgsql, `Migrator`: one transaction per file, no backup before it |
