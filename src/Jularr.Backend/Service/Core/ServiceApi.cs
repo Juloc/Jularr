@@ -450,7 +450,7 @@ namespace Jularr.Backend.Service.Core
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
                 options.AddPolicy("public", http => RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 20,
@@ -459,7 +459,7 @@ namespace Jularr.Backend.Service.Core
                     }));
                 // A TV page asks every few seconds until a phone confirms it; several may share one address.
                 options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 600,
@@ -467,7 +467,7 @@ namespace Jularr.Backend.Service.Core
                         QueueLimit = 0
                     }));
                 options.AddPolicy(DevicePairingRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 60,
@@ -476,7 +476,7 @@ namespace Jularr.Backend.Service.Core
                     }));
                 // Codes checked from one address, whichever accounts it uses.
                 options.AddPolicy(DeviceApprovalRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 10,

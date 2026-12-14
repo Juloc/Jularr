@@ -74,14 +74,17 @@ jobs:
           fi
 
           reachable=false
-          for branch in main; do
+          # A release is on main; a prerelease (v0.2.94-dev.1) may also be on dev, where the chats work.
+          branches="main"
+          [[ "${prerelease}" != "true" ]] || branches="main dev"
+          for branch in ${branches}; do
             if git rev-parse --verify --quiet "refs/remotes/origin/${branch}" > /dev/null \
                 && git merge-base --is-ancestor "${sha}" "refs/remotes/origin/${branch}"; then
               reachable=true
             fi
           done
           if [[ "${reachable}" != "true" ]]; then
-            echo "::error::Commit ${sha} is not on origin/main. Tag a commit that was merged."
+            echo "::error::Commit ${sha} is not on origin/${branches// / or origin/}. Tag a commit that was merged."
             exit 1
           fi
 

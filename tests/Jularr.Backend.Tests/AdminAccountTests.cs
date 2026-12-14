@@ -273,6 +273,28 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(html, "type=\"password\"");
         }
 
+        [TestMethod]
+        public async Task Razor_PasswordLink_UsesThePublicAddress_WhenSet_AndTheRequestAddressOtherwise()
+        {
+            await using var host = await Host.CreateAsync(razor: true);
+            await SignInAsync(host);
+            async Task<string> CreateLinkAsync()
+            {
+                using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Accounts?AccountId=42");
+                var csrf = Regex.Match(await page.Content.ReadAsStringAsync(), "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+                using var created = await host.SendAsync(HttpMethod.Post, "/Admin/Accounts?AccountId=42&handler=PasswordLink", new Dictionary<string, string> { ["__RequestVerificationToken"] = WebUtility.HtmlDecode(csrf) });
+                Assert.AreEqual(HttpStatusCode.OK, created.StatusCode);
+                return WebUtility.HtmlDecode(await created.Content.ReadAsStringAsync());
+            }
+
+            StringAssert.Contains(await CreateLinkAsync(), "://localhost/Account/ResetPassword?token=");
+            var version = (long)(await host.ScalarAsync("SELECT \"Version\" FROM \"InstanceSettings\""))!;
+            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/instance/settings",
+                new Jularr.Backend.Data.Admin.Instance.V1.UpdateInstanceSettingsDataV1("Jularr", 1, version, publicUrl: "https://jularr.example.test/home"));
+            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+            StringAssert.Contains(await CreateLinkAsync(), "https://jularr.example.test/home/Account/ResetPassword?token=");
+        }
+
         private static async Task SignInAsync(Host host)
         {
             using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");

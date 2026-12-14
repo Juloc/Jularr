@@ -59,6 +59,15 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void LimiterKey_TwoIPv6AddressesInOneNetwork_AreEqual_AndAnotherNetworkIsNot()
+        {
+            // The limiter policies of the public routes use this key, so one IPv6 client cannot spread over its /64.
+            Assert.AreEqual(DeviceTokenFailures.Key(IPAddress.Parse("2001:db8:1:2::1")), DeviceTokenFailures.Key(IPAddress.Parse("2001:db8:1:2:aaaa:bbbb:cccc:dddd")));
+            Assert.AreNotEqual(DeviceTokenFailures.Key(IPAddress.Parse("2001:db8:1:2::1")), DeviceTokenFailures.Key(IPAddress.Parse("2001:db8:1:3::1")));
+            Assert.AreEqual("203.0.113.7", DeviceTokenFailures.Key(IPAddress.Parse("::ffff:203.0.113.7")));
+        }
+
+        [TestMethod]
         public void ForwardedChain_StopsAtTheFirstUntrustedAddress_AndIgnoresForgedOnes()
         {
             // A client cannot claim another address in front of the proxy chain.

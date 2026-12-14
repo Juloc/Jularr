@@ -69,7 +69,7 @@ namespace Jularr.Frontend.Pages.Account.DeviceLink
                 // Looks again every few seconds until the phone confirmed.
                 Response.Headers["Refresh"] = "5";
                 _code = pairing.Code;
-                _pairAddress = PairAddress(instance.PublicUrl);
+                _pairAddress = PublicAddress(instance.PublicUrl);
             }
 
             PreparePage();
@@ -86,10 +86,6 @@ namespace Jularr.Frontend.Pages.Account.DeviceLink
             Response.Cookies.Append(ServiceApi.DevicePairingCookieName, started.PairingId.ToString("D") + "." + started.Code, CookieOptions());
             return LocalRedirect("/Devices/Link");
         }
-
-        // The configured public address, else this request's own if it names a proper host; none, and only the code is shown.
-        private string? PairAddress(string? publicUrl) => publicUrl
-            ?? (Request.Scheme is "http" or "https" && Uri.CheckHostName(Request.Host.Host) != UriHostNameType.Unknown ? Request.Scheme + "://" + Request.Host + "/" : null);
 
         private (Guid Id, string Code)? Pairing()
         {

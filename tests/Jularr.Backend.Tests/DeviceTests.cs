@@ -195,6 +195,24 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task App_DeviceToken_CannotChangeThePassword()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
+            using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Living room TV", "AndroidTV"));
+            var pairing = (await started.Content.ReadFromJsonAsync<DevicePairingStartedV1>())!;
+            var request = await InspectAsync(host, pairing.Code);
+            using var approved = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(request.Id, pairing.Code));
+            using var claimed = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings/" + pairing.PairingId + "/claim");
+            var token = claimed.Headers.GetValues(ServiceApi.DeviceTokenHeader).Single();
+
+            const string next = "Another-Password-77";
+            using var refused = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/account/password", token, new { currentPassword = "Password-From-Fixture-1", newPassword = next, newPasswordConfirmation = next });
+            Assert.AreEqual(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+
+        [TestMethod]
         public async Task LinkPage_PairsOnlyTheBrowserThatAskedAfterThePhoneSawTheDevice()
         {
             using var storage = new LibraryTests.TemporaryDirectory();

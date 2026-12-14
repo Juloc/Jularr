@@ -6,7 +6,7 @@ Find code with `rg`; the code is the reference.
 ## Owner
 
 - Open product and UX questions are the owner's decision: ask briefly instead of guessing. Bugs and clearly scoped work need no question.
-- No sub-agents unless asked.
+- A chief chat plans and reviews; build agents build from its plan (the owner's rule).
 
 ## Safety
 
@@ -17,14 +17,16 @@ Find code with `rg`; the code is the reference.
 
 ## Git
 
-- One branch from `origin/main`, one PR, one result: aim under about 500 changed lines, split anything bigger.
-  A PR stays open at most one day; if main moved, merge `origin/main` in instead of rebasing.
+- Chats work on `dev`: one branch from `origin/dev` per piece of work, merged into `dev` by the chat itself with green checks
+  (a PR to `dev` or a local merge, never a force push). Aim under about 500 changed lines per branch, split anything bigger.
+  If `dev` moved, merge `origin/dev` in instead of rebasing.
+- `main` only gets `dev` merged in with the owner's explicit yes (a release). Small fixes without new behaviour may go straight to `main`;
+  the owner gets a short note, and `main` is merged back into `dev` the same day.
 - Author and committer are exactly `Juloc <25334456+Juloc@users.noreply.github.com>`, with no AI attribution or co-author lines.
   GitHub's own squash and merge commits are the only other committer.
-- Run `node scripts/install-git-hooks.mjs` before committing. Never use `--no-verify`, never force push, never merge into `dev`.
-- Merge only with green checks and the owner's yes.
-- If main is red, nobody merges until it is green again. An e2e test that turns red on main without a code cause goes
-  into `NIGHTLY_E2E` (`scripts/ci-select-backend-tests.py`) the same day and gets its own fix PR.
+- Run `node scripts/install-git-hooks.mjs` before committing. Never use `--no-verify`, never force push.
+- If `main` or `dev` is red, nobody merges into it until it is green again. An e2e test that turns red without a code cause goes
+  into `NIGHTLY_E2E` (`scripts/ci-select-backend-tests.py`) the same day and gets its own fix.
 
 ## Checks
 
