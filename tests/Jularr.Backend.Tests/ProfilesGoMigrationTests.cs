@@ -83,7 +83,7 @@ namespace Jularr.Backend.Tests
             var options = Backup(folder.Path);
             await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 74).ToArray()).StartAsync(CancellationToken.None);
 
-            // A owns 101 (oldest, its main) and 102 (with history and a PIN); B owns 103 and also uses A's 102; the module is on.
+            // A owns 101 (oldest, its main as it named none) and 102 (with history and a PIN); B owns 103 and also uses A's 102; the module is on.
             await SeedAccountsAsync(cs);
             await SeedProfileAsync(cs, 101, 41, "A main");
             await SeedProfileAsync(cs, 102, 41, "A second");
@@ -92,7 +92,6 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (42, 102);
                 UPDATE "Profiles" SET "PinHash" = 'x', "PinLength" = 4 WHERE "Id" = 102;
                 UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Profiles';
-                UPDATE "Accounts" SET "PwaMainProfileId" = 102 WHERE "Id" = 41;
                 """);
             await GiveHistoryAsync(cs, 101, "main A", 501);
             await GiveHistoryAsync(cs, 102, "second A", 501);
