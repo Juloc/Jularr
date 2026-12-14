@@ -159,6 +159,34 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task ProfilesGo_TheProfileTheAccountNamedAsItsMainProfile_IsKept_EvenWhenItIsTheNewerOne()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(ProfilesGo_TheProfileTheAccountNamedAsItsMainProfile_IsKept_EvenWhenItIsTheNewerOne));
+            var options = Backup(folder.Path);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 74).ToArray()).StartAsync(CancellationToken.None);
+            await SeedAccountsAsync(cs);
+            await SeedProfileAsync(cs, 201, 43, "C older");
+            await SeedProfileAsync(cs, 202, 43, "C newer");
+            await ExecuteAsync(cs, """UPDATE "Accounts" SET "PwaMainProfileId" = 202 WHERE "Id" = 43""");
+            await GiveHistoryAsync(cs, 201, "older", 501);
+            await GiveHistoryAsync(cs, 202, "newer", 502);
+            await SessionAsync(cs, "c-session", 43, 201);
+
+            await new DatabaseBaseline(cs, options, Tools(cs, DatabaseMigrationTests.FakeDump(folder.Path, true), null)).StartAsync(CancellationToken.None);
+
+            // The newer profile is the one C named as its main profile: it stays with its history, the older one is gone, and the session moves to it.
+            Assert.AreEqual("202/43", await RowsAsync(cs, """SELECT "Id", "OwnerAccountId" FROM "Profiles" WHERE "Id" IN (201, 202) ORDER BY 1"""));
+            Assert.AreEqual("43/202", await RowsAsync(cs, """SELECT "AccountId", "ProfileId" FROM "AccountProfiles" WHERE "AccountId" = 43"""));
+            Assert.AreEqual("43/202", await RowsAsync(cs, """SELECT "Id", "PwaMainProfileId" FROM "Accounts" WHERE "Id" = 43"""));
+            Assert.AreEqual("202", await RowsAsync(cs, """SELECT "ActiveProfileId" FROM "AccountSessions" WHERE "AccountId" = 43"""));
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "MediaProgress" WHERE "ProfileId" = 202"""));
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "Collections" WHERE "ProfileId" = 202 AND "Name" = 'newer'"""));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "MediaProgress" WHERE "ProfileId" = 201"""));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "Collections" WHERE "ProfileId" = 201"""));
+        }
+
+        [TestMethod]
         public async Task ProfilesGo_AFreshInstallEqualsAnUpgradedDatabase_OfAnyProfileData()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

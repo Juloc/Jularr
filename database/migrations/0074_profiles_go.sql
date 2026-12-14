@@ -2,7 +2,8 @@
 -- choice, no PIN and no Profiles module. History, rules, shelves and the reader and player settings stay on the main profile. Every other
 -- profile is deleted with its data (what the schema cascades goes with it, the rest is removed below). The runner has backed up before this.
 
--- The main profile of an account, as the module-off view chose it and as 0009 set it: its own profile first, then the oldest.
+-- The main profile of an account: the one it already named as its main profile (PwaMainProfileId) when that is still linked to it, otherwise
+-- as the module-off view chose it and as 0009 set it: its own profile first, then the oldest.
 CREATE TEMPORARY TABLE "ProfilesGoMain" AS
 SELECT DISTINCT ON (link."AccountId")
     link."AccountId",
@@ -10,8 +11,10 @@ SELECT DISTINCT ON (link."AccountId")
 FROM
     "AccountProfiles" AS link
     JOIN "Profiles" AS profile ON profile."Id" = link."ProfileId"
+    JOIN "Accounts" AS account ON account."Id" = link."AccountId"
 ORDER BY
     link."AccountId",
+    (account."PwaMainProfileId" = link."ProfileId") DESC,
     (profile."OwnerAccountId" = link."AccountId") DESC,
     profile."Id";
 
