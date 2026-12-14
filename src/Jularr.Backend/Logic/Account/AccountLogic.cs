@@ -264,7 +264,8 @@ namespace Jularr.Backend.Logic.Account
         }
 
         // The signed-in account changes its own password: the current one is verified in the same transaction.
-        public static async Task ChangePasswordAsync(this LogicContext ctx, long accountId, string currentPassword, string newPassword, CancellationToken ct)
+        // The credential revision rises, so every other session, paired device and open reset link ends; the caller's own session stays.
+        public static async Task ChangePasswordAsync(this LogicContext ctx, long accountId, Guid sessionPublicId, string currentPassword, string newPassword, CancellationToken ct)
         {
             AccountPasswordPolicy.Require(newPassword, "NewPassword");
             var sql = new SqlStatement();
@@ -294,6 +295,42 @@ namespace Jularr.Backend.Logic.Account
             }
 
             await ctx.WritePasswordAsync(new AccountPasswordData(accountId, PasswordHasher.HashPassword(account, newPassword)), ct);
+
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "Accounts"
+                SET
+                    "CredentialRevision" = "CredentialRevision" + 1
+                WHERE
+                    "Id" = @AccountId;
+                """;
+            sql.Parameters.Add(new AccountParameters(accountId));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "CredentialRevision" = account."CredentialRevision"
+                FROM
+                    "Accounts" AS account
+                WHERE
+                    account."Id" = @AccountId
+                    AND session."AccountId" = account."Id"
+                    AND session."PublicId" = @SessionPublicId
+                    AND session."RevokedAt" IS NULL;
+                """;
+            sql.Parameters.Add(new AccountSessionParameters(accountId, sessionPublicId));
+            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
+            {
+                throw new UnauthorizedAccessException("The account session changed.");
+            }
+
+            await ctx.RevokeOutdatedAccountSessionsAsync(new AccountParameters(accountId), ct);
         }
 
         // An administrator creates a link for an account; only the hash of its token is stored and an older open link ends.
