@@ -1,0 +1,13 @@
+<Project>
+  <!-- Jularr's old projects keep their own settings and their own Version= package references. Only the copy of the base (base/) and the
+       base host with its tests take the family's settings (base/build/App.props: .NET, Nullable, warnings as errors, central package management). -->
+  <PropertyGroup>
+    <ThisProjectDirectory>$([MSBuild]::EnsureTrailingSlash('$(MSBuildProjectDirectory)'))</ThisProjectDirectory>
+    <UsesBase>false</UsesBase>
+    <UsesBase Condition="$(ThisProjectDirectory.StartsWith('$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), base))')) Or $(ThisProjectDirectory.StartsWith('$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), src, Jularr.Web))')) Or $(ThisProjectDirectory.StartsWith('$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), tests, Jularr.Web.Tests))'))">true</UsesBase>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(UsesBase)' == 'true'">
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <Import Project="base/build/App.props" Condition="'$(UsesBase)' == 'true'" />
+</Project>

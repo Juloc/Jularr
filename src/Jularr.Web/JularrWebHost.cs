@@ -1,0 +1,65 @@
+using Base.Accounts;
+using Base.Core;
+using Base.Web;
+
+namespace Jularr.Web;
+
+/// <summary>
+/// Jularr's new host on base: its definition (id, name, roles, registration, desk window) and the calls of the base. It has no pages and no migrations of its own yet;
+/// base's tables live in the schema "base" of Jularr's database (docs/DECISIONS.md), which base itself creates (<see cref="BaseAppOptions.Schema"/>).
+/// </summary>
+public static class JularrWebHost
+{
+    public const string AppIdValue = "jularr";
+
+    /// <summary>The schema of base's tables in Jularr's database, so they never meet Jularr's own tables.</summary>
+    public const string Schema = "base";
+
+    /// <summary>The role of Jularr's media managers (the old role "media_manager"); the owner is "admin", a user is "member".</summary>
+    public const string MediaManagerRole = "media_manager";
+
+    public const string DefaultUrl = "http://127.0.0.1:5180";
+
+    /// <summary>
+    /// The definition. Registration is switched on with "member" as the role of a person who asks; the mode itself (invite, members, approval, open) is base's instance setting
+    /// <c>people.registration</c>, which the owner sets to "approval" (the owner's decision of 2026-12-14: a stranger asks, the owner approves).
+    /// </summary>
+    public static BaseAppOptions Options => new(AppIdValue, "Jularr", typeof(JularrWebHost).Assembly)
+    {
+        Description = new Localized("Your own media library.", "Deine eigene Medienbibliothek."),
+        Schema = Schema,
+        Embeddable = true,
+        Registration = new RegistrationOptions { Role = "member" },
+        Roles =
+        [
+            new(Roles.Admin, new Localized("Administrator", "Administration")),
+            new("member", new Localized("Member", "Mitglied")),
+            new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
+        ],
+    };
+
+    /// <summary>The connection string base uses: BASE_DB as given, else JULARR_DB (the database of the old host). Base puts its tables into the schema itself. Null when neither is set.</summary>
+    public static string? ResolveConnection(Func<string, string?> setting) =>
+        setting("BASE_DB") is { Length: > 0 } given ? given : setting("JULARR_DB") is { Length: > 0 } jularr ? jularr : null;
+
+    /// <summary>Makes the app. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        configure?.Invoke(builder);
+        builder.AddBase(Options);
+        var app = builder.Build();
+        app.UseBase();
+        app.MapBase();
+        return app;
+    }
+
+    /// <summary>Brings base's tables up to date (in the schema "base") and starts.</summary>
+    public static async Task StartAsync(WebApplication app)
+    {
+        if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
+            throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
+        await app.StartBaseAsync();
+        await app.StartAsync();
+    }
+}

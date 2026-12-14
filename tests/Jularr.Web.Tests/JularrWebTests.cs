@@ -1,0 +1,136 @@
+using System.Net;
+using System.Text.Json;
+using Base.Accounts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jularr.Web.Tests;
+
+public sealed class JularrWebTests
+{
+    // made-up values for tests only (never a real key or code)
+    private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+
+    private static async Task<WebApplication> StartAsync(TestDatabase db)
+    {
+        var app = JularrWebHost.Build([], b =>
+        {
+            b.Configuration["BASE_DB"] = db.Connection;
+            b.Configuration["BASE_SECRET_KEY"] = Key;
+            b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
+            b.WebHost.UseTestServer();
+            // the test server knows no client address: every request comes from the same made-up one
+            b.Services.AddTransient<Microsoft.AspNetCore.Hosting.IStartupFilter, ClientFilter>();
+        });
+        await JularrWebHost.StartAsync(app);
+        return app;
+    }
+
+    private sealed class ClientFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((ctx, n) => { ctx.Connection.RemoteIpAddress ??= IPAddress.Parse("192.0.2.7"); return n(ctx); });
+            next(app);
+        };
+    }
+
+    private const string PublicTables = "select tablename from pg_tables where schemaname = 'public' order by tablename";
+
+    [Fact]
+    public async Task BaseTablesAreCreatedInSchemaBaseOnly()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // tables of the old host's kind in public before base starts, two of them named like base's own (users, schema_migrations), one with a row
+        await db.ExecAsync("create table \"Works\" (\"Id\" bigint primary key, \"CanonicalTitle\" text not null); insert into \"Works\" values (1, 'A made-up title'); " +
+                           "create table users (id int primary key, name text); create table schema_migrations (version int primary key); insert into schema_migrations values (7)");
+        var before = await db.ColumnAsync(PublicTables);
+        Assert.Equal(3, before.Count);
+
+        await using (var app = await StartAsync(db)) await app.StopAsync();
+
+        var inBase = await db.ColumnAsync("select tablename from pg_tables where schemaname = 'base'");
+        foreach (var name in new[] { "users", "sessions", "schema_migrations" }) Assert.Contains(name, inBase);
+        Assert.Equal(before, await db.ColumnAsync(PublicTables));
+        Assert.Equal(["A made-up title"], await db.ColumnAsync("select \"CanonicalTitle\" from public.\"Works\""));
+        Assert.Equal(["7"], await db.ColumnAsync("select version::text from public.schema_migrations"));
+        Assert.Equal(["0"], await db.ColumnAsync("select count(*)::text from public.users"));
+    }
+
+    [Fact]
+    public async Task SecondStartAppliesNothingAgain()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using (var app = await StartAsync(db)) await app.StopAsync();
+        const string ids = "select id::text from base.schema_migrations order by id";
+        const string stamps = "select applied_at::text from base.schema_migrations order by id";
+        var firstIds = await db.ColumnAsync(ids);
+        var firstStamps = await db.ColumnAsync(stamps);
+        Assert.NotEmpty(firstIds);
+        var tables = await db.ColumnAsync("select tablename from pg_tables where schemaname = 'base' order by tablename");
+
+        await using (var app = await StartAsync(db)) await app.StopAsync();
+        Assert.Equal(firstIds, await db.ColumnAsync(ids));
+        Assert.Equal(firstStamps, await db.ColumnAsync(stamps));
+        Assert.Equal(tables, await db.ColumnAsync("select tablename from pg_tables where schemaname = 'base' order by tablename"));
+    }
+
+    [Fact]
+    public async Task AboutNamesTheThreeRolesAndTheEmbedFlag()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using var app = await StartAsync(db);
+        using var client = app.GetTestClient();
+        using var response = await client.GetAsync("/api/about");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("jularr", json.RootElement.GetProperty("id").GetString());
+        var keys = json.RootElement.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("key").GetString()).ToList();
+        Assert.Equal(["admin", "member", "media_manager"], keys);
+        Assert.Equal(JsonValueKind.Object, json.RootElement.GetProperty("embed").ValueKind);
+        // the app allows the desk window; "embed.hub" turns true only once a hub is connected
+        Assert.True(JularrWebHost.Options.Embeddable);
+        Assert.False(json.RootElement.GetProperty("embed").GetProperty("hub").GetBoolean());
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task SetupAnswersOnAFreshDatabaseAndSignInOnceAPersonExists()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using var app = await StartAsync(db);
+        using var client = app.GetTestClient();
+        using var setup = await client.GetAsync("/setup");
+        Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
+
+        // without any person base sends /sign-in to /setup; with one it shows the form
+        await app.Services.GetRequiredService<UserStore>().CreateAsync("tester", "!no-password-matches-this", "made-up-secret", confirmed: true, [], [Base.Accounts.Roles.Admin], replacePending: false);
+        using var signIn = await client.GetAsync("/sign-in");
+        var body = await signIn.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+        Assert.Contains("<form", body);
+        Assert.Contains("password", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public void RegistrationNamesAKnownRoleAndTheStartRefusesAnUnknownOne()
+    {
+        var options = JularrWebHost.Options;
+        Assert.Equal("base", options.Schema);
+        Assert.NotNull(options.Registration);
+        options.Registration.Check(options.Roles);
+        Assert.Throws<InvalidOperationException>(() => new RegistrationOptions { Role = "stranger" }.Check(options.Roles));
+        Assert.Throws<InvalidOperationException>(() => new RegistrationOptions { Role = Base.Accounts.Roles.Admin }.Check(options.Roles));
+    }
+
+    [Fact]
+    public void ConnectionComesFromBaseDbThenJularrDbAsGiven()
+    {
+        Assert.Equal("Host=a", JularrWebHost.ResolveConnection(k => k == "BASE_DB" ? "Host=a" : "Host=b"));
+        Assert.Equal("Host=b", JularrWebHost.ResolveConnection(k => k == "JULARR_DB" ? "Host=b" : null));
+        Assert.Null(JularrWebHost.ResolveConnection(_ => null));
+    }
+}
