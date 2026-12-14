@@ -32,9 +32,19 @@ Copy base into `base/` with `base/scripts/sync-base.sh <repo> --head`; add `src/
 base's tables in their own schema of the same database, CI builds it. Done when it builds, its tests are green and it starts locally beside the old host.
 
 **Stage 0 as built (branch line `base/0.2-copy`, `base/0.3-web-host`, `base/0.4-ci`; nothing merged into `dev` before the owner accepts each step).**
-- 0.2: `base/` is a copy of base **v2.0.0** (the stable release of 2026-12-13; the plan named the pre-release `2.0.0-dev.74`, the stable tag differs from it by chart fixes and docs only),
-  made as `scripts/new-app.sh` and `sync-base.sh` copy it (`base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh` again).
-  Nothing references it yet, so the old projects are untouched; their full build runs before the merge into `dev`.
+- 0.2: `base/` is a copy of base, renewed with `sync-base.sh --pre` to the pre-release **v2.0.1-dev.18** (it brings `Schema`, `build/App.props` and `build/Packages.props`, which 0.3 uses; the first copy was v2.0.0).
+  `base/MANIFEST` lists every file; never edit inside `base/`, change it in the base repository and run `sync-base.sh` again (it is not in this repository: `~/projects/base/scripts/sync-base.sh <this folder> --pre`).
+- 0.3: `src/Jularr.Web` is an empty base host (no pages, no migrations of its own, no Jularr data touched) and `tests/Jularr.Web.Tests` (xunit.v3, as base's template) tests it; both are in `Jularr.sln`.
+  Base's tables live in the schema `base` of Jularr's own database: the host sets `BaseAppOptions.Schema = "base"` and base creates it (no own schema code). Build settings and package versions come from base:
+  the root `Directory.Build.props` imports `base/build/App.props` only for `base/`, `src/Jularr.Web/` and `tests/Jularr.Web.Tests/` (the `UsesBase` pattern of base's GUIDE, "An existing repository"), the root `Directory.Packages.props`
+  imports `base/build/Packages.props`. The old projects keep their settings and their own `Version=` references (no central package management for them); their properties were compared before and after (TargetFramework, Nullable, TreatWarningsAsErrors, ManagePackageVersionsCentrally and six more) and are equal.
+- 0.4: the PR workflow `backend-pr.yml` has a job `web-host` (builds `tests/Jularr.Web.Tests` with the host, runs the tests against its own PostgreSQL service) when `base/`, the host, its tests, the props files, the solution or the workflow change; the required check `Backend / test` waits for it.
+- Start locally (a throwaway database only, never the live or dev one; `docs/DEVELOPMENT.md` has the isolated test server):
+  `JULARR_DB='Host=127.0.0.1;Port=15433;Database=jularr_web_local;Username=...;Password=...' BASE_SECRET_KEY=<any 32 bytes, base64> BASE_SETUP_CODE=<a throwaway code> BASE_DATA=<a folder> dotnet run --project src/Jularr.Web`
+  after `create database jularr_web_local` on the test server. It listens on `http://127.0.0.1:5180` (`ASPNETCORE_URLS` changes it); the first open of `/sign-in` goes to `/setup`, which asks for the setup code. `BASE_DB` (a full string; wins over `JULARR_DB`) is the other way to name the database.
+  Tests: `JULARR_TEST_DB=<the isolated test server> dotnet run --project tests/Jularr.Web.Tests` (xunit.v3 test projects are programs; `dotnet test` of this repository's SDK setting runs the old projects' runner, so do not use it here). Every test makes and drops its own database.
+- 1.1 (the host's definition, in `JularrWebHost.Options`): roles `admin` (the old owner), `member` (the old user) and `media_manager`; `Registration` on with role `member`; `Embeddable = true`. The registration mode is base's instance setting `people.registration`
+  and stays "invite" until it is set: the owner sets "approval" (his decision of 2026-12-14) on base's people settings once the host is deployed, or stage 1.4 stores it. The host has no place of its own, so base's account and settings pages are all it shows.
 
 **Stage 1: sign-in and desk through base (1 to 2 weeks).**
 - `Jularr.Web` serves sign-in, the shell and the settings menu: password, TOTP, passkeys and "Sign in with JulOS"; `Embeddable` for the desk window.
