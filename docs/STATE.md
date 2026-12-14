@@ -15,20 +15,25 @@ A short hand-over page. History is in git and the GitHub releases.
 - 14 Dec: S1 (sign-in, live security bug) is on `dev` (PR 2111, full regression 18 of 18 green) and S2 (start and failure pages, plus the scheduled backup's missing-folder gap) too (PR 2112, full regression green; the pages looked at at 375 and 1440, light and dark).
 - Owner decisions of 14 Dec: player, reader and emulator keep their Vite build (exception to CODE-06); he links the existing accounts to their JulOS persons by hand; the Plex sign-in is dropped (JulOS replaces it; Plex stays as a library source).
 - G1 (owner, 14 Dec): old accounts move over during the sign-in itself, no setup link; in the same sign-in base asks for a second factor (authenticator or passkey, AUTH-06) unless the person signs in through JulOS, a step the owner has not seen yet (told to the coordinator).
-- **Next step:** step 0.3: base's own-schema and build-settings parts are built in base by this chat (C-14), then `src/Jularr.Web` on them.
+- 14 Dec evening (the owner present): his answers for stage 1: sign-up keeps his approval, the TV app keeps listing and ending all sessions, profiles go (accounts are enough; extra profiles are deleted with their data, the one an account named as its main stays; a TV may later hold several accounts).
+- Base parts built here and merged by the base chief: own schema and build settings (v2.0.1-dev.18, PR base#23); hook before migrations, `IPersonChanged`, `SessionReader`, import of old ASP.NET Identity hashes with the second factor set up in the first sign-in, unfinished imports expire after `ImportValidFor` (default 30 days) (v2.0.1-dev.23, PRs base#24, base#25, decisions 754-757).
+- Steps 0.3, 0.4 and 1.1 on `dev` (PR 2115): empty base host `src/Jularr.Web` on base v2.0.1-dev.18, base's tables in schema `base`, roles admin/member/media manager, CI job `web-host`; full regression green.
+- Profiles go: PR 2116 (`fix/profiles-go`, migration 0074), full CI was running at 00:06 on 15 Dec; merge when green.
+- **Next step:** sync `base/` to v2.0.1-dev.23, then step 1.2 (accounts into base with `PeopleImport`, mapping table, backup through `BeforeMigrations`) and 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days).
 
 ## Branches
 
 - `base/0.2-copy`, `wip/stage-0.2-merge`: merged into `dev` (PR 2110); GitHub refused deleting the remote branch, it can go.
-- `base/0.3-web-host`: draft of `src/Jularr.Web`; never built or run; holds the two parts base must offer instead (schema creation, path-conditional root props). Rework onto base's parts.
+- `base/0.3-web-host`: old draft, replaced by PR 2115 (merged); it can go.
+- `fix/profiles-go`: PR 2116, see above.
 - `docs/readme-product-page`: no screenshots yet; the script never ran.
 - `direct-download-resume` (#1625): **not on GitHub** (the owner: keep it local until its step). One commit, not through the full check; review findings B1-B6 (brief S9). Carried as `handover/carry/jularr-direct-download-resume.bundle` beside the repositories.
 - 46 old local branches from before October cannot be pushed (old author addresses; history is not rewritten); they live only in the old bundles.
 
 ## Open owner questions
 
-- Stage 1 (`docs/plans/stage-1.md`): sign-up mode; the TV app's session screen; profiles unchanged. The second factor (G1) is asked by the base chief.
-- May a paired TV or phone device set or remove the PIN of its profile? Storage connections with a wake address are skipped by the storage check: intended?
+- Stage 1: which `ImportValidFor` (base default 30 days), asked before the live import.
+- Storage connections with a wake address are skipped by the storage check: intended?
 - Colour of the new Jularr surface; the audit proposal #1456 (security checks in CI).
 
 ## Known faults
