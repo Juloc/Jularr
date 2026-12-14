@@ -20,7 +20,7 @@ P1 own schema · P2 build settings in an existing repo · P3 backup before migra
 
 ## New gaps this plan found (to ask of the base chief before the step that needs them; none may be bridged in Jularr)
 
-- G1 **Imported people and AUTH-06**: what an imported person with a password and no authenticator meets at the first sign-in (belongs to P4; see owner question 1).
+- G1 **Imported people and AUTH-06**: what an imported person with a password and no authenticator meets at the first sign-in (belongs to P4; see owner question 1). Decided (the owner, 2026-12-14): no setup link; the account moves over during the sign-in itself (the old password is checked once and replaced by a base password). The step he has not seen: base asks every local sign-in for a second factor (AUTH-06), so such a person sets up an authenticator or passkey in the same sign-in, unless they sign in through JulOS.
 - G2 **Linking a hub person to an imported account** (base: not done). Without it the owner signing in through JulOS becomes a second, empty person (owner question 2).
 - G3 **A person-changed hook**: blocked, role changed, password changed, hub person created. `IRegistrationHook` covers invitation/registration only; `IPersonDeleting` exists since 2.0.1-dev.2; the rest [U]. Needed so Jularr's own rows and the paired devices follow.
 - G4 **Session check from the old host**: `SessionStore.ResolveAsync` is public, but whether base supports a second process of the same app reading its session (cookie name, rotation by one side only) is [U].
