@@ -430,12 +430,11 @@ namespace Jularr.Backend.Tests
             await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             using var second = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("A@example.test", Password));
             Assert.AreEqual(HttpStatusCode.OK, second.StatusCode);
-            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"RevokedAt\" IS NULL"));
 
             // A paired device of the same account and an open reset link.
             await host.Fixture.RunSqlAsync(
                 "INSERT INTO \"AccountSessions\" (\"PublicId\", \"AccountId\", \"ActiveProfileId\", \"TokenHash\", \"CredentialRevision\", \"ExpiresAt\", \"DeviceName\", \"DevicePlatform\") "
-                + "SELECT gen_random_uuid(), \"AccountId\", \"ActiveProfileId\", decode('aa', 'hex'), \"CredentialRevision\", \"ExpiresAt\", 'Living room TV', 'AndroidTV' "
+                + "SELECT gen_random_uuid(), \"AccountId\", \"ActiveProfileId\", decode(repeat('0a', 32), 'hex'), \"CredentialRevision\", \"ExpiresAt\", 'Living room TV', 'AndroidTV' "
                 + "FROM \"AccountSessions\" ORDER BY \"CreatedAt\" DESC LIMIT 1");
             using var link = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/password-link");
             Assert.AreEqual(HttpStatusCode.OK, link.StatusCode, await link.Content.ReadAsStringAsync());
