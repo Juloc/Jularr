@@ -153,6 +153,33 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Backups_AChosenFolderThatIsGone_FailsWithBackupFolderUnusable_AndCreatesNothing()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            using var chosen = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(new Dictionary<string, string>
+            {
+                ["Backup:Path"] = folder.Path,
+                ["Backup:PgDumpPath"] = DatabaseMigrationTests.FakeDump(tools.Path, true)
+            });
+            var gone = Path.Combine(chosen.Path, "unmounted");
+            Directory.CreateDirectory(gone);
+            using var savedGone = await host.SendAsync(HttpMethod.Put, Route + "/folder", new SaveBackupFolderDataV1(gone));
+            Assert.IsTrue(savedGone.IsSuccessStatusCode);
+            Directory.Delete(gone);
+
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.IsTrue((await scope.ServiceProvider.GetRequiredService<ScheduleBackupV1>().ExecuteAsync<UpdateResult>(new BackupScheduleParametersV1(true), default)).Success);
+            var claimed = await scope.ServiceProvider.GetRequiredService<ClaimOperationV1>().ExecuteAsync<ClaimOperationResultV1>(new ClaimOperationParametersV1(OperationType.Backup), default, CancellationToken.None);
+            var failure = await Assert.ThrowsExactlyAsync<ServiceUnavailableException>(() =>
+                scope.ServiceProvider.GetRequiredService<ExecuteBackupV1>().ExecuteAsync<UpdateResult>(new OperationParametersV1(claimed.OperationId!.Value), default, CancellationToken.None));
+            Assert.AreEqual("backup_folder_unusable", failure.Code);
+            Assert.IsFalse(Directory.Exists(gone));
+            Assert.AreEqual(0, Directory.GetFileSystemEntries(folder.Path).Length);
+        }
+
+        [TestMethod]
         public async Task Backups_ManualOnesAreNeverPruned_AutomaticOnesKeepTheNewestThree()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
