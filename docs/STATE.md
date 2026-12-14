@@ -13,7 +13,7 @@ A short hand-over page. History is in git and the GitHub releases.
 - On `dev`: step 0.1 (authorship check skips public history), the review of 13 Dec (`docs/reviews/2026-12-13-*.md`, fix list `-FIXES.md`, slices S1-S11), exact briefs `docs/plans/fix-S1-sign-in.md`, `fix-S9-download-resume.md`, the stage 1 plan `docs/plans/stage-1.md` (nine steps, base gaps, owner questions).
 - 13 Dec night: step 0.2 is on `dev` (PR 2110: `base/` = base v2.0.0, nothing references it; the full regression on GitHub was green, 18 of 18 jobs).
 - 14 Dec: S1 (sign-in, live security bug) is on `dev` (PR 2111, full regression 18 of 18 green) and S2 (start and failure pages, plus the scheduled backup's missing-folder gap) too (PR 2112, full regression green; the pages looked at at 375 and 1440, light and dark).
-- Owner decisions of 14 Dec: player, reader and emulator keep their Vite build (exception to CODE-06); he links the existing accounts to their JulOS persons by hand; Plex sign-in: "keep", being confirmed (see `docs/plans/stage-1.md` question 3).
+- Owner decisions of 14 Dec: player, reader and emulator keep their Vite build (exception to CODE-06); he links the existing accounts to their JulOS persons by hand; the Plex sign-in is dropped (JulOS replaces it; Plex stays as a library source).
 - **Next step:** (1) release 0.2.94 (S1) once the October commits are settled (see "Ready for release"). (2) Step 0.3: base's own-schema and build-settings parts are built in base by this chat (C-14), then `src/Jularr.Web` on them.
 
 ## Branches
@@ -26,9 +26,13 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Open owner questions
 
-- Stage 1 (`docs/plans/stage-1.md`): Plex sign-in kept (being confirmed); sign-up mode; the TV app's session screen; profiles unchanged. The second factor (G1) is asked by the base chief.
+- Stage 1 (`docs/plans/stage-1.md`): sign-up mode; the TV app's session screen; profiles unchanged. The second factor (G1) is asked by the base chief.
 - May a paired TV or phone device set or remove the PIN of its profile? Storage connections with a wake address are skipped by the storage check: intended?
 - Colour of the new Jularr surface; the audit proposal #1456 (security checks in CI).
+
+## Known faults
+
+- The release run's deploy step ends in 403 from Dockhand since 0.2.90 (wrong webhook secret?); the image and the release are still made. Deploy by hand until it is fixed (the owner: later, no hurry).
 
 ## Only on the old PC (names only)
 
@@ -37,4 +41,4 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Ready for release
 
-The owner said yes to releasing S1 (14 Dec, release round through the coordinator). `dev` at 25ede176b passed Backend Full and Frontend; the tag v0.2.94 was not pushed: the six October commits in `dev`'s history (old author address) are refused by the authorship check on their way into `main`, on purpose. Waiting for the owner's choice (name them once in the check, or a content-only commit on `main`). The release run's own deploy step always ends in 403 from Dockhand since 0.2.90 (the image and release are made): deploy by hand.
+The owner said yes to releasing S1 (14 Dec, release round through the coordinator). `dev` at 25ede176b passed Backend Full and Frontend; the tag v0.2.94 was not pushed: the six October commits in `dev`'s history (old author address) are refused by the authorship check on their way into `main`, on purpose. Waiting for the owner's choice (name them once in the check, or a content-only commit on `main`). 
