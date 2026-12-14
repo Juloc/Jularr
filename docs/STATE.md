@@ -14,6 +14,7 @@ A short hand-over page. History is in git and the GitHub releases.
 - 13 Dec night: step 0.2 is on `dev` (PR 2110: `base/` = base v2.0.0, nothing references it; the full regression on GitHub was green, 18 of 18 jobs).
 - 14 Dec: S1 (sign-in, live security bug) is on `dev` (PR 2111, full regression 18 of 18 green) and S2 (start and failure pages, plus the scheduled backup's missing-folder gap) too (PR 2112, full regression green; the pages looked at at 375 and 1440, light and dark).
 - Owner decisions of 14 Dec: player, reader and emulator keep their Vite build (exception to CODE-06); he links the existing accounts to their JulOS persons by hand; the Plex sign-in is dropped (JulOS replaces it; Plex stays as a library source).
+- G1 (owner, 14 Dec): old accounts move over during the sign-in itself, no setup link; in the same sign-in base asks for a second factor (authenticator or passkey, AUTH-06) unless the person signs in through JulOS, a step the owner has not seen yet (told to the coordinator).
 - **Next step:** step 0.3: base's own-schema and build-settings parts are built in base by this chat (C-14), then `src/Jularr.Web` on them.
 
 ## Branches
@@ -32,7 +33,7 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Known faults
 
-- The release run's deploy step ends in 403 from Dockhand since 0.2.90 (wrong webhook secret?); the image and the release are still made. Deploy by hand until it is fixed (the owner: later, no hurry).
+- The release run's deploy step ends in 403 since 0.2.90: Caddy's country rule (Germany only) sits before every route, so GitHub's runners abroad never reach Dockhand's webhook of the `jularr` stack; the secret is not the cause. The image and the release are still made; deploy by hand until Caddy lets that one signed path through (owner's choice pending, 14 Dec).
 
 ## Only on the old PC (names only)
 
