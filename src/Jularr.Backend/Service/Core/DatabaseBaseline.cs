@@ -57,7 +57,7 @@ namespace Jularr.Backend.Service.Core
         public virtual async Task StartAsync(CancellationToken cancellationToken)
         {
             await using var connection = new NpgsqlConnection(_connectionString);
-            await connection.OpenAsync(cancellationToken);
+            await OpenAsync(connection, cancellationToken);
 
             // The lock is kept while backing up, without a long database transaction: two instances never migrate at the same time.
             await using (var schemaLock = new NpgsqlCommand("SELECT pg_advisory_lock(1247104082);", connection))
@@ -78,6 +78,42 @@ namespace Jularr.Backend.Service.Core
                 }
             }
         }
+
+        // How long the start waits for a database that is not up yet (a host reboot starts both containers at once); the status page shows "checking".
+        internal TimeSpan ConnectRetryFor { get; set; } = TimeSpan.FromSeconds(60);
+        internal TimeSpan ConnectRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+        // Opens the connection, retrying while the database is only late (refused or still starting up). A wrong password or name is not late and
+        // fails at once. A database that stays unreachable becomes a refusal with a code, so the maintenance page can say so.
+        private async Task OpenAsync(NpgsqlConnection connection, CancellationToken ct)
+        {
+            var clock = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    await connection.OpenAsync(ct);
+                    return;
+                }
+                catch (Exception exception) when (exception is NpgsqlException or global::System.Net.Sockets.SocketException or TimeoutException)
+                {
+                    if (IsLate(exception) && clock.Elapsed < ConnectRetryFor)
+                    {
+                        _logger.LogWarning("The database is not reachable yet ({Reason}); trying again.", exception.Message);
+                        await Task.Delay(ConnectRetryDelay, ct);
+                        continue;
+                    }
+
+                    throw new DatabaseUpgradeException("database", "The database could not be opened: " + exception.Message, exception, "database_unreachable");
+                }
+            }
+        }
+
+        // Refused, no route, timed out, or PostgreSQL's "starting up" (57P03); never a rejected sign-in or a missing database.
+        private static bool IsLate(Exception exception) =>
+            exception is TimeoutException or global::System.Net.Sockets.SocketException
+            || exception is NpgsqlException { IsTransient: true }
+            || exception is PostgresException { SqlState: "57P03" };
 
         private async Task UpgradeAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
         {
@@ -134,13 +170,19 @@ namespace Jularr.Backend.Service.Core
 
                 var clock = Stopwatch.StartNew();
                 Progress?.Invoke(new DatabaseUpgradeProgress(DatabaseUpgradePhase.BackingUp));
+                var folder = await ReadBackupFolderAsync(connection, cancellationToken);
+                if (BackupFiles.IsUnusableChoice(folder, _backup.Path))
+                {
+                    throw new DatabaseUpgradeException("backup", "The backup folder chosen in the settings does not exist or cannot be written to. No migration was applied.", code: "backup_folder_unusable");
+                }
+
                 try
                 {
-                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, await ReadBackupFolderAsync(connection, cancellationToken)), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
+                    await BackupFiles.CreateAsync(BackupFiles.In(_backup, folder), _tools, DateTime.UtcNow, installedVersion, Fingerprint(installedVersion, _migrations), BackupKindType.Update, cancellationToken, requiresKeys);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception);
+                    throw new DatabaseUpgradeException("backup", "The backup before the update could not be made (" + exception.Message + "). No migration was applied.", exception, ToolCode(exception));
                 }
 
                 _logger.LogInformation("Backup before the update took {Seconds:0.0} s.", clock.Elapsed.TotalSeconds);
@@ -151,7 +193,7 @@ namespace Jularr.Backend.Service.Core
             {
                 if (await HasVersionTableAsync(connection, migrationTransaction, cancellationToken))
                 {
-                    throw new DatabaseUpgradeException("baseline", "The database schema changed during its pre-upgrade backup. No migrations were applied.");
+                    throw new DatabaseUpgradeException("baseline", "The database schema changed during its pre-upgrade backup. No migrations were applied.", code: "changed_during_backup");
                 }
 
                 await ApplyBaselineAsync(connection, migrationTransaction, "Schema", cancellationToken);
@@ -159,7 +201,7 @@ namespace Jularr.Backend.Service.Core
             }
             else if (await ReadVersionAsync(connection, migrationTransaction, cancellationToken) != installedVersion)
             {
-                throw new DatabaseUpgradeException(NameOf(installedVersion), "The database schema changed during its pre-upgrade backup. No migrations were applied.");
+                throw new DatabaseUpgradeException(NameOf(installedVersion), "The database schema changed during its pre-upgrade backup. No migrations were applied.", code: "changed_during_backup");
             }
 
             var migrating = Stopwatch.StartNew();
@@ -264,7 +306,7 @@ namespace Jularr.Backend.Service.Core
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    throw new DatabaseUpgradeException("baseline " + name, exception.Message, exception);
+                    throw new DatabaseUpgradeException("baseline " + name, exception.Message, exception, "install_failed");
                 }
             }
 
@@ -306,6 +348,20 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // The code of the backup tool's failure somewhere in the exception chain, or null.
+        private static string? ToolCode(Exception exception)
+        {
+            for (var current = exception; current is not null; current = current.InnerException)
+            {
+                if (current is Jularr.Integrations.Data.Database.PostgresToolException tool)
+                {
+                    return tool.Code;
+                }
+            }
+
+            return null;
+        }
+
         private string NameOf(int version) => version == 1 ? "baseline"
             : version > 1 && version - 2 < _migrations.Count ? _migrations[version - 2].Name
             : "version " + version.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
@@ -333,12 +389,12 @@ namespace Jularr.Backend.Service.Core
                 var next = reader.GetInt32(0);
                 if (next > 1 + _migrations.Count)
                 {
-                    throw new DatabaseUpgradeException(NameOf(next), "The database belongs to a newer Jularr release. Start a compatible image or recover the previous image and backup together.");
+                    throw new DatabaseUpgradeException(NameOf(next), "The database belongs to a newer Jularr release. Start a compatible image or recover the previous image and backup together.", code: "database_newer");
                 }
 
                 if (next != version + 1 || reader.GetString(1) != Fingerprint(next, _migrations))
                 {
-                    throw new DatabaseUpgradeException(NameOf(next), "The recorded checksum of this applied migration differs from the one in this release (a migration was changed after it was applied, or a version is missing). No schema changes were applied.");
+                    throw new DatabaseUpgradeException(NameOf(next), "The recorded checksum of this applied migration differs from the one in this release (a migration was changed after it was applied, or a version is missing). No schema changes were applied.", code: "history_mismatch");
                 }
 
                 version = next;
@@ -413,10 +469,13 @@ namespace Jularr.Backend.Service.Core
     }
 
     // A failed or refused database update: the step that failed (a migration name, "backup" or "baseline") and why.
-    public sealed class DatabaseUpgradeException(string migration, string reason, Exception? inner = null)
+    public sealed class DatabaseUpgradeException(string migration, string reason, Exception? inner = null, string? code = null)
         : InvalidOperationException("Database update failed at " + migration + ": " + reason, inner)
     {
         public string Migration { get; } = migration;
         public string Reason { get; } = reason;
+
+        // A short machine code (a PostgresToolException code such as backup_disk_full) the maintenance page may turn into a hint; never the message.
+        public string? Code { get; } = code;
     }
 }

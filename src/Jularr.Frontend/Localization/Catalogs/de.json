@@ -10483,6 +10483,10 @@
    "pg_dump or pg_restore is older than the PostgreSQL server.",
    "pg_dump oder pg_restore ist älter als der PostgreSQL-Server."
   ],
+  "errors.backup_folder_unusable": [
+   "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?",
+   "Der in den Einstellungen gewählte Sicherungsordner existiert nicht oder ist nicht beschreibbar. Ist sein Laufwerk verbunden?"
+  ],
   "errors.backup_disk_full": [
    "The backup folder is full.",
    "Der Backup-Ordner ist voll."
@@ -16991,9 +16995,93 @@
    "Database update failed",
    "Datenbank-Update fehlgeschlagen"
   ],
-  "maintenance.databaseUpdate.text": [
-   "The update {0} could not be applied. See the log; the previous version can be started again.",
-   "Das Update {0} konnte nicht angewendet werden. Siehe Log; die vorherige Version kann wieder gestartet werden."
+  "maintenance.databaseUpdate.text.backup": [
+   "The backup before the update failed. Nothing was changed.",
+   "Die Sicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.text.baseline": [
+   "The database does not match what this version expects. Nothing was changed.",
+   "Die Datenbank passt nicht zu dem, was diese Version erwartet. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.text.migration": [
+   "The database change {0} failed and was rolled back.",
+   "Die Datenbank-Änderung {0} ist fehlgeschlagen und wurde zurückgenommen."
+  ],
+  "maintenance.databaseUpdate.todo": [
+   "Start the previous version again. The reason is in the log.",
+   "Starte die vorherige Version wieder. Der Grund steht im Log."
+  ],
+  "maintenance.databaseUpdate.text.databaseNewer": [
+   "The database belongs to a newer version of Jularr. Nothing was changed.",
+   "Die Datenbank gehört zu einer neueren Version von Jularr. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.databaseNewer": [
+   "Start the newer version again. Only restore a backup together with the older version.",
+   "Starte die neuere Version wieder. Eine Sicherung nur zusammen mit der älteren Version zurückspielen."
+  ],
+  "maintenance.databaseUpdate.text.historyMismatch": [
+   "The recorded changes of the database do not match this version. Nothing was changed.",
+   "Die aufgezeichneten Änderungen der Datenbank passen nicht zu dieser Version. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.historyMismatch": [
+   "Start the version that last updated the database, or restore a backup. The reason is in the log.",
+   "Starte die Version, die die Datenbank zuletzt aktualisiert hat, oder spiele eine Sicherung zurück. Der Grund steht im Log."
+  ],
+  "maintenance.databaseUpdate.text.changedDuringBackup": [
+   "The database was changed by something else while the backup was made. Nothing was changed.",
+   "Die Datenbank wurde während der Sicherung von etwas anderem geändert. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.changedDuringBackup": [
+   "Make sure only one Jularr uses this database, then start again.",
+   "Stelle sicher, dass nur ein Jularr diese Datenbank benutzt, und starte dann neu."
+  ],
+  "maintenance.databaseUpdate.text.installFailed": [
+   "The first installation of the database failed. The database is still empty.",
+   "Die erste Einrichtung der Datenbank ist fehlgeschlagen. Die Datenbank ist weiterhin leer."
+  ],
+  "maintenance.databaseUpdate.todo.installFailed": [
+   "There is no previous version. Fix the reason named in the log (for example the database user's rights), then start again.",
+   "Es gibt keine vorherige Version. Behebe den Grund aus dem Log (zum Beispiel die Rechte des Datenbankbenutzers) und starte dann neu."
+  ],
+  "maintenance.databaseUpdate.text.databaseUnreachable": [
+   "The database cannot be reached. Nothing was changed.",
+   "Die Datenbank ist nicht erreichbar. Es wurde nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.databaseUnreachable": [
+   "Start the database and check host, user and password in JULARR_DB, then restart Jularr. The reason is in the log.",
+   "Starte die Datenbank und prüfe Host, Benutzer und Passwort in JULARR_DB, und starte dann Jularr neu. Der Grund steht im Log."
+  ],
+  "maintenance.databaseUpdate.text.databaseError": [
+   "The database update stopped with an unexpected error. Nothing was changed by the failed step.",
+   "Das Datenbank-Update ist mit einem unerwarteten Fehler abgebrochen. Der fehlgeschlagene Schritt hat nichts geändert."
+  ],
+  "maintenance.databaseUpdate.todo.databaseError": [
+   "Fix the reason named in the log, then restart Jularr. If a backup was made, it is in the backup folder.",
+   "Behebe den Grund aus dem Log und starte Jularr dann neu. Wurde eine Sicherung gemacht, liegt sie im Sicherungsordner."
+  ],
+  "maintenance.databaseUpdate.hint.backup_version_mismatch": [
+   "The backup programs do not match the version of the database server.",
+   "Die Sicherungsprogramme passen nicht zur Version des Datenbankservers."
+  ],
+  "maintenance.databaseUpdate.hint.backup_disk_full": [
+   "There is not enough free disk space for the backup.",
+   "Auf dem Datenträger ist nicht genug Platz für die Sicherung."
+  ],
+  "maintenance.databaseUpdate.hint.backup_auth_failed": [
+   "The sign-in to the database for the backup failed.",
+   "Die Anmeldung an der Datenbank für die Sicherung ist fehlgeschlagen."
+  ],
+  "maintenance.databaseUpdate.hint.backup_tool_missing": [
+   "The backup program was not found.",
+   "Das Sicherungsprogramm wurde nicht gefunden."
+  ],
+  "maintenance.databaseUpdate.hint.backup_timeout": [
+   "The backup took too long.",
+   "Die Sicherung hat zu lange gedauert."
+  ],
+  "maintenance.databaseUpdate.hint.backup_folder_unusable": [
+   "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?",
+   "Der in den Einstellungen gewählte Sicherungsordner existiert nicht oder ist nicht beschreibbar. Ist sein Laufwerk verbunden?"
   ],
   "maintenance.startup.title.starting": [
    "Jularr is starting",

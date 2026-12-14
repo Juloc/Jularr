@@ -56,6 +56,12 @@ namespace Jularr.Backend.Service.System.Backup.V1
                 throw new ServiceUnavailableException("backup_unavailable");
             }
 
+            // A folder the Owner chose that is gone (an unmounted drive) must not be created again: the backup would land in the wrong place.
+            if (BackupFiles.IsUnusableChoice(root, _options.Path))
+            {
+                throw new ServiceUnavailableException("backup_folder_unusable");
+            }
+
             try
             {
                 await BackupFiles.CreateAsync(BackupFiles.In(_options, root), _tools, _time.GetUtcNow().UtcDateTime, DatabaseBaseline.CurrentVersion, BackupFiles.SchemaFingerprint,
