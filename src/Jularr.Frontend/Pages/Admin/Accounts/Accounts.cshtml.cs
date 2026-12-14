@@ -4,7 +4,9 @@ using Jularr.Backend.Data.Admin.Account.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Service.Admin.Account.V1;
+using Jularr.Backend.Data.Public.Instance.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Instance.V1;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +16,7 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 {
     public sealed class AccountsModel(ReadAccountsV1 accounts, ReadAccountV1 account, UpdateAccountV1 update, ReadAccountProfilesV1 profiles,
         AddAccountProfileV1 addProfile, RemoveAccountProfileV1 removeProfile, ReadAccountSessionsV1 sessions, RevokeAccountSessionV1 revokeSession,
-        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, ResetProfilePinV1 resetPin, CreateAccountPasswordLinkV1 passwordLink, IAntiforgery antiforgery, UiText texts) : JularrPage
+        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, ResetProfilePinV1 resetPin, CreateAccountPasswordLinkV1 passwordLink, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         private PageResult<AccountDetailsV1>? _accounts;
         private AccountDetailsV1? _selected;
@@ -213,7 +215,10 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
             _creatingLink = true;
             var result = await passwordLink.ExecuteAsync<AccountPasswordLinkResultV1>(SelectedParameters(), default, HttpContext.RequestAborted);
             _creatingLink = false;
-            _passwordLinkUrl = $"{Request.Scheme}://{Request.Host}/Account/ResetPassword?token={result.Token}";
+            // The public address of the instance, not the one the administrator happens to browse by.
+            var instance = await presentation.ExecuteAsync<InstancePresentationDetailsV1>(new ReadInstancePresentationParametersV1(), HttpContext.RequestAborted);
+            var address = PublicAddress(instance.PublicUrl) ?? $"{Request.Scheme}://{Request.Host}/";
+            _passwordLinkUrl = $"{address.TrimEnd('/')}/Account/ResetPassword?token={result.Token}";
             _passwordLinkExpires = result.ExpiresAt;
             await LoadDataAsync();
             PreparePage();
