@@ -43,12 +43,12 @@ dotnet test tests/Jularr.E2E.Tests -c Release --no-build --filter "FullyQualifie
 Locally, `eval "$(scripts/local-ffmpeg.sh)"` fetches CI's pinned FFmpeg (no root), so the playback tests run without CI.
 `scripts/dev-instance.sh` starts a Jularr to click through on the test server: a catalog and library in the live proportions, covers, progress and
 real files that play; it prints the address and sign-in, logs warnings to `~/.cache/jularr-dev/host.log` and is removed again on Ctrl+C.
-`scripts/test-instance.sh` keeps a local Jularr with its own database on the test server and folders in `~/.local/share/jularr-test`: the Owner enters a real indexer, download server and VPN once, `save` keeps that state and `copy` makes a fresh instance of it for every test. The states hold the entered keys and never leave the machine.
-Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fresh copy of `eingerichtet`) or `scripts/walkthrough.sh <address>` and look at the pictures: screenshots of the main pages and every admin page at 375, 820 and 1440 px in `~/.local/share/jularr-test/walkthrough/`, with console errors, failed requests, sideways scroll (and what sticks out) and load time in `summary.md`.
+`scripts/test-instance.sh` keeps a local Jularr with its own database on the test server and folders in `~/.local/share/jularr-test`: the Owner enters a real indexer, download server and VPN once, `save` keeps that state and `copy` makes a fresh instance of it for every test. The update backup of the instance runs the PostgreSQL tools of the test server itself (`scripts/test-pg-tool.sh`, `docker exec`), because a local `pg_dump` older than the server cannot dump it. The states hold the entered keys and never leave the machine.
+Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fresh copy of `eingerichtet`) or `scripts/walkthrough.sh <address>` and look at the pictures: screenshots of the main pages and every admin page at 375, 820 and 1440 px in light mode and at 375 and 1440 px in dark mode (files with `-dark`) in `~/.local/share/jularr-test/walkthrough/`, with console errors, failed requests, sideways scroll (and what sticks out) and load time per mode in `summary.md`. It stops with exit code 1 when the instance serves the maintenance or start-up page (HTTP 503), so a run never looks green when the app is not up.
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 
-CI runs on PRs to `main`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
+CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
 ## Migrations
 
@@ -62,14 +62,17 @@ CI runs on PRs to `main`; the label `ci/full` adds the full regression. The clas
 
 ## Release
 
-The release commit's Frontend and Backend Full runs on `main` are green (`gh run list --commit <sha>`; start Frontend by hand with
-`gh workflow run Frontend --ref main` if the commit changed no frontend file).
-A docs-only commit (`docs/**`, `AGENTS.md`, `README.md`) gets no Backend Full on push: start it with `gh workflow run backend.yml --ref main`. Then:
+Chats work on `dev` (see `AGENTS.md`). A release merges `dev` into `main` with the owner's yes. The release commit's Frontend and
+Backend Full runs are green (`gh run list --commit <sha>`; start Frontend by hand with `gh workflow run Frontend --ref main` if the
+commit changed no frontend file). A docs-only commit (`docs/**`, `AGENTS.md`, `README.md`) gets no Backend Full on push: start it with
+`gh workflow run backend.yml --ref main`. Then:
 
 ```bash
 git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z
 ```
 
+A dev release needs no yes: a prerelease tag on a commit of `dev` (`v0.2.94-dev.1`), after Frontend and Backend Full are green for it
+(`gh workflow run backend.yml --ref dev`). It gets only its version tag, never `latest`.
 A suffix (`v0.3.0-rc.1`) makes a prerelease; the TV app has its own tag `tv-vX.Y.Z`. A server updates with `JULARR_VERSION` in `.env` and
 `docker compose pull && docker compose up -d`.
 
