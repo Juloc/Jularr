@@ -82,6 +82,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.backup_tool_missing", "pg_dump or pg_restore was not found at the configured path."),
             new("errors.backup_auth_failed", "PostgreSQL refused the database login of the backup tool."),
             new("errors.backup_version_mismatch", "pg_dump or pg_restore is older than the PostgreSQL server."),
+            new("errors.backup_folder_unusable", "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?"),
             new("errors.backup_disk_full", "The backup folder is full."),
             new("errors.backup_timeout", "The backup tool ran too long and was stopped."),
             new("errors.job_round_timeout", "The job ran past its time limit and was stopped."),

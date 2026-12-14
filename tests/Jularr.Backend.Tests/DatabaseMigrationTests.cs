@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -1365,6 +1366,7 @@ namespace Jularr.Backend.Tests
             var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => edited.StartAsync(CancellationToken.None));
             Assert.AreEqual("0002_probe", failure.Migration);
             StringAssert.Contains(failure.Message, "checksum");
+            Assert.AreEqual("history_mismatch", failure.Code);
             Assert.AreEqual("Kept Film", await ScalarAsync(cs, "SELECT \"CanonicalTitle\" FROM \"Works\" WHERE \"Id\" = 501;"));
             Assert.AreEqual(1, Directory.GetDirectories(backups).Length);
         }
@@ -1514,17 +1516,177 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(await DatabaseUpgrade.RunAsync(current));
         }
 
-        // The maintenance page names the migration in German, never the reason (SQL, paths) that only the log holds.
+        // The maintenance page is self-contained (the 503 server serves no asset), names the failed step in German, never the reason (SQL, paths).
         [TestMethod]
-        public void MaintenancePage_NamesTheMigration_InGerman_WithoutTheReason()
+        public void MaintenancePage_IsSelfContained_AndNamesTheMigration_WithoutTheReason()
         {
             var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_<script>", "relation \"Works\" secret detail"));
             StringAssert.Contains(page, "Datenbank-Update fehlgeschlagen");
-            StringAssert.Contains(page, "vorherige Version kann wieder gestartet werden");
-            StringAssert.Contains(page, "0002_&lt;script&gt;");
+            StringAssert.Contains(page, "Die Datenbank-Änderung 0002_&lt;script&gt; ist fehlgeschlagen und wurde zurückgenommen.");
+            StringAssert.Contains(page, "Starte die vorherige Version wieder");
+            StringAssert.Contains(page, "data-error-code=\"503\"");
+            StringAssert.Contains(page, "<style>");
+            StringAssert.Contains(page, "<svg");
             Assert.DoesNotContain("secret detail", page);
             Assert.DoesNotContain("<script>", page);
-            Assert.DoesNotContain("style=", page);
+            Assert.DoesNotContain("<link", page);
+            Assert.DoesNotContain("src=", page);
+            Assert.DoesNotContain("http-equiv", page);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_NamesTheStep_ForBackupAndBaseline()
+        {
+            var backup = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            StringAssert.Contains(backup, "Die Sicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert.");
+            Assert.DoesNotContain("Datenbank-Änderung", backup);
+            Assert.DoesNotContain("class=\"hint\"", backup);
+
+            var baseline = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("baseline 0001_x", "reason"));
+            StringAssert.Contains(baseline, "Die Datenbank passt nicht zu dem, was diese Version erwartet.");
+            Assert.DoesNotContain("0001_x", baseline);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_ShowsTheHint_ForAKnownCode_AndNeverTheMessage()
+        {
+            var full = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "pg_dump: /var/secret/path: No space left", "backup_disk_full"));
+            StringAssert.Contains(full, "Auf dem Datenträger ist nicht genug Platz für die Sicherung.");
+            Assert.DoesNotContain("/var/secret/path", full);
+
+            var unknown = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason", "<b>unknown</b>"));
+            Assert.DoesNotContain("class=\"hint\"", unknown);
+            Assert.DoesNotContain("unknown", unknown);
+        }
+
+        // A refusal (nothing ran, nothing was rolled back) must not get the "change X failed and was rolled back" sentence or its advice.
+        [TestMethod]
+        public void MaintenancePage_ARefusalWithACode_NeverSaysAMigrationWasRolledBack()
+        {
+            foreach (var (code, text, todo) in new[]
+            {
+                ("database_newer", "gehört zu einer neueren Version", "Starte die neuere Version wieder"),
+                ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
+                ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
+                ("database_unreachable", "Die Datenbank ist nicht erreichbar", "JULARR_DB"),
+                ("database_error", "unerwartet", "Grund aus dem Log"),
+                ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
+            })
+            {
+                var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("version 9", "reason", code));
+                StringAssert.Contains(page, text);
+                StringAssert.Contains(page, todo);
+                Assert.DoesNotContain("zurückgenommen", page);
+                Assert.DoesNotContain("version 9", page);
+                Assert.DoesNotContain("Starte die vorherige Version wieder", page);
+                StringAssert.Contains(page, "data-error-code=\"503\"");
+            }
+        }
+
+        // Every request to the status listener builds a page: the catalogs are parsed once, not per lookup.
+        [TestMethod]
+        public void MaintenancePage_ReadsTheCatalogsOnce()
+        {
+            var first = DatabaseMaintenance.GermanTexts;
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_x", "reason"));
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            Assert.IsGreaterThan(1000, first.Count);
+            Assert.AreSame(first, DatabaseMaintenance.GermanTexts);
+        }
+
+        // Nothing listens on the port: the start waits a moment, then reports a failure the page can show, instead of an unhandled exception.
+        [TestMethod]
+        public async Task Upgrade_AnUnreachableDatabase_IsRetriedThenReportedWithItsCode()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var cs = $"Host=127.0.0.1;Port={port};Username=u;Password=p;Database=d;Timeout=2";
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromMilliseconds(300), ConnectRetryDelay = TimeSpan.FromMilliseconds(50) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.AreEqual("database", failure.Migration);
+            Assert.IsGreaterThanOrEqualTo(250, clock.ElapsedMilliseconds);
+        }
+
+        // Any other exception (not a DatabaseUpgradeException) is a failure for the page too; only the caller's own cancel passes through.
+        [TestMethod]
+        public async Task Upgrade_AnyOtherException_BecomesAFailure_AndOnlyTheCallersCancelPassesThrough()
+        {
+            using var failing = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new InvalidOperationException("secret detail"))).BuildServiceProvider();
+            var failure = await DatabaseUpgrade.RunAsync(failing);
+            Assert.AreEqual("database", failure!.Migration);
+            Assert.AreEqual("database_error", failure.Code);
+            var page = DatabaseMaintenance.Page(failure);
+            Assert.DoesNotContain("secret detail", page);
+
+            using var source = new CancellationTokenSource();
+            await source.CancelAsync();
+            using var cancelled = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new OperationCanceledException(source.Token))).BuildServiceProvider();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => DatabaseUpgrade.RunAsync(cancelled, source.Token));
+        }
+
+        private sealed class ThrowingBaseline(Exception exception) : DatabaseBaseline("Host=127.0.0.1", migrations: [])
+        {
+            public override Task StartAsync(CancellationToken cancellationToken) => Task.FromException(exception);
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ARejectedSignIn_IsNotRetried()
+        {
+            var admin = TestPostgres.ResolveConnectionString(nameof(Upgrade_ARejectedSignIn_IsNotRetried));
+            var cs = new Npgsql.NpgsqlConnectionStringBuilder(admin) { Password = "not-the-password" }.ConnectionString;
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromSeconds(30), ConnectRetryDelay = TimeSpan.FromSeconds(10) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.IsLessThan(8000, clock.ElapsedMilliseconds);
+        }
+
+        [TestMethod]
+        public void BackupFolder_AChosenFolderThatIsGone_IsUnusable_TheDefaultMayBeCreated()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var gone = Path.Combine(folder.Path, "unmounted");
+            var defaultFolder = Path.Combine(folder.Path, "default");
+            Assert.IsTrue(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(defaultFolder + Path.DirectorySeparatorChar, defaultFolder));
+            Directory.CreateDirectory(gone);
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsTrue(BackupFiles.IsUnusableChoice("relative/folder", defaultFolder));
+        }
+
+        [TestMethod]
+        public async Task Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), []).StartAsync(CancellationToken.None);
+            var gone = Path.Combine(folder.Path, "unmounted", "backups");
+            await ExecuteAsync(cs, "ALTER TABLE \"InstanceSettings\" ADD COLUMN \"BackupPath\" varchar(500) NULL; UPDATE \"InstanceSettings\" SET \"BackupPath\" = '" + gone + "' WHERE \"Id\" = 1;");
+
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() =>
+                new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, AddColumnAndTable)]).StartAsync(CancellationToken.None));
+            Assert.AreEqual("backup", failure.Migration);
+            Assert.AreEqual("backup_folder_unusable", failure.Code);
+            Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(gone)));
+            Assert.AreEqual(1, await ScalarAsync(cs, "SELECT max(\"Version\") FROM \"DatabaseSchemaVersions\";"));
+            StringAssert.Contains(DatabaseMaintenance.Page(new DatabaseUpgradeFailure(failure.Migration, failure.Reason, failure.Code)), "Sicherungsordner");
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode()
+        {
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode));
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, "INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (2, '0002_future', repeat('a', 64));");
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None));
+            Assert.AreEqual("database_newer", failure.Code);
         }
 
         [TestMethod]

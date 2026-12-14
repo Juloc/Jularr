@@ -3,8 +3,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.Core
 {
-    // The step that failed (a migration name, "backup" or "baseline") and why; the reason is for the log, never for a page.
-    public sealed record DatabaseUpgradeFailure(string Migration, string Reason);
+    // The step that failed (a migration name, "backup" or "baseline") and why; the reason is for the log, never for a page; the code (when known) is a safe short word the page may turn into a hint.
+    public sealed record DatabaseUpgradeFailure(string Migration, string Reason, string? Code = null);
 
     // What the start of a new version is doing: looking at the database, making the backup, applying migrations (Done of Total).
     public enum DatabaseUpgradePhase { Checking, BackingUp, Migrating }
@@ -41,9 +41,16 @@ namespace Jularr.Backend.Service.Core
             {
                 var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Jularr.DatabaseUpgrade");
                 logger.LogCritical(exception,
-                    "Database update failed at {Migration}: {Reason}. Nothing was changed by the failed step; Jularr does not start and serves a maintenance page. Start the previous version again; the backup made before the update is in the backup folder.",
+                    "Database update failed at {Migration}: {Reason}. Nothing was changed by the failed step; Jularr does not start and serves a maintenance page. If a backup was made before the update, it is in the backup folder.",
                     exception.Migration, exception.Reason);
-                return new DatabaseUpgradeFailure(exception.Migration, exception.Reason);
+                return new DatabaseUpgradeFailure(exception.Migration, exception.Reason, exception.Code);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // Anything else (a rejected command, a failed commit, a missing right): the status page must not vanish and a restart policy must not loop.
+                var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("Jularr.DatabaseUpgrade");
+                logger.LogCritical(exception, "Database update stopped with an unexpected error. The database was not changed by the failed step; Jularr does not start and serves a maintenance page.");
+                return new DatabaseUpgradeFailure("database", exception.Message, "database_error");
             }
         }
     }

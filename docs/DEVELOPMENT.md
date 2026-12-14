@@ -57,7 +57,11 @@ CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression
 - Never change a released migration; fix it with the next one. Test it in `DatabaseMigrationTests` (baseline, data, migration, data kept).
 - The account-only test host (`AuthenticationTests.Host` without library) applies only the migrations it names. A new column that code reads on every host (for example `InstanceSettings`, read by the worker) goes into that list, and the PR runs with label `ci/full`.
 - On start Jularr backs up the database and keys, then runs all pending migrations in one transaction. On failure nothing changes and a
-  maintenance page is shown; start the previous version.
+  maintenance page is shown (the process stays up, so a proxy shows the page and a restart policy does not loop).
+- The page's text follows the failed step and the `Code` of the `DatabaseUpgradeException` (a short safe word, never the message, which can hold paths):
+  `database_newer`, `history_mismatch` and `changed_during_backup` are refusals (nothing ran, so no "rolled back" and a to-do of their own); `install_failed` is a failed first installation (no previous version to start); `database_unreachable` is a database that stayed closed after waiting up to a minute for it (a wrong sign-in fails at once), so a database that is only late delays the start instead of ending the process. Any other exception in the update becomes `database_error` (step `database`); only the host's own cancel passes through. The update backup goes only to the default folder or to a folder the Owner chose that exists and is writable (`backup_folder_unusable`, shown as a hint); it never creates the Owner's path.
+  A new refusal gets a code and the keys `maintenance.databaseUpdate.text.<key>` and `.todo.<key>` (`UiResources.cs`, `de.json`) in
+  `DatabaseMaintenance.CodeKeys`; test it in `DatabaseMigrationTests`. The status and failure pages read the German catalog once (`DatabaseMaintenance.GermanTexts`), never per request.
 - `node scripts/freeze-baseline.mjs` is for releases only.
 
 ## Release
