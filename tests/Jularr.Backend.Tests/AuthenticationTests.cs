@@ -417,6 +417,26 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task ChangePassword_AccountOnASharedProfile_ChangesItsOwnPassword()
+        {
+            await using var host = await Host.CreateAsync();
+
+            // The profile belongs to another account; this one only uses it.
+            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (42, 101); UPDATE \"Profiles\" SET \"OwnerAccountId\" = 42 WHERE \"Id\" = 101;");
+            await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("A@example.test", Password));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
+            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            var permissions = (await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.Permissions.ToArray();
+            CollectionAssert.DoesNotContain(permissions, "profile.self.update");
+            CollectionAssert.Contains(permissions, "account.self.password");
+
+            const string next = "Another-Password-77";
+            using var changed = await host.SendAsync(HttpMethod.Put, "/api/v1/account/password", new { currentPassword = Password, newPassword = next, newPasswordConfirmation = next });
+            Assert.AreEqual(HttpStatusCode.OK, changed.StatusCode, await changed.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
         public async Task ChangePassword_KeepsTheOwnSession_AndEndsOtherSessions_DeviceTokens_AndOpenResetLinks()
         {
             await using var host = await Host.CreateAsync();

@@ -12,7 +12,7 @@ namespace Jularr.Backend.Service.User.Account.V1
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
         protected override ModuleRequirement GetInstanceModules(ChangeAccountPasswordParametersV1 parameters) => ModuleRequirement.None;
-        protected override ServicePermission GetPermission(ChangeAccountPasswordParametersV1 parameters, Type resultType) => new("profile.self.update");
+        protected override ServicePermission GetPermission(ChangeAccountPasswordParametersV1 parameters, Type resultType) => new("account.self.password");
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
