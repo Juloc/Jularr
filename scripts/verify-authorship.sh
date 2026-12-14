@@ -6,6 +6,17 @@ forbidden_trailer_pattern='^[[:space:]]*co-authored-by:|^[[:space:]]*(author|gen
 
 failures=0
 
+# The six October 2026 commits of the old dev line (old author address) are public history and cannot be rewritten; they alone
+# may enter main as they are (the owner's decision of 2026-12-14, docs/DECISIONS.md). Every other commit is still checked.
+known_old_commits=(
+  a90f3a4028f7d0218368d486254a6e8d545c21e6
+  b67aaaf0da03a87ed5ac6306ab26cfd0be6713a5
+  c3b9b6911b26b7e65a7e38b432c613c4c4babddd
+  8cb875c54fb79856ee9618b25752081484b03e27
+  3b2cc159d323d8ef02ba7521190e41fea41b62de
+  f796acf41aedbdabffab3a7f675f15274a7d1033
+)
+
 verify_identity() {
   local label="$1"
   local value="$2"
@@ -47,6 +58,9 @@ verify_commit_range() {
   done
 
   while IFS= read -r commit; do
+    if [[ " ${known_old_commits[*]} " == *" ${commit} "* ]]; then
+      continue
+    fi
     verify_identity "author of ${commit}" "$(git show -s --format='%an <%ae>' "$commit")"
     # GitHub itself is the committer of squash and merge commits made on github.com; the author is still verified.
     committer="$(git show -s --format='%cn <%ce>' "$commit")"
