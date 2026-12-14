@@ -10483,6 +10483,10 @@
    "pg_dump or pg_restore is older than the PostgreSQL server.",
    "pg_dump oder pg_restore ist älter als der PostgreSQL-Server."
   ],
+  "errors.backup_folder_unusable": [
+   "The backup folder chosen in the settings does not exist or cannot be written to. Is its drive connected?",
+   "Der in den Einstellungen gewählte Sicherungsordner existiert nicht oder ist nicht beschreibbar. Ist sein Laufwerk verbunden?"
+  ],
   "errors.backup_disk_full": [
    "The backup folder is full.",
    "Der Backup-Ordner ist voll."
