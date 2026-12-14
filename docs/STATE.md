@@ -2,7 +2,7 @@
 
 A short hand-over page. History is in git and the GitHub releases.
 
-- Live: `0.2.93` in the stack `jularr` (image `ghcr.io/juloc/jularr:latest`, own PostgreSQL 18). The stack `arr` beside it is not Jularr's.
+- Released: `0.2.94` (14 Dec, S1 sign-in fix; image `ghcr.io/juloc/jularr:0.2.94`), the coordinator deploys it by hand (not checked here). Before it, live was `0.2.93` in the stack `jularr` (image `ghcr.io/juloc/jularr:latest`, own PostgreSQL 18). The stack `arr` beside it is not Jularr's.
 - Branches: chats work on `dev` (see `AGENTS.md`); `main` is the last release.
 - Not on `base` yet; the plan is `docs/BASE-MIGRATION.md`. Not in the JulOS store: Jularr keeps its own database server and needs the media folders (docker-app `docs/SCOPE.md`).
 - Open work: GitHub issues; the backlog is issue 1988.
@@ -14,7 +14,7 @@ A short hand-over page. History is in git and the GitHub releases.
 - 13 Dec night: step 0.2 is on `dev` (PR 2110: `base/` = base v2.0.0, nothing references it; the full regression on GitHub was green, 18 of 18 jobs).
 - 14 Dec: S1 (sign-in, live security bug) is on `dev` (PR 2111, full regression 18 of 18 green) and S2 (start and failure pages, plus the scheduled backup's missing-folder gap) too (PR 2112, full regression green; the pages looked at at 375 and 1440, light and dark).
 - Owner decisions of 14 Dec: player, reader and emulator keep their Vite build (exception to CODE-06); he links the existing accounts to their JulOS persons by hand; the Plex sign-in is dropped (JulOS replaces it; Plex stays as a library source).
-- **Next step:** (1) release 0.2.94 (S1) once the October commits are settled (see "Ready for release"). (2) Step 0.3: base's own-schema and build-settings parts are built in base by this chat (C-14), then `src/Jularr.Web` on them.
+- **Next step:** step 0.3: base's own-schema and build-settings parts are built in base by this chat (C-14), then `src/Jularr.Web` on them.
 
 ## Branches
 
@@ -37,8 +37,8 @@ A short hand-over page. History is in git and the GitHub releases.
 ## Only on the old PC (names only)
 
 - The #1625 bundle above; the local git settings `core.hooksPath=.githooks` and the `/.claude/` exclude; the review scratch files (all their content is in `docs/reviews/`).
-- Live is unchanged (`0.2.93`).
+- Live: see the top line.
 
 ## Ready for release
 
-The owner said yes to releasing S1 (14 Dec, release round through the coordinator). `dev` at 25ede176b passed Backend Full and Frontend; the tag v0.2.94 was not pushed: the six October commits in `dev`'s history (old author address) are refused by the authorship check on their way into `main`, on purpose. Waiting for the owner's choice (name them once in the check, or a content-only commit on `main`). 
+`dev` holds S2 beyond 0.2.94 (full regression green). Before a release: the README screenshots (`docs/readme-product-page`). Releases leave `dev` through a PR into `main` (protected: PR and the `authorship` check); the six October commits may enter `main` (DECISIONS.md, 2026-12-14).
