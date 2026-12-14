@@ -1,0 +1,5 @@
+<Project>
+  <!-- The versions of the packages of the base host, one source: the copy of the base. They switch nothing on: central package management
+       is on only for the projects that import base/build/App.props (Directory.Build.props), so the old projects keep their Version= references. -->
+  <Import Project="base/build/Packages.props" />
+</Project>
