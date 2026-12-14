@@ -142,21 +142,11 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task App_SwitchesProfilesWithTheirPin_ButNeitherCreatesNorDeletesThem()
+        public async Task App_ListsTheOneProfile_SelectsIt_ButNeitherCreatesNorDeletesProfiles()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
             await using var host = await LibraryTests.CreateHostAsync(storage.Path);
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('Devices', 'Profiles')");
-
-            // The phone adds a profile with a PIN, then returns to its own.
-            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profiles", new CreateProfileDataV1("Kids", 1));
-            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
-            var kids = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Profiles\" WHERE \"DisplayName\" = 'Kids'"))!;
-            using var kidsSelected = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/" + kids);
-            using var pinSet = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/" + kids + "/pin", new UpdateProfilePinDataV1("2468"));
-            Assert.AreEqual(HttpStatusCode.OK, pinSet.StatusCode, await pinSet.Content.ReadAsStringAsync());
-            using var back = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
-            Assert.AreEqual(HttpStatusCode.OK, back.StatusCode, await back.Content.ReadAsStringAsync());
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
 
             // The app pairs by API alone.
             using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Living room TV", "AndroidTV"));
@@ -166,31 +156,38 @@ namespace Jularr.Backend.Tests
             using var claimed = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings/" + pairing.PairingId + "/claim");
             var token = claimed.Headers.GetValues(ServiceApi.DeviceTokenHeader).Single();
 
-            // Neither a new profile nor deleting its own.
-            using var create = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/auth/profiles", token, new CreateProfileDataV1("TV", 1));
-            Assert.AreEqual(HttpStatusCode.Forbidden, create.StatusCode);
-            using var delete = await host.SendAsAppAsync(HttpMethod.Delete, "/api/v1/profiles/101", token);
-            Assert.AreEqual(HttpStatusCode.Forbidden, delete.StatusCode);
+            // The TV reads the profile list: exactly one profile, never locked, as its screens expect.
+            using var profiles = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/profiles?page=1&pageSize=100", token);
+            Assert.AreEqual(HttpStatusCode.OK, profiles.StatusCode, await profiles.Content.ReadAsStringAsync());
+            var listed = (await profiles.Content.ReadFromJsonAsync<PageResult<ProfileSelectionDetailsV1>>())!.Items;
+            Assert.AreEqual(1, listed.Count);
+            Assert.AreEqual(101L, listed[0].Id);
+            Assert.IsFalse(listed[0].IsLocked);
+            Assert.IsNull(listed[0].PinLength);
 
-            // Switching asks the PIN; the new token replaces the old one at once.
-            using var withoutPin = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/auth/profile/" + kids, token);
-            Assert.IsFalse(withoutPin.IsSuccessStatusCode);
-            using var wrongPin = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/auth/profile/" + kids + "/pin", token, new VerifyProfilePinDataV1("1111"));
-            StringAssert.Contains(await wrongPin.Content.ReadAsStringAsync(), "invalid_pin");
-            using var switched = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/auth/profile/" + kids + "/pin", token, new VerifyProfilePinDataV1("2468"));
+            // Neither a new profile nor deleting its own, nor another profile.
+            using var create = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/auth/profiles", token, new { displayName = "TV", uiLocaleId = 1 });
+            Assert.IsFalse(create.IsSuccessStatusCode);
+            using var delete = await host.SendAsAppAsync(HttpMethod.Delete, "/api/v1/profiles/101", token);
+            Assert.IsFalse(delete.IsSuccessStatusCode);
+            using var other = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/auth/profile/202", token);
+            Assert.IsFalse(other.IsSuccessStatusCode);
+
+            // Selecting it renews the session; the new token replaces the old one at once.
+            using var switched = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/auth/profile/101", token);
             Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
-            var kidsToken = switched.Headers.GetValues(ServiceApi.DeviceTokenHeader).Single();
-            using var me = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", kidsToken);
+            var newToken = switched.Headers.GetValues(ServiceApi.DeviceTokenHeader).Single();
+            using var me = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", newToken);
             var auth = (await me.Content.ReadFromJsonAsync<AuthenticationResultV1>())!;
-            Assert.AreEqual(kids, auth.ProfileId);
+            Assert.AreEqual(101L, auth.ProfileId);
             CollectionAssert.DoesNotContain(auth.Permissions.ToArray(), "profile.devices");
             using var old = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", token);
             Assert.IsNull((await old.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.AccountId);
 
             // It may end its own session.
-            using var logout = await host.SendAsAppAsync(HttpMethod.Delete, "/api/v1/auth/session", kidsToken);
+            using var logout = await host.SendAsAppAsync(HttpMethod.Delete, "/api/v1/auth/session", newToken);
             Assert.AreEqual(HttpStatusCode.OK, logout.StatusCode, await logout.Content.ReadAsStringAsync());
-            using var ended = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", kidsToken);
+            using var ended = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", newToken);
             Assert.IsNull((await ended.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.AccountId);
         }
 
@@ -219,9 +216,7 @@ namespace Jularr.Backend.Tests
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
             using var off = await host.SendAsync(HttpMethod.Get, "/Devices/Link");
             Assert.AreEqual(HttpStatusCode.NotFound, off.StatusCode);
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('Devices', 'Profiles')");
-            using var ownerNewProfile = await host.SendAsync(HttpMethod.Get, "/Account/Profiles/New");
-            Assert.AreEqual(HttpStatusCode.OK, ownerNewProfile.StatusCode);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
 
             // A pairing named in the address counts for nothing.
             using var forged = await host.SendAsync(HttpMethod.Get, "/Devices/Link?pairing=" + Guid.NewGuid() + "&code=123456");
@@ -282,8 +277,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Unauthorized, admin.StatusCode);
             using var further = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(1, "123456"));
             Assert.AreEqual(HttpStatusCode.Forbidden, further.StatusCode);
-            using var deviceNewProfile = await host.SendAsync(HttpMethod.Get, "/Account/Profiles/New");
-            Assert.AreEqual(HttpStatusCode.NotFound, deviceNewProfile.StatusCode);
             var deviceSession = (Guid)(await host.ScalarAsync("SELECT \"PublicId\" FROM \"AccountSessions\" WHERE \"DevicePlatform\" = 'Web'"))!;
             using var renamed = await host.SendAsync(HttpMethod.Put, "/api/v1/sessions/" + deviceSession + "/device", new RenameSessionDeviceDataV1("Living room TV"));
             Assert.AreEqual(HttpStatusCode.OK, renamed.StatusCode, await renamed.Content.ReadAsStringAsync());

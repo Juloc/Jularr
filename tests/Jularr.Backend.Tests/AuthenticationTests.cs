@@ -146,14 +146,13 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Logout_AccountSessionWithoutProfile_RevokesCookieAndDatabaseSession()
+        public async Task Logout_RevokesCookieAndDatabaseSession_OfTheMainProfile()
         {
             await using var host = await Host.CreateAsync();
-            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"PinHash\" = 'selection-guard', \"PinLength\" = 4 WHERE \"Id\" = 101");
             await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", Password));
             var result = (await login.Content.ReadFromJsonAsync<LoginResultV1>())!;
-            Assert.IsNull(result.ProfileId);
+            Assert.AreEqual(101L, result.ProfileId);
 
             using var logout = await host.SendAsync(HttpMethod.Delete, "/api/v1/auth/session");
             Assert.AreEqual(HttpStatusCode.OK, logout.StatusCode);
@@ -490,21 +489,20 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Login_ProfilePinAndConfirmedSecondFactor_AreNotBypassed()
+        public async Task Login_SignsInWithTheMainProfile_AndAConfirmedSecondFactorIsNotBypassed()
         {
             await using var host = await Host.CreateAsync();
             await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
-            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"PinHash\" = 'selection-guard', \"PinLength\" = 4 WHERE \"Id\" = 101");
 
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", Password));
             Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
             var result = (await login.Content.ReadFromJsonAsync<LoginResultV1>())!;
             Assert.IsTrue(result.IsAuthenticated);
-            Assert.IsNull(result.ProfileId);
+            Assert.AreEqual(101L, result.ProfileId);
             using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             Assert.IsTrue((await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.IsAuthenticated);
             using var profile = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles/101");
-            Assert.AreEqual(HttpStatusCode.Unauthorized, profile.StatusCode);
+            Assert.AreEqual(HttpStatusCode.OK, profile.StatusCode);
 
             await host.Fixture.RunSqlAsync("INSERT INTO \"AccountTotpFactors\" (\"AccountId\", \"EncryptedSecret\", \"ConfirmedAt\") VALUES (41, decode('aa', 'hex'), now())");
             using var secondFactor = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", Password));

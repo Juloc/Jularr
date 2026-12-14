@@ -14,19 +14,15 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Jularr.Frontend.Pages.Admin.Accounts
 {
-    public sealed class AccountsModel(ReadAccountsV1 accounts, ReadAccountV1 account, UpdateAccountV1 update, ReadAccountProfilesV1 profiles,
-        AddAccountProfileV1 addProfile, RemoveAccountProfileV1 removeProfile, ReadAccountSessionsV1 sessions, RevokeAccountSessionV1 revokeSession,
-        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, ResetProfilePinV1 resetPin, CreateAccountPasswordLinkV1 passwordLink, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
+    public sealed class AccountsModel(ReadAccountsV1 accounts, ReadAccountV1 account, UpdateAccountV1 update,
+        ReadAccountSessionsV1 sessions, RevokeAccountSessionV1 revokeSession,
+        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, CreateAccountPasswordLinkV1 passwordLink, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         private PageResult<AccountDetailsV1>? _accounts;
         private AccountDetailsV1? _selected;
         private UpdateAccountDataV1? _input;
-        private PageResult<AccountProfileDetailsV1>? _profiles;
-        private AccountProfileParametersV1? _assignment;
-        private bool _removingProfile;
         private ILookup<long, ProfileMediaAccessV1> _media = Array.Empty<ProfileMediaAccessV1>().ToLookup(item => item.ProfileId);
         private long? _mediaProfileId;
-        private long? _pinProfileId;
         private PageResult<AccountSessionDetailsV1>? _sessions;
         private RevokeAccountSessionParametersV1? _revocation;
         private string? _passwordLinkUrl;
@@ -38,9 +34,6 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 
         [BindProperty(SupportsGet = true)]
         public int PageNumber { get; set; } = 1;
-
-        [BindProperty(SupportsGet = true)]
-        public int ProfilePageNumber { get; set; } = 1;
 
         [BindProperty(SupportsGet = true)]
         public int SessionPageNumber { get; set; } = 1;
@@ -95,56 +88,19 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
                         split.Secondary.Add(new P(new ValueText(_passwordLinkUrl)).Class("account-link"));
                     }
 
-                    // Assign existing profile access.
-                    split.Secondary.Add(new H2(new Text("admin.accounts.profiles")));
-                    split.Secondary.Add(new Form<AccountProfileParametersV1>(form =>
+                    // The media types the account's profile may not use (an account has exactly one profile).
+                    foreach (var media in _media)
                     {
-                        form.Number(item => item.ProfileId, "admin.accounts.profileId");
-                        form.Submit("admin.accounts.profileAdd");
-                    }, Address(_selected.Id) + "&handler=AddProfile", antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
-                        _removingProfile ? null : _assignment, _assignment is null || _removingProfile ? null : FormError));
-
-                    foreach (var profile in _profiles?.Items ?? [])
-                    {
-                        split.Secondary.Add(new P(new ValueText(profile.DisplayName + " · " + profile.ProfileId.ToString(CultureInfo.InvariantCulture))));
-                        if (_media[profile.ProfileId].ToArray() is { Length: > 0 } media)
+                        var profileId = media.Key;
+                        var items = media.ToArray();
+                        split.Secondary.Add(new Form<UpdateProfileMediaAccessDataV1>(form =>
                         {
-                            split.Secondary.Add(new Form<UpdateProfileMediaAccessDataV1>(form =>
-                            {
-                                form.Choices(item => item.BlockedKeys, "admin.accounts.profileMediaBlocked",
-                                    media.Select(item => new SelectOption(item.Key, texts[MediaTypeLabel.Key(item.Key, item.IsSubtype)])));
-                                form.Save();
-                            }, Address(_selected.Id) + "&handler=ProfileMedia&profileId=" + profile.ProfileId.ToString(CultureInfo.InvariantCulture), antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
-                                new UpdateProfileMediaAccessDataV1([.. media.Where(item => item.IsBlocked).Select(item => item.Key)]), _mediaProfileId == profile.ProfileId ? FormError : null));
-                        }
-
-                        // A forgotten PIN is reset here.
-                        if (profile.HasPin && texts.CanManageProfiles())
-                        {
-                            split.Secondary.Add(new Form<ProfilePinParametersV1>(form =>
-                            {
-                                form.Hidden(item => item.ProfileId);
-                                form.Submit("admin.accounts.profilePinReset");
-                            }, Address(_selected.Id) + "&handler=ResetPin", antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
-                                new ProfilePinParametersV1(profile.ProfileId), _pinProfileId == profile.ProfileId ? FormError : null));
-                        }
-
-                        if (profile.OwnerAccountId == _selected.Id)
-                        {
-                            split.Secondary.Add(new P(new Text("admin.accounts.profileOwned")));
-                        }
-                        else
-                        {
-                            split.Secondary.Add(new Form<AccountProfileParametersV1>(form =>
-                            {
-                                form.Hidden(item => item.ProfileId);
-                                form.Submit("admin.accounts.profileRemove");
-                            }, Address(_selected.Id) + "&handler=RemoveProfile", antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
-                                new AccountProfileParametersV1(_selected.Id, profile.ProfileId), _removingProfile && _assignment?.ProfileId == profile.ProfileId ? FormError : null));
-                        }
+                            form.Choices(item => item.BlockedKeys, "admin.accounts.profileMediaBlocked",
+                                items.Select(item => new SelectOption(item.Key, texts[MediaTypeLabel.Key(item.Key, item.IsSubtype)])));
+                            form.Save();
+                        }, Address(_selected.Id) + "&handler=ProfileMedia&profileId=" + profileId.ToString(CultureInfo.InvariantCulture), antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
+                            new UpdateProfileMediaAccessDataV1([.. items.Where(item => item.IsBlocked).Select(item => item.Key)]), _mediaProfileId == profileId ? FormError : null));
                     }
-
-                    split.Secondary.Add(new Span().Paged(_profiles?.Items.Count ?? 0, key: "ProfilePageNumber"));
 
                     // Inspect and revoke account sessions.
                     split.Secondary.Add(new H2(new Text("settings.sessions")));
@@ -188,21 +144,6 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 
         private AccountParametersV1 SelectedParameters() => new(AccountId ?? throw new KeyNotFoundException("No account was selected."));
 
-        public async Task<IActionResult> OnPostAddProfileAsync(long profileId)
-        {
-            _assignment = new AccountProfileParametersV1(SelectedParameters().AccountId, profileId);
-            await addProfile.ExecuteAsync<UpdateResult>(_assignment, default, HttpContext.RequestAborted);
-            return LocalRedirect(Address(AccountId));
-        }
-
-        public async Task<IActionResult> OnPostRemoveProfileAsync(long profileId)
-        {
-            _removingProfile = true;
-            _assignment = new AccountProfileParametersV1(SelectedParameters().AccountId, profileId);
-            await removeProfile.ExecuteAsync<UpdateResult>(_assignment, default, HttpContext.RequestAborted);
-            return LocalRedirect(Address(AccountId));
-        }
-
         public async Task<IActionResult> OnPostProfileMediaAsync(long profileId, string[]? blockedKeys)
         {
             _mediaProfileId = profileId;
@@ -225,13 +166,6 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
             return Page();
         }
 
-        public async Task<IActionResult> OnPostResetPinAsync(long profileId)
-        {
-            _pinProfileId = profileId;
-            await resetPin.ExecuteAsync<UpdateResult>(new ProfilePinParametersV1(profileId), default, HttpContext.RequestAborted);
-            return LocalRedirect(Address(AccountId));
-        }
-
         public async Task<IActionResult> OnPostRevokeSessionAsync(Guid sessionPublicId)
         {
             _revocation = new RevokeAccountSessionParametersV1(SelectedParameters().AccountId, sessionPublicId);
@@ -247,7 +181,6 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
             if (AccountId is not null)
             {
                 _selected = await account.ExecuteAsync<AccountDetailsV1>(SelectedParameters(), token);
-                _profiles = await profiles.ExecuteAsync<PageResult<AccountProfileDetailsV1>>(new ReadAccountProfilesParametersV1(AccountId.Value, ProfilePageNumber), token);
                 _media = (await readMedia.ExecuteAsync<BaseDataList<ProfileMediaAccessV1>>(new AccountProfileMediaParametersV1(AccountId.Value), token)).ToLookup(item => item.ProfileId);
 
                 _sessions = await sessions.ExecuteAsync<PageResult<AccountSessionDetailsV1>>(new ReadAccountSessionsParametersV1(AccountId.Value, SessionPageNumber), token);

@@ -24,7 +24,7 @@ export function staysInApp(element: NavigationElement, address: string, current:
 }
 
 
-// Expired htmx sessions must navigate through the normal login/profile/PIN flow.
+// Expired htmx sessions must navigate through the normal login flow.
 export function signInForExpiredPage(method: string, address: string, current: Location): string {
     const requested = new URL(address, current.href);
     const fallback = current.pathname + current.search + current.hash;

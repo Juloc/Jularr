@@ -32,36 +32,6 @@ namespace Jularr.Backend.Service.User.Profile.V1
         }
     }
 
-    [ServiceEndpoint("PUT", "/api/v1/profile/pwa/main/{profileId:long}")]
-    public sealed class SetPwaMainProfileV1 : UserService<SelectProfileParametersV1, NoData>
-    {
-        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
-        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
-        protected override ModuleRequirement GetInstanceModules(SelectProfileParametersV1 parameters) => ModuleRequirement.None;
-        protected override ServicePermission GetPermission(SelectProfileParametersV1 parameters, Type resultType) => new("session.profile.select");
-
-        protected override async Task<IServiceOutput> OnUpdate()
-        {
-            var sql = new SqlStatement();
-            sql.Statement =
-                """
-                UPDATE "Accounts" AS account
-                SET "PwaMainProfileId" = @ProfileId
-                WHERE account."Id" = @AccountId
-                  AND EXISTS (
-                    SELECT 1
-                    FROM "AccountProfiles" AS link
-                    WHERE link."AccountId" = account."Id"
-                      AND link."ProfileId" = @ProfileId
-                  );
-                """;
-            sql.Parameters.Add(new AccountProfileData(Auth.AccountId!.Value, Parameters.ProfileId));
-            if (await Context.ExecuteAsyncForAffectedRows(sql, CancellationToken) != 1)
-                throw new KeyNotFoundException("The profile is not assigned to this account.");
-            return new UpdateResult(true);
-        }
-    }
-
     [ServiceEndpoint("PUT", "/api/v1/profiles/{profileId:long}/pwa/accent")]
     public sealed class SavePwaAccentV1 : UserService<SelectProfileParametersV1, SavePwaAccentDataV1>
     {
