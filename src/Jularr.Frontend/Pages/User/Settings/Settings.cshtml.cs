@@ -118,15 +118,6 @@ namespace Jularr.Frontend.Pages.User.Settings
                             new UpdateProfileMediaDataV1([.. _media.Where(item => item.IsHidden).Select(item => item.Key)]), _savingMedia ? FormError : null));
                     }
 
-                    // Anyone signed in changes their own password here; the current one proves who asks.
-                    content.Add(new Form<ChangeAccountPasswordDataV1>(form =>
-                    {
-                        form.Password(x => x.CurrentPassword, "account.password.current", "current-password", new FieldHelp(Trailing: new PasswordReveal(assets)));
-                        form.Password(x => x.NewPassword, "account.password.new", "new-password", new FieldHelp("account.register.passwordPlaceholder", "", Trailing: new PasswordReveal(assets)));
-                        form.Password(x => x.NewPasswordConfirmation, "account.password.confirm", "new-password", new FieldHelp(Trailing: new PasswordReveal(assets)));
-                        form.Submit("account.password.save");
-                    }, Url.Page("/User/Settings/Settings", "Password"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken, null, _savingPassword ? FormError : null));
-
                     // PIN and deletion belong to the Profiles module.
                     if (texts.CanManageProfiles())
                     {
@@ -161,6 +152,18 @@ namespace Jularr.Frontend.Pages.User.Settings
                     content.Add(new P(new ValueText(_profile.DisplayName)));
                     var locale = _locales.FirstOrDefault(item => item.Id == _profile.UiLocaleId);
                     if (locale is not null) content.Add(new P(new ValueText(locale.Name)));
+                }
+
+                // Anyone signed in changes their own password here, also on a shared profile; the current one proves who asks.
+                if (_authentication!.Permissions.Contains("account.self.password", StringComparer.Ordinal))
+                {
+                    content.Add(new Form<ChangeAccountPasswordDataV1>(form =>
+                    {
+                        form.Password(x => x.CurrentPassword, "account.password.current", "current-password", new FieldHelp(Trailing: new PasswordReveal(assets)));
+                        form.Password(x => x.NewPassword, "account.password.new", "new-password", new FieldHelp("account.register.passwordPlaceholder", "", Trailing: new PasswordReveal(assets)));
+                        form.Password(x => x.NewPasswordConfirmation, "account.password.confirm", "new-password", new FieldHelp(Trailing: new PasswordReveal(assets)));
+                        form.Submit("account.password.save");
+                    }, Url.Page("/User/Settings/Settings", "Password"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken, null, _savingPassword ? FormError : null));
                 }
 
                 page.Content.Add(new UiSection("profile.settings.title", content));

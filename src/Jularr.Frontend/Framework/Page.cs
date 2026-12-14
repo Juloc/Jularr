@@ -17,6 +17,10 @@ namespace Jularr.Frontend.Framework
         // A failed read shows its reason above the page by itself.
         protected bool HasReadError => _error is not null && HttpMethods.IsGet(Request.Method);
 
+        // The configured public address, else this request's own if it names a proper host; none when neither fits.
+        protected string? PublicAddress(string? publicUrl) => publicUrl
+            ?? (Request.Scheme is "http" or "https" && Uri.CheckHostName(Request.Host.Host) != UriHostNameType.Unknown ? Request.Scheme + "://" + Request.Host + "/" : null);
+
         // The quiet hint of an action lives in TempData until the response that shows it; the layout shows it for a page without script.
         public const string HintKey = "JularrHint";
         private const int HintLength = 200;
