@@ -88,6 +88,7 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(backup, "Jularr wird aktualisiert");
             StringAssert.Contains(backup, "Sicherung läuft");
             StringAssert.Contains(backup, "Läuft seit 2 Min 14 s");
+            StringAssert.Contains(backup, "data-startup-elapsed");
             StringAssert.Contains(backup, "<meta http-equiv=\"refresh\" content=\"" + StartupStatusPage.ReloadSeconds.ToString(CultureInfo.InvariantCulture) + "\" />");
             StringAssert.Contains(backup, "data-startup-phase=\"backingup\"");
             StringAssert.Contains(backup, "class=\"step step--current\" aria-current=\"step\"><span class=\"dot\"></span>Sicherung");
