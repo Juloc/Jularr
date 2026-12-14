@@ -262,6 +262,9 @@ namespace Jularr.Backend.Tests
             // The migrations that change the account and profile tables, for fixtures that install only the account schema.
             public static IReadOnlyList<DatabaseMigration> AccountMigrations => [.. DatabaseBaseline.Migrations.Where(migration => migration.Name is "0009_pwa_main_profile_accent" or "0011_profile_content_languages" or "0045_profile_language_original")];
 
+            // The part of migration 0074 these account-only schemas can take: the profile PIN is gone (the rest of it needs tables these fixtures do not have).
+            public const string PinFreeProfiles = "DROP VIEW IF EXISTS \"SelectableProfiles\"; ALTER TABLE \"Profiles\" DROP COLUMN IF EXISTS \"PinHash\", DROP COLUMN IF EXISTS \"PinLength\", DROP COLUMN IF EXISTS \"PinFailedCount\", DROP COLUMN IF EXISTS \"PinLockedUntil\";";
+
             // Direct profile tests need the current account schema; full-host fixtures apply the complete migration ledger themselves.
             public static Task<ProfileFixture> CreateAsync(bool appliesAccountMigrations = true) => appliesAccountMigrations
                 ? CreateAsync("profile", async template =>
@@ -270,6 +273,8 @@ namespace Jularr.Backend.Tests
                     {
                         await template.RunSqlAsync(migration.Statement);
                     }
+
+                    await template.RunSqlAsync(PinFreeProfiles);
                 })
                 : CreateAsync("profile-without-migrations", _ => Task.CompletedTask);
 
