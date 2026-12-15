@@ -30,6 +30,10 @@ A short hand-over page. History is in git and the GitHub releases.
 - `direct-download-resume` (#1625): **not on GitHub** (the owner: keep it local until its step). One commit, not through the full check; review findings B1-B6 (brief S9). Carried as `handover/carry/jularr-direct-download-resume.bundle` beside the repositories.
 - 46 old local branches from before October cannot be pushed (old author addresses; history is not rewritten); they live only in the old bundles.
 
+## Ready from base (15 Dec)
+
+- base v2.0.1-dev.32 has `BaseAppOptions.PasswordOnly` (base decision 769, AUTH-06 rewritten). After syncing dev.32, set `PasswordOnly = true` in `JularrWebHost` (owner decision of 15 Dec): a person without an authenticator signs in with name and password, a person with one still gets the code; invitation and import need no code. The JulOS button already hides when no hub is linked.
+
 ## Open owner questions
 
 - Stage 1: which `ImportValidFor` (base default 30 days), asked before the live import.
