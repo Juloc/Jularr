@@ -158,7 +158,7 @@ namespace Jularr.Frontend.Framework
                     new("admin.performance.title", "/Admin/Performance", Admin, ["Diagnostics"]),
                     new("admin.logs.title", "/Admin/Logs", Admin),
                     new("admin.backup.title", "/Admin/Backup", Right("backup.read"))
-                ], AdminCounter.TasksNeedingHelp, true)
+                ], AdminCounter.TasksNeedingHelp, UserMenu: true)
             ])
         ];
 

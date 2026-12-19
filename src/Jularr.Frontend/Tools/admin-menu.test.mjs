@@ -23,11 +23,11 @@ function routesIn(directory) {
     return found;
 }
 
-test('the menu has seven groups with twenty-three entries, each with its own icon', () => {
-    assert.equal(groups.length, 7);
-    assert.equal(entries.length, 23);
-    assert.equal(new Set(entries.map(entry => entry.icon)).size, 23, 'every entry has an icon of its own');
-    assert.equal(new Set(entries.map(entry => entry.id)).size, 23);
+test('the menu has six groups with sixteen entries, each with its own icon', () => {
+    assert.equal(groups.length, 6);
+    assert.equal(entries.length, 16);
+    assert.equal(new Set(entries.map(entry => entry.icon)).size, 16, 'every entry has an icon of its own');
+    assert.equal(new Set(entries.map(entry => entry.id)).size, 16);
 });
 
 test('every icon is in the project icon set and every label is a declared text', () => {
