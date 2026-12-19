@@ -98,6 +98,9 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
             var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
 
+            // Read once, before the sources are asked at the same time: a context runs one batch at a time.
+            var routeScope = await _routes.ReadScopeAsync(context, indexers.Any(indexer => indexer.UseVpn), ct);
+
             // The pages show what is being searched while it runs.
             using var searching = _searches.Begin(target.WantedItemId, scope?.ParentNumber, scope?.UnitNumber);
 
@@ -131,7 +134,22 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         var use = uses.GetOrAdd(source.Id, _ => new IndexerUse());
                         if (!AcquisitionConnectionLogic.HasQueries(source, use.Queries)) return;
                         Interlocked.Increment(ref use.Queries);
-                        if (await _nyaa.SearchAsync(context, source, wanted, inner) is not { } answers)
+                        IReadOnlyList<ReleaseOffer>? answers;
+                        try
+                        {
+                            answers = await _nyaa.SearchAsync(routeScope, source, wanted, inner);
+                        }
+                        catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+                        {
+                            // No tunnel is no fault of the source: it neither backs off nor records a use (as with the Newznab indexers).
+                            use.TunnelDown = true;
+                            use.Failed = true;
+                            Interlocked.Increment(ref failures);
+                            sourceErrors.Add("vpn_unavailable");
+                            return;
+                        }
+
+                        if (answers is null)
                         {
                             use.Failed = true;
                             Interlocked.Increment(ref failures);
@@ -224,7 +242,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     var use = uses.GetOrAdd(indexer.Id, _ => new IndexerUse());
                     var queries = pick(plans[indexer.Id]).ToArray();
                     if (use.Failed || queries.Length == 0 || offers.Count >= budget.MaxResults) return;
-                    if (!await SearchIndexerAsync(context, indexer, kind, target.PlatformIgdbId, queries, budget, offers, use, automatic, token))
+                    if (!await SearchIndexerAsync(routeScope, indexer, kind, target.PlatformIgdbId, queries, budget, offers, use, automatic, token))
                     {
                         use.Failed = true;
                         Interlocked.Increment(ref failures);
@@ -797,7 +815,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }, ct);
         }
 
-        // Whether the indexer of a release is reached through a VPN; a release added by hand (connection 0) or of a removed indexer has no indexer to ask.
+        // Whether the indexer of a release is reached through a VPN; a release added by hand (connection 0) has no indexer to ask.
         private static async Task<bool> IndexerUsesVpnAsync(LogicContext context, long indexerId, CancellationToken ct)
         {
             if (indexerId <= 0) return false;
@@ -807,7 +825,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
             catch (KeyNotFoundException)
             {
-                return false;
+                // An indexer that is gone cannot say how to reach it: the release is refused, never fetched directly.
+                throw new DataValidationException("CandidateId", "invalid_transition");
             }
         }
 
@@ -819,6 +838,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             {
                 await ctx.RecordIndexerUseAsync(new IndexerUseData(indexerId, 0, false, rateLimited.RetryAfter is { } wait ? (int)Math.Ceiling(wait.TotalSeconds) : null), token);
                 await ctx.WaitForIndexerAsync(new DownloadIndexerWaitData(operationId, until, _protector.Protect(Encoding.UTF8.GetBytes(downloadUri.OriginalString))), token);
+                // Every wait names its own reason: one that came from the tunnel does not outlast it.
+                await ctx.SetDownloadHintAsync(new DownloadHintData(operationId, null), token);
                 return true;
             }, ct);
             _logger.LogInformation("The indexer {IndexerId} limited the grab of operation {OperationId}; it is fetched again after {WaitUntil:u}.", indexerId, operationId, until);
@@ -853,6 +874,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 await context.ExecuteBatchAsync(async (ctx, token) =>
                 {
                     await ctx.WaitForIndexerAsync(new DownloadIndexerWaitData(download.OperationId, retryAt, download.ProtectedDownloadUrl), token);
+                    await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, null), token);
                     return true;
                 }, ct);
                 return;
@@ -870,6 +892,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 await context.ExecuteBatchAsync(async (ctx, token) =>
                 {
                     await ctx.WaitForIndexerAsync(new DownloadIndexerWaitData(download.OperationId, now + IndexerWait, download.ProtectedDownloadUrl), token);
+                    await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, null), token);
                     return true;
                 }, ct);
                 return;
@@ -964,7 +987,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
         }
 
-        private async Task<bool> SearchIndexerAsync(LogicContext context, AcquisitionConnectionData indexer, AcquisitionKind kind, int? igdbPlatform, IEnumerable<PlannedQuery> queries, SearchBudget budget,
+        private async Task<bool> SearchIndexerAsync(RouteScope scope, AcquisitionConnectionData indexer, AcquisitionKind kind, int? igdbPlatform, IEnumerable<PlannedQuery> queries, SearchBudget budget,
             ConcurrentDictionary<string, ReleaseOffer> offers, IndexerUse use, bool automatic, CancellationToken ct)
         {
             // A slow indexer only costs its own share.
@@ -977,7 +1000,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             try
             {
                 // An indexer that chose VPN is asked through its tunnel only; the lease lasts for the round.
-                using var route = await _routes.OpenAsync(context, indexer.UseVpn, _newznab, ct);
+                using var route = await _routes.OpenAsync(scope, indexer.UseVpn, _newznab, ct);
                 // The queries of one round go out together (an indexer answers each in about a second); the first failure stops the rest.
                 await Parallel.ForEachAsync(queries, new ParallelOptions { MaxDegreeOfParallelism = QueriesAtOnce, CancellationToken = timeout.Token }, async (query, token) =>
                 {

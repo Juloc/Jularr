@@ -44,7 +44,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         }
 
         // The result, and the capabilities an indexer reported to be kept with the connection.
-        public async Task<(AcquisitionConnectionTestV1 Result, string? Capabilities)> TestAsync(LogicContext context, AcquisitionConnectionData connection, CancellationToken ct)
+        public async Task<(AcquisitionConnectionTestV1 Result, string? Capabilities)> TestAsync(RouteScope scope, AcquisitionConnectionData connection, CancellationToken ct)
         {
             var apiKey = DirectSources.IsDirect(connection.AcquisitionConnectionTypeId)
                 || connection.AcquisitionConnectionTypeId is AcquisitionConnectionType.Usenet or AcquisitionConnectionType.OpenSubtitles or AcquisitionConnectionType.SubDl
@@ -63,7 +63,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             if (connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Nyaa)
             {
                 // One search proves the index of the torrents.
-                var error = await _nyaa.TestAsync(context, connection, ct);
+                var error = await _nyaa.TestAsync(scope, connection, ct);
                 return (new AcquisitionConnectionTestV1(error is null, error, null, error is null ? ["Book"] : []), null);
             }
 
@@ -104,7 +104,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             {
                 try
                 {
-                    using var route = await _routes.OpenAsync(context, connection.UseVpn, _newznab, ct);
+                    using var route = await _routes.OpenAsync(scope, connection.UseVpn, _newznab, ct);
                     var caps = await route.Client.ReadCapabilitiesAsync(new NewznabConnection(connection.HttpAddress, apiKey), ct);
                     return (new AcquisitionConnectionTestV1(true, null, caps.Version, caps.Modes.Keys.Order().Select(mode => mode.ToString()).ToArray()), JsonSerializer.Serialize(caps));
                 }

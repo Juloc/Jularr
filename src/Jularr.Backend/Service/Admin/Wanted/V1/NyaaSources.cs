@@ -20,7 +20,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private const string Raw = "3_3";
 
         // The search of one title; the categories of the profile's languages are asked.
-        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(LogicContext context, AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct)
+        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(RouteScope scope, AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct)
         {
             if (target.Definition is null)
             {
@@ -35,12 +35,16 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
             try
             {
-                // A source that chose VPN is asked through its tunnel only; without one it counts as unavailable (TunnelUnavailableException passes through).
-                using var route = await routes.OpenAsync(context, source.UseVpn, direct, ct);
+                // A source that chose VPN is asked through its tunnel only; without one the tunnel's failure passes to the caller, which neither counts nor backs off the source.
+                using var route = await routes.OpenAsync(scope, source.UseVpn, direct, ct);
                 var found = await route.Client.SearchAsync(Site(source), target.CanonicalTitle, categories.Keys, ct);
                 return [.. found.Where(entry => categories.ContainsKey(entry.Category)).Select(entry => Offer(source, entry, categories[entry.Category]))];
             }
-            catch (Exception exception) when (exception is NyaaException or HttpRequestException or TunnelUnavailableException
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is NyaaException or HttpRequestException
                 || exception is TaskCanceledException && !ct.IsCancellationRequested)
             {
                 return null;
@@ -85,11 +89,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         }
 
         // A search that answers proves the index; null means healthy.
-        public async Task<string?> TestAsync(LogicContext context, AcquisitionConnectionData source, CancellationToken ct)
+        public async Task<string?> TestAsync(RouteScope scope, AcquisitionConnectionData source, CancellationToken ct)
         {
             try
             {
-                using var route = await routes.OpenAsync(context, source.UseVpn, direct, ct);
+                using var route = await routes.OpenAsync(scope, source.UseVpn, direct, ct);
                 await route.Client.SearchAsync(Site(source), "Jularr", [English], ct);
                 return null;
             }
