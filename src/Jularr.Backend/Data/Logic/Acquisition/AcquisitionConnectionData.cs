@@ -18,7 +18,6 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             UseSsl = useSsl;
             MediaTypeIds = mediaTypeIds;
             ReadsFeed = readsFeed;
-            UseVpn = useVpn;
             SearchesInteractively = searchesInteractively;
             SearchIntervalHours = searchIntervalHours;
             SearchesAutomatically = searchesAutomatically;

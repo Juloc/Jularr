@@ -276,9 +276,11 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
     {
         private readonly AcquisitionConnectionProbe _probe;
         private readonly TorrentJob _torrents;
+        private readonly RoutedClients _routes;
 
-        internal TestAcquisitionConnectionV1(AcquisitionConnectionProbe probe, TorrentJob torrents)
+        internal TestAcquisitionConnectionV1(AcquisitionConnectionProbe probe, TorrentJob torrents, RoutedClients routes)
         {
+            _routes = routes;
             _probe = probe;
             _torrents = torrents;
         }
@@ -295,7 +297,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             // Keep remote I/O outside transactions. Jularr's own torrent engine is ready with its lock proven and a verified VPN tunnel.
             var (result, capabilities) = connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Torrent
                 ? (await TestTorrentEngineAsync(), null)
-                : await _probe.TestAsync(Context, connection, CancellationToken);
+                : await _probe.TestAsync(await _routes.ReadScopeAsync(Context, connection.UseVpn, CancellationToken), connection, CancellationToken);
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.SaveAcquisitionConnectionCheckAsync(new AcquisitionConnectionCheckData(connection.Id, connection.Version, capabilities, result.ErrorKey), ct);
