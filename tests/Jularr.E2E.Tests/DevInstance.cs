@@ -226,6 +226,8 @@ namespace Jularr.E2E.Tests
             INSERT INTO "AnimeGermanDubs" ("AniListId") SELECT "Id" FROM "Works" WHERE "Id" BETWEEN 300001 AND 399999 AND "CatalogNamespace" = 'anilist' AND "Id" % 3 = 0;
 
             -- AniList's trending lists stay its own kept lists over the whole catalog (DiscoverScopes.IsProviderOrdered): trending and this season's, twenty each, not refreshed from the fake AniList while the instance runs.
+            -- The started instance may already have asked the fake AniList for them; its lists (and their items, by cascade) give way to these.
+            DELETE FROM "ExternalWorkFeeds" WHERE "Key" IN ('anilist/2/1/1/1//', 'anilist/2/1/5/1//');
             INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
             VALUES ('anilist/2/1/1/1//', 'anilist', 2, 1, 1, 1, now() + interval '1 day'), ('anilist/2/1/5/1//', 'anilist', 2, 1, 5, 1, now() + interval '1 day');
             INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
