@@ -19,7 +19,6 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             UseSsl = useSsl;
             MediaTypeIds = mediaTypeIds;
             ReadsFeed = readsFeed;
-            UseVpn = useVpn;
             SearchesInteractively = searchesInteractively;
             SearchIntervalHours = searchIntervalHours;
             SearchesAutomatically = searchesAutomatically;
@@ -138,10 +137,6 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.ReadsFeed))]
         public bool ReadsFeed { get; }
-
-        // Reached only through a verified VPN tunnel, never directly.
-        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.UseVpn))]
-        public bool UseVpn { get; }
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.SearchesInteractively))]
         public bool SearchesInteractively { get; }

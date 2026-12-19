@@ -182,9 +182,9 @@ namespace Jularr.Backend.Tests
             // The provider's image host is replaced by a local mirror: a direct fetch would show up as a connection to it.
             using var direct = new Counting();
             using var routes = Routes(key => key == "tmdb", NoTunnel);
-            var mirrors = new CoverMirrors(new Dictionary<string, Uri> { ["image.tmdb.org"] = direct.Address });
+            // (A mirror would be the Owner's own server and stay direct, so the image host itself is asked: by name, it can only fail at the tunnel.)
             using var http = Client(routes, new ClientRouting([], FailsAsHttp: true));
-            var covers = new CoverClient(http, mirrors);
+            var covers = new CoverClient(http, new CoverMirrors(new Dictionary<string, Uri>()));
 
             var failure = await Assert.ThrowsAsync<HttpRequestException>(() => covers.DownloadAsync("https://image.tmdb.org/t/p/w500/a.jpg", CancellationToken.None));
             await Task.Delay(200);
@@ -223,8 +223,7 @@ namespace Jularr.Backend.Tests
             using var storage = new LibraryTests.TemporaryDirectory();
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, settings: new Dictionary<string, string>
             {
-                ["Providers:MusicBrainz"] = provider.Address.ToString(),
-                ["Providers:Images:coverartarchive.org"] = provider.Address.ToString()
+                ["Providers:MusicBrainz"] = provider.Address.ToString()
             });
             await host.Fixture.RunSqlAsync("UPDATE \"Providers\" SET \"UseVpn\" = TRUE WHERE \"Key\" = 'musicbrainz'");
             host.Services.GetRequiredService<ProviderRoutes>().Forget();
@@ -244,6 +243,102 @@ namespace Jularr.Backend.Tests
             StringAssert.DoesNotMatch(await direct.Content.ReadAsStringAsync(), new System.Text.RegularExpressions.Regex("vpn_unavailable"));
             await Task.Delay(300);
             Assert.IsTrue(provider.Accepted > 0, "Without VPN the provider is reached directly.");
+        }
+
+        [TestMethod]
+        public async Task NoTunnel_IsVerifiedOnceForCallsThatFollow_AndAnUnreadableChoiceFailsAsNoTunnel()
+        {
+            var acquired = 0;
+            using var routes = Routes(_ => true, () =>
+            {
+                acquired++;
+                return NoTunnel();
+            });
+            using var http = Client(routes, new ClientRouting(["tmdb"]));
+            for (var count = 0; count < 3; count++) await Assert.ThrowsAsync<ServiceUnavailableException>(() => http.GetAsync("http://127.0.0.1:9/"));
+            Assert.AreEqual(1, acquired);
+
+            using var broken = new ProviderRoutes(_ => throw new InvalidOperationException("database down"), _ => NoTunnel(), TimeProvider.System);
+            using var asApi = Client(broken, new ClientRouting(["tmdb"]));
+            var api = await Assert.ThrowsAsync<ServiceUnavailableException>(() => asApi.GetAsync("http://127.0.0.1:9/"));
+            Assert.AreEqual("vpn_unavailable", api.Code);
+            using var asCover = Client(broken, new ClientRouting(["tmdb"], FailsAsHttp: true));
+            var cover = await Assert.ThrowsAsync<HttpRequestException>(() => asCover.GetAsync("http://127.0.0.1:9/"));
+            Assert.IsNotNull(RoutedClients.TunnelLost(cover));
+        }
+
+        [TestMethod]
+        public async Task PublicOnly_RefusesALocalAddressOnTheTunnelPath_WithoutAskingTheTunnel()
+        {
+            using var web = new FakeWeb("x");
+            await using var tunnel = new FakeTunnel(web.Port);
+            using var routes = Routes(_ => true, () => Task.FromResult<VpnLease?>(Lease(tunnel)));
+            using var http = Client(routes, new ClientRouting(["syosetu"], PublicOnly: true));
+            await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync("http://192.168.1.10/"));
+            Assert.AreEqual(0, tunnel.Requested.Count);
+        }
+
+        [TestMethod]
+        public async Task Cover_RedirectToArchiveOrg_FollowsEitherProvider_AndAMirrorStaysDirect()
+        {
+            // Open Library chose VPN, the image came from Cover Art Archive's host: the hop to archive.org belongs to both.
+            var hops = new List<string>();
+            var handler = new RedirectHandler(hops);
+            using var routes = Routes(key => key == "openlibrary", NoTunnel);
+            using var http = new HttpClient(new ProviderRouteHandler(routes, new ClientRouting([], FailsAsHttp: true, PublicOnly: true)) { InnerHandler = handler });
+            var covers = new CoverClient(http, new CoverMirrors(new Dictionary<string, Uri> { ["image.tmdb.org"] = new("http://127.0.0.1:1/") }));
+
+            await Assert.ThrowsAsync<HttpRequestException>(() => covers.DownloadAsync("https://coverartarchive.org/release-group/1/front", CancellationToken.None));
+            CollectionAssert.AreEqual(new[] { "coverartarchive.org" }, hops, "Cover Art Archive itself is direct, MusicBrainz did not choose VPN.");
+            handler.Redirect = true;
+            hops.Clear();
+            // The redirect target is reached only after its hop is judged: openlibrary chose VPN, so the hop fails and nothing is fetched from archive.org.
+            await Assert.ThrowsAsync<HttpRequestException>(() => covers.DownloadAsync("https://coverartarchive.org/release-group/2/front", CancellationToken.None));
+            CollectionAssert.AreEqual(new[] { "coverartarchive.org" }, hops);
+
+            // A mirror is the Owner's own server: direct, whatever the provider chose.
+            using var direct = new Counting();
+            using var tmdbVpn = Routes(key => key == "tmdb", NoTunnel);
+            using var http2 = Client(tmdbVpn, new ClientRouting([], FailsAsHttp: true));
+            var mirrored = new CoverClient(http2, new CoverMirrors(new Dictionary<string, Uri> { ["image.tmdb.org"] = direct.Address }));
+            try { await mirrored.DownloadAsync("https://image.tmdb.org/t/p/w500/a.jpg", CancellationToken.None); } catch (Exception exception) when (RoutedClients.TunnelLost(exception) is null) { }
+            await Task.Delay(200);
+            Assert.IsTrue(direct.Accepted > 0, "The mirror is not behind the tunnel.");
+        }
+
+        private sealed class RedirectHandler(List<string> hops) : HttpMessageHandler
+        {
+            public bool Redirect { get; set; }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                hops.Add(request.RequestUri!.Host);
+                var response = Redirect ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://ia800000.us.archive.org/a.jpg") } } : new HttpResponseMessage(HttpStatusCode.NotFound);
+                return Task.FromResult(response);
+            }
+        }
+
+        [TestMethod]
+        public async Task NarouMetadata_BothEntryPoints_RouteThroughTheTunnelOnly()
+        {
+            var direct = 0;
+            using var routes = Routes(key => key == "syosetu", NoTunnel);
+            using var http = new HttpClient(new ProviderRouteHandler(routes, new ClientRouting(["syosetu"], ScopedOnly: true, PublicOnly: true)) { InnerHandler = new Direct(() => direct++) });
+            using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions { SizeLimit = 100 });
+            var metadata = new Jularr.Backend.Service.Admin.Media.V1.NarouMetadata(new Jularr.Integrations.Logic.Narou.NarouClient(http), null!, null!, cache);
+
+            await Assert.ThrowsAsync<ServiceUnavailableException>(() => metadata.SearchAsync("example", CancellationToken.None));
+            await Assert.ThrowsAsync<ServiceUnavailableException>(() => metadata.ReadAsync("n1234ab", CancellationToken.None));
+            Assert.AreEqual(0, direct);
+        }
+
+        private sealed class Direct(Action reached) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                reached();
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
         }
     }
 }

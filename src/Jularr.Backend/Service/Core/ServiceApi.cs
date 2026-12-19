@@ -572,13 +572,15 @@ namespace Jularr.Backend.Service.Core
             AddClient<SubDlClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
             AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, publicOnly: true);
             AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, publicOnly: true,
-                routing: new ClientRouting([NarouMetadata.Namespace], ScopedOnly: true));
+                // Scoped: this client is also the Narō acquisition source, which has its own switch. Any metadata call of Narō must run inside
+                // ProviderRouteScope.Begin("syosetu") (NarouMetadata does), or it is not routed: a new entry point must open the scope.
+                routing: new ClientRouting([NarouMetadata.Namespace], ScopedOnly: true, PublicOnly: true));
 
             // Covers come from the providers' image hosts only, over public addresses.
             var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
             services.AddSingleton(covers);
             AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers),
-                routing: new ClientRouting([], FailsAsHttp: true));
+                routing: new ClientRouting([], FailsAsHttp: true, PublicOnly: true));
             services.TryAddTransient<CoverStore>();
             services.TryAddSingleton<CoverSweep>();
 

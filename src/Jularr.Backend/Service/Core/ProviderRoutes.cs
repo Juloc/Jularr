@@ -11,7 +11,7 @@ namespace Jularr.Backend.Service.Core
 {
     // How a client's requests are routed: which providers they belong to (a request may name its own, a cover does), whether only the code that says so
     // routes (Narō is also an acquisition source, which has its own switch), and what a missing tunnel looks like to the caller.
-    internal sealed record ClientRouting(IReadOnlyList<string> Keys, bool ScopedOnly = false, bool FailsAsHttp = false);
+    internal sealed record ClientRouting(IReadOnlyList<string> Keys, bool ScopedOnly = false, bool FailsAsHttp = false, bool PublicOnly = false);
 
     // The provider a call is made for, where one client serves two roles (Narō's metadata and Narō's chapters): a request routes by its provider only inside the scope.
     internal static class ProviderRouteScope
@@ -53,6 +53,8 @@ namespace Jularr.Backend.Service.Core
         private IReadOnlyDictionary<string, bool>? _choices;
         private long _choicesUntil;
         private Route? _route;
+        private DateTimeOffset _failedUntil;
+        private static readonly TimeSpan FailureLife = TimeSpan.FromSeconds(12);
 
         public ProviderRoutes(SqlDatabase database, IServiceProvider services, TimeProvider time) : this(ct => ReadChoicesAsync(database, ct),
             async ct => await AcquireAsync(database, services.GetRequiredService<NetworkRoutes>(), ct), time)
@@ -66,7 +68,10 @@ namespace Jularr.Backend.Service.Core
             _time = time;
         }
 
-        // The next request reads the choices again (a changed switch takes effect at once).
+        /// <summary>
+        /// Whatever writes <c>Providers."UseVpn"</c> must call this after its commit: the choice is cached for a few seconds, and without it a provider just switched to VPN
+        /// could still be reached directly until the cache ends. (Today nothing writes the column; UpdateProviderAsync changes only IsEnabled. The /vpn page will.)
+        /// </summary>
         public void Forget() => Volatile.Write(ref _choicesUntil, 0L);
 
         // Whether a request of these providers must go through the tunnel: any one of them chose VPN. A choice that cannot be read is no choice: the call fails, it never goes direct.
@@ -87,7 +92,19 @@ namespace Jularr.Backend.Service.Core
                 _route = null;
 
                 // No verified tunnel throws TunnelUnavailableException; there is no direct path behind this.
-                var lease = await _acquire(ct) ?? throw new TunnelUnavailableException("vpn_unavailable");
+                // Calls that wait while no tunnel could be verified do not each verify again.
+                if (_time.GetUtcNow() < _failedUntil) throw new TunnelUnavailableException("vpn_unavailable");
+                VpnLease lease;
+                try
+                {
+                    lease = await _acquire(ct) ?? throw new TunnelUnavailableException("vpn_unavailable");
+                }
+                catch (TunnelUnavailableException)
+                {
+                    _failedUntil = _time.GetUtcNow() + FailureLife;
+                    throw;
+                }
+
                 var handler = lease.CreateHandler();
                 handler.AllowAutoRedirect = false;
                 handler.UseCookies = false;
@@ -101,9 +118,9 @@ namespace Jularr.Backend.Service.Core
         }
 
         // A call found its tunnel gone: the next request takes a new lease (or fails, when none is verified).
-        public void Lost(HttpMessageInvoker invoker)
+        public async Task LostAsync(HttpMessageInvoker invoker)
         {
-            _routeGate.Wait();
+            await _routeGate.WaitAsync();
             try
             {
                 if (_route is { } current && current.Invoker == invoker)
@@ -180,9 +197,30 @@ namespace Jularr.Backend.Service.Core
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var keys = request.Options.TryGetValue(ProviderRouting.Providers, out var own) ? own : routing.Keys;
-            if (keys.Count == 0 || routing.ScopedOnly && !keys.Any(ProviderRouteScope.IsActive) || !await routes.UsesVpnAsync(keys, cancellationToken))
+            if (keys.Count == 0 || routing.ScopedOnly && !keys.Any(ProviderRouteScope.IsActive))
             {
                 return await base.SendAsync(request, cancellationToken);
+            }
+
+            bool useVpn;
+            try
+            {
+                useVpn = await routes.UsesVpnAsync(keys, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // A choice that cannot be read is no choice: the call fails as a missing tunnel and never goes direct.
+                _ = exception;
+                throw Failure(new TunnelUnavailableException("vpn_unavailable"));
+            }
+
+            if (!useVpn) return await base.SendAsync(request, cancellationToken);
+
+            // The name is resolved on the far side, so only an address written in the link can be checked here.
+            if (routing.PublicOnly && request.RequestUri is { HostNameType: UriHostNameType.IPv4 or UriHostNameType.IPv6 } literal
+                && global::System.Net.IPAddress.TryParse(literal.Host.Trim('[', ']'), out var address) && !PublicNetwork.IsPublic(address))
+            {
+                throw new HttpRequestException("The source address is not public.");
             }
 
             HttpMessageInvoker invoker;
@@ -201,7 +239,7 @@ namespace Jularr.Backend.Service.Core
             }
             catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
             {
-                routes.Lost(invoker);
+                await routes.LostAsync(invoker);
                 throw Failure(lost);
             }
         }

@@ -52,12 +52,13 @@ namespace Jularr.Integrations.Logic.Media
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             var target = first ?? address;
 
-            // Every hop, redirects and mirrors included, belongs to the provider that named the image.
-            var providers = ProvidersOf(address);
+            // Every hop belongs to the provider that named the image, and a hop to another provider's host also to that one (archive.org: Open Library or Cover Art
+            // Archive). A configured mirror is the Owner's own server, not the provider: a hop to it stays on its direct path and never enters a tunnel.
+            IReadOnlyList<string> original = ProvidersOf(address);
             for (var hop = 0; ; hop++)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, target);
-                request.Options.Set(ProviderRouting.Providers, providers);
+                request.Options.Set(ProviderRouting.Providers, IsMirror(target) ? [] : [.. original.Union(ProvidersOf(target))]);
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
 
                 // Redirects are followed by hand, each one to HTTPS.
@@ -154,6 +155,8 @@ namespace Jularr.Integrations.Logic.Media
             "image/webp" => "webp",
             _ => "avif"
         };
+
+        private bool IsMirror(Uri target) => mirrors.Hosts.Values.Any(mirror => mirror.Host == target.Host && mirror.Port == target.Port);
 
         private Uri? Mirrored(Uri address) =>
             mirrors.Hosts.TryGetValue(address.Host, out var mirror) ? new Uri(mirror, address.PathAndQuery.TrimStart('/')) : null;
