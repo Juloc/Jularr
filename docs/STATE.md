@@ -18,15 +18,14 @@ A short hand-over page. History is in git and the GitHub releases.
 - 14 Dec evening (the owner present): his answers for stage 1: sign-up keeps his approval, the TV app keeps listing and ending all sessions, profiles go (accounts are enough; extra profiles are deleted with their data, the one an account named as its main stays; a TV may later hold several accounts).
 - Base parts built here and merged by the base chief: own schema and build settings (v2.0.1-dev.18, PR base#23); hook before migrations, `IPersonChanged`, `SessionReader`, import of old ASP.NET Identity hashes with the second factor set up in the first sign-in, unfinished imports expire after `ImportValidFor` (default 30 days) (v2.0.1-dev.23, PRs base#24, base#25, decisions 754-757).
 - Steps 0.3, 0.4 and 1.1 on `dev` (PR 2115): empty base host `src/Jularr.Web` on base v2.0.1-dev.18, base's tables in schema `base`, roles admin/member/media manager, CI job `web-host`; full regression green.
-- Profiles go: PR 2116 (`fix/profiles-go`, migration 0074), full CI was running at 00:06 on 15 Dec; merge when green.
-- 19 Dec: `base/` synced to v2.0.1-dev.65 (branch `base/sync-dev65`). Password-only sign-in is base's default since then (`SecondFactor = Optional`), a host test keeps it. Before the host is deployed behind Caddy: `BASE_PROXY_TRUSTED` names the proxy (base CHANGELOG, forwarded headers).
-- **Next step:** step 1.2 (accounts into base with `PeopleImport`, mapping table, backup through `BeforeMigrations`) and 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days).
+- Profiles go: PR 2116 (migration 0074) is in `dev` since 19 Dec (full regression green).
+- 19 Dec: `base/` synced to v2.0.1-dev.65 (PR 2119). Password-only sign-in is base's default since then (`SecondFactor = Optional`), a host test keeps it. Before the host is deployed behind Caddy: `BASE_PROXY_TRUSTED` names the proxy (base CHANGELOG, forwarded headers). Profiles go (PR 2116) is in `dev`.
+- **Next step:** step 1.2 is built (PR 2120, import off unless `JULARR_IMPORT_PEOPLE=true`); next 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days) and when the live import runs (after a backup).
 
 ## Branches
 
 - `base/0.2-copy`, `wip/stage-0.2-merge`: merged into `dev` (PR 2110); GitHub refused deleting the remote branch, it can go.
 - `base/0.3-web-host`: old draft, replaced by PR 2115 (merged); it can go.
-- `fix/profiles-go`: PR 2116, see above.
 - `docs/readme-product-page`: no screenshots yet; the script never ran.
 - `direct-download-resume` (#1625): **not on GitHub** (the owner: keep it local until its step). One commit, not through the full check; review findings B1-B6 (brief S9). Carried as `handover/carry/jularr-direct-download-resume.bundle` beside the repositories.
 - 46 old local branches from before October cannot be pushed (old author addresses; history is not rewritten); they live only in the old bundles.
