@@ -1,0 +1,286 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text;
+using Jularr.Backend.Data.Admin.Acquisition.V1;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.Network;
+using Jularr.Integrations.Logic.Common;
+using Jularr.Integrations.Logic.Network;
+using Jularr.Integrations.Logic.Newznab;
+using Microsoft.Extensions.DependencyInjection;
+using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
+
+namespace Jularr.Backend.Tests
+{
+    // A source that chose VPN is reached only through its tunnel: by host name (no local lookup), and with no tunnel at no socket at all.
+    [TestClass]
+    public sealed class VpnRoutedClientTests
+    {
+        private static IServiceProvider Services(bool publicOnly = false)
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton(new NewznabGate(TimeSpan.Zero));
+            services.AddSingleton(new ClientProfile<NewznabClient>(new ClientProfile(ExternalCallLimits.Download(10, TimeSpan.FromMinutes(1)), 4, false, null, null, publicOnly)));
+            return services.BuildServiceProvider();
+        }
+
+        private static VpnLease Lease(FakeTunnel tunnel, Action? release = null) =>
+            new(1, (host, port, ct) => Socks5Connector.ConnectAsync(tunnel.EndPoint, "user", "secret", host, port, ct), release ?? (() => { }));
+
+        [TestMethod]
+        public async Task Routed_GoesThroughTheTunnelByHostName_AndNeverResolvesItLocally()
+        {
+            using var web = new FakeWeb("hello");
+            await using var tunnel = new FakeTunnel(web.Port);
+            using var routed = RoutedClients.Create<NewznabClient>(Services(), Lease(tunnel));
+
+            // A name under .test never resolves: the call can only succeed when the name travels to the tunnel unresolved.
+            var bytes = await routed.Client.ReadFileAsync(new Uri("http://indexer.example.test:8080/getnzb/abc"), CancellationToken.None);
+
+            Assert.AreEqual("hello", Encoding.ASCII.GetString(bytes));
+            CollectionAssert.AreEqual(new[] { "indexer.example.test:8080" }, tunnel.Requested.ToArray());
+        }
+
+        [TestMethod]
+        public async Task Routed_NeverConnectsToTheTargetDirectly()
+        {
+            // The target as the link names it listens here; the tunnel relays to another server. A direct connection would show up as a pending accept.
+            using var named = new TcpListener(IPAddress.Loopback, 0);
+            named.Start();
+            var namedPort = ((IPEndPoint)named.LocalEndpoint).Port;
+            using var web = new FakeWeb("through");
+            await using var tunnel = new FakeTunnel(web.Port);
+            using var routed = RoutedClients.Create<NewznabClient>(Services(), Lease(tunnel));
+
+            var bytes = await routed.Client.ReadFileAsync(new Uri("http://127.0.0.1:" + namedPort + "/file"), CancellationToken.None);
+
+            Assert.AreEqual("through", Encoding.ASCII.GetString(bytes));
+            Assert.IsFalse(named.Pending(), "No direct connection to the named target.");
+            CollectionAssert.AreEqual(new[] { "127.0.0.1:" + namedPort }, tunnel.Requested.ToArray());
+        }
+
+        [TestMethod]
+        public async Task Routed_LeaseEnded_ConnectsNothing_NotEvenDirectly()
+        {
+            using var named = new TcpListener(IPAddress.Loopback, 0);
+            named.Start();
+            var namedPort = ((IPEndPoint)named.LocalEndpoint).Port;
+            using var web = new FakeWeb("never");
+            await using var tunnel = new FakeTunnel(web.Port);
+            var lease = Lease(tunnel);
+            using var routed = RoutedClients.Create<NewznabClient>(Services(), lease);
+            lease.Dispose();
+
+            var failure = await Assert.ThrowsAsync<Exception>(() => routed.Client.ReadFileAsync(new Uri("http://127.0.0.1:" + namedPort + "/file"), CancellationToken.None), "");
+
+            Assert.IsNotNull(RoutedClients.TunnelLost(failure));
+            Assert.IsFalse(named.Pending());
+            Assert.AreEqual(0, tunnel.Requested.Count, "The ended lease did not even reach the tunnel.");
+        }
+
+        [TestMethod]
+        public async Task Routed_TunnelLostDuringUse_FailsWithTheReason_AndNeverFallsBackToDirect()
+        {
+            using var named = new TcpListener(IPAddress.Loopback, 0);
+            named.Start();
+            var namedPort = ((IPEndPoint)named.LocalEndpoint).Port;
+            var attempts = 0;
+            var lease = new VpnLease(1, (host, port, ct) =>
+            {
+                attempts++;
+                throw new TunnelUnavailableException("vpn_unavailable");
+            }, () => { });
+            using var routed = RoutedClients.Create<NewznabClient>(Services(), lease);
+
+            var failure = await Assert.ThrowsAsync<Exception>(() => routed.Client.ReadFileAsync(new Uri("http://127.0.0.1:" + namedPort + "/file"), CancellationToken.None), "");
+
+            Assert.AreEqual("vpn_unavailable", RoutedClients.TunnelLost(failure)?.ReasonKey);
+            Assert.AreEqual(1, attempts);
+            Assert.IsFalse(named.Pending());
+        }
+
+        [TestMethod]
+        public async Task Routed_Dispose_ReleasesTheLeaseOnce()
+        {
+            using var web = new FakeWeb("x");
+            await using var tunnel = new FakeTunnel(web.Port);
+            var released = 0;
+            var routed = RoutedClients.Create<NewznabClient>(Services(), Lease(tunnel, () => released++));
+
+            routed.Dispose();
+            routed.Dispose();
+
+            Assert.AreEqual(1, released);
+        }
+
+        [TestMethod]
+        public async Task Routed_PublicOnlyClient_RefusesAnAddressOfTheLocalNetwork_WithoutAskingTheTunnel()
+        {
+            using var web = new FakeWeb("x");
+            await using var tunnel = new FakeTunnel(web.Port);
+            using var routed = RoutedClients.Create<NewznabClient>(Services(publicOnly: true), Lease(tunnel));
+
+            var failure = await Assert.ThrowsAsync<Exception>(() => routed.Client.ReadFileAsync(new Uri("http://192.168.1.10/file"), CancellationToken.None), "");
+
+            Assert.IsNotNull(failure);
+            Assert.AreEqual(0, tunnel.Requested.Count);
+        }
+
+        [TestMethod]
+        public async Task Source_OnVpnWithoutATunnel_IsNeverReached_AndDirectStaysUnchanged()
+        {
+            // The indexer as its link names it: a local listener that counts every connection, standing for the host's own direct path.
+            using var indexer = new TcpListener(IPAddress.Loopback, 0);
+            indexer.Start();
+            var accepted = 0;
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    using var client = await indexer.AcceptTcpClientAsync();
+                    accepted++;
+                }
+            });
+            var address = "http://127.0.0.1:" + ((IPEndPoint)indexer.LocalEndpoint).Port + "/";
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections",
+                new SaveAcquisitionConnectionDataV1("Indexer", AcquisitionConnectionType.Newznab, address, "key", true, 10, [], null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var id = (long)(await host.ScalarAsync("SELECT max(\"Id\") FROM \"AcquisitionConnections\""))!;
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionConnections\" SET \"UseVpn\" = TRUE WHERE \"Id\" = " + id);
+
+            // The Test button, the free text search of one indexer and the search across the indexers.
+            using var tested = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections/" + id + "/test");
+            var test = (await tested.Content.ReadFromJsonAsync<AcquisitionConnectionTestV1>())!;
+            Assert.IsFalse(test.IsAvailable);
+            Assert.AreEqual("vpn_unavailable", test.ErrorKey);
+
+            using var searched = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections/" + id + "/search", new SearchAcquisitionConnectionDataV1("example"));
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, searched.StatusCode);
+            StringAssert.Contains(await searched.Content.ReadAsStringAsync(), "vpn_unavailable");
+
+            using var all = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/indexer-search", new IndexerSearchDataV1("example"));
+            Assert.AreEqual(HttpStatusCode.OK, all.StatusCode, await all.Content.ReadAsStringAsync());
+            var result = (await all.Content.ReadFromJsonAsync<IndexerSearchResultV1>())!;
+            Assert.AreEqual("vpn_unavailable", result.Indexers.Single().ErrorKey);
+
+            await Task.Delay(300);
+            Assert.AreEqual(0, accepted, "Not one connection reached the indexer without its tunnel.");
+
+            // The same indexer on the direct route is asked as before.
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionConnections\" SET \"UseVpn\" = FALSE WHERE \"Id\" = " + id);
+            using var direct = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections/" + id + "/test");
+            var directTest = (await direct.Content.ReadFromJsonAsync<AcquisitionConnectionTestV1>())!;
+            Assert.AreNotEqual("vpn_unavailable", directTest.ErrorKey);
+            await Task.Delay(300);
+            Assert.IsTrue(accepted > 0, "Without VPN the indexer is reached directly.");
+        }
+
+        // A web server that answers every request with one body.
+        private sealed class FakeWeb : IDisposable
+        {
+            private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+            private readonly CancellationTokenSource _stop = new();
+
+            public FakeWeb(string body)
+            {
+                _listener.Start();
+                Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+                _ = Task.Run(async () =>
+                {
+                    while (!_stop.IsCancellationRequested)
+                    {
+                        var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                        _ = Task.Run(async () =>
+                        {
+                            using var _ = client;
+                            var stream = client.GetStream();
+                            var buffer = new byte[4096];
+                            var read = await stream.ReadAsync(buffer, _stop.Token);
+                            var response = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}");
+                            await stream.WriteAsync(response, _stop.Token);
+                        });
+                    }
+                });
+            }
+
+            public int Port { get; }
+
+            public void Dispose()
+            {
+                _stop.Cancel();
+                _listener.Stop();
+            }
+        }
+
+        // A SOCKS5 tunnel stand-in (with the sign-in of the real helper) that records the names it is asked for and relays every connection to one local server.
+        private sealed class FakeTunnel : IAsyncDisposable
+        {
+            private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+            private readonly CancellationTokenSource _stop = new();
+            private readonly System.Collections.Concurrent.ConcurrentQueue<string> _requested = new();
+
+            public FakeTunnel(int targetPort)
+            {
+                _listener.Start();
+                _ = Task.Run(async () =>
+                {
+                    while (!_stop.IsCancellationRequested)
+                    {
+                        var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                        _ = Task.Run(() => ServeAsync(client, targetPort));
+                    }
+                });
+            }
+
+            public IPEndPoint EndPoint => (IPEndPoint)_listener.LocalEndpoint;
+            public IReadOnlyCollection<string> Requested => _requested;
+
+            private async Task ServeAsync(TcpClient client, int targetPort)
+            {
+                using var _ = client;
+                try
+                {
+                    var stream = client.GetStream();
+                    await stream.ReadExactlyAsync(new byte[3], _stop.Token);
+                    await stream.WriteAsync(new byte[] { 5, 2 }, _stop.Token);
+                    var head = new byte[2];
+                    await stream.ReadExactlyAsync(head, _stop.Token);
+                    await stream.ReadExactlyAsync(new byte[head[1]], _stop.Token);
+                    var length = new byte[1];
+                    await stream.ReadExactlyAsync(length, _stop.Token);
+                    await stream.ReadExactlyAsync(new byte[length[0]], _stop.Token);
+                    await stream.WriteAsync(new byte[] { 1, 0 }, _stop.Token);
+                    var request = new byte[5];
+                    await stream.ReadExactlyAsync(request, _stop.Token);
+                    // A name travels as itself (type 3); an address written in the link as its four bytes (type 1).
+                    var host = new byte[request[3] == 1 ? 3 : request[4]];
+                    await stream.ReadExactlyAsync(host, _stop.Token);
+                    var name = request[3] == 1 ? string.Join('.', new[] { request[4] }.Concat(host)) : Encoding.ASCII.GetString(host);
+                    var port = new byte[2];
+                    await stream.ReadExactlyAsync(port, _stop.Token);
+                    _requested.Enqueue(name + ":" + System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(port));
+                    using var upstream = new TcpClient();
+                    await upstream.ConnectAsync(IPAddress.Loopback, targetPort, _stop.Token);
+                    await stream.WriteAsync(new byte[] { 5, 0, 0, 1, 127, 0, 0, 1, 0, 0 }, _stop.Token);
+                    var up = upstream.GetStream();
+                    await Task.WhenAny(stream.CopyToAsync(up, _stop.Token), up.CopyToAsync(stream, _stop.Token));
+                }
+                catch (Exception exception) when (exception is IOException or OperationCanceledException or SocketException or EndOfStreamException)
+                {
+                }
+            }
+
+            public async ValueTask DisposeAsync()
+            {
+                await _stop.CancelAsync();
+                _listener.Stop();
+            }
+        }
+    }
+}

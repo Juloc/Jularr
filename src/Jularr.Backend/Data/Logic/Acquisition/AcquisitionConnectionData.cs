@@ -10,7 +10,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public AcquisitionConnectionData(long id, string name, AcquisitionConnectionType acquisitionConnectionTypeId, string? baseUrl, byte[]? protectedApiKey, bool isEnabled, int priority,
             int[] categories, string? downloadCategory, string? remotePath, string? localPath, string? capabilities, long version, string? username,
             int? maxConnections, byte[]? protectedPassword, int[] mediaTypeIds, bool searchesAutomatically, int? queryLimit, int? grabLimit, int queryCount, int grabCount, DateTime? retryAt,
-            string? host, int? port, bool? useSsl, long? downloadStorageMountId = null, bool removesCompleted = true, string? incompleteRemotePath = null, string? incompleteLocalPath = null, bool removesFailed = true, bool readsFeed = true, bool searchesInteractively = true, int searchIntervalHours = 168)
+            string? host, int? port, bool? useSsl, long? downloadStorageMountId = null, bool removesCompleted = true, string? incompleteRemotePath = null, string? incompleteLocalPath = null, bool removesFailed = true, bool readsFeed = true, bool searchesInteractively = true, int searchIntervalHours = 168, bool useVpn = false)
         {
             DownloadStorageMountId = downloadStorageMountId;
             Host = host;
@@ -18,6 +18,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             UseSsl = useSsl;
             MediaTypeIds = mediaTypeIds;
             ReadsFeed = readsFeed;
+            UseVpn = useVpn;
             SearchesInteractively = searchesInteractively;
             SearchIntervalHours = searchIntervalHours;
             SearchesAutomatically = searchesAutomatically;
@@ -136,6 +137,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.ReadsFeed))]
         public bool ReadsFeed { get; }
+
+        // Reached only through a verified VPN tunnel, never directly.
+        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.UseVpn))]
+        public bool UseVpn { get; }
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.SearchesInteractively))]
         public bool SearchesInteractively { get; }

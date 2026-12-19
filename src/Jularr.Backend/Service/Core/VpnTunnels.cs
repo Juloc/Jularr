@@ -223,7 +223,7 @@ namespace Jularr.Backend.Service.Core
                     _lastUsed = owner._time.GetUtcNow();
                 }
 
-                return new VpnLease(profileId, this);
+                return new VpnLease(profileId, ConnectAsync, Release);
             }
 
             public void Release()
@@ -242,14 +242,6 @@ namespace Jularr.Backend.Service.Core
                 _lastUsed = owner._time.GetUtcNow();
                 return await process.ConnectAsync(host, port, ct);
             }
-
-            public SocketsHttpHandler CreateHandler() => new()
-            {
-                UseProxy = false,
-                ConnectTimeout = TimeSpan.FromSeconds(20),
-                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-                ConnectCallback = async (context, ct) => new NetworkStream(await ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, ct), ownsSocket: true)
-            };
 
             public async Task VerifyAsync(bool exitNow, CancellationToken ct)
             {
@@ -350,24 +342,37 @@ namespace Jularr.Backend.Service.Core
     // A client's hold on one tunnel. Its connections and HTTP handlers reach the network only through that tunnel.
     internal sealed class VpnLease : IDisposable
     {
-        private readonly VpnTunnels.Tunnel _tunnel;
+        private readonly Func<string, int, CancellationToken, Task<Socket>> _connect;
+        private readonly Action _release;
         private int _released;
 
-        internal VpnLease(long profileId, VpnTunnels.Tunnel tunnel)
+        internal VpnLease(long profileId, Func<string, int, CancellationToken, Task<Socket>> connect, Action release)
         {
             ProfileId = profileId;
-            _tunnel = tunnel;
+            _connect = connect;
+            _release = release;
         }
 
         public long ProfileId { get; }
 
-        public async Task<Stream> ConnectAsync(string host, int port, CancellationToken ct) => new NetworkStream(await _tunnel.ConnectAsync(host, port, ct), ownsSocket: true);
+        // The name goes to the tunnel unresolved. A lease that ended connects nothing: there is no direct path behind it.
+        public async Task<Stream> ConnectAsync(string host, int port, CancellationToken ct)
+        {
+            if (Volatile.Read(ref _released) == 1) throw new TunnelUnavailableException("vpn_unavailable");
+            return new NetworkStream(await _connect(host, port, ct), ownsSocket: true);
+        }
 
-        public SocketsHttpHandler CreateHandler() => _tunnel.CreateHandler();
+        public SocketsHttpHandler CreateHandler() => new()
+        {
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectCallback = async (context, ct) => await ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, ct)
+        };
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0) _tunnel.Release();
+            if (Interlocked.Exchange(ref _released, 1) == 0) _release();
         }
     }
 }

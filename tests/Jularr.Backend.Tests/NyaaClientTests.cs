@@ -64,7 +64,9 @@ namespace Jularr.Backend.Tests
         {
             var client = new FakeNyaa();
             using var http = new HttpClient(client);
-            var sut = new NyaaSources(new NyaaClient(http));
+            var tunnels = new Jularr.Backend.Service.Core.VpnTunnels(Microsoft.Extensions.Options.Options.Create(new Jularr.Backend.Service.Core.VpnOptions()),
+                new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<Jularr.Backend.Service.Core.VpnTunnels>.Instance);
+            var sut = new NyaaSources(new NyaaClient(http), new Jularr.Backend.Service.Core.RoutedClients(null!, new Jularr.Backend.Service.Core.NetworkRoutes(tunnels, TimeProvider.System)));
             var source = new AcquisitionConnectionData(1, "Nyaa", AcquisitionConnectionType.Nyaa, "https://nyaa.media", null, true, 50, [], null, null,
                 null, null, 1, null, null, null, [], true, null, null, 0, 0, null, null, null, null);
             var definition = JsonSerializer.Serialize(new AcquisitionProfileDefinition([], [], true, null, null, null)
@@ -75,7 +77,7 @@ namespace Jularr.Backend.Tests
             var target = new WantedTargetData(1, 2, MediaType.Book, MediaSubtype.LightNovel, "History of the Kingdom of Orcsen", null,
                 ["History of the Kingdom of Orcsen"], 1, "Test", definition, [], false, false, false, 0, [], ["de"], null, null, null);
 
-            var offers = await sut.SearchAsync(source, target, default);
+            var offers = await sut.SearchAsync(null!, source, target, default);
 
             // The languages of the profile decide the categories of the index.
             Assert.IsNotNull(offers);

@@ -10,6 +10,7 @@ using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Integrations.Data.Newznab;
@@ -43,6 +44,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private const int MaximumCachedOffers = 2000;
         private static readonly TimeSpan OfferLifetime = TimeSpan.FromMinutes(30);
         private static readonly TimeSpan IndexerWait = TimeSpan.FromMinutes(30);
+        private static readonly TimeSpan TunnelWait = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan FailedGrabRetry = TimeSpan.FromMinutes(30);
 
         private readonly NewznabClient _newznab;
@@ -50,6 +52,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly QbittorrentClient _qbittorrent;
         private readonly DirectSources _direct;
         private readonly NyaaSources _nyaa;
+        private readonly RoutedClients _routes;
         private readonly IDataProtector _protector;
         private readonly IMemoryCache _offers;
         private readonly object _offerLock = new();
@@ -60,7 +63,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly ActiveSearches _searches;
         private readonly ILogger<WantedAcquisition> _logger;
 
-        public WantedAcquisition(NewznabClient newznab, SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DirectSources direct, NyaaSources nyaa,
+        public WantedAcquisition(NewznabClient newznab, SabnzbdClient sabnzbd, QbittorrentClient qbittorrent, DirectSources direct, NyaaSources nyaa, RoutedClients routes,
             IDataProtectionProvider protection, IMemoryCache offers, TimeProvider time, DownloadStorage downloads, StorageAccess storage, WorkSignals signals, ActiveSearches searches, ILogger<WantedAcquisition> logger)
         {
             _logger = logger;
@@ -74,6 +77,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             _sabnzbd = sabnzbd;
             _direct = direct;
             _nyaa = nyaa;
+            _routes = routes;
             _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
             _offers = offers;
         }
@@ -127,7 +131,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         var use = uses.GetOrAdd(source.Id, _ => new IndexerUse());
                         if (!AcquisitionConnectionLogic.HasQueries(source, use.Queries)) return;
                         Interlocked.Increment(ref use.Queries);
-                        if (await _nyaa.SearchAsync(source, wanted, inner) is not { } answers)
+                        if (await _nyaa.SearchAsync(context, source, wanted, inner) is not { } answers)
                         {
                             use.Failed = true;
                             Interlocked.Increment(ref failures);
@@ -220,10 +224,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     var use = uses.GetOrAdd(indexer.Id, _ => new IndexerUse());
                     var queries = pick(plans[indexer.Id]).ToArray();
                     if (use.Failed || queries.Length == 0 || offers.Count >= budget.MaxResults) return;
-                    if (!await SearchIndexerAsync(indexer, kind, target.PlatformIgdbId, queries, budget, offers, use, automatic, token))
+                    if (!await SearchIndexerAsync(context, indexer, kind, target.PlatformIgdbId, queries, budget, offers, use, automatic, token))
                     {
                         use.Failed = true;
                         Interlocked.Increment(ref failures);
+                        if (use.TunnelDown) sourceErrors.Add("vpn_unavailable");
                     }
                 });
             }
@@ -239,7 +244,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var groups = ReleaseGroupLogic.Sightings(selection.Ranked.Select(evaluation => evaluation.Candidate.Parsed?.ReleaseGroup));
             await context.ExecuteBatchAsync(async (ctx, token) =>
             {
-                foreach (var (id, use) in uses)
+                foreach (var (id, use) in uses.Where(pair => !pair.Value.TunnelDown))
                 {
                     await ctx.RecordIndexerUseAsync(new IndexerUseData(id, use.Queries, !use.Failed, use.RetryAfterSeconds > 0 ? use.RetryAfterSeconds : null), token);
                 }
@@ -528,6 +533,10 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 : (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadModuleStatesAsync(new InstanceModuleParameters(["Torrent"]), token), ct, SqlAccessMode.ReadOnly)).Any(module => module.IsEnabled)
                     ? new[] { AcquisitionConnectionType.Qbittorrent, AcquisitionConnectionType.Torrent }
                     : new[] { AcquisitionConnectionType.Qbittorrent };
+            // An indexer that chose VPN is reached only through its tunnel: SABnzbd and qBittorrent would fetch its link from the host's own address, so only
+            // Jularr's own downloaders (which fetch the file through the tunnel) take its releases.
+            var useVpn = await IndexerUsesVpnAsync(context, offer.ConnectionId, ct);
+            if (useVpn) compatibleTypes = [.. compatibleTypes.Where(type => !NetworkSources.IsLanOnly(type))];
             var client = DownloadClientSelectionLogic.Select(clients, mediaType, _time.GetUtcNow().UtcDateTime, compatibleTypes);
             if (client is null)
             {
@@ -573,10 +582,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             string? failure = null;
             string? externalId = null;
             NewznabException? rateLimited = null;
+            var tunnelDown = false;
             if (client.AcquisitionConnectionTypeId is AcquisitionConnectionType.Usenet or AcquisitionConnectionType.Torrent)
             {
-                (externalId, failure, rateLimited) = await FetchReleaseFileAsync(context, client.AcquisitionConnectionTypeId, nativePaths!, operationId, offer.DownloadUri, offer.ConnectionId,
-                    mediaType, subtype, ct);
+                (externalId, failure, rateLimited, tunnelDown) = await FetchReleaseFileAsync(context, client.AcquisitionConnectionTypeId, nativePaths!, operationId, offer.DownloadUri, offer.ConnectionId,
+                    useVpn, mediaType, subtype, ct);
             }
             else if (client.AcquisitionConnectionTypeId == AcquisitionConnectionType.Qbittorrent)
             {
@@ -631,6 +641,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 return false;
             }
 
+            // The indexer's tunnel is not up: the grab waits in the queue for it, never fetched directly and never failed.
+            if (tunnelDown)
+            {
+                await WaitForTunnelAsync(context, operationId, offer.DownloadUri, ct);
+                return false;
+            }
+
             // A refused grab releases the reservation and its indexer count; the target is searched again.
             if (failure is not null)
             {
@@ -662,12 +679,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         }
 
         // The NZB or the torrent of a release into the staging folder of a job of Jularr's own Usenet or torrent downloader; a limit of the indexer comes back on its own.
-        private async Task<(string? ExternalId, string? Failure, NewznabException? RateLimited)> FetchReleaseFileAsync(LogicContext context, AcquisitionConnectionType clientType,
-            DownloadStoragePaths nativePaths, long operationId, Uri downloadUri, long indexerId, MediaType? mediaType, MediaSubtype? subtype, CancellationToken ct)
+        private async Task<(string? ExternalId, string? Failure, NewznabException? RateLimited, bool TunnelDown)> FetchReleaseFileAsync(LogicContext context, AcquisitionConnectionType clientType,
+            DownloadStoragePaths nativePaths, long operationId, Uri downloadUri, long indexerId, bool useVpn, MediaType? mediaType, MediaSubtype? subtype, CancellationToken ct)
         {
             string? failure = null;
             string? externalId = null;
             NewznabException? rateLimited = null;
+            var tunnelDown = false;
             if (clientType == AcquisitionConnectionType.Usenet)
             {
                 var staging = await nativePaths.PrepareIncompleteAsync(operationId, ct, mediaType, subtype);
@@ -677,9 +695,14 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     Directory.CreateDirectory(staging);
                     File.Delete(Path.Combine(staging, UsenetJob.NzbName));
                     stage = "transfer";
-                    await _newznab.DownloadNzbAsync(downloadUri, Path.Combine(staging, UsenetJob.NzbName), ct,
+                    using var route = await _routes.OpenAsync(context, useVpn, _newznab, ct);
+                    await route.Client.DownloadNzbAsync(downloadUri, Path.Combine(staging, UsenetJob.NzbName), ct,
                         bytes => nativePaths.ReserveWrite(operationId, staging, bytes));
                     externalId = UsenetJob.ExternalId;
+                }
+                catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+                {
+                    tunnelDown = true;
                 }
                 catch (NewznabException exception)
                 {
@@ -703,7 +726,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     throw;
                 }
 
-                if (failure is not null && Directory.Exists(staging))
+                if ((failure is not null || tunnelDown) && Directory.Exists(staging))
                 {
                     Directory.Delete(staging, recursive: true);
                 }
@@ -725,7 +748,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     {
                         var file = Path.Combine(staging, TorrentDownloader.TorrentName);
                         File.Delete(file);
-                        await _newznab.DownloadNzbAsync(downloadUri, file, ct, bytes => nativePaths.ReserveWrite(operationId, staging, bytes));
+                        using var route = await _routes.OpenAsync(context, useVpn, _newznab, ct);
+                        await route.Client.DownloadNzbAsync(downloadUri, file, ct, bytes => nativePaths.ReserveWrite(operationId, staging, bytes));
                         infoHash = TorrentMetainfo.Parse(await File.ReadAllBytesAsync(file, ct)).InfoHash;
                     }
 
@@ -733,6 +757,10 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     await TorrentResume.TakeOverAsync(staging, infoHash,
                         async earlierId => (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadActiveDownloadsAsync(token, earlierId), ct)).Count > 0, ct);
                     externalId = TorrentJob.ExternalId;
+                }
+                catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+                {
+                    tunnelDown = true;
                 }
                 catch (NewznabException exception)
                 {
@@ -748,13 +776,39 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     failure = "acquisition_unavailable";
                 }
 
-                if (failure is not null && Directory.Exists(staging))
+                if ((failure is not null || tunnelDown) && Directory.Exists(staging))
                 {
                     Directory.Delete(staging, recursive: true);
                 }
             }
 
-            return (externalId, failure, rateLimited);
+            return (externalId, failure, rateLimited, tunnelDown);
+        }
+
+        // The tunnel an indexer chose is not up: the grab rests in the queue with the reason and is fetched again, from the same protected link, after a short rest.
+        private async Task WaitForTunnelAsync(LogicContext context, long operationId, Uri downloadUri, CancellationToken ct)
+        {
+            var until = _time.GetUtcNow().UtcDateTime + TunnelWait;
+            await context.ExecuteBatchAsync(async (ctx, token) =>
+            {
+                await ctx.WaitForIndexerAsync(new DownloadIndexerWaitData(operationId, until, _protector.Protect(Encoding.UTF8.GetBytes(downloadUri.OriginalString))), token);
+                await ctx.SetDownloadHintAsync(new DownloadHintData(operationId, "vpn_unavailable"), token);
+                return true;
+            }, ct);
+        }
+
+        // Whether the indexer of a release is reached through a VPN; a release added by hand (connection 0) or of a removed indexer has no indexer to ask.
+        private static async Task<bool> IndexerUsesVpnAsync(LogicContext context, long indexerId, CancellationToken ct)
+        {
+            if (indexerId <= 0) return false;
+            try
+            {
+                return (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAcquisitionConnectionAsync(indexerId, token), ct, SqlAccessMode.ReadOnly)).UseVpn;
+            }
+            catch (KeyNotFoundException)
+            {
+                return false;
+            }
         }
 
         // The grab waits in the queue, not failed, until the indexer's pause ends; its link waits protected like a key. The indexer rests for the wait it asked for.
@@ -821,8 +875,14 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 return;
             }
 
-            var (externalId, failure, rateLimited) = await FetchReleaseFileAsync(context, clientType, paths, download.OperationId, downloadUri, indexer.Id, download.MediaTypeId,
-                download.MediaSubtypeId, ct);
+            var (externalId, failure, rateLimited, tunnelDown) = await FetchReleaseFileAsync(context, clientType, paths, download.OperationId, downloadUri, indexer.Id, indexer.UseVpn,
+                download.MediaTypeId, download.MediaSubtypeId, ct);
+            if (tunnelDown)
+            {
+                await WaitForTunnelAsync(context, download.OperationId, downloadUri, ct);
+                return;
+            }
+
             if (rateLimited is not null)
             {
                 await WaitForIndexerAsync(context, download.OperationId, indexer.Id, downloadUri, rateLimited, ct);
@@ -838,6 +898,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 else
                 {
                     await ctx.StartDownloadAsync(new DownloadStartData(download.OperationId, Limit(externalId!, 128)), token);
+                    await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, null), token);
                 }
 
                 return true;
@@ -903,7 +964,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
         }
 
-        private async Task<bool> SearchIndexerAsync(AcquisitionConnectionData indexer, AcquisitionKind kind, int? igdbPlatform, IEnumerable<PlannedQuery> queries, SearchBudget budget,
+        private async Task<bool> SearchIndexerAsync(LogicContext context, AcquisitionConnectionData indexer, AcquisitionKind kind, int? igdbPlatform, IEnumerable<PlannedQuery> queries, SearchBudget budget,
             ConcurrentDictionary<string, ReleaseOffer> offers, IndexerUse use, bool automatic, CancellationToken ct)
         {
             // A slow indexer only costs its own share.
@@ -915,6 +976,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var connection = new NewznabConnection(indexer.HttpAddress, AcquisitionConnectionInput.IndexerKey(_protector, indexer.ProtectedApiKey));
             try
             {
+                // An indexer that chose VPN is asked through its tunnel only; the lease lasts for the round.
+                using var route = await _routes.OpenAsync(context, indexer.UseVpn, _newznab, ct);
                 // The queries of one round go out together (an indexer answers each in about a second); the first failure stops the rest.
                 await Parallel.ForEachAsync(queries, new ParallelOptions { MaxDegreeOfParallelism = QueriesAtOnce, CancellationToken = timeout.Token }, async (query, token) =>
                 {
@@ -928,7 +991,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                             return;
                         }
 
-                        var items = await _newznab.SearchAsync(connection, new NewznabQuery(query.Mode, query.Text, query.Parameters, query.AnyCategory ? [] : categories, limit, page * limit), token);
+                        var items = await route.Client.SearchAsync(connection, new NewznabQuery(query.Mode, query.Text, query.Parameters, query.AnyCategory ? [] : categories, limit, page * limit), token);
                         foreach (var item in items)
                         {
                             var offer = new ReleaseOffer(item.Title, indexer.Id, indexer.Name, indexer.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt, [query.Stage])
@@ -944,6 +1007,12 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 });
 
                 return true;
+            }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+            {
+                // A tunnel that is not up is no fault of the indexer: it neither backs off nor records a use.
+                use.TunnelDown = true;
+                return false;
             }
             catch (NewznabException exception)
             {
@@ -981,6 +1050,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             public int Queries;
             public int RetryAfterSeconds;
             public bool Failed;
+            public bool TunnelDown;
         }
 
         internal static NewznabCapabilities? ReadCapabilities(AcquisitionConnectionData indexer) =>
