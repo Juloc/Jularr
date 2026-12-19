@@ -54,12 +54,21 @@ public static class JularrWebHost
         return app;
     }
 
+    /// <summary>The start step of stage 1.2: only when <c>JULARR_IMPORT_PEOPLE</c> is true (off by default), the accounts of the old host become base people, once.</summary>
+    private static async Task ImportPeopleIfOnAsync(WebApplication app)
+    {
+        if (!AccountImport.IsOn(app.Configuration[AccountImport.SwitchName])) return;
+        var import = new AccountImport(new AccountImportData(app.Configuration["BASE_DB"]!), app.Services.GetRequiredService<PeopleImport>(), app.Services.GetRequiredService<ILogger<AccountImport>>());
+        await import.RunAsync();
+    }
+
     /// <summary>Brings base's tables up to date (in the schema "base") and starts.</summary>
     public static async Task StartAsync(WebApplication app)
     {
         if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
             throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
         await app.StartBaseAsync();
+        await ImportPeopleIfOnAsync(app);
         await app.StartAsync();
     }
 }
