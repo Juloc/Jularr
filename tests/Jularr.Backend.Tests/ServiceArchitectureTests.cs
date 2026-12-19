@@ -107,6 +107,7 @@ namespace Jularr.Backend.Tests
                 ["TorrentJob.cs"] = "announces to trackers through the torrent route's handler",
                 ["WireproxyTunnel.cs"] = "talks to the local wireproxy process on the loopback",
                 ["BrowserPackages.cs"] = "installs the browser package for the browser host, which is built without DI",
+                ["RoutedClients.cs"] = "a routed client over a VPN lease: the same handler chain as AddClient (ClientProfile), with its call limits",
                 ["SourceBrowser.cs"] = "reads the local browser's debugging endpoint on the loopback"
             };
 
