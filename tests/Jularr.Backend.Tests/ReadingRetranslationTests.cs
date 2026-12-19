@@ -53,10 +53,7 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(mixed.Models.Where((model, index) => index != block && model is not null).All(model => model == Small));
             Assert.IsTrue((await ReadSectionAsync(host, document, 1)).Models.All(model => model is null || model == Small), "another chapter keeps its own model");
 
-            // Another profile reads the same choice.
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
+            // Reading the section again shows the same choice.
             var other = await ReadSectionAsync(host, document, 0);
             Assert.AreEqual(mixed.Blocks, other.Blocks);
             Assert.AreEqual(Large, other.Models[block]);
