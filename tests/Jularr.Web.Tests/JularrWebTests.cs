@@ -78,6 +78,21 @@ public sealed class JularrWebTests
     }
 
     [Fact]
+    public async Task HostResolvesBackendServicesOnTheSameDatabaseWithoutItsJobs()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using var app = await StartAsync(db);
+        using var scope = app.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<Jularr.Backend.Service.Admin.Activity.V1.ReadDownloadClientsV1>());
+        // the backend's hosted services (baseline with migrations, monitors) are not started here, only base's own
+        var hosted = app.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().Select(h => h.GetType().Namespace ?? "").ToList();
+        Assert.DoesNotContain(hosted, n => n.StartsWith("Jularr.Backend", StringComparison.Ordinal));
+        // Jularr's own migrations did not run: none of the old host's tables exist in public
+        Assert.Empty(await db.ColumnAsync("select tablename from pg_tables where schemaname = 'public'"));
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AboutNamesTheThreeRolesAndTheEmbedFlag()
     {
         await using var db = await TestDatabase.CreateAsync();
