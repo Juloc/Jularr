@@ -223,7 +223,7 @@ namespace Jularr.Backend.Service.Core
                     _lastUsed = owner._time.GetUtcNow();
                 }
 
-                return new VpnLease(profileId, ConnectAsync, Release);
+                return new VpnLease(profileId, ConnectAsync, Release, () => Phase == VpnTunnelPhase.Connected);
             }
 
             public void Release()
@@ -344,16 +344,21 @@ namespace Jularr.Backend.Service.Core
     {
         private readonly Func<string, int, CancellationToken, Task<Socket>> _connect;
         private readonly Action _release;
+        private readonly Func<bool> _isUp;
         private int _released;
 
-        internal VpnLease(long profileId, Func<string, int, CancellationToken, Task<Socket>> connect, Action release)
+        internal VpnLease(long profileId, Func<string, int, CancellationToken, Task<Socket>> connect, Action release, Func<bool>? isUp = null)
         {
+            _isUp = isUp ?? (() => true);
             ProfileId = profileId;
             _connect = connect;
             _release = release;
         }
 
         public long ProfileId { get; }
+
+        // The tunnel behind the lease is connected and the lease has not ended.
+        public bool IsUp => Volatile.Read(ref _released) == 0 && _isUp();
 
         // The name goes to the tunnel unresolved. A lease that ended connects nothing: there is no direct path behind it.
         public async Task<Stream> ConnectAsync(string host, int port, CancellationToken ct)

@@ -1054,7 +1054,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     await Context.ExecuteBatchAsync(async (ctx, ct) =>
                     {
                         await ctx.SetDownloadWaitAsync(new DownloadWaitData(download.OperationId, _time.GetUtcNow().UtcDateTime + wait.Wait, eta), ct);
-                        if (wait.ReasonKey is not null) await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, wait.ReasonKey), ct);
+                        // Every wait names its own reason, or clears the last one.
+                        await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, wait.ReasonKey), ct);
                         return true;
                     }, CancellationToken);
                     return;

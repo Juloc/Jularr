@@ -42,7 +42,7 @@ namespace Jularr.Backend.Service.Core
     }
 
     // Asks what is configured whether it answers: the storage worker's stored state, what providers answered last, and the media servers, download clients and indexers through their own tests.
-    internal sealed class HealthProbes(HealthChecks checks, ProviderObservations observations, PlexServer plex, MediaServers mediaServers, AcquisitionConnectionProbe connectionProbe, TimeProvider time,
+    internal sealed class HealthProbes(HealthChecks checks, ProviderObservations observations, PlexServer plex, MediaServers mediaServers, AcquisitionConnectionProbe connectionProbe, RoutedClients routes, TimeProvider time,
         ILogger<HealthProbes> logger)
     {
         // Nobody waits longer than this for one service.
@@ -98,6 +98,8 @@ namespace Jularr.Backend.Service.Core
             }
 
             // A download client every time, an indexer or news server when its stored test is old.
+            // Read once: the probes below run at the same time, and a context runs one batch at a time.
+            var scope = await routes.ReadScopeAsync(ctx, targets.Connections.Count > 0, ct);
             foreach (var row in targets.Connections)
             {
                 if (!HealthCheckLogic.NeedsTest(row, now))
@@ -120,7 +122,7 @@ namespace Jularr.Backend.Service.Core
                 tests.Add(test);
                 asked.Add(test.Service = AskAsync(HealthCheckLogic.ServiceType(row), "connection:" + row.Id, row.ConnectionName, "acquisition_unavailable", async token =>
                 {
-                    var (result, capabilities) = await connectionProbe.TestAsync(ctx, data, token);
+                    var (result, capabilities) = await connectionProbe.TestAsync(scope, data, token);
                     test.Capabilities = capabilities;
                     return result.ErrorKey;
                 }, ct));
