@@ -149,8 +149,7 @@ namespace Jularr.Backend.Service.Core
                 // Outermost: a call that fails while the tunnel is down is the tunnel's failure, whatever the socket said.
                 chain = new TunnelWatch(lease) { InnerHandler = chain };
 
-                // The chain ends in the profile's CallLimitHandler, which bounds every call.
-                http = new HttpClient(chain /* CallLimitHandler of the profile */, disposeHandler: true);
+                http = new HttpClient(chain, disposeHandler: true);
                 profile.Configure(http);
                 var client = ActivatorUtilities.CreateInstance<TClient>(services, http);
                 return new RoutedClient<TClient>(client, http, lease);
