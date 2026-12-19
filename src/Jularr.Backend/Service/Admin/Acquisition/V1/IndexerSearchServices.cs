@@ -222,7 +222,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 }
                 catch (KeyNotFoundException)
                 {
-                    throw new DataValidationException(nameof(IndexerReleaseParametersV1.ReleaseId), "outdated_version");
+                    throw new DataValidationException(nameof(IndexerReleaseParametersV1.ReleaseId), "indexer_removed");
                 }
             }, CancellationToken, SqlAccessMode.ReadOnly);
             try

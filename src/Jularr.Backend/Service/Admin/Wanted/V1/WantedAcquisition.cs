@@ -826,7 +826,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             catch (KeyNotFoundException)
             {
                 // An indexer that is gone cannot say how to reach it: the release is refused, never fetched directly.
-                throw new DataValidationException("CandidateId", "invalid_transition");
+                throw new DataValidationException("CandidateId", "indexer_removed");
             }
         }
 
