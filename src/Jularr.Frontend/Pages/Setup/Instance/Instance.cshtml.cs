@@ -32,7 +32,7 @@ namespace Jularr.Frontend.Pages.Setup.Instance
             ("setup.modules.games", "gamepad", ["Emulation"]),
             ("setup.modules.discovery", "search", [CachingModule.Key, CachingModule.FullCatalogKey, "Franchises"]),
             ("setup.modules.personal", "bookmark", ["Notifications", "Collections", "Calendar", "Statistics", "UnitGroups", "HomeLayout"]),
-            ("setup.modules.accounts", "users", ["Profiles", "ProgressSync", "Devices", "Registration"]),
+            ("setup.modules.accounts", "users", ["ProgressSync", "Devices", "Registration"]),
             ("setup.modules.operations", "settings", ["Diagnostics"])
         ];
 

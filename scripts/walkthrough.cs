@@ -164,12 +164,6 @@ foreach (var size in runs)
         navigated = Stopwatch.GetTimestamp();
         await page.Locator("form button[type=submit]").First.ClickAsync();
         await page.WaitForURLAsync(u => !u.Contains("/Account/Login", StringComparison.Ordinal));
-        // A profile picker after sign-in: take the first profile.
-        if (page.Url.Contains("/Account/Profiles", StringComparison.Ordinal))
-        {
-            await page.Locator("main form button[type=submit], main a[href]").First.ClickAsync();
-            await page.WaitForURLAsync(u => !u.Contains("/Account/Profiles", StringComparison.Ordinal));
-        }
         return page.Url;
     });
     await Visit("home", () => Go("/"));

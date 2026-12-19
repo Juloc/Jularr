@@ -176,10 +176,9 @@ namespace Jularr.Backend.Service.Core
             var permissions = new List<string> { "session.self.read", "session.self.manage", "session.self.logout", "session.profile.read", "session.profile.select",
                 "instance.capabilities.read" };
 
-            // A paired device switches profiles but neither creates nor deletes them, and never changes the password.
+            // A paired device never changes the password.
             if (!isDevice)
             {
-                permissions.Add("session.profile.create");
                 permissions.Add("account.self.password");
             }
 
@@ -210,10 +209,6 @@ namespace Jularr.Backend.Service.Core
                 if (ownerAccountId == accountId)
                 {
                     permissions.Add("profile.self.update");
-                    if (!isDevice)
-                    {
-                        permissions.Add("profile.self.delete");
-                    }
                 }
             }
 

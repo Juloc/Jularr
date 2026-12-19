@@ -18,7 +18,6 @@ namespace Jularr.Frontend.Framework
             ["Torrent"] = "swap",
             ["Playback"] = "play",
             ["Reading"] = "book",
-            ["Profiles"] = "users",
             ["Emulation"] = "gamepad",
             ["Notifications"] = "bell",
             ["Collections"] = "bookmark",

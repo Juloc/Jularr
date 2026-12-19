@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "Je registratieverzoek wacht op goedkeuring van een beheerder."
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "Kies een profiel voordat je profielinstellingen wijzigt."
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "Kies een profiel"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "Profiel gebruiken: "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "Beveiligd met pincode"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "Pincode"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "Ontgrendelen"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "Pincode opslaan"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "Profiel toevoegen"
-  ],
   "request.quality": [
    "Quality",
    "Kwaliteit"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "Standaard ({0})"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "Profiel aanmaken"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "Verwijderen wist de voortgang en lijsten van dit profiel en annuleert de openstaande verzoeken. Dit kan niet ongedaan worden gemaakt."
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "Definitief verwijderen"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "Pincode verwijderen"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "Pincode resetten"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "Aan dit account zijn geen profielen toegewezen."
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "Wijzigingen van rol of status beëindigen de bestaande sessies van dit account. Een account inschakelen controleert het e-mailadres niet."
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "Bestaande profiel-ID"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "Toegewezen profielen"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "Profieltoegang toewijzen"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "Profieltoegang verwijderen en betrokken sessies beëindigen"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "Eigen profiel: de eigenaarskoppeling kan hier niet worden verwijderd."
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "Taal van de interface en van titels en samenvattingen waar een vertaling bestaat."
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "Drie tot zes cijfers die worden gevraagd bij het overschakelen naar dit profiel."
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "Boekverwerking en lezer"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "Meerdere profielen per account"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "Retrogames in de browser"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "Dit item is nog in gebruik."
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "De pincode is onjuist."
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "Je hebt je verzoeklimiet voorlopig bereikt."
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "Je verzoekregel staat dit soort media niet toe."
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "Een account kan maximaal tien profielen bezitten."
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "De pincode moet uit drie tot zes cijfers bestaan."
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "Te veel onjuiste pincodes. Probeer het over een minuut opnieuw."
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",

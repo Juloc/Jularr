@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "La tua richiesta di registrazione è in attesa dell'approvazione di un amministratore."
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "Scegli un profilo prima di modificarne le impostazioni."
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "Scegli un profilo"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "Usa il profilo: "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "Protetto da PIN"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "PIN"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "Sblocca"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "Salva PIN"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "Aggiungi profilo"
-  ],
   "request.quality": [
    "Quality",
    "Qualità"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "Predefinito ({0})"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "Crea profilo"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "L'eliminazione rimuove i progressi e le liste di questo profilo e annulla le sue richieste aperte. Non può essere annullata."
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "Elimina definitivamente"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "Rimuovi PIN"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "Reimposta PIN"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "Nessun profilo è assegnato a questo account."
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "Le modifiche a ruolo o stato terminano le sessioni esistenti di questo account. L'attivazione di un account non verifica il suo indirizzo email."
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "ID di un profilo esistente"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "Profili assegnati"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "Assegna accesso al profilo"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "Rimuovi l'accesso al profilo e termina le sessioni interessate"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "Profilo di proprietà: il collegamento di proprietà non può essere rimosso qui."
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "Lingua dell'interfaccia e di titoli e trame, dove esiste una traduzione."
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "Da tre a sei cifre, richieste quando si passa a questo profilo."
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "Elaborazione dei libri e lettore"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "Più profili per account"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "Giochi retro nel browser"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "Questo elemento è ancora in uso."
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "Il PIN non è corretto."
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "Per ora hai raggiunto il tuo limite di richieste."
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "La tua regola di richiesta non consente questo tipo di media."
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "Un account può possedere fino a dieci profili."
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "Il PIN deve avere da tre a sei cifre."
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "Troppi PIN errati. Riprova tra un minuto."
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",

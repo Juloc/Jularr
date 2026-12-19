@@ -81,20 +81,9 @@ namespace Jularr.Backend.Data.User.Profile.V1
         }
     }
 
-    public sealed class UpdateProfilePinDataV1 : BaseData
-    {
-        public UpdateProfilePinDataV1(string pin)
-        {
-            Pin = pin;
-        }
-
-        [DataField(typeof(ProfilePinFields), nameof(ProfilePinFields.Pin))]
-        public string Pin { get; }
-    }
-
     public sealed class ReadProfileResultV1 : BaseResponse
     {
-        public ReadProfileResultV1(long id, string displayName, long uiLocaleId, bool hasPin, bool autoplayPreviews = true, string accentHex = "#8040f7", string? firstContentLanguage = null, string? secondContentLanguage = null, bool keepScreenOn = true, bool languageUsesOriginal = true)
+        public ReadProfileResultV1(long id, string displayName, long uiLocaleId, bool autoplayPreviews = true, string accentHex = "#8040f7", string? firstContentLanguage = null, string? secondContentLanguage = null, bool keepScreenOn = true, bool languageUsesOriginal = true)
         {
             LanguageUsesOriginal = languageUsesOriginal;
             KeepScreenOn = keepScreenOn;
@@ -105,7 +94,6 @@ namespace Jularr.Backend.Data.User.Profile.V1
             Id = id;
             DisplayName = displayName;
             UiLocaleId = uiLocaleId;
-            HasPin = hasPin;
         }
 
         [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
@@ -125,8 +113,6 @@ namespace Jularr.Backend.Data.User.Profile.V1
 
         [DataField(typeof(ProfileFields), nameof(ProfileFields.SecondContentLanguage))]
         public string? SecondContentLanguage { get; }
-
-        public bool HasPin { get; }
 
         [DataField(typeof(ProfileFields), nameof(ProfileFields.AccentHex))]
         public string AccentHex { get; }

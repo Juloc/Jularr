@@ -212,8 +212,8 @@ SQL steht unmittelbar in `sql.Statement`; Logic teilt Connection und Transaction
 | `POST /api/v1/auth/register` | Deaktivierte Registrierungsanfrage mit eigenem Profile |
 | `POST /api/v1/auth/plex` | Browsergebundener Plex-PIN-/JWT-Versuch und AuthorizationUrl |
 | `POST /api/v1/auth/plex/{authChallengePublicId:guid}` | Bestätigung abfragen; Session oder Freigabeanfrage |
-| `GET /api/v1/profiles` | Zugeordnete Profile seitenweise für die Auswahl lesen |
-| `PUT /api/v1/auth/profile/{profileId:long}` | Ungepinntes Profile auswählen; Session-ID und Secret rotieren |
+| `GET /api/v1/profiles` | Das eine Hauptprofil des Accounts lesen (die Apps fragen weiter danach) |
+| `PUT /api/v1/auth/profile/{profileId:long}` | Das Hauptprofil auswählen; Session-ID und Secret rotieren (jedes andere Profil: 404) |
 | `GET /api/v1/profiles/{profileId:long}` | Aktives, zugeordnetes Profile lesen |
 | `PUT /api/v1/profiles/{profileId:long}` | DisplayName/UiLocaleId über den kanonischen Writer ändern |
 | `GET /api/v1/sessions` | Eigene gültige Sessions seitenweise lesen |
@@ -230,10 +230,11 @@ Die zentrale Middleware prüft Session-Secret, Ablauf, Widerruf, CredentialRevis
 und Account/Profile-Zuordnung. Schreibzugriffe prüfen und sperren den aktuellen
 Zustand erneut in derselben Transaktion. `profile.self.update` verlangt Eigentum
 im gemeinsamen Permission-Gate; im Profile-Service steht nur der Abgleich mit `Auth.ProfileId`.
-Profile-PINs werden nicht durch automatische Auswahl umgangen: Login kann zunächst
-eine Account-Session ohne aktives Profile erstellen.
+Jeder Account hat genau ein verstecktes Hauptprofil (eigenes zuerst, dann das älteste);
+es gibt keine Profil-Auswahl, keine PIN und keine Profil-Verwaltung. Die Session trägt
+immer dieses Profil; Verlauf, Regeln, Regale und Einstellungen bleiben daran.
 
-Razor bindet Login, Plex, Profile-Auswahl, Session-Verwaltung, Logout und Profile-
+Razor bindet Login, Plex, Session-Verwaltung, Logout und Profile-
 Einstellungen direkt an diese Services. `ServiceError` klassifiziert erwartete
 Fehler gemeinsam für API und Razor; `JularrPage` zeigt sie ohne Catch pro Seite.
 Die verifizierte Profile-Sprache hat Vorrang vor Browser-Sprachhinweisen.
@@ -299,10 +300,6 @@ letzten aktiven Owners. Rollen-/Statusänderungen widerrufen alte Sessions; Frei
 verifiziert keine E-Mail. Parallele Account-Mutationen laufen serialisierbar und
 melden einen bereinigten `concurrent_change`-Konflikt statt Daten zu überschreiben.
 API: `GET /api/v1/admin/accounts`, `GET|PUT /api/v1/admin/accounts/{accountId:long}`.
-`ReadAccountProfilesV1`, `AddAccountProfileV1` und `RemoveAccountProfileV1` verwalten
-vorhandene Profile-Zuordnungen: `GET .../{accountId}/profiles`,
-`POST|DELETE .../{accountId}/profiles/{profileId}`. Die Eigentümer-Zuordnung bleibt
-erhalten; Entfernen widerruft betroffene Sessions atomar, ohne das Profile zu löschen.
 `ReadAccountSessionsV1` und `RevokeAccountSessionV1` verwenden die bestehende Session-
 Logic für `GET .../{accountId}/sessions` und `DELETE .../{accountId}/sessions/{sessionPublicId}`.
 Auch der Owner erhält nur öffentliche Session-UUIDs, niemals Secrets oder interne IDs.
@@ -446,7 +443,7 @@ Setup-Freigabe sind noch nicht verbunden.
 
 Noch offen: weitere Setup-Konfiguration und Systemprüfungen, fachliche Medien-Admin-Operationen,
 E-Mail-Verifizierungs-Oberfläche, 2FA/WebAuthn-Anmeldeablauf,
-Profile-Auswahl mit PIN, vollständige Profile-Verwaltung und alte Android-/TV-Verbraucher. Accounts mit bestätigter
+alte Android-/TV-Verbraucher. Accounts mit bestätigter
 2FA werden derzeit ohne Anmeldung abgelehnt, nicht am zweiten Faktor vorbeigeführt.
 Plex wurde mit kontrollierten Provider-Antworten getestet, noch nicht gegen eine echte Installation.
 Details/Watchlist, manuelle Medienverwaltung und Requests/Wanted verwenden echte

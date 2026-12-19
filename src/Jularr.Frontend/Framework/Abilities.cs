@@ -16,9 +16,6 @@ namespace Jularr.Frontend.Framework
         public static bool CanRead(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading");
         public static bool CanTranslate(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading", "Translation");
         public static bool CanTranslateInBrowser(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading", "Translation", "TranslationBrowser");
-        public static bool CanManageProfiles(this UiText texts) => texts.Can(null, "Profiles");
-        public static bool CanCreateProfiles(this UiText texts) => texts.Can("session.profile.create", "Profiles");
-        public static bool CanDeleteProfile(this UiText texts) => texts.Can("profile.self.delete", "Profiles");
         public static bool CanPlayGames(this UiText texts) => texts.Can("profile.playback", "Library", "Emulation");
         public static bool CanReadOwnProfile(this UiText texts) => texts.Can("profile.self.read");
         public static bool CanNotify(this UiText texts) => texts.Can("profile.notifications", "Notifications");

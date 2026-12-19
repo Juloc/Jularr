@@ -107,19 +107,19 @@ namespace Jularr.E2E.Tests
                     .Locator("[data-module=Ocr]")).ToHaveCountAsync(1);
                 await Assertions.Expect(page.Locator(".option-groups--extras .option-group").Filter(new() { HasText = "Games" })
                     .Locator("[data-module=Emulation]")).ToHaveCountAsync(1);
-                var accountsGroup = page.Locator(".option-groups--extras .option-group").Filter(new() { Has = page.Locator("[data-module=Profiles]") });
+                var accountsGroup = page.Locator(".option-groups--extras .option-group").Filter(new() { Has = page.Locator("[data-module=ProgressSync]") });
                 var personalGroup = page.Locator(".option-groups--extras .option-group").Filter(new() { Has = page.Locator("[data-module=Notifications]") });
                 await Assertions.Expect(accountsGroup).ToContainTextAsync("Accounts & devices");
                 await Assertions.Expect(personalGroup).ToContainTextAsync("Personalization & organization");
                 await Assertions.Expect(accountsGroup.Locator("[data-module=Notifications]")).ToHaveCountAsync(0);
-                await Assertions.Expect(personalGroup.Locator("[data-module=Profiles]")).ToHaveCountAsync(0);
-                await Assertions.Expect(accountsGroup.Locator("[data-option-count]")).ToContainTextAsync("/4 on");
+                await Assertions.Expect(personalGroup.Locator("[data-module=ProgressSync]")).ToHaveCountAsync(0);
+                await Assertions.Expect(accountsGroup.Locator("[data-option-count]")).ToContainTextAsync("/3 on");
                 await Assertions.Expect(personalGroup.Locator("[data-option-count]")).ToContainTextAsync("/6 on");
                 await Assertions.Expect(page.Locator(".option-groups--extras .option-group:not([open])")).ToHaveCountAsync(6);
-                await Assertions.Expect(page.Locator(".option-groups--extras [data-module=Profiles]")).ToBeHiddenAsync();
+                await Assertions.Expect(page.Locator(".option-groups--extras [data-module=ProgressSync]")).ToBeHiddenAsync();
                 await accountsGroup.Locator("summary").FocusAsync();
                 await accountsGroup.Locator("summary").PressAsync("Enter");
-                await Assertions.Expect(page.Locator(".option-groups--extras [data-module=Profiles]")).ToBeVisibleAsync();
+                await Assertions.Expect(page.Locator(".option-groups--extras [data-module=ProgressSync]")).ToBeVisibleAsync();
                 var operationsGroup = page.Locator(".option-groups--extras .option-group").Filter(new() { Has = page.Locator("[data-module=Diagnostics]") });
                 await operationsGroup.Locator("summary").ClickAsync();
                 await Assertions.Expect(page.Locator(".option-groups--extras [data-module=Diagnostics]")).ToBeVisibleAsync();
@@ -143,7 +143,7 @@ namespace Jularr.E2E.Tests
                 // A module's own switch, not the settings inside its card (the Caching module's).
                 await Assertions.Expect(page.Locator("[data-module] > .option-row__switch input[type=checkbox]:not(:checked)")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.Locator("[data-media] input[type=checkbox]:not(:checked)")).ToHaveCountAsync(0);
-                await Assertions.Expect(accountsGroup.Locator("[data-option-count]")).ToHaveTextAsync("4/4 on");
+                await Assertions.Expect(accountsGroup.Locator("[data-option-count]")).ToHaveTextAsync("3/3 on");
                 await Assertions.Expect(personalGroup.Locator("[data-option-count]")).ToHaveTextAsync("6/6 on");
                 await Assertions.Expect(operationsGroup).ToHaveAttributeAsync("data-has-enabled", "true");
                 await Evidence.SaveAsync(page, "setup-all-modules-" + width + (dark ? "-dark" : "-light"));

@@ -10,7 +10,7 @@ namespace Jularr.Backend.Tests
     public sealed class PwaAppearanceTests
     {
         [TestMethod]
-        public async Task MainProfile_IsAccountScopedAndAccentNeverFollowsAnUnrelatedProfile()
+        public async Task MainProfile_IsFixed_AndAccentNeverFollowsAnUnrelatedProfile()
         {
             await using var host = await Host.CreateAsync(razor: true);
             // The fixture inserts its accounts directly after database migration; select what production migration sets for existing accounts.
@@ -25,27 +25,16 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(101L, original.MainProfileId);
             Assert.AreEqual("#8040f7", original.AccentHex);
 
-            // The account cannot point its app icon at a foreign profile.
-            using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/profile/pwa/main/202");
-            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
-
-            // A profile that is actually linked can be chosen, but cannot be recolored through this account's active profile.
-            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (41, 202)");
-            using var selected = await host.SendAsync(HttpMethod.Put, "/api/v1/profile/pwa/main/202");
-            Assert.AreEqual(HttpStatusCode.OK, selected.StatusCode, await selected.Content.ReadAsStringAsync());
-            using var chosen = await host.SendAsync(HttpMethod.Get, "/api/v1/profile/pwa");
-            Assert.AreEqual(202L, (await chosen.Content.ReadFromJsonAsync<PwaAppearanceV1>())!.MainProfileId);
+            // The main profile is fixed: there is no way to point the app icon at another profile any more.
+            using var chosen = await host.SendAsync(HttpMethod.Put, "/api/v1/profile/pwa/main/202");
+            Assert.IsFalse(chosen.IsSuccessStatusCode);
 
             using var deniedAccent = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/202/pwa/accent", new SavePwaAccentDataV1("#bbeeaa"));
             Assert.IsFalse(deniedAccent.IsSuccessStatusCode);
 
-            // The owner's own color is independent of main-profile selection and of the device-local theme.
+            // The account's own color is independent of the device-local theme.
             using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/101/pwa/accent", new SavePwaAccentDataV1("#bbeeaa"));
             Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
-            using var stillShared = await host.SendAsync(HttpMethod.Get, "/api/v1/profile/pwa");
-            Assert.AreEqual("#8040f7", (await stillShared.Content.ReadFromJsonAsync<PwaAppearanceV1>())!.AccentHex);
-            using var ownAgain = await host.SendAsync(HttpMethod.Put, "/api/v1/profile/pwa/main/101");
-            Assert.AreEqual(HttpStatusCode.OK, ownAgain.StatusCode);
             using var recolored = await host.SendAsync(HttpMethod.Get, "/api/v1/profile/pwa");
             Assert.AreEqual("#bbeeaa", (await recolored.Content.ReadFromJsonAsync<PwaAppearanceV1>())!.AccentHex);
 

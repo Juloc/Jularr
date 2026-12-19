@@ -356,19 +356,13 @@
     "Action_TellsItsResultAsHintToScriptAndPage": 8.05
    },
    "Jularr.Backend.Tests.AdminAccountTests": {
-    "AccountProfiles_AccessRemoval_RevokesAffectedSessionAndPreservesProfile": 4.11,
-    "AccountProfiles_OwnershipAndUnknownReferences_DoNotMutate": 4.34,
     "Account_OwnerEdits_LastWriteWinsAndLastOwnerIsRetained": 4.57,
     "Accounts_FullAndEmptyPages_ReturnOnlyRequestedRows": 5.37,
     "Approval_DisableAndReenable_DoesNotVerifyEmailOrRestoreSessions": 4.28,
     "Owners_ConcurrentDemotion_AlwaysRetainsAnEnabledOwner": 2.28,
     "PasswordLink_SetsANewPasswordOnce_AndEndsTheOpenSessions": 5.05,
-    "ProfilePin_FailuresLockAcrossErrorsAndTheOwnerResets": 7.55,
-    "ProfilesModule_Off_EveryAccountUsesItsMainProfileWithoutPickerOrPin": 6.5,
-    "Profiles_AccountCreatesUpToTenAndDeletionCancelsItsOpenRequests": 7.1,
     "Razor_AccountEditor_UsesRoundTripFieldValuesAndOwnerPolicies": 6.52,
     "Razor_OwnerRevokesCurrentSession_ClearsAuthentication": 8.35,
-    "Razor_ProfileAssignments_UseServicesAndAntiforgery": 6.49,
     "ResetPasswordPage_RendersForAVisitor_WithTheTokenAndPasswordFields": 5.6,
     "Sessions_OwnerRevokesOnlySelectedAccount_AndMediaManagerIsDenied": 4.31
    },
@@ -479,9 +473,7 @@
     "BrowserDevice_SurvivesSignOut_AndKeepsTheDevicesPlaybackQuality": 4.06,
     "ChangePassword_NeedsTheCurrentPassword_TheNewOneSignsIn_AndTheOldOneStops": 5.22,
     "Login_ByUsernameOrEmail_AnyCase_AndFailureStaysUniform": 5.05,
-    "Login_ProfilePinAndConfirmedSecondFactor_AreNotBypassed": 4.01,
     "Login_RealCookieAndRevocation_WorkWithoutExposingSessionSecrets": 3.98,
-    "Logout_AccountSessionWithoutProfile_RevokesCookieAndDatabaseSession": 3.33,
     "Plex_BrowserBoundLibraryGateApprovalAndReplay_UseStableIdentityOnly": 3.63,
     "Plex_InvalidProofOrProvider_NoAccountOrSessionIsCreated": 16.59,
     "Registration_PasswordPolicy_TwelveCharactersAndThreeOfFourKinds": 42.74,
@@ -772,7 +764,6 @@
     "Work_ReadsRatingProgressEditionsAndUnitFacts_AndTheTabsShowThem": 8.13
    },
    "Jularr.Backend.Tests.DeviceTests": {
-    "App_SwitchesProfilesWithTheirPin_ButNeitherCreatesNorDeletesThem": 6.78,
     "LinkPage_PairsOnlyTheBrowserThatAskedAfterThePhoneSawTheDevice": 8.03,
     "Pairing_ConfirmedCode_GivesTheDeviceItsOwnSessionOnce": 7.43
    },
@@ -930,7 +921,6 @@
     "Razor_NonOwner_HidesProfileWritesAndRejectsForgedPost": 6.25,
     "Razor_PageFolders_PreservePublicRoutes": 7.06,
     "Razor_Plex_PublicServices_CompleteApprovalWithoutExposingProof": 5.15,
-    "Razor_ProfileSelection_RotatesSessionAndRejectsPinAndForeignProfiles": 6.15,
     "Razor_RolePolicies_SeparateManualMediaAndConfiguration": 21.03,
     "SignedOut_BackgroundRequestsGet401_PageVisitsGoToSignIn": 4.97
    },
@@ -1369,7 +1359,6 @@
    },
    "Jularr.Backend.Tests.PwaAppearanceTests": {
     "MainAccentPicker_SavesOnlyAnOwnedMainProfile_NotAnotherAccountsSharedProfile": 4.05,
-    "MainProfile_IsAccountScopedAndAccentNeverFollowsAnUnrelatedProfile": 6.34,
     "RemovingAssignedMainProfileClearsTheSelection": 4.28
    },
    "Jularr.Backend.Tests.PwaTests": {
