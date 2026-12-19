@@ -98,7 +98,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ABaseSession_WinsOverTheOldCookie()
+        public async Task ABaseSession_WinsOverTheOldCookie_AndAStaleOrUnmappedOneLeavesTheOldCookieInCharge()
         {
             await using var host = await Host.CreateAsync();
             await using var people = await BasePeople.CreateAsync(host);
@@ -106,16 +106,22 @@ namespace Jularr.Backend.Tests
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
             Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
 
-            // Both cookies: the base person has no account here, so the request is refused although the old cookie is good.
+            // A base person without an account here: the old cookie decides.
             var (stranger, token) = await people.SignInAsync("stranger");
             UseBaseCookie(host, token, keepOld: true);
-            Assert.IsFalse((await StateAsync(host)).IsAuthenticated);
-            using var refused = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles");
-            Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
-
-            // Mapped, the same request is answered from base's session.
-            await MapAsync(host, 41, stranger.Id);
             Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL"));
+
+            // A base session that ended: the same.
+            await people.Sessions.DeleteAsync(SessionTokens.Hash(token));
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+
+            // Mapped and live, base answers (a row for it appears).
+            await MapAsync(host, 41, stranger.Id);
+            var (_, fresh) = (stranger, await people.Sessions.CreateAsync(stranger.Id, "192.0.2.7", "test"));
+            UseBaseCookie(host, fresh, keepOld: true);
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL"));
         }
 
         [TestMethod]

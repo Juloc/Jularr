@@ -40,7 +40,8 @@ namespace Jularr.Backend.Service.Core
                 var who = await reader.ResolveAsync(Request, new AppId(BaseHostIdentity.AppId), Context.RequestAborted);
                 if (who is null)
                 {
-                    return AuthenticateResult.Fail("Base does not accept the session.");
+                    // Unknown, ended or expired (a blocked person looks the same to the reader): the old cookie scheme decides, so a stale base cookie locks nobody out.
+                    return await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 }
 
                 var expiresAt = time.GetUtcNow().UtcDateTime.AddHours(authenticationOptions.Value.SessionLifetimeHours);
@@ -52,10 +53,10 @@ namespace Jularr.Backend.Service.Core
                     await transaction.CommitAsync(Context.RequestAborted);
                 }
 
-                // An unmapped person or a disabled account is refused: no ticket, never another account.
+                // An unmapped person (or a disabled account or revoked row): never another account; the old cookie scheme decides.
                 if (row is null)
                 {
-                    return AuthenticateResult.Fail("The base person has no account here.");
+                    return await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 }
 
                 var principal = new ClaimsPrincipal(new ClaimsIdentity([
