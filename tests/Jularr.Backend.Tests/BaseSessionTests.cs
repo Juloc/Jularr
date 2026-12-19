@@ -125,6 +125,42 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task AfterThePersonChangedHook_ABlockedAccountsOldCookieIsRefused()
+        {
+            await using var host = await Host.CreateAsync();
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+
+            // What Jularr.Web's hook does for a blocked person (PersonChangeData: disable, bump, revoke the rows); the old validation then refuses the cookie.
+            await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"IsEnabled\" = FALSE, \"CredentialRevision\" = \"CredentialRevision\" + 1 WHERE \"Id\" = 41; "
+                + "UPDATE \"AccountSessions\" SET \"RevokedAt\" = statement_timestamp() WHERE \"AccountId\" = 41 AND \"RevokedAt\" IS NULL");
+            Assert.IsFalse((await StateAsync(host)).IsAuthenticated);
+            using var refused = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles");
+            Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task ABaseRowWhoseBaseSessionEnded_IsRevokedWhenTheAccountMeetsTheHandlerAgain()
+        {
+            await using var host = await Host.CreateAsync();
+            await using var people = await BasePeople.CreateAsync(host);
+            var (person, first) = await people.SignInAsync("olivia");
+            var second = await people.Sessions.CreateAsync(person.Id, "192.0.2.7", "test");
+            await MapAsync(host, 41, person.Id);
+            UseBaseCookie(host, first);
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            UseBaseCookie(host, second);
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL AND \"RevokedAt\" IS NULL"));
+
+            await people.Sessions.DeleteAsync(SessionTokens.Hash(first));
+            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL AND \"RevokedAt\" IS NULL"));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL AND \"RevokedAt\" IS NOT NULL"));
+        }
+
+        [TestMethod]
         public async Task AnUnmappedBasePerson_IsRefused_WithoutAnAccountOrARow()
         {
             await using var host = await Host.CreateAsync(razor: true);

@@ -123,6 +123,27 @@ namespace Jularr.Backend.Logic.Session
             return await ctx.ReadOptionalAsync<BaseSessionData>(sql, ct);
         }
 
+        // Browser rows whose base session base no longer accepts (ended, deleted with the person's block) are revoked when the handler meets the account again: one statement, no job.
+        // Base's table lives in the schema "base" of the same database.
+        public static async Task RevokeStaleBaseSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "RevokedAt" = statement_timestamp()
+                WHERE
+                    session."AccountId" = @AccountId
+                    AND session."BaseSessionId" IS NOT NULL
+                    AND session."RevokedAt" IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId");
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task RevokeOutdatedAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
         {
             // Revoke obsolete credential proofs.

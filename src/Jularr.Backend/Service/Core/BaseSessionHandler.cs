@@ -50,6 +50,11 @@ namespace Jularr.Backend.Service.Core
                 {
                     await transaction.BeginAsync(SqlAccessMode.ReadWrite, cancellationToken: Context.RequestAborted);
                     row = await new LogicContext(transaction).EnsureBaseSessionAsync(new BaseSessionParameters(who.UserId, who.Id, expiresAt), Context.RequestAborted);
+                    if (row is not null)
+                    {
+                        await new LogicContext(transaction).RevokeStaleBaseSessionsAsync(new AccountParameters(row.AccountId), Context.RequestAborted);
+                    }
+
                     await transaction.CommitAsync(Context.RequestAborted);
                 }
 
