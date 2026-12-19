@@ -342,6 +342,32 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Browser_ResetConnections_ClosesOpenTunnels_AndTheNextConnectAsksTheRouteAgain()
+        {
+            using var web = new FakeWeb("hello");
+            await using var tunnel = new FakeTunnel(web.Port);
+            var lease = Lease(tunnel);
+            var route = new FakeRoute(true, async (host, port) => await lease.ConnectAsync(host, port, CancellationToken.None));
+            using var proxy = new Jularr.Integrations.Logic.Browser.BrowserEgressProxy(route);
+            proxy.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxy.Port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("CONNECT a.example.test:443 HTTP/1.1\r\nHost: a.example.test:443\r\n\r\n"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var buffer = new byte[256];
+            Assert.IsTrue(Encoding.ASCII.GetString(buffer, 0, await stream.ReadAsync(buffer, timeout.Token)).Contains("200"));
+            Assert.AreEqual(1, route.Connects);
+
+            proxy.DropConnections();
+
+            Assert.AreEqual(0, await stream.ReadAsync(buffer, timeout.Token), "The open tunnel was closed.");
+            var again = await ConnectViaProxyAsync(route, "b.example.test:443");
+            Assert.AreEqual(2, route.Connects, "The next CONNECT asked the route again.");
+            Assert.IsNotNull(again);
+        }
+
+        [TestMethod]
         public async Task Browser_VpnOff_KeepsTheDirectPathAndItsPublicCheck()
         {
             var route = new FakeRoute(false);

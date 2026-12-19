@@ -33,7 +33,8 @@ namespace Jularr.Backend.Service.Admin.Browser.V1
                 SELECT
                     connection."Id" AS "AcquisitionConnectionId",
                     connection."BaseUrl",
-                    operation."AttentionUrl"
+                    operation."AttentionUrl",
+                    connection."UseVpn"
                 FROM
                     "Operations" AS operation
                     JOIN "AcquisitionConnections" AS connection ON connection."Id" = operation."AcquisitionConnectionId"
@@ -57,7 +58,7 @@ namespace Jularr.Backend.Service.Admin.Browser.V1
                 throw new DataValidationException(nameof(Parameters.OperationId), "invalid_transition");
             }
 
-            return await _assistance.OpenAsync(Auth.SessionPublicId ?? throw new SecurityException(), download.AcquisitionConnectionId, page, CancellationToken, Parameters.OperationId);
+            return await _assistance.OpenAsync(Auth.SessionPublicId ?? throw new SecurityException(), download.AcquisitionConnectionId, page, CancellationToken, Parameters.OperationId, download.UseVpn);
         }
     }
 
@@ -79,7 +80,7 @@ namespace Jularr.Backend.Service.Admin.Browser.V1
                 throw new DataValidationException(nameof(Parameters.AcquisitionConnectionId), "invalid_transition");
             }
 
-            return await _assistance.OpenAsync(Auth.SessionPublicId ?? throw new SecurityException(), source.Id, new Uri(source.HttpAddress), CancellationToken);
+            return await _assistance.OpenAsync(Auth.SessionPublicId ?? throw new SecurityException(), source.Id, new Uri(source.HttpAddress), CancellationToken, useVpn: source.UseVpn);
         }
     }
 

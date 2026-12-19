@@ -709,6 +709,15 @@ namespace Jularr.Integrations.Logic.Browser
             }
         }
 
+        // Drops every open connection of the browser's proxy, so the next one is routed by what is set now. Whatever changes the route (the writer of
+        // InstanceSettings.BrowserUseVpn) must call this in the same request: a tunnel that was opened directly lives for minutes and would otherwise
+        // outlast the switch. The browser reconnects by itself; its pages are not closed.
+        public Task ResetConnectionsAsync()
+        {
+            _egress?.DropConnections();
+            return Task.CompletedTask;
+        }
+
         // The browser starts on the first use and keeps its profile, so the source's check is passed once.
         private async Task StartBrowserAsync(CancellationToken ct)
         {

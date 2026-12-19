@@ -503,7 +503,8 @@ namespace Jularr.Backend.Service.Core
                     provider.GetRequiredService<NetworkRoutes>(), always: true), profileFolder: "vpn"));
             services.AddSingleton<ISourceBrowser>(provider => provider.GetRequiredService<SourceBrowser>());
             services.AddSingleton<IBrowserInteraction>(provider => provider.GetRequiredService<SourceBrowser>());
-            services.TryAddSingleton<BrowserAssistance>();
+            services.TryAddSingleton(provider => new BrowserAssistance(provider.GetRequiredService<IBrowserInteraction>(), provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredKeyedService<SourceBrowser>(BrowserRoutes.VpnBrowserKey)));
             services.TryAddSingleton<SourceGateRelease>();
             services.TryAddSingleton<VpnTunnels>();
             services.TryAddSingleton<NetworkRoutes>();

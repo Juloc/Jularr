@@ -7,7 +7,7 @@ using Jularr.Integrations.Data.Browser;
 namespace Jularr.Backend.Service.Core
 {
     // The session that opened the shared browser owns its controls until it closes or becomes idle.
-    internal sealed class BrowserAssistance(IBrowserInteraction browser, TimeProvider time) : IDisposable
+    internal sealed class BrowserAssistance(IBrowserInteraction browser, TimeProvider time, IBrowserInteraction? vpnBrowser = null) : IDisposable
     {
         private readonly SemaphoreSlim _gate = new(1, 1);
         private Lease? _lease;
@@ -45,15 +45,17 @@ namespace Jularr.Backend.Service.Core
         private BrowserViewV1 View(Lease lease)
         {
             var state = lease.State;
-            var active = state.Phase == "ready" && lease.ExpiresAt > time.GetUtcNow() && browser.HasManualControl;
+            var active = state.Phase == "ready" && lease.ExpiresAt > time.GetUtcNow() && lease.Browser.HasManualControl;
             return new BrowserViewV1(lease.Id, state.Viewport.Width, state.Viewport.Height, lease.AcquisitionConnectionId, active, lease.OperationId, state.Phase, state.Error);
         }
 
         // Opening the view starts the browser, which takes seconds when it is not running yet. The answer therefore comes at once: when the browser
         // is quick (already running) the view is ready in it, otherwise it is "opening" with the step the browser is at, and the page asks for the
         // state until it is ready or has failed. A second request for the view that is opening joins it.
-        public async Task<BrowserViewV1> OpenAsync(Guid owner, long acquisitionConnectionId, Uri address, CancellationToken ct, long? operationId = null)
+        public async Task<BrowserViewV1> OpenAsync(Guid owner, long acquisitionConnectionId, Uri address, CancellationToken ct, long? operationId = null, bool useVpn = false)
         {
+            // A source behind a VPN is opened in the browser that leaves only through a tunnel; none of that kind means no view, never the direct one.
+            var chosen = useVpn ? vpnBrowser ?? throw new ServiceUnavailableException("browser_assistance_unavailable") : browser;
             Lease lease;
             Lease? previous;
             await _gate.WaitAsync(ct);
@@ -62,10 +64,10 @@ namespace Jularr.Backend.Service.Core
                 var now = time.GetUtcNow();
                 Guid? continuing = null;
                 previous = _lease;
-                if (_lease is { } current && current.ExpiresAt > now && (browser.HasManualControl || current.State.Phase is "checking" or "waiting" or "starting"))
+                if (_lease is { } current && current.ExpiresAt > now && (current.Browser.HasManualControl || current.State.Phase is "checking" or "waiting" or "starting"))
                 {
                     if (current.Owner != owner) throw new ServiceUnavailableException("browser_assistance_busy");
-                    if (current.AcquisitionConnectionId == acquisitionConnectionId && current.OperationId == operationId)
+                    if (current.AcquisitionConnectionId == acquisitionConnectionId && current.OperationId == operationId && ReferenceEquals(current.Browser, chosen))
                     {
                         if (current.State.Phase is "checking" or "waiting" or "starting") return View(current);
                         continuing = current.Id;
@@ -74,8 +76,10 @@ namespace Jularr.Backend.Service.Core
 
                 // The opening may outlast the idle time; it is bounded by OpenTimeout, and the view's own idle time starts when it is ready.
                 var expires = now.Add(OpenTimeout + IdleTimeout);
-                lease = new Lease(continuing ?? Guid.NewGuid(), owner, acquisitionConnectionId, expires, new BrowserViewport(1280, 900), operationId);
+                lease = new Lease(continuing ?? Guid.NewGuid(), owner, acquisitionConnectionId, expires, new BrowserViewport(1280, 900), operationId, chosen);
                 previous?.Opening?.Cancel();
+                // The other browser's manual control ends: one view at a time.
+                if (previous is not null && !ReferenceEquals(previous.Browser, chosen)) await previous.Browser.EndManualAsync(ct);
                 _lease = lease;
                 lease.Opening = new CancellationTokenSource(OpenTimeout);
                 lease.Task = OpenInBackgroundAsync(lease, address, expires, operationId is not null);
@@ -110,7 +114,7 @@ namespace Jularr.Backend.Service.Core
         {
             try
             {
-                var viewport = await browser.BeginManualAsync(address, expires, lease.Opening!.Token, opensPage, phase =>
+                var viewport = await lease.Browser.BeginManualAsync(address, expires, lease.Opening!.Token, opensPage, phase =>
                     lease.State = lease.State with { Phase = phase.ToString().ToLowerInvariant() });
                 lease.ExpiresAt = time.GetUtcNow().Add(IdleTimeout);
                 lease.State = new LeaseState("ready", null, viewport);
@@ -141,7 +145,7 @@ namespace Jularr.Backend.Service.Core
                 var now = time.GetUtcNow();
                 lease.ExpiresAt = now.Add(IdleTimeout);
                 if (lease.Frame is not null && now - lease.FrameAt < TimeSpan.FromMilliseconds(500)) return lease.Frame;
-                lease.Frame = await browser.CaptureManualAsync(lease.ExpiresAt, ct);
+                lease.Frame = await lease.Browser.CaptureManualAsync(lease.ExpiresAt, ct);
                 lease.FrameAt = now;
                 return lease.Frame;
             }
@@ -179,7 +183,7 @@ namespace Jularr.Backend.Service.Core
                 }
 
                 lease.ExpiresAt = time.GetUtcNow().Add(IdleTimeout);
-                await browser.InputManualAsync(input.Action, input.X, input.Y, input.Delta, input.Key, input.Text, lease.ExpiresAt, ct);
+                await lease.Browser.InputManualAsync(input.Action, input.X, input.Y, input.Delta, input.Key, input.Text, lease.ExpiresAt, ct);
                 lease.Frame = null;
             }
             catch (SourceBrowserException exception)
@@ -199,7 +203,7 @@ namespace Jularr.Backend.Service.Core
             {
                 var lease = Require(owner, id, active: false);
                 lease.Opening?.Cancel();
-                await browser.EndManualAsync(ct);
+                await lease.Browser.EndManualAsync(ct);
                 _lease = null;
                 return lease.AcquisitionConnectionId;
             }
@@ -218,7 +222,7 @@ namespace Jularr.Backend.Service.Core
 
             if (lease.Owner != owner) throw new SecurityException();
             if (active && lease.State.Phase != "ready") throw new ServiceUnavailableException(lease.State.Phase == "failed" ? "browser_assistance_unavailable" : "browser_assistance_opening");
-            if (active && (lease.ExpiresAt <= time.GetUtcNow() || !browser.HasManualControl)) throw new ServiceGoneException("browser_assistance_ended");
+            if (active && (lease.ExpiresAt <= time.GetUtcNow() || !lease.Browser.HasManualControl)) throw new ServiceGoneException("browser_assistance_ended");
             return lease;
         }
 
@@ -226,8 +230,9 @@ namespace Jularr.Backend.Service.Core
 
         private sealed record LeaseState(string Phase, string? Error, BrowserViewport Viewport);
 
-        private sealed class Lease(Guid id, Guid owner, long acquisitionConnectionId, DateTimeOffset expiresAt, BrowserViewport viewport, long? operationId)
+        private sealed class Lease(Guid id, Guid owner, long acquisitionConnectionId, DateTimeOffset expiresAt, BrowserViewport viewport, long? operationId, IBrowserInteraction browser)
         {
+            public IBrowserInteraction Browser { get; } = browser;
             public Guid Id { get; } = id;
             public Guid Owner { get; } = owner;
             public long AcquisitionConnectionId { get; } = acquisitionConnectionId;

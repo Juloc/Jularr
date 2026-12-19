@@ -23,6 +23,7 @@ namespace Jularr.Integrations.Logic.Browser
         private readonly SemaphoreSlim _slots = new(MaximumClients, MaximumClients);
         private readonly object _gate = new();
         private readonly HashSet<Task> _clients = [];
+        private CancellationTokenSource _generation = new();
         private Task? _accept;
         private bool _disposed;
 
@@ -55,7 +56,7 @@ namespace Jularr.Integrations.Logic.Browser
                     continue;
                 }
 
-                var task = HandleAsync(incoming);
+                var task = HandleAsync(incoming, Volatile.Read(ref _generation).Token);
                 lock (_gate) _clients.Add(task);
                 _ = task.ContinueWith(done =>
                 {
@@ -65,10 +66,10 @@ namespace Jularr.Integrations.Logic.Browser
             }
         }
 
-        private async Task HandleAsync(TcpClient incoming)
+        private async Task HandleAsync(TcpClient incoming, CancellationToken generation)
         {
             using (incoming)
-            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, generation))
             {
                 deadline.CancelAfter(TimeSpan.FromSeconds(30));
                 try
@@ -193,6 +194,9 @@ namespace Jularr.Integrations.Logic.Browser
             hostname = target.IdnHost;
             return hostname.Length is > 0 and <= 253;
         }
+
+        // Closes every open connection and every one still being set up; the next CONNECT asks the route again.
+        public void DropConnections() => Interlocked.Exchange(ref _generation, new CancellationTokenSource()).Cancel();
 
         public void Dispose()
         {
