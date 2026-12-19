@@ -1,5 +1,6 @@
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Activity.V1;
+using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Service;
@@ -268,10 +269,12 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
     public sealed class ReadDownloadClientsV1 : AdminService<ReadDownloadClientsParametersV1>
     {
         private readonly DownloadSpeeds _speeds;
+        private readonly VpnTunnels _tunnels;
 
-        internal ReadDownloadClientsV1(DownloadSpeeds speeds)
+        internal ReadDownloadClientsV1(DownloadSpeeds speeds, VpnTunnels tunnels)
         {
             _speeds = speeds;
+            _tunnels = tunnels;
         }
 
         // The name of a client's speed line (and of its live figures): its kind, and the connection of SABnzbd and qBittorrent.
@@ -343,8 +346,34 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             var clients = await Context.ReadSql.ReadListAsync<DownloadClientV1>(sql, CancellationToken);
 
+            // The profile ids (never names, addresses or keys) are read only when the torrent engine has a tab and the VPN module is on.
+            (VpnTunnelPhase Phase, string? ExitCountryCode)? tunnel = null;
+            if (clients.Any(client => client.DownloadClientKindId == DownloadClientKind.Torrent))
+            {
+                var vpnSql = new SqlStatement();
+                vpnSql.Statement =
+                    """
+                    SELECT
+                        profile."Id"
+                    FROM
+                        "VpnProfiles" AS profile
+                    WHERE
+                        EXISTS (SELECT 1 FROM "InstanceModules" AS module WHERE module."Key" = 'Vpn' AND module."IsEnabled")
+                    ORDER BY
+                        profile."Id"
+                    LIMIT 100;
+                    """;
+                var ids = (await Context.ReadSql.ReadListAsync<VpnProfileIdData>(vpnSql, CancellationToken)).Select(profile => profile.Id).ToArray();
+                tunnel = DownloadClientNetworkPaths.TunnelOf(ids, _tunnels.Read, _tunnels.Health());
+            }
+
             // Every read adds each client's speed to its short line in the page's header.
-            return new BaseDataList<DownloadClientV1>([.. clients.Select(client => client.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond)))]);
+            return new BaseDataList<DownloadClientV1>([.. clients.Select(client =>
+            {
+                var path = DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId);
+                var withPath = client.WithNetworkPath(path, path == NetworkPathType.Vpn ? tunnel?.Phase : null, path == NetworkPathType.Vpn ? tunnel?.ExitCountryCode : null);
+                return withPath.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond));
+            })]);
         }
     }
 
