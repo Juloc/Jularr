@@ -14,10 +14,11 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The Downloads page (stage 2, first admin page): what is being downloaded, by which client, and over which network, so a download that should go through the VPN never hides that it does not.
-/// Read only: pausing, moving and removing stay on the old page (/Admin/Downloads). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// Per download: pause or resume, put first, remove (after a question, <see cref="DownloadRemovePage"/>); for the queue: pause all, resume all (of the chosen client). Only what the download's client can do is offered. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page("/downloads", Permission)]
-public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity) : Page
+public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ApplyActivityDownloadsV1 apply,
+    PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause) : Page
 {
     /// <summary>Only the base administrator (no other role names it): the backend then checks its own right for the mapped account.</summary>
     public const string Permission = "downloads.read";
@@ -50,6 +51,37 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             downloadClientKindId: chosen?.DownloadClientKindId, acquisitionConnectionId: chosen?.AcquisitionConnectionId), c.Ct)).Items;
     }
 
+    // ---- the actions: one post door, the field "do" says which (PRG back to the same filter and page) ----
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var client = form.Get("client");
+        var page = int.TryParse(form.Get("page"), out var n) ? Math.Clamp(n, 1, 1000) : 1;
+        var action = form.Get("do");
+        var operation = long.TryParse(form.Get("id"), out var id) && id > 0 ? id : 0;
+        if (action is not ("pause" or "resume" or "top" or "queue_pause" or "queue_resume") || (action is "pause" or "resume" or "top" && operation == 0))
+            return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+
+        switch (action)
+        {
+            case "pause" or "resume":
+                await pause.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(operation), new PauseActivityDownloadDataV1(action == "pause"), c.Ct);
+                break;
+            case "top":
+                await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1([operation], DownloadBulkActionType.MoveToTop), c.Ct);
+                break;
+            default:
+                // the chosen client's part of the queue (a SABnzbd or qBittorrent by its connection), or all of it
+                var picked = (await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)).FirstOrDefault(x => string.Equals(ClientKey(x), client, StringComparison.OrdinalIgnoreCase));
+                await pauseQueue.ExecuteAsync<UpdateResult>(new PauseActivityQueueParametersV1(picked?.DownloadClientKindId,
+                    picked?.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null), new PauseActivityDownloadDataV1(action == "queue_pause"), c.Ct);
+                break;
+        }
+        return PageResult.Redirect(Address(client.Length == 0 ? null : client, page), "downloads.hint.done");
+    }
+
     private static string ClientKey(DownloadClientV1 client) => ReadDownloadClientsV1.Key(client.DownloadClientKindId, client.AcquisitionConnectionId);
 
     public override void Define(PageBody page)
@@ -57,6 +89,13 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Title("downloads.title");
         page.Action(new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet));
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
+
+        // pause all / resume all: two small forms of the page, their buttons stand in the page's bar (a button names its form by id)
+        foreach (var (id, action) in new[] { ("queue-pause", "queue_pause"), ("queue-resume", "queue_resume") })
+            page.Add(new Form("/downloads", new HiddenField("do", action), new HiddenField("client", _client ?? ""), new HiddenField("page", _pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                { Id = id, Layout = "" });
+        page.Action(new Button("downloads.pause_all", ButtonKind.Quiet) { FormId = "queue-pause", IconName = Ic.Pause });
+        page.Action(new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right });
 
         page.Add(new Muted(new Compose((ref Html h) => Summary(ref h))));
         if (_clients.Any(client => client.NetworkPath == NetworkPathType.Vpn && Tunnel(client) == TunnelState.None))
@@ -75,7 +114,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Add(new FoldCard("downloads.history", history.Length == 0 ? new Muted("downloads.history_empty") : new RowList(history)));
     }
 
-    private static string Address(string? client, int page) =>
+    internal static string Address(string? client, int page) =>
         "/downloads" + (client is null && page <= 1 ? "" : "?" + string.Join('&', new[] { client is null ? null : "client=" + Uri.EscapeDataString(client), page > 1 ? "page=" + page : null }.OfType<string>()));
 
     // ---- the status line: sums over the clients ----
@@ -159,8 +198,23 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var speed = item.BytesPerSecond is > 0 and var rate ? " · " + Fmt.Rate(ref h, rate) : "";
         var meter = new Meter(percent, 100) { Text = Fmt.Percent(ref h, percent / 100.0) + speed, Tone = tone == "fail" ? "danger" : "" };
         var line = new Compose((ref Html w) => SubLine(ref w, item, true));
-        new ListRow(null, new Text(TitleOf(item)), line, Chip(key, tone)) { Extra = [meter] }.Write(ref h);
+        new ListRow(null, new Text(TitleOf(item)), line, Chip(key, tone), new Menu("downloads.actions", [.. Actions(item)])) { Extra = [meter] }.Write(ref h);
     }
+
+    /// <summary>What this download's client can do: pause or resume only where the client pauses (<c>CanPause</c>: not the direct sources), put first wherever the client is known.</summary>
+    internal static IEnumerable<MenuItem> Actions(ActivityItemV1 item, string? client, int page)
+    {
+        var id = item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var back = new[] { ("id", id), ("client", client ?? ""), ("page", page.ToString(System.Globalization.CultureInfo.InvariantCulture)) };
+        if (item.CanPause)
+            yield return item.DownloadStateTypeId == DownloadStateType.Paused
+                ? MenuItem.Post("downloads.resume", "/downloads", Ic.Right, false, [("do", "resume"), .. back])
+                : MenuItem.Post("downloads.pause", "/downloads", Ic.Pause, false, [("do", "pause"), .. back]);
+        if (item.DownloadClientKindId is not null) yield return MenuItem.Post("downloads.top", "/downloads", Ic.Sort, false, [("do", "top"), .. back]);
+        yield return MenuItem.Link("downloads.remove", DownloadRemovePage.Address(item.Id, client, page), Ic.Trash, danger: true, dialog: true);
+    }
+
+    private IEnumerable<MenuItem> Actions(ActivityItemV1 item) => Actions(item, _client, _pageNumber);
 
     private void HistoryRow(ref Html h, ActivityItemV1 item)
     {
