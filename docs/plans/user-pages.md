@@ -77,8 +77,29 @@ so this list is input for that rebuild, not a list of fixes for the old Razor pa
 - Anime browses by season first (AniList).
 
 ## 3. Mockups shown to the owner
-A: a calm start per type with fixed rows and the filter in a sheet. B: one list with an always visible filter bar and "Have it / Can request / All" first.
-C: a details head with one main button per state and a language box, and the same states as one corner on the card.
+The first mockups (own CSS and placeholder pictures) were rejected. The base is GPT's Jularr draft of 19 December (start and works page,
+in the handover's `gpt/an-claude/`); the changes below were built on top of it as two add-on scripts and checked at 375 px and wide,
+light and dark (handover `look/jularr-user-mockups/gpt-start.html`; serve the folder over http, local scripts do not run from a file).
 
-## 4. Decisions and plan for stage 2
-(filled in after the owner's choice)
+## 4. Decisions (docs/DECISIONS.md, 2026-12-19)
+- One menu item per medium: Alles, Filme, Serien, Anime, Manga, Light Novels, Bücher, Musik, Spiele. "Alles" offers only filters that fit every medium.
+  The medium replaces today's mode bar and type tabs; the other user pages no longer filter by it silently.
+- One row of lists per page: Für dich, Im Trend, Top 100, Neu, plus the medium's own (Anime: Diese Saison, Nächste Saison, Allzeit beliebt;
+  Manga: Manhwa; Filme, Serien, Spiele: Demnächst; Bücher: Klassiker). "Für dich" is the hero and rows; the Top 10 row opens as Top 100.
+- "Filter" opens one large menu of tag groups: Verfügbar, Sprache (Deutsche Synchro, Deutsche Untertitel, Deutsche Ausgabe), Genre, Jahr,
+  Bewertung, Fortschritt, then the medium's own (Anime: Saison, Format, Vorlage, Status; Filme: Länge, Bild; Manga: Herkunft ...).
+  Chosen filters stand as removable tags under the row and stay when another list is chosen. "Sortieren" is its own button.
+- Wide there is no top bar: the search is at the front of the list row, the profile under "Einstellungen". The hero loses the counter,
+  gets a small pause in front and a dot that fills until the picture changes. Icons a little smaller.
+
+Still open (shown, not decided): the "Ansicht" menu after "Sortieren" (tiles or list, size by a slider of four steps), the card itself
+(state and "DE" on the card: none, corner or line), and the details head with a language box ("there is a German dub" apart from "ours is German").
+
+## 5. Plan for stage 2 (browsing area of docs/BASE-MIGRATION.md)
+1. Base parts first (C-14): a medium side list, the list row with search, filter and sort buttons, the large tag menu and the tag line,
+   the hero controls (pause, filling dot); MediaCard gains a state and a language mark once the card is decided; a list row (cover, name,
+   description, tags, action) for the "Liste" view.
+2. Jularr data: one filter model per medium with the generic groups shared; the language groups read MyDubList (anime) and the files'
+   audio and subtitle tracks (ours), editions for books; filters and sort in the address, the view and size per person.
+3. Pages: Discover per medium, then Library, Favorites, Requests, Calendar, Search on the same row and menu; Details last with the card.
+4. Each page checked at 375 and 1440 px, light and dark, against the mockup, before the old page is removed.
