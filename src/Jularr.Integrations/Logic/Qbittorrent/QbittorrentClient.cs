@@ -12,6 +12,7 @@ namespace Jularr.Integrations.Logic.Qbittorrent
         private const string LoginPath = "/api/v2/auth/login";
         private const string VersionPath = "/api/v2/app/version";
         private const string PreferencesPath = "/api/v2/app/preferences";
+        private const string MainDataPath = "/api/v2/sync/maindata";
         private const string InfoPath = "/api/v2/torrents/info";
         private const string AddPath = "/api/v2/torrents/add";
         private const string DeletePath = "/api/v2/torrents/delete";
@@ -166,6 +167,21 @@ namespace Jularr.Integrations.Logic.Qbittorrent
             // 409: the client does not queue torrents, so there is no order to change.
             if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.Conflict) throw new QbittorrentException("The torrent client did not move the torrent.");
         }
+
+        // The public addresses the client reports for itself (qBittorrent 5 and later); a missing one is null. This is the address the client's peers see, so behind its own VPN it is the VPN's.
+        public async Task<QbittorrentExternalAddresses> GetExternalAddressesAsync(QbittorrentConnection connection, CancellationToken ct)
+        {
+            var session = await LoginAsync(connection, ct);
+            if (session is null) throw new QbittorrentException("The torrent client did not accept the login.");
+            using var response = await SendAsync(connection, session, HttpMethod.Get, MainDataPath, null, ct);
+            if (!response.IsSuccessStatusCode) throw new QbittorrentException("The torrent client did not answer its state.");
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            if (!document.RootElement.TryGetProperty("server_state", out var state) || state.ValueKind != JsonValueKind.Object) return new QbittorrentExternalAddresses(null, null);
+            return new QbittorrentExternalAddresses(NonEmpty(ReadString(state, "last_external_address_v4")), NonEmpty(ReadString(state, "last_external_address_v6")));
+        }
+
+        private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
         // The client's own download limit in bytes per second; 0 is none.
         public async Task<long> GetDownloadLimitAsync(QbittorrentConnection connection, CancellationToken ct)

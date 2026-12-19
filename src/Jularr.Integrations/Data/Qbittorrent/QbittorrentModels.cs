@@ -125,6 +125,9 @@ namespace Jularr.Integrations.Data.Qbittorrent
 
     internal sealed record QbittorrentFile(string Name, long SizeBytes, double Progress, bool IsSelected);
 
+    // What the client reports as its own public addresses (null when it does not say, e.g. before qBittorrent 5).
+    internal sealed record QbittorrentExternalAddresses(string? V4, string? V6);
+
     internal sealed class QbittorrentSnapshot
     {
         public QbittorrentSnapshot(IReadOnlyList<QbittorrentTorrent> torrents)

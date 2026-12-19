@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using Jularr.Backend.Data.Admin.Activity.V1;
 using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Logic.Network;
@@ -25,6 +28,17 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             var leased = profileIds.Select(read).FirstOrDefault(tunnel => tunnel.Leases > 0);
             var tunnel = leased ?? read(profileIds.FirstOrDefault(id => health.Any(entry => entry.ProfileId == id), profileIds[0]));
             return (tunnel.Phase, tunnel.ExitCountryCode);
+        }
+
+        // qBittorrent's own public address against the server's: the same family is compared (IPv4 to IPv4, IPv6 to IPv6); a missing or unreadable
+        // address, or a server address of a family the client did not report, proves nothing.
+        public static ExternalExitCheck ExitOf(string? clientV4, string? clientV6, string? hostAddress)
+        {
+            if (!IPAddress.TryParse(hostAddress, out var host)) return ExternalExitCheck.Unknown;
+            if (host.IsIPv4MappedToIPv6) host = host.MapToIPv4();
+            var client = host.AddressFamily == AddressFamily.InterNetwork ? clientV4 : clientV6;
+            if (!IPAddress.TryParse(client, out var own) || own.AddressFamily != host.AddressFamily) return ExternalExitCheck.Unknown;
+            return own.Equals(host) ? ExternalExitCheck.SameAsHost : ExternalExitCheck.OwnVpn;
         }
     }
 }

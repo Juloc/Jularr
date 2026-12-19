@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Admin.Activity.V1;
 using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Logic.Network;
@@ -16,6 +17,31 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(NetworkPathType.Direct, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Direct));
             Assert.AreEqual(NetworkPathType.External, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Sabnzbd));
             Assert.AreEqual(NetworkPathType.External, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Qbittorrent));
+        }
+
+        [TestMethod]
+        public void ExitOf_DifferentAddress_IsOwnVpn()
+        {
+            Assert.AreEqual(ExternalExitCheck.OwnVpn, DownloadClientNetworkPaths.ExitOf("198.51.100.7", null, "192.0.2.10"));
+            Assert.AreEqual(ExternalExitCheck.OwnVpn, DownloadClientNetworkPaths.ExitOf(null, "2001:db8::7", "2001:db8::10"));
+        }
+
+        [TestMethod]
+        public void ExitOf_SameAddress_IsSameAsHost()
+        {
+            Assert.AreEqual(ExternalExitCheck.SameAsHost, DownloadClientNetworkPaths.ExitOf("192.0.2.10", null, "192.0.2.10"));
+            Assert.AreEqual(ExternalExitCheck.SameAsHost, DownloadClientNetworkPaths.ExitOf(null, "2001:db8:0:0::10", "2001:db8::10"));
+        }
+
+        [TestMethod]
+        public void ExitOf_OtherFamilyOrMissing_IsUnknown()
+        {
+            // The host is IPv4 but the client only reports IPv6 (and the reverse): nothing is compared.
+            Assert.AreEqual(ExternalExitCheck.Unknown, DownloadClientNetworkPaths.ExitOf(null, "2001:db8::7", "192.0.2.10"));
+            Assert.AreEqual(ExternalExitCheck.Unknown, DownloadClientNetworkPaths.ExitOf("198.51.100.7", null, "2001:db8::10"));
+            Assert.AreEqual(ExternalExitCheck.Unknown, DownloadClientNetworkPaths.ExitOf(null, null, "192.0.2.10"));
+            Assert.AreEqual(ExternalExitCheck.Unknown, DownloadClientNetworkPaths.ExitOf("198.51.100.7", null, null));
+            Assert.AreEqual(ExternalExitCheck.Unknown, DownloadClientNetworkPaths.ExitOf("not an address", null, "192.0.2.10"));
         }
 
         private static VpnTunnelV1 Tunnel(VpnTunnelPhase phase, string? country, int leases) => new(phase, null, null, null, 0, 0, null, country, null, false, leases, null);

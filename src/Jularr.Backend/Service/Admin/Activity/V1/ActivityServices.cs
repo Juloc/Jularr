@@ -12,6 +12,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Qbittorrent;
 
 namespace Jularr.Backend.Service.Admin.Activity.V1
 {
@@ -271,11 +272,15 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
     {
         private readonly DownloadSpeeds _speeds;
         private readonly VpnTunnels _tunnels;
+        private readonly QbittorrentClient _qbittorrent;
+        private readonly QbittorrentExitChecks _exits;
 
-        internal ReadDownloadClientsV1(DownloadSpeeds speeds, VpnTunnels tunnels)
+        internal ReadDownloadClientsV1(DownloadSpeeds speeds, VpnTunnels tunnels, QbittorrentClient qbittorrent, QbittorrentExitChecks exits)
         {
             _speeds = speeds;
             _tunnels = tunnels;
+            _qbittorrent = qbittorrent;
+            _exits = exits;
         }
 
         // The name of a client's speed line (and of its live figures): its kind, and the connection of SABnzbd and qBittorrent.
@@ -368,11 +373,27 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 tunnel = DownloadClientNetworkPaths.TunnelOf(ids, _tunnels.Read, _tunnels.Health());
             }
 
+            // Each qBittorrent connection is checked at most once a minute: the ones without a fresh answer are read now, and qBittorrent is asked after the read gives its connection back.
+            var exits = new Dictionary<long, ExternalExitCheck>();
+            var stale = new List<(long Id, AcquisitionConnectionData Connection)>();
+            foreach (var id in clients.Where(client => client.DownloadClientKindId == DownloadClientKind.Qbittorrent && client.AcquisitionConnectionId is not null).Select(client => client.AcquisitionConnectionId!.Value))
+            {
+                if (_exits.Known(id) is { } known) exits[id] = known;
+                else stale.Add((id, await Context.ReadAcquisitionConnectionAsync(id, CancellationToken)));
+            }
+
+            if (stale.Count > 0)
+            {
+                await Context.EndReadAsync(CancellationToken);
+                foreach (var (id, connection) in stale) exits[id] = await _exits.CheckAsync(_qbittorrent, id, connection, CancellationToken);
+            }
+
             // Every read adds each client's speed to its short line in the page's header.
             return new BaseDataList<DownloadClientV1>([.. clients.Select(client =>
             {
                 var path = DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId);
                 var withPath = client.WithNetworkPath(path, path == NetworkPathType.Vpn ? tunnel?.Phase : null, path == NetworkPathType.Vpn ? tunnel?.ExitCountryCode : null);
+                if (client.AcquisitionConnectionId is { } connectionId && exits.TryGetValue(connectionId, out var exit)) withPath = withPath.WithExternalExit(exit);
                 return withPath.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond));
             })]);
         }
