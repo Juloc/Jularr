@@ -4,7 +4,9 @@ using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Admin.Wanted.V1;
+using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Data.Newznab;
 using Jularr.Integrations.Data.Sabnzbd;
 using Jularr.Integrations.Data.Qbittorrent;
@@ -72,8 +74,14 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 // A login and one command prove the news server.
                 try
                 {
-                    await _usenet.TestAsync(connection, ct);
+                    // The tunnel comes from the profiles read before (a context runs one batch at a time, and probes run together).
+                    await _usenet.TestAsync(connection, token => _routes.AcquireAsync(scope, connection.UseVpn, token), ct);
                     return (new AcquisitionConnectionTestV1(true, null, null, []), null);
+                }
+                catch (TunnelUnavailableException exception)
+                {
+                    // A VPN server with no verified tunnel is not tried at all.
+                    return (new AcquisitionConnectionTestV1(false, exception.ReasonKey, null, []), null);
                 }
                 catch (UsenetException exception)
                 {

@@ -391,7 +391,8 @@ namespace Jularr.Integrations.Logic.Usenet
                         // A session in step with the server waits for the next pass.
                         if (session is not null)
                         {
-                            if (inFlight.Count == 0 && !session.IsBroken && failure is null) Return(key, session);
+                            // A session through a lease ends with the pass: the lease and its tunnel do not outlive it.
+                            if (inFlight.Count == 0 && !session.IsBroken && failure is null && server.Connector is null) Return(key, session);
                             else await session.DisposeAsync();
                         }
                     }
@@ -486,6 +487,6 @@ namespace Jularr.Integrations.Logic.Usenet
 
         // Sessions are shared only between passes for the same server and login.
         private static string Key(UsenetServer server) =>
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', server.Host, server.Port, server.UseTls, server.Username, server.Password))));
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', server.Host, server.Port, server.UseTls, server.Connector is not null, server.Username, server.Password))));
     }
 }
