@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using Base.Accounts;
 using Base.Service;
 using Jularr.Backend.Data.Enums.Sql;
+using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Data.Logic.Session;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Session;
