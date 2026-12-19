@@ -295,7 +295,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             // Keep remote I/O outside transactions. Jularr's own torrent engine is ready with its lock proven and a verified VPN tunnel.
             var (result, capabilities) = connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Torrent
                 ? (await TestTorrentEngineAsync(), null)
-                : await _probe.TestAsync(connection, CancellationToken);
+                : await _probe.TestAsync(Context, connection, CancellationToken);
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.SaveAcquisitionConnectionCheckAsync(new AcquisitionConnectionCheckData(connection.Id, connection.Version, capabilities, result.ErrorKey), ct);

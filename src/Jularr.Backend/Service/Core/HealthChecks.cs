@@ -120,7 +120,7 @@ namespace Jularr.Backend.Service.Core
                 tests.Add(test);
                 asked.Add(test.Service = AskAsync(HealthCheckLogic.ServiceType(row), "connection:" + row.Id, row.ConnectionName, "acquisition_unavailable", async token =>
                 {
-                    var (result, capabilities) = await connectionProbe.TestAsync(data, token);
+                    var (result, capabilities) = await connectionProbe.TestAsync(ctx, data, token);
                     test.Capabilities = capabilities;
                     return result.ErrorKey;
                 }, ct));
