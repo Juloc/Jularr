@@ -1747,6 +1747,34 @@ namespace Jularr.Backend.Tests
 
         // A migration file that is not embedded (or misnamed) would silently never run.
         [TestMethod]
+        public async Task BaseSessionMigration_KeepsTheSessions_AndEveryRowHasExactlyOneProof()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(BaseSessionMigration_KeepsTheSessions_AndEveryRowHasExactlyOneProof));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await InsertWorkAsync(cs);
+            await ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", \"TokenHash\", \"ExpiresAt\") VALUES (41, decode(repeat('0a', 32), 'hex'), now() + interval '1 day');");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0076_account_sessions_base.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"AccountSessions\" WHERE \"TokenHash\" IS NOT NULL AND \"BaseSessionId\" IS NULL;"));
+
+            // A row with a base session id and no hash is allowed once; a second one with the same id, one with both proofs and one with none are not.
+            await ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", \"BaseSessionId\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000b', now() + interval '1 day');");
+            foreach (var (insert, constraint) in new[]
+            {
+                ("\"BaseSessionId\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000b', now() + interval '1 day'", "UX_AccountSessions_BaseSessionId"),
+                ("\"BaseSessionId\", \"TokenHash\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000c', decode(repeat('0b', 32), 'hex'), now() + interval '1 day'", "CK_AccountSessions_Proof"),
+                ("\"ExpiresAt\") VALUES (41, now() + interval '1 day'", "CK_AccountSessions_Proof"),
+            })
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", " + insert + ");"));
+                Assert.AreEqual(constraint, error.ConstraintName);
+            }
+        }
+
+        [TestMethod]
         public void Migrations_AreEmbeddedFromTheMigrationsFolder_ContiguousFromTwo()
         {
             var folder = Path.Combine(RepositoryRoot(), "database", "migrations");

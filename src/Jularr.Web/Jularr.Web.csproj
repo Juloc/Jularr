@@ -10,6 +10,10 @@
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the app id and schema the old host shares (one source file, so neither host references the other) -->
+    <Compile Include="..\Shared\BaseHostIdentity.cs" Link="BaseHostIdentity.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />

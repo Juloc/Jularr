@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Base.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -87,6 +88,7 @@ namespace Jularr.Backend.Service.Core
         public const string DeviceApprovalRateLimit = "device-approval";
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
+        public const string BaseSessionScheme = "jularr.base";
         public const string DeviceTokenHeader = "Jularr-Device-Token";
         public const string AdminPolicyName = "jularr.admin";
         public const string StorageReadPolicyName = "storage.read";
@@ -116,6 +118,9 @@ namespace Jularr.Backend.Service.Core
             // Web requests and background work draw on pools of their own.
             var webStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WebStatementTimeout") ?? SqlLanes.WebStatementTimeout;
             var workerStatementTimeout = configuration.GetValue<TimeSpan?>("Database:WorkerStatementTimeout") ?? SqlLanes.WorkerStatementTimeout;
+            // The sessions of the base host live in its schema of this same database; its own data source, its own pool, and the Search Path is base's schema alone (base refuses any other).
+            services.AddKeyedSingleton("jularr.base", (_, _) => Base.Data.Database.Create(new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = null }.ConnectionString, null, Jularr.Shared.BaseHostIdentity.Schema));
+            services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>("jularr.base")));
             services.AddSingleton(_ => SqlDatabase.Create(connectionString, SqlLane.Web, SqlLanes.WebPoolSize, SqlLanes.WebIdleInTransaction, webStatementTimeout));
             services.AddKeyedSingleton(SqlLane.Worker, (_, _) => SqlDatabase.Create(connectionString, SqlLane.Worker, SqlLanes.WorkerPoolSize, SqlLanes.WorkerIdleInTransaction, workerStatementTimeout));
             services.AddHostedService<SqlLaneMonitor>();
@@ -351,8 +356,12 @@ namespace Jularr.Backend.Service.Core
             // Token requests never read cookies.
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
+                .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
+                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
                 .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
-                    http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme : CookieAuthenticationDefaults.AuthenticationScheme);
+                    http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
+                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
+                    : CookieAuthenticationDefaults.AuthenticationScheme);
             services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
             {
                 if (options.SchemeMap.ContainsKey(CookieAuthenticationDefaults.AuthenticationScheme))
