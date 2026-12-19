@@ -28,18 +28,18 @@ namespace Jularr.E2E.Tests
                 Assert.AreEqual(0, await menu.Locator(".menu-group__label").EvaluateAllAsync<int>("labels => labels.filter(label => label.textContent.trim() === '').length"), "Every group has its name.");
 
                 // A click on an entry swaps the page in place and the mark follows it; the group of the page is tinted.
-                await menu.Locator(".menu-entry", new() { HasText = "Jobs" }).ClickAsync();
-                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/Jobs/Tasks$"));
-                await Assertions.Expect(menu.Locator(".menu-entry.is-active")).ToHaveAttributeAsync("href", "/Admin/Jobs/Tasks");
+                await menu.Locator(".menu-entry", new() { HasText = "Maintenance" }).ClickAsync();
+                await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/System$"));
+                await Assertions.Expect(menu.Locator(".menu-entry.is-active")).ToHaveAttributeAsync("href", "/Admin/System");
                 await Assertions.Expect(menu.Locator(".menu-group--current")).ToHaveCountAsync(1);
                 Assert.AreEqual("same document", await page.EvaluateAsync<string>("window.menuMarker"));
 
-                // The settings are one entry with five pages in one row; a chip swaps the page and the entry stays marked.
+                // The settings are one entry with four pages in one row; a chip swaps the page and the entry stays marked.
                 await menu.Locator(".menu-entry", new() { HasText = "Settings" }).ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/Instance$"));
                 var row = page.Locator("main .navigation-tabs");
                 await Assertions.Expect(row).ToHaveCountAsync(1);
-                await Assertions.Expect(row.Locator(".navigation-tabs__link")).ToHaveCountAsync(5);
+                await Assertions.Expect(row.Locator(".navigation-tabs__link")).ToHaveCountAsync(4);
                 await row.GetByRole(AriaRole.Link, new() { Name = "Modules", Exact = true }).ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/Instance/Modules$"));
                 await Assertions.Expect(row.Locator("[aria-current=page]")).ToHaveTextAsync("Modules");

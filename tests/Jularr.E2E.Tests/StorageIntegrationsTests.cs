@@ -62,11 +62,11 @@ namespace Jularr.E2E.Tests
                 Assert.IsFalse(await page.Locator("body").EvaluateAsync<bool>("body => body.scrollWidth > innerWidth + 1"));
                 await Evidence.SaveAsync(page, "storage-cards-" + width);
 
-                // Download storage is the other chip of the same row.
+                // Storage is an entry of one page; download storage is a chip of the Downloads entry.
+                Assert.AreEqual(0, await page.Locator("main .navigation-tabs").CountAsync());
+                await page.GotoAsync("/Admin/DownloadStorage");
                 Assert.AreEqual(1, await page.Locator("main .navigation-tabs").CountAsync());
-                await Steps.FollowAsync(page, page.GetByRole(AriaRole.Navigation, new() { Name = "Pages of this area" }).GetByRole(AriaRole.Link, new() { Name = "Download storage", Exact = true }));
-                Assert.IsTrue(page.Url.EndsWith("/Admin/DownloadStorage", StringComparison.Ordinal));
-                Assert.AreEqual(1, await page.Locator("main .navigation-tabs").CountAsync());
+                await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Pages of this area" }).GetByRole(AriaRole.Link, new() { Name = "Servers", Exact = true })).ToHaveCountAsync(1);
                 CollectionAssert.AreEqual(Array.Empty<string>(), browser.Problems.ToArray());
             }
             catch

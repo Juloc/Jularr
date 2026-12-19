@@ -17,23 +17,28 @@ namespace Jularr.Backend.Tests
             // The Owner with the modules on sees every entry once; each links to the first of its pages.
             var html = await GetAsync(host, "/Admin/Dashboard");
             var entries = Entries(html);
-            foreach (var address in new[] { "/Admin/Dashboard", "/Admin/Queue", "/Admin/Wanted", "/Admin/Jobs/Tasks", "/Admin/Works", "/Admin/Library", "/Admin/Downloads", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed",
-                "/Admin/Downloads/Clients", "/Admin/Search", "/Admin/Acquisition", "/Admin/Acquisition/Profiles?tab=profiles", "/Admin/Acquisition/Sources", "/Admin/Providers", "/Admin/Storage", "/Admin/Accounts", "/Admin/Instance", "/Admin/Localization", "/Admin/System", "/Admin/Backup", "/Admin/Ai" })
+            foreach (var address in new[] { "/Admin/Dashboard", "/Admin/Queue", "/Admin/Works", "/Admin/Library", "/Admin/Downloads", "/Admin/Wanted", "/Admin/Search", "/Admin/Acquisition",
+                "/Admin/Acquisition/Profiles?tab=profiles", "/Admin/Providers", "/Admin/Storage", "/Admin/Ai", "/Admin/Accounts", "/Admin/Instance", "/Admin/Instance/Languages", "/Admin/System" })
             {
                 CollectionAssert.Contains(entries, address);
             }
 
-            Assert.AreEqual(22, entries.Count);
-            Assert.AreEqual(7, Regex.Matches(html, "<section class=\"menu-group").Count);
+            Assert.AreEqual(16, entries.Count);
+            Assert.AreEqual(6, Regex.Matches(html, "<section class=\"menu-group").Count);
             StringAssert.Contains(html, "class=\"menu-entry is-active\" href=\"/Admin/Dashboard\"");
 
-            // Downloads is a group: each of its pages is an entry of its own, so none has a chip row; the indexers keep theirs, without the former download clients page.
-            foreach (var address in new[] { "/Admin/Downloads", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients" })
+            // Downloads is one entry: its servers, speed, outside clients and download storage are chips of one row, and the entry stays marked on each.
+            foreach (var address in new[] { "/Admin/Downloads", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/DownloadStorage" })
             {
                 var page = await GetAsync(host, address);
-                Assert.IsFalse(page.Contains("navigation-tabs--filters", StringComparison.Ordinal), address);
-                StringAssert.Contains(page, "class=\"menu-entry is-active\" href=\"" + address + "\"", address);
+                var row = Row(page);
+                foreach (var sibling in new[] { "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/DownloadStorage" }) StringAssert.Contains(row, "href=\"" + sibling + "\"", address);
+                StringAssert.Contains(page, "class=\"menu-entry is-active\" href=\"/Admin/Downloads\"", address);
             }
+
+            // The sources are one entry: the indexers, the other sources, the takeover and the browser.
+            var sources = Row(await GetAsync(host, "/Admin/Acquisition/Sources"));
+            foreach (var sibling in new[] { "/Admin/Acquisition", "/Admin/Acquisition/Takeover", "/Admin/Browser" }) StringAssert.Contains(sources, "href=\"" + sibling + "\"");
 
             // The quality profiles are an entry of their own: their five tabs are its chips.
             var rules = Row(await GetAsync(host, "/Admin/Acquisition/Profiles"));
@@ -44,7 +49,7 @@ namespace Jularr.Backend.Tests
             // A module that is off takes its entries and chips with it.
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" IN ('Acquisition', 'Requests')");
             entries = Entries(await GetAsync(host, "/Admin/Dashboard"));
-            foreach (var address in new[] { "/Admin/Downloads", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/Acquisition", "/Admin/Acquisition/Profiles?tab=profiles", "/Admin/Acquisition/Sources", "/Admin/Wanted" })
+            foreach (var address in new[] { "/Admin/Downloads", "/Admin/Search", "/Admin/Acquisition", "/Admin/Acquisition/Profiles?tab=profiles", "/Admin/Wanted" })
             {
                 CollectionAssert.DoesNotContain(entries, address);
             }
@@ -55,10 +60,10 @@ namespace Jularr.Backend.Tests
             var accounts = await GetAsync(host, "/Admin/Accounts");
             Assert.IsFalse(accounts.Contains("navigation-tabs--filters", StringComparison.Ordinal), "An entry with one page has no chip row.");
 
-            // A media manager has no administration rights: no dashboard, jobs, settings or system entries.
+            // A media manager has no administration rights: no dashboard, settings, languages or maintenance entries.
             await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"AccountRoleTypeId\" = 3 WHERE \"Id\" = 41");
             var manager = Entries(await GetAsync(host, "/Admin/Queue"));
-            foreach (var address in new[] { "/Admin/Dashboard", "/Admin/Jobs/Tasks", "/Admin/Instance", "/Admin/System", "/Admin/Backup" })
+            foreach (var address in new[] { "/Admin/Dashboard", "/Admin/Instance", "/Admin/System" })
             {
                 CollectionAssert.DoesNotContain(manager, address);
             }
@@ -72,11 +77,11 @@ namespace Jularr.Backend.Tests
         {
             await using var host = await CreateAsync();
 
-            // Settings: five pages, one row, the page's own chip marked on each.
+            // Settings: four pages, one row, the page's own chip marked on each.
             foreach (var (address, current) in new[]
             {
                 ("/Admin/Instance", "/Admin/Instance"), ("/Admin/Instance/Modules", "/Admin/Instance/Modules"), ("/Admin/Instance/MediaTypes", "/Admin/Instance/MediaTypes"),
-                ("/Admin/Instance/Languages", "/Admin/Instance/Languages"), ("/Admin/Instance/Naming", "/Admin/Instance/Naming")
+                ("/Admin/Instance/Naming", "/Admin/Instance/Naming")
             })
             {
                 var html = await GetAsync(host, address);
@@ -86,9 +91,10 @@ namespace Jularr.Backend.Tests
                 StringAssert.Contains(row, "href=\"" + current + "\" class=\"navigation-tabs__link navigation-tabs__link--active\"", address);
             }
 
-            // The system pages, the jobs and the library share the same kind of row.
-            foreach (var (address, sibling) in new[] { ("/Admin/Logs", "/Admin/System"), ("/Admin/Transcoding", "/Admin/Jobs"), ("/Admin/Jobs/Tasks", "/Admin/Jobs"), ("/Admin/Queue/History", "/Admin/Queue"),
-                ("/Admin/Library/Files", "/Admin/Library/Unmatched") })
+            // Maintenance (server, jobs, logs, backups), the languages, the activity, the works with their matching and the library share the same kind of row.
+            foreach (var (address, sibling) in new[] { ("/Admin/Logs", "/Admin/System"), ("/Admin/Transcoding", "/Admin/Jobs"), ("/Admin/Jobs/Tasks", "/Admin/Jobs"), ("/Admin/Backup", "/Admin/Jobs/Tasks"),
+                ("/Admin/Localization", "/Admin/Instance/Languages"), ("/Admin/Instance/Speech", "/Admin/Localization"), ("/Admin/Queue/History", "/Admin/Queue"),
+                ("/Admin/Library/Unmatched", "/Admin/Works/Matches"), ("/Admin/Library/Files", "/Admin/Library/Versions") })
             {
                 var html = await GetAsync(host, address);
                 StringAssert.Contains(Row(html), "href=\"" + sibling + "\"", address);

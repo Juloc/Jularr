@@ -29,7 +29,7 @@
     .navigation-tabs__link { gap: 8px; padding: 7px 16px; }
 
     // The capsule is the room the pills' 44px taps need above and below them (NavigationTabs).
-    @media (max-width: 640px) { .navigation-tabs { padding-block: 7px; } }
+    @media (max-width: 640px) { .navigation-tabs { padding-block: 7px; } .navigation-tabs__link { min-height: 44px; } }
     .navigation-tabs__count { padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); opacity: 1; }
     .navigation-tabs__link--active .navigation-tabs__count { border-color: transparent; }
 }

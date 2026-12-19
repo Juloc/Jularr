@@ -2,7 +2,7 @@
 
 // The queue on the list kit, as Sonarr's one table: the grid of its columns at three widths (state, title, episode, its title, quality, language, protocol, time left,
 // progress, actions; the medium width drops the episode title, language and protocol, the narrow one also the episode and quality), the state icon, the line under
-// the title and the progress; then the drawer's parts. The groups and the live status below belong to the Jobs entry's Tasks, which load this sheet too.
+// the title and the progress; then the drawer's parts. The groups and the live status below belong to the Maintenance entry's Tasks, which load this sheet too.
 
 .activity-queue {
     --list-columns: 36px minmax(190px, 2.2fr) minmax(72px, .5fr) minmax(90px, .9fr) minmax(92px, .6fr) minmax(84px, .4fr) minmax(72px, .4fr) minmax(84px, .4fr) minmax(96px, .8fr) minmax(76px, auto);
