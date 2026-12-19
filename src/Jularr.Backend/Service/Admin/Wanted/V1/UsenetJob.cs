@@ -2,7 +2,9 @@ using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
+using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Data.Usenet;
 using Jularr.Integrations.Logic.Usenet;
 using Jularr.Integrations.Logic.Storage;
@@ -60,9 +62,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly ArchiveTools _tools;
         private readonly IDataProtector _protector;
         private readonly DownloadSpeeds _speeds;
+        private readonly NetworkRoutes _routes;
 
-        public UsenetJob(UsenetDownloader downloader, ArchiveTools tools, IDataProtectionProvider protection, DownloadSpeeds speeds)
+        public UsenetJob(UsenetDownloader downloader, ArchiveTools tools, IDataProtectionProvider protection, DownloadSpeeds speeds, NetworkRoutes routes)
         {
+            _routes = routes;
             _speeds = speeds;
             _downloader = downloader;
             _tools = tools;
@@ -72,7 +76,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         [GeneratedRegex(@"\.part0*(\d+)\.rar$", RegexOptions.IgnoreCase)]
         private static partial Regex RarPart();
 
-        public async Task<UsenetPassResult> RunAsync(AcquisitionConnectionData server, string staging, DateTimeOffset until, CancellationToken ct,
+        public async Task<UsenetPassResult> RunAsync(LogicContext context, AcquisitionConnectionData server, string staging, DateTimeOffset until, CancellationToken ct,
             DownloadStoragePaths paths, long operationId, Func<DownloadStateType, long, long, Task>? report = null, CancellationToken finish = default)
         {
             var settings = paths.Settings;
@@ -129,14 +133,31 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     reportGate.Release();
                 }
             }
+            // A server that chose VPN is reached only through a lease on a verified tunnel, held for this pass; without one the job waits, never connects directly.
+            VpnLease? lease;
             try
             {
-                progress = await _downloader.DownloadAsync(Server(server), files, directory, finished, until, maximumJobBytes, ct, settings.FreeSpaceReserveBytes!.Value,
+                lease = await _routes.AcquireAsync(context, server.UseVpn, ct);
+            }
+            catch (TunnelUnavailableException exception)
+            {
+                return new UsenetPassResult(UsenetPassState.Waiting, 0, announced, 0, exception.ReasonKey, progressed: false);
+            }
+
+            using var _ = lease;
+            try
+            {
+                progress = await _downloader.DownloadAsync(Server(server, lease), files, directory, finished, until, maximumJobBytes, ct, settings.FreeSpaceReserveBytes!.Value,
                     bytes => paths.ReserveWrite(operationId, directory, bytes), _speeds.Usenet.WaitAsync, ReportAsync, finish);
             }
             catch (UsenetStorageBudgetException)
             {
                 return new UsenetPassResult(UsenetPassState.Waiting, 0, announced, 0, "usenet_disk_budget", progressed: false);
+            }
+            catch (TunnelUnavailableException exception)
+            {
+                // The tunnel was lost during the pass: it ends, and nothing reconnects directly.
+                return new UsenetPassResult(UsenetPassState.Waiting, 0, announced, 0, exception.ReasonKey, progressed: false);
             }
 
             _speeds.RecordServer(server.Id, progress.Sessions, progress.DownloadedBytes, global::System.Diagnostics.Stopwatch.GetElapsedTime(started), progress.Done.Count + progress.Damaged.Count, progress.Damaged.Count);
@@ -232,14 +253,22 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             return new UsenetPassResult(UsenetPassState.Completed, 100, size, 0, outputPath: output);
         }
 
-        public Task TestAsync(AcquisitionConnectionData server, CancellationToken ct) => _downloader.TestAsync(Server(server), ct);
+        // The test goes the same way as the downloads: through a lease for a VPN server, and TunnelUnavailableException (vpn_unavailable) when there is none.
+        public Task TestAsync(LogicContext context, AcquisitionConnectionData server, CancellationToken ct) =>
+            TestAsync(server, token => _routes.AcquireAsync(context, server.UseVpn, token), ct);
+
+        internal async Task TestAsync(AcquisitionConnectionData server, Func<CancellationToken, Task<VpnLease?>> acquire, CancellationToken ct)
+        {
+            using var lease = await acquire(ct);
+            await _downloader.TestAsync(Server(server, lease), ct);
+        }
 
         // Without a port a news server answers on 563 with SSL and on 119 without.
-        private UsenetServer Server(AcquisitionConnectionData connection)
+        internal UsenetServer Server(AcquisitionConnectionData connection, VpnLease? lease)
         {
             var tls = connection.UseSsl ?? true;
             return new UsenetServer(connection.Host!, connection.Port ?? (tls ? 563 : 119), tls, connection.Username,
-                connection.ProtectedApiKey is null ? null : AcquisitionConnectionInput.Unprotect(_protector, connection.ProtectedApiKey), connection.MaxConnections ?? 8);
+                connection.ProtectedApiKey is null ? null : AcquisitionConnectionInput.Unprotect(_protector, connection.ProtectedApiKey), connection.MaxConnections ?? 8, lease is null ? null : lease.ConnectAsync);
         }
 
         private static bool IsFirstVolume(string path)

@@ -101,6 +101,91 @@ public sealed class DownloadsPageTests
         await app.StopAsync();
     }
 
+    private static async Task<(HttpStatusCode Status, string Body, string? Location)> PostAsync(WebApplication app, string path, string token, params (string Name, string Value)[] fields)
+    {
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        var cookie = Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + token;
+        request.Headers.Add("Cookie", cookie);
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Host = "localhost";
+        // the form's token is the session's (a script may send the header instead)
+        request.Headers.Add(RequestChecks.Header, "1");
+        request.Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Name, f.Value)));
+        using var response = await client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task AdminPausesAndRemovesADownloadAndAMemberCannotPost()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await StartAsync(db);
+        var (admin, member) = await PeopleAsync(app, db);
+
+        var (_, page) = await GetAsync(app, "/downloads", admin);
+        Assert.Contains("value=\"pause\"", page);
+        Assert.Contains("/downloads/remove/1", page);
+
+        var (status, _, location) = await PostAsync(app, "/downloads", admin, ("do", "pause"), ("id", "1"), ("client", "Usenet"));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal("/downloads?client=Usenet", location);
+        Assert.Equal(["3"], await db.ColumnAsync("SELECT \"DownloadStateTypeId\"::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 1"));
+        var (_, paused) = await GetAsync(app, "/downloads", admin);
+        Assert.Contains("value=\"resume\"", paused);
+
+        // the question names the choice; the post takes the download out and sends back to the same filter
+        var (dialogStatus, dialog) = await GetAsync(app, "/downloads/remove/2?client=Torrent", admin);
+        Assert.Equal(HttpStatusCode.OK, dialogStatus);
+        Assert.Contains("name=\"block\"", dialog);
+        var (removed, _, back) = await PostAsync(app, "/downloads/remove/2", admin, ("client", "Torrent"), ("block", "1"));
+        Assert.Equal(HttpStatusCode.SeeOther, removed);
+        Assert.Equal("/downloads?client=Torrent", back);
+        Assert.Equal(["0"], await db.ColumnAsync("SELECT count(*)::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
+
+        var (memberPause, _, _) = await PostAsync(app, "/downloads", member, ("do", "pause"), ("id", "3"));
+        Assert.Equal(HttpStatusCode.Forbidden, memberPause);
+        var (memberRemove, _, _) = await PostAsync(app, "/downloads/remove/3", member);
+        Assert.Equal(HttpStatusCode.Forbidden, memberRemove);
+        Assert.Equal(["2"], await db.ColumnAsync("SELECT \"DownloadStateTypeId\"::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 3"));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnActionAClientCannotDoIsNotOffered()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await StartAsync(db);
+        var (admin, _) = await PeopleAsync(app, db);
+
+        // a download of an indexer connection (no download client behind it) can neither be paused nor put first; it can still be removed
+        await db.ExecAsync("""
+            INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl") VALUES (4, 'Indexer', 1, 'https://indexer.example.com');
+            INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (1, 'An Indexer Made-Up Film');
+            INSERT INTO "WantedItems" ("WorkId") SELECT "Id" FROM "Works" WHERE "CanonicalTitle" = 'An Indexer Made-Up Film';
+            INSERT INTO "AcquisitionReleases" ("WantedItemId", "AcquisitionConnectionId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId")
+                SELECT "Id", NULL, 'r4', 'Release.Title.4', 1 FROM "WantedItems" ORDER BY "Id" DESC LIMIT 1;
+            INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "ProgressPercent", "SizeBytes", "RemainingBytes", "EtaSeconds", "DownloadStateTypeId")
+                SELECT 2, 2, "Id", 4, 40, 2000000000, 1200000000, 600, 2 FROM "AcquisitionReleases" WHERE "ReleaseIdentity" = 'r4';
+            """);
+        var (_, all) = await GetAsync(app, "/downloads", admin);
+        Assert.Contains("An Indexer Made-Up Film", all);
+        var row = all[all.IndexOf("An Indexer Made-Up Film", StringComparison.Ordinal)..];
+        row = row[..row.IndexOf("</li>", StringComparison.Ordinal)];
+        Assert.DoesNotContain("value=\"pause\"", row);
+        Assert.DoesNotContain("value=\"top\"", row);
+        Assert.Contains("/downloads/remove/", row);
+        // a Usenet download offers pause and put first
+        var (_, usenet) = await GetAsync(app, "/downloads?client=Usenet", admin);
+        Assert.Contains("value=\"pause\"", usenet);
+        Assert.Contains("value=\"top\"", usenet);
+        await app.StopAsync();
+    }
+
     [Theory]
     [InlineData("disabled")]
     [InlineData("unmapped")]

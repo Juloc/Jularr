@@ -29,8 +29,10 @@ namespace Jularr.Integrations.Data.Usenet
     // One news server; the password never leaves this process except to that server.
     internal sealed class UsenetServer
     {
-        public UsenetServer(string host, int port, bool useTls, string? username, string? password, int connections)
+        public UsenetServer(string host, int port, bool useTls, string? username, string? password, int connections,
+            Func<string, int, CancellationToken, Task<Stream>>? connector = null)
         {
+            Connector = connector;
             Host = host;
             Port = port;
             UseTls = useTls;
@@ -45,6 +47,9 @@ namespace Jularr.Integrations.Data.Usenet
         public string? Username { get; }
         public string? Password { get; }
         public int Connections { get; }
+
+        // How the socket is opened: null is a direct TCP connection; a VPN route gives a stream through its tunnel, connected by host name (no local lookup).
+        public Func<string, int, CancellationToken, Task<Stream>>? Connector { get; }
     }
 
     // What an NZB names: its files and the archive password some indexers add.

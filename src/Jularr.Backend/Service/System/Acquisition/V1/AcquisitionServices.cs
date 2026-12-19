@@ -465,7 +465,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             {
                 pass = paths.IsComplete(download.OperationId, download.MediaTypeId, download.MediaSubtypeId)
                     ? new UsenetPassResult(UsenetPassState.Completed, 100, 0, 0, outputPath: paths.Complete(download.OperationId, download.MediaTypeId, download.MediaSubtypeId))
-                    : await _jobs.RunAsync(connection, staging, _time.GetUtcNow() + PassLength, CancellationToken, paths, download.OperationId, reporter.ReportAsync, reporter.Finish);
+                    : await _jobs.RunAsync(Context, connection, staging, _time.GetUtcNow() + PassLength, CancellationToken, paths, download.OperationId, reporter.ReportAsync, reporter.Finish);
             }
             catch (UsenetException exception) when (exception.Failure is UsenetFailure.Unauthorized or UsenetFailure.ConnectionLimit)
             {
