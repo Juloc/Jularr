@@ -30,7 +30,8 @@ public sealed class VpnPageTests
         Assert.Contains("gestoppt", body);
         Assert.Contains("Made-up news server", body);
         Assert.Contains("Made-up Anna", body);
-        Assert.Contains("tmdb", body);
+        Assert.Contains("TMDB", body);
+        Assert.DoesNotContain(">tmdb<", body);
         Assert.Contains("Quellen-Browser", body);
         Assert.Contains("wartet", body);
         Assert.Contains("href=\"/Admin/Network\"", body);

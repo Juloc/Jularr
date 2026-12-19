@@ -65,6 +65,9 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
             page.Add(new Card(titleKey, new Notice(NoticeKind.Warn, new T(warnKey)), SourceTable(_sources.Where(source => source.Group == group).ToArray())));
     }
 
+    // The providers that have a display name in the texts; another provider shows its key.
+    private static readonly HashSet<string> ProviderNames = ["tmdb", "tvdb", "openlibrary", "anilist", "syosetu", "musicbrainz", "igdb", "hardcover", "acoustid"];
+
     private static readonly (VpnSourceGroup Group, string Title, string Warn)[] Groups =
     [
         (VpnSourceGroup.UsenetServer, "vpn.group.usenet", "vpn.warn.usenet"),
@@ -76,7 +79,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
 
     // One switch per source: a small form of the table's switch column that posts to the switch page (PRG back here).
     private static IComponent SourceTable(IReadOnlyList<Source> rows) => new Table<Source>(rows,
-        [new Column<Source>("vpn.col.source", static (ref Html h, Source source) => { if (source.Group == VpnSourceGroup.Browser) h.T("vpn.browser"); else h.Text(source.Name); })],
+        [new Column<Source>("vpn.col.source", static (ref Html h, Source source) => { if (source.Group == VpnSourceGroup.Browser) h.T("vpn.browser"); else if (source.Group == VpnSourceGroup.Provider && ProviderNames.Contains(source.Name)) h.T("vpn.provider." + source.Name); else h.Text(source.Name); })],
         "vpn.group.empty")
     {
         Active = TableActive<Source>.ByKey("vpn.switch", static source => source.On, static source => source.Key, VpnSwitchPage.Start, "", Path)
@@ -86,19 +89,21 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
     private static void ProfileRow(ref Html h, VpnProfileV1 profile)
     {
         var tunnel = profile.Tunnel;
+        // A stopped tunnel is not waiting for anything: the quiet badge, not the spinning chip.
         var (phaseKey, tone) = tunnel.Phase switch
         {
             VpnTunnelPhase.Connected => ("vpn.phase.connected", "ok"),
             VpnTunnelPhase.Connecting => ("vpn.phase.connecting", "wait"),
             VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
-            _ => ("vpn.phase.stopped", "wait"),
+            _ => ("vpn.phase.stopped", "stopped"),
         };
+        IComponent phase = tone == "stopped" ? Badge.No(phaseKey) : new StateChip(phaseKey, tone);
         var pieces = new List<string>();
         if (tunnel.ExitCountryCode is { Length: > 0 } country && tunnel.Phase == VpnTunnelPhase.Connected) pieces.Add(h.Plain("vpn.exit").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal));
         if (tunnel.Leases > 0) pieces.Add(h.Plain("vpn.leases").Replace("{count}", tunnel.Leases.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
         var id = profile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var sub = new Compose((ref Html w) => w.Text(string.Join(" · ", pieces)));
-        new ListRow(null, new Text(profile.Name), pieces.Count == 0 ? null : sub, new StateChip(phaseKey, tone),
+        new ListRow(null, new Text(profile.Name), pieces.Count == 0 ? null : sub, phase,
             new Menu("vpn.actions", MenuItem.Post("vpn.check", Path, Ic.Refresh, false, [("do", "check"), ("id", id)]),
                 MenuItem.Post("vpn.stop", Path, Ic.Pause, false, [("do", "stop"), ("id", id)]))).Write(ref h);
     }
