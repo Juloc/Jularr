@@ -16,8 +16,12 @@ namespace Jularr.Integrations.Logic.Browser
         private readonly Func<string, JsonElement, Task> _onEvent;
         private readonly CancellationTokenSource _stop = new();
         private int _nextId;
+        private volatile bool _receiveEnded;
 
         public DevToolsClient(Func<string, JsonElement, Task>? onEvent = null) => _onEvent = onEvent ?? ((_, _) => Task.CompletedTask);
+
+        // Open, and the receive loop still runs: a socket that was aborted by a cancelled send is no longer usable.
+        public bool IsOpen => !_receiveEnded && _socket.State == WebSocketState.Open;
 
         public async Task ConnectAsync(string webSocketUrl, CancellationToken ct)
         {
@@ -28,6 +32,11 @@ namespace Jularr.Integrations.Logic.Browser
         // The raw answer of the command.
         public async Task<string> SendAsync(string method, object? parameters, CancellationToken ct, string? sessionId = null)
         {
+            if (!IsOpen)
+            {
+                throw new SourceBrowserException("The browser connection is closed.");
+            }
+
             var id = Interlocked.Increment(ref _nextId);
             var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[id] = completion;
@@ -44,6 +53,10 @@ namespace Jularr.Integrations.Logic.Browser
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 throw new SourceBrowserException($"The browser did not answer '{method}'.");
+            }
+            catch (Exception exception) when (exception is WebSocketException or ObjectDisposedException)
+            {
+                throw new SourceBrowserException("The browser connection is closed.");
             }
             finally
             {
@@ -128,6 +141,7 @@ namespace Jularr.Integrations.Logic.Browser
             }
             finally
             {
+                _receiveEnded = true;
                 foreach (var completion in _pending.Values)
                 {
                     completion.TrySetException(new SourceBrowserException("The browser closed the connection."));
