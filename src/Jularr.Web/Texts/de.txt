@@ -27,3 +27,6 @@ downloads.state.processing = Verarbeitet
 downloads.state.completed = Fertig
 downloads.state.failed = Fehlgeschlagen
 err.no_account = Diese Person hat kein Jularr-Konto, also gibt es nichts zu zeigen.
+downloads.client.usenet = Jularr Usenet
+downloads.client.torrent = Jularr Torrent
+downloads.client.direct = Direkte Quellen

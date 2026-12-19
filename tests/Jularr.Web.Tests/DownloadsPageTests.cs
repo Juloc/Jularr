@@ -85,9 +85,9 @@ public sealed class DownloadsPageTests
         Assert.Contains("Downloads", body);
         Assert.Contains("A Made-Up Film", body);
         // Usenet and Anna's Archive go direct, the torrent engine through the VPN (without a profile its tunnel is not there)
-        Assert.Contains("Usenet servers · direkt", body);
-        Assert.Contains("Anna&#39;s Archive · direkt", body.Replace("&#x27;", "&#39;"));
-        Assert.Contains("Torrent engine · kein VPN-Tunnel", body);
+        Assert.Contains("Jularr Usenet · direkt", body);
+        Assert.Contains("Direkte Quellen · direkt", body);
+        Assert.Contains("Jularr Torrent · kein VPN-Tunnel", body);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
         Assert.DoesNotContain("<style", body);
         // the chip of a client filters the list

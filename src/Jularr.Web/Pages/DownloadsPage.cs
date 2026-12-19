@@ -92,9 +92,18 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     {
         var chips = new List<Chip> { new(Address(null, 1), "downloads.all", _client is null, Count: _clients.Sum(client => client.QueueCount)) };
         foreach (var client in _clients)
-            chips.Add(new Chip(Address(ClientKey(client), 1), null, string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase), client.Name + " · " + PathText(ref h, client), Count: client.QueueCount));
+            chips.Add(new Chip(Address(ClientKey(client), 1), null, string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase), ClientName(ref h, client) + " · " + PathText(ref h, client), Count: client.QueueCount));
         new Chips("downloads.clients", [.. chips]).Write(ref h);
     }
+
+    // SABnzbd and qBittorrent go by their connection's name; Jularr's own Usenet, torrent and direct clients by their kind (their name would be one server's or source's).
+    private static string ClientName(ref Html h, DownloadClientV1 client) => client.DownloadClientKindId switch
+    {
+        DownloadClientKind.Usenet => h.Plain("downloads.client.usenet"),
+        DownloadClientKind.Torrent => h.Plain("downloads.client.torrent"),
+        DownloadClientKind.Direct => h.Plain("downloads.client.direct"),
+        _ => client.Name
+    };
 
     private enum TunnelState { None, Connecting, Connected }
 
@@ -131,7 +140,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     {
         var client = ClientOf(item);
         var pieces = new List<string>();
-        if ((client?.Name ?? item.ConnectionName) is { Length: > 0 } name) pieces.Add(name);
+        if ((client is not null ? ClientName(ref h, client) : item.ConnectionName) is { Length: > 0 } name) pieces.Add(name);
         if (client is not null) pieces.Add(PathText(ref h, client));
         if (item.SizeBytes is { } size)
             pieces.Add(open && item.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + "/" + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
