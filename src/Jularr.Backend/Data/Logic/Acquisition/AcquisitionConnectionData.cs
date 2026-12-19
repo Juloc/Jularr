@@ -12,13 +12,13 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             int? maxConnections, byte[]? protectedPassword, int[] mediaTypeIds, bool searchesAutomatically, int? queryLimit, int? grabLimit, int queryCount, int grabCount, DateTime? retryAt,
             string? host, int? port, bool? useSsl, long? downloadStorageMountId = null, bool removesCompleted = true, string? incompleteRemotePath = null, string? incompleteLocalPath = null, bool removesFailed = true, bool readsFeed = true, bool searchesInteractively = true, int searchIntervalHours = 168, bool useVpn = false)
         {
+            UseVpn = useVpn;
             DownloadStorageMountId = downloadStorageMountId;
             Host = host;
             Port = port;
             UseSsl = useSsl;
             MediaTypeIds = mediaTypeIds;
             ReadsFeed = readsFeed;
-            UseVpn = useVpn;
             SearchesInteractively = searchesInteractively;
             SearchIntervalHours = searchIntervalHours;
             SearchesAutomatically = searchesAutomatically;
@@ -138,15 +138,15 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.ReadsFeed))]
         public bool ReadsFeed { get; }
 
-        // Reached only through a verified VPN tunnel, never directly.
-        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.UseVpn))]
-        public bool UseVpn { get; }
-
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.SearchesInteractively))]
         public bool SearchesInteractively { get; }
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.SearchIntervalHours))]
         public int SearchIntervalHours { get; }
+
+        // The source is reached only through a verified VPN tunnel.
+        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.UseVpn))]
+        public bool UseVpn { get; }
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.QueryLimit))]
         public int? QueryLimit { get; }

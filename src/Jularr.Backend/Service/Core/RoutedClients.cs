@@ -102,6 +102,9 @@ namespace Jularr.Backend.Service.Core
         public async Task<RouteScope> ReadScopeAsync(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool anyVpn, CancellationToken ct) =>
             anyVpn ? new RouteScope(await context.ExecuteBatchAsync((ctx, token) => ctx.ReadVpnProfileSecretsAsync(token), ct)) : RouteScope.Direct;
 
+        // A lease for a caller that builds its own connection (Usenet): null for a direct source, a failure without a tunnel.
+        public Task<VpnLease?> AcquireAsync(RouteScope scope, bool useVpn, CancellationToken ct) => routes.AcquireAsync(scope.Profiles, useVpn, ct);
+
         public async Task<RoutedClient<TClient>> OpenAsync<TClient>(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool useVpn, TClient direct, CancellationToken ct, params object[] with) where TClient : class =>
             await OpenAsync(await ReadScopeAsync(context, useVpn, ct), useVpn, direct, ct, with);
 
