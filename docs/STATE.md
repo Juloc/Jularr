@@ -19,7 +19,7 @@ A short hand-over page. History is in git and the GitHub releases.
 - Base parts built here and merged by the base chief: own schema and build settings (v2.0.1-dev.18, PR base#23); hook before migrations, `IPersonChanged`, `SessionReader`, import of old ASP.NET Identity hashes with the second factor set up in the first sign-in, unfinished imports expire after `ImportValidFor` (default 30 days) (v2.0.1-dev.23, PRs base#24, base#25, decisions 754-757).
 - Steps 0.3, 0.4 and 1.1 on `dev` (PR 2115): empty base host `src/Jularr.Web` on base v2.0.1-dev.18, base's tables in schema `base`, roles admin/member/media manager, CI job `web-host`; full regression green.
 - Profiles go: PR 2116 (`fix/profiles-go`, migration 0074), full CI was running at 00:06 on 15 Dec; merge when green.
-- **Next step:** sync `base/` to v2.0.1-dev.23, then step 1.2 (accounts into base with `PeopleImport`, mapping table, backup through `BeforeMigrations`) and 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days).
+- **Next step:** step 1.2 is built (PR `stage1/1.2-people-import`, import off unless `JULARR_IMPORT_PEOPLE=true`); next 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days) and when the live import runs (after a backup).
 
 ## Branches
 

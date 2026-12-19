@@ -49,6 +49,7 @@ base's tables in their own schema of the same database, CI builds it. Done when 
 **Stage 1: sign-in and desk through base (1 to 2 weeks).**
 - `Jularr.Web` serves sign-in, the shell and the settings menu: password, TOTP, passkeys and "Sign in with JulOS"; `Embeddable` for the desk window.
 - Accounts move once into base's users (a migration that keeps ids in a mapping table). The old PBKDF2 hashes are accepted once and replaced by Argon2id at the next sign-in.
+  Step 1.2 is built (`AccountImport` in `Jularr.Web`, mapping table `AccountBaseUsers`, migration 0075) and stays off until `JULARR_IMPORT_PEOPLE=true`; before it is ever switched on in a deployed stack, the operator takes a backup of the database (base's own backup before migrations does not cover this one-time import).
 - The old host accepts base's session (a small authentication handler that looks the session up in base's table), so a person signs in once.
 - Paths not moved yet go to the old host (path routing in the stack's proxy or inside the container); `/api/v1` with the TV and phone apps' device tokens stays in the old host.
 - Deployed as a second process in the stack `jularr`, with a way back to the image before.
