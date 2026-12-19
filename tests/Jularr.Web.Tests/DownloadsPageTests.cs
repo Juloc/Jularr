@@ -100,4 +100,30 @@ public sealed class DownloadsPageTests
         Assert.DoesNotContain("Made-Up Film", memberBody);
         await app.StopAsync();
     }
+
+    [Theory]
+    [InlineData("disabled")]
+    [InlineData("unmapped")]
+    [InlineData("ended")]
+    public async Task ABasePersonWithoutAUsableAccountGets403AndNoServiceRuns(string case_)
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await StartAsync(db);
+        var admin = await app.Services.GetRequiredService<UserStore>().CreateAsync("owner", "", "made-up-secret", true, [], [Roles.Admin], false, noTotp: true);
+        var account = await OldAccounts.AddAsync(db, "olivia", "owner", true, null);
+        if (case_ != "unmapped") await db.ExecAsync($"INSERT INTO \"AccountBaseUsers\" (\"AccountId\", \"BaseUserId\") VALUES ({account}, '{admin.Id}')");
+        if (case_ == "disabled") await db.ExecAsync($"UPDATE \"Accounts\" SET \"IsEnabled\" = FALSE WHERE \"Id\" = {account}");
+        var token = await app.Services.GetRequiredService<SessionStore>().CreateAsync(admin.Id, "192.0.2.7", "test");
+        if (case_ == "ended") await db.ExecAsync("DELETE FROM base.sessions");
+
+        var (status, body) = await GetAsync(app, "/downloads", token);
+        Assert.NotEqual(HttpStatusCode.OK, status);
+        if (case_ != "ended") Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.DoesNotContain("Made-Up Film", body);
+        // no session row of the old host was made, so no backend service could have run as anybody
+        Assert.Equal(["0"], await db.ColumnAsync("SELECT count(*)::text FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL"));
+        await app.StopAsync();
+    }
 }

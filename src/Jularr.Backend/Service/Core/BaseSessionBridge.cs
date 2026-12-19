@@ -15,6 +15,8 @@ namespace Jularr.Backend.Service.Core
     // The one place that turns a base session into the old host's account session (step 1.3a): the old host's handler uses it, and so does a page of Jularr.Web that calls the
     // backend's services (stage 2). The person is the account that "AccountBaseUsers" maps the base person to, with that account's own role: a base admin mapped to the old owner has
     // the owner's rights, anyone else the rights of their account. Unmapped, disabled or ended: nobody, never another account.
+    // Always used as `await using var scope = await bridge.EnterAsync(...)`: disposing restores HttpContext.User. This class goes away in stage 3, when the backend reads the caller
+    // from an abstraction instead of HttpContext.User.
     public sealed class BaseSessionBridge
     {
         private readonly SessionReader? _reader;

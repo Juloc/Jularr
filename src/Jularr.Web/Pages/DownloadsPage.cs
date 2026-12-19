@@ -146,7 +146,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var speed = item.BytesPerSecond is > 0 and var rate ? " · " + Fmt.Rate(ref h, rate) : "";
         var meter = new Meter(percent, 100) { Text = Fmt.Percent(ref h, percent / 100.0) + speed, Tone = tone == "fail" ? "danger" : "" };
         var line = new Compose((ref Html w) => SubLine(ref w, item, true));
-        new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone)) { Extra = [meter] }.Write(ref h);
+        new ListRow(null, new Text(TitleOf(item)), line, Chip(key, tone)) { Extra = [meter] }.Write(ref h);
     }
 
     private void HistoryRow(ref Html h, ActivityItemV1 item)
@@ -155,6 +155,9 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var line = new Compose((ref Html w) => SubLine(ref w, item, false));
         new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone)).Write(ref h);
     }
+
+    // StateChip has wait, ok and fail only (its wait ring turns); a paused download is not working, so it is the quiet badge "no" (a pause) instead.
+    private static IComponent Chip(string key, string tone) => key == "downloads.state.paused" ? Badge.No(key) : new StateChip(key, tone);
 
     /// <summary>The words and the kind of the state chip: failed (fail), done (ok), everything else is on its way (wait).</summary>
     private static (string Key, string Tone) State(ActivityItemV1 item)
