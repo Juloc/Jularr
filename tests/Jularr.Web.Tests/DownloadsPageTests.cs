@@ -22,7 +22,7 @@ public sealed class DownloadsPageTests
         };
     }
 
-    private static async Task<WebApplication> StartAsync(TestDatabase db)
+    internal static async Task<WebApplication> StartAsync(TestDatabase db)
     {
         var app = JularrWebHost.Build([], b =>
         {
@@ -48,7 +48,7 @@ public sealed class DownloadsPageTests
             SELECT 2, 2, release."Id", CASE release."Id" WHEN 1 THEN 1 WHEN 2 THEN 2 ELSE 3 END, 40, 2000000000, 1200000000, 600, 2 FROM "AcquisitionReleases" AS release;
         """;
 
-    private static async Task<(string Admin, string Member)> PeopleAsync(WebApplication app, TestDatabase db)
+    internal static async Task<(string Admin, string Member)> PeopleAsync(WebApplication app, TestDatabase db)
     {
         var users = app.Services.GetRequiredService<UserStore>();
         var admin = await users.CreateAsync("owner", "", "made-up-secret", true, [], [Roles.Admin], false, noTotp: true);
@@ -61,7 +61,7 @@ public sealed class DownloadsPageTests
         return (await sessions.CreateAsync(admin.Id, "192.0.2.7", "test"), await sessions.CreateAsync(member.Id, "192.0.2.7", "test"));
     }
 
-    private static async Task<(HttpStatusCode Status, string Body)> GetAsync(WebApplication app, string path, string token)
+    internal static async Task<(HttpStatusCode Status, string Body)> GetAsync(WebApplication app, string path, string token)
     {
         using var client = app.GetTestClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
@@ -123,7 +123,7 @@ public sealed class DownloadsPageTests
         await app.StopAsync();
     }
 
-    private static async Task<(HttpStatusCode Status, string Body, string? Location)> PostAsync(WebApplication app, string path, string token, params (string Name, string Value)[] fields)
+    internal static async Task<(HttpStatusCode Status, string Body, string? Location)> PostAsync(WebApplication app, string path, string token, params (string Name, string Value)[] fields)
     {
         using var client = app.GetTestClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, path);

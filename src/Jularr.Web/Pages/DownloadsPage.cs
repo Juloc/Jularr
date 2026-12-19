@@ -88,6 +88,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     {
         page.Title("downloads.title");
         page.Action(new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet));
+        page.Action(new LinkButton(VpnPage.Path, "downloads.vpn_settings", ButtonKind.Quiet));
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // pause all / resume all: two small forms of the page, their buttons stand in the page's bar (a button names its form by id)
