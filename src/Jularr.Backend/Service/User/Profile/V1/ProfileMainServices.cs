@@ -68,7 +68,7 @@ namespace Jularr.Backend.Service.User.Profile.V1
         protected override async Task<IServiceOutput> OnUpdate()
         {
             // Rotate the verified session context.
-            var proof = new SessionParameters(Auth.SessionPublicId!.Value, Auth.SessionRevision!.Value, Auth.SessionTokenHash!);
+            var proof = new SessionParameters(Auth.SessionPublicId!.Value, Auth.SessionRevision!.Value, Auth.SessionTokenHash ?? throw new UnauthorizedAccessException("A session of the base host does not rotate."));
             var target = new AccountProfileData(Auth.AccountId!.Value, Parameters.ProfileId);
             var session = await Context.SelectMainSessionProfileAsync(proof, target, CancellationToken);
             return new SelectProfileResultV1(session);

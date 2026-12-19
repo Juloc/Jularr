@@ -49,17 +49,19 @@ namespace Jularr.Backend.Service.Core
         {
             Parameters = null;
 
-            // Validate protected cookie claims or a device token.
+            // Validate protected cookie claims, a device token or the session of the base host.
             var identities = principal?.Identities.Where(identity => identity.IsAuthenticated
-                && identity.AuthenticationType is CookieAuthenticationDefaults.AuthenticationScheme or ServiceApi.DeviceBearerScheme).ToArray();
+                && identity.AuthenticationType is CookieAuthenticationDefaults.AuthenticationScheme or ServiceApi.DeviceBearerScheme or ServiceApi.BaseSessionScheme).ToArray();
             var ids = identities?.SelectMany(identity => identity.FindAll(ServiceGate.SessionClaimType)).ToArray();
             var revisions = identities?.SelectMany(identity => identity.FindAll(ServiceGate.SessionRevisionClaimType)).ToArray();
             var tokens = identities?.SelectMany(identity => identity.FindAll(ServiceGate.SessionTokenClaimType)).ToArray();
 
-            if (identities?.Length != 1 || ids?.Length != 1 || revisions?.Length != 1 || tokens?.Length != 1
+            // A session of the base host has no token: the handler verified it with base on this request, and its row is found by id and revision alone.
+            var fromBase = identities?.Length == 1 && identities[0].AuthenticationType == ServiceApi.BaseSessionScheme;
+            if (identities?.Length != 1 || ids?.Length != 1 || revisions?.Length != 1 || tokens?.Length != (fromBase ? 0 : 1)
                 || !Guid.TryParseExact(ids[0].Value, "D", out var sessionId) || sessionId == Guid.Empty
                 || !long.TryParse(revisions[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var revision) || revision <= 0
-                || tokens[0].Value.Length != 43 || tokens[0].Value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
+                || (!fromBase && (tokens[0].Value.Length != 43 || tokens[0].Value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))))
             {
                 throw new UnauthorizedAccessException("A verified session is required.");
             }
@@ -67,7 +69,7 @@ namespace Jularr.Backend.Service.Core
             var bearer = identities[0].AuthenticationType == ServiceApi.DeviceBearerScheme;
 
             // Verify current database state.
-            var parameters = new SessionParameters(sessionId, revision, SHA256.HashData(Encoding.UTF8.GetBytes(tokens[0].Value)));
+            var parameters = new SessionParameters(sessionId, revision, fromBase ? null : SHA256.HashData(Encoding.UTF8.GetBytes(tokens[0].Value)));
 
             // Renew within verified locks.
             if (renewalExpiresAt is { } expiresAt)

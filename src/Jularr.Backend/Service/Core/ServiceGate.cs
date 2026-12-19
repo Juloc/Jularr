@@ -117,8 +117,8 @@ namespace Jularr.Backend.Service.Core
             }
 
             // Revalidate reads; lock writes.
-            var parameters = caller is { SessionPublicId: { } id, SessionRevision: { } revision, SessionTokenHash: { } hash }
-                ? new SessionParameters(id, revision, hash)
+            var parameters = caller is { SessionPublicId: { } id, SessionRevision: { } revision }
+                ? new SessionParameters(id, revision, caller.SessionTokenHash)
                 : throw new UnauthorizedAccessException("The session is unavailable.");
             var current = mode == SqlAccessMode.ReadOnly
                 ? await context.ReadSessionProofAsync(parameters, cancellationToken)
