@@ -92,6 +92,8 @@ public sealed class JularrWebTests
         Assert.Equal(JsonValueKind.Object, json.RootElement.GetProperty("embed").ValueKind);
         // the app allows the desk window; "embed.hub" turns true only once a hub is connected
         Assert.True(JularrWebHost.Options.Embeddable);
+        // the owner's decision of 2026-12-15: a password alone signs a person in; an authenticator stays the person's choice
+        Assert.True(JularrWebHost.Options.SecondFactorOptional);
         Assert.False(json.RootElement.GetProperty("embed").GetProperty("hub").GetBoolean());
         await app.StopAsync();
     }

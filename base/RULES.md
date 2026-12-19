@@ -86,7 +86,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 - **OPS-01 (GUIDE)** One container plus one PostgreSQL, two volumes: `data` (app folder, key file) and `db`.
 - **OPS-02 (GUIDE)** Compose is minimal: `image` or `build`, `restart`, `ports`, `environment`, `volumes`, `networks`, `depends_on` only; no variables, `.env` or init container.
-- **OPS-03 (GUIDE)** Configuration is a setting in the app, stored in the database and checked by a server rule. The environment sets only `BASE_DB`, `BASE_DB_PASSWORD_FILE`, `BASE_DATA`, `BASE_SECRET_KEY`, `BASE_SETUP_CODE`, `BASE_OUTSIDE_STANDIN` and the platform ones (CONTRACT-05).
+- **OPS-03 (GUIDE)** Configuration is a setting in the app, stored in the database and checked by a server rule. The environment sets only `BASE_DB`, `BASE_DB_PASSWORD_FILE`, `BASE_DATA`, `BASE_SECRET_KEY`, `BASE_SETUP_CODE`, `BASE_OUTSIDE_STANDIN`, `BASE_PROXY_TRUSTED` (the name or address of the reverse proxy, comma-separated, beside the setting `proxy.trusted`) and the platform ones (CONTRACT-05).
 - **OPS-04 (GUIDE)** `GET /api/health` answers without a session: app id, versions, time and status `ok`, `degraded` (200) or `down` (503).
 - **OPS-05 (GUIDE)** SemVer in one place (base: `VERSION`; app: `Directory.Build.props`); every release has a `CHANGELOG.md` entry.
 - **OPS-06 (MUST)** Workflows use actions pinned by commit hash and ask for the fewest permissions. *Why:* a moved tag must not change what builds our code. *Test:* `RuleFileTests.Actions_are_pinned_by_commit`
@@ -166,6 +166,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 - **KIT-04 (GUIDE)** An app's icon on the desk is one kit symbol (`AppEntry.Symbol`) in the theme's tint, never a foreign picture.
 - **KIT-05 (GUIDE)** A list entry's state (active, attention, blocked, hidden, waiting) is a `StateTag`: soft tag with icon, never colour alone.
 - **KIT-06 (GUIDE)** Tags, chips, badges and pills keep a gap of at least 3 px to text and other parts (`h.Gap()`).
+- **KIT-07 (MUST)** No selector of the kit is redefined in the same context (the count in `tests/Base.Tests/css-overrides.txt` only goes down: change the one rule at its place); an app's CSS sets only its tokens on `:root` (colours and logo); an app uses no free class beyond the layout helpers (`stack`, `cluster`, `line`, `between`, `end`, `center`, `grow`, `page`, `narrow`, `columns`, `section-title`); today's hits stand on `scripts/ui-allow.txt`, a list that only shrinks; a missing part or variant is built in base on its own branch (CODE-07). *Why:* overrides kept breaking pages (the owner's decision of 16 December). *Test:* `CssOverrideTests.The_kit_gains_no_redefined_selector_and_the_count_only_falls` and the `check.sh` steps "ui guard" (`tools/ui-guard.sh`, `scripts/test-ui-guard.sh`) and "test count" (`tools/test-count.sh`: fewer tests than the target branch fail)
 
 ## TEST: tests and checking
 

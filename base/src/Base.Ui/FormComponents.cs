@@ -34,7 +34,7 @@ public sealed class Form(string action, params IComponent[] children) : ICompone
         // a form with an id says which form it is in its post, so a page of several forms knows which one was sent and the others keep their own values (FormState)
         if (!Get && Id is not null) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, FormState.FormField); h.Set(Attr.Value, Id); }
         // a failure that belongs to no field ("this name is taken") stands at the top of the form that was posted (else the first form of the page), in words (FORM-02), unless the page took it into its own hands (read Form.Problem)
-        if (!Get && h.Posted?.ClaimNotice(Id) is { } problem) new Notice("danger", new ProblemText(problem)).Write(ref h);
+        if (!Get && h.Posted?.ClaimNotice(Id) is { } problem) Notice.Danger(new ProblemText(problem)).Write(ref h);
         var outer = h.FormId;
         h.FormId = Get ? null : Id;
         foreach (var child in children) child.Write(ref h);
@@ -164,6 +164,16 @@ public sealed class FormControl : IComponent
     public FormControl Code()
     {
         _class = "code"; _autocomplete = "one-time-code"; _inputmode = "numeric"; _pattern = "[0-9]{6}"; _maxLength = 6; _raw = true; _capitalize = "none";
+        return this;
+    }
+
+    /// <summary>
+    /// A time of day in 24 hours, written <c>HH:MM</c> (a plain text field, never the browser's time control, which shows AM or PM by the device): the numeric keyboard of a phone, five characters and the pattern <c>[0-2][0-9]:[0-5][0-9]</c>
+    /// for the browser; the server checks the value again (the pattern is only a hint, FORM-02).
+    /// </summary>
+    public FormControl Clock()
+    {
+        _inputmode = "numeric"; _pattern = "[0-2][0-9]:[0-5][0-9]"; _maxLength = 5; _raw = true; _capitalize = "none"; _autocomplete = "off";
         return this;
     }
 
@@ -511,7 +521,17 @@ internal static class ButtonLook
 /// </summary>
 public sealed class Button(string labelKey, ButtonKind kind) : IComponent
 {
+    // the old call: Use Button.Primary(key) or Button.Tonal(key) (UI layer step 5). Not [Obsolete] yet, since the apps treat warnings as errors; it gets the attribute once they have moved
     public Button(string labelKey, bool primary = true) : this(labelKey, primary ? ButtonKind.Primary : ButtonKind.Tonal) { }
+
+    /// <summary>Made with a name: the accent look (the main action of a form).</summary>
+    public static Button Primary(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Primary) { IconName = icon };
+    public static Button Tonal(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Tonal) { IconName = icon };
+    public static Button Quiet(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Quiet) { IconName = icon };
+    public static Button Danger(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Danger) { IconName = icon };
+    public static Button QuietDanger(string labelKey, string? icon = null) => new(labelKey, ButtonKind.QuietDanger) { IconName = icon };
+    public static Button Outline(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Outline) { IconName = icon };
+    public static Button Neutral(string labelKey, string? icon = null) => new(labelKey, ButtonKind.Neutral) { IconName = icon };
 
     /// <summary>The full-width button of the door (<c>wide</c>).</summary>
     public bool Wide { get; init; }
@@ -532,6 +552,9 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
     public string? Name { get; init; }
     public string? Value { get; init; }
 
+    /// <summary>The button sends the form without the browser's check of the required fields (<c>formnovalidate</c>): a button that only asks the server to show the form again with another choice (the first start's choice of the way without script), not one that saves it.</summary>
+    public bool NoValidate { get; init; }
+
     internal ButtonKind Kind => kind;
     internal string LabelKey => labelKey;
 
@@ -549,6 +572,7 @@ public sealed class Button(string labelKey, ButtonKind kind) : IComponent
             h.Set(Attr.FormAction, FormAction);
         }
         if (Name is not null) { h.Set(Attr.NameOf, Name); h.Set(Attr.Value, Value ?? ""); }
+        if (NoValidate) h.Flag(Attr.FormNoValidate);
         ButtonLook.Content(ref h, labelKey, IconName, iconOnly);
         ButtonLook.Inside(ref h, labelKey, IconName, iconOnly, Words, slot);
         h.Close(Tag.Button);
