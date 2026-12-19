@@ -92,9 +92,10 @@ namespace Jularr.Backend.Service.Core
                     attempted = true;
                     works = await fetch(local.Feed, timeout.Token);
                 }
-                catch (ServiceUnavailableException)
+                catch (ServiceUnavailableException exception)
                 {
-                    if (attempted)
+                    // No tunnel is no fault of the provider: no rest for the feed, it is asked again at the next request.
+                    if (attempted && exception.Code != "vpn_unavailable")
                     {
                         cache.Set(failedKey, true, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(1), Size = 1 });
                     }
