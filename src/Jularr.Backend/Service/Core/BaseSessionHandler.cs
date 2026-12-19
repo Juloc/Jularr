@@ -21,7 +21,7 @@ namespace Jularr.Backend.Service.Core
     // request (it never rotates and never writes a cookie, so the base host stays the only one that renews it); this handler maps that person to the account through
     // "AccountBaseUsers" and gives the same principal the old cookie gives. The old sign-in and its cookie stay (they go in step 1.8).
     internal sealed class BaseSessionHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder,
-        SessionReader reader, SessionAuthentication authentication, SqlDatabase database, IOptions<AuthenticationOptions> authenticationOptions, TimeProvider time)
+        SessionAuthentication authentication, SqlDatabase database, IOptions<AuthenticationOptions> authenticationOptions, TimeProvider time, SessionReader? reader = null)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
         // Whether the request carries the base host's session cookie (the name follows the app id and http or https).
@@ -29,6 +29,12 @@ namespace Jularr.Backend.Service.Core
 
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
         {
+            // Hosts that own their data source (tests) have no reader; the selector never picks this scheme there.
+            if (reader is null)
+            {
+                return AuthenticateResult.Fail("Base sessions are not read by this host.");
+            }
+
             try
             {
                 var who = await reader.ResolveAsync(Request, new AppId(BaseHostIdentity.AppId), Context.RequestAborted);
