@@ -61,6 +61,8 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Add(new Muted(new Compose((ref Html h) => Summary(ref h))));
         if (_clients.Any(client => client.NetworkPath == NetworkPathType.Vpn && Tunnel(client) == TunnelState.None))
             page.Add(new Notice(NoticeKind.Warn, new T("downloads.no_tunnel_warning")));
+        if (_clients.Any(client => client.ExternalExit == ExternalExitCheck.SameAsHost))
+            page.Add(new Notice(NoticeKind.Warn, new T("downloads.same_as_host_warning")));
         page.Add(new Compose((ref Html h) => ClientChips(ref h)));
 
         var rows = _queue.Select(item => (IComponent)new Compose((ref Html h) => QueueRow(ref h, item))).ToArray();
@@ -123,6 +125,8 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             TunnelState.Connecting => h.Plain("downloads.path.connecting"),
             _ => h.Plain("downloads.path.no_tunnel"),
         },
+        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => h.Plain("downloads.path.own_vpn"),
+        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => h.Plain("downloads.path.same_as_host"),
         NetworkPathType.External => h.Plain("downloads.path.external"),
         _ => h.Plain("downloads.path.direct"),
     };
