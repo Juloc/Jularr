@@ -785,6 +785,8 @@ namespace Jularr.Backend.Tests
                 "https://annas.example.test", null, true, 60, [], null, null, null));
             Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
             var wantedId = await CreateWantedBookAsync(host);
+            // Every account has one profile: the signed-in person is the one who asked for the book.
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionRequests\" SET \"RequestedByProfileId\" = 101, \"RequestedByAccountId\" = 41 WHERE \"Id\" = 710");
             await GrabAnnaAsync(host, wantedId);
 
             // The check is never passed by Jularr; the download waits and the source is not asked again.
@@ -809,10 +811,6 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(DBNull.Value, await host.ScalarAsync("SELECT \"SourceLinkUrl\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"));
 
             // Users see and confirm only while the instance and their account allow it.
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
             Assert.IsNull((await ReadOwnRequestAsync(host)).ManualUrl);
             var link = new SaveRequestSourceLinkDataV1(operationId, "https://files.example.test/0123.epub");
             using (var refused = await host.SendAsync(HttpMethod.Post, "/api/v1/requests/710/source-link", link))
