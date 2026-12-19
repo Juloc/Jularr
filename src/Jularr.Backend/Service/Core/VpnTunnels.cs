@@ -106,7 +106,18 @@ namespace Jularr.Backend.Service.Core
                 var configuration = Unprotect(protectedConfiguration);
                 var tunnel = new Tunnel(this, profileId);
                 _tunnels[profileId] = tunnel;
-                await tunnel.StartAsync(configuration, ct);
+                try
+                {
+                    await tunnel.StartAsync(configuration, ct);
+                }
+                catch
+                {
+                    // A cancelled or broken start must not leave a tunnel in Connecting that every later call would return.
+                    _tunnels.TryRemove(new KeyValuePair<long, Tunnel>(profileId, tunnel));
+                    await tunnel.DisposeAsync();
+                    throw;
+                }
+
                 return tunnel;
             }
             finally
@@ -138,7 +149,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // The host's own public address, asked directly and kept for a few minutes.
-        private async Task<PublicExit?> ReadHostExitAsync(CancellationToken ct)
+        internal async Task<PublicExit?> HostExitAsync(CancellationToken ct)
         {
             var now = _time.GetUtcNow();
             if (_hostExit is { } known && now - known.At < HostExitAge) return known.Exit;
@@ -269,7 +280,7 @@ namespace Jularr.Backend.Service.Core
                         return;
                     }
 
-                    var host = await owner.ReadHostExitAsync(ct);
+                    var host = await owner.HostExitAsync(ct);
                     _exit = tunnelExit;
                     _exitCheckedAt = owner._time.GetUtcNow();
                     _exitDiffers = host is not null && host.Address != tunnelExit.Address;

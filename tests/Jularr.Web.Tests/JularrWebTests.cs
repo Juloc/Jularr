@@ -1,9 +1,12 @@
 using System.Net;
 using System.Text.Json;
 using Base.Accounts;
+using Jularr.Backend.Service.Core;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Tests;
@@ -75,6 +78,50 @@ public sealed class JularrWebTests
         Assert.Equal(firstIds, await db.ColumnAsync(ids));
         Assert.Equal(firstStamps, await db.ColumnAsync(stamps));
         Assert.Equal(tables, await db.ColumnAsync("select tablename from pg_tables where schemaname = 'base' order by tablename"));
+    }
+
+    [Fact]
+    public async Task HostResolvesBackendServicesOnTheSameDatabaseWithoutItsJobs()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using var app = await StartAsync(db);
+        using var scope = app.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<Jularr.Backend.Service.Admin.Activity.V1.ReadDownloadClientsV1>());
+        // the backend's hosted services (baseline with migrations, monitors) are not started here, only base's own
+        var hosted = app.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().Select(h => h.GetType().Namespace ?? "").ToList();
+        Assert.DoesNotContain(hosted, n => n.StartsWith("Jularr.Backend", StringComparison.Ordinal));
+        // Jularr's own migrations did not run: none of the old host's tables exist in public
+        Assert.Empty(await db.ColumnAsync("select tablename from pg_tables where schemaname = 'public'"));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ASecretProtectedByTheOldHostSetupIsReadThroughTheWebHost()
+    {
+        var keys = Path.Combine(Path.GetTempPath(), "jularr-web-keys-" + Guid.NewGuid().ToString("N"));
+        var settings = new Dictionary<string, string?> { ["DataProtection:KeyDirectory"] = keys };
+        try
+        {
+            // the old host's setup: the shared call on its own container
+            var old = new ServiceCollection().AddJularrDataProtection(new ConfigurationBuilder().AddInMemoryCollection(settings).Build());
+            using var oldProvider = old.BuildServiceProvider();
+            var sealedValue = oldProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("test").Protect("a made-up secret");
+
+            await using var db = await TestDatabase.CreateAsync();
+            var app = JularrWebHost.Build([], b =>
+            {
+                b.Configuration["BASE_DB"] = db.Connection;
+                b.Configuration["BASE_SECRET_KEY"] = Key;
+                b.Configuration["DataProtection:KeyDirectory"] = keys;
+                b.WebHost.UseTestServer();
+            });
+            await using (app)
+            {
+                var web = app.Services.GetRequiredService<IDataProtectionProvider>();
+                Assert.Equal("a made-up secret", web.CreateProtector("test").Unprotect(sealedValue));
+            }
+        }
+        finally { if (Directory.Exists(keys)) Directory.Delete(keys, true); }
     }
 
     [Fact]

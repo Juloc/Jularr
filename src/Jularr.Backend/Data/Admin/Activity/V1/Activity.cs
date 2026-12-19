@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Library;
@@ -360,6 +361,14 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
     {
     }
 
+    // Whether an external qBittorrent leaves through another public address than the server's (so through its own VPN); never the addresses themselves.
+    public enum ExternalExitCheck
+    {
+        Unknown = 0,
+        OwnVpn = 1,
+        SameAsHost = 2
+    }
+
     // One tab of the Downloads page: a client with its open downloads, how fast it is and how much it still has to fetch.
     public sealed class DownloadClientV1 : BaseResponse
     {
@@ -420,8 +429,25 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         [DataField(typeof(OperationFields), nameof(OperationFields.SpeedSamples))]
         public long[] SpeedSamples { get; }
 
+        // Which network the client's traffic uses; set after the read, not part of the SQL row.
+        public NetworkPathType NetworkPath { get; init; } = NetworkPathType.Direct;
+
+        // For a client on the VPN: the state and the measured exit country of the tunnel it uses; null for the others, or when no profile exists.
+        public VpnTunnelPhase? TunnelPhase { get; init; }
+        public string? ExitCountryCode { get; init; }
+
+        // For qBittorrent only: whether its public address differs from the server's; null for the other clients.
+        public ExternalExitCheck? ExternalExit { get; init; }
+
         public DownloadClientV1 WithSamples(long[] samples) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name, QueueCount, ActiveCount, PausedCount, WarningCount,
-            BytesPerSecond, RemainingBytes, samples, PostProcessingCount);
+            BytesPerSecond, RemainingBytes, samples, PostProcessingCount) { NetworkPath = NetworkPath, TunnelPhase = TunnelPhase, ExitCountryCode = ExitCountryCode, ExternalExit = ExternalExit };
+
+        public DownloadClientV1 WithExternalExit(ExternalExitCheck? exit) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name, QueueCount, ActiveCount, PausedCount, WarningCount,
+            BytesPerSecond, RemainingBytes, SpeedSamples, PostProcessingCount) { NetworkPath = NetworkPath, TunnelPhase = TunnelPhase, ExitCountryCode = ExitCountryCode, ExternalExit = exit };
+
+        public DownloadClientV1 WithNetworkPath(NetworkPathType path, VpnTunnelPhase? tunnelPhase, string? exitCountryCode) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name,
+            QueueCount, ActiveCount, PausedCount, WarningCount, BytesPerSecond, RemainingBytes, SpeedSamples, PostProcessingCount)
+            { NetworkPath = path, TunnelPhase = tunnelPhase, ExitCountryCode = exitCountryCode };
     }
 
     // What a news server of Jularr's Usenet downloader did in its last pass: the connections it held, its pace, and its articles with the missing ones since the start.

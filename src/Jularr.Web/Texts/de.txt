@@ -1,1 +1,35 @@
-# The texts of Jularr.Web (the new host on base). It has no page of its own yet, so no text yet; the role names and the description are given in the host definition in both languages, and base brings its own texts.
+# Die Texte von Jularr.Web (der neue Host auf base); die Rollennamen und die Beschreibung stehen in der Host-Definition in beiden Sprachen, base bringt seine eigenen Texte mit.
+downloads.title = Downloads
+downloads.old_page = Downloads verwalten
+downloads.no_clients = Kein Download-Client
+downloads.no_clients_text = Richte zuerst einen Download-Client ein; seine Downloads erscheinen hier.
+downloads.summary = {speed} · {remaining} übrig · Dauer {eta}
+downloads.eta_none = unbekannt
+downloads.no_tunnel_warning = Ein Client hat keinen funktionierenden VPN-Tunnel: er sendet nichts, bis sein Tunnel steht.
+downloads.same_as_host_warning = qBittorrent lädt ohne VPN: seine Adresse ist die des Servers.
+downloads.clients = Clients
+downloads.all = Alle
+downloads.empty = Nichts wird heruntergeladen
+downloads.empty_text = Offene Downloads der gewählten Clients erscheinen hier.
+downloads.history = Verlauf
+downloads.history_empty = Noch keine fertigen Downloads.
+downloads.path.vpn = VPN · {country}
+downloads.path.vpn_plain = VPN
+downloads.path.connecting = VPN · verbindet
+downloads.path.no_tunnel = kein VPN-Tunnel
+downloads.path.direct = direkt
+downloads.path.external = eigenes Netz
+downloads.path.own_vpn = eigenes VPN (geprüft)
+downloads.path.same_as_host = direkt – ohne VPN!
+downloads.state.queued = In der Reihe
+downloads.state.waiting = Wartet
+downloads.state.resolving = Startet
+downloads.state.downloading = Lädt
+downloads.state.paused = Pausiert
+downloads.state.processing = Verarbeitet
+downloads.state.completed = Fertig
+downloads.state.failed = Fehlgeschlagen
+err.no_account = Diese Person hat kein Jularr-Konto, also gibt es nichts zu zeigen.
+downloads.client.usenet = Jularr Usenet
+downloads.client.torrent = Jularr Torrent
+downloads.client.direct = Direkte Quellen

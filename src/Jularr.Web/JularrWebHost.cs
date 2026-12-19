@@ -1,6 +1,7 @@
 using Base.Accounts;
 using Base.Core;
 using Base.Web;
+using Jularr.Backend.Service.Core;
 
 namespace Jularr.Web;
 
@@ -48,6 +49,11 @@ public static class JularrWebHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         builder.AddBase(Options);
+        // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
+        if (builder.Configuration["BASE_DB"] is { Length: > 0 } db) builder.Configuration["JULARR_DB"] = db;
+        builder.Services.AddJularrBackendServices(builder.Configuration);
+        // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
+        builder.Services.AddJularrDataProtection(builder.Configuration);
         AddPersonChanged(builder.Services, builder.Configuration);
         var app = builder.Build();
         app.UseBase();

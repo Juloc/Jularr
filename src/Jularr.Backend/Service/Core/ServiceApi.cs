@@ -49,6 +49,7 @@ using Jularr.Integrations.Logic.Tmdb;
 using Jularr.Integrations.Logic.Tvdb;
 using Jularr.Integrations.Logic.Usenet;
 using Jularr.Backend.Service.Core.Localization;
+using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.System.Operation.V1;
 using Jularr.Backend.Service.Admin.Provider.V1;
@@ -103,7 +104,15 @@ namespace Jularr.Backend.Service.Core
         public const string InstanceSettingsReadPolicyName = "instance.settings.read";
         public const string BackupReadPolicyName = "backup.read";
 
-        public static IServiceCollection AddJularrServices(this IServiceCollection services, IConfiguration configuration)
+        /// <summary>The old host: the backend's services (<see cref="AddJularrBackendServices"/>) plus every host concern.</summary>
+        public static IServiceCollection AddJularrServices(this IServiceCollection services, IConfiguration configuration) =>
+            AddJularrHostServices(services.AddJularrBackendServices(configuration), configuration);
+
+        /// <summary>
+        /// Only data, logic and service registrations: the databases, options, integrations and every service. No sign-in, cookies, data protection, antiforgery, error handling,
+        /// rate limits or hosted services, so a host that has its own (Jularr.Web, on base) takes this alone. A service that needs <c>IDataProtectionProvider</c> gets the host's.
+        /// </summary>
+        public static IServiceCollection AddJularrBackendServices(this IServiceCollection services, IConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(services);
             ArgumentNullException.ThrowIfNull(configuration);
@@ -123,28 +132,14 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>("jularr.base")));
             services.AddSingleton(_ => SqlDatabase.Create(connectionString, SqlLane.Web, SqlLanes.WebPoolSize, SqlLanes.WebIdleInTransaction, webStatementTimeout));
             services.AddKeyedSingleton(SqlLane.Worker, (_, _) => SqlDatabase.Create(connectionString, SqlLane.Worker, SqlLanes.WorkerPoolSize, SqlLanes.WorkerIdleInTransaction, workerStatementTimeout));
-            services.AddHostedService<SqlLaneMonitor>();
             services.AddSingleton(provider => new DatabaseBaseline(connectionString, provider.GetRequiredService<IOptions<BackupOptions>>().Value, provider.GetRequiredService<PostgresBackupTools>(),
                 logger: provider.GetRequiredService<ILoggerFactory>().CreateLogger<DatabaseBaseline>()));
-            services.AddHostedService(provider => provider.GetRequiredService<DatabaseBaseline>());
-            services.AddHealthChecks().Add(new HealthCheckRegistration("database",
-                provider => new DatabaseReadyCheck(provider.GetRequiredService<DatabaseBaseline>(), provider.GetRequiredService<IHostApplicationLifetime>()), HealthStatus.Unhealthy, null));
 
             // Persistent state lives under one folder, /data in the image; every feature works without further settings.
             var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
             string Folder(string? configured, string name) => configured is { Length: > 0 } ? configured : Path.Combine(data, name);
-            var keyDirectory = Folder(configuration["DataProtection:KeyDirectory"], "keys");
-            if (!Path.IsPathFullyQualified(data) || !Path.IsPathFullyQualified(keyDirectory))
-            {
-                throw new InvalidOperationException("DataPath and DataProtection:KeyDirectory must be absolute persistent paths.");
-            }
-
-            var protection = services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
-            if (OperatingSystem.IsWindows())
-            {
-                protection.ProtectKeysWithDpapi();
-            }
+            var keyDirectory = KeyDirectory(configuration);
 
             services.Configure<AuthenticationOptions>(configuration.GetSection("Authentication"));
             services.Configure<LocalTranslationOptions>(configuration.GetSection("LocalTranslation"));
@@ -175,7 +170,6 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton(new MediaProbeClient { ExecutablePath = Executables.Resolve(configuration["Media:FfprobePath"], "ffprobe") });
             services.AddSingleton(new MediaTranscoder { ExecutablePath = Executables.Resolve(configuration["Media:FfmpegPath"], "ffmpeg") });
             services.AddSingleton(new JxlEncoder { ExecutablePath = Executables.Resolve(configuration["Media:CjxlPath"], "cjxl"), DecoderPath = Executables.Resolve(configuration["Media:DjxlPath"], "djxl") });
-            services.AddHostedService<JxlStartupCheck>();
             services.AddSingleton(new AudioFingerprinter { ExecutablePath = Executables.Resolve(configuration["Media:FpcalcPath"], "fpcalc") });
             services.AddSingleton(new CodexConnection(new CodexCli { ExecutablePath = Executables.Resolve(configuration["Ai:CodexPath"], "codex"), HomePath = Folder(configuration["Ai:CodexHome"], "codex") }));
             services.AddSingleton(new ArchiveTools
@@ -206,151 +200,47 @@ namespace Jularr.Backend.Service.Core
             return RegisterServices(services, [typeof(Service).Assembly], providers);
         }
 
-        internal static IServiceCollection AddJularrServices(this IServiceCollection services, NpgsqlDataSource database, params Assembly[] assemblies)
+        public const string DataProtectionApplicationName = "Jularr";
+
+        /// <summary>
+        /// The one data-protection setup both hosts call: the key ring in the key folder (DataPath/keys or DataProtection:KeyDirectory, protected by DPAPI on Windows) and the
+        /// application name "Jularr", so a secret protected in one host is read in the other.
+        /// </summary>
+        public static IServiceCollection AddJularrDataProtection(this IServiceCollection services, IConfiguration configuration)
         {
-            // Tests own isolated data sources; both lanes share one.
-            services.AddSingleton(new SqlDatabase(database));
-            services.AddKeyedSingleton(SqlLane.Worker, new SqlDatabase(database, SqlLane.Worker));
-            return RegisterServices(services, assemblies, new ProviderOptions());
+            var protection = services.AddDataProtection().SetApplicationName(DataProtectionApplicationName).PersistKeysToFileSystem(new DirectoryInfo(KeyDirectory(configuration)));
+            if (OperatingSystem.IsWindows())
+            {
+                protection.ProtectKeysWithDpapi();
+            }
+
+            return services;
         }
 
-        private static IServiceCollection RegisterServices(IServiceCollection services, Assembly[] assemblies, ProviderOptions providers)
+        // The host concerns: sign-in schemes and their cookie, authorization policies, data protection, antiforgery, error handling, rate limits and the
+        // hosted services (database baseline with the migrations, monitors, startup checks). Only a host that serves the old pages and API calls this;
+        // a host that only calls the backend's services (Jularr.Web, on base) takes <see cref="AddJularrBackendServices"/> alone.
+        private static IServiceCollection AddJularrHostServices(IServiceCollection services, IConfiguration? configuration)
         {
-            // The Owner's ChatGPT sign-in that CodexTranslationProvider needs. The host registers its own with the configured paths; a bare container (tests) gets one with no
-            // Codex installed, which is "not connected" everywhere.
-            services.TryAddSingleton(_ => new CodexConnection(new CodexCli { ExecutablePath = null, HomePath = Path.Combine(Path.GetTempPath(), "jularr-codex-unconfigured") }));
+            if (configuration is not null)
+            {
+                services.AddHostedService<SqlLaneMonitor>();
+                services.AddHostedService(provider => provider.GetRequiredService<DatabaseBaseline>());
+                services.AddHealthChecks().Add(new HealthCheckRegistration("database",
+                provider => new DatabaseReadyCheck(provider.GetRequiredService<DatabaseBaseline>(), provider.GetRequiredService<IHostApplicationLifetime>()), HealthStatus.Unhealthy, null));
+                services.AddJularrDataProtection(configuration);
+            }
 
-            // Recent warnings and errors for the Owner's system page.
-            services.TryAddSingleton<AcquisitionSearchSignal>();
-            services.TryAddSingleton<LiveChanges>();
-            services.TryAddSingleton<ActiveSearches>();
-            services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
-            services.TryAddSingleton<WorkSignals>();
-            services.TryAddSingleton<SearchRunCancellation>();
-            services.TryAddSingleton<UserActivity>();
-            services.TryAddSingleton<WorkerJobs>();
-            services.TryAddSingleton<WorkerJobRunner>();
-            services.TryAddSingleton<RecentLogs>();
-            services.TryAddSingleton<ServiceTimings>();
-            services.TryAddSingleton<ProviderObservations>();
-            services.TryAddSingleton(new NewznabGate(NewznabGate.DefaultSpacing));
-
-            // Each provider's own request spacing, shared by every caller of the process.
-            services.TryAddSingleton(new RequestPace<OpenLibraryClient>(OpenLibraryClient.DefaultSpacing));
-            services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
-            services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
-            services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
-            services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
-            services.TryAddSingleton<HealthChecks>();
-            services.TryAddSingleton<ResourceHistory>();
+            services.AddHostedService<JxlStartupCheck>();
             services.AddHostedService(provider => provider.GetRequiredService<ResourceHistory>());
-            services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, RecentLogs>(provider => provider.GetRequiredService<RecentLogs>()));
-
-            // Discover concrete services.
-            var serviceTypes = assemblies.Distinct().SelectMany(assembly => assembly.GetTypes())
-                .Where(type => type.IsVisible && !type.IsAbstract && !type.ContainsGenericParameters && typeof(Service).IsAssignableFrom(type))
-                .Distinct().ToArray();
-
-            // Register shared infrastructure.
-            services.TryAddSingleton(TimeProvider.System);
-            services.TryAddSingleton<MediaProbeClient>();
-            services.TryAddSingleton<WakeOnLanClient>();
-            services.TryAddSingleton<SmbShares>();
-            services.TryAddSingleton<StorageStreamServer>();
-            services.TryAddSingleton<StorageAccess>();
-            services.TryAddSingleton<DownloadStorage>();
-            services.TryAddSingleton<MediaTranscoder>();
-            services.TryAddSingleton<JxlEncoder>();
-            services.TryAddSingleton<TranscodeBenchmarkClient>();
-            services.TryAddSingleton<TranscodeHardware>();
-            services.TryAddSingleton<AudioFingerprinter>();
-            services.TryAddSingleton<PlaybackTranscodes>();
-            services.TryAddSingleton<PlaybackCastTokens>();
-            services.TryAddTransient<PlaybackSubtitles>();
-            services.TryAddTransient<PlaybackFonts>();
-            services.TryAddSingleton<SubtitleTranslations>();
-            services.TryAddTransient<WantedAcquisition>();
-            services.TryAddTransient<FeedSync>();
-            services.TryAddTransient<MetadataCatalog>();
-            services.TryAddSingleton<ExternalFeedCache>();
-            services.TryAddTransient<MediaImportPlanner>();
-            services.TryAddTransient<Jularr.Backend.Service.Admin.Media.V1.MediaImportProcessor>();
-            services.TryAddTransient<WorkMetadata>();
-            services.TryAddTransient<TvdbMetadata>();
-            services.TryAddSingleton<TvdbConnectionState>();
-            services.TryAddSingleton<PlexLibraries>();
-            services.TryAddTransient<PlexServer>();
-            services.TryAddTransient<MediaServers>();
-            services.TryAddTransient<LibraryReplacements>();
-            services.TryAddTransient<BookMetadata>();
-            services.TryAddTransient<GameRomIdentification>();
-            services.TryAddTransient<MusicTagIdentification>();
-            services.TryAddTransient<AniListMetadata>();
-            services.TryAddTransient<NarouMetadata>();
-            services.TryAddTransient<AniListMatcher>();
-            services.TryAddTransient<AniListAccounts>();
-            services.TryAddTransient<MusicMetadata>();
-            services.TryAddTransient<GameMetadata>();
-            services.TryAddTransient<DirectSources>();
-            services.TryAddTransient<NyaaSources>();
-            services.TryAddTransient<SubtitleProviders>();
-            services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
-            services.TryAddTransient<HealthProbes>();
-            services.TryAddTransient<SubtitleFiles>();
-            services.TryAddTransient<DownloadImport>();
-            services.TryAddSingleton<UsenetDownloader>();
-            services.TryAddSingleton<DownloadSpeeds>();
-            services.TryAddSingleton<DirectDownloadCleanup>();
-            services.TryAddSingleton<ArchiveTools>();
-            services.TryAddSingleton<DjvuTools>();
-            services.TryAddSingleton<PostgresBackupTools>();
-            services.TryAddTransient<UsenetJob>();
-            services.TryAddTransient<TorrentJob>();
-            services.TryAddSingleton<ISourceGateResolver, NoSourceGateResolver>();
-            services.TryAddSingleton(provider => new BrowserPackages(provider.GetRequiredService<IOptions<BrowserOptions>>().Value));
-            services.AddSingleton<SourceBrowser>(provider => new SourceBrowser(provider.GetRequiredService<IOptions<BrowserOptions>>().Value,
-                provider.GetRequiredService<BrowserPackages>()));
-            services.AddSingleton<ISourceBrowser>(provider => provider.GetRequiredService<SourceBrowser>());
-            services.AddSingleton<IBrowserInteraction>(provider => provider.GetRequiredService<SourceBrowser>());
-            services.TryAddSingleton<BrowserAssistance>();
-            services.TryAddSingleton<SourceGateRelease>();
-            services.TryAddSingleton<VpnTunnels>();
-            services.TryAddTransient<ReadingContent>();
-            services.TryAddTransient<ReadingDerivation>();
-            services.TryAddSingleton<ReadingActivity>();
-            services.TryAddSingleton<ReadingFiles>();
-            services.TryAddSingleton<TranslationFiles>();
-            services.TryAddSingleton<TranslationLanes>();
-            services.TryAddSingleton<BookTranslationProgress>();
-            services.TryAddSingleton<LocalTranslationMachines>();
-            // Every server translation provider registers here; model ids name it as "<Key>:<model>".
-            services.AddSingleton<ITranslationProvider, OllamaTranslationProvider>();
-            services.AddSingleton<ITranslationProvider, CodexTranslationProvider>();
-            services.TryAddSingleton<TranslationProviders>();
-            services.TryAddSingleton<LocalTranslationDownloads>();
             services.AddHostedService(provider => provider.GetRequiredService<LocalTranslationDownloads>());
-            // Ollama's own limits bound each question and translation; a model download may take hours, as long as progress keeps coming.
-            AddClient<OllamaLocalModels>(services, ExternalCallLimits.Download(600, TimeSpan.FromHours(12)), null, handler: () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
-            services.TryAddSingleton<SpeechFiles>();
-            AddClient<Jularr.Integrations.Logic.Speech.SpeechCatalogClient>(services, ExternalCallLimits.Answer(25), null, agent: true,
-                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
-            AddClient<Jularr.Integrations.Logic.Speech.SpeechModelClient>(services, ExternalCallLimits.Download(300, TimeSpan.FromMinutes(5)), null, agent: true,
-                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
-            services.TryAddSingleton<IPageRecognizer, OcrFiles>();
-            services.AddMemoryCache(options => options.SizeLimit = 20_000);
-            services.TryAddSingleton<UiLocalizationCache>();
-            services.AddSingleton(new ServiceCatalog(serviceTypes));
-            services.AddHttpContextAccessor();
+            services.AddHostedService(provider => provider.GetRequiredService<TrustedProxies>());
             services.AddAntiforgery();
             services.AddProblemDetails();
             services.AddExceptionHandler<ServiceExceptionHandler>();
             services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
             services.ConfigureHttpJsonOptions(options => options.SerializerOptions.RespectRequiredConstructorParameters = true);
-            services.AddScoped<IServiceGate, ServiceGate>();
-            services.AddScoped(provider => new SessionAuthentication(provider.GetRequiredService<SqlDatabase>()));
             services.AddScoped<SessionCookieEvents>();
-            services.AddSingleton<TrustedProxies>();
-            services.AddHostedService(provider => provider.GetRequiredService<TrustedProxies>());
             services.AddSingleton<DeviceTokenFailures>();
 
             // Token requests never read cookies.
@@ -369,7 +259,10 @@ namespace Jularr.Backend.Service.Core
                     options.DefaultScheme = SessionScheme;
                 }
             });
-            services.AddDataProtection().SetApplicationName("Jularr");
+            if (configuration is null)
+            {
+                services.AddDataProtection().SetApplicationName(DataProtectionApplicationName);
+            }
 
             // Razor consumes verified service grants.
             services.AddRouting();
@@ -410,49 +303,6 @@ namespace Jularr.Backend.Service.Core
                 options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 options.Cookie.SameSite = SameSiteMode.Lax;
             });
-
-            // Bound external communication; pasted source links reach public addresses only. Files and long lists keep coming for a long time,
-            // as long as data keeps coming; answers arrive whole within their time.
-            AddClient<PlexClient>(services, ExternalCallLimits.Answer(10), 1);
-            AddClient<GutenbergClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true);
-            AddClient<MozillaTranslationsClient>(services, ExternalCallLimits.Download(600, FileTotal), null, agent: true);
-            AddClient<OcrModelClient>(services, ExternalCallLimits.Download(600, FileTotal), null, agent: true, baseAddress: providers.OcrModels,
-                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
-            AddClient<OpdsClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true);
-            services.TryAddSingleton<AnnasArchiveMirrors>();
-            AddClient<AnnasArchiveClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
-            AddClient<OpenLibraryClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.OpenLibrary, provider: "openlibrary");
-            AddClient<HardcoverClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.Hardcover, provider: "hardcover");
-            AddClient<AcoustIdClient>(services, ExternalCallLimits.Answer(15), 1, agent: true, baseAddress: providers.AcoustId, provider: "acoustid");
-            services.TryAddSingleton(providers);
-            AddClient<AniListClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.AniList, provider: "anilist");
-            AddClient<AniBridgeClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeMappings,
-                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
-            AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
-                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
-            AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
-            AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
-            AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
-            AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
-            AddClient<ServarrApiClient>(services, ExternalCallLimits.Download(60, ListTotal), 32);
-            AddClient<PlexServerClient>(services, ExternalCallLimits.Download(20, ListTotal), 16);
-            AddClient<MediaServerClient>(services, ExternalCallLimits.Download(30, ListTotal), 32);
-            AddClient<NewznabClient>(services, ExternalCallLimits.Download(30, ListTotal), 16);
-            AddClient<TmdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tmdb, provider: "tmdb");
-            AddClient<TvdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tvdb, provider: "tvdb");
-            AddClient<SabnzbdClient>(services, ExternalCallLimits.Answer(15), 16);
-            AddClient<QbittorrentClient>(services, ExternalCallLimits.Answer(15), 16);
-            AddClient<OpenSubtitlesClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
-            AddClient<SubDlClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
-            AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, handler: PublicNetwork.CreateHandler);
-            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
-
-            // Covers come from the providers' image hosts only, over public addresses.
-            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
-            services.AddSingleton(covers);
-            AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers));
-            services.TryAddTransient<CoverStore>();
-            services.TryAddSingleton<CoverSweep>();
 
             // Throttle public requests.
             services.AddRateLimiter(options =>
@@ -526,6 +376,207 @@ namespace Jularr.Backend.Service.Core
                         })
                         .ExecuteAsync(context.HttpContext));
             });
+
+            return services;
+        }
+
+        private static string KeyDirectory(IConfiguration configuration)
+        {
+            var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
+            var keyDirectory = configuration["DataProtection:KeyDirectory"] is { Length: > 0 } configured ? configured : Path.Combine(data, "keys");
+            if (!Path.IsPathFullyQualified(data) || !Path.IsPathFullyQualified(keyDirectory))
+            {
+                throw new InvalidOperationException("DataPath and DataProtection:KeyDirectory must be absolute persistent paths.");
+            }
+
+            return keyDirectory;
+        }
+
+        internal static IServiceCollection AddJularrServices(this IServiceCollection services, NpgsqlDataSource database, params Assembly[] assemblies)
+        {
+            // Tests own isolated data sources; both lanes share one.
+            services.AddSingleton(new SqlDatabase(database));
+            services.AddKeyedSingleton(SqlLane.Worker, new SqlDatabase(database, SqlLane.Worker));
+            return AddJularrHostServices(RegisterServices(services, assemblies, new ProviderOptions()), null);
+        }
+
+        private static IServiceCollection RegisterServices(IServiceCollection services, Assembly[] assemblies, ProviderOptions providers)
+        {
+            // The Owner's ChatGPT sign-in that CodexTranslationProvider needs. The host registers its own with the configured paths; a bare container (tests) gets one with no
+            // Codex installed, which is "not connected" everywhere.
+            services.TryAddSingleton(_ => new CodexConnection(new CodexCli { ExecutablePath = null, HomePath = Path.Combine(Path.GetTempPath(), "jularr-codex-unconfigured") }));
+
+            // Recent warnings and errors for the Owner's system page.
+            services.TryAddSingleton<AcquisitionSearchSignal>();
+            services.TryAddSingleton<LiveChanges>();
+            services.TryAddSingleton<ActiveSearches>();
+            services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
+            services.TryAddSingleton<WorkSignals>();
+            services.TryAddSingleton<SearchRunCancellation>();
+            services.TryAddSingleton<UserActivity>();
+            services.TryAddSingleton<WorkerJobs>();
+            services.TryAddSingleton<WorkerJobRunner>();
+            services.TryAddSingleton<RecentLogs>();
+            services.TryAddSingleton<ServiceTimings>();
+            services.TryAddSingleton<ProviderObservations>();
+            services.TryAddSingleton(new NewznabGate(NewznabGate.DefaultSpacing));
+
+            // Each provider's own request spacing, shared by every caller of the process.
+            services.TryAddSingleton(new RequestPace<OpenLibraryClient>(OpenLibraryClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
+            services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
+            services.TryAddSingleton<HealthChecks>();
+            services.TryAddSingleton<ResourceHistory>();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, RecentLogs>(provider => provider.GetRequiredService<RecentLogs>()));
+
+            // Discover concrete services.
+            var serviceTypes = assemblies.Distinct().SelectMany(assembly => assembly.GetTypes())
+                .Where(type => type.IsVisible && !type.IsAbstract && !type.ContainsGenericParameters && typeof(Service).IsAssignableFrom(type))
+                .Distinct().ToArray();
+
+            // Register shared infrastructure.
+            services.TryAddSingleton(TimeProvider.System);
+            services.TryAddSingleton<MediaProbeClient>();
+            services.TryAddSingleton<WakeOnLanClient>();
+            services.TryAddSingleton<SmbShares>();
+            services.TryAddSingleton<StorageStreamServer>();
+            services.TryAddSingleton<StorageAccess>();
+            services.TryAddSingleton<DownloadStorage>();
+            services.TryAddSingleton<MediaTranscoder>();
+            services.TryAddSingleton<JxlEncoder>();
+            services.TryAddSingleton<TranscodeBenchmarkClient>();
+            services.TryAddSingleton<TranscodeHardware>();
+            services.TryAddSingleton<AudioFingerprinter>();
+            services.TryAddSingleton<PlaybackTranscodes>();
+            services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddTransient<PlaybackSubtitles>();
+            services.TryAddTransient<PlaybackFonts>();
+            services.TryAddSingleton<SubtitleTranslations>();
+            services.TryAddTransient<WantedAcquisition>();
+            services.TryAddTransient<FeedSync>();
+            services.TryAddTransient<MetadataCatalog>();
+            services.TryAddSingleton<ExternalFeedCache>();
+            services.TryAddTransient<MediaImportPlanner>();
+            services.TryAddTransient<Jularr.Backend.Service.Admin.Media.V1.MediaImportProcessor>();
+            services.TryAddTransient<WorkMetadata>();
+            services.TryAddTransient<TvdbMetadata>();
+            services.TryAddSingleton<TvdbConnectionState>();
+            services.TryAddSingleton<PlexLibraries>();
+            services.TryAddTransient<PlexServer>();
+            services.TryAddTransient<MediaServers>();
+            services.TryAddTransient<LibraryReplacements>();
+            services.TryAddTransient<BookMetadata>();
+            services.TryAddTransient<GameRomIdentification>();
+            services.TryAddTransient<MusicTagIdentification>();
+            services.TryAddTransient<AniListMetadata>();
+            services.TryAddTransient<NarouMetadata>();
+            services.TryAddTransient<AniListMatcher>();
+            services.TryAddTransient<AniListAccounts>();
+            services.TryAddTransient<MusicMetadata>();
+            services.TryAddTransient<GameMetadata>();
+            services.TryAddTransient<DirectSources>();
+            services.TryAddTransient<NyaaSources>();
+            services.TryAddTransient<SubtitleProviders>();
+            services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
+            services.TryAddTransient<HealthProbes>();
+            services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<DownloadImport>();
+            services.TryAddSingleton<UsenetDownloader>();
+            services.TryAddSingleton<DownloadSpeeds>();
+            services.TryAddSingleton<DirectDownloadCleanup>();
+            services.TryAddSingleton<ArchiveTools>();
+            services.TryAddSingleton<DjvuTools>();
+            services.TryAddSingleton<PostgresBackupTools>();
+            services.TryAddTransient<UsenetJob>();
+            services.TryAddTransient<TorrentJob>();
+            services.TryAddSingleton<ISourceGateResolver, NoSourceGateResolver>();
+            services.TryAddSingleton(provider => new BrowserPackages(provider.GetRequiredService<IOptions<BrowserOptions>>().Value));
+            services.AddSingleton<SourceBrowser>(provider => new SourceBrowser(provider.GetRequiredService<IOptions<BrowserOptions>>().Value,
+                provider.GetRequiredService<BrowserPackages>()));
+            services.AddSingleton<ISourceBrowser>(provider => provider.GetRequiredService<SourceBrowser>());
+            services.AddSingleton<IBrowserInteraction>(provider => provider.GetRequiredService<SourceBrowser>());
+            services.TryAddSingleton<BrowserAssistance>();
+            services.TryAddSingleton<SourceGateRelease>();
+            services.TryAddSingleton<VpnTunnels>();
+            services.TryAddSingleton<QbittorrentExitChecks>();
+            services.TryAddTransient<ReadingContent>();
+            services.TryAddTransient<ReadingDerivation>();
+            services.TryAddSingleton<ReadingActivity>();
+            services.TryAddSingleton<ReadingFiles>();
+            services.TryAddSingleton<TranslationFiles>();
+            services.TryAddSingleton<TranslationLanes>();
+            services.TryAddSingleton<BookTranslationProgress>();
+            services.TryAddSingleton<LocalTranslationMachines>();
+            // Every server translation provider registers here; model ids name it as "<Key>:<model>".
+            services.AddSingleton<ITranslationProvider, OllamaTranslationProvider>();
+            services.AddSingleton<ITranslationProvider, CodexTranslationProvider>();
+            services.TryAddSingleton<TranslationProviders>();
+            services.TryAddSingleton<LocalTranslationDownloads>();
+            // Ollama's own limits bound each question and translation; a model download may take hours, as long as progress keeps coming.
+            AddClient<OllamaLocalModels>(services, ExternalCallLimits.Download(600, TimeSpan.FromHours(12)), null, handler: () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
+            services.TryAddSingleton<SpeechFiles>();
+            AddClient<Jularr.Integrations.Logic.Speech.SpeechCatalogClient>(services, ExternalCallLimits.Answer(25), null, agent: true,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            AddClient<Jularr.Integrations.Logic.Speech.SpeechModelClient>(services, ExternalCallLimits.Download(300, TimeSpan.FromMinutes(5)), null, agent: true,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            services.TryAddSingleton<IPageRecognizer, OcrFiles>();
+            services.AddMemoryCache(options => options.SizeLimit = 20_000);
+            services.TryAddSingleton<UiLocalizationCache>();
+            services.AddSingleton(new ServiceCatalog(serviceTypes));
+            services.AddHttpContextAccessor();
+            services.AddScoped<IServiceGate, ServiceGate>();
+            services.AddScoped(provider => new SessionAuthentication(provider.GetRequiredService<SqlDatabase>()));
+            services.AddScoped(provider => new BaseSessionBridge(provider.GetService<SessionReader>(), provider.GetRequiredService<SessionAuthentication>(), provider.GetRequiredService<SqlDatabase>(),
+                provider.GetRequiredService<IOptions<AuthenticationOptions>>().Value, provider.GetRequiredService<TimeProvider>()));
+            services.AddSingleton<TrustedProxies>();
+
+
+            // Bound external communication; pasted source links reach public addresses only. Files and long lists keep coming for a long time,
+            // as long as data keeps coming; answers arrive whole within their time.
+            AddClient<PlexClient>(services, ExternalCallLimits.Answer(10), 1);
+            AddClient<GutenbergClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true);
+            AddClient<MozillaTranslationsClient>(services, ExternalCallLimits.Download(600, FileTotal), null, agent: true);
+            AddClient<OcrModelClient>(services, ExternalCallLimits.Download(600, FileTotal), null, agent: true, baseAddress: providers.OcrModels,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            AddClient<OpdsClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true);
+            services.TryAddSingleton<AnnasArchiveMirrors>();
+            AddClient<AnnasArchiveClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
+            AddClient<OpenLibraryClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.OpenLibrary, provider: "openlibrary");
+            AddClient<HardcoverClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.Hardcover, provider: "hardcover");
+            AddClient<AcoustIdClient>(services, ExternalCallLimits.Answer(15), 1, agent: true, baseAddress: providers.AcoustId, provider: "acoustid");
+            services.TryAddSingleton(providers);
+            AddClient<AniListClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.AniList, provider: "anilist");
+            AddClient<AniBridgeClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeMappings,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
+            AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
+            AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
+            AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
+            AddClient<ServarrApiClient>(services, ExternalCallLimits.Download(60, ListTotal), 32);
+            AddClient<PlexServerClient>(services, ExternalCallLimits.Download(20, ListTotal), 16);
+            AddClient<MediaServerClient>(services, ExternalCallLimits.Download(30, ListTotal), 32);
+            AddClient<NewznabClient>(services, ExternalCallLimits.Download(30, ListTotal), 16);
+            AddClient<TmdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tmdb, provider: "tmdb");
+            AddClient<TvdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tvdb, provider: "tvdb");
+            AddClient<SabnzbdClient>(services, ExternalCallLimits.Answer(15), 16);
+            AddClient<QbittorrentClient>(services, ExternalCallLimits.Answer(15), 16);
+            AddClient<OpenSubtitlesClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
+            AddClient<SubDlClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
+            AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, handler: PublicNetwork.CreateHandler);
+            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
+
+            // Covers come from the providers' image hosts only, over public addresses.
+            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
+            services.AddSingleton(covers);
+            AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers));
+            services.TryAddTransient<CoverStore>();
+            services.TryAddSingleton<CoverSweep>();
+
 
             // Bind each service runtime.
             services.AddScoped<SqlLaneChoice>();

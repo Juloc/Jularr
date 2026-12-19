@@ -19,7 +19,7 @@ namespace Jularr.Frontend.Pages.Admin.Queue
     // The queue as Sonarr's: the media-type bar on top, the entry's views (Queue, History, Blocked), then one table of the open downloads, each row with its state, title,
     // episode, quality, language, protocol, time left and progress, what a person can do with it and a drawer of details. A failed download is not in it: it is blocked when the
     // release was at fault, its target searched again and the failure kept in the History. An import that waits for a person stays with an orange warning and its reason,
-    // a grab its indexer limited waits until the pause ends. Scans, imports and background jobs are the Jobs entry's Tasks.
+    // a grab its indexer limited waits until the pause ends. Scans, imports and background jobs are the Maintenance entry's Tasks.
     public sealed partial class QueueModel(ReadActivityV1 read, RetryActivityV1 retry, DismissActivityV1 dismiss, SaveActivitySourceLinkV1 sourceLink,
         PauseActivityDownloadV1 pause, RetryActivityImportV1 retryImport, RemoveActivityDownloadsV1 removeMany, ApplyActivityDownloadsV1 apply, PrioritizeActivityDownloadsV1 prioritize, PauseActivityQueueV1 pauseQueue, ReadTorrentFilesV1 torrentFiles, FindManualImportWorksV1 find, ReadManualImportWorkV1 readWork,
         ReadManualImportFilesV1 readFiles, PreviewManualImportV1 preview, RunManualImportV1 run, ReadManualImportDownloadV1 readDownload, RunManualImportDownloadV1 runDownload, ReadStorageMountsV1 mounts,
