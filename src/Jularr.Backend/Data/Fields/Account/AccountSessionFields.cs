@@ -8,7 +8,8 @@ namespace Jularr.Backend.Data.Fields.Account
         public static readonly GuidField PublicId = new();
         public static readonly LongField AccountId = new() { Minimum = 1 };
         public static readonly LongField ActiveProfileId = new() { Minimum = 1, Required = false };
-        public static readonly ByteArrayField TokenHash = new() { MaximumLength = 32, MinimumLength = 32 };
+        public static readonly ByteArrayField TokenHash = new() { MaximumLength = 32, MinimumLength = 32, Required = false };
+        public static readonly GuidField BaseSessionId = new() { Required = false };
         public static readonly DateTimeField ExpiresAt = new();
         public static readonly DateTimeField RevokedAt = new() { Required = false };
         public static readonly DateTimeField CreatedAt = new();

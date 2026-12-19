@@ -10,10 +10,10 @@ namespace Jularr.Web;
 /// </summary>
 public static class JularrWebHost
 {
-    public const string AppIdValue = "jularr";
+    public const string AppIdValue = Jularr.Shared.BaseHostIdentity.AppId;
 
     /// <summary>The schema of base's tables in Jularr's database, so they never meet Jularr's own tables.</summary>
-    public const string Schema = "base";
+    public const string Schema = Jularr.Shared.BaseHostIdentity.Schema;
 
     /// <summary>The role of Jularr's media managers (the old role "media_manager"); the owner is "admin", a user is "member".</summary>
     public const string MediaManagerRole = "media_manager";
