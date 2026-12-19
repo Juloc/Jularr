@@ -106,7 +106,18 @@ namespace Jularr.Backend.Service.Core
                 var configuration = Unprotect(protectedConfiguration);
                 var tunnel = new Tunnel(this, profileId);
                 _tunnels[profileId] = tunnel;
-                await tunnel.StartAsync(configuration, ct);
+                try
+                {
+                    await tunnel.StartAsync(configuration, ct);
+                }
+                catch
+                {
+                    // A cancelled or broken start must not leave a tunnel in Connecting that every later call would return.
+                    _tunnels.TryRemove(new KeyValuePair<long, Tunnel>(profileId, tunnel));
+                    await tunnel.DisposeAsync();
+                    throw;
+                }
+
                 return tunnel;
             }
             finally
