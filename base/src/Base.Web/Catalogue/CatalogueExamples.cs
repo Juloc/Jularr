@@ -166,7 +166,7 @@ internal static partial class CatalogueExamples
             new FormControl("note", "catalog.field.note", state, ControlKind.Multiline, maxLength: 500).Hint("catalog.field.note_hint", ("n", 500)),
             new FormControl("q", "common.search", state, ControlKind.Search).LabelHidden("catalog.field.search"),
             new HiddenField("next", "/base/catalog"),
-            new Button("common.save"));
+            Button.Primary("common.save"));
         // end
     }
 
@@ -178,7 +178,7 @@ internal static partial class CatalogueExamples
             new FormControl("title", "catalog.field.title", FormState.Empty, maxLength: 100).LabelHidden("catalog.field.title_ph"),
             new InfoTip("catalog-line-tip", "catalog.line.tip"),
             new HiddenField("next", "/base/catalog"),
-            new Button("common.save")) { Layout = "line" };
+            Button.Primary("common.save")) { Layout = "line" };
         // end
     }
 
@@ -193,7 +193,7 @@ internal static partial class CatalogueExamples
         return new Form(Here,
             new FormControl("title", "catalog.field.title", state, maxLength: 100).Required(),
             new FormControl("amount", "catalog.field.amount", state, ControlKind.Number).Range("0", "100").Hint("catalog.field.hint"),
-            new Button("common.save"));
+            Button.Primary("common.save"));
         // end
     }
 
@@ -211,7 +211,7 @@ internal static partial class CatalogueExamples
             new FormSegmented("view", "catalog.field.view", state,
                 [new("list", "catalog.field.list_view", Ic.List), new("grid", "catalog.field.grid_view", Ic.Sliders), new("table", "catalog.field.table_view")], start: "table"),
             new FormSlider("volume", "catalog.field.slider", state, 0, 100, 70),
-            new Button("common.save"));
+            Button.Primary("common.save"));
         // end
     }
 
@@ -219,7 +219,7 @@ internal static partial class CatalogueExamples
     private static IComponent ColourExample()
     {
         // show
-        return new Form(Here, new ColorChoice("catalog.colour.label", "catalog.colour.hint", FormState.Empty, current: "#00897b"), new Button("common.save"));
+        return new Form(Here, new ColorChoice("catalog.colour.label", "catalog.colour.hint", FormState.Empty, current: "#00897b"), Button.Primary("common.save"));
         // end
     }
 
@@ -229,9 +229,9 @@ internal static partial class CatalogueExamples
         // show
         string[] symbols = ["bookmark", "key", "user", "bolt"];
         return new El(Tag.Div,
-            new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), new Button("common.save")) { Id = "mark-chosen" },
-            new Form(Here, new MarkChoice(FormState.Empty, symbols), new Button("common.save")) { Id = "mark-none" },
-            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), new Button("common.save")) { Id = "mark-symbols" });
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, color: "4", icon: "key"), Button.Primary("common.save")) { Id = "mark-chosen" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols), Button.Primary("common.save")) { Id = "mark-none" },
+            new Form(Here, new MarkChoice(FormState.Empty, symbols, icon: "key").SymbolsOnly("sym", "catalog.mark.symbol").NoneShows("bolt"), Button.Primary("common.save")) { Id = "mark-symbols" });
         // end
     }
 
@@ -241,7 +241,7 @@ internal static partial class CatalogueExamples
         // show
         return new Form(Here,
             new FormControl("host", "catalog.field.title", FormState.Empty).Suggestions(["alpha", "bravo", "charlie"]),
-            new Button("common.save")) { Id = "suggest" };
+            Button.Primary("common.save")) { Id = "suggest" };
         // end
     }
 
@@ -265,8 +265,8 @@ internal static partial class CatalogueExamples
             new("catalog.table.name", static (ref Html h, Row r) => h.Text(r.Title)) { Link = static (ref Html h, Row r) => h.SetUrl(Attr.Href, "/items/", r.Id) },
             new("catalog.table.state", static (ref Html h, Row r) =>
             {
-                if (r.Done) Badge.Write(ref h, "catalog.badge.done", "ok");
-                else Badge.Write(ref h, "catalog.badge.open", "");
+                if (r.Done) Badge.Write(ref h, "catalog.badge.done", BadgeKind.Ok);
+                else Badge.Write(ref h, "catalog.badge.open", BadgeKind.Neutral);
             }),
             new("catalog.table.created", static (ref Html h, Row r) => h.Stamp(r.At)) { From = ColumnFrom.M },
         ];
@@ -356,9 +356,9 @@ internal static partial class CatalogueExamples
         return new El(Tag.Div,
             new Card("catalog.list.title",
                 new RowList(
-                    new ListRow(new Lead(Ic.Inbox), new T("catalog.list.first"), new T("catalog.list.first_sub"), new Badge("catalog.badge.new", "wait")),
-                    new ListRow(new Lead(Ic.Check, "c"), new T("catalog.list.second"), new T("catalog.list.second_sub"), new Badge("catalog.badge.done", "ok")),
-                    new ListRow(new Lead("folder", "f"), new T("catalog.list.third"), new T("catalog.list.third_sub"), new Badge("catalog.badge.failed", "danger")),
+                    new ListRow(new Lead(Ic.Inbox), new T("catalog.list.first"), new T("catalog.list.first_sub"), Badge.Wait("catalog.badge.new")),
+                    new ListRow(new Lead(Ic.Check, "c"), new T("catalog.list.second"), new T("catalog.list.second_sub"), Badge.Ok("catalog.badge.done")),
+                    new ListRow(new Lead("folder", "f"), new T("catalog.list.third"), new T("catalog.list.third_sub"), Badge.Danger("catalog.badge.failed")),
                     new AddRow("/base/catalog", "catalog.list.add")
                 )),
             new DeleteRow("/base/catalog", "catalog.list.delete", "catalog.list.delete_sub")).Class("stack");
@@ -383,7 +383,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new El(Tag.Div, new Badge("catalog.hero.badge", "ok"), new El(Tag.Span, new T("catalog.hero.sub")).Class("rm")).Class("hs"),
+            new El(Tag.Div, Badge.Ok("catalog.hero.badge"), new El(Tag.Span, new T("catalog.hero.sub")).Class("rm")).Class("hs"),
             new El(Tag.Div,
                 new El(Tag.Div, new El(Tag.B, new T("catalog.trio.a_v")), new El(Tag.Span, new T("catalog.trio.a"))),
                 new El(Tag.Div, new El(Tag.B, new T("catalog.trio.b_v")), new El(Tag.Span, new T("catalog.trio.b"))),
@@ -458,13 +458,13 @@ internal static partial class CatalogueExamples
     {
         // show
         return new El(Tag.Div,
-            new Notice("", new T("catalog.notice.info")),
-            new Notice("ok", new T("catalog.notice.ok")),
-            new Notice("warn", new T("catalog.notice.warn")),
-            new Notice("danger", new T("catalog.notice.danger")),
+            Notice.Info("catalog.notice.info"),
+            Notice.Ok("catalog.notice.ok"),
+            Notice.Warn("catalog.notice.warn"),
+            Notice.Danger("catalog.notice.danger"),
             new El(Tag.Div,
-                new Badge("catalog.badge.open"), new Badge("catalog.badge.done", "ok"), new Badge("catalog.badge.late", "warn"),
-                new Badge("catalog.badge.failed", "danger"), new Badge("catalog.badge.new", "accent"), new Badge("catalog.badge.error", "fail")).Class("cluster")).Class("stack");
+                Badge.Neutral("catalog.badge.open"), Badge.Ok("catalog.badge.done"), Badge.Gone("catalog.badge.late"),
+                Badge.Danger("catalog.badge.failed"), Badge.Wait("catalog.badge.new"), Badge.Fail("catalog.badge.error")).Class("cluster")).Class("stack");
         // end
     }
 
@@ -507,8 +507,8 @@ internal static partial class CatalogueExamples
             new StateTag("ok"), new StateTag("warn"), new StateTag("blocked"), new StateTag("hidden"), new StateTag("waiting"),
             new StateTag("ok") { Icon = Ic.Key, TextKey = "catalog.badge.done" },
             // a badge has the icon of its kind by itself (decision 422), and Fixed gives a column of them one width
-            new Badge("catalog.badge.done", "ok") { Fixed = true }, new Badge("catalog.badge.late", "warn") { Fixed = true },
-            new Badge("catalog.badge.failed", "danger") { Fixed = true }, new Badge("catalog.badge.open", "no") { Fixed = true }).Class("cluster");
+            new Badge("catalog.badge.done", BadgeKind.Ok) { Fixed = true }, new Badge("catalog.badge.late", BadgeKind.Gone) { Fixed = true },
+            new Badge("catalog.badge.failed", BadgeKind.Danger) { Fixed = true }, new Badge("catalog.badge.open", BadgeKind.No) { Fixed = true }).Class("cluster");
         // end
     }
 
@@ -539,6 +539,24 @@ internal static partial class CatalogueExamples
         // show
         return new AuthCard(Glyph.Alert, "catalog.auth.title", new T("catalog.auth.line"), null, 0, 0,
             new El(Tag.Div, new LinkButton("/", "catalog.auth.go", ButtonKind.Primary)).Class("state-actions"));
+        // end
+    }
+
+    [Example("Messages", "Step card", "One step of a wizard: \"Step n of m\" on one line with what the step is called beside it and the bar under it (StepHeader), a title and the body (StepCard), and one end row that stays on one line at 375 px (StepEnd, the way back quiet at the left, the main action at the right). The first start of an app and the guided setup use this very card, so the numbers run on from step 1 to the last.", typeof(StepCard), typeof(StepHeader), typeof(StepEnd))]
+    private static IComponent StepCardExample()
+    {
+        // show
+        return new StepCard(new StepHeader(3, 7, "catalog.step.name"), "catalog.step.title", null,
+            new Muted("catalog.step.line"),
+            new StepEnd(new LinkButton("/", "common.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton("/", "common.next", ButtonKind.Primary) { IconName = Ic.Right }));
+        // end
+    }
+
+    [Example("Forms", "Time zone pick", "A select of the zones a person is likely to need, and with script the zone of the browser chosen and named under it (\"Europe/Berlin detected. You can change it.\"). A zone the person chose stays. Without script it is the select with its hint.", typeof(ZonePick))]
+    private static IComponent ZonePickExample()
+    {
+        // show
+        return new ZonePick("zone", FormState.Empty, "Europe/Berlin");
         // end
     }
 
@@ -630,7 +648,7 @@ internal static partial class CatalogueExamples
                 new("team", "", Text: "Team", Sub: "Shared space, roles", Group: "Work"),
                 new("org", "", Text: "Organisation", Sub: "Single sign-on, audit log", Badge: "New", Group: "Work"),
             ], start: "plus") { Search = true },
-            new Button("common.save"));
+            Button.Primary("common.save"));
         // end
     }
 

@@ -19,7 +19,8 @@ A short hand-over page. History is in git and the GitHub releases.
 - Base parts built here and merged by the base chief: own schema and build settings (v2.0.1-dev.18, PR base#23); hook before migrations, `IPersonChanged`, `SessionReader`, import of old ASP.NET Identity hashes with the second factor set up in the first sign-in, unfinished imports expire after `ImportValidFor` (default 30 days) (v2.0.1-dev.23, PRs base#24, base#25, decisions 754-757).
 - Steps 0.3, 0.4 and 1.1 on `dev` (PR 2115): empty base host `src/Jularr.Web` on base v2.0.1-dev.18, base's tables in schema `base`, roles admin/member/media manager, CI job `web-host`; full regression green.
 - Profiles go: PR 2116 (`fix/profiles-go`, migration 0074), full CI was running at 00:06 on 15 Dec; merge when green.
-- **Next step:** sync `base/` to v2.0.1-dev.23, then step 1.2 (accounts into base with `PeopleImport`, mapping table, backup through `BeforeMigrations`) and 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days).
+- 19 Dec: `base/` synced to v2.0.1-dev.65 (branch `base/sync-dev65`). Password-only sign-in is base's default since then (`SecondFactor = Optional`), a host test keeps it. Before the host is deployed behind Caddy: `BASE_PROXY_TRUSTED` names the proxy (base CHANGELOG, forwarded headers).
+- **Next step:** step 1.2 (accounts into base with `PeopleImport`, mapping table, backup through `BeforeMigrations`) and 1.3 (old host reads base's session with `SessionReader`, devices follow `IPersonChanged`). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days).
 
 ## Branches
 
@@ -32,7 +33,7 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Ready from base (15 Dec)
 
-- base v2.0.1-dev.32 has `BaseAppOptions.PasswordOnly` (base decision 769, AUTH-06 rewritten). After syncing dev.32, set `PasswordOnly = true` in `JularrWebHost` (owner decision of 15 Dec): a person without an authenticator signs in with name and password, a person with one still gets the code; invitation and import need no code. The JulOS button already hides when no hub is linked.
+- Password-only sign-in (owner decision of 15 Dec) is base's default `SecondFactor = Optional` since the sync to dev.65: a person without an authenticator signs in with name and password, a person with one still gets the code. The JulOS button hides when no hub is linked.
 
 ## Open owner questions
 
