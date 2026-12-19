@@ -78,28 +78,48 @@ so this list is input for that rebuild, not a list of fixes for the old Razor pa
 
 ## 3. Mockups shown to the owner
 The first mockups (own CSS and placeholder pictures) were rejected. The base is GPT's Jularr draft of 19 December (start and works page,
-in the handover's `gpt/an-claude/`); the changes below were built on top of it as two add-on scripts and checked at 375 px and wide,
-light and dark (handover `look/jularr-user-mockups/gpt-start.html`; serve the folder over http, local scripts do not run from a file).
+in the handover's `gpt/an-claude/`); the changes were built on top of it as add-on scripts (`zusatz.js`, `ansicht.js`, `filter.js`,
+`start.js`, `detail.js`) and checked at 375 px and wide, light and dark (handover `look/jularr-user-mockups/gpt-start.html`; serve the
+folder over http, local scripts do not run from a file). The app's browser pane reports no hover, so the mockup's hover rules use a
+minimum width instead of `(hover: hover)`.
 
-## 4. Decisions (docs/DECISIONS.md, 2026-12-19)
+## 4. Decisions (docs/DECISIONS.md, 19 and 20 December 2026)
 - One menu item per medium: Alles, Filme, Serien, Anime, Manga, Light Novels, Bücher, Musik, Spiele. "Alles" offers only filters that fit every medium.
   The medium replaces today's mode bar and type tabs; the other user pages no longer filter by it silently.
 - One row of lists per page: Für dich, Im Trend, Top 100, Neu, plus the medium's own (Anime: Diese Saison, Nächste Saison, Allzeit beliebt;
   Manga: Manhwa; Filme, Serien, Spiele: Demnächst; Bücher: Klassiker). "Für dich" is the hero and rows; the Top 10 row opens as Top 100.
-- "Filter" opens one large menu of tag groups: Verfügbar, Sprache (Deutsche Synchro, Deutsche Untertitel, Deutsche Ausgabe), Genre, Jahr,
-  Bewertung, Fortschritt, then the medium's own (Anime: Saison, Format, Vorlage, Status; Filme: Länge, Bild; Manga: Herkunft ...).
-  Chosen filters stand as removable tags under the row and stay when another list is chosen. "Sortieren" is its own button.
+  Each kind of list exists once: the started titles are one row ("Weitermachen" in Alles, else the medium's verb), no floating resume bar.
 - Wide there is no top bar: the search is at the front of the list row, the profile under "Einstellungen". The hero loses the counter,
   gets a small pause in front and a dot that fills until the picture changes. Icons a little smaller.
+- Filter: one dialog, the groups on the left (a row on a phone), all groups below each other on the right; nothing moves when a tag is
+  chosen. Each group has quick picks first and the exact control below: Zeitraum = "Erschienen | Bei uns seit", picks (Dieses Jahr,
+  Letzte 5 Jahre, 2020er ...) and a two-handle range with Von/Bis fields; Bewertung and Länge the same; Genres: tap = with, tap again =
+  without, "Mindestens eins | Alle gewählten"; Sprache = multi-select dropdowns for Ton, Untertitel and Ausgabe with the person's own
+  languages (up to two) first. One text size and weight in the whole dialog; no hint texts. The live count is on the apply button.
+- Sortieren is a split button in the row: the field name (Empfohlen, Beliebt, Bewertung, Erscheinung, Bei uns seit, Titel, Länge) opens a
+  short menu, the arrow beside it alone shows and flips the direction.
+- Ansicht: Kacheln or Liste, and a stepless size slider (each step changes the size; cards have a fixed width). The list is always one
+  column: cover, title, line, description, tags, the main action. Sliders follow the meter rule: set-in track, accent fill, white raised knob.
+- The card has two parts: the cover as its own raised plate like today's Jularr (green dot = we have it, a large accent plus in the middle
+  = request, on started titles the episode line and progress), tapping it plays (or requests); below it its own pill with the title on
+  one line and Typ · Jahr · DE (DE only when ours is German), tapping it opens the details. Wide hover lifts the cover and zooms the
+  picture; the heart and "…" appear on hover (always on a phone).
+- The details page is a page, not a dialog: a hero banner (the picture as background, a dark gradient, white text) with a small glass
+  "Zurück" inside it; tags in one row (Typ, Jahr, Genre, Umfang, AniList rating, the state such as "Bei uns komplett"); the whole
+  synopsis; how much is watched ("24 von 48 Folgen gesehen") and where it goes on ("Weiter bei S3 F1 … noch 10 Min."); every action as a
+  spelled-out button (Weiterschauen · S3 F1, Von vorne, Trailer, Merken, Alles gesehen, Anfragen, Anfrage zurückziehen), no "…".
+  One tab row: Übersicht, Folgen, Details, Ähnliches. Folgen opens on the season and episode where the person was, with an AniList box:
+  the progress there, whether it syncs on its own, "Jetzt abgleichen", taking over either side when they differ, and setting it by hand.
+  On a phone the cover is left out and the banner is compact.
 
-Still open (shown, not decided): the "Ansicht" menu after "Sortieren" (tiles or list, size by a slider of four steps), the card itself
-(state and "DE" on the card: none, corner or line), and the details head with a language box ("there is a German dub" apart from "ours is German").
+Still open: Library, Favorites, Requests, Calendar and Search on the same row and menu (not yet shown).
 
 ## 5. Plan for stage 2 (browsing area of docs/BASE-MIGRATION.md)
-1. Base parts first (C-14): a medium side list, the list row with search, filter and sort buttons, the large tag menu and the tag line,
-   the hero controls (pause, filling dot); MediaCard gains a state and a language mark once the card is decided; a list row (cover, name,
-   description, tags, action) for the "Liste" view.
+1. Base parts first (C-14): a medium side list; the list row with search, filter, the sort split button and the view menu; the filter
+   dialog (group list, quick picks, two-handle range with fields, multi-select dropdown, with/without chips) and the tag line; a 3D range
+   slider (base has none yet: `elements.css` only sets the accent colour); the hero controls (pause, filling dot); MediaCard as cover plate
+   plus info pill; a list row (cover, title, description, tags, action); the detail hero banner with tags, progress and buttons.
 2. Jularr data: one filter model per medium with the generic groups shared; the language groups read MyDubList (anime) and the files'
    audio and subtitle tracks (ours), editions for books; filters and sort in the address, the view and size per person.
-3. Pages: Discover per medium, then Library, Favorites, Requests, Calendar, Search on the same row and menu; Details last with the card.
+3. Pages: Discover per medium, then Details (with the AniList box), then Library, Favorites, Requests, Calendar, Search on the same row and menu.
 4. Each page checked at 375 and 1440 px, light and dark, against the mockup, before the old page is removed.
