@@ -533,6 +533,7 @@ namespace Jularr.Backend.Service.Core
             services.AddScoped(provider => new SessionAuthentication(provider.GetRequiredService<SqlDatabase>()));
             services.AddScoped(provider => new BaseSessionBridge(provider.GetService<SessionReader>(), provider.GetRequiredService<SessionAuthentication>(), provider.GetRequiredService<SqlDatabase>(),
                 provider.GetRequiredService<IOptions<AuthenticationOptions>>().Value, provider.GetRequiredService<TimeProvider>()));
+            services.AddSingleton(provider => new PersonChangeAccounts(provider.GetRequiredService<SqlDatabase>()));
             services.AddSingleton<TrustedProxies>();
 
 
