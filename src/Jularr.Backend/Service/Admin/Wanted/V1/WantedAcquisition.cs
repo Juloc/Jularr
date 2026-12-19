@@ -158,7 +158,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         IReadOnlyList<ReleaseOffer>? answers;
                         try
                         {
-                            answers = await _direct.SearchAsync(source, wanted, timeout.Token, Enough, annaSearch);
+                            answers = await _direct.SearchAsync(context, source, wanted, timeout.Token, Enough, annaSearch);
                         }
                         catch (OperationCanceledException) when (!inner.IsCancellationRequested)
                         {

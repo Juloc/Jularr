@@ -74,7 +74,7 @@ namespace Jularr.Backend.Service.Core
     {
         private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<Jularr.Backend.Infrastructure.Sql.LogicContext, SemaphoreSlim> Gates = new();
 
-        public async Task<RoutedClient<TClient>> OpenAsync<TClient>(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool useVpn, TClient direct, CancellationToken ct) where TClient : class
+        public async Task<RoutedClient<TClient>> OpenAsync<TClient>(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool useVpn, TClient direct, CancellationToken ct, params object[] with) where TClient : class
         {
             if (!useVpn) return new RoutedClient<TClient>(direct, null, null);
 
@@ -91,11 +91,11 @@ namespace Jularr.Backend.Service.Core
                 gate.Release();
             }
 
-            return lease is null ? new RoutedClient<TClient>(direct, null, null) : Create<TClient>(services, lease);
+            return lease is null ? new RoutedClient<TClient>(direct, null, null) : Create<TClient>(services, lease, with);
         }
 
-        // The typed client over the lease, with the handler chain the client was registered with. The lease belongs to the result.
-        public static RoutedClient<TClient> Create<TClient>(IServiceProvider services, VpnLease lease) where TClient : class
+        // The typed client over the lease (`with`: constructor arguments that replace the registered ones), with the handler chain the client was registered with. The lease belongs to the result.
+        public static RoutedClient<TClient> Create<TClient>(IServiceProvider services, VpnLease lease, params object[] with) where TClient : class
         {
             HttpClient? http = null;
             try
@@ -123,7 +123,7 @@ namespace Jularr.Backend.Service.Core
 
                 http = new HttpClient(chain, disposeHandler: true);
                 profile.Configure(http);
-                var client = ActivatorUtilities.CreateInstance<TClient>(services, http);
+                var client = ActivatorUtilities.CreateInstance<TClient>(services, [http, .. with]);
                 return new RoutedClient<TClient>(client, http, lease);
             }
             catch
