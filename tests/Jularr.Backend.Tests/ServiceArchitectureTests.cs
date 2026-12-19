@@ -107,8 +107,12 @@ namespace Jularr.Backend.Tests
                 ["TorrentJob.cs"] = "announces to trackers through the torrent route's handler",
                 ["WireproxyTunnel.cs"] = "talks to the local wireproxy process on the loopback",
                 ["BrowserPackages.cs"] = "installs the browser package for the browser host, which is built without DI",
+                ["RoutedClients.cs"] = "a routed client over a VPN lease: the same handler chain as AddClient (ClientProfile), with its call limits",
                 ["SourceBrowser.cs"] = "reads the local browser's debugging endpoint on the loopback"
             };
+
+            // Bounded through the call limits of its ClientProfile: its handler chain is ClientProfile.Handlers(), which holds the CallLimitHandler.
+            var boundedByProfile = new[] { "RoutedClients.cs" };
 
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root.GetFiles("Jularr.sln").Length == 0)
@@ -125,9 +129,11 @@ namespace Jularr.Backend.Tests
             var unbounded = new List<string>();
             foreach (var file in files)
             {
-                foreach (Match creation in Regex.Matches(File.ReadAllText(file), @"new HttpClient\b([^;]*);"))
+                var text = File.ReadAllText(file);
+                foreach (Match creation in Regex.Matches(text, @"new HttpClient\b([^;]*);"))
                 {
                     var bounded = creation.Groups[1].Value.Contains("CallLimitHandler", StringComparison.Ordinal)
+                        || boundedByProfile.Contains(Path.GetFileName(file)) && text.Contains("profile.Handlers()", StringComparison.Ordinal) && text.Contains("new CallLimitHandler(Limits", StringComparison.Ordinal)
                         || Regex.IsMatch(creation.Groups[1].Value, @"Timeout = (?!Timeout\.InfiniteTimeSpan)");
                     if (!direct.ContainsKey(Path.GetFileName(file)) || !bounded)
                     {

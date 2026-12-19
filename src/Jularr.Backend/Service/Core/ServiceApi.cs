@@ -502,6 +502,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<SourceGateRelease>();
             services.TryAddSingleton<VpnTunnels>();
             services.TryAddSingleton<NetworkRoutes>();
+            services.TryAddSingleton<RoutedClients>();
             services.TryAddSingleton<QbittorrentExitChecks>();
             services.TryAddTransient<ReadingContent>();
             services.TryAddTransient<ReadingDerivation>();
@@ -544,7 +545,7 @@ namespace Jularr.Backend.Service.Core
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<OpdsClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true);
             services.TryAddSingleton<AnnasArchiveMirrors>();
-            AddClient<AnnasArchiveClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
+            AddClient<AnnasArchiveClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, publicOnly: true);
             AddClient<OpenLibraryClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.OpenLibrary, provider: "openlibrary");
             AddClient<HardcoverClient>(services, ExternalCallLimits.Answer(15), 4, agent: true, baseAddress: providers.Hardcover, provider: "hardcover");
             AddClient<AcoustIdClient>(services, ExternalCallLimits.Answer(15), 1, agent: true, baseAddress: providers.AcoustId, provider: "acoustid");
@@ -568,8 +569,8 @@ namespace Jularr.Backend.Service.Core
             AddClient<QbittorrentClient>(services, ExternalCallLimits.Answer(15), 16);
             AddClient<OpenSubtitlesClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
             AddClient<SubDlClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
-            AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, handler: PublicNetwork.CreateHandler);
-            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, handler: PublicNetwork.CreateHandler);
+            AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, publicOnly: true);
+            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, publicOnly: true);
 
             // Covers come from the providers' image hosts only, over public addresses.
             var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
@@ -704,41 +705,15 @@ namespace Jularr.Backend.Service.Core
         // No automatic redirects, cookies or request logs. The call limits own every timeout, and a SocketsHttpHandler connects within their Connect.
         // No call goes out while its service holds a SQL transaction open; a metadata provider's client also reports how its requests ended, for the health check.
         private static void AddClient<TClient>(IServiceCollection services, ExternalCallLimits limits, int? bufferMegabytes, bool agent = false, Func<HttpMessageHandler>? handler = null,
-            Uri? baseAddress = null, string? provider = null) where TClient : class
+            Uri? baseAddress = null, string? provider = null, bool publicOnly = false) where TClient : class
         {
-            var client = services.AddHttpClient<TClient>(http =>
-            {
-                http.Timeout = Timeout.InfiniteTimeSpan;
-                http.BaseAddress = baseAddress;
-                if (bufferMegabytes is { } megabytes)
-                {
-                    http.MaxResponseContentBufferSize = megabytes * 1024L * 1024;
-                }
-
-                if (agent)
-                {
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Jularr/1.0 (+https://github.com/Juloc/Jularr)");
-                }
-            }).ConfigurePrimaryHttpMessageHandler(() =>
-            {
-                var primary = handler?.Invoke() ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false };
-                if (primary is SocketsHttpHandler sockets)
-                {
-                    sockets.ConnectTimeout = limits.Connect;
-                }
-
-                return primary;
-            }).RemoveAllLoggers();
-
-            // No call while the calling service holds its transaction open.
-            client.AddHttpMessageHandler(services => new ExternalCallGuard(ExternalCallGuard.IsStrict(services.GetService<IHostEnvironment>()),
-                (ILogger?)services.GetService<ILoggerFactory>()?.CreateLogger<ExternalCallGuard>() ?? NullLogger.Instance));
-            if (provider is not null)
-            {
-                client.AddHttpMessageHandler(services => new ProviderObservationHandler(services.GetRequiredService<ProviderObservations>(), provider));
-            }
-
-            client.AddHttpMessageHandler(services => new CallLimitHandler(limits, services.GetRequiredService<TimeProvider>()));
+            // The same description builds the client over a VPN lease (RoutedClients).
+            var profile = new ClientProfile(limits, bufferMegabytes, agent, baseAddress, provider, publicOnly);
+            services.AddSingleton(new ClientProfile<TClient>(profile));
+            var client = services.AddHttpClient<TClient>(profile.Configure)
+                .ConfigurePrimaryHttpMessageHandler(() => profile.ConfigurePrimary(handler?.Invoke() ?? (publicOnly ? PublicNetwork.CreateHandler()
+                    : new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }))).RemoveAllLoggers();
+            foreach (var make in profile.Handlers()) client.AddHttpMessageHandler(make);
         }
 
         private static Delegate CreateParameterHandler<TService, TParameters, TData>() where TService : Service<TParameters, TData> =>
