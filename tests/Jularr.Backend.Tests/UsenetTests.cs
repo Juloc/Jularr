@@ -672,7 +672,7 @@ namespace Jularr.Backend.Tests
         }
 
         // A loopback news server speaking just enough NNTP: login, DATE, BODY with dot-stuffing, QUIT.
-        private sealed class FakeNewsServer : IAsyncDisposable
+        internal sealed class FakeNewsServer : IAsyncDisposable
         {
             private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
             private readonly CancellationTokenSource _stop = new();
