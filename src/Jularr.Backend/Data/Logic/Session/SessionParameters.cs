@@ -5,7 +5,7 @@ namespace Jularr.Backend.Data.Logic.Session
 {
     public sealed class SessionParameters : BaseData
     {
-        public SessionParameters(Guid sessionPublicId, long sessionRevision, byte[] sessionTokenHash)
+        public SessionParameters(Guid sessionPublicId, long sessionRevision, byte[]? sessionTokenHash)
         {
             SessionPublicId = sessionPublicId;
             SessionRevision = sessionRevision;
@@ -19,6 +19,7 @@ namespace Jularr.Backend.Data.Logic.Session
         public long SessionRevision { get; }
 
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.TokenHash))]
-        public byte[] SessionTokenHash { get; }
+        // null for a session of the base host: it has no token, the handler verified it with base on this request
+        public byte[]? SessionTokenHash { get; }
     }
 }
