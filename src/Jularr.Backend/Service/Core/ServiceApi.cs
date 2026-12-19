@@ -103,7 +103,15 @@ namespace Jularr.Backend.Service.Core
         public const string InstanceSettingsReadPolicyName = "instance.settings.read";
         public const string BackupReadPolicyName = "backup.read";
 
-        public static IServiceCollection AddJularrServices(this IServiceCollection services, IConfiguration configuration)
+        /// <summary>The old host: the backend's services (<see cref="AddJularrBackendServices"/>) plus every host concern.</summary>
+        public static IServiceCollection AddJularrServices(this IServiceCollection services, IConfiguration configuration) =>
+            AddJularrHostServices(services.AddJularrBackendServices(configuration), configuration);
+
+        /// <summary>
+        /// Only data, logic and service registrations: the databases, options, integrations and every service. No sign-in, cookies, data protection, antiforgery, error handling,
+        /// rate limits or hosted services, so a host that has its own (Jularr.Web, on base) takes this alone. A service that needs <c>IDataProtectionProvider</c> gets the host's.
+        /// </summary>
+        public static IServiceCollection AddJularrBackendServices(this IServiceCollection services, IConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(services);
             ArgumentNullException.ThrowIfNull(configuration);
@@ -123,28 +131,14 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton(provider => new SessionReader(provider.GetRequiredKeyedService<NpgsqlDataSource>("jularr.base")));
             services.AddSingleton(_ => SqlDatabase.Create(connectionString, SqlLane.Web, SqlLanes.WebPoolSize, SqlLanes.WebIdleInTransaction, webStatementTimeout));
             services.AddKeyedSingleton(SqlLane.Worker, (_, _) => SqlDatabase.Create(connectionString, SqlLane.Worker, SqlLanes.WorkerPoolSize, SqlLanes.WorkerIdleInTransaction, workerStatementTimeout));
-            services.AddHostedService<SqlLaneMonitor>();
             services.AddSingleton(provider => new DatabaseBaseline(connectionString, provider.GetRequiredService<IOptions<BackupOptions>>().Value, provider.GetRequiredService<PostgresBackupTools>(),
                 logger: provider.GetRequiredService<ILoggerFactory>().CreateLogger<DatabaseBaseline>()));
-            services.AddHostedService(provider => provider.GetRequiredService<DatabaseBaseline>());
-            services.AddHealthChecks().Add(new HealthCheckRegistration("database",
-                provider => new DatabaseReadyCheck(provider.GetRequiredService<DatabaseBaseline>(), provider.GetRequiredService<IHostApplicationLifetime>()), HealthStatus.Unhealthy, null));
 
             // Persistent state lives under one folder, /data in the image; every feature works without further settings.
             var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
             string Folder(string? configured, string name) => configured is { Length: > 0 } ? configured : Path.Combine(data, name);
-            var keyDirectory = Folder(configuration["DataProtection:KeyDirectory"], "keys");
-            if (!Path.IsPathFullyQualified(data) || !Path.IsPathFullyQualified(keyDirectory))
-            {
-                throw new InvalidOperationException("DataPath and DataProtection:KeyDirectory must be absolute persistent paths.");
-            }
-
-            var protection = services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
-            if (OperatingSystem.IsWindows())
-            {
-                protection.ProtectKeysWithDpapi();
-            }
+            var keyDirectory = KeyDirectory(configuration);
 
             services.Configure<AuthenticationOptions>(configuration.GetSection("Authentication"));
             services.Configure<LocalTranslationOptions>(configuration.GetSection("LocalTranslation"));
@@ -175,7 +169,6 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton(new MediaProbeClient { ExecutablePath = Executables.Resolve(configuration["Media:FfprobePath"], "ffprobe") });
             services.AddSingleton(new MediaTranscoder { ExecutablePath = Executables.Resolve(configuration["Media:FfmpegPath"], "ffmpeg") });
             services.AddSingleton(new JxlEncoder { ExecutablePath = Executables.Resolve(configuration["Media:CjxlPath"], "cjxl"), DecoderPath = Executables.Resolve(configuration["Media:DjxlPath"], "djxl") });
-            services.AddHostedService<JxlStartupCheck>();
             services.AddSingleton(new AudioFingerprinter { ExecutablePath = Executables.Resolve(configuration["Media:FpcalcPath"], "fpcalc") });
             services.AddSingleton(new CodexConnection(new CodexCli { ExecutablePath = Executables.Resolve(configuration["Ai:CodexPath"], "codex"), HomePath = Folder(configuration["Ai:CodexHome"], "codex") }));
             services.AddSingleton(new ArchiveTools
@@ -206,12 +199,205 @@ namespace Jularr.Backend.Service.Core
             return RegisterServices(services, [typeof(Service).Assembly], providers);
         }
 
+        public const string DataProtectionApplicationName = "Jularr";
+
+        /// <summary>
+        /// The one data-protection setup both hosts call: the key ring in the key folder (DataPath/keys or DataProtection:KeyDirectory, protected by DPAPI on Windows) and the
+        /// application name "Jularr", so a secret protected in one host is read in the other.
+        /// </summary>
+        public static IServiceCollection AddJularrDataProtection(this IServiceCollection services, IConfiguration configuration)
+        {
+            var protection = services.AddDataProtection().SetApplicationName(DataProtectionApplicationName).PersistKeysToFileSystem(new DirectoryInfo(KeyDirectory(configuration)));
+            if (OperatingSystem.IsWindows())
+            {
+                protection.ProtectKeysWithDpapi();
+            }
+
+            return services;
+        }
+
+        // The host concerns: sign-in schemes and their cookie, authorization policies, data protection, antiforgery, error handling, rate limits and the
+        // hosted services (database baseline with the migrations, monitors, startup checks). Only a host that serves the old pages and API calls this;
+        // a host that only calls the backend's services (Jularr.Web, on base) takes <see cref="AddJularrBackendServices"/> alone.
+        private static IServiceCollection AddJularrHostServices(IServiceCollection services, IConfiguration? configuration)
+        {
+            if (configuration is not null)
+            {
+                services.AddHostedService<SqlLaneMonitor>();
+                services.AddHostedService(provider => provider.GetRequiredService<DatabaseBaseline>());
+                services.AddHealthChecks().Add(new HealthCheckRegistration("database",
+                provider => new DatabaseReadyCheck(provider.GetRequiredService<DatabaseBaseline>(), provider.GetRequiredService<IHostApplicationLifetime>()), HealthStatus.Unhealthy, null));
+                services.AddJularrDataProtection(configuration);
+            }
+
+            services.AddHostedService<JxlStartupCheck>();
+            services.AddHostedService(provider => provider.GetRequiredService<ResourceHistory>());
+            services.AddHostedService(provider => provider.GetRequiredService<LocalTranslationDownloads>());
+            services.AddHostedService(provider => provider.GetRequiredService<TrustedProxies>());
+            services.AddAntiforgery();
+            services.AddProblemDetails();
+            services.AddExceptionHandler<ServiceExceptionHandler>();
+            services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+            services.ConfigureHttpJsonOptions(options => options.SerializerOptions.RespectRequiredConstructorParameters = true);
+            services.AddScoped<SessionCookieEvents>();
+            services.AddSingleton<DeviceTokenFailures>();
+
+            // Token requests never read cookies.
+            services.AddAuthentication()
+                .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
+                .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
+                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
+                .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
+                    http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
+                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
+                    : CookieAuthenticationDefaults.AuthenticationScheme);
+            services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
+            {
+                if (options.SchemeMap.ContainsKey(CookieAuthenticationDefaults.AuthenticationScheme))
+                {
+                    options.DefaultScheme = SessionScheme;
+                }
+            });
+            if (configuration is null)
+            {
+                services.AddDataProtection().SetApplicationName(DataProtectionApplicationName);
+            }
+
+            // Razor consumes verified service grants.
+            services.AddRouting();
+            services.AddAuthorization(options =>
+            {
+                foreach (var (policyName, permission) in new[] { (AdminPolicyName, "admin.access"), (StorageReadPolicyName, "storage.read"), (RulesReadPolicyName, "rules.read"),
+                    (MediaReadPolicyName, "media.read"), (RequestsReadPolicyName, "requests.read"), (WantedReadPolicyName, "wanted.read"), (AcquisitionManagePolicyName, "acquisition.manage"),
+                    (LocalizationReadPolicyName, "localization.read"), (AccountsReadPolicyName, "accounts.read"), (ProvidersReadPolicyName, "providers.read"),
+                    (InstanceSettingsReadPolicyName, "instance.settings.read"), (BackupReadPolicyName, "backup.read") })
+                {
+                    options.AddPolicy(policyName, policy => policy.RequireAuthenticatedUser().RequireAssertion(async authorization =>
+                    {
+                        if (authorization.Resource is not HttpContext http)
+                        {
+                            return false;
+                        }
+
+                        var authentication = await http.RequestServices.GetRequiredService<ReadAuthenticationV1>()
+                            .ExecuteAsync<AuthenticationResultV1>(cancellationToken: http.RequestAborted);
+                        return authentication.Permissions.Contains(permission, StringComparer.Ordinal);
+                    }));
+                }
+            });
+
+            // Validate trusted auth configuration.
+            services.AddOptions<AuthenticationOptions>()
+                .Validate(options => options.SessionLifetimeHours is >= 1 and <= 720, "Session lifetime must be 1-720 hours.")
+                .ValidateOnStart();
+
+            // Harden session cookies. Lax, not Strict: an installed app opened from the home screen, a link from a mail or from Plex arrive as visits
+            // from outside, and a Strict cookie would stay home on that first page, which then asks to sign in although the session is valid.
+            // Writes stay protected: Lax never travels with another site's form posts, and every write also needs the antiforgery token.
+            services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options =>
+            {
+                options.EventsType = typeof(SessionCookieEvents);
+                options.SlidingExpiration = false;
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+            });
+
+            // Throttle public requests.
+            services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.AddPolicy("public", http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                // A TV page asks every few seconds until a phone confirms it; several may share one address.
+                options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 600,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                options.AddPolicy(DevicePairingRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 60,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                // Codes checked from one address, whichever accounts it uses.
+                options.AddPolicy(DeviceApprovalRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                options.AddPolicy("companion-claim", http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                options.AddPolicy("companion-command", http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                options.AddPolicy("companion-read", http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 120,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+                options.OnRejected = (context, token) => new ValueTask(
+                    Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "rate_limit_exceeded",
+                        extensions: new Dictionary<string, object?>
+                        {
+                            ["code"] = "rate_limit_exceeded",
+                            ["resourceKey"] = ServiceErrorResources.GetKey("rate_limit_exceeded"),
+                            ["traceId"] = context.HttpContext.TraceIdentifier
+                        })
+                        .ExecuteAsync(context.HttpContext));
+            });
+
+            return services;
+        }
+
+        private static string KeyDirectory(IConfiguration configuration)
+        {
+            var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
+            var keyDirectory = configuration["DataProtection:KeyDirectory"] is { Length: > 0 } configured ? configured : Path.Combine(data, "keys");
+            if (!Path.IsPathFullyQualified(data) || !Path.IsPathFullyQualified(keyDirectory))
+            {
+                throw new InvalidOperationException("DataPath and DataProtection:KeyDirectory must be absolute persistent paths.");
+            }
+
+            return keyDirectory;
+        }
+
         internal static IServiceCollection AddJularrServices(this IServiceCollection services, NpgsqlDataSource database, params Assembly[] assemblies)
         {
             // Tests own isolated data sources; both lanes share one.
             services.AddSingleton(new SqlDatabase(database));
             services.AddKeyedSingleton(SqlLane.Worker, new SqlDatabase(database, SqlLane.Worker));
-            return RegisterServices(services, assemblies, new ProviderOptions());
+            return AddJularrHostServices(RegisterServices(services, assemblies, new ProviderOptions()), null);
         }
 
         private static IServiceCollection RegisterServices(IServiceCollection services, Assembly[] assemblies, ProviderOptions providers)
@@ -243,7 +429,6 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
             services.TryAddSingleton<HealthChecks>();
             services.TryAddSingleton<ResourceHistory>();
-            services.AddHostedService(provider => provider.GetRequiredService<ResourceHistory>());
             services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, RecentLogs>(provider => provider.GetRequiredService<RecentLogs>()));
 
             // Discover concrete services.
@@ -328,7 +513,6 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton<ITranslationProvider, CodexTranslationProvider>();
             services.TryAddSingleton<TranslationProviders>();
             services.TryAddSingleton<LocalTranslationDownloads>();
-            services.AddHostedService(provider => provider.GetRequiredService<LocalTranslationDownloads>());
             // Ollama's own limits bound each question and translation; a model download may take hours, as long as progress keeps coming.
             AddClient<OllamaLocalModels>(services, ExternalCallLimits.Download(600, TimeSpan.FromHours(12)), null, handler: () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false });
             services.TryAddSingleton<SpeechFiles>();
@@ -341,75 +525,10 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<UiLocalizationCache>();
             services.AddSingleton(new ServiceCatalog(serviceTypes));
             services.AddHttpContextAccessor();
-            services.AddAntiforgery();
-            services.AddProblemDetails();
-            services.AddExceptionHandler<ServiceExceptionHandler>();
-            services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
-            services.ConfigureHttpJsonOptions(options => options.SerializerOptions.RespectRequiredConstructorParameters = true);
             services.AddScoped<IServiceGate, ServiceGate>();
             services.AddScoped(provider => new SessionAuthentication(provider.GetRequiredService<SqlDatabase>()));
-            services.AddScoped<SessionCookieEvents>();
             services.AddSingleton<TrustedProxies>();
-            services.AddHostedService(provider => provider.GetRequiredService<TrustedProxies>());
-            services.AddSingleton<DeviceTokenFailures>();
 
-            // Token requests never read cookies.
-            services.AddAuthentication()
-                .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
-                .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
-                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
-                .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
-                    http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
-                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
-                    : CookieAuthenticationDefaults.AuthenticationScheme);
-            services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
-            {
-                if (options.SchemeMap.ContainsKey(CookieAuthenticationDefaults.AuthenticationScheme))
-                {
-                    options.DefaultScheme = SessionScheme;
-                }
-            });
-            services.AddDataProtection().SetApplicationName("Jularr");
-
-            // Razor consumes verified service grants.
-            services.AddRouting();
-            services.AddAuthorization(options =>
-            {
-                foreach (var (policyName, permission) in new[] { (AdminPolicyName, "admin.access"), (StorageReadPolicyName, "storage.read"), (RulesReadPolicyName, "rules.read"),
-                    (MediaReadPolicyName, "media.read"), (RequestsReadPolicyName, "requests.read"), (WantedReadPolicyName, "wanted.read"), (AcquisitionManagePolicyName, "acquisition.manage"),
-                    (LocalizationReadPolicyName, "localization.read"), (AccountsReadPolicyName, "accounts.read"), (ProvidersReadPolicyName, "providers.read"),
-                    (InstanceSettingsReadPolicyName, "instance.settings.read"), (BackupReadPolicyName, "backup.read") })
-                {
-                    options.AddPolicy(policyName, policy => policy.RequireAuthenticatedUser().RequireAssertion(async authorization =>
-                    {
-                        if (authorization.Resource is not HttpContext http)
-                        {
-                            return false;
-                        }
-
-                        var authentication = await http.RequestServices.GetRequiredService<ReadAuthenticationV1>()
-                            .ExecuteAsync<AuthenticationResultV1>(cancellationToken: http.RequestAborted);
-                        return authentication.Permissions.Contains(permission, StringComparer.Ordinal);
-                    }));
-                }
-            });
-
-            // Validate trusted auth configuration.
-            services.AddOptions<AuthenticationOptions>()
-                .Validate(options => options.SessionLifetimeHours is >= 1 and <= 720, "Session lifetime must be 1-720 hours.")
-                .ValidateOnStart();
-
-            // Harden session cookies. Lax, not Strict: an installed app opened from the home screen, a link from a mail or from Plex arrive as visits
-            // from outside, and a Strict cookie would stay home on that first page, which then asks to sign in although the session is valid.
-            // Writes stay protected: Lax never travels with another site's form posts, and every write also needs the antiforgery token.
-            services.PostConfigure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options =>
-            {
-                options.EventsType = typeof(SessionCookieEvents);
-                options.SlidingExpiration = false;
-                options.Cookie.HttpOnly = true;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-                options.Cookie.SameSite = SameSiteMode.Lax;
-            });
 
             // Bound external communication; pasted source links reach public addresses only. Files and long lists keep coming for a long time,
             // as long as data keeps coming; answers arrive whole within their time.
@@ -454,78 +573,6 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<CoverStore>();
             services.TryAddSingleton<CoverSweep>();
 
-            // Throttle public requests.
-            services.AddRateLimiter(options =>
-            {
-                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.AddPolicy("public", http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 20,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                // A TV page asks every few seconds until a phone confirms it; several may share one address.
-                options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 600,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                options.AddPolicy(DevicePairingRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 60,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                // Codes checked from one address, whichever accounts it uses.
-                options.AddPolicy(DeviceApprovalRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 10,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                options.AddPolicy("companion-claim", http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 10,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                options.AddPolicy("companion-command", http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 30,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                options.AddPolicy("companion-read", http => RateLimitPartition.GetFixedWindowLimiter(
-                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 120,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0
-                    }));
-                options.OnRejected = (context, token) => new ValueTask(
-                    Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "rate_limit_exceeded",
-                        extensions: new Dictionary<string, object?>
-                        {
-                            ["code"] = "rate_limit_exceeded",
-                            ["resourceKey"] = ServiceErrorResources.GetKey("rate_limit_exceeded"),
-                            ["traceId"] = context.HttpContext.TraceIdentifier
-                        })
-                        .ExecuteAsync(context.HttpContext));
-            });
 
             // Bind each service runtime.
             services.AddScoped<SqlLaneChoice>();
