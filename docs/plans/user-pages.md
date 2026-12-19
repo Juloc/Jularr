@@ -63,7 +63,7 @@ so this list is input for that rebuild, not a list of fixes for the old Razor pa
 
 ### Small bugs found on the way
 - `scripts/dev-instance.sh` failed on `origin/dev`: the seed inserted AniList's two trending lists although the started instance had already made them
-  (`ExternalWorkFeeds_Key_key`). Fixed in this branch (the seed replaces them).
+  (`ExternalWorkFeeds_Key_key`). Fixed on `dev` since (the seed replaces them).
 - The instance's sign-in works only on `localhost`, not on `127.0.0.1` (the cookie is refused there); the printed address uses `127.0.0.1`.
 
 ## 2. What other apps do (short; sources in user-pages-compare.md)
