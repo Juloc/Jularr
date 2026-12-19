@@ -106,14 +106,15 @@ namespace Jularr.E2E.Tests
                     await Evidence.SaveAsync(page, "tasks-" + (phone ? "phone" : "desktop"));
                 }
 
-                // The sidebar: the Queue and Wanted in the ARR group, the Queue with its open download, Jobs with the tasks that need help.
+                // The sidebar: the activity (the Queue) next to the dashboard with its open download, Wanted and the sources in the ARR group, Maintenance with the tasks that need help.
                 await page.SetViewportSizeAsync(1440, 900);
                 var menu = page.Locator(".app-sidebar--admin .menu");
-                var arr = menu.Locator(".menu-group", new() { Has = page.Locator("a.menu-entry[href='/Admin/Queue']") });
-                await Assertions.Expect(arr.Locator("a.menu-entry[href='/Admin/Wanted']")).ToHaveCountAsync(1);
+                var top = menu.Locator(".menu-group", new() { Has = page.Locator("a.menu-entry[href='/Admin/Queue']") });
+                await Assertions.Expect(top.Locator("a.menu-entry[href='/Admin/Dashboard']")).ToHaveCountAsync(1);
+                var arr = menu.Locator(".menu-group", new() { Has = page.Locator("a.menu-entry[href='/Admin/Wanted']") });
                 await Assertions.Expect(arr.Locator("a.menu-entry[href='/Admin/Acquisition']")).ToHaveCountAsync(1);
                 await Assertions.Expect(menu.Locator("a.menu-entry[href='/Admin/Queue'] [data-live-text=downloads]")).ToHaveTextAsync("2");
-                var figure = menu.Locator("a.menu-entry[href='/Admin/Jobs/Tasks'] [data-live-text=jobs]");
+                var figure = menu.Locator("a.menu-entry[href='/Admin/System'] [data-live-text=jobs]");
                 var needing = await page.Locator("#tasks-group-Help .list-row").CountAsync();
                 await Assertions.Expect(figure).ToHaveTextAsync(needing.ToString(System.Globalization.CultureInfo.InvariantCulture));
 

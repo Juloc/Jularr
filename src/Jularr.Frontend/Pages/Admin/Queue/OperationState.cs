@@ -6,7 +6,7 @@ using Jularr.Frontend.Modules.Live;
 
 namespace Jularr.Frontend.Pages.Admin.Queue
 {
-    // Where an operation stands, as the Queue (downloads) and the Jobs entry's Tasks (Jularr's own work) show it: the state pill, a bar of how far it is and one line of why it waits or failed.
+    // Where an operation stands, as the Queue (downloads) and the Maintenance entry's Tasks (Jularr's own work) show it: the state pill, a bar of how far it is and one line of why it waits or failed.
     // The live stream keeps the label, the bar and the reason current; the pill's tone follows the phase (Queue.entry.scss).
     internal static class OperationState
     {

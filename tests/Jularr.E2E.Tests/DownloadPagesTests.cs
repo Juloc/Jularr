@@ -220,9 +220,11 @@ namespace Jularr.E2E.Tests
             {
                 await Owner.SetUpAndSignInAsync(page);
 
-                // An empty list says so. Without the Subtitles module the indexers are the only page of their entry, so no navigation row stands above them.
+                // An empty list says so. The indexers share the row of the sources entry; without the Subtitles module it has no subtitles chip.
                 await page.GotoAsync("/Admin/Acquisition");
-                await Assertions.Expect(page.Locator(".navigation-tabs")).ToHaveCountAsync(0);
+                await Assertions.Expect(page.Locator("main .navigation-tabs")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.Locator("main .navigation-tabs a[href='/Admin/Acquisition/Sources']")).ToHaveCountAsync(1);
+                await Assertions.Expect(page.Locator("main .navigation-tabs a[href='/Admin/Acquisition/Subtitles']")).ToHaveCountAsync(0);
                 await Assertions.Expect(page.Locator(".list-empty")).ToBeVisibleAsync();
 
                 // The indexer is added in a dialog and shows as not tested.
