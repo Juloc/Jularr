@@ -54,10 +54,18 @@ public static class JularrWebHost
         builder.Services.AddJularrBackendServices(builder.Configuration);
         // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
         builder.Services.AddJularrDataProtection(builder.Configuration);
+        AddPersonChanged(builder.Services, builder.Configuration);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
         return app;
+    }
+
+    /// <summary>Stage 1.3b: base's person changes reach Jularr's own accounts (one hook; the connection is BASE_DB, read when the hook is first used).</summary>
+    public static void AddPersonChanged(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(sp => new PersonChangeLogic(new PersonChangeData(configuration["BASE_DB"]!), sp.GetRequiredService<ILogger<PersonChangeLogic>>()));
+        services.AddSingleton<IPersonChanged, PersonChangedHook>();
     }
 
     /// <summary>The start step of stage 1.2: only when <c>JULARR_IMPORT_PEOPLE</c> is true (off by default), the accounts of the old host become base people, once.</summary>
