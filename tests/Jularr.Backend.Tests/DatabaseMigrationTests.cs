@@ -1786,7 +1786,8 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (7, 'Indexer', 1, 'https://indexer.example.test', decode('00', 'hex')), (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
                 """);
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source_providers.sql"))
+                + await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0078_vpn_per_source.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" WHERE "UseVpn" """));
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "Providers" WHERE "UseVpn" """));
@@ -1812,7 +1813,8 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
         {
-            var sql = File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source.sql"));
+            var sql = File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source_providers.sql"))
+                + File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0078_vpn_per_source.sql"));
             var types = System.Text.RegularExpressions.Regex.Match(sql, @"""AcquisitionConnectionTypeId"" NOT IN \(([\d, ]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(int.Parse);
             var keys = System.Text.RegularExpressions.Regex.Match(sql, @"""Key"" NOT IN \(([^)]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(key => key.Trim('\''));
             CollectionAssert.AreEquivalent(NetworkSources.LanOnlyConnectionTypes.Select(type => (int)type).ToArray(), types.ToArray());
