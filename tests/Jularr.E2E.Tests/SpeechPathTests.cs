@@ -273,7 +273,7 @@ namespace Jularr.E2E.Tests
                 await drawer.GetByRole(AriaRole.Link, new() { Name = "Close", Exact = true }).ClickAsync();
                 await Evidence.SaveAsync(page, "speech-models-desktop");
                 await page.SetViewportSizeAsync(390, 844);
-                await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "Modules", Exact = true })).ToBeVisibleAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Pages of this area" }).GetByRole(AriaRole.Link, new() { Name = "Languages", Exact = true })).ToBeVisibleAsync();
                 await Evidence.SaveAsync(page, "speech-models-mobile");
             }
             catch

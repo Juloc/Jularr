@@ -49,6 +49,7 @@ using Jularr.Integrations.Logic.Tmdb;
 using Jularr.Integrations.Logic.Tvdb;
 using Jularr.Integrations.Logic.Usenet;
 using Jularr.Backend.Service.Core.Localization;
+using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.System.Operation.V1;
 using Jularr.Backend.Service.Admin.Provider.V1;
@@ -501,6 +502,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<SourceGateRelease>();
             services.TryAddSingleton<VpnTunnels>();
             services.TryAddSingleton<NetworkRoutes>();
+            services.TryAddSingleton<QbittorrentExitChecks>();
             services.TryAddTransient<ReadingContent>();
             services.TryAddTransient<ReadingDerivation>();
             services.TryAddSingleton<ReadingActivity>();

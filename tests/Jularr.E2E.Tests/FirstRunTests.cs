@@ -55,7 +55,7 @@ namespace Jularr.E2E.Tests
                 StringAssert.Contains(await page.Locator(".sidebar-brand .shell-brand__name").EvaluateAsync<string>("name => getComputedStyle(name).transitionProperty"), "color");
 
                 // The user menu has one link per administration area, each opening its first page at once; there an entry does the same.
-                await page.Locator(".sidebar-secondary .nav-link", new() { HasText = "System" }).ClickAsync();
+                await page.Locator(".sidebar-secondary .nav-link", new() { HasText = "Maintenance" }).ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/System$"));
                 await page.Locator(".app-sidebar--admin .menu-entry", new() { HasText = "Works" }).First.ClickAsync();
                 await Assertions.Expect(page).ToHaveURLAsync(new Regex("/Admin/Works$"));

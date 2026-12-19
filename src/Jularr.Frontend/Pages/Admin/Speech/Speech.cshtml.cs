@@ -34,13 +34,14 @@ namespace Jularr.Frontend.Pages.Admin.Speech
         protected override void Define(Page page)
         {
             page.Title("speech.models.title");
+            // The Languages entry's pages lead the toolbar, before the search and the filters.
             page.NoPageRow();
             page.Navigation("nav.admin");
             page.Asset("Pages/Admin/Speech/Speech.entry.scss");
             page.Asset("Pages/Admin/Speech/Speech.entry.ts");
             page.Asset("Framework/Components/Drawer.entry.ts");
             page.Asset("Framework/Components/ChoiceSelect.entry.ts");
-            page.Content.Add(new Div(new ListToolbar(new A(new Text("admin.instance.modules")).Attribute("href", "/Admin/Instance/Modules"),
+            page.Content.Add(new Div(new ListToolbar(AdminMenu.Row(texts, Request),
                 new SearchBox(Home, "speech.models.search", Query, keep: Filters(), icon: new Icon("search", assets, 18)),
                 new ChoiceSelect(Home, "language", "speech.language", [new("speech.models.allLanguages", "", Language is null),
                     .. _languages.Select(language => new ChoiceOption("speech.language", language, language == Language, CultureInfo.GetCultureInfo(language).DisplayName + " · " + language))], FilterScope("language")),

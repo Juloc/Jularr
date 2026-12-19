@@ -147,13 +147,13 @@ namespace Jularr.Frontend.Pages.Admin.Downloads
             _liveParts.Add(dock);
         }
 
-        // All first, then each client with its open downloads; SABnzbd and qBittorrent go by their own names.
+        // The Downloads entry's pages, then after a divider All and each client with its open downloads; SABnzbd and qBittorrent go by their own names.
         private NavigationTabs Tabs()
         {
             var tabs = new List<NavigationTab> { new("downloads.all", ClientAddress(null), _client is null, Count: _clients.Sum(client => client.QueueCount)) };
             tabs.AddRange(_clients.Select(client => new NavigationTab(client.AcquisitionConnectionId is null ? "downloads.client." + client.DownloadClientKindId : client.Name, ClientAddress(client),
                 client == _client, IsValue: client.AcquisitionConnectionId is not null, Count: client.QueueCount)));
-            return new NavigationTabs(tabs, "downloads.clients");
+            return AdminMenu.Row(texts, Request, tabs, ariaLabelKey: "downloads.clients");
         }
 
         // Warnings, pause or resume this client (on All: everything), its settings and adding a download; a client that takes no download by hand has no add button.

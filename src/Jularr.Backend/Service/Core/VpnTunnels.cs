@@ -149,7 +149,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // The host's own public address, asked directly and kept for a few minutes.
-        private async Task<PublicExit?> ReadHostExitAsync(CancellationToken ct)
+        internal async Task<PublicExit?> HostExitAsync(CancellationToken ct)
         {
             var now = _time.GetUtcNow();
             if (_hostExit is { } known && now - known.At < HostExitAge) return known.Exit;
@@ -280,7 +280,7 @@ namespace Jularr.Backend.Service.Core
                         return;
                     }
 
-                    var host = await owner.ReadHostExitAsync(ct);
+                    var host = await owner.HostExitAsync(ct);
                     _exit = tunnelExit;
                     _exitCheckedAt = owner._time.GetUtcNow();
                     _exitDiffers = host is not null && host.Address != tunnelExit.Address;
