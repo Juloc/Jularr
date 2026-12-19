@@ -179,5 +179,5 @@ public sealed class AccountImportTests
     [InlineData("user", "member")]
     [InlineData("media_manager", "media_manager")]
     [InlineData("stranger", null)]
-    public void RolesMapAsDecided(string old, string? expected) => Assert.Equal(expected, PeopleImportRoles.Map(old));
+    public void RolesMapAsDecided(string old, string? expected) => Assert.Equal(expected, AccountRoles.ToBase(old));
 }

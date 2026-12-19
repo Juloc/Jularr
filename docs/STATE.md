@@ -20,7 +20,7 @@ A short hand-over page. History is in git and the GitHub releases.
 - Steps 0.3, 0.4 and 1.1 on `dev` (PR 2115): empty base host `src/Jularr.Web` on base v2.0.1-dev.18, base's tables in schema `base`, roles admin/member/media manager, CI job `web-host`; full regression green.
 - Profiles go: PR 2116 (migration 0074) is in `dev` since 19 Dec (full regression green).
 - 19 Dec: `base/` synced to v2.0.1-dev.65 (PR 2119). Password-only sign-in is base's default since then (`SecondFactor = Optional`), a host test keeps it. Before the host is deployed behind Caddy: `BASE_PROXY_TRUSTED` names the proxy (base CHANGELOG, forwarded headers). Profiles go (PR 2116) is in `dev`.
-- **Next step:** step 1.2 is built (PR 2120, import off unless `JULARR_IMPORT_PEOPLE=true`) and 1.3a (the old host reads base's session with `SessionReader`, `BaseSessionHandler`); next 1.3b (the `IPersonChanged` hook in `Jularr.Web` that ends devices on block, password change and sign-out-everywhere, and follows role changes). Stop before 1.4 (the sign-in page, the first page): pictures to the owner first. Ask him then which `ImportValidFor` Jularr uses (base default 30 days) and when the live import runs (after a backup).
+- **Next step:** steps 1.2 (people import, off unless `JULARR_IMPORT_PEOPLE=true`), 1.3a (the old host reads base's session) and 1.3b (the `IPersonChanged` hook in `Jularr.Web`: block, role, password, sign-out-everywhere reach the account and end its sessions and devices) are built. Next is 1.4, the sign-in page; it stops first for the owner's pictures. Ask him then which `ImportValidFor` Jularr uses (base default 30 days) and when the live import runs (after a backup).
 
 ## Branches
 

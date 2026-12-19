@@ -124,8 +124,8 @@ namespace Jularr.Integrations.Logic.Browser
 
         public bool IsAvailable => (_packages?.Enabled ?? true) && (BrowserPath is not null || !string.IsNullOrWhiteSpace(_options.RemoteAddress));
 
-        public SourceBrowserStatus Status => new(BrowserPath, _options.RemoteAddress, _profile, _client is not null, _version, _lastUrl, _lastOutcome, _lastError, _lastAttemptAt, Events.Count,
-            _client is null ? null : _displayMode, _pacing.RetryAt() is { } retry && retry > _time.GetUtcNow() ? retry.UtcDateTime : null);
+        public SourceBrowserStatus Status => new(BrowserPath, _options.RemoteAddress, _profile, _client is { IsOpen: true }, _version, _lastUrl, _lastOutcome, _lastError, _lastAttemptAt, Events.Count,
+            _client is not { IsOpen: true } ? null : _displayMode, _pacing.RetryAt() is { } retry && retry > _time.GetUtcNow() ? retry.UtcDateTime : null);
 
         public IReadOnlyList<SourceBrowserEvent> Events
         {
@@ -704,9 +704,17 @@ namespace Jularr.Integrations.Logic.Browser
         // The browser starts on the first use and keeps its profile, so the source's check is passed once.
         private async Task StartBrowserAsync(CancellationToken ct)
         {
-            if (_client is not null)
+            if (_client is { IsOpen: true })
             {
                 return;
+            }
+
+            // A connection that died (a cancelled send aborts the socket) is dropped, so the browser is reached again.
+            if (_client is { } dead)
+            {
+                _client = null;
+                await dead.DisposeAsync();
+                Note("reconnect", "the browser connection was closed; it is connected again");
             }
 
             // A browser that already runs elsewhere is used as it is; its profile is its own.

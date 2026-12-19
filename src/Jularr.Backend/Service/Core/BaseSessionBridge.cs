@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Base.Accounts;
 using Base.Service;
 using Jularr.Backend.Data.Enums.Sql;
+using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Data.Logic.Session;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Session;
@@ -48,6 +49,11 @@ namespace Jularr.Backend.Service.Core
             {
                 await transaction.BeginAsync(SqlAccessMode.ReadWrite, cancellationToken: ct);
                 row = await new LogicContext(transaction).EnsureBaseSessionAsync(new BaseSessionParameters(who.UserId, who.Id, expiresAt), ct);
+                if (row is not null)
+                {
+                    await new LogicContext(transaction).RevokeStaleBaseSessionsAsync(new AccountParameters(row.AccountId), ct);
+                }
+
                 await transaction.CommitAsync(ct);
             }
 
