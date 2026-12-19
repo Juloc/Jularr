@@ -1,10 +1,11 @@
 using Base.Accounts;
+using Jularr.Backend.Service.Core;
 using Microsoft.Extensions.Logging;
 
 namespace Jularr.Web;
 
 /// <summary>What a change of a base person does to Jularr's own account (stage 1.3b). Every branch can run again with the same result.</summary>
-public sealed class PersonChangeLogic(PersonChangeData data, ILogger<PersonChangeLogic> log)
+public sealed class PersonChangeLogic(PersonChangeAccounts data, ILogger<PersonChangeLogic> log)
 {
     public async Task ApplyAsync(PersonChange change, CancellationToken ct)
     {
@@ -17,14 +18,13 @@ public sealed class PersonChangeLogic(PersonChangeData data, ILogger<PersonChang
         switch (change.Kind)
         {
             case PersonChangeKind.Blocked:
-                await data.DisableAsync(account, ct);
-                await data.RevokeSessionsAsync(account, ct);
+                await data.BlockAsync(account, ct);
                 break;
             case PersonChangeKind.Unblocked:
-                await data.EnableAsync(account, ct);
+                await data.UnblockAsync(account, ct);
                 break;
             case PersonChangeKind.RoleChanged:
-                if (AccountRoles.FromBase(change.NewRole) is { } role) await data.SetRoleAsync(account, role, ct);
+                if (AccountRoles.TypeFromBase(change.NewRole) is { } role) await data.SetRoleAsync(account, role, ct);
                 else log.LogWarning("The role {Role} of person {Person} is unknown to Jularr; the account keeps its role.", change.NewRole, change.PersonId);
                 break;
             case PersonChangeKind.PasswordChanged:
