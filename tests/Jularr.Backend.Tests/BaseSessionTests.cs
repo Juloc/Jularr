@@ -128,6 +128,7 @@ namespace Jularr.Backend.Tests
         public async Task AfterThePersonChangedHook_ABlockedAccountsOldCookieIsRefused()
         {
             await using var host = await Host.CreateAsync();
+            await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
             Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
             Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
