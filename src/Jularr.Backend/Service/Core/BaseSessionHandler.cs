@@ -37,32 +37,12 @@ namespace Jularr.Backend.Service.Core
 
             try
             {
-                var who = await reader.ResolveAsync(Request, new AppId(BaseHostIdentity.AppId), Context.RequestAborted);
-                if (who is null)
-                {
-                    // Unknown, ended or expired (a blocked person looks the same to the reader): the old cookie scheme decides, so a stale base cookie locks nobody out.
-                    return await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                }
-
-                var expiresAt = time.GetUtcNow().UtcDateTime.AddHours(authenticationOptions.Value.SessionLifetimeHours);
-                BaseSessionData? row;
-                await using (var transaction = new SqlContext(database))
-                {
-                    await transaction.BeginAsync(SqlAccessMode.ReadWrite, cancellationToken: Context.RequestAborted);
-                    row = await new LogicContext(transaction).EnsureBaseSessionAsync(new BaseSessionParameters(who.UserId, who.Id, expiresAt), Context.RequestAborted);
-                    await transaction.CommitAsync(Context.RequestAborted);
-                }
-
-                // An unmapped person (or a disabled account or revoked row): never another account; the old cookie scheme decides.
-                if (row is null)
+                // Unknown, ended or expired, unmapped or disabled (a blocked person looks the same to the reader): the old cookie scheme decides, so a stale base cookie locks nobody out.
+                if (await BaseSessionBridge.ResolveAsync(reader, database, authenticationOptions.Value, time, Context, Context.RequestAborted) is not { } principal)
                 {
                     return await Context.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 }
 
-                var principal = new ClaimsPrincipal(new ClaimsIdentity([
-                    new Claim(ClaimTypes.NameIdentifier, row.AccountId.ToString(CultureInfo.InvariantCulture)),
-                    new Claim(ServiceGate.SessionClaimType, row.PublicId.ToString("D")),
-                    new Claim(ServiceGate.SessionRevisionClaimType, row.RotationRevision.ToString(CultureInfo.InvariantCulture))], ServiceApi.BaseSessionScheme));
                 await authentication.VerifyAsync(Context, principal, Context.RequestAborted);
                 return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
             }

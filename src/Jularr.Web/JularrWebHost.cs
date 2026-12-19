@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Base.Accounts;
 using Base.Core;
 using Base.Web;
@@ -52,6 +53,8 @@ public static class JularrWebHost
         // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
         if (builder.Configuration["BASE_DB"] is { Length: > 0 } db) builder.Configuration["JULARR_DB"] = db;
         builder.Services.AddJularrBackendServices(builder.Configuration);
+        // A backend service that unprotects a stored secret (the VPN tunnels) asks for the data protection of the host. The keys here are the new host's own: the old host's key ring is not shared yet (BASE-MIGRATION.md, stage 2, open).
+        builder.Services.AddDataProtection().SetApplicationName("Jularr");
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
