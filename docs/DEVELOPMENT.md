@@ -30,7 +30,7 @@ dotnet test tests/Jularr.Backend.Tests --filter "FullyQualifiedName~StorageTests
 ```
 
 Backend tests that render Razor pages need the built frontend assets: in a fresh worktree run `npm ci && npm run build` in `src/Jularr.Frontend` once, otherwise they fail with `storage_unavailable`.
-On the shared development machine, run tests through `devq` with `JULARR_TEST_DB` set as above; it sends them to the remote test machine, which has its own isolated test server on the same port. The full regression runs on GitHub (PR label `ci/full`), not locally.
+On the shared development machine, run tests through `devq` with `JULARR_TEST_DB` set as above; it sends them to the remote test machine, which has its own isolated test server on the same port. Storage and download test classes (`SourceTests`, `BrowserAssistanceTests`, the download and library storage tests) fail there with `storage_unavailable`, because that container has only an overlay filesystem; run those classes locally (`nice -n 15`, after building the frontend assets). The full regression runs on GitHub (PR label `ci/full`), not locally.
 
 `scripts/check.sh` runs what CI would run for the changes against `origin/main` (commits and working tree): the selected backend tests,
 the frontend check and the browser smoke, each only when its files changed; it ends with `check: green` or `check: red (...)`.
