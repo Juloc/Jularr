@@ -64,7 +64,7 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(addresses.V6);
 
             // Before qBittorrent 5 the field is not there.
-            using var old = new HttpClient(new FakeQbittorrent { MainData = "{\"rid\":1,\"server_state\":{\"dl_info_speed\":0}}" });
+            using var old = new HttpClient(new FakeQbittorrent { TransferInfo = "{\"dl_info_speed\":0}" });
             Assert.AreEqual(new QbittorrentExternalAddresses(null, null), await new QbittorrentClient(old).GetExternalAddressesAsync(connection, default));
         }
 
@@ -158,7 +158,7 @@ namespace Jularr.Backend.Tests
         {
             public bool AcceptLogin { get; init; } = true;
             public bool IncludeUnrelated { get; init; } = false;
-            public string MainData { get; init; } = "{\"rid\":1,\"server_state\":{\"last_external_address_v4\":\"198.51.100.7\",\"last_external_address_v6\":\"\"}}";
+            public string TransferInfo { get; init; } = "{\"dl_info_speed\":0,\"last_external_address_v4\":\"198.51.100.7\",\"last_external_address_v6\":\"\"}";
             public int Logins { get; private set; }
             public string? Password { get; private set; }
             public string? AddedUrl { get; private set; }
@@ -194,8 +194,8 @@ namespace Jularr.Backend.Tests
                 {
                     case "/api/v2/app/version":
                         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("v5.3.0") });
-                    case "/api/v2/sync/maindata":
-                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(MainData, Encoding.UTF8, "application/json") });
+                    case "/api/v2/transfer/info":
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(TransferInfo, Encoding.UTF8, "application/json") });
                     case "/api/v2/app/preferences":
                         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"save_path\":\"/downloads/complete\"}") });
                     case "/api/v2/torrents/createTags":
