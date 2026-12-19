@@ -29,6 +29,7 @@ namespace Jularr.Backend.Service.Admin.Provider.V1
                     provider."Id",
                     provider."Key",
                     provider."IsEnabled",
+                    provider."UseVpn",
                     provider."ProtectedSecret" IS NOT NULL AS "HasSecret"
                 FROM
                     "Providers" AS provider

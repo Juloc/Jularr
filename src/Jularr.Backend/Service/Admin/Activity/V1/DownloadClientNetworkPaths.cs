@@ -16,7 +16,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             _ => NetworkPathType.External
         };
 
-        // The tunnel the torrent engine uses or would use. This mirrors TorrentJob.AcquireRouteAsync (the first profile, in id order, whose tunnel the route
+        // The tunnel the torrent engine uses or would use. This mirrors NetworkRoutes.AcquireAsync (the first profile, in id order, whose tunnel the route
         // policy accepts) and must change with it: the profile that holds a lease, else the first with a verified tunnel, else the first profile.
         // No profile at all gives null.
         public static (VpnTunnelPhase Phase, string? ExitCountryCode)? TunnelOf(IReadOnlyList<long> profileIds, Func<long, VpnTunnelV1> read, IReadOnlyList<VpnProfileHealth> health)

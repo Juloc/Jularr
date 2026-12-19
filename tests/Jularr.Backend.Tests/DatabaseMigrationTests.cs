@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Tests.Infrastructure;
 using Jularr.Frontend.Framework;
@@ -1772,6 +1773,50 @@ namespace Jularr.Backend.Tests
                 var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", " + insert + ");"));
                 Assert.AreEqual(constraint, error.ConstraintName);
             }
+        }
+
+        [TestMethod]
+        public async Task VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (7, 'Indexer', 1, 'https://indexer.example.test', decode('00', 'hex')), (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" WHERE "UseVpn" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "Providers" WHERE "UseVpn" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "InstanceSettings" WHERE "BrowserUseVpn" """));
+
+            // A source may choose VPN, a LAN-only one may not (the list is NetworkSources).
+            await ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "UseVpn" = TRUE WHERE "Id" = 7""");
+            await ExecuteAsync(cs, """UPDATE "Providers" SET "UseVpn" = TRUE WHERE "Key" = 'tmdb'""");
+            foreach (var type in NetworkSources.LanOnlyConnectionTypes)
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, $"""UPDATE "AcquisitionConnections" SET "AcquisitionConnectionTypeId" = {(int)type}, "UseVpn" = TRUE WHERE "Id" = 7"""));
+                Assert.AreEqual("AcquisitionConnections_UseVpn_check", error.ConstraintName);
+            }
+
+            foreach (var key in NetworkSources.LanOnlyProviderKeys)
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, $"""UPDATE "Providers" SET "UseVpn" = TRUE WHERE "Key" = '{key}'"""));
+                Assert.AreEqual("Providers_UseVpn_check", error.ConstraintName);
+            }
+        }
+
+        // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
+        [TestMethod]
+        public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
+        {
+            var sql = File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source.sql"));
+            var types = System.Text.RegularExpressions.Regex.Match(sql, @"""AcquisitionConnectionTypeId"" NOT IN \(([\d, ]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(int.Parse);
+            var keys = System.Text.RegularExpressions.Regex.Match(sql, @"""Key"" NOT IN \(([^)]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(key => key.Trim('\''));
+            CollectionAssert.AreEquivalent(NetworkSources.LanOnlyConnectionTypes.Select(type => (int)type).ToArray(), types.ToArray());
+            CollectionAssert.AreEquivalent(NetworkSources.LanOnlyProviderKeys.ToArray(), keys.ToArray());
         }
 
         [TestMethod]
