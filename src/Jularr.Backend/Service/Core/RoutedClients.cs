@@ -14,8 +14,7 @@ namespace Jularr.Backend.Service.Core
     internal sealed record ClientProfile(ExternalCallLimits Limits, int? BufferMegabytes, bool Agent, Uri? BaseAddress, string? Provider, bool PublicOnly, ClientRouting? Routing = null)
     {
         // The handler chain, outermost first. No call while the calling service holds its transaction open; a metadata provider's client reports how its requests ended.
-        // A provider that chose VPN is reached through its tunnel by the last handler (ProviderRouteHandler); a client over a lease is already on a tunnel and has none.
-        public IReadOnlyList<Func<IServiceProvider, DelegatingHandler>> Handlers(bool providerRouting = true)
+        public IReadOnlyList<Func<IServiceProvider, DelegatingHandler>> Handlers()
         {
             List<Func<IServiceProvider, DelegatingHandler>> handlers =
             [
@@ -24,9 +23,12 @@ namespace Jularr.Backend.Service.Core
             ];
             if (Provider is { } provider) handlers.Add(services => new ProviderObservationHandler(services.GetRequiredService<ProviderObservations>(), provider));
             handlers.Add(services => new CallLimitHandler(Limits, services.GetRequiredService<TimeProvider>()));
-            if (providerRouting && Routing is { } routing) handlers.Add(services => new ProviderRouteHandler(services.GetRequiredService<ProviderRoutes>(), routing));
             return handlers;
         }
+
+        // A provider that chose VPN is reached through its tunnel by the last handler of the registered client; a client over a lease is already on a tunnel and has none.
+        public Func<IServiceProvider, DelegatingHandler>? RouteHandler() =>
+            Routing is { } routing ? services => new ProviderRouteHandler(services.GetRequiredService<ProviderRoutes>(), routing) : null;
 
         // No automatic redirects, cookies or request logs. The call limits own every timeout.
         public void Configure(HttpClient http)
@@ -139,7 +141,7 @@ namespace Jularr.Backend.Service.Core
                 }
 
                 HttpMessageHandler chain = primary;
-                foreach (var make in profile.Handlers(providerRouting: false).Reverse())
+                foreach (var make in profile.Handlers().Reverse())
                 {
                     var handler = make(services);
                     handler.InnerHandler = chain;
