@@ -20,7 +20,7 @@ public sealed class AccountImport(AccountImportData data, PeopleImport people, I
         foreach (var account in await data.PendingAsync(ct))
         {
             if (account.PasswordHash is null) { Skip(account.Id, "no.password"); skipped++; continue; }
-            var role = PeopleImportRoles.Map(account.RoleKey);
+            var role = AccountRoles.ToBase(account.RoleKey);
             var result = await people.ImportAsync(account.Username, account.PasswordHash, role, blocked: !account.IsEnabled, ct);
             if (!result.Ok) { Skip(account.Id, result.Error!.Code); skipped++; continue; }
             await data.MapAsync(account.Id, result.Value, ct);

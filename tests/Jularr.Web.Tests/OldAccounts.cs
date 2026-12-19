@@ -3,7 +3,7 @@ using Npgsql;
 
 namespace Jularr.Web.Tests;
 
-/// <summary>The old host's account tables in a test database, installed from the repository's own SQL (the baseline Account.sql and migration 0075), plus helpers to add accounts.</summary>
+/// <summary>The old host's account tables in a test database, installed from the repository's own SQL (the baseline Account.sql and migrations 0075 and 0076), plus helpers to add accounts.</summary>
 internal static class OldAccounts
 {
     public static async Task InstallAsync(TestDatabase db)
@@ -13,6 +13,7 @@ internal static class OldAccounts
         if (root is null) throw new InvalidOperationException("database/Account.sql not found above the test folder.");
         await db.ExecAsync(await File.ReadAllTextAsync(Path.Combine(root.FullName, "database", "Account.sql")));
         await db.ExecAsync(await File.ReadAllTextAsync(Path.Combine(root.FullName, "database", "migrations", "0075_account_base_users.sql")));
+        await db.ExecAsync(await File.ReadAllTextAsync(Path.Combine(root.FullName, "database", "migrations", "0076_account_sessions_base.sql")));
     }
 
     /// <summary>The ASP.NET Core Identity v3 hash of a made-up password, as the old host stores it (made here by the framework's own hasher; the host never hashes).</summary>
