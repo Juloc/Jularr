@@ -50,54 +50,56 @@ namespace Jularr.Frontend.Framework
             new("admin.menu.group.operations",
             [
                 new("dashboard", "admin.dashboard.title", "dashboard", [new("admin.dashboard.title", "/Admin/Dashboard", Admin)], UserMenu: true),
-                // As Sonarr's System → Tasks: what Jularr's own tasks do now, then the schedule of the background jobs.
-                new("jobs", "admin.jobs.title", "pulse",
+                // As Sonarr's Activity: the downloads with their own imports, what happened to the media and the releases not taken again.
+                new("activity", "admin.menu.activity", "activity",
                 [
-                    new("admin.tasks.title", "/Admin/Jobs/Tasks", Admin),
-                    new("admin.schedule.title", "/Admin/Jobs", Admin),
-                    new("admin.transcoding.title", "/Admin/Transcoding", Admin, ["Library", "Playback"])
-                ], AdminCounter.TasksNeedingHelp)
+                    new("admin.queue.title", "/Admin/Queue", Media, ["Library"]),
+                    new("admin.history.title", "/Admin/Queue/History", Media, ["Library"]),
+                    new("admin.blocked.title", "/Admin/Queue/Blocked", Right("wanted.update"), ["Requests"])
+                ], AdminCounter.OpenDownloads)
             ]),
             new("admin.menu.group.content",
             [
+                // The works and everything that puts a file to its work: the import, the files not recognised and the AniList matches.
                 new("media", "nav.group.media", "books",
                 [
                     new("admin.works.title", "/Admin/Works", Media, ["Library"]),
-                    new("admin.matches.title", "/Admin/Works/Matches", Media, ["Library"]),
-                    new("admin.import.title", "/Admin/Import", Media, ["Library", "Requests"])
+                    new("admin.import.title", "/Admin/Import", Media, ["Library", "Requests"]),
+                    new("library.tab.Unmatched", "/Admin/Library/Unmatched", Media, ["Library"]),
+                    new("admin.matches.title", "/Admin/Works/Matches", Media, ["Library"])
                 ], UserMenu: true),
+                // The files: the libraries, every file, their names and versions.
                 new("library", "nav.group.library", "folder",
                 [
                     new("library.tab.Overview", "/Admin/Library", Media, ["Library"]),
-                    new("library.tab.Unmatched", "/Admin/Library/Unmatched", Media, ["Library"]),
                     new("library.tab.Files", "/Admin/Library/Files", Media, ["Library"]),
                     new("library.tab.Rename", "/Admin/Library/Rename", Right("storage.update"), ["Library"]),
                     new("library.tab.Versions", "/Admin/Library/Versions", Right("storage.update"), ["Library"])
                 ], UserMenu: true)
             ]),
-            new("admin.menu.group.downloads",
-            [
-                new("downloads", "admin.menu.downloads", "download", [new("admin.downloads.title", "/Admin/Downloads", Acquisition, ["Acquisition"])], UserMenu: true),
-                new("servers", "downloads.servers.title", "network", [new("downloads.servers.title", "/Admin/Downloads/Servers", Acquisition, ["Acquisition"])]),
-                new("speed", "downloads.speedPage.title", "sliders", [new("downloads.speedPage.title", "/Admin/Downloads/Speed", Acquisition, ["Acquisition"])]),
-                new("clients", "downloads.clients.title", "link", [new("downloads.clients.title", "/Admin/Downloads/Clients", Acquisition, ["Acquisition"])])
-            ]),
             new("nav.group.acquisition",
             [
-                // As Sonarr's Activity: the downloads with their own imports, what happened to the media and the releases not taken again; then what is still missing.
-                new("queue", "admin.queue.title", "activity",
+                // Everything of the downloads in one entry: the list, the servers, the speed, the outside clients, where they land and the tunnel they go through.
+                new("downloads", "admin.menu.downloads", "download",
                 [
-                    new("admin.queue.title", "/Admin/Queue", Media, ["Library"]),
-                    new("admin.history.title", "/Admin/Queue/History", Media, ["Library"]),
-                    new("admin.blocked.title", "/Admin/Queue/Blocked", Right("wanted.update"), ["Requests"])
-                ], AdminCounter.OpenDownloads),
+                    new("admin.downloads.title", "/Admin/Downloads", Acquisition, ["Acquisition"]),
+                    new("downloads.servers.title", "/Admin/Downloads/Servers", Acquisition, ["Acquisition"]),
+                    new("downloads.speedPage.title", "/Admin/Downloads/Speed", Acquisition, ["Acquisition"]),
+                    new("downloads.clients.title", "/Admin/Downloads/Clients", Acquisition, ["Acquisition"]),
+                    new("downloadStorage.title", "/Admin/DownloadStorage", Acquisition, ["Acquisition"]),
+                    new("admin.vpn.title", "/Admin/Network", Admin, ["Vpn"])
+                ], UserMenu: true),
                 new("wanted", "admin.wanted.title", "bookmark", [new("admin.wanted.title", "/Admin/Wanted", Right("wanted.update"), ["Requests"])]),
                 // As Prowlarr's Search: every indexer asked at once, the releases taken with import or only downloaded.
                 new("search", "admin.search.title", "scan", [new("admin.search.title", "/Admin/Search", Right("indexers.search"), ["Acquisition"])]),
-                new("acquisition", "acquisition.role.Search", "search",
+                // Where releases come from: the indexers, the subtitle sources, the other sources, the takeover of another app and the browser.
+                new("sources", "admin.sources.title", "swap",
                 [
                     new("acquisition.role.Search", "/Admin/Acquisition", Acquisition, ["Acquisition"]),
-                    new("acquisition.role.Subtitles", "/Admin/Acquisition/Subtitles", Acquisition, ["Acquisition", "Subtitles"])
+                    new("acquisition.role.Subtitles", "/Admin/Acquisition/Subtitles", Acquisition, ["Acquisition", "Subtitles"]),
+                    new("admin.sources.title", "/Admin/Acquisition/Sources", Acquisition, ["Acquisition"]),
+                    new("admin.takeover.title", "/Admin/Acquisition/Takeover", Acquisition, ["Acquisition"]),
+                    new("admin.browser.title", "/Admin/Browser", Acquisition, ["Acquisition"])
                 ]),
                 new("profiles", "admin.profiles.title", "layers",
                 [
@@ -106,12 +108,6 @@ namespace Jularr.Frontend.Framework
                     new("arr.releaseGroups", "/Admin/Acquisition/Profiles", Acquisition, ["Acquisition"], "groups"),
                     new("arr.releaseProfiles", "/Admin/Acquisition/Profiles", Acquisition, ["Acquisition"], "releases"),
                     new("arr.quality", "/Admin/Acquisition/Profiles", Acquisition, ["Acquisition"], "quality")
-                ]),
-                new("sources", "admin.sources.title", "swap",
-                [
-                    new("admin.sources.title", "/Admin/Acquisition/Sources", Acquisition, ["Acquisition"]),
-                    new("admin.takeover.title", "/Admin/Acquisition/Takeover", Acquisition, ["Acquisition"]),
-                    new("admin.browser.title", "/Admin/Browser", Acquisition, ["Acquisition"])
                 ])
             ]),
             new("admin.menu.group.connections",
@@ -122,15 +118,10 @@ namespace Jularr.Frontend.Framework
                     new("admin.mediaServers.title", "/Admin/Providers", Right("providers.read"), ["ProgressSync", "Library"], "servers", false, "view"),
                     new("admin.catalog.title", "/Admin/Catalog", Admin, ["Library"])
                 ]),
-                new("storage", "storage.title", "drive",
-                [
-                    new("storage.connections", "/Admin/Storage", Right("storage.read")),
-                    new("downloadStorage.title", "/Admin/DownloadStorage", Acquisition, ["Acquisition"])
-                ]),
-                new("network", "admin.vpn.title", "shield-check", [new("admin.vpn.title", "/Admin/Network", Admin, ["Vpn"])]),
+                new("storage", "storage.title", "drive", [new("storage.connections", "/Admin/Storage", Right("storage.read"))]),
                 new("ai", "admin.ai.title", "spark", [new("admin.ai.title", "/Admin/Ai", Admin)])
             ]),
-            new("nav.group.instance",
+            new("admin.menu.users",
             [
                 new("users", "admin.menu.users", "users",
                 [
@@ -138,27 +129,36 @@ namespace Jularr.Frontend.Framework
                     new("admin.requests.title", "/Admin/Requests", Right("requests.update"), ["Requests"]),
                     new("admin.rules.title", "/Admin/Rules", Right("rules.read"), ["Requests"]),
                     new("admin.users.title", "/Admin/Requests/Users", Right("rules.read"), ["Requests"])
-                ], AdminCounter.OpenRequests, true),
+                ], AdminCounter.OpenRequests, true)
+            ]),
+            new("nav.group.system",
+            [
                 new("settings", "admin.menu.settings", "settings",
                 [
                     new("settings.tab.instance", "/Admin/Instance", Admin),
                     new("settings.tab.modules", "/Admin/Instance/Modules", Admin),
                     new("settings.tab.mediaTypes", "/Admin/Instance/MediaTypes", Admin),
-                    new("settings.tab.languages", "/Admin/Instance/Languages", Right("localization.read")),
-                    new("translation.local.title", "/Admin/Instance/Translation", Admin, ["Translation"]),
                     new("settings.tab.naming", "/Admin/Instance/Naming", Right("storage.read"), ["Library"])
                 ]),
-                new("localization", "admin.localization.title", "globe", [new("admin.localization.title", "/Admin/Localization", Right("localization.read"))])
-            ]),
-            new("admin.menu.group.maintenance",
-            [
-                new("system", "nav.group.system", "server",
+                // Every language of the instance in one entry: the languages, the texts of the interface, the local translation and the voices that read aloud.
+                new("languages", "settings.tab.languages", "globe",
+                [
+                    new("settings.tab.languages", "/Admin/Instance/Languages", Right("localization.read")),
+                    new("admin.localization.title", "/Admin/Localization", Right("localization.read")),
+                    new("translation.local.title", "/Admin/Instance/Translation", Admin, ["Translation"]),
+                    new("speech.models.title", "/Admin/Instance/Speech", Admin)
+                ]),
+                // As Sonarr's System: the server, Jularr's own tasks and the schedule of the background jobs, then performance, logs and backups.
+                new("system", "admin.menu.group.maintenance", "server",
                 [
                     new("nav.system.server", "/Admin/System", Admin),
+                    new("admin.tasks.title", "/Admin/Jobs/Tasks", Admin),
+                    new("admin.schedule.title", "/Admin/Jobs", Admin),
+                    new("admin.transcoding.title", "/Admin/Transcoding", Admin, ["Library", "Playback"]),
                     new("admin.performance.title", "/Admin/Performance", Admin, ["Diagnostics"]),
-                    new("admin.logs.title", "/Admin/Logs", Admin)
-                ], UserMenu: true),
-                new("backups", "admin.backup.title", "shield", [new("admin.backup.title", "/Admin/Backup", Right("backup.read"))])
+                    new("admin.logs.title", "/Admin/Logs", Admin),
+                    new("admin.backup.title", "/Admin/Backup", Right("backup.read"))
+                ], AdminCounter.TasksNeedingHelp, true)
             ])
         ];
 

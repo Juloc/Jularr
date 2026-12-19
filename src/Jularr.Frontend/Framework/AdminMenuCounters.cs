@@ -31,7 +31,7 @@ namespace Jularr.Frontend.Framework
         // A queue summary the caller has just read is reused.
         public async Task<AdminCounts> ReadAsync(UiText texts, CancellationToken cancellationToken, ActivitySummaryV1? summary = null)
         {
-            // One summary gives the open downloads (the Queue) and the tasks that need help (the Jobs entry's Tasks).
+            // One summary gives the open downloads (the Queue) and the tasks that need help (the Maintenance entry's Tasks).
             int? downloads = null;
             int? help = null;
             if (texts.Can("media.read"))

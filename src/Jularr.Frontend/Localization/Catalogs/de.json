@@ -199,7 +199,6 @@
   "downloads.ago.minutes": ["{0} min ago", "vor {0} Min."],
   "downloads.ago.hours": ["{0} h ago", "vor {0} Std."],
   "downloads.ago.days": ["{0} d ago", "vor {0} T."],
-  "admin.menu.group.downloads": ["Downloads", "Downloads"],
   "acquisition.connection.none.Servers": ["No news servers yet.", "Noch keine Newsserver."],
   "acquisition.connection.none.Clients": ["No external download clients yet.", "Noch keine externen Download-Clients."],
   "downloads.servers.title": ["Servers", "Server"],
@@ -3677,10 +3676,6 @@
    "Arr+",
    "Arr+"
   ],
-  "nav.group.instance": [
-   "Instance",
-   "Instanz"
-  ],
   "admin.menu.group.operations": [
    "Operations",
    "Betrieb"
@@ -3700,6 +3695,10 @@
   "admin.menu.downloads": [
    "Downloads",
    "Downloads"
+  ],
+  "admin.menu.activity": [
+   "Activity",
+   "Aktivität"
   ],
   "admin.menu.integrations": [
    "Integrations",
@@ -12764,10 +12763,6 @@
   "marker.delete": [
    "Delete",
    "Löschen"
-  ],
-  "admin.jobs.title": [
-   "Jobs",
-   "Jobs"
   ],
   "nav.group.system": [
    "System",
