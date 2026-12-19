@@ -54,12 +54,13 @@ public enum BadgeKind { Neutral, Ok, Wait, Danger, Gone, No, Fail, Info }
 
 /// <summary>
 /// A small label with a state (<c>badge</c> of 0.x), a tag with a coloured dot. Made with a name: <c>Badge.Ok(key)</c>, <c>Badge.Wait(key)</c>, <c>Badge.Danger(key)</c>, <c>Badge.Gone(key)</c> (amber), <c>Badge.No(key)</c> (quiet), <c>Badge.Fail(key)</c>,
-/// <c>Badge.Info(key)</c>, <c>Badge.Neutral(key)</c> (a label without a state) or <c>Badge.Category(key, "cat-3")</c> (a category colour). The kinds of 0.x as text: <c>accent</c> is wait, <c>warn</c> is gone, empty and <c>tertiary</c> are neutral.
+/// <c>Badge.Info(key)</c>, <c>Badge.Neutral(key)</c> (a label without a state) or <c>Badge.Category(key, "cat-3")</c> (a category colour). A word from data ("VPN · NL") is <c>Badge.OfText(text, kind)</c>. The kinds of 0.x as text: <c>accent</c> is wait, <c>warn</c> is gone, empty and <c>tertiary</c> are neutral.
 /// </summary>
 public sealed class Badge : IComponent
 {
-    private readonly string _textKey;
+    private readonly string? _textKey;
     private readonly string _kind;
+    private readonly string? _text;
 
     /// <summary>The old way: <paramref name="kind"/> is <c>ok</c>, <c>warn</c>, <c>danger</c>, <c>accent</c>, <c>tertiary</c>, one of the names of <see cref="BadgeKind"/> in lower case, or empty.</summary>
     // the old call: Use Badge.Ok(key), Badge.Wait(key), Badge.Danger(key), Badge.Gone(key), Badge.No(key), Badge.Fail(key), Badge.Info(key) or Badge.Neutral(key) (UI layer step 5). Not [Obsolete] yet, since the apps treat warnings as errors; it gets the attribute once they have moved
@@ -68,6 +69,11 @@ public sealed class Badge : IComponent
     public Badge(string textKey, BadgeKind kind) { _textKey = textKey; _kind = Name(kind); }
 
     private Badge(string textKey, string kind, bool _) { _textKey = textKey; _kind = kind; }
+
+    private Badge(string? textKey, string? text, string kind) { _textKey = textKey; _text = text; _kind = kind; }
+
+    /// <summary>A badge with a ready text (a fact of the page such as "VPN · NL", encoded when written) instead of a text key; the kind keeps its tone and icon.</summary>
+    public static Badge OfText(string text, BadgeKind kind = BadgeKind.Neutral) => new(null, text ?? throw new ArgumentNullException(nameof(text)), Name(kind));
 
     public static Badge Neutral(string textKey) => new(textKey, BadgeKind.Neutral);
     public static Badge Ok(string textKey) => new(textKey, BadgeKind.Ok);
@@ -97,7 +103,7 @@ public sealed class Badge : IComponent
     /// <summary>Every badge of this kind has the same width, so a column of badges is even (decision 422).</summary>
     public bool Fixed { get; init; }
 
-    public void Write(ref Html h) => Write(ref h, _textKey, _kind, IconName, Fixed);
+    public void Write(ref Html h) => Write(ref h, _textKey, _text, _kind, IconName, Fixed);
 
     /// <summary>The class of a kind: the names of 0.x become those of the Family Design (accent is wait, warn is gone, none and tertiary are no).</summary>
     public static string ClassOf(string kind) => kind switch { "" or "tertiary" => "no", "accent" => "wait", "warn" => "gone", _ => kind };
@@ -120,13 +126,15 @@ public sealed class Badge : IComponent
     public static void Write(ref Html h, string textKey, BadgeKind kind, string? icon = null, bool fixedWidth = false) => Write(ref h, textKey, Name(kind), icon, fixedWidth);
 
     /// <summary>Straight into the writer, for a cell of a row; the kind as text (the names of 0.x too). Stays: a cell often picks its kind from a value.</summary>
-    public static void Write(ref Html h, string textKey, string kind, string? icon = null, bool fixedWidth = false)
+    public static void Write(ref Html h, string textKey, string kind, string? icon = null, bool fixedWidth = false) => Write(ref h, textKey, null, kind, icon, fixedWidth);
+
+    private static void Write(ref Html h, string? textKey, string? text, string kind, string? icon, bool fixedWidth)
     {
         h.Gap();
         h.Open(Tag.Span); h.Class("badge"u8); h.Class(ClassOf(kind)); if (fixedWidth) h.Class("fixed"u8);
         var name = icon ?? IconOf(kind);
         if (!string.IsNullOrEmpty(name)) Icon.Write(ref h, name);
-        h.T(textKey);
+        PartWords.Put(ref h, textKey, text);
         h.Close(Tag.Span);
         h.Gap();
     }
@@ -400,6 +408,18 @@ public sealed class SettingsAreas : IComponent
     public void Write(ref Html h) { }
 }
 
+/// <summary>
+/// The settings laid out (UI-12): the list of areas beside the section on a wide screen (320 px, the section at most 720 px); on a phone the list alone, or the section alone with a way back to the list. The area that holds the page is marked
+/// (<c>aria-current</c>). Without a section the list is the whole content on every width. The frame writes it, because the places and the person's permissions are the frame's: an app sets <see cref="ShellInfo.SettingsBeside"/> once and every page
+/// under the settings is laid out so (a page is not wrapped by itself); a page that is no part of a frame writes nothing.
+/// </summary>
+public sealed class SettingsLayout(IComponent? section) : IComponent
+{
+    internal IComponent? Section => section;
+
+    public void Write(ref Html h) { }
+}
+
 /// <summary>A link that looks like a button (a way back, a way on that needs no form). <paramref name="href"/> must be an address the writer accepts.</summary>
 public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : IComponent
 {
@@ -635,4 +655,16 @@ public sealed class ColorChoice(string labelKey, string hintKey, FormState state
         h.Close(Tag.Span);
         h.Close(Tag.Label);
     }
+}
+
+/// <summary>The list of the sub areas of an area (<see cref="SettingsAreas.Parent"/>) inside the section of a <see cref="SettingsLayout"/>: the frame writes it, as it writes every list of areas.</summary>
+internal sealed class SubAreas(ShellInfo info, Base.Service.RequestScope scope, string? parent) : IComponent
+{
+    public void Write(ref Html h) => ShellFrame.AreaList(ref h, info, scope, parent);
+}
+
+/// <summary>Several components written one after the other, with no element of their own (the frame hands the page's content to <see cref="SettingsLayout"/> as one section).</summary>
+internal sealed class Many(IReadOnlyList<IComponent> items) : IComponent
+{
+    public void Write(ref Html h) { foreach (var c in items) c.Write(ref h); }
 }
