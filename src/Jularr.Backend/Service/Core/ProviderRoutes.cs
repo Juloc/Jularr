@@ -70,9 +70,19 @@ namespace Jularr.Backend.Service.Core
 
         /// <summary>
         /// Whatever writes <c>Providers."UseVpn"</c> must call this after its commit: the choice is cached for a few seconds, and without it a provider just switched to VPN
-        /// could still be reached directly until the cache ends. (Today nothing writes the column; UpdateProviderAsync changes only IsEnabled. The /vpn page will.)
+        /// could still be reached directly until the cache ends. (The writers are the /vpn switches, SetProviderVpnV1 among them, through <see cref="VpnRouteCaches"/>.)
         /// </summary>
         public void Forget() => Volatile.Write(ref _choicesUntil, 0L);
+
+        /// <summary>
+        /// A tunnel ended (a profile was stopped or deleted): the choices are read again and the cached route is dropped, so the next call asks for a tunnel again and waits when there
+        /// is none, instead of reusing the lease and the pooled connections of the old one. In-flight calls keep theirs until their end.
+        /// </summary>
+        public void Reset()
+        {
+            Forget();
+            Retire(Interlocked.Exchange(ref _route, null));
+        }
 
         // Whether a request of these providers must go through the tunnel: any one of them chose VPN. A choice that cannot be read is no choice: the call fails, it never goes direct.
         public async Task<bool> UsesVpnAsync(IReadOnlyList<string> keys, CancellationToken ct)

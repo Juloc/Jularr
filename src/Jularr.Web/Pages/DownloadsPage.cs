@@ -98,7 +98,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Action(new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right });
 
         page.Add(new Muted(new Compose((ref Html h) => Summary(ref h))));
-        if (_clients.Any(client => client.NetworkPath == NetworkPathType.Vpn && Tunnel(client) == TunnelState.None))
+        if (_clients.Any(client => client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed && Tunnel(client) == TunnelState.None))
             page.Add(new Notice(NoticeKind.Warn, new T("downloads.no_tunnel_warning")));
         if (_clients.Any(client => client.ExternalExit == ExternalExitCheck.SameAsHost))
             page.Add(new Notice(NoticeKind.Warn, new T("downloads.same_as_host_warning")));
@@ -155,19 +155,32 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         _ => TunnelState.None,
     };
 
-    /// <summary>"VPN · NL", "VPN · connecting", "no VPN tunnel", "direct" or "own network": where this client's traffic goes.</summary>
+    /// <summary>"VPN · NL", "VPN · connecting" or "no VPN tunnel": the tunnel a client that goes (wholly or in part) through the VPN uses.</summary>
+    private static string TunnelText(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
+    {
+        TunnelState.Connected => client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"),
+        TunnelState.Connecting => h.Plain("downloads.path.connecting"),
+        _ => h.Plain("downloads.path.no_tunnel"),
+    };
+
+    /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
     private static string PathText(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
     {
-        NetworkPathType.Vpn => Tunnel(client) switch
-        {
-            TunnelState.Connected => client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"),
-            TunnelState.Connecting => h.Plain("downloads.path.connecting"),
-            _ => h.Plain("downloads.path.no_tunnel"),
-        },
+        NetworkPathType.Vpn => TunnelText(ref h, client),
+        NetworkPathType.Mixed => h.Plain("downloads.path.mixed"),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => h.Plain("downloads.path.own_vpn"),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => h.Plain("downloads.path.same_as_host"),
         NetworkPathType.External => h.Plain("downloads.path.external"),
         _ => h.Plain("downloads.path.direct"),
+    };
+
+    /// <summary>One download's path: the choice of its own connection (the client's tunnel when it goes through the VPN), else its client's.</summary>
+    private static string? PathText(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
+    {
+        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelText(ref h, client) : h.Plain("downloads.path.vpn_plain"),
+        NetworkPathType.Direct => h.Plain("downloads.path.direct"),
+        NetworkPathType.External => client is not null ? PathText(ref h, client) : h.Plain("downloads.path.external"),
+        _ => client is not null ? PathText(ref h, client) : null,
     };
 
     // ---- the rows ----
@@ -184,7 +197,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var client = ClientOf(item);
         var pieces = new List<string>();
         if ((client is not null ? ClientName(ref h, client) : item.ConnectionName) is { Length: > 0 } name) pieces.Add(name);
-        if (client is not null) pieces.Add(PathText(ref h, client));
+        if (PathText(ref h, item, client) is { } path) pieces.Add(path);
         if (item.SizeBytes is { } size)
             pieces.Add(open && item.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + "/" + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
         if (open && item.EtaSeconds is { } eta and > 0) pieces.Add(Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)));

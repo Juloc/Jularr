@@ -90,10 +90,12 @@ namespace Jularr.Backend.Service.Admin.Network.V1
     public sealed class DeleteVpnProfileV1 : AdminService<DeleteVpnProfileParametersV1, NoData>
     {
         private readonly VpnTunnels _tunnels;
+        private readonly VpnRouteCaches _caches;
 
-        internal DeleteVpnProfileV1(VpnTunnels tunnels)
+        internal DeleteVpnProfileV1(VpnTunnels tunnels, VpnRouteCaches caches)
         {
             _tunnels = tunnels;
+            _caches = caches;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
@@ -107,8 +109,13 @@ namespace Jularr.Backend.Service.Admin.Network.V1
             return new UpdateResult(true);
         }
 
-        // The tunnel of a deleted profile ends with it.
-        protected override void OnCommitted() => _ = _tunnels.StopAsync(Parameters.VpnProfileId);
+        // The tunnel of a deleted profile ends with it. The route caches are cleared now, in this request, and again when the tunnel is down: the next call of a VPN source
+        // asks for a tunnel again and waits when there is none, never reusing the old lease.
+        protected override void OnCommitted()
+        {
+            _caches.TunnelEndedAsync().GetAwaiter().GetResult();
+            _ = _tunnels.StopAsync(Parameters.VpnProfileId).ContinueWith(_ => _caches.TunnelEndedAsync(), TaskScheduler.Default).Unwrap();
+        }
     }
 
     // Starts the profile's tunnel when it does not run and measures it now: pings through it, the exit address against the host's own.
@@ -145,10 +152,12 @@ namespace Jularr.Backend.Service.Admin.Network.V1
     public sealed class StopVpnProfileV1 : AdminService<VpnProfileParametersV1, NoData>
     {
         private readonly VpnTunnels _tunnels;
+        private readonly VpnRouteCaches _caches;
 
-        internal StopVpnProfileV1(VpnTunnels tunnels)
+        internal StopVpnProfileV1(VpnTunnels tunnels, VpnRouteCaches caches)
         {
             _tunnels = tunnels;
+            _caches = caches;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -158,7 +167,10 @@ namespace Jularr.Backend.Service.Admin.Network.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
+            // Before and after the stop: a call that starts in between must not take the lease of the tunnel that is ending.
+            await _caches.TunnelEndedAsync();
             await _tunnels.StopAsync(Parameters.VpnProfileId);
+            await _caches.TunnelEndedAsync();
             return new UpdateResult(true);
         }
     }

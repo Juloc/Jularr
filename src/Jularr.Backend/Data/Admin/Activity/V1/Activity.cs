@@ -176,8 +176,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
             string? reasonKey, DateTime createdAt, DateTime? finishedAt, string? connectionName, long? sizeBytes, long? remainingBytes, int? etaSeconds, DownloadStateType? downloadStateTypeId, string? manualUrl = null, bool canPause = false, bool canRetryImport = false, bool isWaiting = false, bool canImportManually = false, string? indexerName = null, long? bytesPerSecond = null, bool canBrowseFiles = false, long? sabnzbdConnectionId = null,
             long? acquisitionConnectionId = null, DownloadClientKind? downloadClientKindId = null, MediaType? mediaTypeId = null, bool canRetry = false,
             DownloadPriorityType downloadPriorityTypeId = DownloadPriorityType.Normal, string[]? unmatchedFiles = null, string[]? unmatchedFileReasons = null,
-            string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null)
+            string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null,
+            bool useVpn = false)
         {
+            NetworkPath = Jularr.Backend.Logic.Network.DownloadPaths.OfDownload(downloadClientKindId, useVpn);
             DownloadWaitUntil = downloadWaitUntil;
             DownloadCompletedAt = downloadCompletedAt;
             QualityKey = qualityKey;
@@ -318,6 +320,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadClientKindId), false)]
         public DownloadClientKind? DownloadClientKindId { get; }
+
+        // Which network the download's traffic uses: Vpn or Direct from its connection's choice, the torrent engine always Vpn, SABnzbd and qBittorrent External; null without a client.
+        public NetworkPathType? NetworkPath { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeId), false)]
         public MediaType? MediaTypeId { get; }

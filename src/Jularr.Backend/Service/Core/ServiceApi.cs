@@ -510,6 +510,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<NetworkRoutes>();
             services.TryAddSingleton<RoutedClients>();
             services.TryAddSingleton<ProviderRoutes>();
+            services.TryAddSingleton(provider => new VpnRouteCaches(provider.GetRequiredService<ProviderRoutes>(), provider.GetRequiredService<SourceBrowser>(),
+                provider.GetRequiredKeyedService<SourceBrowser>(BrowserRoutes.VpnBrowserKey)));
             services.TryAddSingleton<QbittorrentExitChecks>();
             services.TryAddTransient<ReadingContent>();
             services.TryAddTransient<ReadingDerivation>();

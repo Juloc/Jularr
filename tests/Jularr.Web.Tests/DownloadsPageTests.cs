@@ -101,6 +101,28 @@ public sealed class DownloadsPageTests
         await app.StopAsync();
     }
 
+    [Fact]
+    public async Task EachDownloadShowsItsOwnPathAndAMixedClientIsCalledMixed()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        // a second Usenet server on the VPN (the first stays direct) and Anna's Archive on the VPN
+        await db.ExecAsync("""INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "Host", "UseSsl", "UseVpn") VALUES (4, 'Second server', 6, 'news2.example.com', TRUE, TRUE);""");
+        await db.ExecAsync("""UPDATE "AcquisitionConnections" SET "UseVpn" = TRUE WHERE "Id" = 3;""");
+        await using var app = await StartAsync(db);
+        var (admin, _) = await PeopleAsync(app, db);
+
+        var (_, body) = await GetAsync(app, "/downloads", admin);
+        Assert.Contains("Jularr Usenet · gemischt", body);
+        // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
+        Assert.Contains("Direkte Quellen · kein VPN-Tunnel", body);
+        // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
+        Assert.Matches("A Third Made-Up Film.{0,400}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Made-Up Film.{0,400}direkt", body.ReplaceLineEndings(" "));
+        await app.StopAsync();
+    }
+
     private static async Task<(HttpStatusCode Status, string Body, string? Location)> PostAsync(WebApplication app, string path, string token, params (string Name, string Value)[] fields)
     {
         using var client = app.GetTestClient();

@@ -17,6 +17,16 @@ namespace Jularr.Backend.Logic.Network
 
         public static bool IsLanOnly(AcquisitionConnectionType type) => LanOnlyConnectionTypes.Contains(type);
 
+        // The connections that carry a switch on /vpn: every source whose calls the router really covers (Newznab, Nyaa, the direct sources, the Usenet servers). The torrent engine is always VPN,
+        // the subtitle services are not routed yet, and the LAN-only ones never are.
+        public static readonly IReadOnlyList<AcquisitionConnectionType> SwitchableConnectionTypes =
+        [
+            AcquisitionConnectionType.Usenet, AcquisitionConnectionType.Newznab, AcquisitionConnectionType.Nyaa, AcquisitionConnectionType.Gutenberg, AcquisitionConnectionType.Opds,
+            AcquisitionConnectionType.AnnasArchive, AcquisitionConnectionType.Narou
+        ];
+
+        public static bool CanSwitchVpn(AcquisitionConnectionType type) => SwitchableConnectionTypes.Contains(type);
+
         public static bool IsLanOnlyProvider(string key) => LanOnlyProviderKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
     }
 }
