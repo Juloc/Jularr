@@ -636,10 +636,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES
                     (601, 3, NULL, 'German only'), (602, 3, NULL, 'Both'), (603, 3, NULL, 'Requested'), (604, 3, NULL, 'None'), (605, 3, NULL, 'Unnamed'), (606, 3, NULL, 'Taken for'), (607, 3, 2, 'Manga');
                 INSERT INTO "WantedItems" ("Id", "WorkId") SELECT 700 + "Id" - 600, "Id" FROM "Works" WHERE "Id" BETWEEN 601 AND 607;
@@ -695,10 +695,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES
                     (901, 1, NULL, 'Japanese'), (902, 1, NULL, 'German'), (903, 1, NULL, 'Both'), (904, 1, NULL, 'Unnamed'), (905, 1, NULL, 'Empty');
                 INSERT INTO "WantedItems" ("Id", "WorkId") SELECT "Id" - 200, "Id" FROM "Works" WHERE "Id" BETWEEN 901 AND 905;
@@ -767,10 +767,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'due_owner', 'due@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'due_owner', 'due@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Books', 3, '/books', FALSE);
                 INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Books', 3, 1, 'books');
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") SELECT 1000 + number, 3, 'Book ' || number FROM generate_series(1, 300) AS number;
@@ -813,10 +813,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'chain_owner', 'chain@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'chain_owner', 'chain@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "AcquisitionProfiles" ("Id", "Name", "Definition")
                 SELECT 20, 'Deutsch', "Definition" || '{"LanguageOrder":["de"],"LanguageFallback":"Original"}'::jsonb FROM "AcquisitionProfiles" WHERE "Id" = (SELECT "AcquisitionProfileId" FROM "AcquisitionProfileDefaults" WHERE "AcquisitionMediaKindId" = 4)
                 UNION ALL

@@ -8,7 +8,6 @@ using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.Logic.Session;
 using Jularr.Backend.Data.User.Session.V1;
 using Jularr.Backend.Infrastructure.Sql;
-using Jularr.Backend.Logic.Profile;
 
 namespace Jularr.Backend.Logic.Session
 {
@@ -60,16 +59,14 @@ namespace Jularr.Backend.Logic.Session
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        public static async Task<SessionCredentialsData?> SelectSessionProfileAsync(this LogicContext ctx, SessionParameters proof, AccountProfileData target, string? pin, CancellationToken ct)
+        public static async Task<SessionCredentialsData> SelectMainSessionProfileAsync(this LogicContext ctx, SessionParameters proof, AccountProfileData target, CancellationToken ct)
         {
-            // Lock the account/profile link.
+            // Lock the account/profile link; only the main profile can be selected.
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
                     profile."Id" AS "ProfileId",
-                    CASE WHEN selectable."IsPinRequired" THEN profile."PinHash" END AS "PinHash",
-                    COALESCE(profile."PinLockedUntil" > statement_timestamp(), FALSE) AS "IsPinLocked",
                     session."ExpiresAt",
                     session."CredentialRevision"
                 FROM
@@ -77,39 +74,31 @@ namespace Jularr.Backend.Logic.Session
                 INNER JOIN
                     "Profiles" AS profile ON profile."Id" = accountProfile."ProfileId"
                 INNER JOIN
-                    "SelectableProfiles" AS selectable ON selectable."AccountId" = accountProfile."AccountId" AND selectable."ProfileId" = accountProfile."ProfileId"
-                INNER JOIN
                     "AccountSessions" AS session ON session."AccountId" = accountProfile."AccountId"
                 WHERE
                     session."PublicId" = @SessionPublicId
                     AND accountProfile."AccountId" = @AccountId
                     AND accountProfile."ProfileId" = @ProfileId
+                    AND accountProfile."ProfileId" = (
+                        SELECT
+                            main."ProfileId"
+                        FROM
+                            "AccountProfiles" AS main
+                        INNER JOIN
+                            "Profiles" AS candidate ON candidate."Id" = main."ProfileId"
+                        WHERE
+                            main."AccountId" = accountProfile."AccountId"
+                        ORDER BY
+                            (candidate."OwnerAccountId" = main."AccountId") DESC,
+                            candidate."Id"
+                        LIMIT 1
+                    )
                 FOR UPDATE OF
                     accountProfile, profile;
                 """;
             sql.Parameters.Add(proof);
             sql.Parameters.Add(target);
             var profile = await ctx.ReadRequiredAsync<SessionProfileData>(sql, ct);
-            if (profile.PinHash is not null)
-            {
-                // PIN access remains fail-closed; a locked profile verifies nothing.
-                if (pin is null)
-                {
-                    throw new SecurityException("The profile requires PIN verification.");
-                }
-
-                if (profile.IsPinLocked)
-                {
-                    throw new DataValidationException("Pin", "pin_locked");
-                }
-
-                var isValid = ProfilePinLogic.VerifyPin(profile.PinHash, pin);
-                await ctx.RecordPinAttemptAsync(profile.ProfileId, isValid, ct);
-                if (!isValid)
-                {
-                    return null;
-                }
-            }
 
             // Replace both identifier and secret.
             var token = NewToken();
@@ -175,12 +164,8 @@ namespace Jularr.Backend.Logic.Session
                     "AccountProfiles" AS accountProfile
                 INNER JOIN
                     "Profiles" AS profile ON profile."Id" = accountProfile."ProfileId"
-                INNER JOIN
-                    "SelectableProfiles" AS selectable ON selectable."AccountId" = accountProfile."AccountId" AND selectable."ProfileId" = accountProfile."ProfileId"
                 WHERE
                     accountProfile."AccountId" = @AccountId
-                    AND NOT selectable."IsPinRequired"
-                    AND (SELECT count(*) FROM "SelectableProfiles" AS other WHERE other."AccountId" = @AccountId) = 1
                 ORDER BY
                     (profile."OwnerAccountId" = @AccountId) DESC,
                     profile."Id"
@@ -190,7 +175,7 @@ namespace Jularr.Backend.Logic.Session
                 """;
             sql.Parameters.Add(new AccountParameters(account.Id));
 
-            // A profile remains optional.
+            // The session carries the account's main profile; an account without any profile has none.
             var profile = await ctx.ReadOptionalAsync<ProfileUpdateData>(sql, ct);
             var profileId = profile?.Id;
 

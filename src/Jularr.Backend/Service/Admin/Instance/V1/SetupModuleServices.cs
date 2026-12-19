@@ -31,7 +31,7 @@ namespace Jularr.Backend.Service.Admin.Instance.V1
                     module."Version",
                     TRUE AS "Complete",
                     module."Key" NOT IN ('Requests', 'Acquisition', 'Uploads') AS "MediaServer",
-                    module."Key" IN ('Requests', 'Acquisition', 'Notifications', 'Profiles', 'Devices', 'Diagnostics', 'Registration') AS "Requests"
+                    module."Key" IN ('Requests', 'Acquisition', 'Notifications', 'Devices', 'Diagnostics', 'Registration') AS "Requests"
                 FROM
                     "InstanceModules" AS module
                 ORDER BY

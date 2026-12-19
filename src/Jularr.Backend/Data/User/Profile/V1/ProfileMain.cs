@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Public.Authentication.V1;
 
 namespace Jularr.Backend.Data.User.Profile.V1
 {
+    // An account has exactly one profile, its hidden main profile. The TV and phone apps still ask for the list and select the profile they find.
     public sealed class ReadProfilesParametersV1 : BaseParameters
     {
         public ReadProfilesParametersV1(int page = 1, int pageSize = 25)
@@ -29,6 +30,7 @@ namespace Jularr.Backend.Data.User.Profile.V1
         public long ProfileId { get; }
     }
 
+    // The answer the apps parse: IsLocked is always false and PinLength always absent, as there is no PIN any more.
     public sealed class ProfileSelectionDetailsV1 : BaseResponse
     {
         public ProfileSelectionDetailsV1(long id, string displayName, bool isLocked, int? pinLength, bool isOwned)
@@ -48,38 +50,9 @@ namespace Jularr.Backend.Data.User.Profile.V1
 
         public bool IsLocked { get; }
 
-        // A PIN confirms itself once this many digits are entered.
-        [DataField(typeof(ProfileFields), nameof(ProfileFields.PinLength))]
         public int? PinLength { get; }
 
-        // Owned profiles count against the account's limit.
         public bool IsOwned { get; }
-    }
-
-    public sealed class CreateProfileDataV1 : BaseData
-    {
-        public CreateProfileDataV1(string displayName, long uiLocaleId)
-        {
-            DisplayName = displayName;
-            UiLocaleId = uiLocaleId;
-        }
-
-        [DataField(typeof(ProfileFields), nameof(ProfileFields.DisplayName))]
-        public string DisplayName { get; }
-
-        [DataField(typeof(ProfileFields), nameof(ProfileFields.UiLocaleId))]
-        public long UiLocaleId { get; }
-    }
-
-    public sealed class VerifyProfilePinDataV1 : BaseData
-    {
-        public VerifyProfilePinDataV1(string pin)
-        {
-            Pin = pin;
-        }
-
-        [DataField(typeof(ProfilePinFields), nameof(ProfilePinFields.Pin))]
-        public string Pin { get; }
     }
 
     public sealed class SelectProfileResultV1 : BaseResponse, ISessionResult

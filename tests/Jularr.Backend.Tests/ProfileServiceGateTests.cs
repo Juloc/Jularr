@@ -191,7 +191,8 @@ namespace Jularr.Backend.Tests
             await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => gate.RequireCallerAsync(ServiceArea.Admin, default));
             using var schema = typeof(ServiceApi).Assembly.GetManifestResourceStream("Jularr.Database.Instance.sql")!;
             using var reader = new StreamReader(schema);
-            await fixture.RunSqlAsync(await reader.ReadToEndAsync());
+            // The frozen baseline still creates the view of the removed PIN; this fixture has no PIN column any more, so the view is left out.
+            await fixture.RunSqlAsync(System.Text.RegularExpressions.Regex.Replace(await reader.ReadToEndAsync(), @"CREATE VIEW ""SelectableProfiles"" AS.*?;", "", System.Text.RegularExpressions.RegexOptions.Singleline));
             await using var sql = new SqlContext(fixture.Database);
             sql.PrepareReadTransaction(System.Data.IsolationLevel.ReadCommitted);
             var context = new LogicContext(sql);
