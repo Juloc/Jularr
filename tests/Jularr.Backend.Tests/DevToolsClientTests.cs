@@ -59,7 +59,7 @@ namespace Jularr.Backend.Tests
             private readonly CancellationTokenSource _stop = new();
             private readonly Task _loop;
             private readonly bool _holdOpen;
-            private readonly SemaphoreSlim _drop = new(0);
+            private TaskCompletionSource _drop = new(TaskCreationOptions.RunContinuationsAsynchronously);
             private int _connections;
 
             public FakeDevTools(int answerCommands, bool holdOpen = false)
@@ -76,7 +76,8 @@ namespace Jularr.Backend.Tests
                 _loop = Task.Run(LoopAsync);
             }
 
-            public void DropConnections() => _drop.Release(8);
+            // Ends the connections open now; a connection made later is held until the next call.
+            public void DropConnections() => Interlocked.Exchange(ref _drop, new(TaskCreationOptions.RunContinuationsAsynchronously)).SetResult();
 
             public string Address { get; }
             public string SocketUrl => $"ws://{new Uri(Address).Authority}/devtools/page/1";
@@ -113,6 +114,7 @@ namespace Jularr.Backend.Tests
             {
                 var accepted = await context.AcceptWebSocketAsync(null);
                 var socket = accepted.WebSocket;
+                var drop = Volatile.Read(ref _drop);
                 Interlocked.Increment(ref _connections);
                 var buffer = new byte[16 * 1024];
                 try
@@ -127,7 +129,7 @@ namespace Jularr.Backend.Tests
 
                     if (_holdOpen)
                     {
-                        await _drop.WaitAsync(_stop.Token);
+                        await drop.Task.WaitAsync(_stop.Token);
                     }
                 }
                 catch (Exception exception) when (exception is WebSocketException or OperationCanceledException)
