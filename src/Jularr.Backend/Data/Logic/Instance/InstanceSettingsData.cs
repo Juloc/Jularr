@@ -122,4 +122,13 @@ namespace Jularr.Backend.Data.Logic.Instance
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
         public bool RedownloadFailed { get; }
     }
+
+    // Whether the source browser leaves the host only through a VPN tunnel.
+    internal sealed class BrowserUseVpnData : BaseData
+    {
+        public BrowserUseVpnData(bool browserUseVpn) => BrowserUseVpn = browserUseVpn;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BrowserUseVpn))]
+        public bool BrowserUseVpn { get; }
+    }
 }

@@ -13,6 +13,8 @@ namespace Jularr.Backend.Data.Fields.Instance
         public static readonly IntField ReadingCacheWorks = new() { Minimum = 0, Maximum = 10_000 };
         public static readonly BoolField UsersConfirmSources = new();
         public static readonly BoolField RedownloadFailed = new();
+        // The source browser leaves the host only through a verified VPN tunnel.
+        public static readonly BoolField BrowserUseVpn = new();
         public static readonly IntField LibraryScanIntervalHours = new() { Minimum = 0, Maximum = 720 };
         public static readonly IntField BackupIntervalHours = new() { Minimum = 0, Maximum = 720 };
         public static readonly IntField BackupKeep = new() { Minimum = 1, Maximum = 365 };
