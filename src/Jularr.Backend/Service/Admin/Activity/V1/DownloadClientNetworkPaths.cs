@@ -27,10 +27,4 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             return (tunnel.Phase, tunnel.ExitCountryCode);
         }
     }
-
-    // A profile's id alone: the path never reads a name, an address or a key.
-    public sealed class VpnProfileIdData(long id)
-    {
-        public long Id { get; } = id;
-    }
 }
