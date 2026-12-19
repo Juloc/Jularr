@@ -7,7 +7,11 @@ using System.Text;
 using System.Text.Json;
 using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Network;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -47,6 +51,32 @@ namespace Jularr.Backend.Tests
 
             Assert.AreEqual("ping", Encoding.ASCII.GetString(buffer));
             Assert.AreEqual("tracker.example.test:6969", proxy.Requested, "The name goes to the proxy unresolved.");
+        }
+
+        [TestMethod]
+        public async Task Start_Cancelled_LeavesNoTunnelBehind()
+        {
+            // A helper that runs but never opens its door: the start waits until the caller cancels.
+            var directory = Path.Combine(Path.GetTempPath(), "jularr-vpn-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var helper = Path.Combine(directory, "wireproxy");
+                await File.WriteAllTextAsync(helper, "#!/bin/sh\nexec sleep 30\n");
+                File.SetUnixFileMode(helper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                var options = new VpnOptions { WireproxyPath = helper, WorkPath = Path.Combine(directory, "work"), CheckAliveAddress = null };
+                await using var tunnels = new VpnTunnels(Options.Create(options), new EphemeralDataProtectionProvider(), TimeProvider.System, NullLogger<VpnTunnels>.Instance);
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+                await Assert.ThrowsAsync<OperationCanceledException>(() => tunnels.CheckAsync(1, tunnels.Protect(Profile), cts.Token));
+
+                Assert.AreEqual(VpnTunnelPhase.Stopped, tunnels.Read(1).Phase);
+                Assert.IsFalse(tunnels.IsRunning);
+            }
+            finally
+            {
+                Directory.Delete(directory, true);
+            }
         }
 
         [TestMethod]
