@@ -1,6 +1,8 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Jularr.Backend.Data.Logic.Network;
+using Jularr.Backend.Logic.Network;
 using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Logic.Common;
 using Microsoft.Extensions.Logging;
@@ -42,6 +44,29 @@ namespace Jularr.Backend.Service.Core
         }
     }
 
+    // The VPN profiles read before sources are asked at the same time.
+    internal sealed class RouteScope(IReadOnlyList<VpnProfileSecretData> profiles)
+    {
+        public static readonly RouteScope Direct = new([]);
+
+        public IReadOnlyList<VpnProfileSecretData> Profiles { get; } = profiles;
+    }
+
+    internal sealed class TunnelWatch(VpnLease lease) : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await base.SendAsync(request, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested && !lease.IsUp && RoutedClients.TunnelLost(exception) is null)
+            {
+                throw new HttpRequestException("The VPN tunnel ended during the call.", new TunnelUnavailableException("vpn_unavailable"));
+            }
+        }
+    }
+
     // The profile a typed client was registered with.
     internal sealed class ClientProfile<TClient>(ClientProfile profile) where TClient : class
     {
@@ -74,26 +99,24 @@ namespace Jularr.Backend.Service.Core
     // through its tunnel by host name, or no client at all (TunnelUnavailableException): never a direct connection.
     internal sealed class RoutedClients(IServiceProvider services, NetworkRoutes routes)
     {
-        private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<Jularr.Backend.Infrastructure.Sql.LogicContext, SemaphoreSlim> Gates = new();
+        // The VPN profiles, read once before sources are asked at the same time: a context runs one batch at a time, so the parallel part of a search
+        // never reads through it. With no source that chose VPN nothing is read, and a source that did choose it then finds no tunnel and fails closed.
+        public async Task<RouteScope> ReadScopeAsync(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool anyVpn, CancellationToken ct) =>
+            anyVpn ? new RouteScope(await context.ExecuteBatchAsync((ctx, token) => ctx.ReadVpnProfileSecretsAsync(token), ct)) : RouteScope.Direct;
 
-        public async Task<RoutedClient<TClient>> OpenAsync<TClient>(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool useVpn, TClient direct, CancellationToken ct) where TClient : class
+        // A lease for a caller that builds its own connection (Usenet): null for a direct source, a failure without a tunnel.
+        public Task<VpnLease?> AcquireAsync(RouteScope scope, bool useVpn, CancellationToken ct) => routes.AcquireAsync(scope.Profiles, useVpn, ct);
+
+        public async Task<RoutedClient<TClient>> OpenAsync<TClient>(Jularr.Backend.Infrastructure.Sql.LogicContext context, bool useVpn, TClient direct, CancellationToken ct) where TClient : class =>
+            await OpenAsync(await ReadScopeAsync(context, useVpn, ct), useVpn, direct, ct);
+
+        public async Task<RoutedClient<TClient>> OpenAsync<TClient>(RouteScope scope, bool useVpn, TClient direct, CancellationToken ct) where TClient : class
         {
             if (!useVpn) return new RoutedClient<TClient>(direct, null, null);
 
-            // Sources of one search ask at the same time; the context reads the profiles for one of them at a time.
-            var gate = Gates.GetValue(context, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync(ct);
-            VpnLease? lease;
-            try
-            {
-                lease = await routes.AcquireAsync(context, true, ct);
-            }
-            finally
-            {
-                gate.Release();
-            }
-
-            return lease is null ? new RoutedClient<TClient>(direct, null, null) : Create<TClient>(services, lease);
+            // A route that is chosen and yields no lease is a failure, never the direct client.
+            var lease = await routes.AcquireAsync(scope.Profiles, true, ct) ?? throw new TunnelUnavailableException("vpn_unavailable");
+            return Create<TClient>(services, lease);
         }
 
         // The typed client over the lease, with the handler chain the client was registered with. The lease belongs to the result.
@@ -122,6 +145,9 @@ namespace Jularr.Backend.Service.Core
                     handler.InnerHandler = chain;
                     chain = handler;
                 }
+
+                // Outermost: a call that fails while the tunnel is down is the tunnel's failure, whatever the socket said.
+                chain = new TunnelWatch(lease) { InnerHandler = chain };
 
                 http = new HttpClient(chain, disposeHandler: true);
                 profile.Configure(http);
