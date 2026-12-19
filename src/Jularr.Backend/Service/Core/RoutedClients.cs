@@ -9,10 +9,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Jularr.Backend.Service.Core
 {
     // How one typed client is built: what ServiceApi.AddClient registers and what a client over a VPN lease needs, so both read the same description.
-    internal sealed record ClientProfile(ExternalCallLimits Limits, int? BufferMegabytes, bool Agent, Uri? BaseAddress, string? Provider, bool PublicOnly)
+    internal sealed record ClientProfile(ExternalCallLimits Limits, int? BufferMegabytes, bool Agent, Uri? BaseAddress, string? Provider, bool PublicOnly, ClientRouting? Routing = null)
     {
         // The handler chain, outermost first. No call while the calling service holds its transaction open; a metadata provider's client reports how its requests ended.
-        public IReadOnlyList<Func<IServiceProvider, DelegatingHandler>> Handlers()
+        // A provider that chose VPN is reached through its tunnel by the last handler (ProviderRouteHandler); a client over a lease is already on a tunnel and has none.
+        public IReadOnlyList<Func<IServiceProvider, DelegatingHandler>> Handlers(bool providerRouting = true)
         {
             List<Func<IServiceProvider, DelegatingHandler>> handlers =
             [
@@ -21,6 +22,7 @@ namespace Jularr.Backend.Service.Core
             ];
             if (Provider is { } provider) handlers.Add(services => new ProviderObservationHandler(services.GetRequiredService<ProviderObservations>(), provider));
             handlers.Add(services => new CallLimitHandler(Limits, services.GetRequiredService<TimeProvider>()));
+            if (providerRouting && Routing is { } routing) handlers.Add(services => new ProviderRouteHandler(services.GetRequiredService<ProviderRoutes>(), routing));
             return handlers;
         }
 
@@ -114,7 +116,7 @@ namespace Jularr.Backend.Service.Core
                 }
 
                 HttpMessageHandler chain = primary;
-                foreach (var make in profile.Handlers().Reverse())
+                foreach (var make in profile.Handlers(providerRouting: false).Reverse())
                 {
                     var handler = make(services);
                     handler.InnerHandler = chain;

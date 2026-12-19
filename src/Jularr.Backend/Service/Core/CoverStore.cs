@@ -72,8 +72,14 @@ namespace Jularr.Backend.Service.Core
             foreach (var together in targets.Chunk(Math.Max(parallelism, 1)))
             {
                 var fetched = await Task.WhenAll(together.Select(target => FetchAsync(target, format, ct)));
-                foreach (var (target, data) in fetched)
+                foreach (var (target, data, tunnelDown) in fetched)
                 {
+                    // A provider that chose VPN has no tunnel: the cover stays as it is and is asked again, it does not wait a day.
+                    if (tunnelDown)
+                    {
+                        continue;
+                    }
+
                     if (data is not null)
                     {
                         await context.ExecuteBatchAsync(async (ctx, token) =>
@@ -127,20 +133,25 @@ namespace Jularr.Backend.Service.Core
         }
 
         // The target downloaded and kept; no result when it cannot be fetched.
-        private async Task<(WorkCoverTargetData Target, WorkCoverStoredData? Data)> FetchAsync(WorkCoverTargetData target, CoverFormat format, CancellationToken ct)
+        private async Task<(WorkCoverTargetData Target, WorkCoverStoredData? Data, bool TunnelDown)> FetchAsync(WorkCoverTargetData target, CoverFormat format, CancellationToken ct)
         {
             try
             {
                 var (bytes, contentType) = await client.DownloadAsync(target.SourceUrl, ct);
                 var version = Convert.ToHexStringLower(SHA256.HashData(bytes))[..12];
                 await WriteAsync(target, bytes, contentType, format, ct);
-                return (target, new WorkCoverStoredData(target, contentType, version, CoverPaths.Url(target.WorkId, target.CoverKindId, target.WorkUnitId, version), format));
+                return (target, new WorkCoverStoredData(target, contentType, version, CoverPaths.Url(target.WorkId, target.CoverKindId, target.WorkUnitId, version), format), false);
+            }
+            catch (HttpRequestException exception) when (RoutedClients.TunnelLost(exception) is not null)
+            {
+                logger.LogInformation("A cover of Work {WorkId} waits for the VPN tunnel.", target.WorkId);
+                return (target, null, true);
             }
             catch (Exception exception) when (exception is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException
                 || exception is OperationCanceledException && !ct.IsCancellationRequested)
             {
                 logger.LogInformation("A cover of Work {WorkId} could not be fetched: {Reason}", target.WorkId, exception.Message);
-                return (target, null);
+                return (target, null, false);
             }
         }
 

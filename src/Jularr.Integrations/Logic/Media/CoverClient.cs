@@ -19,6 +19,21 @@ namespace Jularr.Integrations.Logic.Media
         // The hosts of the image servers behind the metadata providers; the Internet Archive serves Open Library's and the Cover Art Archive's covers; TheTVDB's images come from artworks.thetvdb.com.
         private static readonly string[] ProviderHosts = ["tmdb.org", "coverartarchive.org", "openlibrary.org", "archive.org", "anilist.co", "anili.st", "igdb.com", "thetvdb.com"];
 
+        // The providers whose image servers an address belongs to (the keys of the Providers table). The Internet Archive serves the covers of two providers, so an
+        // address there belongs to both: it goes through the tunnel when either one chose VPN. An address of no provider belongs to none.
+        public static IReadOnlyList<string> ProvidersOf(Uri address)
+        {
+            var host = address.Host;
+            bool On(string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+            if (On("tmdb.org")) return ["tmdb"];
+            if (On("thetvdb.com")) return ["tvdb"];
+            if (On("anilist.co") || On("anili.st")) return ["anilist"];
+            if (On("igdb.com")) return ["igdb"];
+            if (On("coverartarchive.org")) return ["musicbrainz"];
+            if (On("openlibrary.org")) return ["openlibrary"];
+            return On("archive.org") ? ["openlibrary", "musicbrainz"] : [];
+        }
+
         public async Task<(byte[] Bytes, string ContentType)> DownloadAsync(string url, CancellationToken ct)
         {
             if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || address.UserInfo.Length != 0)
@@ -36,9 +51,14 @@ namespace Jularr.Integrations.Logic.Media
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             var target = first ?? address;
+
+            // Every hop, redirects and mirrors included, belongs to the provider that named the image.
+            var providers = ProvidersOf(address);
             for (var hop = 0; ; hop++)
             {
-                using var response = await http.GetAsync(target, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+                using var request = new HttpRequestMessage(HttpMethod.Get, target);
+                request.Options.Set(ProviderRouting.Providers, providers);
+                using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
 
                 // Redirects are followed by hand, each one to HTTPS.
                 if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)

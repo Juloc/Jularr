@@ -7,6 +7,24 @@ namespace Jularr.Backend.Logic.Provider
 {
     internal static class ProviderLogic
     {
+        // Which providers are reached through a VPN tunnel.
+        public static async Task<IReadOnlyList<ProviderRouteData>> ReadProviderRoutesAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    provider."Key",
+                    provider."UseVpn"
+                FROM
+                    "Providers" AS provider
+                ORDER BY
+                    provider."Id"
+                LIMIT 100;
+                """;
+            return await ctx.ReadSql.ReadListAsync<ProviderRouteData>(sql, ct);
+        }
+
         public static async Task UpdateProviderAsync(this LogicContext ctx, ProviderUpdateData data, CancellationToken ct)
         {
             // Change the registry flag only.
