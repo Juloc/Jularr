@@ -41,6 +41,7 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly IntArrayField MediaTypeIds = new() { Minimum = 1, Maximum = 7, MaximumLength = 5, Required = false, IsSet = true };
         public static readonly BoolField SearchesAutomatically = new();
         public static readonly BoolField ReadsFeed = new();
+        public static readonly BoolField UseVpn = new();
         public static readonly BoolField SearchesInteractively = new();
         public static readonly IntField SearchIntervalHours = new() { Minimum = 6, Maximum = 8760 };
         public static readonly IntField QueryLimit = new() { Minimum = 1, Maximum = 100000, Required = false };

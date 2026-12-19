@@ -28,8 +28,9 @@ namespace Jularr.Backend.Data.Admin.Provider.V1
 
     public sealed class ProviderDetailsV1 : BaseResponse
     {
-        public ProviderDetailsV1(long id, string key, bool isEnabled, bool hasSecret)
+        public ProviderDetailsV1(long id, string key, bool isEnabled, bool hasSecret, bool useVpn = false)
         {
+            UseVpn = useVpn;
             HasSecret = hasSecret;
             Id = id;
             Key = key;
@@ -47,6 +48,10 @@ namespace Jularr.Backend.Data.Admin.Provider.V1
 
         [DataField(typeof(ProviderCredentialFields), nameof(ProviderCredentialFields.HasSecret))]
         public bool HasSecret { get; }
+
+        // Reached through a VPN tunnel (never for the media servers).
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.UseVpn))]
+        public bool UseVpn { get; }
     }
 
     public sealed class SaveProviderSecretDataV1 : BaseData

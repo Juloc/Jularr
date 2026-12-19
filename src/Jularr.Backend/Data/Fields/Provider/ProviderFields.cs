@@ -8,6 +8,7 @@ namespace Jularr.Backend.Data.Fields.Provider
         public static readonly LongField Id = new() { Minimum = 1 };
         public static readonly StringField Key = new();
         public static readonly BoolField IsEnabled = new();
+        public static readonly BoolField UseVpn = new();
         public static readonly ByteArrayField ProtectedSecret = new() { Required = false };
         public static readonly StringField BaseUrl = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false, Trim = true, Format = Enums.Field.StringFormat.HttpUrl };
         public static readonly StringField ExternalId = new(NpgsqlDbType.Varchar) { MaximumLength = 128, Required = false, Trim = true };

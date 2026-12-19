@@ -501,6 +501,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<BrowserAssistance>();
             services.TryAddSingleton<SourceGateRelease>();
             services.TryAddSingleton<VpnTunnels>();
+            services.TryAddSingleton<NetworkRoutes>();
             services.TryAddSingleton<QbittorrentExitChecks>();
             services.TryAddTransient<ReadingContent>();
             services.TryAddTransient<ReadingDerivation>();

@@ -64,8 +64,9 @@ namespace Jularr.Backend.Data.Admin.Acquisition.V1
             int[] categories, string? downloadCategory, string? remotePath, string? localPath, DateTime? checkedAt, string? errorKey, long version, string? username = null,
             int? maxConnections = null, int[]? mediaTypeIds = null, bool searchesAutomatically = true, int? queryLimit = null, int? grabLimit = null, int queryCount = 0, int grabCount = 0,
             DateTime? retryAt = null, bool isBackedOff = false, AcquisitionConnectionRole acquisitionConnectionRoleId = AcquisitionConnectionRole.Search, string? host = null,
-            int? port = null, bool? useSsl = null, long? downloadStorageMountId = null, bool removesCompleted = true, string? incompleteRemotePath = null, string? incompleteLocalPath = null, bool removesFailed = true, bool readsFeed = true, bool searchesInteractively = true, int searchIntervalHours = 168)
+            int? port = null, bool? useSsl = null, long? downloadStorageMountId = null, bool removesCompleted = true, string? incompleteRemotePath = null, string? incompleteLocalPath = null, bool removesFailed = true, bool readsFeed = true, bool searchesInteractively = true, int searchIntervalHours = 168, bool useVpn = false)
         {
+            UseVpn = useVpn;
             DownloadStorageMountId = downloadStorageMountId;
             Host = host;
             Port = port;
@@ -192,6 +193,10 @@ namespace Jularr.Backend.Data.Admin.Acquisition.V1
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.ReadsFeed))]
         public bool ReadsFeed { get; }
+
+        // Reached through a VPN tunnel (never for SABnzbd and qBittorrent).
+        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.UseVpn))]
+        public bool UseVpn { get; }
 
         [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.SearchesInteractively))]
         public bool SearchesInteractively { get; }
