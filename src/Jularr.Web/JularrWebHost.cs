@@ -52,6 +52,8 @@ public static class JularrWebHost
         // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
         if (builder.Configuration["BASE_DB"] is { Length: > 0 } db) builder.Configuration["JULARR_DB"] = db;
         builder.Services.AddJularrBackendServices(builder.Configuration);
+        // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
+        builder.Services.AddJularrDataProtection(builder.Configuration);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();

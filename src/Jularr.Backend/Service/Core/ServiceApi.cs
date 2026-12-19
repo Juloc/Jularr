@@ -199,6 +199,23 @@ namespace Jularr.Backend.Service.Core
             return RegisterServices(services, [typeof(Service).Assembly], providers);
         }
 
+        public const string DataProtectionApplicationName = "Jularr";
+
+        /// <summary>
+        /// The one data-protection setup both hosts call: the key ring in the key folder (DataPath/keys or DataProtection:KeyDirectory, protected by DPAPI on Windows) and the
+        /// application name "Jularr", so a secret protected in one host is read in the other.
+        /// </summary>
+        public static IServiceCollection AddJularrDataProtection(this IServiceCollection services, IConfiguration configuration)
+        {
+            var protection = services.AddDataProtection().SetApplicationName(DataProtectionApplicationName).PersistKeysToFileSystem(new DirectoryInfo(KeyDirectory(configuration)));
+            if (OperatingSystem.IsWindows())
+            {
+                protection.ProtectKeysWithDpapi();
+            }
+
+            return services;
+        }
+
         // The host concerns: sign-in schemes and their cookie, authorization policies, data protection, antiforgery, error handling, rate limits and the
         // hosted services (database baseline with the migrations, monitors, startup checks). Only a host that serves the old pages and API calls this;
         // a host that only calls the backend's services (Jularr.Web, on base) takes <see cref="AddJularrBackendServices"/> alone.
@@ -210,11 +227,7 @@ namespace Jularr.Backend.Service.Core
                 services.AddHostedService(provider => provider.GetRequiredService<DatabaseBaseline>());
                 services.AddHealthChecks().Add(new HealthCheckRegistration("database",
                 provider => new DatabaseReadyCheck(provider.GetRequiredService<DatabaseBaseline>(), provider.GetRequiredService<IHostApplicationLifetime>()), HealthStatus.Unhealthy, null));
-                var protection = services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(KeyDirectory(configuration)));
-                if (OperatingSystem.IsWindows())
-                {
-                    protection.ProtectKeysWithDpapi();
-                }
+                services.AddJularrDataProtection(configuration);
             }
 
             services.AddHostedService<JxlStartupCheck>();
@@ -245,7 +258,10 @@ namespace Jularr.Backend.Service.Core
                     options.DefaultScheme = SessionScheme;
                 }
             });
-            services.AddDataProtection().SetApplicationName("Jularr");
+            if (configuration is null)
+            {
+                services.AddDataProtection().SetApplicationName(DataProtectionApplicationName);
+            }
 
             // Razor consumes verified service grants.
             services.AddRouting();
