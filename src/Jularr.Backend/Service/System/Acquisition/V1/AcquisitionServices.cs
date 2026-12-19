@@ -1019,7 +1019,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                             return true;
                         }, CancellationToken);
                     }
-                    if (await _direct.DownloadAsync(connection, download, path + ".part", paths, downloading.Token, ReportAsync) is { } pass)
+                    if (await _direct.DownloadAsync(Context, connection, download, path + ".part", paths, downloading.Token, ReportAsync) is { } pass)
                     {
                         // A pass kept its part; the next job continues where it ended.
                         var progress = new[]
@@ -1039,6 +1039,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     }
 
                     // A file of an earlier attempt is replaced; it never stays beside the new one.
+                    await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                    {
+                        await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, null), ct);
+                        return true;
+                    }, CancellationToken);
                     File.Delete(path);
                     File.Move(path + ".part", path);
                 }
@@ -1049,6 +1054,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     await Context.ExecuteBatchAsync(async (ctx, ct) =>
                     {
                         await ctx.SetDownloadWaitAsync(new DownloadWaitData(download.OperationId, _time.GetUtcNow().UtcDateTime + wait.Wait, eta), ct);
+                        // Every wait names its own reason, or clears the last one.
+                        await ctx.SetDownloadHintAsync(new DownloadHintData(download.OperationId, wait.ReasonKey), ct);
                         return true;
                     }, CancellationToken);
                     return;

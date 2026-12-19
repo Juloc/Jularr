@@ -200,6 +200,67 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(accepted > 0, "Without VPN the indexer is reached directly.");
         }
 
+        [TestMethod]
+        [DataRow(AcquisitionConnectionType.Opds)]
+        [DataRow(AcquisitionConnectionType.Gutenberg)]
+        [DataRow(AcquisitionConnectionType.Narou)]
+        [DataRow(AcquisitionConnectionType.AnnasArchive)]
+        public async Task DirectSource_OnVpnWithoutATunnel_IsNeverReached(AcquisitionConnectionType type)
+        {
+            using var source = new TcpListener(IPAddress.Loopback, 0);
+            source.Start();
+            var accepted = 0;
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    using var client = await source.AcceptTcpClientAsync();
+                    accepted++;
+                }
+            });
+            // Narō and Anna's Archive only accept their own https addresses; the others are the local listener.
+            var address = type switch
+            {
+                AcquisitionConnectionType.Narou => "https://ncode.syosetu.com/",
+                AcquisitionConnectionType.AnnasArchive => "https://annas.example.test/",
+                _ => "http://127.0.0.1:" + ((IPEndPoint)source.LocalEndpoint).Port + "/"
+            };
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections",
+                new SaveAcquisitionConnectionDataV1("Source", type, address, null, true, 10, [], null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var id = (long)(await host.ScalarAsync("SELECT max(\"Id\") FROM \"AcquisitionConnections\""))!;
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionConnections\" SET \"UseVpn\" = TRUE WHERE \"Id\" = " + id);
+
+            using var tested = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections/" + id + "/test");
+            var test = (await tested.Content.ReadFromJsonAsync<AcquisitionConnectionTestV1>())!;
+
+            Assert.IsFalse(test.IsAvailable);
+            Assert.AreEqual("vpn_unavailable", test.ErrorKey);
+            await Task.Delay(300);
+            Assert.AreEqual(0, accepted, "Not one connection reached the source without its tunnel.");
+        }
+
+        [TestMethod]
+        public async Task Routed_AnnasArchive_HasNoDirectBrowser()
+        {
+            var services = new ServiceCollection();
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<Jularr.Integrations.Data.Common.ISourceGateResolver, Jularr.Integrations.Logic.Common.NoSourceGateResolver>();
+            // The registered browser stands for the host's own; the routed client must not receive it.
+            services.AddSingleton<Jularr.Integrations.Data.Browser.ISourceBrowser>(_ => throw new InvalidOperationException("The registered browser leaves the host directly."));
+            services.AddSingleton(new ClientProfile<Jularr.Integrations.Logic.AnnasArchive.AnnasArchiveClient>(
+                new ClientProfile(ExternalCallLimits.Download(10, TimeSpan.FromMinutes(1)), null, true, null, null, true)));
+            using var web = new FakeWeb("x");
+            await using var tunnel = new FakeTunnel(web.Port);
+
+            using var routed = RoutedClients.Create<Jularr.Integrations.Logic.AnnasArchive.AnnasArchiveClient>(services.BuildServiceProvider(), Lease(tunnel),
+                new Jularr.Integrations.Logic.Browser.NoSourceBrowser());
+
+            Assert.IsNotNull(routed.Client);
+        }
+
         // A web server that answers every request with one body.
         private sealed class FakeWeb : IDisposable
         {
