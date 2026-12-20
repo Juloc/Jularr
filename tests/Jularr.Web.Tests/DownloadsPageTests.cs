@@ -89,6 +89,15 @@ public sealed class DownloadsPageTests
         Assert.Contains("Direkte Quellen · direkt", body);
         Assert.Contains("Jularr Torrent · kein VPN-Tunnel", body);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
+        // the chips wrap on a phone; the torrent engine without a tunnel is warned, the direct clients carry no tone
+        Assert.Contains("chips wraps", body);
+        Assert.DoesNotContain("chips swipe", body);
+        var flat = body.ReplaceLineEndings(" ");
+        Assert.Matches("class=\"chip warn\"[^>]*href=\"/downloads\\?client=Torrent\"", flat);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"chip warn"));
+        Assert.DoesNotContain("chip danger", flat);
+        // the path in a row is a badge ("kein VPN-Tunnel" is the amber one)
+        Assert.Matches("class=\"badge[^\"]*\"[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", flat);
         Assert.DoesNotContain("<style", body);
         // the chip of a client filters the list
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
@@ -118,8 +127,8 @@ public sealed class DownloadsPageTests
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
         Assert.Contains("Direkte Quellen · kein VPN-Tunnel", body);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
-        Assert.Matches("A Third Made-Up Film.{0,400}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
-        Assert.Matches("A Made-Up Film.{0,400}direkt", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Third Made-Up Film.{0,600}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Made-Up Film.{0,600}direkt", body.ReplaceLineEndings(" "));
         await app.StopAsync();
     }
 

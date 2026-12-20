@@ -99,7 +99,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         page.Action(new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right });
 
         page.Add(new Muted(new Compose((ref Html h) => Summary(ref h))));
-        if (_clients.Any(client => client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed && Tunnel(client) == TunnelState.None))
+        if (_clients.Any(NoTunnel))
             page.Add(new Notice(NoticeKind.Warn, new T("downloads.no_tunnel_warning")));
         if (_clients.Any(client => client.ExternalExit == ExternalExitCheck.SameAsHost))
             page.Add(new Notice(NoticeKind.Warn, new T("downloads.same_as_host_warning")));
@@ -134,9 +134,16 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     {
         var chips = new List<Chip> { new(Address(null, 1), "downloads.all", _client is null, Count: _clients.Sum(client => client.QueueCount)) };
         foreach (var client in _clients)
-            chips.Add(new Chip(Address(ClientKey(client), 1), null, string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase), ClientName(ref h, client) + " · " + PathText(ref h, client), Count: client.QueueCount));
-        new Chips("downloads.clients", [.. chips]).Write(ref h);
+        {
+            var tone = client.ExternalExit == ExternalExitCheck.SameAsHost ? "danger" : NoTunnel(client) ? "warn" : null;
+            chips.Add(new Chip(Address(ClientKey(client), 1), null, string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase), ClientName(ref h, client) + " · " + PathOf(ref h, client).Text,
+                tone is null ? null : Ic.Alert, Count: client.QueueCount, Tone: tone));
+        }
+        new Chips("downloads.clients", [.. chips]) { Wrap = true }.Write(ref h);
     }
+
+    /// <summary>A client that goes (wholly or in part) through the VPN but has no working tunnel.</summary>
+    private static bool NoTunnel(DownloadClientV1 client) => client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed && Tunnel(client) == TunnelState.None;
 
     // SABnzbd and qBittorrent go by their connection's name; Jularr's own Usenet, torrent and direct clients by their kind (their name would be one server's or source's).
     private static string ClientName(ref Html h, DownloadClientV1 client) => client.DownloadClientKindId switch
@@ -156,32 +163,35 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         _ => TunnelState.None,
     };
 
+    /// <summary>The words of a path and the badge kind that tones them.</summary>
+    private readonly record struct PathMark(string Text, BadgeKind Kind);
+
     /// <summary>"VPN · NL", "VPN · connecting" or "no VPN tunnel": the tunnel a client that goes (wholly or in part) through the VPN uses.</summary>
-    private static string TunnelText(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
+    private static PathMark TunnelMark(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
     {
-        TunnelState.Connected => client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"),
-        TunnelState.Connecting => h.Plain("downloads.path.connecting"),
-        _ => h.Plain("downloads.path.no_tunnel"),
+        TunnelState.Connected => new(client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
+        TunnelState.Connecting => new(h.Plain("downloads.path.connecting"), BadgeKind.Wait),
+        _ => new(h.Plain("downloads.path.no_tunnel"), BadgeKind.Gone),
     };
 
     /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
-    private static string PathText(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
+    private static PathMark PathOf(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
     {
-        NetworkPathType.Vpn => TunnelText(ref h, client),
-        NetworkPathType.Mixed => h.Plain("downloads.path.mixed"),
-        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => h.Plain("downloads.path.own_vpn"),
-        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => h.Plain("downloads.path.same_as_host"),
-        NetworkPathType.External => h.Plain("downloads.path.external"),
-        _ => h.Plain("downloads.path.direct"),
+        NetworkPathType.Vpn => TunnelMark(ref h, client),
+        NetworkPathType.Mixed => new(h.Plain("downloads.path.mixed"), BadgeKind.Neutral),
+        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => new(h.Plain("downloads.path.own_vpn"), BadgeKind.Ok),
+        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => new(h.Plain("downloads.path.same_as_host"), BadgeKind.Danger),
+        NetworkPathType.External => new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
+        _ => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
     };
 
     /// <summary>One download's path: the choice of its own connection (the client's tunnel when it goes through the VPN), else its client's.</summary>
-    private static string? PathText(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
+    private static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
     {
-        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelText(ref h, client) : h.Plain("downloads.path.vpn_plain"),
-        NetworkPathType.Direct => h.Plain("downloads.path.direct"),
-        NetworkPathType.External => client is not null ? PathText(ref h, client) : h.Plain("downloads.path.external"),
-        _ => client is not null ? PathText(ref h, client) : null,
+        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
+        NetworkPathType.Direct => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
+        NetworkPathType.External => client is not null ? PathOf(ref h, client) : new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
+        _ => client is not null ? PathOf(ref h, client) : null,
     };
 
     // ---- the rows ----
@@ -192,17 +202,20 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     private static string TitleOf(ActivityItemV1 item) => item.WorkTitle is { Length: > 0 } work ? work : item.Title;
 
-    // "<client> · <path> · <done>/<size> · <ETA>": a piece that is not known is left out.
+    // "<client> · <path badge> · <done>/<size> · <ETA>": a piece that is not known is left out.
     private void SubLine(ref Html h, ActivityItemV1 item, bool open)
     {
         var client = ClientOf(item);
-        var pieces = new List<string>();
-        if ((client is not null ? ClientName(ref h, client) : item.ConnectionName) is { Length: > 0 } name) pieces.Add(name);
-        if (PathText(ref h, item, client) is { } path) pieces.Add(path);
+        var before = new List<string>();
+        var after = new List<string>();
+        if ((client is not null ? ClientName(ref h, client) : item.ConnectionName) is { Length: > 0 } name) before.Add(name);
+        var path = PathOf(ref h, item, client);
         if (item.SizeBytes is { } size)
-            pieces.Add(open && item.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + "/" + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-        if (open && item.EtaSeconds is { } eta and > 0) pieces.Add(Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)));
-        h.Text(string.Join(" · ", pieces));
+            after.Add(open && item.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + "/" + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
+        if (open && item.EtaSeconds is { } eta and > 0) after.Add(Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)));
+        if (before.Count > 0) { h.Text(string.Join(" · ", before)); if (path is not null || after.Count > 0) h.Text(" · "); }
+        if (path is { } mark) { Badge.OfText(mark.Text, mark.Kind).Write(ref h); if (after.Count > 0) h.Text(" · "); }
+        h.Text(string.Join(" · ", after));
     }
 
     private void QueueRow(ref Html h, ActivityItemV1 item)
@@ -212,7 +225,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var speed = item.BytesPerSecond is > 0 and var rate ? " · " + Fmt.Rate(ref h, rate) : "";
         var meter = new Meter(percent, 100) { Text = Fmt.Percent(ref h, percent / 100.0) + speed, Tone = tone == "fail" ? "danger" : "" };
         var line = new Compose((ref Html w) => SubLine(ref w, item, true));
-        new ListRow(null, new Text(TitleOf(item)), line, Chip(key, tone), new Menu("downloads.actions", [.. Actions(item)])) { Extra = [meter] }.Write(ref h);
+        new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone), new Menu("downloads.actions", [.. Actions(item)])) { Extra = [meter] }.Write(ref h);
     }
 
     /// <summary>What this download's client can do: pause or resume only where the client pauses (<c>CanPause</c>: not the direct sources), put first wherever the client is known.</summary>
@@ -237,9 +250,6 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone)).Write(ref h);
     }
 
-    // StateChip has wait, ok and fail only (its wait ring turns); a paused download is not working, so it is the quiet badge "no" (a pause) instead.
-    private static IComponent Chip(string key, string tone) => key == "downloads.state.paused" ? Badge.No(key) : new StateChip(key, tone);
-
     /// <summary>The words and the kind of the state chip: failed (fail), done (ok), everything else is on its way (wait).</summary>
     private static (string Key, string Tone) State(ActivityItemV1 item)
     {
@@ -249,7 +259,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         return item.DownloadStateTypeId switch
         {
             DownloadStateType.Downloading => ("downloads.state.downloading", "wait"),
-            DownloadStateType.Paused => ("downloads.state.paused", "wait"),
+            DownloadStateType.Paused => ("downloads.state.paused", "paused"),
             DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving => ("downloads.state.processing", "wait"),
             DownloadStateType.Resolving => ("downloads.state.resolving", "wait"),
             _ => ("downloads.state.queued", "wait"),

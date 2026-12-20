@@ -27,7 +27,8 @@ public sealed class VpnPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/vpn", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Made-up profile", body);
-        Assert.Contains("gestoppt", body);
+        // a stopped tunnel is the quiet paused state chip, not a badge
+        Assert.Matches("class=\"schip paused\".{0,200}gestoppt", body.ReplaceLineEndings(" "));
         Assert.Contains("Made-up news server", body);
         Assert.Contains("Made-up Anna", body);
         Assert.Contains("TMDB", body);
