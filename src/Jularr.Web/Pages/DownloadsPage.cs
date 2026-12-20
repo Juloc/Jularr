@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Admin.Activity.V1;
 using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Operation;
+using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Core;
 
@@ -15,184 +16,222 @@ using static Jularr.Web.Pages.DownloadViews;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The Downloads page (stage 2, first admin page): what is being downloaded, by which client, and over which network, so a download that should go through the VPN never hides that it does not.
-/// Per download: pause or resume, put first, remove (after a question, <see cref="DownloadRemovePage"/>); for the queue: pause all, resume all (of the chosen client). Only what the download's client can do is offered. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// The Downloads overview: one tile for the whole and one per client (speed, how many run, the path as a tag), the speed of the last day and the week as graphs, the free space of the download storages and the VPN tunnels, then a small table of the open downloads
+/// and one of the history, each leading to its tab. A tile filters the small table of downloads to its client (<c>?client=</c>), a second click shows all. The one main action is "pause all" (or "resume all" when everything is paused); the full lists and
+/// the actions on single downloads are on the tabs (<see cref="DownloadQueuePage"/>, <see cref="DownloadHistoryPage"/>). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
-[Page("/downloads", Permission)]
-public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ApplyActivityDownloadsV1 apply,
-    PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause) : Page
+[Page("/downloads", Permission, MaxBody = 4096)]
+public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ReadDownloadStatisticsV1 readStatistics,
+    PauseActivityQueueV1 pauseQueue) : Page
 {
     /// <summary>Only the base administrator (no other role names it): the backend then checks its own right for the mapped account.</summary>
     public const string Permission = "downloads.read";
 
     public const string OldPage = "/Admin/Downloads";
 
-    private const int PageSize = 25;
+    private const int QueueRows = 10, HistoryRows = 5;
 
     private IReadOnlyList<DownloadClientV1> _clients = [];
-    private IReadOnlyList<ActivityItemV1> _queue = [], _history = [];
+    private Listing _queue = new([], null), _history = new([], null);
+    private DownloadStatisticsV1? _statistics;
     private string? _client;
-    private int _pageNumber = 1;
-    private bool _hasNext;
 
     public override async ValueTask Load(PageContext c)
     {
-        _client = c.Query("client");
-        _pageNumber = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
 
         _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
-        var chosen = _clients.FirstOrDefault(client => string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase));
+        var chosen = _clients.FirstOrDefault(client => string.Equals(ClientKey(client), c.Query("client"), StringComparison.OrdinalIgnoreCase));
         _client = chosen is null ? null : ClientKey(chosen);
-        var queue = await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(ActivityFilterType.All, _pageNumber, PageSize, downloadsOnly: true,
-            downloadClientKindId: chosen?.DownloadClientKindId, acquisitionConnectionId: chosen?.AcquisitionConnectionId), c.Ct);
-        _queue = queue.Items;
-        _hasNext = queue.Items.Count == PageSize;
-        _history = (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(ActivityFilterType.History, 1, PageSize, downloadsOnly: true,
-            downloadClientKindId: chosen?.DownloadClientKindId, acquisitionConnectionId: chosen?.AcquisitionConnectionId), c.Ct)).Items;
+        var after = long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : 0;
+        _queue = await ReadAsync(readActivity, ActivityFilterType.All, chosen, null, "", null, after, next => Address(Overview, _client, null, null, null, next), c.Ct, QueueRows);
+        _history = await ReadAsync(readActivity, ActivityFilterType.History, null, null, "", null, 0, _ => Overview, c.Ct, HistoryRows);
+        _statistics = await readStatistics.ExecuteAsync<DownloadStatisticsV1>(new ReadDownloadStatisticsParametersV1(), c.Ct);
     }
 
-    // ---- the actions: one post door, the field "do" says which (PRG back to the same filter and page) ----
-
+    // The "all" buttons post here (PRG back to the overview with the same filter).
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        var client = form.Get("client");
-        var page = int.TryParse(form.Get("page"), out var n) ? Math.Clamp(n, 1, 1000) : 1;
         var action = form.Get("do");
-        var operation = long.TryParse(form.Get("id"), out var id) && id > 0 ? id : 0;
-        if (action is not ("pause" or "resume" or "top" or "queue_pause" or "queue_resume") || (action is "pause" or "resume" or "top" && operation == 0))
-            return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        if (action is not ("queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-
-        switch (action)
-        {
-            case "pause" or "resume":
-                await pause.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(operation), new PauseActivityDownloadDataV1(action == "pause"), c.Ct);
-                break;
-            case "top":
-                await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1([operation], DownloadBulkActionType.MoveToTop), c.Ct);
-                break;
-            default:
-                // the chosen client's part of the queue (a SABnzbd or qBittorrent by its connection), or all of it
-                var picked = (await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)).FirstOrDefault(x => string.Equals(ClientKey(x), client, StringComparison.OrdinalIgnoreCase));
-                await pauseQueue.ExecuteAsync<UpdateResult>(new PauseActivityQueueParametersV1(picked?.DownloadClientKindId,
-                    picked?.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null), new PauseActivityDownloadDataV1(action == "queue_pause"), c.Ct);
-                break;
-        }
-        return PageResult.Redirect(Address(client.Length == 0 ? null : client, page), "downloads.hint.done");
+        var client = form.Get("client");
+        await PauseAllAsync(readClients, pauseQueue, client, action == "queue_pause", c.Ct);
+        return PageResult.Redirect(Address(Overview, client.Length == 0 ? null : client), "downloads.hint.done");
     }
 
     public override void Define(PageBody page)
     {
         page.Title("downloads.title");
         page.Add(Tabs(Overview));
-        page.Action(new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet));
-        page.Action(new LinkButton(VpnPage.Path, "downloads.vpn_settings", ButtonKind.Quiet));
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
-        // pause all / resume all: two small forms of the page, their buttons stand in the page's bar (a button names its form by id)
-        foreach (var (id, action) in new[] { ("queue-pause", "queue_pause"), ("queue-resume", "queue_resume") })
-            page.Add(new Form("/downloads", new HiddenField("do", action), new HiddenField("client", _client ?? ""), new HiddenField("page", _pageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                { Id = id, Layout = "" });
-        page.Action(new Button("downloads.pause_all", ButtonKind.Quiet) { FormId = "queue-pause", IconName = Ic.Pause });
-        page.Action(new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right });
+        // pause all (or resume all when everything stands): the one main action, the other and the old page behind the "⋮" (UI-30)
+        foreach (var form in PauseForms(Overview, _client)) page.Add(form);
+        var allPaused = _clients.Sum(client => client.QueueCount) > 0 && _clients.Sum(client => client.PausedCount) == _clients.Sum(client => client.QueueCount);
+        var pause = new Button("downloads.pause_all", allPaused ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause };
+        var resume = new Button("downloads.resume_all", allPaused ? ButtonKind.Primary : ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right };
+        page.Add(new ActionBar(null, null, allPaused ? resume : pause, allPaused ? pause : resume, new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet)));
 
-        page.Add(new Muted(new Compose((ref Html h) => Summary(ref h))));
-        if (_clients.Any(NoTunnel))
-            page.Add(new Notice(NoticeKind.Warn, new T("downloads.no_tunnel_warning")));
-        if (_clients.Any(client => client.ExternalExit == ExternalExitCheck.SameAsHost))
-            page.Add(new Notice(NoticeKind.Warn, new T("downloads.same_as_host_warning")));
-        page.Add(new Compose((ref Html h) => ClientChips(ref h)));
+        page.Add(new Compose((ref Html h) => Tiles(ref h)));
+        page.Add(new PanelRow((2, new Compose((ref Html h) => SpeedPanel(ref h))), (1, new Compose((ref Html h) => WeekPanel(ref h)))));
+        if (_statistics is { } stats && (stats.Storages.Any() || stats.Tunnels.Any()))
+        {
+            var panels = new List<(int, IComponent)>();
+            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
+            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
+            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
+        }
 
-        var rows = _queue.Select(item => (IComponent)new Compose((ref Html h) => QueueRow(ref h, item))).ToArray();
-        page.Add(rows.Length == 0
-            ? new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text")
-            : new Card(null, new RowList(rows)) { Flush = true });
-        page.Add(new Pager(_hasNext ? Address(_client, _pageNumber + 1) : null));
-
-        var history = _history.Select(item => (IComponent)new Compose((ref Html h) => HistoryRow(ref h, item))).ToArray();
-        page.Add(new FoldCard("downloads.history", history.Length == 0 ? new Muted("downloads.history_empty") : new RowList(history)));
+        var clients = _clients;
+        page.Add(new Table<ActivityItemV1>(_queue.Items, QueueColumns(clients), "downloads.empty")
+        {
+            Explorer = true, Key = "downloads-overview", Head = TableHead("downloads.tab.queue", Queue, "downloads.overview.all_queue"), Foot = new Pager(_queue.Next),
+            Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
+        });
+        page.Add(new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
+        {
+            Explorer = true, Key = "downloads-overview-history", Head = TableHead("downloads.tab.history", History, "downloads.overview.all_history"),
+            Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
+        });
     }
 
-    internal static string Address(string? client, int page) =>
-        "/downloads" + (client is null && page <= 1 ? "" : "?" + string.Join('&', new[] { client is null ? null : "client=" + Uri.EscapeDataString(client), page > 1 ? "page=" + page : null }.OfType<string>()));
+    private static IComponent TableHead(string titleKey, string href, string linkKey) => new El(Tag.Div, new BlockTitle(new T(titleKey)), new QuietLink(href, linkKey));
 
-    // ---- the status line: sums over the clients ----
+    // ---- the tiles: the whole, then one per client ----
 
-    private void Summary(ref Html h)
+    private static string Say(ref Html h, string key, params (string Name, string Value)[] values)
+    {
+        var text = h.Plain(key);
+        foreach (var (name, value) in values) text = text.Replace("{" + name + "}", value, StringComparison.Ordinal);
+        return text;
+    }
+
+    private void Tiles(ref Html h)
     {
         var speed = _clients.Sum(client => client.BytesPerSecond);
         var remaining = _clients.Sum(client => client.RemainingBytes);
-        h.T("downloads.summary", ("speed", Fmt.Rate(ref h, speed)), ("remaining", Fmt.Bytes(ref h, remaining)),
-            ("eta", speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none")));
-    }
-
-    // ---- the chips: all, then one per client with its count and its path ----
-
-    private void ClientChips(ref Html h)
-    {
-        var chips = new List<Chip> { new(Address(null, 1), "downloads.all", _client is null, Count: _clients.Sum(client => client.QueueCount)) };
+        var eta = speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none");
+        var boxes = new List<NumberBox>
+        {
+            new(Ic.Down, Fmt.Rate(ref h, speed), "downloads.tile.total") { Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)) },
+        };
         foreach (var client in _clients)
         {
-            var tone = client.ExternalExit == ExternalExitCheck.SameAsHost ? "danger" : NoTunnel(client) ? "warn" : null;
-            chips.Add(new Chip(Address(ClientKey(client), 1), null, string.Equals(ClientKey(client), _client, StringComparison.OrdinalIgnoreCase), ClientName(ref h, client) + " · " + PathOf(ref h, client).Text,
-                tone is null ? null : Ic.Alert, Count: client.QueueCount, Tone: tone));
+            var key = ClientKey(client);
+            var selected = string.Equals(key, _client, StringComparison.OrdinalIgnoreCase);
+            var name = ClientName(ref h, client);
+            var mark = PathOf(ref h, client);
+            var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
+            boxes.Add(new NumberBox(Ic.Down, Fmt.Rate(ref h, client.BytesPerSecond), "downloads.tile.speed", Address(Overview, selected ? null : key))
+            {
+                Badge = new Compose((ref Html w) => { w.Text(name); Badge.OfText(mark.Text, mark.Kind).Write(ref w); }),
+                Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                Selected = selected,
+            });
         }
-        new Chips("downloads.clients", [.. chips]) { Wrap = true }.Write(ref h);
+        new NumberStrip("downloads.tiles", [.. boxes]) { Many = true }.Write(ref h);
     }
 
-    // ---- the rows ----
+    // ---- the graphs ----
 
-    private DownloadClientV1? ClientOf(ActivityItemV1 item) => DownloadViews.ClientOf(_clients, item);
-
-    // "<client> · <path badge> · <done>/<size> · <ETA>": a piece that is not known is left out.
-    private void SubLine(ref Html h, ActivityItemV1 item, bool open)
+    private void SpeedPanel(ref Html h)
     {
-        var client = ClientOf(item);
-        var before = new List<string>();
-        var after = new List<string>();
-        if ((client is not null ? ClientName(ref h, client) : item.ConnectionName) is { Length: > 0 } name) before.Add(name);
-        var path = PathOf(ref h, item, client);
-        if (item.SizeBytes is { } size)
-            after.Add(open && item.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + "/" + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-        if (open && item.EtaSeconds is { } eta and > 0) after.Add(Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)));
-        if (before.Count > 0) { h.Text(string.Join(" · ", before)); if (path is not null || after.Count > 0) h.Text(" · "); }
-        if (path is { } mark) { Badge.OfText(mark.Text, mark.Kind).Write(ref h); if (after.Count > 0) h.Text(" · "); }
-        h.Text(string.Join(" · ", after));
+        var speeds = _statistics?.Speeds.ToArray() ?? [];
+        if (speeds.Length == 0 || speeds.All(s => s.PeakBytesPerSecond <= 0)) { Empty(ref h, "downloads.chart.speed", "downloads.chart.speed_empty"); return; }
+        var stats = _statistics!;
+        var zone = h.Context.Zone;
+        var spec = h.Texts.Format;
+        // a point is half an hour (six buckets of the service, averaged): 48 places are all the eye needs and keep the page small; the peak is read from the buckets
+        const int Merge = 6;
+        var buckets = speeds[0].BytesPerSecond.Length;
+        var points = new ChartPoint[buckets / Merge];
+        var peak = 0.0;
+        var peakAt = 0;
+        for (var i = 0; i < buckets; i++)
+        {
+            var sum = 0L;
+            foreach (var s in speeds) sum += s.BytesPerSecond[i];
+            if (sum > peak) { peak = sum; peakAt = i; }
+        }
+        for (var p = 0; p < points.Length; p++)
+        {
+            var values = new double[speeds.Length];
+            for (var s = 0; s < speeds.Length; s++) values[s] = speeds[s].BytesPerSecond.Skip(p * Merge).Take(Merge).Average();
+            points[p] = new ChartPoint(Clock(stats.SpeedStart, p * Merge, stats.BucketMinutes, zone), values);
+        }
+        var series = speeds.Select((s, i) => new ChartSeries(s.Name, i)).ToArray();
+        new El(Tag.Div, new Chart("downloads-speed", series, points) { TitleKey = "downloads.chart.speed", Format = v => RateText(v, spec) },
+            new Muted(new Say("downloads.chart.speed_peak", ("peak", RateText(peak, spec)), ("time", Clock(stats.SpeedStart, peakAt, stats.BucketMinutes, zone))))).Write(ref h);
     }
 
-    private void QueueRow(ref Html h, ActivityItemV1 item)
+    private static string Clock(DateTime start, int index, int bucketMinutes, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(start, DateTimeKind.Utc).AddMinutes(index * bucketMinutes), zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string RateText(double value, FormatSpec spec)
     {
-        var (key, tone) = State(item);
-        var percent = Math.Clamp(item.ProgressPercent ?? 0, 0, 100);
-        var speed = item.BytesPerSecond is > 0 and var rate ? " · " + Fmt.Rate(ref h, rate) : "";
-        var meter = new Meter(percent, 100) { Text = Fmt.Percent(ref h, percent / 100.0) + speed, Tone = tone == "fail" ? "danger" : "" };
-        var line = new Compose((ref Html w) => SubLine(ref w, item, true));
-        new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone), new Menu("downloads.actions", [.. Actions(item)])) { Extra = [meter] }.Write(ref h);
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Rate(b, value, spec)]);
     }
 
-    /// <summary>What this download's client can do: pause or resume only where the client pauses (<c>CanPause</c>: not the direct sources), put first wherever the client is known.</summary>
-    internal static IEnumerable<MenuItem> Actions(ActivityItemV1 item, string? client, int page)
+    private static string BytesText(double value, FormatSpec spec)
     {
-        var id = item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var back = new[] { ("id", id), ("client", client ?? ""), ("page", page.ToString(System.Globalization.CultureInfo.InvariantCulture)) };
-        if (item.CanPause)
-            yield return item.DownloadStateTypeId == DownloadStateType.Paused
-                ? MenuItem.Post("downloads.resume", "/downloads", Ic.Right, false, [("do", "resume"), .. back])
-                : MenuItem.Post("downloads.pause", "/downloads", Ic.Pause, false, [("do", "pause"), .. back]);
-        if (item.DownloadClientKindId is not null) yield return MenuItem.Post("downloads.top", "/downloads", Ic.Sort, false, [("do", "top"), .. back]);
-        yield return MenuItem.Link("downloads.remove", DownloadRemovePage.Address(item.Id, client, page), Ic.Trash, danger: true, dialog: true);
+        Span<char> b = stackalloc char[Format.BufferSize];
+        return new string(b[..Format.Bytes(b, (long)value, spec)]);
     }
 
-    private IEnumerable<MenuItem> Actions(ActivityItemV1 item) => Actions(item, _client, _pageNumber);
-
-    private void HistoryRow(ref Html h, ActivityItemV1 item)
+    private void WeekPanel(ref Html h)
     {
-        var (key, tone) = State(item);
-        var line = new Compose((ref Html w) => SubLine(ref w, item, false));
-        new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone)).Write(ref h);
+        var days = _statistics?.Days.ToArray() ?? [];
+        if (days.All(d => d.CompletedCount + d.FailedCount == 0)) { Empty(ref h, "downloads.chart.week", "downloads.chart.week_empty"); return; }
+        var spec = h.Texts.Format;
+        var points = days.Select(d => new ChartPoint("", [d.CompletedBytes]) { Day = d.Day }).ToArray();
+        var completed = days.Sum(d => d.CompletedCount);
+        var failed = days.Sum(d => d.FailedCount);
+        var rate = completed + failed == 0 ? 0 : 100.0 * completed / (completed + failed);
+        new El(Tag.Div, new Chart("downloads-week", [ChartSeries.Keyed("downloads.chart.loaded", 0)], points) { TitleKey = "downloads.chart.week", Kind = ChartKind.Bars, Format = v => BytesText(v, spec) },
+            new Muted(new Say("downloads.chart.week_sum", ("bytes", BytesText(days.Sum(d => d.CompletedBytes), spec)), ("rate", Fmt.Percent(ref h, rate / 100.0)), ("failed", failed.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Write(ref h);
     }
 
+    /// <summary>No chart without data (UI-29): a short sentence in its place.</summary>
+    private static void Empty(ref Html h, string titleKey, string textKey) => new Card(titleKey, new Muted(textKey)).Write(ref h);
+
+    // ---- the storages and the tunnels (the owner's; left out when there are none) ----
+
+    private static string AreaKey(DownloadStorageArea area) => "downloads.area." + area.ToString().ToLowerInvariant();
+
+    private static void StoragePanel(ref Html h, DownloadStatisticsV1 stats)
+    {
+        var meters = new List<IComponent>();
+        foreach (var s in stats.Storages)
+        {
+            if (s.TotalBytes is not > 0 || s.FreeBytes is not { } free) continue;
+            var total = s.TotalBytes.Value;
+            var name = h.Plain(AreaKey(s.DownloadStorageAreaId)) + " · " + h.Plain(s.IsComplete ? "downloads.storage.complete" : "downloads.storage.incomplete") + " · " + s.Name;
+            var low = free < (s.ReserveBytes ?? 0) || free * 10 < total;
+            meters.Add(new Meter((double)(total - free), total) { LabelText = name, Text = Say(ref h, "downloads.storage.free", ("free", Fmt.Bytes(ref h, free)), ("total", Fmt.Bytes(ref h, total))), Tone = low ? "warn" : "" });
+        }
+        new Card("downloads.storage.title", [.. meters]).Write(ref h);
+    }
+
+    private static void TunnelPanel(ref Html h, DownloadStatisticsV1 stats)
+    {
+        var rows = new List<IComponent>();
+        foreach (var t in stats.Tunnels)
+        {
+            var (key, tone) = t.Phase switch
+            {
+                VpnTunnelPhase.Connected => ("vpn.phase.connected", "ok"),
+                VpnTunnelPhase.Connecting => ("vpn.phase.connecting", "wait"),
+                VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
+                _ => ("vpn.phase.stopped", "paused"),
+            };
+            var line = Say(ref h, "downloads.tunnel.line", ("uptime", t.UptimeSeconds is { } up ? Fmt.Duration(ref h, TimeSpan.FromSeconds(up)) : "–"),
+                ("received", Fmt.Bytes(ref h, t.ReceivedBytes)), ("sent", Fmt.Bytes(ref h, t.SentBytes)));
+            rows.Add(new ListRow(null, new Text(t.Name), new Text(line), new StateChip(key, tone)));
+        }
+        new Card("downloads.tunnel.title", new RowList([.. rows])) { Flush = true }.Write(ref h);
+    }
 }

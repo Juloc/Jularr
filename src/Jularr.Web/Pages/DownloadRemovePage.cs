@@ -16,12 +16,6 @@ public sealed class DownloadRemovePage(BaseSessionBridge bridge, RemoveActivityD
 {
     private static readonly CheckRow[] Choices = [new("1", "downloads.remove.block")];
 
-    internal static string Address(long id, string? client, int page)
-    {
-        var query = string.Join('&', new[] { client is null ? null : "client=" + Uri.EscapeDataString(client), page > 1 ? "page=" + page : null }.OfType<string>());
-        return "/downloads/remove/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture) + (query.Length == 0 ? "" : "?" + query);
-    }
-
     /// <summary>The question for several downloads (a selection of the queue): the first in the address, the others in <c>more</c>; afterwards back to <paramref name="back"/>, the queue with its filters (<c>back</c> is only followed when it is an address of the queue).</summary>
     internal static string Address(IReadOnlyList<long> ids, string back) =>
         "/downloads/remove/" + ids[0].ToString(System.Globalization.CultureInfo.InvariantCulture) + "?back=" + Uri.EscapeDataString(back)
@@ -59,12 +53,12 @@ public sealed class DownloadRemovePage(BaseSessionBridge bridge, RemoveActivityD
         var blocks = ticked.Count > 0;
         if (more.Length == 0) await remove.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(id), new RemoveActivityDownloadDataV1(blocks), c.Ct);
         else await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1([id, .. more], blocks ? DownloadBulkActionType.RemoveAndBlock : DownloadBulkActionType.Remove), c.Ct);
-        return PageResult.Redirect(back ?? DownloadsPage.Address(client, page), "downloads.hint.done");
+        return PageResult.Redirect(back ?? DownloadViews.Address(DownloadViews.Queue, client), "downloads.hint.done");
     }
 
     public override void Define(PageBody page) =>
         page.Title("downloads.remove").AddDialog(new ConfirmDialog("downloads.remove", [new Muted("downloads.remove.text")], "downloads.remove",
-            "/downloads/remove/" + _id.ToString(System.Globalization.CultureInfo.InvariantCulture), _back ?? DownloadsPage.Address(_client, _page), icon: Ic.Trash, problem: Form.Problem)
+            "/downloads/remove/" + _id.ToString(System.Globalization.CultureInfo.InvariantCulture), _back ?? DownloadViews.Address(DownloadViews.Queue, _client), icon: Ic.Trash, problem: Form.Problem)
         {
             Fields = [new CheckList("block", "downloads.remove.choice", Form, Choices), new HiddenField("client", _client ?? ""), new HiddenField("page", _page.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 new HiddenField("back", _back ?? ""), new HiddenField("more", _more ?? "")]

@@ -225,13 +225,51 @@ internal static class DownloadViews
     /// One page of the activity list as the service gives it: the filters, the search and the status are SQL, so they cover every row, and the cursor <c>after</c> is the id of the last row of the page before (a keyset, LIST-01), never a page number.
     /// </summary>
     public static async Task<Listing> ReadAsync(ReadActivityV1 read, ActivityFilterType filter, DownloadClientV1? client, MediaType? category, string q, int? historyStatus, long after,
-        Func<long, string> nextAddress, CancellationToken ct)
+        Func<long, string> nextAddress, CancellationToken ct, int pageSize = PageSize)
     {
-        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, 1, PageSize, downloadsOnly: true,
+        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, 1, pageSize, downloadsOnly: true,
             downloadClientKindId: client?.DownloadClientKindId, acquisitionConnectionId: client?.AcquisitionConnectionId, mediaTypeId: category,
             search: q, afterId: after > 0 ? after : null, historyStatus: historyStatus), ct);
-        return new(page.Items, page.Items.Count == PageSize ? nextAddress(page.Items[^1].Id) : null);
+        return new(page.Items, page.Items.Count == pageSize ? nextAddress(page.Items[^1].Id) : null);
     }
+
+    /// <summary>Pause or resume the queue of the chosen client (a SABnzbd or qBittorrent by its connection), or all of it: the one door of the "all" buttons of the overview and of the queue.</summary>
+    public static async Task PauseAllAsync(ReadDownloadClientsV1 readClients, PauseActivityQueueV1 pauseQueue, string? client, bool pause, CancellationToken ct)
+    {
+        var picked = (await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), ct)).FirstOrDefault(x => string.Equals(ClientKey(x), client, StringComparison.OrdinalIgnoreCase));
+        await pauseQueue.ExecuteAsync<UpdateResult>(new PauseActivityQueueParametersV1(picked?.DownloadClientKindId,
+            picked?.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null), new PauseActivityDownloadDataV1(pause), ct);
+    }
+
+    /// <summary>The columns of the open downloads: the queue tab and the overview's small table write the same cells.</summary>
+    public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
+    [
+        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
+        new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Medium, PhoneHide = true },
+        new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Medium },
+        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
+        {
+            if (r.SizeBytes is not { } size) { h.Text("–"); return; }
+            h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
+        }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
+        new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
+        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
+    ];
+
+    /// <summary>The columns of the finished downloads: the history tab and the overview's small table.</summary>
+    public static Column<ActivityItemV1>[] HistoryColumns(IReadOnlyList<DownloadClientV1> clients) =>
+    [
+        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
+        new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
+        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
+        new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
+        {
+            if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
+        }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
+    ];
 
     /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>
     public static long[] Ids(PageContext c, FormData form) =>

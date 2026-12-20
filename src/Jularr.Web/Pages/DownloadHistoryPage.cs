@@ -69,17 +69,7 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
 
         var clients = _clients;
         var here = _here;
-        Column<ActivityItemV1>[] columns =
-        [
-            new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
-            new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
-            new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-            new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
-            new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
-            {
-                if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
-            }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
-        ];
+        var columns = HistoryColumns(clients);
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.history_empty")
         {
             Explorer = true, Key = "downloads-history", Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, withStatus: true), KeepHeadWhenEmpty = true,

@@ -72,7 +72,7 @@ public sealed class DownloadsPageTests
     }
 
     [Fact]
-    public async Task AdminSeesEachClientWithItsPathAndAMemberGetsNoAccess()
+    public async Task OverviewShowsATilePerClientWithItsPathAndTheClientFilterAndAMemberGetsNoAccess()
     {
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
@@ -82,31 +82,74 @@ public sealed class DownloadsPageTests
 
         var (status, body) = await GetAsync(app, "/downloads", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains("Downloads", body);
-        Assert.Contains("A Made-Up Film", body);
-        // Usenet and Anna's Archive go direct, the torrent engine through the VPN (without a profile its tunnel is not there)
-        Assert.Contains("Jularr Usenet · direkt", body);
-        Assert.Contains("Direkte Quellen · direkt", body);
-        Assert.Contains("Jularr Torrent · kein VPN-Tunnel", body);
-        Assert.Contains("href=\"/downloads?client=Torrent\"", body);
-        // the chips wrap on a phone; the torrent engine without a tunnel is warned, the direct clients carry no tone
-        Assert.Contains("chips wraps", body);
-        Assert.DoesNotContain("chips swipe", body);
         var flat = body.ReplaceLineEndings(" ");
-        Assert.Matches("class=\"chip warn\"[^>]*href=\"/downloads\\?client=Torrent\"", flat);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"chip warn"));
-        Assert.DoesNotContain("chip danger", flat);
-        // the path in a row is a badge ("kein VPN-Tunnel" is the amber one)
-        Assert.Matches("class=\"badge[^\"]*\"[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", flat);
+        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag (the torrent engine without a tunnel is the amber one)
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"trio many\""));
+        Assert.Contains("Gesamt", body);
+        Assert.Matches("Jularr Usenet\\s*<span[^>]*>(?:(?!</span>).)*direkt", flat);
+        Assert.Matches("Direkte Quellen\\s*<span[^>]*>(?:(?!</span>).)*direkt", flat);
+        Assert.Matches("Jularr Torrent\\s*<span[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", flat);
+        Assert.Contains("href=\"/downloads?client=Torrent\"", body);
+        Assert.Contains("1 aktiv", body);
+        // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
+        Assert.DoesNotContain("chip warn", flat);
+        Assert.DoesNotContain("class=\"notice", flat);
+        Assert.Contains("Alle pausieren", body);
         Assert.DoesNotContain("<style", body);
-        // the chip of a client filters the list
+        // the small tables: open downloads (with the way to the tab) and history
+        Assert.Contains("A Made-Up Film", body);
+        Assert.Contains("href=\"/downloads/queue\"", body);
+        Assert.Contains("href=\"/downloads/history\"", body);
+        Assert.Contains("Alle im Reiter", body);
+        // a tile filters the small table of downloads to its client, and the tile is then the chosen one that leads back to all
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
         Assert.Contains("Another Made-Up Film", torrent);
         Assert.DoesNotContain("A Made-Up Film", torrent);
+        Assert.Matches("aria-current=\"true\"[^>]*href=\"/downloads\"|href=\"/downloads\"[^>]*aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
 
         var (memberStatus, memberBody) = await GetAsync(app, "/downloads", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("Made-Up Film", memberBody);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task OverviewDrawsTheGraphsFromTheStatisticsAndSaysSoWhenThereIsNoData()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await StartAsync(db);
+        var (admin, _) = await PeopleAsync(app, db);
+
+        // without samples and finished downloads: a sentence in place of each chart, and no tunnel or storage panel for the owner who has none
+        var (_, empty) = await GetAsync(app, "/downloads", admin);
+        Assert.DoesNotContain("<figure", empty);
+        Assert.Contains("In den letzten 24 Stunden wurde nichts geladen.", empty);
+        Assert.Contains("In den letzten 7 Tagen ist kein Download fertig geworden.", empty);
+        Assert.DoesNotContain("Freier Platz", empty);
+        Assert.DoesNotContain("VPN-Tunnel</h2>", empty);
+
+        await db.ExecAsync(DownloadTabsTests.HistoryWork);
+        await db.ExecAsync("""
+            INSERT INTO "DownloadSpeedSamples" ("ClientKey", "BucketStart", "ByteSum", "SampleCount")
+            VALUES ('Usenet', to_timestamp(floor(extract(epoch FROM now()) / 300) * 300) - interval '2 hours', 8000000, 1),
+                   ('Usenet', to_timestamp(floor(extract(epoch FROM now()) / 300) * 300) - interval '1 hour', 2000000, 1),
+                   ('Torrent', to_timestamp(floor(extract(epoch FROM now()) / 300) * 300) - interval '1 hour', 1000000, 1);
+            """);
+        var (status, body) = await GetAsync(app, "/downloads", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(body, "<figure").Count);
+        Assert.Contains("Tempo, letzte 24 Stunden", body);
+        Assert.Matches("Spitze [^<]{1,20}/s um \\d\\d:\\d\\d", body);
+        Assert.Contains("Geladen pro Tag", body);
+        // one done and one failed today: half succeeded
+        Assert.Matches("7 Tage: [^<]{1,20} geladen · 50\\s*% erfolgreich · 1 fehlgeschlagen", body);
+        Assert.DoesNotContain("In den letzten 24 Stunden wurde nichts geladen.", body);
+        // the small history table lists them with the same state tags as the history tab
+        Assert.Contains("A Failed Made-Up Film", body);
+        Assert.Contains("A Done Made-Up Film", body);
+        Assert.Contains("Fehlgeschlagen", body);
         await app.StopAsync();
     }
 
@@ -123,12 +166,13 @@ public sealed class DownloadsPageTests
         var (admin, _) = await PeopleAsync(app, db);
 
         var (_, body) = await GetAsync(app, "/downloads", admin);
-        Assert.Contains("Jularr Usenet · gemischt", body);
+        var tiles = body.ReplaceLineEndings(" ");
+        Assert.Matches("Jularr Usenet\\s*<span[^>]*>(?:(?!</span>).)*gemischt", tiles);
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
-        Assert.Contains("Direkte Quellen · kein VPN-Tunnel", body);
+        Assert.Matches("Direkte Quellen\\s*<span[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
-        Assert.Matches("A Third Made-Up Film.{0,600}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
-        Assert.Matches("A Made-Up Film.{0,600}direkt", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Third Made-Up Film.{0,2000}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));
         await app.StopAsync();
     }
 
@@ -156,28 +200,34 @@ public sealed class DownloadsPageTests
         await using var app = await StartAsync(db);
         var (admin, member) = await PeopleAsync(app, db);
 
-        var (_, page) = await GetAsync(app, "/downloads", admin);
+        var (_, page) = await GetAsync(app, "/downloads/queue", admin);
         Assert.Contains("value=\"pause\"", page);
         Assert.Contains("/downloads/remove/1", page);
 
-        var (status, _, location) = await PostAsync(app, "/downloads", admin, ("do", "pause"), ("id", "1"), ("client", "Usenet"));
+        var (status, _, location) = await PostAsync(app, "/downloads/queue", admin, ("do", "pause"), ("id", "1"), ("next", "/downloads/queue?client=Usenet"));
         Assert.Equal(HttpStatusCode.SeeOther, status);
-        Assert.Equal("/downloads?client=Usenet", location);
+        Assert.Equal("/downloads/queue?client=Usenet", location);
         Assert.Equal(["3"], await db.ColumnAsync("SELECT \"DownloadStateTypeId\"::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 1"));
-        var (_, paused) = await GetAsync(app, "/downloads", admin);
+        var (_, paused) = await GetAsync(app, "/downloads/queue", admin);
         Assert.Contains("value=\"resume\"", paused);
 
         // the question names the choice; the post takes the download out and sends back to the same filter
-        var (dialogStatus, dialog) = await GetAsync(app, "/downloads/remove/2?client=Torrent", admin);
+        var (dialogStatus, dialog) = await GetAsync(app, "/downloads/remove/2?back=%2Fdownloads%2Fqueue%3Fclient%3DTorrent", admin);
         Assert.Equal(HttpStatusCode.OK, dialogStatus);
         Assert.Contains("name=\"block\"", dialog);
-        var (removed, _, back) = await PostAsync(app, "/downloads/remove/2", admin, ("client", "Torrent"), ("block", "1"));
+        var (removed, _, back) = await PostAsync(app, "/downloads/remove/2", admin, ("back", "/downloads/queue?client=Torrent"), ("block", "1"));
         Assert.Equal(HttpStatusCode.SeeOther, removed);
-        Assert.Equal("/downloads?client=Torrent", back);
+        Assert.Equal("/downloads/queue?client=Torrent", back);
         Assert.Equal(["0"], await db.ColumnAsync("SELECT count(*)::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 2 AND \"OperationStatusTypeId\" IN (1, 2)"));
 
-        var (memberPause, _, _) = await PostAsync(app, "/downloads", member, ("do", "pause"), ("id", "3"));
+        var (memberPause, _, _) = await PostAsync(app, "/downloads/queue", member, ("do", "pause"), ("id", "3"));
         Assert.Equal(HttpStatusCode.Forbidden, memberPause);
+        // pause all on the overview goes back to the overview with its filter; a member cannot
+        var (all, _, allBack) = await PostAsync(app, "/downloads", admin, ("do", "queue_pause"), ("client", "Torrent"));
+        Assert.Equal(HttpStatusCode.SeeOther, all);
+        Assert.Equal("/downloads?client=Torrent", allBack);
+        var (memberAll, _, _) = await PostAsync(app, "/downloads", member, ("do", "queue_pause"));
+        Assert.Equal(HttpStatusCode.Forbidden, memberAll);
         var (memberRemove, _, _) = await PostAsync(app, "/downloads/remove/3", member);
         Assert.Equal(HttpStatusCode.Forbidden, memberRemove);
         Assert.Equal(["2"], await db.ColumnAsync("SELECT \"DownloadStateTypeId\"::text FROM \"Operations\" WHERE \"AcquisitionReleaseId\" = 3"));
@@ -203,15 +253,15 @@ public sealed class DownloadsPageTests
             INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "ProgressPercent", "SizeBytes", "RemainingBytes", "EtaSeconds", "DownloadStateTypeId")
                 SELECT 2, 2, "Id", 4, 40, 2000000000, 1200000000, 600, 2 FROM "AcquisitionReleases" WHERE "ReleaseIdentity" = 'r4';
             """);
-        var (_, all) = await GetAsync(app, "/downloads", admin);
+        var (_, all) = await GetAsync(app, "/downloads/queue", admin);
         Assert.Contains("An Indexer Made-Up Film", all);
         var row = all[all.IndexOf("An Indexer Made-Up Film", StringComparison.Ordinal)..];
-        row = row[..row.IndexOf("</li>", StringComparison.Ordinal)];
+        row = row[..row.IndexOf("</tr>", StringComparison.Ordinal)];
         Assert.DoesNotContain("value=\"pause\"", row);
         Assert.DoesNotContain("value=\"top\"", row);
         Assert.Contains("/downloads/remove/", row);
         // a Usenet download offers pause and put first
-        var (_, usenet) = await GetAsync(app, "/downloads?client=Usenet", admin);
+        var (_, usenet) = await GetAsync(app, "/downloads/queue?client=Usenet", admin);
         Assert.Contains("value=\"pause\"", usenet);
         Assert.Contains("value=\"top\"", usenet);
         await app.StopAsync();
