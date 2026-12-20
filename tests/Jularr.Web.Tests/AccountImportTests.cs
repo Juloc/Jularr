@@ -57,6 +57,59 @@ public sealed class AccountImportTests
         return db;
     }
 
+    private static async Task<TestDatabase> NewWithInstanceAsync()
+    {
+        var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);   // the profiles and the instance settings too
+        await db.ExecAsync("INSERT INTO \"UiLocales\" (\"Locale\", \"Name\") VALUES ('de', 'Deutsch') ON CONFLICT DO NOTHING");
+        return db;
+    }
+
+    private static Task AddProfileAsync(TestDatabase db, long account, string locale) =>
+        db.ExecAsync($"WITH p AS (INSERT INTO \"Profiles\" (\"OwnerAccountId\", \"DisplayName\", \"UiLocaleId\") SELECT {account}, 'p', \"Id\" FROM \"UiLocales\" WHERE \"Locale\" = '{locale}' RETURNING \"Id\") INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") SELECT {account}, \"Id\" FROM p");
+
+    private const string LangOf = "select s.value::text from base.user_settings s join base.users u on u.id = s.user_id where s.key = 'lang' and u.name = ";
+
+    [Fact]
+    public async Task AGermanAccountBecomesAPersonWhoseBaseLanguageIsGerman()
+    {
+        await using var db = await NewWithInstanceAsync();
+        var account = await OldAccounts.AddAsync(db, "gerda", "user", true, OldPassword);
+        await AddProfileAsync(db, account, "de");
+        await using var app = await StartAsync(db, "true");
+        Assert.Equal(["\"de\""], await db.ColumnAsync(LangOf + "'gerda'"));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnAccountWithoutALanguageGetsTheInstanceDefault()
+    {
+        await using var db = await NewWithInstanceAsync();
+        await db.ExecAsync("UPDATE \"InstanceSettings\" SET \"UiLocaleId\" = (SELECT \"Id\" FROM \"UiLocales\" WHERE \"Locale\" = 'de') WHERE \"Id\" = 1");
+        await OldAccounts.AddAsync(db, "olaf", "user", true, OldPassword);
+        await using var app = await StartAsync(db, "true");
+        Assert.Equal(["\"de\""], await db.ColumnAsync(LangOf + "'olaf'"));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ALanguageIsSetOnceAnAlreadyImportedPersonGetsItAndASecondRunChangesNothing()
+    {
+        await using var db = await NewWithInstanceAsync();
+        var account = await OldAccounts.AddAsync(db, "gerda", "user", true, OldPassword);
+        await AddProfileAsync(db, account, "de");
+        await using (var first = await StartAsync(db, "true")) await first.StopAsync();
+        // an earlier import without a language: the setting is gone, the person is mapped
+        await db.ExecAsync("delete from base.user_settings where key = 'lang'");
+        await using (var second = await StartAsync(db, "true")) await second.StopAsync();
+        Assert.Equal(["\"de\""], await db.ColumnAsync(LangOf + "'gerda'"));
+        // the person's own later choice stays
+        await db.ExecAsync("update base.user_settings set value = '\"en\"' where key = 'lang'");
+        await using (var third = await StartAsync(db, "true")) await third.StopAsync();
+        Assert.Equal(["\"en\""], await db.ColumnAsync(LangOf + "'gerda'"));
+        Assert.Equal(["1"], await db.ColumnAsync("select count(*)::text from base.user_settings where key = 'lang'"));
+    }
+
     [Fact]
     public async Task EachAccountBecomesOneBasePersonWithTheMappedRole()
     {
