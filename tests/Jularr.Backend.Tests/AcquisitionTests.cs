@@ -4579,6 +4579,86 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
         }
 
+        // The overview's numbers: the worker's pass writes each client's pace into 5-minute buckets (old rows leave), a week of finished downloads is counted by day,
+        // and the storages and VPN profiles come with their space and tunnel.
+        [TestMethod]
+        public async Task DownloadStatistics_SpeedBuckets_DaysStorageAndTunnels_AreRecordedAndRead()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, new FakeUsenet());
+            var sab = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"AcquisitionConnections\" WHERE \"Name\" = 'SAB'"))!;
+            var mount = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StorageMounts\" ORDER BY \"Id\" LIMIT 1"))!;
+            const string today = "(date_trunc('day', timezone('UTC', now())) AT TIME ZONE 'UTC') + interval '1 second'";
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (801, 1, 'Stat Film');
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (801, 801);
+                INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId")
+                VALUES (1, 801, 's-1', 'R1', 1), (2, 801, 's-2', 'R2', 2), (3, 801, 's-3', 'R3', 2), (4, 801, 's-4', 'R4', 2), (5, 801, 's-5', 'R5', 2), (6, 801, 's-6', 'R6', 2);
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "SizeBytes", "RemainingBytes", "EtaSeconds",
+                    "DownloadStateTypeId", "ErrorKey", "FinishedAt")
+                VALUES
+                    (1, 2, 2, 1, {sab}, 1000, 500, 10, 2, NULL, NULL),
+                    (2, 2, 3, 2, {sab}, 300, NULL, NULL, NULL, NULL, {today}),
+                    (3, 2, 3, 3, {sab}, 100, NULL, NULL, NULL, NULL, {today}),
+                    (4, 2, 4, 4, {sab}, NULL, NULL, NULL, NULL, 'download_failed', {today}),
+                    (5, 2, 3, 5, {sab}, 40, NULL, NULL, NULL, NULL, {today} - interval '2 days'),
+                    (6, 2, 3, 6, {sab}, 999, NULL, NULL, NULL, NULL, {today} - interval '10 days');
+                UPDATE "DownloadStorageSettings" SET "IncompleteStorageMountId" = {mount}, "IncompletePath" = 'Incomplete', "IncompleteFilesystemIdentity" = 'fs',
+                    "CompleteStorageMountId" = {mount}, "CompletePath" = 'Complete', "CompleteFilesystemIdentity" = 'fs', "FreeSpaceReserveBytes" = 1000 WHERE "DownloadStorageAreaId" = 1;
+                INSERT INTO "StorageMountStates" ("StorageMountId", "StorageAvailabilityTypeId", "CheckedAt", "FreeBytes", "TotalBytes") VALUES ({mount}, 1, now(), 4000, 10000)
+                ON CONFLICT ("StorageMountId") DO UPDATE SET "StorageAvailabilityTypeId" = 1, "CheckedAt" = now(), "FreeBytes" = 4000, "TotalBytes" = 10000;
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Vpn';
+                INSERT INTO "VpnProfiles" ("Id", "Name", "ProtectedConfiguration", "EndpointHost", "EndpointPort", "TunnelAddresses", "DnsServers", "HasIpv6Route")
+                VALUES (1, 'Tunnel A', '\x00', 'vpn.example.test', 51820, ARRAY['10.0.0.2/32'], ARRAY['10.0.0.1'], FALSE);
+                INSERT INTO "DownloadSpeedSamples" ("ClientKey", "BucketStart", "ByteSum", "SampleCount")
+                VALUES ('Sabnzbd-{sab}', to_timestamp(floor(extract(epoch FROM now()) / 300) * 300) - interval '2 hours', 1000, 4),
+                    ('Sabnzbd-{sab}', now() - interval '9 days', 5, 1);
+                """);
+
+            // Two passes of the worker in the same bucket average to the pace (500 left in 10 seconds is 50 a second); the row of 9 days ago leaves.
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                var record = scope.ServiceProvider.GetRequiredService<Jularr.Backend.Service.Admin.Activity.V1.RecordDownloadSpeedsV1>();
+                Assert.IsTrue((await record.ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default)).Success);
+                Assert.IsTrue((await record.ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default)).Success);
+            }
+
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DownloadSpeedSamples\" WHERE \"BucketStart\" < now() - interval '8 days'"));
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/download-statistics");
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            var statistics = (await response.Content.ReadFromJsonAsync<DownloadStatisticsV1>())!;
+            Assert.AreEqual(5, statistics.BucketMinutes);
+            var line = statistics.Speeds.Single(speed => speed.Key == "Sabnzbd-" + sab);
+            Assert.AreEqual(288, line.BytesPerSecond.Length);
+            Assert.AreEqual(50L, line.BytesPerSecond[^1], "Two passes of 50 a second.");
+            Assert.AreEqual(250L, line.BytesPerSecond.Single(value => value == 250), "The earlier bucket's average.");
+            Assert.AreEqual(250L, line.PeakBytesPerSecond);
+            Assert.AreEqual(1, line.BytesPerSecond.Count(value => value == 250));
+
+            Assert.AreEqual(7, statistics.Days.Count);
+            var last = statistics.Days[^1];
+            Assert.AreEqual((2, 400L, 1, 66.7m), (last.CompletedCount, last.CompletedBytes, last.FailedCount, last.SuccessPercent));
+            Assert.AreEqual((1, 40L, 0, 100m), (statistics.Days[4].CompletedCount, statistics.Days[4].CompletedBytes, statistics.Days[4].FailedCount, statistics.Days[4].SuccessPercent));
+            Assert.AreEqual((0, 0L, 0), (statistics.Days[5].CompletedCount, statistics.Days[5].CompletedBytes, statistics.Days[5].FailedCount));
+            Assert.IsNull(statistics.Days[5].SuccessPercent, "A day without finished downloads has no rate.");
+            Assert.AreEqual(7, statistics.Days.Select(day => day.Day).Distinct().Count());
+
+            var spaces = statistics.Storages;
+            CollectionAssert.AreEqual(new[] { false, true }, spaces.Select(space => space.IsComplete).ToArray());
+            Assert.IsTrue(spaces.All(space => space is { DownloadStorageAreaId: DownloadStorageArea.Usenet, FreeBytes: 4000, TotalBytes: 10000, ReserveBytes: 1000 } && space.StorageMountId == mount));
+            var tunnel = statistics.Tunnels.Single();
+            Assert.AreEqual(("Tunnel A", Jularr.Backend.Data.Admin.Network.V1.VpnTunnelPhase.Stopped, null, 0L, 0L), (tunnel.Name, tunnel.Phase, tunnel.UptimeSeconds, tunnel.ReceivedBytes, tunnel.SentBytes));
+
+            // A media manager may read media but not the settings: speeds and days stay, mount and VPN profile names do not.
+            await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"AccountRoleTypeId\" = 3 WHERE \"Id\" = 41");
+            using var limited = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/download-statistics");
+            Assert.AreEqual(HttpStatusCode.OK, limited.StatusCode, await limited.Content.ReadAsStringAsync());
+            var reduced = (await limited.Content.ReadFromJsonAsync<DownloadStatisticsV1>())!;
+            Assert.AreEqual((0, 0), (reduced.Tunnels.Count, reduced.Storages.Count));
+            Assert.AreEqual((7, true), (reduced.Days.Count, reduced.Speeds.Count > 0));
+        }
+
         private static async Task<Host> CreateHostAsync(string storage, string downloads, FakeUsenet usenet, bool razor = false, IReadOnlyList<string>? downloadAreas = null)
         {
             // Jularr's own downloaders write into areas of their own, each a local path the host allows.
