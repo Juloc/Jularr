@@ -24,9 +24,12 @@ public sealed class VpnPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/vpn", admin);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Made-up profile", body);
+        // the VPN is a tab of the Downloads area, marked as the current one
+        Assert.Contains("href=\"/downloads/queue\"", body);
+        Assert.Matches("aria-current=\"page\"[^>]*href=\"/downloads/vpn\"|href=\"/downloads/vpn\"[^>]*aria-current=\"page\"", body);
         // a stopped tunnel is the quiet paused state chip, not a badge
         Assert.Matches("class=\"schip paused\".{0,200}gestoppt", body.ReplaceLineEndings(" "));
         Assert.Contains("Made-up news server", body);
@@ -41,7 +44,7 @@ public sealed class VpnPageTests
         Assert.DoesNotContain(">plex<", body);
         Assert.DoesNotContain("<style", body);
 
-        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/vpn", member);
+        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("Made-up profile", memberBody);
         await app.StopAsync();
@@ -56,25 +59,25 @@ public sealed class VpnPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        var (status, _, location) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "1"), ("next", "/vpn"));
+        var (status, _, location) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "1"), ("next", "/downloads/vpn"));
         Assert.Equal(HttpStatusCode.SeeOther, status);
-        Assert.Equal("/vpn", location);
+        Assert.Equal("/downloads/vpn", location);
         Assert.Equal("true", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 1""")).Single());
-        var (_, page) = await DownloadsPageTests.GetAsync(app, "/vpn", admin);
+        var (_, page) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", admin);
         Assert.Contains("aria-checked=\"true\"", page);
 
-        await DownloadsPageTests.PostAsync(app, "/vpn/switch/browser", admin, ("active", "1"), ("next", "/vpn"));
+        await DownloadsPageTests.PostAsync(app, "/vpn/switch/browser", admin, ("active", "1"), ("next", "/downloads/vpn"));
         Assert.Equal("true", (await db.ColumnAsync("""SELECT "BrowserUseVpn"::text FROM "InstanceSettings" WHERE "Id" = 1""")).Single());
-        await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "0"), ("next", "/vpn"));
+        await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "0"), ("next", "/downloads/vpn"));
         Assert.Equal("false", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 1""")).Single());
 
         // only "0" or "1" is a switch
-        var (odd, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "2"), ("next", "/vpn"));
+        var (odd, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "2"), ("next", "/downloads/vpn"));
         Assert.NotEqual(HttpStatusCode.SeeOther, odd);
         Assert.Equal("false", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 1""")).Single());
 
         // SABnzbd is LAN-only: the backend refuses it and nothing changes
-        var (refused, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-2", admin, ("active", "1"), ("next", "/vpn"));
+        var (refused, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-2", admin, ("active", "1"), ("next", "/downloads/vpn"));
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
         Assert.Equal("false", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 2""")).Single());
         await app.StopAsync();

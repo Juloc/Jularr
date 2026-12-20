@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096)]
 public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : Page
 {
-    public const string Path = "/vpn";
+    public const string Path = DownloadViews.Vpn;
     public const string OldPage = "/Admin/Network";
 
     private IReadOnlyList<VpnProfileV1> _profiles = [];
@@ -56,6 +56,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
     public override void Define(PageBody page)
     {
         page.Title("vpn.title");
+        page.Add(DownloadViews.Tabs(Path));
         page.Action(new LinkButton(OldPage, "vpn.edit_profiles", ButtonKind.Quiet));
 
         var profiles = _profiles.Select(profile => (IComponent)new Compose((ref Html h) => ProfileRow(ref h, profile))).ToArray();
