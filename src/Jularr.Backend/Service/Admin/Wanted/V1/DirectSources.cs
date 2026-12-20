@@ -67,7 +67,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         public static string Format(string externalId) => externalId.Split(':').Last() is { Length: > 0 and <= 5 } format && format.All(char.IsAsciiLetterOrDigit) ? format : "epub";
 
-        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(LogicContext context, AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct,
+        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(RouteScope scope, AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct,
             Func<IReadOnlyList<ReleaseOffer>, bool>? enough = null, AnnasArchiveSearchContext? annaSearch = null)
         {
             // Named like book releases so the shared judge decides; an edition in the requested language is asked for by its title, Anna's Archive by its ISBN.
@@ -76,7 +76,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             try
             {
                 // A source that chose VPN is asked through its tunnel only; the clients below are the routed ones, and without a tunnel nothing is sent.
-                using var clients = await OpenAsync(context, source, ct);
+                using var clients = await OpenAsync(scope, source, ct);
                 switch (source.AcquisitionConnectionTypeId)
                 {
                     case AcquisitionConnectionType.Gutenberg:
@@ -140,14 +140,14 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private static string? WebNovelCode(WantedTargetData target) => target.ExternalIdentities.Select(identity => identity.Split(':', 2))
             .Where(pair => pair is [WorkMetadataLogic.WebNovelNamespace, _] && NarouClient.IsNcode(pair[1])).Select(pair => pair[1]).FirstOrDefault();
 
-        public async Task<string?> TestAsync(LogicContext context, AcquisitionConnectionData source, CancellationToken ct)
+        public async Task<string?> TestAsync(RouteScope scope, AcquisitionConnectionData source, CancellationToken ct)
         {
             // A search that answers proves the source; null means healthy.
             if (source.AcquisitionConnectionTypeId == AcquisitionConnectionType.Narou)
             {
                 try
                 {
-                    using var clients = await OpenAsync(context, source, ct);
+                    using var clients = await OpenAsync(scope, source, ct);
                     await clients.Narou.SearchAsync("小説", ct);
                     return null;
                 }
@@ -164,7 +164,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var probe = new WantedTargetData(0, 0, Data.Enums.Media.MediaType.Book, null, "Austen", null, [], null, null, null, [], false, false, false, 0, [], [], null, null, null);
             try
             {
-                return await SearchAsync(context, source, probe, ct) is null ? "acquisition_unavailable" : null;
+                return await SearchAsync(scope, source, probe, ct) is null ? "acquisition_unavailable" : null;
             }
             catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
             {
@@ -200,7 +200,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             try
             {
                 // The file comes through the tunnel of a source that chose VPN; without one the job waits (TunnelUnavailableException reaches the job).
-                using var clients = await OpenAsync(context, source, ct);
+                using var clients = await OpenAsync(await _routes.ReadScopeAsync(context, source.UseVpn, ct), source, ct);
                 switch (source.AcquisitionConnectionTypeId)
                 {
                     case AcquisitionConnectionType.Gutenberg:
@@ -378,29 +378,29 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         // The clients of one call: the registered ones, and for the source's own kind the client over its tunnel when it chose VPN. Anna's Archive then gets the
         // second browser, whose every connection goes through a tunnel too (no tunnel: the page fails with vpn_unavailable, never directly).
-        private async Task<SourceClients> OpenAsync(LogicContext context, AcquisitionConnectionData source, CancellationToken ct)
+        private async Task<SourceClients> OpenAsync(RouteScope scope, AcquisitionConnectionData source, CancellationToken ct)
         {
             if (!source.UseVpn) return new SourceClients(_gutenberg, _opds, _annas, _narou, null);
             switch (source.AcquisitionConnectionTypeId)
             {
                 case AcquisitionConnectionType.Gutenberg:
                 {
-                    var routed = await _routes.OpenAsync(context, true, _gutenberg, ct);
+                    var routed = await _routes.OpenAsync(scope, true, _gutenberg, ct);
                     return new SourceClients(routed.Client, _opds, _annas, _narou, routed);
                 }
                 case AcquisitionConnectionType.Opds:
                 {
-                    var routed = await _routes.OpenAsync(context, true, _opds, ct);
+                    var routed = await _routes.OpenAsync(scope, true, _opds, ct);
                     return new SourceClients(_gutenberg, routed.Client, _annas, _narou, routed);
                 }
                 case AcquisitionConnectionType.Narou:
                 {
-                    var routed = await _routes.OpenAsync(context, true, _narou, ct);
+                    var routed = await _routes.OpenAsync(scope, true, _narou, ct);
                     return new SourceClients(_gutenberg, _opds, _annas, routed.Client, routed);
                 }
                 case AcquisitionConnectionType.AnnasArchive:
                 {
-                    var routed = await _routes.OpenAsync(context, true, _annas, ct, _vpnBrowser);
+                    var routed = await _routes.OpenAsync(scope, true, _annas, ct, _vpnBrowser);
                     return new SourceClients(_gutenberg, _opds, routed.Client, _narou, routed);
                 }
                 default:

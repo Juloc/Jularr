@@ -167,6 +167,25 @@ namespace Jularr.Backend.Logic.Session
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // Ends every session row of the account (browser rows, old cookie rows, device rows). With a bump the revision rises only when something was live, so a repeated run changes nothing;
+        // without it (a blocked account was bumped when it was disabled) the rows are just ended.
+        public static async Task EndAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, bool bumpRevision, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = bumpRevision
+                ? """
+                    WITH ended AS (
+                        UPDATE "AccountSessions" SET "RevokedAt" = statement_timestamp()
+                        WHERE "AccountId" = @AccountId AND "RevokedAt" IS NULL
+                        RETURNING 1)
+                    UPDATE "Accounts" SET "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
+                    WHERE "Id" = @AccountId AND EXISTS (SELECT 1 FROM ended);
+                    """
+                : """UPDATE "AccountSessions" SET "RevokedAt" = statement_timestamp() WHERE "AccountId" = @AccountId AND "RevokedAt" IS NULL;""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task<SessionCredentialsData> SelectMainSessionProfileAsync(this LogicContext ctx, SessionParameters proof, AccountProfileData target, CancellationToken ct)
         {
             // Lock the account/profile link; only the main profile can be selected.

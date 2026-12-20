@@ -104,6 +104,25 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Routed_AnyFailureWhileTheTunnelIsDown_IsTheTunnelsFailure()
+        {
+            using var named = new TcpListener(IPAddress.Loopback, 0);
+            named.Start();
+            var up = true;
+            var lease = new VpnLease(1, (host, port, ct) =>
+            {
+                up = false;
+                throw new InvalidOperationException("the helper died");
+            }, () => { }, () => up);
+            using var routed = RoutedClients.Create<NewznabClient>(Services(), lease);
+
+            var failure = await Assert.ThrowsAsync<Exception>(() => routed.Client.ReadFileAsync(new Uri("http://127.0.0.1:" + ((IPEndPoint)named.LocalEndpoint).Port + "/file"), CancellationToken.None), "");
+
+            Assert.AreEqual("vpn_unavailable", RoutedClients.TunnelLost(failure)?.ReasonKey);
+            Assert.IsFalse(named.Pending());
+        }
+
+        [TestMethod]
         public async Task Routed_Dispose_ReleasesTheLeaseOnce()
         {
             using var web = new FakeWeb("x");

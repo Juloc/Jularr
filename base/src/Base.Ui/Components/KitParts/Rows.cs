@@ -32,7 +32,10 @@ public sealed class ListRow(IComponent? lead, IComponent title, IComponent? sub,
     public string? Href { get; init; }
     public bool Danger { get; init; }
 
-    /// <summary>What stands under the second line, inside the text column (a meter, a line of small numbers).</summary>
+    /// <summary>
+    /// What stands under the second line, inside the text column (a meter, a line of small numbers). This is the place for a <see cref="Meter"/> (progress): the column shrinks with the row, so the bar keeps the width
+    /// that is left at 375 px, where a meter at the row's end would squeeze the name. The end (<c>params end</c>) is for small tags.
+    /// </summary>
     public IReadOnlyList<IComponent>? Extra { get; init; }
 
     /// <summary>The same row from the parts the stopgap of docker-app took: an icon name (null for none), the tone of its tile, the address of the whole row, the tint.</summary>

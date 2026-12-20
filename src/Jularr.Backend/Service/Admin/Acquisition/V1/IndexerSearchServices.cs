@@ -74,6 +74,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             var chosen = Data.IndexerIds.ToHashSet();
             var sources = IndexerSearch.Sources(connections).Where(connection => chosen.Count == 0 || chosen.Contains(connection.Id)).ToArray();
             var query = IndexerSearchQuery.Parse(Data.IndexerSearchTypeId, Data.Query);
+            // Read once, before the indexers are asked at the same time: a context runs one batch at a time.
+            var routeScope = await _routes.ReadScopeAsync(Context, sources.Any(source => source.UseVpn), CancellationToken);
             var found = new ConcurrentBag<(ReleaseOffer Offer, NewznabItem? Item, NyaaEntry? Entry)>();
             var statuses = new ConcurrentDictionary<long, IndexerSearchStatusV1>();
             await Parallel.ForEachAsync(sources, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, sources.Length), CancellationToken = CancellationToken }, async (source, ct) =>
@@ -85,7 +87,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 {
                     try
                     {
-                        answer = (await AskAsync(source, query, found, timeout.Token), null);
+                        answer = (await AskAsync(routeScope, source, query, found, timeout.Token), null);
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
@@ -133,7 +135,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         }
 
         // One page of one indexer; the number of its releases.
-        private async Task<int> AskAsync(AcquisitionConnectionData source, IndexerSearchQuery query, ConcurrentBag<(ReleaseOffer, NewznabItem?, NyaaEntry?)> found, CancellationToken ct)
+        private async Task<int> AskAsync(RouteScope routeScope, AcquisitionConnectionData source, IndexerSearchQuery query, ConcurrentBag<(ReleaseOffer, NewznabItem?, NyaaEntry?)> found, CancellationToken ct)
         {
             if (!AcquisitionConnectionLogic.HasQueries(source, 0)) throw new IndexerSkippedException("acquisition_query_limit_reached");
             var offered = IndexerSearch.Categories(source);
@@ -143,7 +145,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             {
                 // The torrent index has no pages: its one answer is the first page.
                 if (Data.Offset > 0) return 0;
-                using var nyaaRoute = await _routes.OpenAsync(Context, source.UseVpn, _nyaa, ct);
+                using var nyaaRoute = await _routes.OpenAsync(routeScope, source.UseVpn, _nyaa, ct);
                 var entries = (await nyaaRoute.Client.SearchAsync(new Uri(source.HttpAddress.TrimEnd('/') + "/"), query.Words(), ["0_0"], ct))
                     .Where(entry => categories.Length == 0 || categories.Any(category => category / 1000 == IndexerSearch.NyaaCategory(entry.Category) / 1000)).Take(Data.Limit).ToArray();
                 foreach (var entry in entries)
@@ -160,7 +162,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             var (mode, text, parameters) = query.For(capabilities);
             var limit = Math.Min(Data.Limit, capabilities?.MaximumLimit ?? Data.Limit);
             var connection = new NewznabConnection(source.HttpAddress, AcquisitionConnectionInput.IndexerKey(_protector, source.ProtectedApiKey));
-            using var route = await _routes.OpenAsync(Context, source.UseVpn, _newznab, ct);
+            using var route = await _routes.OpenAsync(routeScope, source.UseVpn, _newznab, ct);
             var items = await route.Client.SearchAsync(connection, new NewznabQuery(mode, text, [.. parameters, new("extended", "1")], categories, limit, Data.Offset), ct);
             foreach (var item in items)
             {
@@ -211,6 +213,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             // Jularr fetches the file; the indexer's link never reaches the browser.
             var torrent = offer.Transport == DownloadTransport.Torrent;
             // The indexer that offered the release decides the route; one that chose VPN is fetched through its tunnel only.
+            // An indexer that is gone cannot say how to reach it: the release is refused, never fetched directly.
             var useVpn = offer.ConnectionId > 0 && await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 try
@@ -219,7 +222,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 }
                 catch (KeyNotFoundException)
                 {
-                    return false;
+                    throw new DataValidationException(nameof(IndexerReleaseParametersV1.ReleaseId), "indexer_removed");
                 }
             }, CancellationToken, SqlAccessMode.ReadOnly);
             try

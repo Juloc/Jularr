@@ -70,6 +70,51 @@ namespace Jularr.Backend.Logic.Account
             await ctx.RevokeOutdatedAccountSessionsAsync(new AccountParameters(data.Id), ct);
         }
 
+        // The acts base's person changes cause on the account (Jularr.Web's person-changed hook). Each can run again with the same result.
+
+        public static async Task<long?> FindAccountOfPersonAsync(this LogicContext ctx, PersonParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "AccountId" FROM "AccountBaseUsers" WHERE "BaseUserId" = @BaseUserId;""";
+            sql.Parameters.Add(parameters);
+            return (await ctx.ReadOptionalAsync<AccountParameters>(sql, ct))?.AccountId;
+        }
+
+        // Disables once: a second run finds it disabled and bumps nothing. The bump ends the paired devices (their rows carry the old revision).
+        public static async Task DisableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE "Accounts"
+                SET "IsEnabled" = FALSE, "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
+                WHERE "Id" = @AccountId AND "IsEnabled";
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task EnableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "Accounts" SET "IsEnabled" = TRUE, "UpdatedAt" = clock_timestamp() WHERE "Id" = @AccountId AND NOT "IsEnabled";""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task SetAccountRoleAsync(this LogicContext ctx, AccountRoleParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE "Accounts"
+                SET "AccountRoleTypeId" = @AccountRoleTypeId, "UpdatedAt" = clock_timestamp()
+                WHERE "Id" = @AccountId AND "AccountRoleTypeId" <> @AccountRoleTypeId;
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task<AccountAuthenticationData> AuthenticatePasswordAsync(this LogicContext ctx, AccountLoginParameters parameters, string password, CancellationToken ct)
         {
             var sql = new SqlStatement();

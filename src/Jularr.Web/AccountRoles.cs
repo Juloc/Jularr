@@ -20,4 +20,13 @@ public static class AccountRoles
         JularrWebHost.MediaManagerRole => "media_manager",
         _ => null,
     };
+
+    /// <summary>Base's role key as the backend's role type; null for a role Jularr does not know.</summary>
+    public static Jularr.Backend.Data.Enums.Account.AccountRoleType? TypeFromBase(string? baseRole) => FromBase(baseRole) switch
+    {
+        "owner" => Jularr.Backend.Data.Enums.Account.AccountRoleType.Owner,
+        "user" => Jularr.Backend.Data.Enums.Account.AccountRoleType.User,
+        "media_manager" => Jularr.Backend.Data.Enums.Account.AccountRoleType.MediaManager,
+        _ => null,
+    };
 }
