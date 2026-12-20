@@ -728,6 +728,7 @@ namespace Jularr.Backend.Service.Core
                 .ConfigurePrimaryHttpMessageHandler(() => profile.ConfigurePrimary(handler?.Invoke() ?? (publicOnly ? PublicNetwork.CreateHandler()
                     : new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }))).RemoveAllLoggers();
             foreach (var make in profile.Handlers()) client.AddHttpMessageHandler(make);
+            if (profile.RouteHandler() is { } route) client.AddHttpMessageHandler(route);
         }
 
         private static Delegate CreateParameterHandler<TService, TParameters, TData>() where TService : Service<TParameters, TData> =>
