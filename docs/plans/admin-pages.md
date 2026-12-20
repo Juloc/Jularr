@@ -1,0 +1,119 @@
+# Admin pages: what each does, what confuses, which base parts it gets
+
+The build list for stage 2 of the base move (`docs/BASE-MIGRATION.md`): every admin page in the order of the admin menu
+(`docs/plans/admin-menu.md`), what it does today, what is confusing, which base parts it will be built from, and the owner's decision.
+Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the owner follows per area and fills the decisions.
+`/downloads` and `/vpn` are already on base (`src/Jularr.Web/Pages/`).
+
+"Decision: open" means the owner has not decided yet. Base parts are the class names in `base/src/Base.Ui`.
+
+## Across all pages
+
+- **Save models are mixed.** Some pages have one save for the page, others one save per card or row (Media types, Naming, Languages, Speed,
+  Download storage), and switches that post at once beside fields that wait for the save (Providers, Modules).
+- **Actions far from their data.** A floating dock at the bottom holds bulk and page actions (Queue, Works, Schedule, Languages, Modules).
+- **The same thing in several places.** History (Activity and the work page), search results (Search and the manual search of a wanted title),
+  speed limit (Downloads and Speed), find a title at a provider (Works add, work metadata, Unidentified, Import),
+  failed jobs (Tasks, Schedule, Logs), accounts (Accounts and Request users).
+- **One model behind several menu pages.** Indexers, Subtitles, Servers and Clients are one 1664-line page model that picks its role by the path;
+  the five quality-profile chips are one page with `?tab=`.
+- **Setup wizard inside the pages.** Indexers, Download storage, Profiles, Providers, Storage, Takeover and Backup carry a wizard mode in the same class.
+- **Sonarr words.** blocklist, cutoff unmet, waiting for mapping, grab, ladder, tokens.
+
+## Betrieb
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Dashboard `/Admin/Dashboard` | Four figure tiles, 24 h chart, last downloads live, service health with "Check now", storage split | Health, downloads and storage page in one; tiles differ by right | HeroCard, NumberTrio, Chart, RowList, StateChip, Meter | open |
+| Queue `/Admin/Queue` | Open downloads live (11 columns), pause, retry, remove, details drawer, bulk, manual import of a folder | Actions in four places (row, drawer, bulk bar, dock); "Files" view hidden; remove dialog with two radio groups; "Manual import" vs "Import" | Table, TableSelection, FilterChips, Meter, StateChip, SidePanel, FormDialog, ConfirmDialog, ActionBar, Pager | open |
+| History `/Admin/Queue/History` | Events (grabbed, imported, failed ...) with groups and details | Navigation chips and group chips in one row; also a tab on the work page | Timeline or RowList, FilterChips, SidePanel, Facts, Pager | open |
+| Blocked `/Admin/Queue/Blocked` | Blocked releases, Unblock per row | No bulk, no manual add | RowList, PostButton, Pager, EmptyState | open |
+
+## Inhalt
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Works `/Admin/Works` | All titles as posters, overview or table; search, sort, filter drawer, monitor switch, bulk change and delete, add | Filters hidden in a drawer; "Search filtered" vs "Search all"; bulk actions in the dock; column picker per browser | Toolbar, SearchField, FilterChips, Table, TableSelection, Card, FormDialog, SidePanel, FormSwitch, SplitButton, JobPanel | open |
+| Import `/Admin/Import` | Many titles from a JSON list: upload, preview with matches, import, job report | JSON by hand; three ways of running; name clash with Queue's manual import | FileDrop, Form, Table, FormSwitch, StateChip, JobPanel, Steps | open |
+| Unidentified `/Admin/Library/Unmatched` | Library files without a title; assign or find at a provider | Called Unidentified and Unmatched; assign form inline in every row | RowList, FormDialog, SearchField, Pager | open |
+| AniList matches `/Admin/Works/Matches` | Titles with an unsure AniList entry: pick one, enter a number, or none | Bare forms, no cover, no link to the title | Card, RowList, PostButton, NumberBox, FormDialog | open |
+| Work page `/Admin/Works/{id}` | One title: hero, monitor, search, edit, delete; tabs seasons or volumes, history, manage files, markers, metadata | 2660 lines, five layouts by media type; the same search in four places; "Files" vs "Manage files"; Markers leaves the page | HeroCard, NumberStrip, Tabs, FoldCard, Table, StateChip, Meter, FormDialog, ConfirmDialog, Facts, FileDrop | open |
+| Libraries `/Admin/Library` | Library roots with counts, scan, add library | Mounts live in Storage; scan has no link to its task | NumberTrio, Table, PostButton, FormDialog | open |
+| All files `/Admin/Library/Files` | Every stored file, paged | Library filter only through a link; three things in one cell | Table, TableMenu, Pager, SearchField | open |
+| Rename `/Admin/Library/Rename` | Rename plan for all libraries, plan again, apply | Naming rules on another page; apply at the bottom, no question | Table, PostButton, ConfirmDialog, Notice, Pager | open |
+| Files & versions `/Admin/Library/Versions` | Settings for replaced files and the recycle bin | Name says versions, page shows none | Form, FormSwitch, FormSelect, NumberBox | open |
+
+## Arr+
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Downloads `/Admin/Downloads` | Every download per client, figures, queue with drag order, history, speed limit, client facts | Four jobs on one page; dialogs are page reloads; `/downloads` on base covers about a third | Tabs, NumberTrio, Spark, Meter, Table, TableSelection, ActionBar, FormDialog | open |
+| Servers `/Admin/Downloads/Servers` | Own Usenet servers: state, live figures, add, edit, test, delete | Shares the Indexers page model | RowList, StateChip, FormDialog, ConfirmDialog, Facts | open |
+| Speed `/Admin/Downloads/Speed` | Speed limit per client | Title says "and schedule", there is none; limit also on Downloads | Card, FormControl, StateChip | open |
+| External clients `/Admin/Downloads/Clients` | SABnzbd, qBittorrent, own torrent engine; settings; SABnzbd console | Console repeats the Downloads page | RowList, Facts, FormDialog, Tabs | open |
+| Download storage `/Admin/DownloadStorage` | Incomplete and complete folders, reserve, limits per area | Three forms, three confirm buttons, long technical hints | Card, Form, Facts, Meter, Notice | open |
+| VPN `/Admin/Network` | WireGuard profiles: state, check, stop, delete, add | `/vpn` on base has everything but adding and deleting a profile | Card, Facts, FormDialog, FileDrop, ConfirmDialog | open |
+| Wanted `/Admin/Wanted` (+ title, manual search) | Wanted titles, state, manual and automatic search; title page with units and releases; manual search across all sources | "Cutoff unmet"; four unlabelled row icons; manual search as dialog and page; same results as Search | Table, FilterChips, StateChip, FoldCard, JobPanel, FormDialog | open |
+| Search `/Admin/Search` | Search all indexers, grab | Same table as manual search, other labels; three grab buttons | Toolbar, SearchField, Table, FilterChips, Menu | open |
+| Indexers `/Admin/Acquisition` | Indexers with state, daily limit, priority; edit, test | Two add buttons alike; actions are page reloads | Table, NumberTrio, Meter, FormDialog, StateChip | open |
+| Subtitles `/Admin/Acquisition/Subtitles` | Subtitle providers | No add button of its own | RowList, StateChip, FormDialog | open |
+| Sources `/Admin/Acquisition/Sources` | Catalogue of known sources, add | Entry and page both "Sources"; shows the catalogue, not what is set up | RowList, Badge, LinkButton | open |
+| Takeover `/Admin/Acquisition/Takeover` | Read another *arr app and take it over | One button, two verbs; the form grows after the first run | Steps, Form, Table, Notice | open |
+| Browser `/Admin/Browser` | Remote Chrome state, events, actions, per-source test | Four unrelated blocks; repeats Wanted | Facts, StateChip, LogView, Table | open |
+| Quality profiles `/Admin/Acquisition/Profiles` | Profiles, formats, release groups, release profiles, quality sizes; profile editor | Tags hidden in "releases"; about 16 address parameters | Tabs, Table, FormDialog, FoldCard, FormSlider | open |
+
+## Anbindungen
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Providers `/Admin/Providers` | Metadata providers: switch, key, test | Page save and instant switches mixed | Card, FormSwitch, FormControl, StateChip | open |
+| Media servers `/Admin/Providers?view=servers` | Plex, Jellyfin, Emby: connect, sync, user mapping | Plex card is one big form; hidden by modules | Card, Form, Steps, Table | open |
+| Catalog `/Admin/Catalog` | Discover catalogues: mode, counts, rate, time windows | Mode not editable here | Card, Facts, Form, NumberBox | open |
+| Storage `/Admin/Storage` | Storage connections, free space, add, long detail page | List and detail in one class | Card, NumberTrio, Meter, Form, Facts | open |
+| AI `/Admin/Ai` | Codex sign-in, usage, limits | Menu says AI, page is only Codex for translation | Card, Steps, Meter, Chart | open |
+
+## Benutzer
+
+base already has `/people` (list, role, block, delete, invite, history) and the own account's pages.
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Accounts `/Admin/Accounts` | Accounts: name, role, enabled, transcoding priority, blocked media types, sessions | Second place for the same person (Request users); overlaps `/people` | `/people` plus a Jularr card on the person page; Facts, FormSwitch, RowList | open |
+| Requests `/Admin/Requests` | Request queue by state, approve, reject | Navigation and state chips in one row; requester not linked | Toolbar, FilterChips, RowList, StateChip, ConfirmDialog, Pager | open |
+| Request rules `/Admin/Rules` | Rules: limit, period, approval, media, profiles, default | "Profile" means two things; delete without a question | RowList, StateTag, Form, FormDialog, ConfirmDialog | open |
+| Request users `/Admin/Requests/Users` | Rule per account, override | Same accounts as Accounts; the same six fields as Rules | A "Requests" card on base's person page | open |
+
+## System
+
+| Page | Today | Confusing | Base parts | Decision |
+|---|---|---|---|---|
+| Instance `/Admin/Instance` | Name, language, schedules, caches, public address, proxies | Backup settings here, not on Backup; proxies and address also in base `/settings/installation` | SettingsLayout, Card, Form, FormSelect, FormSwitch | open |
+| Modules `/Admin/Instance/Modules` | One switch per module, dependencies | Same pattern as Media types on another page | Card, FormSwitch, Badge, Notice | open |
+| Media types `/Admin/Instance/MediaTypes` | One switch per media type | One save per card | Card, FormSwitch, Badge | open |
+| Naming `/Admin/Instance/Naming` | Folder and file patterns per media type, live example | Many saves; Sonarr placeholders; Rename is in Library | Card, Form, FoldCard, BottomSheet | open |
+| Languages `/Admin/Instance/Languages` | Interface languages, add | One save per card; "language" means four things in this entry | RowList, FormSwitch, FormDialog | open |
+| Text catalog `/Admin/Localization` | Every text key per language, edit | Developer columns; no search, no "missing only" | Toolbar, SearchField, FilterChips, Table, FormDialog | open |
+| Translation `/Admin/Instance/Translation` | Local book translation: progress, books, setup of the Ollama machines | Tabs inside a chip; technical words | Tabs, Card, RowList, JobPanel, Meter | open |
+| Speech `/Admin/Instance/Speech` | Read-aloud voices: search, filter, sample, activate | Download has no progress | Toolbar, FilterChips, RowList, FormSwitch, JobPanel | open |
+| Server `/Admin/System` | Version, database, counts, tools | Overlaps Dashboard and Performance; no actions | Facts, Card, Table | open |
+| Tasks `/Admin/Jobs/Tasks` | What runs now: needs help, running, waiting | Tasks, Schedule, Queue and Activity: four lists of work | RowList, StateChip, JobPanel | open |
+| Schedule `/Admin/Jobs` | All background jobs, pause, run now, history | Pause three times per job; intervals set on Instance | Toolbar, FilterChips, RowList, Menu, BottomSheet | open |
+| Transcoding `/Admin/Transcoding` | Encoders, benchmark, settings | Proposal must be copied by hand | Card, Table, Facts, Form, JobPanel | open |
+| Performance `/Admin/Performance` | CPU, memory, response times, budgets | Developer words | NumberTrio, Chart, Table | open |
+| Logs `/Admin/Logs` | Messages by level, source, search | Three sources mixed; no entry chips | Toolbar, FilterChips, LogView, Pager | open |
+| Backup `/Admin/Backup` | Create, list, restore, delete, folder | Restore and delete without a question; interval on Instance | Card, RowList, ConfirmDialog, FormDialog, JobPanel | open |
+
+## Missing in base (to ask the base chief, C-14)
+
+Seen in the code survey; each is checked against base before it is built, and built in base, never in Jularr.
+
+- Media-type bar: multi-select scope chips with icons, kept in the address (almost every page). Maybe `FilterChips` with icons.
+- Poster grid with an overlay switch and state (Works).
+- Column picker and sortable table heads (Works, work page, Search).
+- Folder picker that browses a storage connection (Queue manual import, Library add, Download storage, Storage).
+- Drag to reorder rows (download queue); an ordered list editor (allowed qualities).
+- Range slider with min, preferred and max (quality sizes); byte-size input with a unit; time-of-day field (Catalog).
+- Stacked bar of several values (storage split on the Dashboard); chart with two series (Performance).
+- Child rows in a list (Schedule).
+- A person page in base that takes app cards (Accounts, Request users); an admin view of another person's sessions.
+- Admin page for the text catalog; admin backup page (base has the backup library, no page found).
