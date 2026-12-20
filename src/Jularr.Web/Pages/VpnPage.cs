@@ -85,22 +85,22 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
         Active = TableActive<Source>.ByKey("vpn.switch", static source => source.On, static source => source.Key, VpnSwitchPage.Start, "", Path)
     };
 
-    // "<phase> · <exit country> · <leases> in use": what the tunnel shows now, never an assumed state.
+    // "<phase · exit country> · <leases> in use": what the tunnel shows now, never an assumed state.
     private static void ProfileRow(ref Html h, VpnProfileV1 profile)
     {
         var tunnel = profile.Tunnel;
-        // A stopped tunnel is not waiting for anything: the quiet badge, not the spinning chip.
-        var (phaseKey, tone) = tunnel.Phase switch
+        var (phaseKey, state) = tunnel.Phase switch
         {
             VpnTunnelPhase.Connected => ("vpn.phase.connected", "ok"),
             VpnTunnelPhase.Connecting => ("vpn.phase.connecting", "wait"),
             VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
-            _ => ("vpn.phase.stopped", "stopped"),
+            _ => ("vpn.phase.stopped", "paused"),
         };
-        IComponent phase = tone == "stopped" ? Badge.No(phaseKey) : new StateChip(phaseKey, tone);
+        // "connected · NL": the exit country stands in the chip's words
+        var words = h.Plain(phaseKey);
+        if (tunnel.Phase == VpnTunnelPhase.Connected && tunnel.ExitCountryCode is { Length: > 0 } country) words += " · " + country.ToUpperInvariant();
+        var phase = StateChip.OfText(words, state);
         var pieces = new List<string>();
-        if (tunnel.ExitCountryCode is { Length: > 0 } country && tunnel.Phase == VpnTunnelPhase.Connected) pieces.Add(h.Plain("vpn.exit").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal));
-        if (tunnel.Leases > 0) pieces.Add(h.Plain("vpn.leases").Replace("{count}", tunnel.Leases.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
         var id = profile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var sub = new Compose((ref Html w) => w.Text(string.Join(" · ", pieces)));
         new ListRow(null, new Text(profile.Name), pieces.Count == 0 ? null : sub, phase,
