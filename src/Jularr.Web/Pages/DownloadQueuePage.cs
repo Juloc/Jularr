@@ -38,7 +38,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
         var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
         _client = chosen is null ? null : ClientKey(chosen);
-        _list = await ReadAsync(readActivity, ActivityFilterType.All, false, chosen, _category, _q, null, c.QueryInt("after") ?? 0, after => Address(DownloadViews.Queue, _client, _category, _q, null, after), c.Ct);
+        _list = await ReadAsync(readActivity, ActivityFilterType.All, chosen, _category, _q, null, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0, after => Address(DownloadViews.Queue, _client, _category, _q, null, after), c.Ct);
     }
 
     // The row buttons, the selection and the two "all" buttons post here: the field "do" says which (PRG back to the list the person was on).
@@ -49,7 +49,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         if (action is not ("pause" or "resume" or "top" or "remove" or "queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         var ids = Ids(c, form);
         if (action is "pause" or "resume" or "top" or "remove" && ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No download chosen."));
-        if (action == "remove") return PageResult.Redirect(DownloadRemovePage.Address(ids, DownloadRemovePage.QueueList));
+        if (action == "remove") return PageResult.Redirect(DownloadRemovePage.Address(ids, back));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
 
@@ -127,6 +127,6 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         else RowAction.Gap(ref h);
         if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
         else RowAction.Gap(ref h);
-        RowAction.Link(ref h, "/downloads/remove/", id, "?to=" + DownloadRemovePage.QueueList, "downloads.remove", Ic.Trash, RowKind.Danger);
+        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
     }
 }

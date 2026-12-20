@@ -83,7 +83,7 @@ public sealed class DownloadTabsTests
         var next = Regex.Match(first, "<a[^>]*rel=\"next\"[^>]*href=\"([^\"]+)\"|<a[^>]*href=\"([^\"]+)\"[^>]*rel=\"next\"");
         Assert.True(next.Success, "a full page has a next link");
         var href = System.Net.WebUtility.HtmlDecode(next.Groups[1].Success ? next.Groups[1].Value : next.Groups[2].Value);
-        Assert.Contains("after=25", href);
+        Assert.Matches("after=\\d+", href);
         Assert.DoesNotContain("page=", href);
         var firstRows = Regex.Matches(first, "name=\"id\" value=\"\\d+\"").Count;
         Assert.Equal(25, firstRows);
@@ -133,12 +133,12 @@ public sealed class DownloadTabsTests
         Assert.Equal("/downloads/queue", elsewhere);
 
         // a removal asks first, for several downloads at once, and goes back to the queue
-        var (asked, dialog) = await DownloadsPageTests.GetAsync(app, $"/downloads/remove/{ids[0]}?to=queue&more={ids[1]}", admin);
+        var (asked, dialog) = await DownloadsPageTests.GetAsync(app, $"/downloads/remove/{ids[0]}?back=%2Fdownloads%2Fqueue%3Fclient%3DUsenet&more={ids[1]}", admin);
         Assert.Equal(HttpStatusCode.OK, asked);
         Assert.Contains("name=\"more\" value=\"" + ids[1] + "\"", dialog);
-        var (removed, _, removedBack) = await DownloadsPageTests.PostAsync(app, "/downloads/remove/" + ids[0], admin, ("to", "queue"), ("more", ids[1]));
+        var (removed, _, removedBack) = await DownloadsPageTests.PostAsync(app, "/downloads/remove/" + ids[0], admin, ("back", "/downloads/queue?client=Usenet"), ("more", ids[1]));
         Assert.Equal(HttpStatusCode.SeeOther, removed);
-        Assert.Equal("/downloads/queue", removedBack);
+        Assert.Equal("/downloads/queue?client=Usenet", removedBack);
         Assert.Equal(["0"], await db.ColumnAsync($"""SELECT count(*)::text FROM "Operations" WHERE "Id" IN ({ids[0]}, {ids[1]}) AND "OperationStatusTypeId" IN (1, 2)"""));
         await app.StopAsync();
     }

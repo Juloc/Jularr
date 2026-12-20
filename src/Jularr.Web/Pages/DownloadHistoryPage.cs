@@ -28,23 +28,21 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
     private MediaType? _category;
     private string _q = "", _here = DownloadViews.History;
 
-    private static bool IsDone(ActivityItemV1 item) => item.OperationStatusTypeId != OperationStatusType.Failed && State(item).Tone == "ok";
-
     public override async ValueTask Load(PageContext c)
     {
         _q = (c.Query("q") ?? "").Trim();
         if (_q.Length > 100) _q = _q[..100];
         _category = CategoryOf(c.Query("category"));
-        _status = c.Query("status") is { } status && status is Failed or Importing or Done ? status : null;
+        _status = c.Query("status") is { } named && named is Failed or Importing or Done ? named : null;
         _here = c.Here;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
         var chosen = _clients.FirstOrDefault(x => string.Equals(ClientKey(x), c.Query("client"), StringComparison.OrdinalIgnoreCase));
         _client = chosen is null ? null : ClientKey(chosen);
-        Func<ActivityItemV1, bool>? keep = _status switch { Importing => item => item.OperationStatusTypeId != OperationStatusType.Failed && !IsDone(item), Done => IsDone, _ => null };
-        _list = await ReadAsync(readActivity, ActivityFilterType.History, _status == Failed, chosen, _category, _q, keep, c.QueryInt("after") ?? 0,
-            after => Address(DownloadViews.History, _client, _category, _q, _status, after), c.Ct);
+        int? status = _status switch { Failed => ActivityHistoryStatus.Failed, Importing => ActivityHistoryStatus.Importing, Done => ActivityHistoryStatus.Done, _ => null };
+        _list = await ReadAsync(readActivity, ActivityFilterType.History, chosen, _category, _q, status, long.TryParse(c.Query("after"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0,
+            next => Address(DownloadViews.History, _client, _category, _q, _status, next), c.Ct);
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -84,7 +82,7 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
         ];
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.history_empty")
         {
-            Explorer = true, Key = "downloads-history", Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, StatusChips()), KeepHeadWhenEmpty = true,
+            Explorer = true, Key = "downloads-history", Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, withStatus: true), KeepHeadWhenEmpty = true,
             ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
             Actions = (ref Html h, ActivityItemV1 r) => RowActions(ref h, r, here),
@@ -93,12 +91,6 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
         page.Add(new ActionBar(null, null, new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)));
         page.Add(table);
     }
-
-    private Chips StatusChips() => new("downloads.filter.status",
-        new Chip(Address(DownloadViews.History, _client, _category, _q), "downloads.all", _status is null),
-        new Chip(Address(DownloadViews.History, _client, _category, _q, Failed), "downloads.state.failed", _status == Failed),
-        new Chip(Address(DownloadViews.History, _client, _category, _q, Importing), "downloads.state.importing", _status == Importing),
-        new Chip(Address(DownloadViews.History, _client, _category, _q, Done), "downloads.state.completed", _status == Done)) { ShowLabel = true };
 
     // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
     private static void RowActions(ref Html h, ActivityItemV1 item, string here)

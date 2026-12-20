@@ -1060,6 +1060,77 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task DownloadsList_SearchesTheWholeListPagesByAKeysetAndFiltersTheHistoryByState()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, new FakeUsenet(), razor: true);
+            // ten open downloads (some started, one with a high priority, some with a queue position) and five finished ones (failed, done, importing) with different end times
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "Host", "UseSsl") VALUES (951, 'Keyset news', 6, 'news.example.test', TRUE);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle")
+                    SELECT 950 + n, 1, CASE n WHEN 2 THEN 'Beta_Film 100%' WHEN 3 THEN 'Gamma Alpha' ELSE 'Film number ' || n END FROM generate_series(1, 15) AS n;
+                INSERT INTO "WantedItems" ("Id", "WorkId") SELECT 950 + n, 950 + n FROM generate_series(1, 15) AS n;
+                INSERT INTO "AcquisitionReleases" ("Id", "WantedItemId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId")
+                    SELECT 950 + n, 950 + n, 'k-' || n, 'Release.' || n, 1 FROM generate_series(1, 15) AS n;
+                INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "AcquisitionReleaseId", "AcquisitionConnectionId", "DownloadStateTypeId", "ProgressPercent", "DownloadPriorityTypeId", "QueuePosition",
+                    "ErrorKey", "FinishedAt", "CreatedAt")
+                SELECT 950 + n, 2,
+                    CASE WHEN n <= 10 THEN 2 WHEN n IN (11, 12) THEN 4 WHEN n IN (13, 14) THEN 3 ELSE 2 END,
+                    950 + n, 951,
+                    CASE WHEN n <= 10 THEN CASE WHEN n % 3 = 0 THEN 2 ELSE 1 END WHEN n = 15 THEN 4 WHEN n IN (13, 14) THEN 5 ELSE 3 END,
+                    CASE WHEN n % 4 = 0 AND n <= 10 THEN 20 END,
+                    CASE WHEN n = 5 THEN 4 ELSE 2 END,
+                    CASE WHEN n % 2 = 0 AND n <= 10 THEN n END,
+                    CASE WHEN n IN (11, 12) THEN 'download_failed' END,
+                    CASE WHEN n IN (11, 12, 13, 14) THEN now() - make_interval(mins => n) END,
+                    now() - make_interval(secs => n)
+                FROM generate_series(1, 15) AS n;
+                """);
+
+            async Task<long[]> IdsAsync(string query)
+            {
+                using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity?downloadsOnly=true&" + query);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return [.. (await response.Content.ReadFromJsonAsync<PageResult<ActivityItemV1>>())!.Items.Select(item => item.Id)];
+            }
+
+            // the search covers the work's title and the release's title, in any case, and LIKE's own characters are plain
+            CollectionAssert.AreEqual(new long[] { 953 }, await IdsAsync("activityFilterTypeId=All&search=gamma"));
+            CollectionAssert.AreEqual(new long[] { 952 }, await IdsAsync("activityFilterTypeId=All&search=100%25"));
+            CollectionAssert.AreEqual(new long[] { 952 }, await IdsAsync("activityFilterTypeId=All&search=a_f"));
+            CollectionAssert.AreEqual(new long[] { 952 }, await IdsAsync("activityFilterTypeId=All&search=%25"), "A percent sign is the character itself.");
+            CollectionAssert.AreEqual(Array.Empty<long>(), await IdsAsync("activityFilterTypeId=All&search=a%25f"), "and no wildcard.");
+            CollectionAssert.AreEqual(new long[] { 957 }, await IdsAsync("activityFilterTypeId=All&search=release.7"));
+            CollectionAssert.AreEqual(new long[] { 955 }, await IdsAsync("activityFilterTypeId=All&search=film%20number%205"));
+
+            // the keyset: pages of three, each starting after the last row of the one before, give the whole list once and in the list's own order
+            foreach (var filter in new[] { "All", "History" })
+            {
+                var whole = await IdsAsync("pageSize=100&activityFilterTypeId=" + filter);
+                Assert.IsTrue(whole.Length >= 5, filter);
+                var walked = new List<long>();
+                long[] page;
+                var after = "";
+                do
+                {
+                    page = await IdsAsync("pageSize=3&activityFilterTypeId=" + filter + after);
+                    walked.AddRange(page);
+                    if (page.Length > 0) after = "&afterId=" + page[^1];
+                }
+                while (page.Length == 3);
+                CollectionAssert.AreEqual(whole, walked.ToArray(), "The keyset walk of " + filter + " is the list itself.");
+            }
+
+            // the history by state, from SQL: failed, importing (post-processing), done
+            CollectionAssert.AreEquivalent(new long[] { 961, 962 }, await IdsAsync("pageSize=100&activityFilterTypeId=History&historyStatus=1"));
+            CollectionAssert.AreEquivalent(new long[] { 965 }, await IdsAsync("pageSize=100&activityFilterTypeId=History&historyStatus=2"));
+            CollectionAssert.AreEquivalent(new long[] { 963, 964 }, await IdsAsync("pageSize=100&activityFilterTypeId=History&historyStatus=3"));
+            // a cursor on a row that is gone gives nothing rather than the list again
+            CollectionAssert.AreEqual(Array.Empty<long>(), await IdsAsync("activityFilterTypeId=All&afterId=99999"));
+        }
+
+        [TestMethod]
         public async Task DownloadsLifecycle_PostProcessingAndImportAttention_AreHistoryWithoutFinishingTheOperation()
         {
             using var storage = new TemporaryDirectory();

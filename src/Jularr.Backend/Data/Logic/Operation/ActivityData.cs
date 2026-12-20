@@ -13,8 +13,12 @@ namespace Jularr.Backend.Data.Logic.Operation
     {
         public ActivityFilterData(ActivityFilterType activityFilterTypeId, bool torrentOnly = false, bool downloadsOnly = false, bool failedOnly = false, DownloadClientKind? downloadClientKindId = null,
             long? acquisitionConnectionId = null, MediaType? mediaTypeId = null, DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
-            QueueReasonType? queueReasonTypeId = null)
+            QueueReasonType? queueReasonTypeId = null, string? search = null, long? afterId = null, int? historyStatus = null)
         {
+            // the search is a plain phrase: LIKE's own characters lose their meaning
+            Search = search?.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+            AfterId = afterId;
+            HistoryStatus = historyStatus;
             QueueReasonTypeId = queueReasonTypeId;
             QueueOnly = queueOnly;
             MediaTypeIds = mediaTypeIds ?? [];
@@ -32,6 +36,15 @@ namespace Jularr.Backend.Data.Logic.Operation
 
         [DataField(typeof(OperationFields), nameof(OperationFields.ActivityFilterTypeId))]
         public ActivityFilterType ActivityFilterTypeId { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivitySearch), false)]
+        public string? Search { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityAfterId), false)]
+        public long? AfterId { get; }
+
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityHistoryStatus), false)]
+        public int? HistoryStatus { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.TorrentOnly))]
         public bool TorrentOnly { get; }

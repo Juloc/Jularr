@@ -15,13 +15,21 @@ using Jularr.Backend.Logic.Acquisition;
 
 namespace Jularr.Backend.Data.Admin.Activity.V1
 {
+    public static class ActivityHistoryStatus
+    {
+        public const int Failed = 1, Importing = 2, Done = 3;
+    }
+
     public sealed class ReadActivityParametersV1 : BaseParameters
     {
         public ReadActivityParametersV1(ActivityFilterType activityFilterTypeId = ActivityFilterType.All, int page = 1, int pageSize = 25, bool torrentOnly = false, bool downloadsOnly = false,
             bool failedOnly = false, DownloadClientKind? downloadClientKindId = null, long? acquisitionConnectionId = null, MediaType? mediaTypeId = null,
             DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
-            QueueReasonType? queueReasonTypeId = null)
+            QueueReasonType? queueReasonTypeId = null, string? search = null, long? afterId = null, int? historyStatus = null)
         {
+            Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()[..Math.Min(100, search.Trim().Length)];
+            AfterId = afterId;
+            HistoryStatus = historyStatus;
             QueueReasonTypeId = queueReasonTypeId;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
@@ -41,6 +49,18 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(OperationFields), nameof(OperationFields.ActivityFilterTypeId))]
         public ActivityFilterType ActivityFilterTypeId { get; }
+
+        // Words of the title or the work's title, in any case, anywhere in it (the whole list is searched, not the page).
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivitySearch), false)]
+        public string? Search { get; }
+
+        // Keyset cursor of a downloads list (DownloadsOnly): the id of the last row of the page before; the rows after it, in the list's own order. A page number is then 1.
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityAfterId), false)]
+        public long? AfterId { get; }
+
+        // The history of the downloads by state: <see cref="ActivityHistoryStatus"/>; none lets every entry through.
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityHistoryStatus), false)]
+        public int? HistoryStatus { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.TorrentOnly))]
         public bool TorrentOnly { get; }

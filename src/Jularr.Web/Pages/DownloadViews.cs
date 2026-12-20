@@ -18,8 +18,8 @@ internal static class DownloadViews
 {
     public const string Overview = "/downloads", Queue = "/downloads/queue", History = "/downloads/history", Vpn = "/downloads/vpn";
 
-    /// <summary>The first page of the queue and the history holds this many rows; with a search or a status filter (made after the read) a page reads four times as many, so a page is not left nearly empty.</summary>
-    public const int PageSize = 25, FilteredPageSize = 100;
+    /// <summary>A page of the queue and the history holds this many rows.</summary>
+    public const int PageSize = 25;
 
     // ---- the tab row: one part for every page of the area ----
 
@@ -146,7 +146,7 @@ internal static class DownloadViews
     // ---- the filters in an address ----
 
     /// <summary>The address of a list with its filters (a value left out is not written) and, for the next rows, the cursor.</summary>
-    public static string Address(string path, string? client = null, MediaType? category = null, string? q = null, string? status = null, int after = 0)
+    public static string Address(string path, string? client = null, MediaType? category = null, string? q = null, string? status = null, long after = 0)
     {
         var parts = new List<string>(5);
         if (client is { Length: > 0 }) parts.Add("client=" + Uri.EscapeDataString(client));
@@ -167,36 +167,54 @@ internal static class DownloadViews
     public static string Back(string? next, string list) =>
         next is { Length: > 0 } && RequestChecks.LocalOrNull(next) is { } local && (local == list || local.StartsWith(list + "?", StringComparison.Ordinal)) ? local : list;
 
-    /// <summary>The bar of a list: the search, then one chip row each for the client and the category (and the status of the history), all links, so the choice is in the address.</summary>
-    public static IComponent Bar(string path, string barKey, IReadOnlyList<DownloadClientV1> clients, string? client, MediaType? category, string q, string? status, Chips? extra = null)
+    private static readonly string[] Statuses = ["failed", "importing", "done"];
+
+    private static string StatusKey(string status) => status switch { "failed" => "downloads.state.failed", "importing" => "downloads.state.importing", _ => "downloads.state.completed" };
+
+    private static string? ClientKeyOf(DownloadClientV1 c) => c.DownloadClientKindId switch
+    {
+        DownloadClientKind.Usenet => "usenet",
+        DownloadClientKind.Torrent => "torrent",
+        DownloadClientKind.Direct => "direct",
+        _ => null
+    };
+
+    /// <summary>
+    /// The one bar of a list (UI-20): the search, then one filter button each for the client, the category (and the status of the history), and the chips of the filters that are on, with a link that takes each off. A filter button is a menu of
+    /// links with the chosen entry marked, so the choice lives in the address and works without script.
+    /// </summary>
+    public static IComponent Bar(string path, string barKey, IReadOnlyList<DownloadClientV1> clients, string? client, MediaType? category, string q, string? status, bool withStatus = false)
     {
         var keep = new List<(string, string)>();
         if (client is not null) keep.Add(("client", client));
         if (category is { } kept) keep.Add(("category", ((int)kept).ToString(System.Globalization.CultureInfo.InvariantCulture)));
         if (status is not null) keep.Add(("status", status));
-        var toolbar = new Toolbar(barKey, path) { SearchPlaceholderKey = "downloads.search", SearchValue = q, Keep = keep };
-        var clientChips = new List<Chip> { new(Address(path, null, category, q, status), "downloads.all", client is null) };
-        foreach (var c in clients)
-            clientChips.Add(ClientChip(path, c, client, category, q, status));
-        var categoryChips = new List<Chip> { new(Address(path, client, null, q, status), "downloads.all", category is null) };
-        foreach (var t in Categories)
-            categoryChips.Add(new Chip(Address(path, client, t, q, status), CategoryKey(t), category == t));
-        var parts = new List<IComponent> { toolbar, new Chips("downloads.filter.client", [.. clientChips]) { ShowLabel = true }, new Chips("downloads.filter.category", [.. categoryChips]) { ShowLabel = true } };
-        if (extra is not null) parts.Add(extra);
-        return new El(Tag.Div, [.. parts]).Class("table-bar-head");
-    }
 
-    // Jularr's own clients are named by their kind (a text key), the others by their connection's name (data).
-    private static Chip ClientChip(string path, DownloadClientV1 c, string? client, MediaType? category, string q, string? status)
-    {
-        var key = c.DownloadClientKindId switch
+        var clientItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, null, category, q, status), current: client is null) };
+        foreach (var c in clients)
+            clientItems.Add(MenuItem.Link(ClientKeyOf(c) is { } kind ? "downloads.client." + kind : null, Address(path, ClientKey(c), category, q, status), current: string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase), text: c.Name));
+        var categoryItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, client, null, q, status), current: category is null) };
+        foreach (var t in Categories) categoryItems.Add(MenuItem.Link(CategoryKey(t), Address(path, client, t, q, status), current: category == t));
+        var buttons = new List<IComponent>
         {
-            DownloadClientKind.Usenet => "downloads.client.usenet",
-            DownloadClientKind.Torrent => "downloads.client.torrent",
-            DownloadClientKind.Direct => "downloads.client.direct",
-            _ => null
+            new Menu("downloads.filter.client", [MenuItem.Heading("downloads.filter.client"), .. clientItems]) { IconName = Ic.Cpu },
+            new Menu("downloads.filter.category", [MenuItem.Heading("downloads.filter.category"), .. categoryItems]) { IconName = Ic.Grid },
         };
-        return new(Address(path, ClientKey(c), category, q, status), key, string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase), key is null ? c.Name : null);
+        if (withStatus)
+            buttons.Add(new Menu("downloads.filter.status", [MenuItem.Heading("downloads.filter.status"), MenuItem.Link("downloads.all", Address(path, client, category, q), current: status is null),
+                .. Statuses.Select(x => MenuItem.Link(StatusKey(x), Address(path, client, category, q, x), current: status == x))]) { IconName = Ic.List });
+
+        var chips = new List<ToolbarChip>();
+        if (clients.FirstOrDefault(c => string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase)) is { } on)
+            chips.Add(ClientKeyOf(on) is { } kindKey ? new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client." + kindKey)
+                : new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client", [("name", on.Name)]));
+        if (category is { } shown) chips.Add(new ToolbarChip("", Address(path, client, null, q, status), "downloads.chip.category." + shown.ToString().ToLowerInvariant()));
+        if (status is not null) chips.Add(new ToolbarChip("", Address(path, client, category, q), "downloads.chip.status." + status));
+        return new Toolbar(barKey, path)
+        {
+            SearchPlaceholderKey = "downloads.search", SearchValue = q, Keep = keep, Chips = [.. chips],
+            Menu = new El(Tag.Span, [.. buttons]),
+        };
     }
 
     // ---- one read of the list ----
@@ -204,20 +222,15 @@ internal static class DownloadViews
     internal sealed record Listing(IReadOnlyList<ActivityItemV1> Items, string? Next);
 
     /// <summary>
-    /// One page of the activity list as the services give it (a page number and size, the filters of the client and the category), narrowed by <paramref name="keep"/> and the search after the read, with the way to the next rows. The cursor <c>after</c> is
-    /// the number of rows already passed (LIST-01: no page number in the address); the backend read has no search, so a search or a status filter reads <see cref="FilteredPageSize"/> rows at a time.
+    /// One page of the activity list as the service gives it: the filters, the search and the status are SQL, so they cover every row, and the cursor <c>after</c> is the id of the last row of the page before (a keyset, LIST-01), never a page number.
     /// </summary>
-    public static async Task<Listing> ReadAsync(ReadActivityV1 read, ActivityFilterType filter, bool failedOnly, DownloadClientV1? client, MediaType? category, string q, Func<ActivityItemV1, bool>? keep, int after,
-        Func<int, string> nextAddress, CancellationToken ct)
+    public static async Task<Listing> ReadAsync(ReadActivityV1 read, ActivityFilterType filter, DownloadClientV1? client, MediaType? category, string q, int? historyStatus, long after,
+        Func<long, string> nextAddress, CancellationToken ct)
     {
-        var size = q.Length > 0 || keep is not null ? FilteredPageSize : PageSize;
-        var start = Math.Clamp(after, 0, 100_000) / size * size;
-        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, start / size + 1, size, downloadsOnly: true, failedOnly: failedOnly,
-            downloadClientKindId: client?.DownloadClientKindId, acquisitionConnectionId: client?.AcquisitionConnectionId, mediaTypeId: category), ct);
-        IEnumerable<ActivityItemV1> items = page.Items;
-        if (keep is not null) items = items.Where(keep);
-        if (q.Length > 0) items = items.Where(item => TitleOf(item).Contains(q, StringComparison.OrdinalIgnoreCase) || item.Title.Contains(q, StringComparison.OrdinalIgnoreCase));
-        return new([.. items], page.Items.Count == size ? nextAddress(start + size) : null);
+        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, 1, PageSize, downloadsOnly: true,
+            downloadClientKindId: client?.DownloadClientKindId, acquisitionConnectionId: client?.AcquisitionConnectionId, mediaTypeId: category,
+            search: q, afterId: after > 0 ? after : null, historyStatus: historyStatus), ct);
+        return new(page.Items, page.Items.Count == PageSize ? nextAddress(page.Items[^1].Id) : null);
     }
 
     /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>
