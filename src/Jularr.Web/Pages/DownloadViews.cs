@@ -143,6 +143,40 @@ internal static class DownloadViews
         h.Text((client is not null ? ClientName(ref h, client) : item.ConnectionName) ?? "");
     }
 
+    /// <summary>The work of a download: its title (a link to the work's page on the old host) and, under a series or a book, the episode or volume and chapter, as the old queue wrote them.</summary>
+    public static void WorkCell(ref Html h, ActivityItemV1 item)
+    {
+        var title = item.WorkTitle is { Length: > 0 } work ? work : null;
+        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, "/Admin/Works/" + Number(id)); h.Text(title); h.Close(Tag.A); }
+        else h.Text(title ?? "–");
+        var unit = UnitText(ref h, item);
+        if (unit.Length > 0) h.Text(" · " + unit);
+        if (item.UnitTitle is { Length: > 0 } named) h.Text(" · " + named);
+    }
+
+    // S01E05, S01E05–E07 or the season of a pack; a volume and its chapter for books; a film has none.
+    private static string UnitText(ref Html h, ActivityItemV1 item)
+    {
+        static string Two(int number) => number.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        if (item.MediaTypeId == MediaType.Series)
+        {
+            if (item.ParentUnitNumber is not { } season) return "";
+            return item.UnitStart is { } first ? "S" + Two(season) + "E" + Two(first) + (item.UnitEnd is { } last && last != first ? "–E" + Two(last) : "") : "S" + Two(season);
+        }
+
+        var parts = new List<string>();
+        if (item.ParentUnitNumber is { } volume) parts.Add(h.Plain("downloads.volume").Replace("{0}", Number(volume), StringComparison.Ordinal));
+        if (item.UnitStart is { } start) parts.Add(h.Plain("downloads.chapter").Replace("{0}", Number(start) + (item.UnitEnd is { } end && end != start ? "–" + Number(end) : ""), StringComparison.Ordinal));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Why a download stands where it stands: the backend's reason (what it needs a person for, what failed, what it waits for) in words; a download that waits without a known reason says it waits for the import.</summary>
+    public static void ReasonCell(ref Html h, ActivityItemV1 item)
+    {
+        if (item.ReasonKey is { Length: > 0 } key && h.Texts.Has("downloads.reason." + key)) h.T("downloads.reason." + key);
+        else if (item.IsWaiting) h.T("downloads.reason.waiting_import");
+    }
+
     // ---- the filters in an address ----
 
     /// <summary>The address of a list with its filters (a value left out is not written) and, for the next rows, the cursor.</summary>
@@ -241,28 +275,41 @@ internal static class DownloadViews
             picked?.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null), new PauseActivityDownloadDataV1(pause), ct);
     }
 
-    /// <summary>The columns of the open downloads: the queue tab and the overview's small table write the same cells.</summary>
+    /// <summary>
+    /// The columns of the open downloads: the queue tab writes all of them, the overview's small table only the few that <see cref="OverviewQueueKeys"/> names. The widths are chosen so the fixed ones leave the work (the title column) room on a table of about
+    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px.
+    /// </summary>
     public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
-        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
-        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
-        new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Medium, PhoneHide = true },
+        new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
+        new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
+        new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Medium },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Narrow },
         new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
         {
             if (r.SizeBytes is not { } size) { h.Text("–"); return; }
             h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-        }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
-        new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
-        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
+        }) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
+        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
     ];
+
+    /// <summary>The columns the overview's small table of downloads keeps: what the download is, its way, its state, its progress and speed.</summary>
+    private static readonly string[] OverviewQueueKeys = ["downloads.col.work", "downloads.col.path", "downloads.col.state", "downloads.col.progress", "downloads.col.speed"];
+
+    public static Column<ActivityItemV1>[] OverviewQueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
+        [.. QueueColumns(clients).Where(c => OverviewQueueKeys.Contains(c.HeaderKey))];
 
     /// <summary>The columns of the finished downloads: the history tab and the overview's small table.</summary>
     public static Column<ActivityItemV1>[] HistoryColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
         new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
-        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Narrow },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
         new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
         new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
@@ -276,11 +323,13 @@ internal static class DownloadViews
         var id = Number(item.Id);
         if (item.CanPause)
         {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
-            else RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
+            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
+            else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
         }
         else RowAction.Gap(ref h);
-        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
+        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
+        else RowAction.Gap(ref h);
+        if (item.CanRetryImport) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
         else RowAction.Gap(ref h);
         RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
     }

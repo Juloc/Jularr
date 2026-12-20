@@ -89,7 +89,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
         var clients = _clients;
         var here = _here;
-        page.Add(new Table<ActivityItemV1>(_queue.Items, QueueColumns(clients), "downloads.empty")
+        page.Add(new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
         {
             Explorer = true, Key = "downloads-overview", Head = TableHead("downloads.tab.queue", Queue, "downloads.overview.all_queue"), Foot = new Pager(_queue.Next),
             ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),

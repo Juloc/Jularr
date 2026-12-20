@@ -52,7 +52,7 @@ public sealed class DownloadTabsTests
 
         var (_, queue) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
         foreach (var title in new[] { "A Made-Up Film", "Another Made-Up Film", "A Third Made-Up Film" }) Assert.Contains(title, queue);
-        foreach (var header in new[] { "Name", "Client", "Weg", "Status", "Fortschritt", "Größe", "Tempo", "Rest" }) Assert.Contains(header, queue);
+        foreach (var header in new[] { "Werk", "Release", "Client", "Weg", "Status", "Fortschritt", "Größe", "Tempo", "Rest" }) Assert.Contains(header, queue);
         Assert.Contains("name=\"q\"", queue);
         // the torrent engine alone
         var (_, torrent) = await DownloadsPageTests.GetAsync(app, "/downloads/queue?client=Torrent", admin);
@@ -179,6 +179,41 @@ public sealed class DownloadTabsTests
         Assert.Equal(HttpStatusCode.SeeOther, removed);
         Assert.Equal("/downloads/history?status=done", location);
         Assert.Equal(["0"], await db.ColumnAsync($"""SELECT count(*)::text FROM "Operations" WHERE "Id" = {doneId}"""));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheOneQueueShowsTheWorkQualityAndWhyADownloadWaitsAndCanRetryItsImport()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(DownloadsPageTests.Seed);
+        // the first film is an episode whose files wait for a person (their quality is not allowed)
+        await db.ExecAsync("""
+            UPDATE "Works" SET "MediaTypeId" = 2 WHERE "Id" = 1;
+            UPDATE "AcquisitionReleases" SET "QualityKey" = 'WEBDL-1080p', "ParentUnitNumber" = 1, "UnitStart" = 5, "UnitEnd" = 5 WHERE "Id" = 1;
+            UPDATE "Operations" SET "AttentionKey" = 'import_quality_not_allowed' WHERE "AcquisitionReleaseId" = 1;
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        foreach (var header in new[] { "Werk", "Qualität", "Sprache", "Grund" }) Assert.Contains(header, body);
+        Assert.True(body.Contains("href=\"/Admin/Works/1\""), body[Math.Max(0, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) - 300)..Math.Min(body.Length, body.IndexOf("A Made-Up Film", StringComparison.Ordinal) + 300)]);
+        Assert.Contains("S01E05", body);
+        Assert.Contains("WEBDL-1080p", body);
+        Assert.Contains("Die Qualität der Dateien erlaubt das Profil nicht", body);
+        // retry import only on the row whose import waits; the manual import of a folder is the old page's flow
+        Assert.Single(Regex.Matches(body, "<button class=\"btn sm[^>]*value=\"retry_import\""));
+        Assert.Contains("href=\"/Admin/Queue?import=true\"", body);
+        Assert.Contains("Ordner importieren", body);
+
+        var (memberStatus, _, _) = await DownloadsPageTests.PostAsync(app, "/downloads/queue", member, ("do", "retry_import"), ("id", "1"));
+        Assert.Equal(HttpStatusCode.Forbidden, memberStatus);
+        var (retry, _, location) = await DownloadsPageTests.PostAsync(app, "/downloads/queue?id=1", admin, ("do", "retry_import"), ("next", "/downloads/queue"));
+        Assert.Equal(HttpStatusCode.SeeOther, retry);
+        Assert.Equal("/downloads/queue", location);
         await app.StopAsync();
     }
 }
