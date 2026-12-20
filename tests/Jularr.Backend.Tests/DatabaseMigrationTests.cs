@@ -1809,6 +1809,31 @@ namespace Jularr.Backend.Tests
             }
         }
 
+        [TestMethod]
+        public async Task DownloadSpeedSamplesMigration_AddsTheTable_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(DownloadSpeedSamplesMigration_AddsTheTable_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0079_download_speed_samples.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            await ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" ("ClientKey", "BucketStart", "ByteSum", "SampleCount") VALUES ('Sabnzbd-8', now(), 100, 2)""");
+
+            // One row per client and bucket, a sum that is never negative and a sample count above zero.
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" SELECT "ClientKey", "BucketStart", 1, 1 FROM "DownloadSpeedSamples" """));
+            Assert.AreEqual("DownloadSpeedSamples_pkey", twice.ConstraintName);
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" VALUES ('Usenet', now(), -1, 1)"""));
+            Assert.AreEqual("DownloadSpeedSamples_ByteSum_check", negative.ConstraintName);
+            var empty = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" VALUES ('Usenet', now(), 1, 0)"""));
+            Assert.AreEqual("DownloadSpeedSamples_SampleCount_check", empty.ConstraintName);
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()

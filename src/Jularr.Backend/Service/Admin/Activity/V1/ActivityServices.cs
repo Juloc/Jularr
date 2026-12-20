@@ -349,30 +349,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         {
             // Every switched-on client in the order of the Downloads page's tabs, with what its open downloads add up to.
             var sql = new SqlStatement();
-            sql.Statement =
+            sql.Statement = DownloadClientSql.ClientCte +
                 """
-                WITH client AS (
-                    SELECT
-                        connection."Id",
-                        connection."Name",
-                        kind."DownloadClientKindId",
-                        CASE WHEN kind."DownloadClientKindId" IN (2, 3) THEN connection."Id" END AS "ClientConnectionId"
-                    FROM
-                        "AcquisitionConnections" AS connection
-                        CROSS JOIN LATERAL (
-                            SELECT
-                                CASE
-                                    WHEN connection."AcquisitionConnectionTypeId" = 6 THEN 1
-                                    WHEN connection."AcquisitionConnectionTypeId" = 2 THEN 2
-                                    WHEN connection."AcquisitionConnectionTypeId" = 9 THEN 3
-                                    WHEN connection."AcquisitionConnectionTypeId" = 12 THEN 4
-                                    ELSE 5
-                                END::smallint AS "DownloadClientKindId"
-                        ) AS kind
-                    WHERE
-                        connection."IsEnabled"
-                        AND connection."AcquisitionConnectionTypeId" IN (2, 3, 4, 5, 6, 9, 11, 12)
-                )
                 SELECT
                     client."DownloadClientKindId",
                     client."ClientConnectionId" AS "AcquisitionConnectionId",

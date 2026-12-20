@@ -1,0 +1,68 @@
+using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Infrastructure.Sql;
+
+namespace Jularr.Backend.Logic.Acquisition
+{
+    // The pace of every switched-on download client, kept in 5-minute buckets for the overview graphs.
+    internal static class DownloadStatisticsLogic
+    {
+        // What each client downloads per second now: its open, running downloads added up as the Downloads page does.
+        public static Task<IReadOnlyList<DownloadClientRateData>> ReadDownloadClientRatesAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = DownloadClientSql.ClientCte +
+                """
+                SELECT
+                    client."DownloadClientKindId",
+                    client."ClientConnectionId" AS "AcquisitionConnectionId",
+                    min(client."Name") AS "Name",
+                    coalesce(sum(operation."RemainingBytes" / operation."EtaSeconds") FILTER (WHERE operation."OperationStatusTypeId" IN (1, 2)
+                        AND operation."DownloadStateTypeId" = 2 AND operation."EtaSeconds" > 0), 0)::bigint AS "BytesPerSecond"
+                FROM
+                    client
+                    LEFT JOIN "Operations" AS operation ON operation."AcquisitionConnectionId" = client."Id"
+                        AND operation."OperationTypeId" = 2
+                        AND operation."OperationStatusTypeId" IN (1, 2)
+                GROUP BY
+                    client."DownloadClientKindId",
+                    client."ClientConnectionId"
+                ORDER BY
+                    client."DownloadClientKindId",
+                    client."ClientConnectionId";
+                """;
+            return ctx.ReadSql.ReadListAsync<DownloadClientRateData>(sql, ct);
+        }
+
+        // The paces go into the bucket (a row's sum grows by the pace and its count by one) and what is past retention leaves.
+        public static async Task SaveDownloadSpeedSamplesAsync(this LogicContext ctx, DownloadSpeedSaveData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH old_samples AS (
+                    DELETE FROM
+                        "DownloadSpeedSamples"
+                    WHERE
+                        "BucketStart" < @Cutoff
+                    RETURNING
+                        1
+                )
+                INSERT INTO
+                    "DownloadSpeedSamples" ("ClientKey", "BucketStart", "ByteSum", "SampleCount")
+                SELECT
+                    sample.key,
+                    @BucketStart,
+                    sample.speed,
+                    1
+                FROM
+                    unnest(@ClientKeys, @BytesPerSecond) AS sample (key, speed)
+                ON CONFLICT ("ClientKey", "BucketStart") DO UPDATE
+                SET
+                    "ByteSum" = "DownloadSpeedSamples"."ByteSum" + EXCLUDED."ByteSum",
+                    "SampleCount" = "DownloadSpeedSamples"."SampleCount" + 1;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+    }
+}
