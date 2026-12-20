@@ -99,7 +99,7 @@ base already has `/people` (list, role, block, delete, invite, history) and the 
 
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
-| Instance `/Admin/Instance` | Name, language, schedules, caches, public address, proxies | Backup settings here, not on Backup; proxies and address also in base `/settings/installation` | SettingsLayout, Card, Form, FormSelect, FormSwitch | open |
+| Instance `/Admin/Instance` | Name, language, schedules, caches, public address, proxies | Backup settings here, not on Backup; proxies and address also in base `/settings/installation` | SettingsLayout, Card, Form, FormSelect, FormSwitch | **Owner 2026-12-20 (seen live):** every setting goes where it belongs: backup interval and count to Backup, media server sync interval to Media servers, library scan interval to Libraries, wanted search interval to Wanted, public address and proxies to base's installation page. Instance keeps name, language, limits, caches and history. |
 | Modules `/Admin/Instance/Modules` | One switch per module, dependencies | Same pattern as Media types on another page | Card, FormSwitch, Badge, Notice | open |
 | Media types `/Admin/Instance/MediaTypes` | One switch per media type | One save per card | Card, FormSwitch, Badge | open |
 | Naming `/Admin/Instance/Naming` | Folder and file patterns per media type, live example | Many saves; Sonarr placeholders; Rename is in Library | Card, Form, FoldCard, BottomSheet | open |
