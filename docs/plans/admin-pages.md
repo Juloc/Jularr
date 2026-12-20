@@ -19,6 +19,8 @@ Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the own
 - **One model behind several menu pages.** Indexers, Subtitles, Servers and Clients are one 1664-line page model that picks its role by the path;
   the five quality-profile chips are one page with `?tab=`.
 - **Setup wizard inside the pages.** Indexers, Download storage, Profiles, Providers, Storage, Takeover and Backup carry a wizard mode in the same class.
+- **Settings are never lost (owner 2026-12-20, from setting up providers):** a settings page has one save for everything on it; leaving it, switching a tab
+  or running "Test" with unsaved changes warns first and never drops what was typed (a key stays in its field until saved or thrown away on purpose).
 - **Sonarr words.** blocklist, cutoff unmet, waiting for mapping, grab, ladder, tokens.
 
 ## Betrieb
@@ -76,7 +78,7 @@ the per-work event history sits on the work page. Activity's exact shape, and wh
 
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
-| Providers `/Admin/Providers` | Metadata providers: switch, key, test | Page save and instant switches mixed | Card, FormSwitch, FormControl, StateChip | open |
+| Providers `/Admin/Providers` | Metadata providers: switch, key, test | Page save and instant switches mixed | Card, FormSwitch, FormControl, StateChip | **Owner 2026-12-20 (seen live):** one save for all cards (switches and keys together); "Test" checks at once with what is typed and keeps it; each card shows the provider's logo instead of the globe. |
 | Media servers `/Admin/Providers?view=servers` | Plex, Jellyfin, Emby: connect, sync, user mapping | Plex card is one big form; hidden by modules | Card, Form, Steps, Table | open |
 | Catalog `/Admin/Catalog` | Discover catalogues: mode, counts, rate, time windows | Mode not editable here | Card, Facts, Form, NumberBox | open |
 | Storage `/Admin/Storage` | Storage connections, free space, add, long detail page | List and detail in one class | Card, NumberTrio, Meter, Form, Facts | open |
