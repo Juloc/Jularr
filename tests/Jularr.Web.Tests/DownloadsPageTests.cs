@@ -36,7 +36,7 @@ public sealed class DownloadsPageTests
         return app;
     }
 
-    private const string Seed = """
+    internal const string Seed = """
         INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "Host", "UseSsl") VALUES (1, 'Usenet servers', 6, 'news.example.com', TRUE);
         INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId") VALUES (2, 'Torrent engine', 12);
         INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl") VALUES (3, 'Anna''s Archive', 5, 'https://annas-archive.example.com');

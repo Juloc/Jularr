@@ -1,3 +1,4 @@
+using Base.Web.Settings;
 using Base.Accounts;
 using Base.Core;
 using Base.Web;
@@ -72,7 +73,7 @@ public static class JularrWebHost
     private static async Task ImportPeopleIfOnAsync(WebApplication app)
     {
         if (!AccountImport.IsOn(app.Configuration[AccountImport.SwitchName])) return;
-        var import = new AccountImport(new AccountImportData(app.Configuration["BASE_DB"]!), app.Services.GetRequiredService<PeopleImport>(), app.Services.GetRequiredService<ILogger<AccountImport>>());
+        var import = new AccountImport(new AccountImportData(app.Configuration["BASE_DB"]!), app.Services.GetRequiredService<PeopleImport>(), app.Services.GetRequiredService<SettingsStore>(), app.Services.GetRequiredService<SettingRules>(), app.Services.GetRequiredService<ILogger<AccountImport>>());
         await import.RunAsync();
     }
 

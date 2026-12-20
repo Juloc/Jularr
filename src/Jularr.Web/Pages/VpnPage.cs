@@ -10,18 +10,20 @@ using Jularr.Backend.Service.Core;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The VPN page (stage 2): the VPN profiles with the state of their tunnels (check, stop), and the sources that can go through the VPN with one switch each. A source on the VPN is reached only through a verified
-/// tunnel; without one it waits and never goes direct. Sources that Jularr only reaches on the LAN (SABnzbd, qBittorrent, the media servers, the translation machines) have no switch and are not listed. Adding or editing a
-/// profile stays on the old page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// The VPN tab: the VPN profiles as a dense table (state, exit country, since when, data, the icons to check and stop a tunnel) and the sources that can go through the VPN as ONE explorer table with one switch each and a group filter in its bar.
+/// A source on the VPN is reached only through a verified tunnel; without one it waits and never goes direct (one line above the table says so). Sources that Jularr only reaches on the LAN (SABnzbd, qBittorrent, the media servers, the translation
+/// machines) have no switch and are not listed. Adding or editing a profile stays on the old page (the "⋮"). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096)]
 public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : Page
 {
-    public const string Path = "/vpn";
+    public const string Path = DownloadViews.Vpn;
     public const string OldPage = "/Admin/Network";
 
     private IReadOnlyList<VpnProfileV1> _profiles = [];
     private IReadOnlyList<Source> _sources = [];
+    private VpnSourceGroup? _group;
+    private string _q = "";
 
     /// <summary>One source with the key its switch posts to.</summary>
     internal sealed record Source(VpnSourceGroup Group, string Key, string Name, bool On);
@@ -33,19 +35,50 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
         _ => "connection-" + source.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)
     };
 
+    // The groups: the word of the address, the word of the column "Art".
+    private static readonly (VpnSourceGroup Group, string Slug, string Title)[] Groups =
+    [
+        (VpnSourceGroup.UsenetServer, "usenet", "vpn.group.usenet"),
+        (VpnSourceGroup.Indexer, "indexers", "vpn.group.indexers"),
+        (VpnSourceGroup.DirectSource, "direct", "vpn.group.direct"),
+        (VpnSourceGroup.Provider, "providers", "vpn.group.providers"),
+        (VpnSourceGroup.Browser, "browser", "vpn.group.browser"),
+    ];
+
+    private static string TitleOf(VpnSourceGroup group) => Groups.First(x => x.Group == group).Title;
+
+    // The providers that have a display name in the texts; another provider shows its key.
+    private static readonly HashSet<string> ProviderNames = ["tmdb", "tvdb", "openlibrary", "anilist", "syosetu", "musicbrainz", "igdb", "hardcover", "acoustid"];
+
+    private static string DisplayName(ref Html h, Source source) =>
+        source.Group == VpnSourceGroup.Browser ? h.Plain("vpn.browser") : source.Group == VpnSourceGroup.Provider && ProviderNames.Contains(source.Name) ? h.Plain("vpn.provider." + source.Name) : source.Name;
+
+    private static string Address(VpnSourceGroup? group, string q)
+    {
+        var parts = new List<string>(2);
+        if (group is { } g) parts.Add("group=" + Groups.First(x => x.Group == g).Slug);
+        if (q.Length > 0) parts.Add("q=" + Uri.EscapeDataString(q));
+        return parts.Count == 0 ? Path : Path + "?" + string.Join('&', parts);
+    }
+
     public override async ValueTask Load(PageContext c)
     {
+        _q = (c.Query("q") ?? "").Trim();
+        if (_q.Length > 100) _q = _q[..100];
+        _group = null;
+        foreach (var (group, slug, _) in Groups) if (slug == c.Query("group")) _group = group;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<VpnProfileV1>>(new ReadVpnProfilesParametersV1(), c.Ct)];
         _sources = [.. (await readSources.ExecuteAsync<BaseDataList<VpnSourceV1>>(new ReadVpnSourcesParametersV1(), c.Ct)).Select(source => new Source(source.GroupId, KeyOf(source), source.Name, source.UseVpn))];
     }
 
-    // The profile's two buttons post here (PRG back to the page).
+    // The profile's two icons post here (PRG back to the page).
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var action = form.Get("do");
-        if (action is not ("check" or "stop") || !long.TryParse(form.Get("id"), out var id) || id <= 0) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        var idText = form.Get("id") is { Length: > 0 } fromForm ? fromForm : c.Query("id");
+        if (action is not ("check" or "stop") || !long.TryParse(idText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         if (action == "check") await check.ExecuteAsync<VpnTunnelV1>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
@@ -55,57 +88,91 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
 
     public override void Define(PageBody page)
     {
-        page.Title("vpn.title");
-        page.Action(new LinkButton(OldPage, "vpn.edit_profiles", ButtonKind.Quiet));
+        page.Title("downloads.title");
+        page.Add(DownloadViews.Tabs(Path));
 
-        var profiles = _profiles.Select(profile => (IComponent)new Compose((ref Html h) => ProfileRow(ref h, profile))).ToArray();
-        page.Add(new Card("vpn.profiles", profiles.Length == 0 ? new Notice(NoticeKind.Warn, new T("vpn.no_profile")) : new RowList(profiles)));
+        // ONE main action (check the first tunnel) when there is a profile; adding and editing profiles lead to the old page from the "⋮" (UI-30)
+        if (_profiles.Count > 0)
+        {
+            page.Add(new Form(Path, new HiddenField("do", "check"), new HiddenField("id", DownloadViews.Number(_profiles[0].Id))) { Id = "vpn-check", Layout = "" });
+            page.Add(new ActionBar(null, null, new Button("vpn.check_tunnel", ButtonKind.Primary) { FormId = "vpn-check", IconName = Ic.Refresh }, new LinkButton(OldPage, "vpn.edit_profiles", ButtonKind.Quiet)));
+        }
+        else page.Add(new ActionBar(null, null, new LinkButton(OldPage, "vpn.edit_profiles", ButtonKind.Quiet)));
 
-        foreach (var (group, titleKey, warnKey) in Groups)
-            page.Add(new Card(titleKey, new Notice(NoticeKind.Warn, new T(warnKey)), SourceTable(_sources.Where(source => source.Group == group).ToArray())));
+        if (_profiles.Count == 0) page.Add(new Muted("vpn.no_profile"));
+        else page.Add(ProfileTable(_profiles));
+
+        page.Add(new Muted("vpn.rule"));
+        page.Add(SourceTable());
     }
 
-    // The providers that have a display name in the texts; another provider shows its key.
-    private static readonly HashSet<string> ProviderNames = ["tmdb", "tvdb", "openlibrary", "anilist", "syosetu", "musicbrainz", "igdb", "hardcover", "acoustid"];
-
-    private static readonly (VpnSourceGroup Group, string Title, string Warn)[] Groups =
-    [
-        (VpnSourceGroup.UsenetServer, "vpn.group.usenet", "vpn.warn.usenet"),
-        (VpnSourceGroup.Indexer, "vpn.group.indexers", "vpn.warn.indexers"),
-        (VpnSourceGroup.DirectSource, "vpn.group.direct", "vpn.warn.direct"),
-        (VpnSourceGroup.Provider, "vpn.group.providers", "vpn.warn.providers"),
-        (VpnSourceGroup.Browser, "vpn.group.browser", "vpn.warn.browser"),
-    ];
-
-    // One switch per source: a small form of the table's switch column that posts to the switch page (PRG back here).
-    private static IComponent SourceTable(IReadOnlyList<Source> rows) => new Table<Source>(rows,
-        [new Column<Source>("vpn.col.source", static (ref Html h, Source source) => { if (source.Group == VpnSourceGroup.Browser) h.T("vpn.browser"); else if (source.Group == VpnSourceGroup.Provider && ProviderNames.Contains(source.Name)) h.T("vpn.provider." + source.Name); else h.Text(source.Name); })],
-        "vpn.group.empty")
+    private static IComponent ProfileTable(IReadOnlyList<VpnProfileV1> profiles)
     {
-        Active = TableActive<Source>.ByKey("vpn.switch", static source => source.On, static source => source.Key, VpnSwitchPage.Start, "", Path)
-    };
-
-    // "<phase · exit country> · <leases> in use": what the tunnel shows now, never an assumed state.
-    private static void ProfileRow(ref Html h, VpnProfileV1 profile)
-    {
-        var tunnel = profile.Tunnel;
-        var (phaseKey, state) = tunnel.Phase switch
+        Column<VpnProfileV1>[] columns =
+        [
+            new("vpn.col.name", static (ref Html h, VpnProfileV1 p) => h.Text(p.Name)),
+            new("vpn.col.state", static (ref Html h, VpnProfileV1 p) => PhaseTag(ref h, p.Tunnel.Phase)) { State = true },
+            new("vpn.col.exit", static (ref Html h, VpnProfileV1 p) => h.Text(p.Tunnel is { Phase: VpnTunnelPhase.Connected, ExitCountryCode: { Length: > 0 } country } ? country.ToUpperInvariant() : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.M },
+            new("vpn.col.since", static (ref Html h, VpnProfileV1 p) =>
+            {
+                if (p.Tunnel is { Phase: VpnTunnelPhase.Connected, StartedAt: { } at }) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
+            }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
+            new("vpn.col.data", static (ref Html h, VpnProfileV1 p) =>
+            {
+                if (p.Tunnel.Phase != VpnTunnelPhase.Connected) { h.Text("–"); return; }
+                h.Text("↓ " + Fmt.Bytes(ref h, p.Tunnel.ReceivedBytes) + " · ↑ " + Fmt.Bytes(ref h, p.Tunnel.SentBytes));
+            }) { Width = ColumnWidth.Medium, End = true, From = ColumnFrom.L },
+        ];
+        return new Table<VpnProfileV1>(profiles, columns, "vpn.no_profile")
         {
-            VpnTunnelPhase.Connected => ("vpn.phase.connected", "ok"),
-            VpnTunnelPhase.Connecting => ("vpn.phase.connecting", "wait"),
-            VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
-            _ => ("vpn.phase.stopped", "paused"),
+            Explorer = true, Key = "vpn-profiles", ShowActionsOnPhone = true,
+            Actions = static (ref Html h, VpnProfileV1 p) =>
+            {
+                var id = DownloadViews.Number(p.Id);
+                RowAction.Post(ref h, Path + "?id=", id, "", "vpn.check", Ic.Refresh, RowKind.Quiet, "do", "check", Path);
+                if (p.Tunnel.Phase == VpnTunnelPhase.Stopped) RowAction.Gap(ref h);
+                else RowAction.Post(ref h, Path + "?id=", id, "", "vpn.stop", Ic.Pause, RowKind.Quiet, "do", "stop", Path);
+            },
         };
-        // "connected · NL": the exit country stands in the chip's words
-        var words = h.Plain(phaseKey);
-        if (tunnel.Phase == VpnTunnelPhase.Connected && tunnel.ExitCountryCode is { Length: > 0 } country) words += " · " + country.ToUpperInvariant();
-        var phase = StateChip.OfText(words, state);
-        var pieces = new List<string>();
-        var id = profile.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var sub = new Compose((ref Html w) => w.Text(string.Join(" · ", pieces)));
-        new ListRow(null, new Text(profile.Name), pieces.Count == 0 ? null : sub, phase,
-            new Menu("vpn.actions", MenuItem.Post("vpn.check", Path, Ic.Refresh, false, [("do", "check"), ("id", id)]),
-                MenuItem.Post("vpn.stop", Path, Ic.Pause, false, [("do", "stop"), ("id", id)]))).Write(ref h);
+    }
+
+    // Icon and word, the same width everywhere (UI-08): what the tunnel shows now, never an assumed state.
+    private static void PhaseTag(ref Html h, VpnTunnelPhase phase)
+    {
+        switch (phase)
+        {
+            case VpnTunnelPhase.Connected: StateTag.Write(ref h, "ok", "vpn.phase.connected"); break;
+            case VpnTunnelPhase.Connecting: StateTag.Write(ref h, "waiting", "vpn.phase.connecting"); break;
+            case VpnTunnelPhase.Failed: StateTag.Write(ref h, "blocked", "vpn.phase.failed", null, Ic.X); break;
+            default: StateTag.Write(ref h, "hidden", "vpn.phase.stopped", null, Ic.Pause); break;
+        }
+    }
+
+    // One table of every source with one switch each (a small form of the table's switch column that posts to the switch page, PRG back here with the filter kept).
+    private IComponent SourceTable()
+    {
+        var rows = _sources.Where(source => _group is null || source.Group == _group).ToList();
+        if (_q.Length > 0) rows = [.. rows.Where(source => source.Name.Contains(_q, StringComparison.OrdinalIgnoreCase))];
+        var here = Address(_group, _q);
+        var keep = new List<(string, string)>();
+        if (_group is { } kept) keep.Add(("group", Groups.First(x => x.Group == kept).Slug));
+
+        var items = new List<MenuItem> { MenuItem.Heading("vpn.filter.group"), MenuItem.Link("downloads.all", Address(null, _q), current: _group is null) };
+        foreach (var (group, slug, title) in Groups) items.Add(MenuItem.Link(title, Address(group, _q), current: _group == group));
+        var chips = _group is { } on ? new[] { new ToolbarChip("", Address(null, _q), TitleOf(on)) } : [];
+        var bar = new Toolbar("vpn.bar", Path) { SearchPlaceholderKey = "vpn.search", SearchValue = _q, Keep = keep, Chips = chips, Menu = new Menu("vpn.filter.group", [.. items]) { IconName = Ic.Grid } };
+
+        Column<Source>[] columns =
+        [
+            new("vpn.col.source", static (ref Html h, Source source) => h.Text(DisplayName(ref h, source))),
+            new("vpn.col.kind", static (ref Html h, Source source) => h.T(TitleOf(source.Group))) { Width = ColumnWidth.Medium },
+        ];
+        return new Table<Source>(rows, columns, "vpn.sources_empty")
+        {
+            Explorer = true, Key = "vpn-sources", Head = bar, KeepHeadWhenEmpty = true,
+            Empty = new EmptyState(Ic.Globe, "vpn.sources_empty", "vpn.sources_empty_text"),
+            Active = TableActive<Source>.ByKey("vpn.switch", static source => source.On, static source => source.Key, VpnSwitchPage.Start, "", here),
+        };
     }
 }
 
@@ -144,7 +211,7 @@ public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 s
             return PageResult.Fail(Error.Invalid(exception.Code, "This source cannot go through the VPN."));
         }
 
-        return PageResult.Redirect(VpnPage.Path, "vpn.hint.done");
+        return PageResult.Redirect(DownloadViews.Back(form.Get("next"), VpnPage.Path), "vpn.hint.done");
     }
 
     public override void Define(PageBody page) => page.Title("vpn.title");

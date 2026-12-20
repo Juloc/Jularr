@@ -114,6 +114,20 @@ minimum width instead of `(hover: hover)`.
 
 Still open: Library, Favorites, Requests, Calendar and Search on the same row and menu (not yet shown).
 
+### Proposal for "Meins" (20 December 2026; built as a preview, not yet seen by the owner)
+- The side list has a group "Meins" under the media: Bibliothek, Kalender, Favoriten, Meine Anfragen; the foot keeps Einstellungen.
+  Wide there is no top bar (base `look-pages`); the group heading is base's `Place.NavGroup`.
+- Every one of these pages uses the same list row as Discover (search, lists, filter, sort with its arrow, view) and the same cards.
+- Nine media do not fit the list row next to the search, so on Bibliothek and Favoriten the lists are states and the medium is a filter
+  group (multi-select with counts): Bibliothek = Alles, Angefangen, Neu, Fertig (sort: Zuletzt gesehen, Hinzugefügt, Titel, Erscheinung;
+  "Weitermachen" as the first row); Favoriten = Alles, Da, Anfragbar.
+- Meine Anfragen: lists Offen, Da, Alle; one row per request with the cover, "Typ · Jahr · angefragt vor 3 Tagen", the state as a tag
+  (Wartet, Lädt · 40 %, Da) and the download as a thin meter; the empty state leads to Entdecken.
+- Kalender: lists Meine Titel, Alles; the week as a strip with a dot per release, then base's day list (Heute, Morgen, dates) with the
+  cover, "Anime · S1 · F2 · 18:30 · DE" and a tag Kommt (automatic), Angefragt or Anfragbar. An empty time says when the next one comes.
+- Suche: the search at the front of the row; in "Alles" the hits are grouped by medium ("Anime · 4"), each row leads to that medium
+  with the same search. No separate search page.
+
 ## 5. Plan for stage 2 (browsing area of docs/BASE-MIGRATION.md)
 1. Base parts first (C-14): a medium side list; the list row with search, filter, the sort split button and the view menu; the filter
    dialog (group list, quick picks, two-handle range with fields, multi-select dropdown, with/without chips) and the tag line; a 3D range

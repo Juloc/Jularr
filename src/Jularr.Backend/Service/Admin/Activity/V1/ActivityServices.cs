@@ -25,6 +25,44 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override ServicePermission GetPermission(ReadActivityParametersV1 parameters, Type resultType) => new("media.read");
         protected override PageRequest GetPageRequest(ReadActivityParametersV1 parameters) => new(parameters.Page, parameters.PageSize);
 
+        // One sort key of a downloads list: its SQL for a row of alias {0}, its direction, and where its NULLs stand.
+        private readonly record struct SortKey(string Sql, bool Descending, bool NullsFirst = false);
+
+        private static readonly SortKey[] QueueKeys =
+        [
+            new("(a.\"DownloadStateTypeId\" IN (2, 10) OR a.\"ProgressPercent\" > 0 OR a.\"RemainingBytes\" < a.\"SizeBytes\")", true),
+            new("a.\"DownloadPriorityTypeId\"", true),
+            new("a.\"QueuePosition\"", false),
+            new("a.\"Id\"", false),
+        ];
+
+        private static readonly SortKey[] HistoryKeys =
+        [
+            new("(a.\"OperationStatusTypeId\" IN (1, 2) AND a.\"DownloadStateTypeId\" IN (4, 6, 7, 8, 9) AND a.\"AttentionKey\" IS NULL)", true, true),
+            new("CASE WHEN a.\"OperationStatusTypeId\" = 4 THEN a.\"FinishedAt\" ELSE coalesce(a.\"DownloadCompletedAt\", a.\"FinishedAt\") END", true),
+            new("a.\"CreatedAt\"", true),
+            new("a.\"Id\"", true),
+        ];
+
+        // The keyset cursor (LIST-01): the sort keys of the row the person saw last (read by its id) and "the row comes after it" as a chain of comparisons in the list's own order. The keys are those of the ORDER BY below.
+        private static (string Join, string Where) Cursor(bool history)
+        {
+            var keys = history ? HistoryKeys : QueueKeys;
+            string Of(SortKey key, string alias) => key.Sql.Replace("a.", alias + ".", StringComparison.Ordinal);
+            var cursorKeys = string.Join(", ", keys.Select((key, index) => Of(key, "c") + " AS k" + index));
+            var join = $"LEFT JOIN LATERAL (SELECT {cursorKeys} FROM \"Operations\" AS c WHERE c.\"Id\" = @AfterId::bigint) AS keyset ON TRUE";
+            var after = "";
+            for (var index = keys.Length - 1; index >= 0; index--)
+            {
+                var (row, mark) = (Of(keys[index], "operation"), "keyset.k" + index);
+                var compare = keys[index].Descending ? row + " < " + mark : row + " > " + mark;
+                var later = keys[index].NullsFirst ? $"({row} IS NOT NULL AND ({mark} IS NULL OR {compare}))" : $"({mark} IS NOT NULL AND ({row} IS NULL OR {compare}))";
+                after = after.Length == 0 ? later : $"({later} OR {row} IS NOT DISTINCT FROM {mark} AND {after})";
+            }
+
+            return (join, $"AND (@AfterId::bigint IS NULL OR keyset.k{keys.Length - 1} IS NOT NULL AND {after})");
+        }
+
         protected override async Task<IServiceOutput> OnRead()
         {
             // Everything in the queue, one state of it, or what has finished; what needs a person comes first.
@@ -118,6 +156,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     JOIN "OperationQueueStates" AS state ON state."OperationId" = operation."Id"
                     LEFT JOIN "WantedItems" AS wanted ON wanted."Id" = release."WantedItemId"
                     LEFT JOIN "Works" AS work ON work."Id" = wanted."WorkId"
+                    /*CURSOR_JOIN*/
                 WHERE
                     (
                         @QueueOnly
@@ -135,6 +174,17 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     -- The Files view includes all supported external download clients.
                     AND (NOT @TorrentOnly OR connection."AcquisitionConnectionTypeId" IN (2, 9))
                     AND (NOT @FailedOnly OR operation."OperationStatusTypeId" = 4)
+                    -- A search over the whole list: the title of the release or of the work, as a plain phrase.
+                    AND (@Search::text IS NULL OR coalesce(work."CanonicalTitle", '') ILIKE '%' || @Search || '%' OR coalesce(release."Title", '') ILIKE '%' || @Search || '%')
+                    -- The history by state: failed, still being imported, done (the three do not overlap).
+                    AND (
+                        @HistoryStatus::integer IS NULL
+                        OR @HistoryStatus = 1 AND operation."OperationStatusTypeId" = 4
+                        OR @HistoryStatus = 2 AND operation."OperationStatusTypeId" IN (1, 2) AND coalesce(operation."DownloadStateTypeId", 0) <> 5
+                        OR @HistoryStatus = 3 AND operation."OperationStatusTypeId" <> 4 AND (operation."OperationStatusTypeId" = 3 OR operation."DownloadStateTypeId" = 5)
+                    )
+                    AND (@AfterId::bigint IS NULL OR @AfterId::bigint > 0)
+                    /*CURSOR_WHERE*/
                     AND (NOT @TasksOnly OR operation."OperationTypeId" <> 2)
                     -- The Queue: what is still open, a grab its indexer limited among it (it waits for the indexer's pause).
                     AND (NOT @QueueOnly OR operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (1, 2))
@@ -183,7 +233,10 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             sql.Parameters.Add(new ActivityFilterData(Parameters.ActivityFilterTypeId, Parameters.TorrentOnly, Parameters.DownloadsOnly, Parameters.FailedOnly, Parameters.DownloadClientKindId,
                 Parameters.AcquisitionConnectionId, Parameters.MediaTypeId, Parameters.DownloadPriorityTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.TasksOnly, Parameters.QueueOnly,
-                Parameters.QueueReasonTypeId));
+                Parameters.QueueReasonTypeId, Parameters.Search, Parameters.AfterId, Parameters.HistoryStatus));
+            // The cursor only belongs to the downloads lists; elsewhere the markers are empty.
+            var cursor = Parameters is { DownloadsOnly: true, AfterId: not null } ? Cursor(Parameters.ActivityFilterTypeId == Jularr.Backend.Data.Enums.Operation.ActivityFilterType.History) : (Join: "", Where: "");
+            sql.Statement = sql.Statement.Replace("/*CURSOR_JOIN*/", cursor.Join, StringComparison.Ordinal).Replace("/*CURSOR_WHERE*/", cursor.Where, StringComparison.Ordinal);
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<ActivityItemV1>(sql, CancellationToken);
         }
@@ -296,30 +349,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         {
             // Every switched-on client in the order of the Downloads page's tabs, with what its open downloads add up to.
             var sql = new SqlStatement();
-            sql.Statement =
+            sql.Statement = DownloadClientSql.ClientCte +
                 """
-                WITH client AS (
-                    SELECT
-                        connection."Id",
-                        connection."Name",
-                        kind."DownloadClientKindId",
-                        CASE WHEN kind."DownloadClientKindId" IN (2, 3) THEN connection."Id" END AS "ClientConnectionId"
-                    FROM
-                        "AcquisitionConnections" AS connection
-                        CROSS JOIN LATERAL (
-                            SELECT
-                                CASE
-                                    WHEN connection."AcquisitionConnectionTypeId" = 6 THEN 1
-                                    WHEN connection."AcquisitionConnectionTypeId" = 2 THEN 2
-                                    WHEN connection."AcquisitionConnectionTypeId" = 9 THEN 3
-                                    WHEN connection."AcquisitionConnectionTypeId" = 12 THEN 4
-                                    ELSE 5
-                                END::smallint AS "DownloadClientKindId"
-                        ) AS kind
-                    WHERE
-                        connection."IsEnabled"
-                        AND connection."AcquisitionConnectionTypeId" IN (2, 3, 4, 5, 6, 9, 11, 12)
-                )
                 SELECT
                     client."DownloadClientKindId",
                     client."ClientConnectionId" AS "AcquisitionConnectionId",

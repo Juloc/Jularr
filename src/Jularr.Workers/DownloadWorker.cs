@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Worker;
 using Jularr.Backend.Data.System.Acquisition.V1;
+using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,7 +23,12 @@ namespace Jularr.Workers
 
             var isActive = false;
             if (await Runner.RunAsync("downloads", async (services, token) =>
-                isActive = (await services.GetRequiredService<MonitorDownloadsV1>().ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default, token)).Success, ct) is not null && isActive)
+            {
+                isActive = (await services.GetRequiredService<MonitorDownloadsV1>().ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default, token)).Success;
+
+                // Every pass adds each client's pace to the day of speed the overview graphs draw.
+                await services.GetRequiredService<RecordDownloadSpeedsV1>().ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default, token);
+            }, ct) is not null && isActive)
             {
                 Jobs.RunAgainWithin("downloads", ActiveInterval);
             }
