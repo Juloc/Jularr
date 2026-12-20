@@ -244,7 +244,6 @@ work.group.season = Season {0}
 work.group.volumes = Volumes
 work.group.tracks = Tracks
 work.group.values = {done}/{total} · {size}
-work.col.number = No.
 work.col.title = Title
 work.col.aired = Aired
 work.col.monitored = Monitored

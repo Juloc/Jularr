@@ -128,8 +128,8 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
 
     private static readonly Column<Row>[] Columns =
     [
-        new("work.col.number", static (ref Html h, Row r) => h.Text(Num(r.Unit.Number))) { Width = ColumnWidth.Narrow },
-        new("work.col.title", static (ref Html h, Row r) => h.Text(r.Unit.Title ?? "–")),
+        // the first column is a phone row's title: number and name together ("3 · The Letter"), so the number stays visible without leading
+        new("work.col.title", static (ref Html h, Row r) => h.Text(Num(r.Unit.Number) + " · " + (r.Unit.Title ?? "–"))),
         new("work.col.aired", static (ref Html h, Row r) => { if (r.Unit.ReleasedOn is { } day) h.ShortDate(day); else h.Text("–"); }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
         new("work.col.monitored", static (ref Html h, Row r) => (r.Unit.IsMonitored ? Badge.Ok("work.monitored.yes") : Badge.No("work.monitored.no")).Write(ref h)) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
         new("work.col.audio", static (ref Html h, Row r) => h.Text(Codes(r.File?.AudioLanguages))) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
