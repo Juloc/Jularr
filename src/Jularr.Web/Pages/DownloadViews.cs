@@ -143,6 +143,40 @@ internal static class DownloadViews
         h.Text((client is not null ? ClientName(ref h, client) : item.ConnectionName) ?? "");
     }
 
+    /// <summary>The work of a download: its title (a link to the work's page on the old host) and, under a series or a book, the episode or volume and chapter, as the old queue wrote them.</summary>
+    public static void WorkCell(ref Html h, ActivityItemV1 item)
+    {
+        var title = item.WorkTitle is { Length: > 0 } work ? work : null;
+        if (title is not null && item.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, "/Admin/Works/" + Number(id)); h.Text(title); h.Close(Tag.A); }
+        else h.Text(title ?? "–");
+        var unit = UnitText(ref h, item);
+        if (unit.Length > 0) h.Text(" · " + unit);
+        if (item.UnitTitle is { Length: > 0 } named) h.Text(" · " + named);
+    }
+
+    // S01E05, S01E05–E07 or the season of a pack; a volume and its chapter for books; a film has none.
+    private static string UnitText(ref Html h, ActivityItemV1 item)
+    {
+        static string Two(int number) => number.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        if (item.MediaTypeId == MediaType.Series)
+        {
+            if (item.ParentUnitNumber is not { } season) return "";
+            return item.UnitStart is { } first ? "S" + Two(season) + "E" + Two(first) + (item.UnitEnd is { } last && last != first ? "–E" + Two(last) : "") : "S" + Two(season);
+        }
+
+        var parts = new List<string>();
+        if (item.ParentUnitNumber is { } volume) parts.Add(h.Plain("downloads.volume").Replace("{0}", Number(volume), StringComparison.Ordinal));
+        if (item.UnitStart is { } start) parts.Add(h.Plain("downloads.chapter").Replace("{0}", Number(start) + (item.UnitEnd is { } end && end != start ? "–" + Number(end) : ""), StringComparison.Ordinal));
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Why a download stands where it stands: the backend's reason (what it needs a person for, what failed, what it waits for) in words; a download that waits without a known reason says it waits for the import.</summary>
+    public static void ReasonCell(ref Html h, ActivityItemV1 item)
+    {
+        if (item.ReasonKey is { Length: > 0 } key && h.Texts.Has("downloads.reason." + key)) h.T("downloads.reason." + key);
+        else if (item.IsWaiting) h.T("downloads.reason.waiting_import");
+    }
+
     // ---- the filters in an address ----
 
     /// <summary>The address of a list with its filters (a value left out is not written) and, for the next rows, the cursor.</summary>

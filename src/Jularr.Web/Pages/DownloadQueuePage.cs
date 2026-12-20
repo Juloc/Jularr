@@ -21,6 +21,9 @@ namespace Jularr.Web.Pages;
 public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, ApplyActivityDownloadsV1 apply,
     PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause) : Page
 {
+    /// <summary>The manual import of a folder (a long dialog flow of the old queue: read the folder, fix each file, import) stays on the old page for now.</summary>
+    private const string ImportFolderPage = "/Admin/Queue?import=true";
+
     private IReadOnlyList<DownloadClientV1> _clients = [];
     private Listing _list = new([], null);
     private string? _client;
@@ -46,18 +49,19 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
     {
         var action = form.Get("do");
         var back = Back(form.Get("next") is { Length: > 0 } sent ? sent : c.Here, DownloadViews.Queue);
-        if (action is not ("pause" or "resume" or "top" or "remove" or "queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        if (action is not ("pause" or "resume" or "top" or "remove" or "retry_import" or "queue_pause" or "queue_resume")) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         var ids = Ids(c, form);
-        if (action is "pause" or "resume" or "top" or "remove" && ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No download chosen."));
+        if (action is "pause" or "resume" or "top" or "remove" or "retry_import" && ids.Length == 0) return PageResult.Fail(Error.Invalid("invalid", "No download chosen."));
         if (action == "remove") return PageResult.Redirect(DownloadRemovePage.Address(ids, back));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
 
         switch (action)
         {
-            case "pause" or "resume" or "top":
-                var type = action switch { "pause" => DownloadBulkActionType.Pause, "resume" => DownloadBulkActionType.Resume, _ => DownloadBulkActionType.MoveToTop };
-                if (ids.Length == 1 && type != DownloadBulkActionType.MoveToTop)
+            case "pause" or "resume" or "top" or "retry_import":
+                // retry_import is the bulk "Retry" of the service: it reads a waiting import again, as the old queue's button did
+                var type = action switch { "pause" => DownloadBulkActionType.Pause, "resume" => DownloadBulkActionType.Resume, "retry_import" => DownloadBulkActionType.Retry, _ => DownloadBulkActionType.MoveToTop };
+                if (ids.Length == 1 && type is DownloadBulkActionType.Pause or DownloadBulkActionType.Resume)
                     await pause.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), new PauseActivityDownloadDataV1(action == "pause"), c.Ct);
                 else
                     await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1(ids, type), c.Ct);
@@ -82,14 +86,18 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         var clients = _clients;
         var here = _here;
         var selection = new TableSelection<ActivityItemV1>(Address(DownloadViews.Queue, _client, _category, _q), "id", static (ref Html h, ActivityItemV1 r) => h.Set(Attr.Value, Number(r.Id)),
-            new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", Ic.Right), new BulkAction("downloads.top", "top", Ic.Sort),
+            new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", Ic.Right), new BulkAction("downloads.top", "top", Ic.Sort), new BulkAction("downloads.retry_import", "retry_import", Ic.Refresh),
             new BulkAction("downloads.remove", "remove", Ic.Trash, ButtonKind.QuietDanger));
         Column<ActivityItemV1>[] columns =
         [
-            new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
+            new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
+            new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { From = ColumnFrom.L, Hideable = true },
             new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
             new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Medium, PhoneHide = true },
+            new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
+            new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
             new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
+            new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { From = ColumnFrom.L, Hideable = true },
             new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Medium },
             new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
             {
@@ -111,6 +119,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);
         page.Add(new ActionBar(null, null, new Button("downloads.pause_all", ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause },
             new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right },
+            new LinkButton(ImportFolderPage, "downloads.import_folder", ButtonKind.Quiet),
             new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);
     }
@@ -126,6 +135,8 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         }
         else RowAction.Gap(ref h);
         if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
+        else RowAction.Gap(ref h);
+        if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
         else RowAction.Gap(ref h);
         RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
     }
