@@ -303,6 +303,17 @@ internal static partial class CatalogueExamples
 
     // ---- Icons and marks ----
 
+    [Example("Icons and marks", "Gallery", "Pictures of THIS server in fixed-size thumbnails (KIT-04, decision 824): each with its caption as plain text under it, cropped to cover, lazy; with a full-size address a thumbnail and its caption are one link you can reach by keyboard. A path that is not of this server (a URL, \"//host\", a backslash, \"..\") is refused with an exception; at most 24 pictures. The host stores a picture re-encoded (IconImage) and serves it from its own origin. The same rule holds for AppEntry.ImageHref and AppLead.Image.", typeof(Gallery), typeof(GalleryItem))]
+    private static IComponent GalleryExample()
+    {
+        // show
+        return new Gallery(
+            new GalleryItem("/icon-192.png", "Start page", "/icon-512.png"),
+            new GalleryItem("/icon-192.png", "Settings", "/icon-512.png"),
+            new GalleryItem("/icon-192.png", "A picture without a link"));
+        // end
+    }
+
     [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
     private static IComponent AvatarExample()
     {

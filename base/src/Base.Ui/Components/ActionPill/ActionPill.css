@@ -1,0 +1,10 @@
+/* ActionsDock (BaseAppOptions.ActionsDock): the page's actions in ONE floating bar at the bottom of a wide screen; the selection pill of the same ActionBar replaces them while rows are chosen
+   (the script marks the bar .selecting, and .action-pill.selecting > :not(.pill-sel) hides the actions). Position, glass and shadow are the action bar's own (legacy.css). A phone keeps the top bar: the dock is not drawn. */
+.actions-dock { display: none; }
+@media (min-width: 900px) {
+  .actions-dock { display: flex; }
+  .actions-dock.sel-only:not(.selecting) { display: none; }
+  .actions-dock .dock-acts { display: flex; align-items: center; gap: var(--s1); }
+  .actions-dock .btn.top-act:not(.no-icon) { width: auto; height: auto; min-height: var(--control-h); padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-btn); }
+  .actions-dock .menu.act-menu[popover] { inset: auto; position-area: top; margin: 0 0 var(--s2); min-width: 200px; }
+}

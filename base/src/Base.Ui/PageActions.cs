@@ -92,6 +92,20 @@ internal sealed class PageActions
         h.Close(Tag.Div);
     }
 
+    /// <summary>
+    /// The dock of a wide screen (<c>BaseAppOptions.ActionsDock</c>): ONE floating bar at the bottom with the page's main action and "⋮" (<see cref="WriteButtons"/>), which the selection pill of the page's ActionBar replaces while rows are chosen
+    /// (the script marks the bar <c>selecting</c>). Without actions of its own it is only the selection bar. Drawn from 900 px; a phone keeps the top bar.
+    /// </summary>
+    public void WriteDock(ref Html h, string menuId)
+    {
+        var acts = _main is not null || _change.Count > 0 || _rest.Count > 0;
+        h.Open(Tag.Div); h.Class("action-bar"u8); h.Class("float-bar"u8); h.Class("action-pill"u8); h.Class("actions-dock"u8); if (!acts) h.Class("sel-only"u8);
+        h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, _textKey ?? "bar.actions");
+        WriteButtons(ref h, menuId, "dock-acts");
+        _selection?.WriteSelection(ref h);
+        h.Close(Tag.Div);
+    }
+
     /// <summary>The other actions, as the lines of a menu (the "⋮" of the phone's head holds them above the bell, the settings and the account).</summary>
     public void WriteRest(ref Html h)
     {

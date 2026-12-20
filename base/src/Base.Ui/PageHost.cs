@@ -605,7 +605,7 @@ internal sealed class PageRunner(ObjectFactory make, string[] ownFiles, PageAttr
             if (ctx.Request.Query.ContainsKey(DeskPlaces.NoDesk)) b.Use("kit.js");     // kit.js takes ?nodesk=1 out of the address (decision 509); a plain page loads it only then (JulOS)
             Hint.Of(hint).Write(ref b);
             banner?.Write(ref b);      // "N of M done" for an administrator (decision 792)
-            var acts = inDesk ? null : PageActions.Of(bars);
+            var acts = inDesk || shell.DocksActions ? null : PageActions.Of(bars);      // with ActionsDock the wide screen's actions stand in the bottom dock (ShellFrame.End), not in the page's head
             // the way back is ONE, top left (UI-13): the page's own, or under the settings the settings (decision 488)
             if (!body.NoHead) new PageHead(body.TitleKey, body.TitleText, body.SubKey, body.SubText, back ?? (beside ? null : ShellFrame.SettingsBack(shell, path)), body.ActionList, null, body.KeepsTitle) { Acts = acts }.Write(ref b);
             else if (acts is not null) { b.Open(Tag.Div); b.Class("page-head"u8); b.Class("acts-only"u8); acts.WriteButtons(ref b, ShellFrame.PageMorePage, "page-acts"); b.Close(Tag.Div); }

@@ -55,6 +55,11 @@ public sealed class ShellInfo
     /// </summary>
     public bool SettingsBeside { get; init; }
 
+    /// <summary>The page's actions stand in a floating dock at the bottom of a wide screen, which also becomes the selection bar (see <c>BaseAppOptions.ActionsDock</c>). Only in the menu frame.</summary>
+    public bool ActionsDock { get; init; }
+
+    internal bool DocksActions => ActionsDock && Frame == AppFrame.Menu;
+
     /// <summary>
     /// The app's badges for the places of the menu on EVERY page (<see cref="IMenuBadges"/>), asked of the app's own memory for each place the person may open; a badge a page gives itself wins. Null: only the pages' own.
     /// </summary>
@@ -595,7 +600,10 @@ internal static class ShellFrame
         h.Close(Tag.Nav);
         h.Close(Tag.Div);
         // a computer keeps the selection bar floating at the bottom while rows are chosen (the list may have scrolled the head away); a phone has it in the top bar
-        PageActions.Of(bars)?.SelectionBar?.WriteSelectionOnly(ref h);
+        // with ActionsDock the same bar is the dock: the page's actions, turning into the selection bar while rows are chosen
+        var dock = PageActions.Of(bars);
+        if (info.DocksActions && dock is not null) dock.WriteDock(ref h, PageMorePage);
+        else dock?.SelectionBar?.WriteSelectionOnly(ref h);
 
         NotifyHost.Write(ref h);
         ZoneReporter.Write(ref h, caller);

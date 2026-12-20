@@ -66,14 +66,15 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Tiles with app icons", "A row whose lead is an app: AppLead(name, symbol) is the app's themed icon (KIT-04), the symbol of the kit's icon set or, for a null or unknown symbol, the first letter of the name. It keeps its place at the start of the tile; the name stands next to it, the icon is decoration.", typeof(AppLead), typeof(ListVariant))]
+    [Example("Lists", "Tiles with app icons", "A row whose lead is an app: AppLead(name, symbol) is the app's themed icon (KIT-04), the symbol of the kit's icon set or, for a null or unknown symbol, the first letter of the name; Image = \"/path\" shows a picture of this server (KIT-04, decision 824) over it, the letter stays as the fallback. It keeps its place at the start of the tile; the name stands next to it, the icon is decoration.", typeof(AppLead), typeof(ListVariant))]
     private static IComponent AppTilesExample()
     {
         // show
         return new RowList(
             new ListRow(new AppLead("Mail", Ic.Inbox), new Text("Mail"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done")),
             new ListRow(new AppLead("Notes", "no-such-symbol"), new Text("Notes"), new T("catalog.var.sub.up"), Badge.Wait("catalog.badge.new")),
-            new ListRow(new AppLead("Zeta"), new Text("Zeta"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new"))
+            new ListRow(new AppLead("Zeta"), new Text("Zeta"), new T("catalog.var.sub.idle"), Badge.Wait("catalog.badge.new")),
+            new ListRow(new AppLead("Photos") { Image = "/icon-192.png" }, new Text("Photos"), new T("catalog.var.sub.up"), Badge.Ok("catalog.badge.done"))
         ) { Variant = ListVariant.Tiles };
         // end
     }

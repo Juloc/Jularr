@@ -206,6 +206,12 @@ public sealed record BaseAppOptions(string Id, string Name, Assembly Assembly)
     public bool SettingsBeside { get; init; }
 
     /// <summary>
+    /// The page's actions stand in a floating dock at the bottom of a wide screen (from 900 px, the menu frame): the main action and the "⋮" of every page's <c>ActionBar</c>, always visible, and the same dock turns into the selection bar (count and bulk actions)
+    /// while rows are chosen. A phone is unchanged (the top bar holds them). A page does nothing: it keeps writing its <c>ActionBar</c>. Off (the default): the actions stand in the page's head, as before.
+    /// </summary>
+    public bool ActionsDock { get; init; }
+
+    /// <summary>
     /// The app's own tab of the person's AI area (decision 439, from the To-Do app): it stands first in the tab bar over the base's AI pages, and the area's entry ("AI") leads to it, so the app's AI
     /// switches and the base's pages are ONE area. The app's page writes the same bar with <see cref="AiTabs.Bar"/> and is no place of its own. Null (default): the base's pages alone.
     /// </summary>

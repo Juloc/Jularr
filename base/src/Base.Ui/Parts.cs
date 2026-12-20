@@ -350,7 +350,7 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         h.Close(Tag.Div);
     }
 
-    private void WriteSelection(ref Html h)
+    internal void WriteSelection(ref Html h)
     {
         if (!(Pill && SelectionForm is not null)) return;
         h.Use("c/ActionPill.js");
@@ -457,15 +457,32 @@ public sealed class LinkButton(string href, string labelKey, ButtonKind kind) : 
     public void Write(ref Html h) => WriteSlot(ref h, IconOnly, null);
 }
 
-/// <summary>The link to the next rows of a list (LIST-01): a cursor in the address, never an offset. Nothing is written when there is no next page.</summary>
+/// <summary>
+/// The link to the next rows of a list (LIST-01): a cursor in the address, never an offset. Nothing is written when there is no next page. With <see cref="Part"/> (the address of a <see cref="Base.Ui.Part"/> that answers the next
+/// rows, as one <c>ul</c> holding the items of the list followed by the next <see cref="Pager"/>) the rows load in place when the end comes near, as the days of a <see cref="DayList{TRow}"/> do (<c>Pager.js</c>), and the real link "Load more" stays
+/// for a click and for a page without script; the address of the page is kept. The pager stands right after the list it extends.
+/// </summary>
 public sealed class Pager(string? nextHref) : IComponent
 {
+    private static readonly Attr DataPart = Attr.UrlOf("data-part"), DataInto = Attr.Data("into");
+
+    /// <summary>The address of the part that answers the next rows; null is the plain link of the cursor.</summary>
+    public string? Part { get; init; }
+
+    /// <summary>The id of the list the rows are added to, when it does not stand right before the pager (a list inside a row, a grid): 1 to 40 characters of a-z, 0-9, dash, underscore. Null is the element right before the pager.</summary>
+    public string? Into { get; init; }
+
     public void Write(ref Html h)
     {
         if (nextHref is null) return;
+        if (Into is not null && !BottomSheet.IsId(Into)) throw new ArgumentException("A list id is 1 to 40 characters of a-z, 0-9, dash, underscore.", nameof(Into));
+        if (Part is not null) { h.Use("c/Pager.js"); h.Open(Tag.BPager); if (Into is not null) h.Set(DataInto, Into); }
         h.Open(Tag.Div); h.Class("pager"u8);
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("wide"u8); h.Set(Attr.Href, nextHref); h.Set(Attr.Rel, "next"); h.T("common.next"); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("ghost"u8); h.Class("wide"u8); h.Set(Attr.Href, nextHref); h.Set(Attr.Rel, "next");
+        if (Part is not null) h.Set(DataPart, Part);
+        h.T(Part is null ? "common.next" : "pager.more"); h.Close(Tag.A);
         h.Close(Tag.Div);
+        if (Part is not null) h.Close(Tag.BPager);
     }
 }
 

@@ -15,10 +15,16 @@ public sealed class Lead(string icon, string? tone = null) : IComponent
 /// </summary>
 public sealed class AppLead(string name, string? symbol = null) : IComponent
 {
+    /// <summary>
+    /// A picture of THIS server (KIT-04, decision 824): a local path (one slash, no "//", no scheme, no backslash, no ".."), else an exception when the part is written. It is drawn at the size of the lead (the stylesheet's, 36 px) over the
+    /// letter or symbol, which stays as the fallback when the picture does not load. Hosts store such a picture re-encoded (<c>IconImage</c>).
+    /// </summary>
+    public string? Image { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Span); h.Class("app-lead"u8); h.Set(Attr.AriaHidden, "true");
-        new AppIcon("/", name, symbol).Write(ref h);
+        new AppIcon("/", name, symbol, Image).Write(ref h);
         h.Close(Tag.Span);
     }
 }

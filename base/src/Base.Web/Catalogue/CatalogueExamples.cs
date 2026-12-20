@@ -47,7 +47,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Action bar", "The page's actions, the same in every app (decision of 2026-12-14): a page adds an ActionBar and the frame writes it in the top bar, the page itself keeps nothing. The first primary action is the one main action (on a phone an icon beside the title, on a computer a button with its text in the page's head), every other action stands behind the three dots (a popover: it opens without script). Never more than the main action and the three dots on a phone. Nothing floats over the content. This page's own bar (the check mark and the three dots above) is the live example; here the bar is written in place, held in its box, as it looks where a page is outside the frame.", typeof(ActionBar))]
+    [Example("Frame", "Action bar", "The page's actions, the same in every app (decision of 2026-12-14): a page adds an ActionBar and the frame writes it in the top bar, the page itself keeps nothing. The first primary action is the one main action (on a phone an icon beside the title, on a computer a button with its text in the page's head), every other action stands behind the three dots (a popover: it opens without script). Never more than the main action and the three dots on a phone. Nothing floats over the content, unless the app sets BaseAppOptions.ActionsDock: then a wide screen (from 900 px) shows the main action and the three dots in a floating dock at the bottom, which becomes the selection bar while rows are chosen (a phone keeps the top bar). This page's own bar (the check mark and the three dots above) is the live example; here the bar is written in place, held in its box, as it looks where a page is outside the frame.", typeof(ActionBar))]
     private static IComponent ActionBarExample()
     {
         // show
@@ -356,6 +356,24 @@ internal static partial class CatalogueExamples
             new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"),
             // a value of the app's own words, with the change against before: an arrow, a sign, a tone
             new NumberBox(Ic.Down, "1.3 GB", "catalog.nav.size") { Change = new NumberChange("+12 %", ChangeDirection.Up, "warn") });
+        // end
+    }
+
+    [Example("Lists", "State tiles and a row of panels", "More than four number boxes (NumberStrip.Many) are tiles of equal height in a grid that fits as many as it can in one row and two columns on a phone; a box may have a tag (a Badge or a StateTag), a second line and a selected state (a link to the chosen filter says aria-current). PanelRow puts panels with weights side by side (2 next to 1), equal in height, stacked on a phone; no script.", typeof(NumberBox), typeof(NumberStrip), typeof(PanelRow))]
+    private static IComponent StateTilesExample()
+    {
+        // show
+        var tiles = new NumberStrip("number.strip",
+            new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog") { Selected = true, Sub = "2 added today" },
+            new NumberBox(Ic.Clock, 12, "catalog.nav.open", "/base/catalog?open=1") { Badge = new StateTag("waiting") },
+            new NumberBox(Ic.Check, 5, "catalog.nav.done", "/base/catalog?done=1") { Badge = new StateTag("ok") },
+            new NumberBox(Ic.Down, "1.3 GB", "catalog.nav.size") { Sub = "of 20 GB" },
+            new NumberBox(Ic.Clock, 3, "catalog.nav.open") { Badge = new StateTag("warn") },
+            new NumberBox(Ic.Check, 0, "catalog.nav.done")) { Many = true };
+        // two panels: the first twice as wide as the second, as high as the row
+        return new El(Tag.Div, tiles, new PanelRow(
+            (2, new Card("catalog.nav.open", new El(Tag.P, new Text("Two parts of the width.")))),
+            (1, new Card("catalog.nav.done", new El(Tag.P, new Text("One part.")))))).Class("stack");
         // end
     }
 

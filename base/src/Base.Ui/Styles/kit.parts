@@ -3,6 +3,7 @@
 Styles/legacy.css
 Components/Badge/Badge.css
 Components/Chips/Chips.css
+Components/Gallery/Gallery.css
 Components/KitParts/StateChip.css
 Components/Notice/Notice.css
 Components/Card/Card.css
@@ -10,3 +11,9 @@ Components/Button/Button.css
 Components/States/States.css
 Components/HeadField/HeadField.css
 Components/SettingsLayout/SettingsLayout.css
+Components/MoreText/MoreText.css
+Components/SortableList/SortableList.css
+Components/FilterSheet/FilterSheet.css
+Components/Pager/Pager.css
+Components/ActionPill/ActionPill.css
+Components/NumberBox/NumberBox.css

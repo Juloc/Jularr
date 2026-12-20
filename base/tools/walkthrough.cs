@@ -341,6 +341,19 @@ var skippedBehaviours = new List<string>();
     return distinct.Count == 0 ? 0 : 1;
 
     // ---- helpers ----
+    // the catalogue is one page per group (decision 816): opens the first group page that holds the selector (the groups as the bar of /base/catalog links them)
+    async Task OpenCatalogWith(string selector)
+    {
+        await Open(address + "/base/catalog");
+        var sel = System.Text.Json.JsonSerializer.Serialize(selector);
+        if (await Eval($"document.querySelector({sel}) !== null") == "true") return;
+        var groups = JsonNode.Parse(await Eval("JSON.stringify([...new Set([...document.querySelectorAll('a[href^=\"/base/catalog?group=\"]')].map(a => a.getAttribute('href')))])"))!.AsArray();
+        foreach (var g in groups.Select(n => (string)n!).Where(g => !g.Contains('&')))
+        {
+            await Open(address + g);
+            if (await Eval($"document.querySelector({sel}) !== null") == "true") return;
+        }
+    }
     // the Fetch domain pauses the requests of these patterns (a behaviour's own) and, with WALK_NODESK=1, the walk's top-level visits (keepPages); FetchOff keeps only the latter
     async Task FetchOn(params string[] patterns)
     {
@@ -1514,7 +1527,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await BehaveOwn("a right click on a table's header hides and shows a column the person may hide (wide)", async expect =>
         {
             // decision 445: the catalogue's explorer table marks its target and state columns Hideable
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("b-table[data-cols]");
             const string table = "b-table[data-cols]";
             expect(await Eval($"document.querySelectorAll('{table} thead th[data-col]').length >= 2") == "true", "the explorer of the catalogue has no column the person may hide");
             await Click($"{table} thead th.c-title", 0, button: "right");
@@ -1823,7 +1836,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("dropdown with search: same room, filter as you type, arrows, Enter, Escape, nothing found (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("b-dropdown[data-search]");
             const string dd = "b-dropdown[data-search]";
             expect(await Eval($"document.querySelector('{dd} .dd-button') !== null") == "true", "no dropdown button was made over the select");
             var room = await Q($"(() => {{ const a = document.querySelector('{dd} select').getBoundingClientRect(), b = document.querySelector('{dd} .dd-button').getBoundingClientRect(); return [a.width, a.height, b.width, b.height]; }})()");
@@ -1851,7 +1864,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("dropdown without search: type-ahead opens the list and jumps (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("b-dropdown:not([data-search])");
             const string dd = "b-dropdown:not([data-search])";
             await Eval($"document.querySelector('{dd} .dd-button').focus()");
             await Type("t");
@@ -1864,7 +1877,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         await SetView(375, 812);
         await Behave("dropdown on a phone is a sheet from below with a scrim", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("b-dropdown[data-search]");
             await Click("b-dropdown[data-search] .dd-button");
             // the sheet slides up 24 px (sheet-in); under load it was measured mid-slide, 2 px below the edge, so wait for it to rest
             await Eval("Promise.all((document.querySelector('.dd-list')?.getAnimations() ?? []).map(a => a.finished)).then(() => 1)");
@@ -1928,7 +1941,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
         // ---- step 7b: the chart, the day list, the category picker and the file drop of the catalogue (the live feed needs a stream of an app; its markup is tested, not walked) ----
         await Behave("chart: the tip with every value follows the pointer and the keys, and goes away (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-chart");
             expect(await Eval("document.querySelector('.ch-svg .ch-layer') !== null") == "true", "the server drew no layer");
             await Eval("document.querySelector('#c-chart').scrollIntoView()");
             await Eval("(() => { const p = document.querySelector('b-chart .ch-plot'), r = p.getBoundingClientRect(); p.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + 20, pointerType: 'mouse' })); return 1; })()");
@@ -1944,7 +1957,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("chart: the legend keys are buttons that hide and show a layer, the scale and the table stay (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-chart");
             // the script makes the keys buttons after the page loaded: wait for it, a busy machine is slow (the AI app's check, 13 Dec)
             expect(await Until("document.querySelectorAll('#c-chart .ch-legend button.ch-key[aria-pressed=true]').length === 4", 8000), "the four legend keys are not buttons that are pressed");
             var scale = await Eval("[...document.querySelectorAll('#c-chart .ch-y span')].map((s) => s.textContent).join('|')");
@@ -1975,7 +1988,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("day list: select lives in the action bar, the group without a date is last (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-day-list-without-a-date");
             var list = "#c-day-list-without-a-date b-days";
             expect(await Eval("document.querySelector('" + list + " .day-tools') === null") == "true", "the list kept its own Select button");
             expect(await Eval("document.querySelector('" + list + " section.day:last-child')?.dataset.day") == "none", "the group without a date is not the last one");
@@ -1991,7 +2004,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("day list: the earlier days load in place through the part, the address stays, the link goes (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-day-list");
             var before = int.Parse(await Eval("document.querySelectorAll('#c-day-list section.day').length"));
             await Eval("document.querySelector('#c-day-list .day-earlier a').scrollIntoView()");
             expect(await Until("document.querySelectorAll('#c-day-list section.day').length > " + before, 6000), "no earlier days came in place");
@@ -2002,7 +2015,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("category picker: typing narrows the tree, no match says so (wide)", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-category-picker");
             await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'bak'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
             expect(await Eval("[...document.querySelectorAll('#c-category-picker b-picker:first-of-type .cp-row[data-id]')].filter((r) => !r.hidden).map((r) => r.dataset.id).join()") == "food,bakery", "typing 'bak' did not leave Food and Bakery");
             await Eval("(() => { const i = document.querySelector('#c-category-picker input[type=search]'); i.value = 'zzz'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
@@ -2066,7 +2079,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
 
         await Behave("file drop: a dropped file is listed with its size and can be removed; a file that does not fit is refused", async expect =>
         {
-            await Open(address + "/base/catalog");
+            await OpenCatalogWith("#c-file-drop");
             expect(await Eval("document.querySelector('#c-file-drop .drop-send').disabled") == "true", "the send button is not disabled without a file");
             await Eval("(() => { const d = document.querySelector('#c-file-drop b-drop'), t = new DataTransfer(); t.items.add(new File(['a,b'], 'rows.csv', { type: 'text/csv' })); d.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: t })); return 1; })()");
             expect(await Eval("document.querySelectorAll('#c-file-drop .drop-file').length") == "1", "the dropped file is not in the list");

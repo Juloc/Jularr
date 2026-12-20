@@ -202,7 +202,7 @@ How to use: find the number here, then read only that rule: `grep -n 'AUTH-03 ' 
 - UI-22 (GUIDE) A click on a row opens the item's own page: facts on top, actions in one row.
 - UI-23 (GUIDE) On a phone an entry has two lines (name, key fact) and the rest in a panel.
 - UI-24 (withdrawn) *Why:* merged into UI-03.
-- UI-25 (GUIDE) Page actions stand in the top bar (UI-30); the bottom pill holds only places.
+- UI-25 (GUIDE) Page actions stand in the top bar (UI-30) or, with BaseAppOptions.ActionsDock, in the bottom dock on a...
 - UI-26 (GUIDE) One save per area, in the top bar.
 - UI-27 (GUIDE) Settings are one column of at most about 720 px.
 - UI-28 (GUIDE) The page keeps room at the bottom as high as the pill.
