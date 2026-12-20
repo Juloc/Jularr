@@ -124,6 +124,8 @@ public sealed class VpnSwitchPage(BaseSessionBridge bridge, SetConnectionVpnV1 s
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var key = c.Route("key") ?? "";
+        // Exactly "0" or "1": anything else is no switch.
+        if (form.Get("active") is not ("0" or "1")) return PageResult.Fail(Error.Invalid("invalid", "The switch must be on or off."));
         var data = new SetSourceVpnDataV1(form.Get("active") == "1");
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));

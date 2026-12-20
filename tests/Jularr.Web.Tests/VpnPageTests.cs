@@ -67,6 +67,11 @@ public sealed class VpnPageTests
         await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "0"), ("next", "/vpn"));
         Assert.Equal("false", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 1""")).Single());
 
+        // only "0" or "1" is a switch
+        var (odd, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-1", admin, ("active", "2"), ("next", "/vpn"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, odd);
+        Assert.Equal("false", (await db.ColumnAsync("""SELECT "UseVpn"::text FROM "AcquisitionConnections" WHERE "Id" = 1""")).Single());
+
         // SABnzbd is LAN-only: the backend refuses it and nothing changes
         var (refused, _, _) = await DownloadsPageTests.PostAsync(app, "/vpn/switch/connection-2", admin, ("active", "1"), ("next", "/vpn"));
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
