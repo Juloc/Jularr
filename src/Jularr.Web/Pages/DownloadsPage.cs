@@ -10,6 +10,8 @@ using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Core;
 
+using static Jularr.Web.Pages.DownloadViews;
+
 namespace Jularr.Web.Pages;
 
 /// <summary>
@@ -82,11 +84,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         return PageResult.Redirect(Address(client.Length == 0 ? null : client, page), "downloads.hint.done");
     }
 
-    private static string ClientKey(DownloadClientV1 client) => ReadDownloadClientsV1.Key(client.DownloadClientKindId, client.AcquisitionConnectionId);
-
     public override void Define(PageBody page)
     {
         page.Title("downloads.title");
+        page.Add(Tabs(Overview));
         page.Action(new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet));
         page.Action(new LinkButton(VpnPage.Path, "downloads.vpn_settings", ButtonKind.Quiet));
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
@@ -142,65 +143,9 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new Chips("downloads.clients", [.. chips]) { Wrap = true }.Write(ref h);
     }
 
-    /// <summary>A client that goes (wholly or in part) through the VPN but has no working tunnel.</summary>
-    private static bool NoTunnel(DownloadClientV1 client) => client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed && Tunnel(client) == TunnelState.None;
-
-    // SABnzbd and qBittorrent go by their connection's name; Jularr's own Usenet, torrent and direct clients by their kind (their name would be one server's or source's).
-    private static string ClientName(ref Html h, DownloadClientV1 client) => client.DownloadClientKindId switch
-    {
-        DownloadClientKind.Usenet => h.Plain("downloads.client.usenet"),
-        DownloadClientKind.Torrent => h.Plain("downloads.client.torrent"),
-        DownloadClientKind.Direct => h.Plain("downloads.client.direct"),
-        _ => client.Name
-    };
-
-    private enum TunnelState { None, Connecting, Connected }
-
-    private static TunnelState Tunnel(DownloadClientV1 client) => client.TunnelPhase switch
-    {
-        VpnTunnelPhase.Connected => TunnelState.Connected,
-        VpnTunnelPhase.Connecting => TunnelState.Connecting,
-        _ => TunnelState.None,
-    };
-
-    /// <summary>The words of a path and the badge kind that tones them.</summary>
-    private readonly record struct PathMark(string Text, BadgeKind Kind);
-
-    /// <summary>"VPN · NL", "VPN · connecting" or "no VPN tunnel": the tunnel a client that goes (wholly or in part) through the VPN uses.</summary>
-    private static PathMark TunnelMark(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
-    {
-        TunnelState.Connected => new(client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
-        TunnelState.Connecting => new(h.Plain("downloads.path.connecting"), BadgeKind.Wait),
-        _ => new(h.Plain("downloads.path.no_tunnel"), BadgeKind.Gone),
-    };
-
-    /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
-    private static PathMark PathOf(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
-    {
-        NetworkPathType.Vpn => TunnelMark(ref h, client),
-        NetworkPathType.Mixed => new(h.Plain("downloads.path.mixed"), BadgeKind.Neutral),
-        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => new(h.Plain("downloads.path.own_vpn"), BadgeKind.Ok),
-        NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => new(h.Plain("downloads.path.same_as_host"), BadgeKind.Danger),
-        NetworkPathType.External => new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
-        _ => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
-    };
-
-    /// <summary>One download's path: the choice of its own connection (the client's tunnel when it goes through the VPN), else its client's.</summary>
-    private static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
-    {
-        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
-        NetworkPathType.Direct => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
-        NetworkPathType.External => client is not null ? PathOf(ref h, client) : new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
-        _ => client is not null ? PathOf(ref h, client) : null,
-    };
-
     // ---- the rows ----
 
-    private DownloadClientV1? ClientOf(ActivityItemV1 item) => item.DownloadClientKindId is { } kind
-        ? _clients.FirstOrDefault(client => client.DownloadClientKindId == kind && (client.AcquisitionConnectionId is null || client.AcquisitionConnectionId == item.AcquisitionConnectionId))
-        : null;
-
-    private static string TitleOf(ActivityItemV1 item) => item.WorkTitle is { Length: > 0 } work ? work : item.Title;
+    private DownloadClientV1? ClientOf(ActivityItemV1 item) => DownloadViews.ClientOf(_clients, item);
 
     // "<client> · <path badge> · <done>/<size> · <ETA>": a piece that is not known is left out.
     private void SubLine(ref Html h, ActivityItemV1 item, bool open)
@@ -250,27 +195,4 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new ListRow(null, new Text(TitleOf(item)), line, new StateChip(key, tone)).Write(ref h);
     }
 
-    /// <summary>The words and the kind of the state chip: failed (fail), done (ok), everything else is on its way (wait).</summary>
-    private static (string Key, string Tone) State(ActivityItemV1 item)
-    {
-        if (item.OperationStatusTypeId == OperationStatusType.Failed) return ("downloads.state.failed", "fail");
-        if (item.IsWaiting) return ("downloads.state.waiting", "wait");
-        if (item.DownloadStateTypeId == DownloadStateType.Completed || item.OperationStatusTypeId == OperationStatusType.Completed) return ("downloads.state.completed", "ok");
-        return item.DownloadStateTypeId switch
-        {
-            DownloadStateType.Downloading => ("downloads.state.downloading", "wait"),
-            DownloadStateType.Paused => ("downloads.state.paused", "paused"),
-            DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving => ("downloads.state.processing", "wait"),
-            DownloadStateType.Resolving => ("downloads.state.resolving", "wait"),
-            _ => ("downloads.state.queued", "wait"),
-        };
-    }
-}
-
-internal delegate void WriteInto(ref Html h);
-
-/// <summary>A part made of what one row or line writes at once (a text with sizes and speeds in the person's language, which only the writer knows): it adds no markup of its own.</summary>
-internal sealed class Compose(WriteInto write) : IComponent
-{
-    public void Write(ref Html h) => write(ref h);
 }
