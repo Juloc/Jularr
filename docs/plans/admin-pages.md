@@ -81,7 +81,7 @@ the per-work event history sits on the work page. Activity's exact shape, and wh
 | Providers `/Admin/Providers` | Metadata providers: switch, key, test | Page save and instant switches mixed | Card, FormSwitch, FormControl, StateChip | **Owner 2026-12-20 (seen live):** one save for all cards (switches and keys together); "Test" checks at once with what is typed and keeps it; each card shows the provider's logo instead of the globe. |
 | Media servers `/Admin/Providers?view=servers` | Plex, Jellyfin, Emby: connect, sync, user mapping | Plex card is one big form; hidden by modules | Card, Form, Steps, Table | open |
 | Catalog `/Admin/Catalog` | Discover catalogues: mode, counts, rate, time windows | Mode not editable here | Card, Facts, Form, NumberBox | **Owner 2026-12-20 (seen live):** each catalogue card gets the choice live / lists only / whole; the Caching module on Modules loses its hidden sub-options. |
-| Storage `/Admin/Storage` | Storage connections, free space, add, long detail page | List and detail in one class | Card, NumberTrio, Meter, Form, Facts | open |
+| Storage `/Admin/Storage` | Storage connections, free space, add, long detail page | List and detail in one class | Card, NumberTrio, Meter, Form, Facts | **Owner 2026-12-20 (seen live):** each card names what lives on it (libraries, download folders, recycle bin, backups) with links there; deleting warns while something still uses it. Libraries are still created under Library. |
 | AI `/Admin/Ai` | Codex sign-in, usage, limits | Menu says AI, page is only Codex for translation | Card, Steps, Meter, Chart | open |
 
 ## Benutzer
