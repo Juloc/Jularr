@@ -30,7 +30,9 @@ Downloads as a page like SABnzbd (tiles, small queue and history tables, a full 
 **Owner 2026-12-20 (told in the Downloads chat):** Activity becomes what is running now: services and tasks (search, import, rename, maintenance ...);
 downloads show there as one running action per client or source (for example "Jularr Usenet: 3 downloads, 9 MB/s", linking to Downloads), never per work.
 The per-work queue (with "Import folder"), the download history and Blocked move to the Downloads area on base (`/downloads/queue`, `/downloads/history`);
-the per-work event history sits on the work page. Activity's exact shape, and whether it absorbs Tasks (Maintenance), is still to plan with the owner.
+the per-work event history sits on the work page. **Activity, owner 2026-12-20 (seen as a sketch):** one page in three groups: "Needs help" on top (failed tasks with Retry and Dismiss), "Running"
+(tasks such as scan, search, import, rename, backup with live progress, and one line per download client or source with count, speed and time left,
+linking to Downloads), "Waiting" (next runs, with a link to Schedule). Tasks under Maintenance goes into it; the count of tasks needing help moves to Activity.
 
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
@@ -108,7 +110,7 @@ base already has `/people` (list, role, block, delete, invite, history) and the 
 | Translation `/Admin/Instance/Translation` | Local book translation: progress, books, setup of the Ollama machines | Tabs inside a chip; technical words | Tabs, Card, RowList, JobPanel, Meter | **Owner 2026-12-20:** one page in two parts: on top what runs (book, progress) and the translated books; below, folded, "Setup" (machines, model, test); no tabs inside the chip, plain words. |
 | Speech `/Admin/Instance/Speech` | Read-aloud voices: search, filter, sample, activate | Download has no progress | Toolbar, FilterChips, RowList, FormSwitch, JobPanel | **Owner 2026-12-20 (seen live):** one sentence of explanation instead of the paragraph; one state per voice (off / loading 40 % / active); switching on shows the download live in the row; "Play sample" as a button; details (licence, checksum) folded. |
 | Server `/Admin/System` | Version, database, counts, tools | Overlaps Dashboard and Performance; no actions | Facts, Card, Table | open |
-| Tasks `/Admin/Jobs/Tasks` | What runs now: needs help, running, waiting | Tasks, Schedule, Queue and Activity: four lists of work | RowList, StateChip, JobPanel | open |
+| Tasks `/Admin/Jobs/Tasks` | What runs now: needs help, running, waiting | Tasks, Schedule, Queue and Activity: four lists of work | RowList, StateChip, JobPanel | **Owner 2026-12-20:** goes into Activity (see Betrieb). |
 | Schedule `/Admin/Jobs` | All background jobs, pause, run now, history | Pause three times per job; intervals set on Instance | Toolbar, FilterChips, RowList, Menu, BottomSheet | open |
 | Transcoding `/Admin/Transcoding` | Encoders, benchmark, settings | Proposal must be copied by hand | Card, Table, Facts, Form, JobPanel | open |
 | Performance `/Admin/Performance` | CPU, memory, response times, budgets | Developer words | NumberTrio, Chart, Table | open |
