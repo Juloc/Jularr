@@ -133,7 +133,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
             Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
 
-            // What Jularr.Web's hook does for a blocked person (PersonChangeData: disable, bump, revoke the rows); the old validation then refuses the cookie.
+            // What Jularr.Web's hook does for a blocked person (PersonChangeAccounts.BlockAsync: disable, bump, revoke the rows); the old validation then refuses the cookie.
             await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"IsEnabled\" = FALSE, \"CredentialRevision\" = \"CredentialRevision\" + 1 WHERE \"Id\" = 41; "
                 + "UPDATE \"AccountSessions\" SET \"RevokedAt\" = statement_timestamp() WHERE \"AccountId\" = 41 AND \"RevokedAt\" IS NULL");
             Assert.IsFalse((await StateAsync(host)).IsAuthenticated);

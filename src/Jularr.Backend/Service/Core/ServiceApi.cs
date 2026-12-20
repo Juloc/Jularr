@@ -542,6 +542,7 @@ namespace Jularr.Backend.Service.Core
             services.AddScoped(provider => new SessionAuthentication(provider.GetRequiredService<SqlDatabase>()));
             services.AddScoped(provider => new BaseSessionBridge(provider.GetService<SessionReader>(), provider.GetRequiredService<SessionAuthentication>(), provider.GetRequiredService<SqlDatabase>(),
                 provider.GetRequiredService<IOptions<AuthenticationOptions>>().Value, provider.GetRequiredService<TimeProvider>()));
+            services.AddSingleton(provider => new PersonChangeAccounts(provider.GetRequiredService<SqlDatabase>()));
             services.AddSingleton<TrustedProxies>();
 
 
@@ -727,6 +728,7 @@ namespace Jularr.Backend.Service.Core
                 .ConfigurePrimaryHttpMessageHandler(() => profile.ConfigurePrimary(handler?.Invoke() ?? (publicOnly ? PublicNetwork.CreateHandler()
                     : new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }))).RemoveAllLoggers();
             foreach (var make in profile.Handlers()) client.AddHttpMessageHandler(make);
+            if (profile.RouteHandler() is { } route) client.AddHttpMessageHandler(route);
         }
 
         private static Delegate CreateParameterHandler<TService, TParameters, TData>() where TService : Service<TParameters, TData> =>

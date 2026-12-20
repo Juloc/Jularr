@@ -64,7 +64,7 @@ public static class JularrWebHost
     /// <summary>Stage 1.3b: base's person changes reach Jularr's own accounts (one hook; the connection is BASE_DB, read when the hook is first used).</summary>
     public static void AddPersonChanged(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddSingleton(sp => new PersonChangeLogic(new PersonChangeData(configuration["BASE_DB"]!), sp.GetRequiredService<ILogger<PersonChangeLogic>>()));
+        services.AddSingleton(sp => new PersonChangeLogic(sp.GetRequiredService<PersonChangeAccounts>(), sp.GetRequiredService<ILogger<PersonChangeLogic>>()));
         services.AddSingleton<IPersonChanged, PersonChangedHook>();
     }
 
