@@ -10871,6 +10871,14 @@
    "This change is not available.",
    "Diese Änderung ist nicht möglich."
   ],
+  "errors.validation.lan_only": [
+   "This source is only reached on the local network and cannot go through the VPN.",
+   "Diese Quelle wird nur im lokalen Netz erreicht und kann nicht über das VPN laufen."
+  ],
+  "errors.validation.not_found": [
+   "The requested item was not found.",
+   "Der gewünschte Eintrag wurde nicht gefunden."
+  ],
   "errors.validation.invalid_file_type": [
    "This kind of file is not accepted here.",
    "Diese Dateiart wird hier nicht akzeptiert."
