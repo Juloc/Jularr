@@ -21,6 +21,7 @@ using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.Narou;
 using Jularr.Integrations.Logic.Opds;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Backend.Service.Admin.Wanted.V1
 {
@@ -36,10 +37,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly AnnasArchiveClient _annas;
         private readonly NarouClient _narou;
         private readonly RoutedClients _routes;
+        private readonly SourceBrowser _vpnBrowser;
         private readonly IDataProtector _protector;
 
-        public DirectSources(GutenbergClient gutenberg, OpdsClient opds, AnnasArchiveClient annas, NarouClient narou, RoutedClients routes, IDataProtectionProvider protection)
+        public DirectSources(GutenbergClient gutenberg, OpdsClient opds, AnnasArchiveClient annas, NarouClient narou, RoutedClients routes, IDataProtectionProvider protection,
+            [FromKeyedServices(BrowserRoutes.VpnBrowserKey)] SourceBrowser vpnBrowser)
         {
+            _vpnBrowser = vpnBrowser;
             _routes = routes;
             _gutenberg = gutenberg;
             _opds = opds;
@@ -372,8 +376,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             return new ReleaseOffer(name.Length <= 1000 ? name : name[..1000], source.Id, source.Name, source.Priority, guid, download, download.ToString(), sizeBytes, null, [stage]) { IsPart = isPart };
         }
 
-        // The clients of one call: the registered ones, and for the source's own kind the client over its tunnel when it chose VPN. Anna's Archive gets no
-        // browser then: the source browser leaves the host directly, so a check only it could pass goes to a person.
+        // The clients of one call: the registered ones, and for the source's own kind the client over its tunnel when it chose VPN. Anna's Archive then gets the
+        // second browser, whose every connection goes through a tunnel too (no tunnel: the page fails with vpn_unavailable, never directly).
         private async Task<SourceClients> OpenAsync(RouteScope scope, AcquisitionConnectionData source, CancellationToken ct)
         {
             if (!source.UseVpn) return new SourceClients(_gutenberg, _opds, _annas, _narou, null);
@@ -396,7 +400,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 }
                 case AcquisitionConnectionType.AnnasArchive:
                 {
-                    var routed = await _routes.OpenAsync(scope, true, _annas, ct, new NoSourceBrowser());
+                    var routed = await _routes.OpenAsync(scope, true, _annas, ct, _vpnBrowser);
                     return new SourceClients(_gutenberg, _opds, routed.Client, _narou, routed);
                 }
                 default:

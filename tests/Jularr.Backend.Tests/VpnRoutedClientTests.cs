@@ -243,7 +243,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Routed_AnnasArchive_HasNoDirectBrowser()
+        public async Task Routed_AnnasArchive_TakesTheBrowserItIsGiven()
         {
             var services = new ServiceCollection();
             services.AddSingleton(TimeProvider.System);
@@ -256,9 +256,145 @@ namespace Jularr.Backend.Tests
             await using var tunnel = new FakeTunnel(web.Port);
 
             using var routed = RoutedClients.Create<Jularr.Integrations.Logic.AnnasArchive.AnnasArchiveClient>(services.BuildServiceProvider(), Lease(tunnel),
-                new Jularr.Integrations.Logic.Browser.NoSourceBrowser());
+                new Jularr.Integrations.Logic.Browser.SourceBrowser(new Jularr.Integrations.Logic.Browser.BrowserOptions { ProfilePath = Path.Combine(Path.GetTempPath(), "jularr-vpn-browser-test") }));
 
             Assert.IsNotNull(routed.Client);
+        }
+
+        // The browser's loopback proxy with a route: what the browser asked for, as it answers.
+        private static async Task<string> ConnectViaProxyAsync(Jularr.Integrations.Data.Browser.IBrowserRoute route, string target, string? request = null)
+        {
+            using var proxy = new Jularr.Integrations.Logic.Browser.BrowserEgressProxy(route);
+            proxy.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxy.Port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("CONNECT " + target + " HTTP/1.1\r\nHost: " + target + "\r\n\r\n"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var text = new StringBuilder();
+            var buffer = new byte[1024];
+            var sent = false;
+            while (!timeout.IsCancellationRequested)
+            {
+                var read = await stream.ReadAsync(buffer, timeout.Token);
+                if (read == 0) break;
+                text.Append(Encoding.ASCII.GetString(buffer, 0, read));
+                if (request is not null && !sent && text.ToString().Contains("200 Connection Established"))
+                {
+                    sent = true;
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes(request));
+                }
+
+                if (request is null || text.ToString().Contains("hello")) break;
+            }
+
+            return text.ToString();
+        }
+
+        private sealed class FakeRoute(bool requiresVpn, Func<string, int, Task<Stream>>? connect = null) : Jularr.Integrations.Data.Browser.IBrowserRoute
+        {
+            public int Connects;
+
+            public Task<bool> RequiresVpnAsync(CancellationToken ct) => Task.FromResult(requiresVpn);
+
+            public Task<Stream> ConnectAsync(string host, int port, CancellationToken ct)
+            {
+                Interlocked.Increment(ref Connects);
+                return connect?.Invoke(host, port) ?? throw new TunnelUnavailableException("vpn_unavailable");
+            }
+        }
+
+        [TestMethod]
+        public async Task Browser_VpnOnAndNoTunnel_RefusesTheConnect_AndOpensNoDirectSocket()
+        {
+            // A name that only resolves far away: a direct attempt would need a local lookup and a socket, and could not answer 403.
+            var route = new FakeRoute(true);
+
+            var answer = await ConnectViaProxyAsync(route, "annas-archive.example.test:443");
+
+            StringAssert.Contains(answer, "403 Forbidden");
+            Assert.AreEqual(1, route.Connects, "The tunnel was asked once and nothing else.");
+        }
+
+        [TestMethod]
+        public async Task Browser_VpnOnAndRouteFails_RefusesTheConnect()
+        {
+            var route = new BrokenRoute();
+
+            var answer = await ConnectViaProxyAsync(route, "annas-archive.example.test:443");
+
+            StringAssert.Contains(answer, "403 Forbidden");
+        }
+
+        private sealed class BrokenRoute : Jularr.Integrations.Data.Browser.IBrowserRoute
+        {
+            public Task<bool> RequiresVpnAsync(CancellationToken ct) => throw new InvalidOperationException("The setting could not be read.");
+            public Task<Stream> ConnectAsync(string host, int port, CancellationToken ct) => throw new InvalidOperationException("Not asked.");
+        }
+
+        [TestMethod]
+        public async Task Browser_VpnOn_PrivateAddressInTheRequest_IsRefusedBeforeTheTunnel()
+        {
+            var route = new FakeRoute(true);
+
+            var answer = await ConnectViaProxyAsync(route, "127.0.0.1:443");
+
+            StringAssert.Contains(answer, "403 Forbidden");
+            Assert.AreEqual(0, route.Connects);
+        }
+
+        [TestMethod]
+        public async Task Browser_VpnOn_ConnectGoesThroughTheTunnelByHostName()
+        {
+            using var web = new FakeWeb("hello");
+            await using var tunnel = new FakeTunnel(web.Port);
+            var released = 0;
+            var lease = Lease(tunnel, () => released++);
+            var route = new FakeRoute(true, async (host, port) => await lease.ConnectAsync(host, port, CancellationToken.None));
+
+            // A name under .test never resolves here: only a tunnel that receives it unresolved can answer.
+            var answer = await ConnectViaProxyAsync(route, "annas-archive.example.test:443", "GET / HTTP/1.0\r\n\r\n");
+
+            StringAssert.Contains(answer, "200 Connection Established");
+            StringAssert.Contains(answer, "hello");
+            CollectionAssert.AreEqual(new[] { "annas-archive.example.test:443" }, tunnel.Requested.ToArray());
+        }
+
+        [TestMethod]
+        public async Task Browser_ResetConnections_ClosesOpenTunnels_AndTheNextConnectAsksTheRouteAgain()
+        {
+            using var web = new FakeWeb("hello");
+            await using var tunnel = new FakeTunnel(web.Port);
+            var lease = Lease(tunnel);
+            var route = new FakeRoute(true, async (host, port) => await lease.ConnectAsync(host, port, CancellationToken.None));
+            using var proxy = new Jularr.Integrations.Logic.Browser.BrowserEgressProxy(route);
+            proxy.Start();
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, proxy.Port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("CONNECT a.example.test:443 HTTP/1.1\r\nHost: a.example.test:443\r\n\r\n"));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var buffer = new byte[256];
+            Assert.IsTrue(Encoding.ASCII.GetString(buffer, 0, await stream.ReadAsync(buffer, timeout.Token)).Contains("200"));
+            Assert.AreEqual(1, route.Connects);
+
+            proxy.DropConnections();
+
+            Assert.AreEqual(0, await stream.ReadAsync(buffer, timeout.Token), "The open tunnel was closed.");
+            var again = await ConnectViaProxyAsync(route, "b.example.test:443");
+            Assert.AreEqual(2, route.Connects, "The next CONNECT asked the route again.");
+            Assert.IsNotNull(again);
+        }
+
+        [TestMethod]
+        public async Task Browser_VpnOff_KeepsTheDirectPathAndItsPublicCheck()
+        {
+            var route = new FakeRoute(false);
+
+            var answer = await ConnectViaProxyAsync(route, "127.0.0.1:443");
+
+            StringAssert.Contains(answer, "403 Forbidden");
+            Assert.AreEqual(0, route.Connects, "A direct browser never touches the tunnel.");
         }
 
         // A web server that answers every request with one body.

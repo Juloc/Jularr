@@ -1,5 +1,16 @@
 namespace Jularr.Integrations.Data.Browser
 {
+    // Where the browser's connections leave the host. A route that requires a VPN reaches the target only through a verified tunnel, by host name, and
+    // fails when there is none; it never falls back to a direct connection.
+    internal interface IBrowserRoute
+    {
+        // Asked for every connection: a failure counts as "required" for the caller that cannot ask (the connection is refused).
+        Task<bool> RequiresVpnAsync(CancellationToken ct);
+
+        // Only when a VPN is required. The stream's disposal ends the connection and the hold on the tunnel.
+        Task<Stream> ConnectAsync(string host, int port, CancellationToken ct);
+    }
+
     // A real browser reads what a plain request cannot: a page behind a browser check and the file it names.
     internal interface ISourceBrowser
     {

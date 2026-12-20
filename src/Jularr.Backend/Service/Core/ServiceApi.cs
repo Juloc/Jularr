@@ -495,10 +495,16 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<ISourceGateResolver, NoSourceGateResolver>();
             services.TryAddSingleton(provider => new BrowserPackages(provider.GetRequiredService<IOptions<BrowserOptions>>().Value));
             services.AddSingleton<SourceBrowser>(provider => new SourceBrowser(provider.GetRequiredService<IOptions<BrowserOptions>>().Value,
-                provider.GetRequiredService<BrowserPackages>()));
+                provider.GetRequiredService<BrowserPackages>(),
+                route: new BrowserRoutes(provider.GetRequiredKeyedService<SqlDatabase>(SqlLane.Worker), provider.GetRequiredService<NetworkRoutes>(), always: false)));
+            // The browser of the sources that chose VPN: its own process and profile, and every connection through a tunnel.
+            services.AddKeyedSingleton(BrowserRoutes.VpnBrowserKey, (provider, _) => new SourceBrowser(provider.GetRequiredService<IOptions<BrowserOptions>>().Value,
+                provider.GetRequiredService<BrowserPackages>(), route: new BrowserRoutes(provider.GetRequiredKeyedService<SqlDatabase>(SqlLane.Worker),
+                    provider.GetRequiredService<NetworkRoutes>(), always: true), profileFolder: "vpn"));
             services.AddSingleton<ISourceBrowser>(provider => provider.GetRequiredService<SourceBrowser>());
             services.AddSingleton<IBrowserInteraction>(provider => provider.GetRequiredService<SourceBrowser>());
-            services.TryAddSingleton<BrowserAssistance>();
+            services.TryAddSingleton(provider => new BrowserAssistance(provider.GetRequiredService<IBrowserInteraction>(), provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredKeyedService<SourceBrowser>(BrowserRoutes.VpnBrowserKey)));
             services.TryAddSingleton<SourceGateRelease>();
             services.TryAddSingleton<VpnTunnels>();
             services.TryAddSingleton<NetworkRoutes>();

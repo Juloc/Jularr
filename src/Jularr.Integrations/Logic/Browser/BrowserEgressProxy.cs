@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Jularr.Integrations.Data.Browser;
 using Jularr.Integrations.Logic.Common;
 
 namespace Jularr.Integrations.Logic.Browser
@@ -8,7 +9,9 @@ namespace Jularr.Integrations.Logic.Browser
     // Browser subprocesses may only open HTTPS tunnels to publicly resolved endpoints.
     // A fresh public-only DNS resolution is used for the actual socket to prevent rebinding
     // between page validation and connection. The proxy binds only to loopback.
-    internal sealed class BrowserEgressProxy : IDisposable
+    // With a route that requires a VPN, the host name goes to the tunnel unresolved and there is no direct socket behind it: a refused or failed tunnel
+    // refuses the CONNECT.
+    internal sealed class BrowserEgressProxy(IBrowserRoute? route = null) : IDisposable
     {
         private const int MaximumHeaderBytes = 8192;
         private const int MaximumClients = 64;
@@ -20,6 +23,7 @@ namespace Jularr.Integrations.Logic.Browser
         private readonly SemaphoreSlim _slots = new(MaximumClients, MaximumClients);
         private readonly object _gate = new();
         private readonly HashSet<Task> _clients = [];
+        private CancellationTokenSource _generation = new();
         private Task? _accept;
         private bool _disposed;
 
@@ -52,7 +56,7 @@ namespace Jularr.Integrations.Logic.Browser
                     continue;
                 }
 
-                var task = HandleAsync(incoming);
+                var task = HandleAsync(incoming, Volatile.Read(ref _generation).Token);
                 lock (_gate) _clients.Add(task);
                 _ = task.ContinueWith(done =>
                 {
@@ -62,10 +66,10 @@ namespace Jularr.Integrations.Logic.Browser
             }
         }
 
-        private async Task HandleAsync(TcpClient incoming)
+        private async Task HandleAsync(TcpClient incoming, CancellationToken generation)
         {
             using (incoming)
-            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token))
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, generation))
             {
                 deadline.CancelAfter(TimeSpan.FromSeconds(30));
                 try
@@ -75,6 +79,24 @@ namespace Jularr.Integrations.Logic.Browser
                     if (!TryConnectAddress(header, out var hostname))
                     {
                         await stream.WriteAsync(Denied, deadline.Token);
+                        return;
+                    }
+
+                    // A route that cannot say whether a VPN is required, or fails, ends the request here: nothing is tried directly.
+                    var viaVpn = false;
+                    if (route is not null)
+                    {
+                        try { viaVpn = await route.RequiresVpnAsync(deadline.Token); }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            await stream.WriteAsync(Denied, CancellationToken.None);
+                            return;
+                        }
+                    }
+
+                    if (viaVpn)
+                    {
+                        await TunnelAsync(stream, hostname, route!, deadline);
                         return;
                     }
 
@@ -105,6 +127,39 @@ namespace Jularr.Integrations.Logic.Browser
                 {
                     // Failed closed: never fall back to a direct browser socket.
                 }
+            }
+        }
+
+        // The name is not looked up here; only an address written in the request can be checked, the far side resolves a name.
+        private static async Task TunnelAsync(NetworkStream stream, string hostname, IBrowserRoute route, CancellationTokenSource deadline)
+        {
+            if (IPAddress.TryParse(hostname.Trim('[', ']'), out var literal) && !PublicNetwork.IsPublic(literal))
+            {
+                await stream.WriteAsync(Denied, deadline.Token);
+                return;
+            }
+
+            Stream upstream;
+            try
+            {
+                upstream = await route.ConnectAsync(hostname, 443, deadline.Token);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                await stream.WriteAsync(Denied, CancellationToken.None);
+                return;
+            }
+
+            await using (upstream)
+            {
+                await stream.WriteAsync(Granted, deadline.Token);
+                deadline.CancelAfter(TimeSpan.FromMinutes(10));
+                var send = stream.CopyToAsync(upstream, deadline.Token);
+                var receive = upstream.CopyToAsync(stream, deadline.Token);
+                await Task.WhenAny(send, receive);
+                await deadline.CancelAsync();
+                try { await Task.WhenAll(send, receive); }
+                catch (OperationCanceledException) { }
             }
         }
 
@@ -139,6 +194,9 @@ namespace Jularr.Integrations.Logic.Browser
             hostname = target.IdnHost;
             return hostname.Length is > 0 and <= 253;
         }
+
+        // Closes every open connection and every one still being set up; the next CONNECT asks the route again.
+        public void DropConnections() => Interlocked.Exchange(ref _generation, new CancellationTokenSource()).Cancel();
 
         public void Dispose()
         {

@@ -66,8 +66,15 @@ namespace Jularr.Integrations.Logic.Browser
         private readonly SourcePacing _pacing;
         private readonly TimeProvider _time;
 
-        public SourceBrowser(BrowserOptions options, BrowserPackages? packages = null, TimeProvider? time = null)
+        private readonly IBrowserRoute? _route;
+        private readonly bool _second;
+
+        // `route`: where this browser's connections leave the host (null: always directly). `profileFolder` gives a second browser its own profile beside the
+        // first one's, so a browser behind a VPN never shares cookies or a running process with the direct one.
+        public SourceBrowser(BrowserOptions options, BrowserPackages? packages = null, TimeProvider? time = null, IBrowserRoute? route = null, string? profileFolder = null)
         {
+            _route = route;
+            _second = profileFolder is not null;
             _options = options;
             _packages = packages;
             _path = ResolvePath(options.Path);
@@ -76,6 +83,7 @@ namespace Jularr.Integrations.Logic.Browser
             var profileRoot = packages is not null && options.Path is null && string.IsNullOrWhiteSpace(options.RemoteAddress)
                 ? Path.Combine(options.ProfilePath, "managed")
                 : options.ProfilePath;
+            if (profileFolder is not null) profileRoot = Path.Combine(profileRoot, profileFolder);
             _profile = Path.Combine(profileRoot, "profile");
             _downloads = Path.Combine(profileRoot, "downloads");
             // The waits live beside the profile: they outlast a restart, and a new client starts without them.
@@ -701,6 +709,15 @@ namespace Jularr.Integrations.Logic.Browser
             }
         }
 
+        // Drops every open connection of the browser's proxy, so the next one is routed by what is set now. Whatever changes the route (the writer of
+        // InstanceSettings.BrowserUseVpn) must call this in the same request: a tunnel that was opened directly lives for minutes and would otherwise
+        // outlast the switch. The browser reconnects by itself; its pages are not closed.
+        public Task ResetConnectionsAsync()
+        {
+            _egress?.DropConnections();
+            return Task.CompletedTask;
+        }
+
         // The browser starts on the first use and keeps its profile, so the source's check is passed once.
         private async Task StartBrowserAsync(CancellationToken ct)
         {
@@ -717,9 +734,11 @@ namespace Jularr.Integrations.Logic.Browser
                 Note("reconnect", "the browser connection was closed; it is connected again");
             }
 
-            // A browser that already runs elsewhere is used as it is; its profile is its own.
+            // A browser that already runs elsewhere is used as it is; its profile is its own. Its connections cannot be sent through a tunnel from here.
             if (!string.IsNullOrWhiteSpace(_options.RemoteAddress))
             {
+                if (_route is not null && await _route.RequiresVpnAsync(ct))
+                    throw new SourceBrowserException("A browser that runs elsewhere cannot be sent through the VPN.");
                 await UseRemoteBrowserAsync(ct);
                 return;
             }
@@ -754,12 +773,12 @@ namespace Jularr.Integrations.Logic.Browser
             ClearCaches(_profile);
 
             // A browser with a chosen port answers the source's check; one that picks its own does not.
-            var port = _options.Port > 0 ? _options.Port : FreePort();
+            var port = _options.Port > 0 && !_second ? _options.Port : FreePort();
             var executable = BrowserPath ?? throw new SourceBrowserException("Chrome is not installed.");
             var arguments = $"--remote-debugging-port={port} --user-data-dir=\"{_profile}\" --disk-cache-size={DiskCacheBytes} --no-first-run --no-default-browser-check --window-size=1280,900 about:blank";
             if (!_options.AllowPrivateAddressesForTests)
             {
-                _egress = new BrowserEgressProxy();
+                _egress = new BrowserEgressProxy(_route);
                 _egress.Start();
                 arguments += $" --proxy-server=http://127.0.0.1:{_egress.Port} --proxy-bypass-list=\"<-loopback>\" --disable-quic --force-webrtc-ip-handling-policy=disable_non_proxied_udp";
             }
