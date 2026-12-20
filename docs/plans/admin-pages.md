@@ -22,11 +22,13 @@ Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the own
 
 ## Betrieb
 
+Downloads as a page like SABnzbd (tiles, small queue and history tables, a full list below) is decided in the Downloads chat, not here.
+
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
-| Dashboard `/Admin/Dashboard` | Four figure tiles, 24 h chart, last downloads live, service health with "Check now", storage split | Health, downloads and storage page in one; tiles differ by right | HeroCard, NumberTrio, Chart, RowList, StateChip, Meter | open |
-| Queue `/Admin/Queue` | Open downloads live (11 columns), pause, retry, remove, details drawer, bulk, manual import of a folder | Actions in four places (row, drawer, bulk bar, dock); "Files" view hidden; remove dialog with two radio groups; "Manual import" vs "Import" | Table, TableSelection, FilterChips, Meter, StateChip, SidePanel, FormDialog, ConfirmDialog, ActionBar, Pager | open |
-| History `/Admin/Queue/History` | Events (grabbed, imported, failed ...) with groups and details | Navigation chips and group chips in one row; also a tab on the work page | Timeline or RowList, FilterChips, SidePanel, Facts, Pager | open |
+| Dashboard `/Admin/Dashboard` | Four figure tiles, 24 h chart, last downloads live, service health with "Check now", storage split | Health, downloads and storage page in one; tiles differ by right | HeroCard, NumberTrio, Chart, RowList, StateChip, Meter | **New design (owner 2026-12-20):** one look at what happens now and what needs action now or soon. Shows only what the installation uses (all modules, only a player for viewers, only a downloader ...): live streams, server load, downloads and speed, storage, services and connections; on top what must be handled now or soon. Layout still to be drawn with the owner. |
+| Queue `/Admin/Queue` | Open downloads live (11 columns), pause, retry, remove, details drawer, bulk, manual import of a folder | Actions in four places (row, drawer, bulk bar, dock); "Files" view hidden; remove dialog with two radio groups; "Manual import" vs "Import" | Table, TableSelection, FilterChips, Meter, StateChip, SidePanel, FormDialog, ConfirmDialog, ActionBar, Pager | **Owner 2026-12-20:** actions on the row (pause, retry, remove) and bulk actions in a bar above the list once rows are chosen; no floating dock; the side panel only shows details. "Manual import" is renamed "Import folder" and stays here. |
+| History `/Admin/Queue/History` | Events (grabbed, imported, failed ...) with groups and details | Navigation chips and group chips in one row; also a tab on the work page | Timeline or RowList, FilterChips, SidePanel, Facts, Pager | **Owner 2026-12-20:** one history part; the work page shows the same, filtered to the work. |
 | Blocked `/Admin/Queue/Blocked` | Blocked releases, Unblock per row | No bulk, no manual add | RowList, PostButton, Pager, EmptyState | open |
 
 ## Inhalt
@@ -34,7 +36,7 @@ Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the own
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
 | Works `/Admin/Works` | All titles as posters, overview or table; search, sort, filter drawer, monitor switch, bulk change and delete, add | Filters hidden in a drawer; "Search filtered" vs "Search all"; bulk actions in the dock; column picker per browser | Toolbar, SearchField, FilterChips, Table, TableSelection, Card, FormDialog, SidePanel, FormSwitch, SplitButton, JobPanel | open |
-| Import `/Admin/Import` | Many titles from a JSON list: upload, preview with matches, import, job report | JSON by hand; three ways of running; name clash with Queue's manual import | FileDrop, Form, Table, FormSwitch, StateChip, JobPanel, Steps | open |
+| Import `/Admin/Import` | Many titles from a JSON list: upload, preview with matches, import, job report | JSON by hand; three ways of running; name clash with Queue's manual import | FileDrop, Form, Table, FormSwitch, StateChip, JobPanel, Steps | **Owner 2026-12-20:** renamed "Import list" (the Queue's is "Import folder"); the rest open. |
 | Unidentified `/Admin/Library/Unmatched` | Library files without a title; assign or find at a provider | Called Unidentified and Unmatched; assign form inline in every row | RowList, FormDialog, SearchField, Pager | open |
 | AniList matches `/Admin/Works/Matches` | Titles with an unsure AniList entry: pick one, enter a number, or none | Bare forms, no cover, no link to the title | Card, RowList, PostButton, NumberBox, FormDialog | open |
 | Work page `/Admin/Works/{id}` | One title: hero, monitor, search, edit, delete; tabs seasons or volumes, history, manage files, markers, metadata | 2660 lines, five layouts by media type; the same search in four places; "Files" vs "Manage files"; Markers leaves the page | HeroCard, NumberStrip, Tabs, FoldCard, Table, StateChip, Meter, FormDialog, ConfirmDialog, Facts, FileDrop | open |
