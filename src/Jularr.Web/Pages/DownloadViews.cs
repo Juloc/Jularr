@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// <summary>What the pages of the Downloads area share: the clients' names and paths, a download's state, the tab row, the filters in an address and one read of the activity list. The overview, the queue and the history all use these, so a badge or a state reads the same everywhere.</summary>
 internal static class DownloadViews
 {
-    public const string Overview = "/downloads", Queue = "/downloads/queue", History = "/downloads/history", Vpn = "/downloads/vpn";
+    public const string Overview = "/downloads", Queue = "/downloads/queue", History = "/downloads/history", Vpn = "/downloads/vpn", Blocked = "/downloads/blocked";
 
     /// <summary>A page of the queue and the history holds this many rows.</summary>
     public const int PageSize = 25;
@@ -28,6 +28,7 @@ internal static class DownloadViews
         new NavLink(Overview, "downloads.tab.overview", current == Overview),
         new NavLink(Queue, "downloads.tab.queue", current == Queue),
         new NavLink(History, "downloads.tab.history", current == History),
+        new NavLink(Blocked, "downloads.tab.blocked", current == Blocked),
         new NavLink("/Admin/Downloads/Servers", "downloads.tab.servers"),
         new NavLink("/Admin/Downloads/Speed", "downloads.tab.speed"),
         new NavLink("/Admin/Downloads/Clients", "downloads.tab.clients"),
