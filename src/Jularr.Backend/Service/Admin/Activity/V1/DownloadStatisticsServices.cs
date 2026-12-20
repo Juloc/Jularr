@@ -114,6 +114,9 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             var days = (await Context.ReadSql.ReadListAsync<DownloadDayRowData>(daySql, CancellationToken))
                 .Select(row => new DownloadDayV1(row.Day, row.CompletedCount, row.CompletedBytes, row.FailedCount, DownloadStatisticsMath.SuccessPercent(row.CompletedCount, row.FailedCount)));
 
+            // Mount names and VPN profile names are for the people who may manage them (media.read alone also reaches the media managers); others get empty lists.
+            var granted = ServiceGate.GetPermissions(Auth.AccountId, Auth.ProfileId, Auth.ProfileOwnerAccountId, Auth.AccountRoleTypeId, Auth.IsDevice);
+
             // The download storages: each area's two folders on their mounts, with what the mount's last check measured.
             var storageSql = new SqlStatement();
             storageSql.Statement =
@@ -135,7 +138,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     settings."DownloadStorageAreaId",
                     folder."IsComplete";
                 """;
-            var storages = (await Context.ReadSql.ReadListAsync<DownloadStorageRowData>(storageSql, CancellationToken))
+            var storages = (!granted.Contains("acquisition.manage") ? [] : await Context.ReadSql.ReadListAsync<DownloadStorageRowData>(storageSql, CancellationToken))
                 .Select(row => new DownloadStorageSpaceV1(row.DownloadStorageAreaId, row.IsComplete, row.StorageMountId, row.Name, row.FreeBytes, row.TotalBytes, row.ReserveBytes));
 
             // The tunnels of the VPN profiles (only their names), when the VPN module is on.
@@ -153,7 +156,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     profile."Id"
                 LIMIT 100;
                 """;
-            var tunnels = (await Context.ReadSql.ReadListAsync<VpnProfileNameData>(vpnSql, CancellationToken)).Select(profile =>
+            var tunnels = (!granted.Contains("instance.settings.read") ? [] : await Context.ReadSql.ReadListAsync<VpnProfileNameData>(vpnSql, CancellationToken)).Select(profile =>
             {
                 var tunnel = _tunnels.Read(profile.Id);
                 return new DownloadTunnelV1(profile.Id, profile.Name, tunnel.Phase, tunnel.StartedAt,

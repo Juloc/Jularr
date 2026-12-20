@@ -4649,6 +4649,14 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(spaces.All(space => space is { DownloadStorageAreaId: DownloadStorageArea.Usenet, FreeBytes: 4000, TotalBytes: 10000, ReserveBytes: 1000 } && space.StorageMountId == mount));
             var tunnel = statistics.Tunnels.Single();
             Assert.AreEqual(("Tunnel A", Jularr.Backend.Data.Admin.Network.V1.VpnTunnelPhase.Stopped, null, 0L, 0L), (tunnel.Name, tunnel.Phase, tunnel.UptimeSeconds, tunnel.ReceivedBytes, tunnel.SentBytes));
+
+            // A media manager may read media but not the settings: speeds and days stay, mount and VPN profile names do not.
+            await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"AccountRoleTypeId\" = 3 WHERE \"Id\" = 41");
+            using var limited = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/activity/download-statistics");
+            Assert.AreEqual(HttpStatusCode.OK, limited.StatusCode, await limited.Content.ReadAsStringAsync());
+            var reduced = (await limited.Content.ReadFromJsonAsync<DownloadStatisticsV1>())!;
+            Assert.AreEqual((0, 0), (reduced.Tunnels.Count, reduced.Storages.Count));
+            Assert.AreEqual((7, true), (reduced.Days.Count, reduced.Speeds.Count > 0));
         }
 
         private static async Task<Host> CreateHostAsync(string storage, string downloads, FakeUsenet usenet, bool razor = false, IReadOnlyList<string>? downloadAreas = null)
