@@ -25,6 +25,11 @@ Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the own
 
 Downloads as a page like SABnzbd (tiles, small queue and history tables, a full list below) is decided in the Downloads chat, not here.
 
+**Owner 2026-12-20 (told in the Downloads chat):** Activity becomes what is running now: services and tasks (search, import, rename, maintenance ...);
+downloads show there as one running action per client or source (for example "Jularr Usenet: 3 downloads, 9 MB/s", linking to Downloads), never per work.
+The per-work queue (with "Import folder"), the download history and Blocked move to the Downloads area on base (`/downloads/queue`, `/downloads/history`);
+the per-work event history sits on the work page. Activity's exact shape, and whether it absorbs Tasks (Maintenance), is still to plan with the owner.
+
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
 | Dashboard `/Admin/Dashboard` | Four figure tiles, 24 h chart, last downloads live, service health with "Check now", storage split | Health, downloads and storage page in one; tiles differ by right | HeroCard, NumberTrio, Chart, RowList, StateChip, Meter | **New design (owner 2026-12-20):** one look at what happens now and what needs action now or soon. Shows only what the installation uses (all modules, only a player for viewers, only a downloader ...): live streams, server load, downloads and speed, storage, services and connections; on top what must be handled now or soon. Layout still to be drawn with the owner. |
