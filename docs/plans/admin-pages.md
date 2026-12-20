@@ -34,17 +34,19 @@ Downloads as a page like SABnzbd (tiles, small queue and history tables, a full 
 
 ## Inhalt
 
+**Owner 2026-12-20:** finding a title at a provider is one shared dialog (add, work page rematch, Unidentified, Import list); only what happens after the choice differs.
+
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
 | Works `/Admin/Works` | All titles as posters, overview or table; search, sort, filter drawer, monitor switch, bulk change and delete, add | Filters hidden in a drawer; "Search filtered" vs "Search all"; bulk actions in the dock; column picker per browser | Toolbar, SearchField, FilterChips, Table, TableSelection, Card, FormDialog, SidePanel, FormSwitch, SplitButton, JobPanel | **Owner 2026-12-20:** the same filter dialog as the user pages; the admin sees every filter in "All", each marked with the media types it works for ("only films, series"), plus a group "Management" (monitored, library, quality profile, missing files, upgrade possible, unidentified). No paging: all titles load and scroll endlessly, pictures load when they come into view (an exception to the 25 rows of admin lists). Bulk actions in the floating dock. A button "View" on every row and on the work page opens the user's details page (playing happens there); the user's details page has "Manage" for admins. |
 | Import `/Admin/Import` | Many titles from a JSON list: upload, preview with matches, import, job report | JSON by hand; three ways of running; name clash with Queue's manual import | FileDrop, Form, Table, FormSwitch, StateChip, JobPanel, Steps | **Owner 2026-12-20:** renamed "Import list" (the Queue's is "Import folder"); the rest open. |
-| Unidentified `/Admin/Library/Unmatched` | Library files without a title; assign or find at a provider | Called Unidentified and Unmatched; assign form inline in every row | RowList, FormDialog, SearchField, Pager | open |
+| Unidentified `/Admin/Library/Unmatched` | Library files without a title; assign or find at a provider | Called Unidentified and Unmatched; assign form inline in every row | RowList, FormDialog, SearchField, Pager | **Owner 2026-12-20:** called "Unidentified" everywhere, stays under Works; a slim list (file, library, size, suggestion) and "Assign" on the row opens the shared title search. |
 | AniList matches `/Admin/Works/Matches` | Titles with an unsure AniList entry: pick one, enter a number, or none | Bare forms, no cover, no link to the title | Card, RowList, PostButton, NumberBox, FormDialog | open |
 | Work page `/Admin/Works/{id}` | One title: hero, monitor, search, edit, delete; tabs seasons or volumes, history, manage files, markers, metadata | 2660 lines, five layouts by media type; the same search in four places; "Files" vs "Manage files"; Markers leaves the page | HeroCard, NumberStrip, Tabs, FoldCard, Table, StateChip, Meter, FormDialog, ConfirmDialog, Facts, FileDrop | open |
 | Libraries `/Admin/Library` | Library roots with counts, scan, add library | Mounts live in Storage; scan has no link to its task | NumberTrio, Table, PostButton, FormDialog | open |
 | All files `/Admin/Library/Files` | Every stored file, paged | Library filter only through a link; three things in one cell | Table, TableMenu, Pager, SearchField | open |
 | Rename `/Admin/Library/Rename` | Rename plan for all libraries, plan again, apply | Naming rules on another page; apply at the bottom, no question | Table, PostButton, ConfirmDialog, Notice, Pager | open |
-| Files & versions `/Admin/Library/Versions` | Settings for replaced files and the recycle bin | Name says versions, page shows none | Form, FormSwitch, FormSelect, NumberBox | open |
+| Files & versions `/Admin/Library/Versions` | Settings for replaced files and the recycle bin | Name says versions, page shows none | Form, FormSwitch, FormSelect, NumberBox | **Owner 2026-12-20:** moves to System → Settings as "Replaced files", next to Naming; Library keeps Libraries, All files, Rename. |
 
 ## Arr+
 
