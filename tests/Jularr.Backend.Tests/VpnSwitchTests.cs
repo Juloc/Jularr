@@ -64,7 +64,7 @@ namespace Jularr.Backend.Tests
                         return (IReadOnlyDictionary<string, bool>)rows.ToDictionary(row => row.Key, row => row.UseVpn, StringComparer.OrdinalIgnoreCase);
                     }, async ct => await acquire(), TimeProvider.System);
                 });
-                services.AddSingleton(provider => new VpnRouteCaches(provider.GetRequiredService<ProviderRoutes>(), resetBrowser ?? (() => Task.CompletedTask), () => Task.CompletedTask));
+                services.AddSingleton(provider => new VpnRouteCaches(provider.GetRequiredService<ProviderRoutes>(), provider.GetRequiredService<NetworkRoutes>(), resetBrowser ?? (() => Task.CompletedTask), () => Task.CompletedTask));
             });
             using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
@@ -250,6 +250,75 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("vpn_unavailable", failure.Code, "The cached lease was dropped: the next call asked for a tunnel again.");
             Assert.AreEqual(2, acquired());
             Assert.AreEqual(0, direct.Accepted, "Never a direct connection.");
+        }
+    
+        [TestMethod]
+        public async Task ProviderChoices_ReadBeforeAForget_AreNotKeptAfterIt()
+        {
+            var reads = 0;
+            var useVpn = false;
+            var release = new TaskCompletionSource();
+            using var routes = new ProviderRoutes(async ct =>
+            {
+                var answer = useVpn;
+                if (Interlocked.Increment(ref reads) == 1) await release.Task;
+                return (IReadOnlyDictionary<string, bool>)new Dictionary<string, bool> { ["tmdb"] = answer };
+            }, _ => throw new TunnelUnavailableException("vpn_unavailable"), TimeProvider.System);
+
+            // A read starts (it sees the old choice), the switch is committed and forgotten, then the read ends.
+            var first = routes.UsesVpnAsync(["tmdb"], CancellationToken.None);
+            await Task.Delay(100);
+            useVpn = true;
+            routes.Forget();
+            release.SetResult();
+            Assert.IsFalse(await first, "The caller that started before the switch may have the old answer.");
+
+            Assert.IsTrue(await routes.UsesVpnAsync(["tmdb"], CancellationToken.None), "The old answer was not kept.");
+            Assert.AreEqual(2, reads);
+        }
+
+        [TestMethod]
+        public async Task DirectUsenetPass_SwitchedToVpn_EndsAtOnce_AndOpensNoNewDirectConnection()
+        {
+            await using var news = new UsenetTests.FakeNewsServer("reader", "news-secret");
+            news.Publish("slow.mkv", new byte[3_000], 30);
+            var files = Jularr.Integrations.Logic.Usenet.NzbReader.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(news.Nzb("slow.mkv")))).Files;
+            var directory = Path.Combine(Path.GetTempPath(), "jularr-switch-" + Guid.NewGuid().ToString("N"));
+            await using var tunnels = new VpnTunnels(Microsoft.Extensions.Options.Options.Create(new VpnOptions { WireproxyPath = Path.Combine(directory, "none"), WorkPath = Path.Combine(directory, "work"), CheckAliveAddress = null }),
+                new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<VpnTunnels>.Instance);
+            var routes = new NetworkRoutes(tunnels, TimeProvider.System);
+            var vpn = false;
+            var watch = new DirectRouteWatch(routes, (_, _) => Task.FromResult(vpn));
+            var connects = 0;
+            var server = new Jularr.Integrations.Data.Usenet.UsenetServer("127.0.0.1", news.Port, false, "reader", "news-secret", 1, async (host, port, token) =>
+            {
+                Interlocked.Increment(ref connects);
+                var client = new TcpClient { NoDelay = true };
+                await client.ConnectAsync(host, port, token);
+                return client.GetStream();
+            });
+            await using var downloader = new Jularr.Integrations.Logic.Usenet.UsenetDownloader();
+            using var staging = new LibraryTests.TemporaryDirectory();
+            var articles = 0;
+            using var scope = watch.Begin(1, CancellationToken.None);
+            var pass = downloader.DownloadAsync(server, files, staging.Path, new HashSet<string>(), DateTimeOffset.UtcNow.AddSeconds(30), 1_000_000, CancellationToken.None, 0, null, async (_, ct) =>
+            {
+                // Every article takes its time; the third one is when the switch is committed.
+                if (Interlocked.Increment(ref articles) == 3)
+                {
+                    vpn = true;
+                    routes.Changed();
+                }
+
+                await Task.Delay(100, ct);
+            }, null, scope.Token);
+            var progress = await pass;
+            var seen = connects;
+
+            Assert.IsTrue(scope.Switched);
+            Assert.IsTrue(progress.Done.Count is > 0 and < 30, "The pass ended with articles left: " + progress.Done.Count);
+            await Task.Delay(500);
+            Assert.AreEqual(seen, connects, "No connection after the pass ended.");
         }
     }
 }

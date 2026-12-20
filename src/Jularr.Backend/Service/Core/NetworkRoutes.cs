@@ -9,6 +9,24 @@ namespace Jularr.Backend.Service.Core
     // a source that chose VPN is never reached directly.
     public sealed class NetworkRoutes(VpnTunnels tunnels, TimeProvider time)
     {
+        private long _epoch;
+        private CancellationTokenSource _change = new();
+
+        /// <summary>
+        /// The route epoch: it rises on every switch of a source's VPN choice and on every profile stop or delete (<see cref="Changed"/>). Work that runs for a long time on a route it chose earlier
+        /// (a browser connection about to dial, a download pass) compares it with the one it started under, so a switch is honoured at once and not only by the next call.
+        /// </summary>
+        internal long Epoch => Interlocked.Read(ref _epoch);
+
+        /// <summary>Cancelled at the next <see cref="Changed"/>.</summary>
+        internal CancellationToken ChangeToken => Volatile.Read(ref _change).Token;
+
+        internal void Changed()
+        {
+            Interlocked.Increment(ref _epoch);
+            Interlocked.Exchange(ref _change, new CancellationTokenSource()).Cancel();
+        }
+
         internal async Task<VpnLease?> AcquireAsync(LogicContext context, bool useVpn, CancellationToken ct)
         {
             // Direct touches neither the database nor a tunnel.

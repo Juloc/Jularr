@@ -64,14 +64,17 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly DownloadSpeeds _speeds;
         private readonly NetworkRoutes _routes;
 
-        public UsenetJob(UsenetDownloader downloader, ArchiveTools tools, IDataProtectionProvider protection, DownloadSpeeds speeds, NetworkRoutes routes)
+        public UsenetJob(UsenetDownloader downloader, ArchiveTools tools, IDataProtectionProvider protection, DownloadSpeeds speeds, NetworkRoutes routes, DirectRouteWatch? watch = null)
         {
+            _watch = watch;
             _routes = routes;
             _speeds = speeds;
             _downloader = downloader;
             _tools = tools;
             _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
         }
+
+        private readonly DirectRouteWatch? _watch;
 
         [GeneratedRegex(@"\.part0*(\d+)\.rar$", RegexOptions.IgnoreCase)]
         private static partial Regex RarPart();
@@ -145,10 +148,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
 
             using var _ = lease;
+            // A pass that runs direct is watched: a switch of this server to VPN ends it at its next article (like a pause), and the next pass takes the tunnel or waits.
+            using var watch = lease is null ? _watch?.Begin(server.Id, ct) : null;
+            using var passEnd = CancellationTokenSource.CreateLinkedTokenSource(finish, watch?.Token ?? CancellationToken.None);
             try
             {
                 progress = await _downloader.DownloadAsync(Server(server, lease), files, directory, finished, until, maximumJobBytes, ct, settings.FreeSpaceReserveBytes!.Value,
-                    bytes => paths.ReserveWrite(operationId, directory, bytes), _speeds.Usenet.WaitAsync, ReportAsync, finish);
+                    bytes => paths.ReserveWrite(operationId, directory, bytes), _speeds.Usenet.WaitAsync, ReportAsync, passEnd.Token);
             }
             catch (UsenetStorageBudgetException)
             {
@@ -171,6 +177,10 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             if (open.Length > 0)
             {
                 var remaining = open.Sum(segment => segment.Bytes);
+                // Ended because the server now needs the VPN: what was fetched is kept, and nothing goes on directly.
+                if (watch?.Switched == true)
+                    return new UsenetPassResult(UsenetPassState.Waiting, size == 0 ? 0 : (int)Math.Clamp((size - remaining) * 100 / size, 0, 99), size, remaining, "vpn_unavailable",
+                        progressed: progress.Done.Count + progress.Damaged.Count > 0);
                 return new UsenetPassResult(UsenetPassState.Downloading, size == 0 ? 0 : (int)Math.Clamp((size - remaining) * 100 / size, 0, 99), size, remaining,
                     progressed: progress.Done.Count + progress.Damaged.Count > 0);
             }

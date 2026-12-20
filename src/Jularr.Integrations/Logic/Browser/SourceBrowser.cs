@@ -712,10 +712,15 @@ namespace Jularr.Integrations.Logic.Browser
         // Drops every open connection of the browser's proxy, so the next one is routed by what is set now. Whatever changes the route (the writer of
         // InstanceSettings.BrowserUseVpn) must call this in the same request: a tunnel that was opened directly lives for minutes and would otherwise
         // outlast the switch. The browser reconnects by itself; its pages are not closed.
-        public Task ResetConnectionsAsync()
+        public async Task ResetConnectionsAsync()
         {
             _egress?.DropConnections();
-            return Task.CompletedTask;
+
+            // A browser that runs elsewhere has no proxy of ours to drop: its client is closed, so the next use asks the route again (and fails when a VPN is required now).
+            if (!string.IsNullOrWhiteSpace(_options.RemoteAddress) && Interlocked.Exchange(ref _client, null) is { } remote)
+            {
+                await remote.DisposeAsync();
+            }
         }
 
         // The browser starts on the first use and keeps its profile, so the source's check is passed once.
@@ -723,6 +728,15 @@ namespace Jularr.Integrations.Logic.Browser
         {
             if (_client is { IsOpen: true })
             {
+                // A browser that runs elsewhere is asked the route on every use, not only when it was connected: a VPN chosen since then ends its use.
+                if (!string.IsNullOrWhiteSpace(_options.RemoteAddress) && _route is not null && await _route.RequiresVpnAsync(ct))
+                {
+                    var open = _client;
+                    _client = null;
+                    if (open is not null) await open.DisposeAsync();
+                    throw new SourceBrowserException("A browser that runs elsewhere cannot be sent through the VPN.");
+                }
+
                 return;
             }
 

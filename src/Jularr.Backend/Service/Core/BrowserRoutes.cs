@@ -15,6 +15,8 @@ namespace Jularr.Backend.Service.Core
     {
         public const string VpnBrowserKey = "vpn-browser";
 
+        public long Epoch => routes.Epoch;
+
         public async Task<bool> RequiresVpnAsync(CancellationToken ct)
         {
             if (always) return true;
