@@ -90,10 +90,10 @@ base already has `/people` (list, role, block, delete, invite, history) and the 
 
 | Page | Today | Confusing | Base parts | Decision |
 |---|---|---|---|---|
-| Accounts `/Admin/Accounts` | Accounts: name, role, enabled, transcoding priority, blocked media types, sessions | Second place for the same person (Request users); overlaps `/people` | `/people` plus a Jularr card on the person page; Facts, FormSwitch, RowList | open |
+| Accounts `/Admin/Accounts` | Accounts: name, role, enabled, transcoding priority, blocked media types, sessions | Second place for the same person (Request users); overlaps `/people` | `/people` plus a Jularr card on the person page; Facts, FormSwitch, RowList | **Owner 2026-12-20 (seen live):** people come from base (`/people`); base's person page gets a Jularr card: request rule (with an override), blocked media types, transcoding priority, may confirm source checks. Accounts and Request users go as pages of their own; Requests and Rules stay. |
 | Requests `/Admin/Requests` | Request queue by state, approve, reject | Navigation and state chips in one row; requester not linked | Toolbar, FilterChips, RowList, StateChip, ConfirmDialog, Pager | open |
 | Request rules `/Admin/Rules` | Rules: limit, period, approval, media, profiles, default | "Profile" means two things; delete without a question | RowList, StateTag, Form, FormDialog, ConfirmDialog | open |
-| Request users `/Admin/Requests/Users` | Rule per account, override | Same accounts as Accounts; the same six fields as Rules | A "Requests" card on base's person page | open |
+| Request users `/Admin/Requests/Users` | Rule per account, override | Same accounts as Accounts; the same six fields as Rules | A "Requests" card on base's person page | **Owner 2026-12-20:** goes, into the Jularr card on base's person page (see Accounts). |
 
 ## System
 
