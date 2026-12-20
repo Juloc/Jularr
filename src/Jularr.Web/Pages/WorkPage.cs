@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The work page, slice 1 (stage 2): the head of a title (cover, name, year, kind, figures, "View" to the user's details page), the row of tabs and the Content tab, read-only: one fold card per season (series) or one for the volumes or tracks,
-/// each with a table of its units. One frame for every media type. Files, History, Markers and Metadata still lead to the old host's work page. Data: <see cref="ReadWorkManagementV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// each with a table of its units. One frame for every media type. Files, History and Metadata still lead to the old host's work page, Markers to its markers page. Data: <see cref="ReadWorkManagementV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // one management read is several statements (facts, units, files, tracks, and editions or platforms for books and games)
 [Budget(Calls = 1, Trips = 8)]
@@ -47,7 +47,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
             new NavLink(Path + id, "work.tab.content", true),
             new NavLink(OldTab(id, "Files"), "work.tab.files"),
             new NavLink(OldTab(id, "History"), "work.tab.history"),
-            new NavLink(OldTab(id, "Markers"), "work.tab.markers"),
+            new NavLink("/Admin/Works/" + id + "/Markers", "work.tab.markers"),
             new NavLink(OldTab(id, "Metadata"), "work.tab.metadata")));
         foreach (var group in Groups(work)) page.Add(group);
         if (work.Units.Count == 0) page.Add(new EmptyState(Ic.Inbox, "work.no_units", "work.no_units_text"));
@@ -63,12 +63,12 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         var figures = new List<NumberBox>();
         if (work.MediaTypeId == MediaType.Series)
         {
-            figures.Add(new NumberBox(Ic.Eye, (int)work.SeasonCount, "work.figure.seasons"));
-            figures.Add(new NumberBox(Ic.Eye, (int)work.EpisodeCount, "work.figure.episodes"));
+            figures.Add(new NumberBox(Ic.Folder, (int)work.SeasonCount, "work.figure.seasons"));
+            figures.Add(new NumberBox(Ic.Video, (int)work.EpisodeCount, "work.figure.episodes"));
         }
-        else if (work.Units.Count > 0) figures.Add(new NumberBox(Ic.Eye, work.Units.Count, "work.figure.units"));
-        figures.Add(new NumberBox(Ic.Eye, Fmt.Bytes(ref h, work.OnDiskBytes), "work.figure.on_disk"));
-        figures.Add(new NumberBox(Ic.Eye, (int)work.MissingCount, "work.figure.missing"));
+        else if (work.Units.Count > 0) figures.Add(new NumberBox(Ic.List, work.Units.Count, "work.figure.units"));
+        figures.Add(new NumberBox(Ic.Disk, Fmt.Bytes(ref h, work.OnDiskBytes), "work.figure.on_disk"));
+        figures.Add(new NumberBox(Ic.Alert, (int)work.MissingCount, "work.figure.missing"));
         // a cover is shown only from this host's own address (the page's images are 'self' only)
         var cover = new Avatar(work.CanonicalTitle) { Size = AvatarSize.Head, Square = true, Image = work.PosterUrl is { } url && url.StartsWith("/api/v1/covers/", StringComparison.Ordinal) ? url : null };
         var head = new Compose((ref Html w) =>
