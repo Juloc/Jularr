@@ -61,11 +61,11 @@ internal static class DownloadViews
     internal readonly record struct PathMark(string Text, BadgeKind Kind);
 
     /// <summary>"VPN · NL", "VPN · connecting" or "no VPN tunnel": the tunnel a client that goes (wholly or in part) through the VPN uses.</summary>
-    internal static PathMark TunnelMark(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
+    internal static PathMark TunnelMark(ref Html h, DownloadClientV1 client, bool brief = false) => Tunnel(client) switch
     {
         TunnelState.Connected => new(client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
         TunnelState.Connecting => new(h.Plain("downloads.path.connecting"), BadgeKind.Wait),
-        _ => new(h.Plain("downloads.path.no_tunnel"), BadgeKind.Gone),
+        _ => new(h.Plain(brief ? "downloads.path.no_tunnel_short" : "downloads.path.no_tunnel"), BadgeKind.Gone),
     };
 
     /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
@@ -80,9 +80,9 @@ internal static class DownloadViews
     };
 
     /// <summary>One download's path: the choice of its own connection (the client's tunnel when it goes through the VPN), else its client's.</summary>
-    internal static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
+    internal static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client, bool brief = false) => item.NetworkPath switch
     {
-        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
+        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client, brief) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
         NetworkPathType.Direct => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
         NetworkPathType.External => client is not null ? PathOf(ref h, client) : new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
         _ => client is not null ? PathOf(ref h, client) : null,
@@ -134,7 +134,7 @@ internal static class DownloadViews
     /// <summary>One cell: the path badge of a download.</summary>
     public static void PathCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {
-        if (PathOf(ref h, item, ClientOf(clients, item)) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
+        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
     }
 
     public static void ClientCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
@@ -282,21 +282,21 @@ internal static class DownloadViews
     public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
         new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
-        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { From = ColumnFrom.Xl, Hideable = true },
-        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L },
         new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
-        new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
-        new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { From = ColumnFrom.Xl, Hideable = true },
-        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Narrow },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { PhoneHide = true, Width = ColumnWidth.Narrow },
         new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
         {
             if (r.SizeBytes is not { } size) { h.Text("–"); return; }
             h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-        }) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        }) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
-        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
+        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
     ];
 
     /// <summary>The columns the overview's small table of downloads keeps: what the download is, its way, its state, its progress and speed.</summary>
@@ -309,9 +309,9 @@ internal static class DownloadViews
     public static Column<ActivityItemV1>[] HistoryColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
         new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
-        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Narrow },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
+        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
         new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
         {
             if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");

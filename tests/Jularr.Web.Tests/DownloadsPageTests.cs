@@ -182,7 +182,7 @@ public sealed class DownloadsPageTests
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
         Assert.Matches("Direkte Quellen\\s*<span[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
-        Assert.Matches("A Third Made-Up Film.{0,2000}kein VPN-Tunnel", body.ReplaceLineEndings(" "));
+        Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
         Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));
         await app.StopAsync();
     }

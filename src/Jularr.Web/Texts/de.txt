@@ -12,6 +12,7 @@ downloads.path.vpn = VPN · {country}
 downloads.path.vpn_plain = VPN
 downloads.path.connecting = VPN · verbindet
 downloads.path.no_tunnel = kein VPN-Tunnel
+downloads.path.no_tunnel_short = kein Tunnel
 downloads.path.direct = direkt
 downloads.path.mixed = gemischt
 downloads.path.external = eigenes Netz
