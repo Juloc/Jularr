@@ -179,6 +179,7 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
             string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null,
             bool useVpn = false)
         {
+            UseVpn = useVpn;
             NetworkPath = Jularr.Backend.Logic.Network.DownloadPaths.OfDownload(downloadClientKindId, useVpn);
             DownloadWaitUntil = downloadWaitUntil;
             DownloadCompletedAt = downloadCompletedAt;
@@ -322,6 +323,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         public DownloadClientKind? DownloadClientKindId { get; }
 
         // Which network the download's traffic uses: Vpn or Direct from its connection's choice, the torrent engine always Vpn, SABnzbd and qBittorrent External; null without a client.
+        // Whether the download's connection chose the VPN (read with the row; NetworkPath is worked out from it).
+        public bool UseVpn { get; }
+
         public NetworkPathType? NetworkPath { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeId), false)]
