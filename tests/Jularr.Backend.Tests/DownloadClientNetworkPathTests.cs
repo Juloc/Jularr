@@ -20,6 +20,29 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void PathOf_UsenetAndDirect_FollowTheirServersAndSources()
+        {
+            Assert.AreEqual(NetworkPathType.Direct, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Usenet, [false, false]));
+            Assert.AreEqual(NetworkPathType.Vpn, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Usenet, [true, true]));
+            Assert.AreEqual(NetworkPathType.Mixed, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Usenet, [true, false]));
+            Assert.AreEqual(NetworkPathType.Mixed, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Direct, [false, true, true]));
+            Assert.AreEqual(NetworkPathType.Direct, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Direct, []));
+            // The others never follow a source: the engine is always VPN, the external clients are external.
+            Assert.AreEqual(NetworkPathType.Vpn, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Torrent, [false]));
+            Assert.AreEqual(NetworkPathType.External, DownloadClientNetworkPaths.PathOf(DownloadClientKind.Sabnzbd, [true]));
+        }
+
+        [TestMethod]
+        public void PathOfDownload_FollowsItsConnection()
+        {
+            Assert.AreEqual(NetworkPathType.Vpn, DownloadClientNetworkPaths.PathOfDownload(DownloadClientKind.Usenet, true));
+            Assert.AreEqual(NetworkPathType.Direct, DownloadClientNetworkPaths.PathOfDownload(DownloadClientKind.Direct, false));
+            Assert.AreEqual(NetworkPathType.Vpn, DownloadClientNetworkPaths.PathOfDownload(DownloadClientKind.Torrent, false));
+            Assert.AreEqual(NetworkPathType.External, DownloadClientNetworkPaths.PathOfDownload(DownloadClientKind.Qbittorrent, true));
+            Assert.IsNull(DownloadClientNetworkPaths.PathOfDownload(null, true));
+        }
+
+        [TestMethod]
         public void ExitOf_DifferentAddress_IsOwnVpn()
         {
             Assert.AreEqual(ExternalExitCheck.OwnVpn, DownloadClientNetworkPaths.ExitOf("198.51.100.7", null, "192.0.2.10"));

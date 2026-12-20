@@ -52,6 +52,7 @@ namespace Jularr.Backend.Service.Core
         private readonly SemaphoreSlim _routeGate = new(1, 1);
         private IReadOnlyDictionary<string, bool>? _choices;
         private long _choicesUntil;
+        private long _generation;
         private Route? _route;
         private DateTimeOffset _failedUntil;
         private static readonly TimeSpan FailureLife = TimeSpan.FromSeconds(12);
@@ -70,9 +71,33 @@ namespace Jularr.Backend.Service.Core
 
         /// <summary>
         /// Whatever writes <c>Providers."UseVpn"</c> must call this after its commit: the choice is cached for a few seconds, and without it a provider just switched to VPN
-        /// could still be reached directly until the cache ends. (Today nothing writes the column; UpdateProviderAsync changes only IsEnabled. The /vpn page will.)
+        /// could still be reached directly until the cache ends. (The writers are the /vpn switches, SetProviderVpnV1 among them, through <see cref="VpnRouteCaches"/>.)
         /// </summary>
-        public void Forget() => Volatile.Write(ref _choicesUntil, 0L);
+        public void Forget()
+        {
+            // A read that is running now started before this and may carry the old choice: the generation tells it not to keep its answer.
+            Interlocked.Increment(ref _generation);
+            Volatile.Write(ref _choicesUntil, 0L);
+        }
+
+        /// <summary>
+        /// A tunnel ended (a profile was stopped or deleted): the choices are read again and the cached route is dropped, so the next call asks for a tunnel again and waits when there is none,
+        /// instead of reusing the lease and the pooled connections of the old one. In-flight calls keep theirs until their end. The choices are forgotten first (and at once), the route under its gate.
+        /// </summary>
+        public async Task ResetAsync()
+        {
+            Forget();
+            await _routeGate.WaitAsync();
+            try
+            {
+                Retire(_route);
+                _route = null;
+            }
+            finally
+            {
+                _routeGate.Release();
+            }
+        }
 
         // Whether a request of these providers must go through the tunnel: any one of them chose VPN. A choice that cannot be read is no choice: the call fails, it never goes direct.
         public async Task<bool> UsesVpnAsync(IReadOnlyList<string> keys, CancellationToken ct)
@@ -152,7 +177,10 @@ namespace Jularr.Backend.Service.Core
             try
             {
                 if (_choices is { } again && _time.GetUtcNow().UtcTicks < Volatile.Read(ref _choicesUntil)) return again;
+                var generation = Interlocked.Read(ref _generation);
                 var read = await _readChoices(ct);
+                // Forget (or Reset) ran while the table was being read: this answer may be the old one, so it serves this caller only and is not kept.
+                if (generation != Interlocked.Read(ref _generation)) return read;
                 _choices = read;
                 Volatile.Write(ref _choicesUntil, (_time.GetUtcNow() + ChoiceLife).UtcTicks);
                 return read;

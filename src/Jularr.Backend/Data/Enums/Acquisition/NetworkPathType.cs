@@ -5,6 +5,8 @@ namespace Jularr.Backend.Data.Enums.Acquisition
     {
         Vpn = 1,
         Direct = 2,
-        External = 3
+        External = 3,
+        // A client of several servers or sources of which some go through the VPN and some go direct.
+        Mixed = 4
     }
 }

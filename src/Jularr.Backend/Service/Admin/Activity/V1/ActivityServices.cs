@@ -10,6 +10,7 @@ using Jularr.Backend.Data.Logic.Network;
 using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Qbittorrent;
@@ -63,6 +64,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (1, 2) AND operation."AttentionProposal" -> 'Source' IS NOT NULL
                         AND coalesce(work."MediaTypeId" IN (1, 2, 3), FALSE) AS "CanImportManually",
                     connection."Id" AS "AcquisitionConnectionId",
+                    coalesce(connection."UseVpn", FALSE) AS "UseVpn",
                     CASE
                         WHEN connection."AcquisitionConnectionTypeId" = 6 THEN 1
                         WHEN connection."AcquisitionConnectionTypeId" = 2 THEN 2
@@ -352,9 +354,19 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             var clients = await Context.ReadSql.ReadListAsync<DownloadClientV1>(sql, CancellationToken);
 
-            // The profile ids (never names, addresses or keys) are read only when the torrent engine has a tab and the VPN module is on.
+            // The Usenet client and the direct sources follow the choice of their servers and sources: all on the VPN, none, or Mixed.
+            var sourceChoices = await Context.ReadSourceVpnAsync(CancellationToken);
+            NetworkPathType PathFor(DownloadClientV1 client) => client.DownloadClientKindId switch
+            {
+                DownloadClientKind.Usenet => DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId, [.. sourceChoices.Where(choice => choice.AcquisitionConnectionTypeId == AcquisitionConnectionType.Usenet).Select(choice => choice.UseVpn)]),
+                DownloadClientKind.Direct => DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId, [.. sourceChoices.Where(choice => DownloadClientKinds.Of(choice.AcquisitionConnectionTypeId) == DownloadClientKind.Direct).Select(choice => choice.UseVpn)]),
+                var kind => DownloadClientNetworkPaths.PathOf(kind)
+            };
+            var paths = clients.Select(PathFor).ToArray();
+
+            // The profile ids (never names, addresses or keys) are read only when a client goes through the VPN (wholly or in part) and the VPN module is on.
             (VpnTunnelPhase Phase, string? ExitCountryCode)? tunnel = null;
-            if (clients.Any(client => client.DownloadClientKindId == DownloadClientKind.Torrent))
+            if (paths.Any(path => path is NetworkPathType.Vpn or NetworkPathType.Mixed))
             {
                 var vpnSql = new SqlStatement();
                 vpnSql.Statement =
@@ -389,10 +401,11 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             }
 
             // Every read adds each client's speed to its short line in the page's header.
-            return new BaseDataList<DownloadClientV1>([.. clients.Select(client =>
+            return new BaseDataList<DownloadClientV1>([.. clients.Select((client, index) =>
             {
-                var path = DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId);
-                var withPath = client.WithNetworkPath(path, path == NetworkPathType.Vpn ? tunnel?.Phase : null, path == NetworkPathType.Vpn ? tunnel?.ExitCountryCode : null);
+                var path = paths[index];
+                var onVpn = path is NetworkPathType.Vpn or NetworkPathType.Mixed;
+                var withPath = client.WithNetworkPath(path, onVpn ? tunnel?.Phase : null, onVpn ? tunnel?.ExitCountryCode : null);
                 if (client.AcquisitionConnectionId is { } connectionId && exits.TryGetValue(connectionId, out var exit)) withPath = withPath.WithExternalExit(exit);
                 return withPath.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond));
             })]);
