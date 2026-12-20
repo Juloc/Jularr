@@ -509,6 +509,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<VpnTunnels>();
             services.TryAddSingleton<NetworkRoutes>();
             services.TryAddSingleton<RoutedClients>();
+            services.TryAddSingleton<ProviderRoutes>();
             services.TryAddSingleton<QbittorrentExitChecks>();
             services.TryAddTransient<ReadingContent>();
             services.TryAddTransient<ReadingDerivation>();
@@ -577,12 +578,16 @@ namespace Jularr.Backend.Service.Core
             AddClient<OpenSubtitlesClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
             AddClient<SubDlClient>(services, ExternalCallLimits.Answer(30), 12, agent: true);
             AddClient<NyaaClient>(services, ExternalCallLimits.Answer(30), 16, agent: true, publicOnly: true);
-            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, publicOnly: true);
+            AddClient<NarouClient>(services, ExternalCallLimits.Download(60, ListTotal), null, agent: true, publicOnly: true,
+                // Scoped: this client is also the Narō acquisition source, which has its own switch. Any metadata call of Narō must run inside
+                // ProviderRouteScope.Begin("syosetu") (NarouMetadata does), or it is not routed: a new entry point must open the scope.
+                routing: new ClientRouting([NarouMetadata.Namespace], ScopedOnly: true, PublicOnly: true));
 
             // Covers come from the providers' image hosts only, over public addresses.
             var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
             services.AddSingleton(covers);
-            AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers));
+            AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers),
+                routing: new ClientRouting([], FailsAsHttp: true, PublicOnly: true));
             services.TryAddTransient<CoverStore>();
             services.TryAddSingleton<CoverSweep>();
 
@@ -712,15 +717,16 @@ namespace Jularr.Backend.Service.Core
         // No automatic redirects, cookies or request logs. The call limits own every timeout, and a SocketsHttpHandler connects within their Connect.
         // No call goes out while its service holds a SQL transaction open; a metadata provider's client also reports how its requests ended, for the health check.
         private static void AddClient<TClient>(IServiceCollection services, ExternalCallLimits limits, int? bufferMegabytes, bool agent = false, Func<HttpMessageHandler>? handler = null,
-            Uri? baseAddress = null, string? provider = null, bool publicOnly = false) where TClient : class
+            Uri? baseAddress = null, string? provider = null, bool publicOnly = false, ClientRouting? routing = null) where TClient : class
         {
             // The same description builds the client over a VPN lease (RoutedClients).
-            var profile = new ClientProfile(limits, bufferMegabytes, agent, baseAddress, provider, publicOnly);
+            var profile = new ClientProfile(limits, bufferMegabytes, agent, baseAddress, provider, publicOnly, routing ?? (provider is null ? null : new ClientRouting([provider])));
             services.AddSingleton(new ClientProfile<TClient>(profile));
             var client = services.AddHttpClient<TClient>(profile.Configure)
                 .ConfigurePrimaryHttpMessageHandler(() => profile.ConfigurePrimary(handler?.Invoke() ?? (publicOnly ? PublicNetwork.CreateHandler()
                     : new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }))).RemoveAllLoggers();
             foreach (var make in profile.Handlers()) client.AddHttpMessageHandler(make);
+            if (profile.RouteHandler() is { } route) client.AddHttpMessageHandler(route);
         }
 
         private static Delegate CreateParameterHandler<TService, TParameters, TData>() where TService : Service<TParameters, TData> =>

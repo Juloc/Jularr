@@ -398,7 +398,7 @@ namespace Jularr.Backend.Tests
         }
 
         // A web server that answers every request with one body.
-        private sealed class FakeWeb : IDisposable
+        internal sealed class FakeWeb : IDisposable
         {
             private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
             private readonly CancellationTokenSource _stop = new();
@@ -435,7 +435,7 @@ namespace Jularr.Backend.Tests
         }
 
         // A SOCKS5 tunnel stand-in (with the sign-in of the real helper) that records the names it is asked for and relays every connection to one local server.
-        private sealed class FakeTunnel : IAsyncDisposable
+        internal sealed class FakeTunnel : IAsyncDisposable
         {
             private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
             private readonly CancellationTokenSource _stop = new();

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Jularr.Backend.Service.Core
 {
     // How one typed client is built: what ServiceApi.AddClient registers and what a client over a VPN lease needs, so both read the same description.
-    internal sealed record ClientProfile(ExternalCallLimits Limits, int? BufferMegabytes, bool Agent, Uri? BaseAddress, string? Provider, bool PublicOnly)
+    internal sealed record ClientProfile(ExternalCallLimits Limits, int? BufferMegabytes, bool Agent, Uri? BaseAddress, string? Provider, bool PublicOnly, ClientRouting? Routing = null)
     {
         // The handler chain, outermost first. No call while the calling service holds its transaction open; a metadata provider's client reports how its requests ended.
         public IReadOnlyList<Func<IServiceProvider, DelegatingHandler>> Handlers()
@@ -25,6 +25,10 @@ namespace Jularr.Backend.Service.Core
             handlers.Add(services => new CallLimitHandler(Limits, services.GetRequiredService<TimeProvider>()));
             return handlers;
         }
+
+        // A provider that chose VPN is reached through its tunnel by the last handler of the registered client; a client over a lease is already on a tunnel and has none.
+        public Func<IServiceProvider, DelegatingHandler>? RouteHandler() =>
+            Routing is { } routing ? services => new ProviderRouteHandler(services.GetRequiredService<ProviderRoutes>(), routing) : null;
 
         // No automatic redirects, cookies or request logs. The call limits own every timeout.
         public void Configure(HttpClient http)
