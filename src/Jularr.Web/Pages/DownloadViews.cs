@@ -165,7 +165,7 @@ internal static class DownloadViews
 
     /// <summary>The place a post goes back to: the address it was sent from when that is a local address of the same list, else the list itself.</summary>
     public static string Back(string? next, string list) =>
-        next is { Length: > 0 } && RequestChecks.LocalOrNull(next) is { } local && (local == list || local.StartsWith(list + "?", StringComparison.Ordinal)) ? local : list;
+        next is { Length: > 0 } && RequestChecks.LocalOrNull(next) is { } local && (local == list || local.StartsWith(list + "?", StringComparison.Ordinal) || local == Overview || local.StartsWith(Overview + "?", StringComparison.Ordinal)) ? local : list;
 
     private static readonly string[] Statuses = ["failed", "importing", "done"];
 
@@ -270,6 +270,30 @@ internal static class DownloadViews
             if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
         }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
     ];
+
+    public static void QueueRowActions(ref Html h, ActivityItemV1 item, string here)
+    {
+        var id = Number(item.Id);
+        if (item.CanPause)
+        {
+            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
+            else RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
+        }
+        else RowAction.Gap(ref h);
+        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
+        else RowAction.Gap(ref h);
+        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
+    }
+
+    // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
+    public static void HistoryRowActions(ref Html h, ActivityItemV1 item, string here)
+    {
+        var id = Number(item.Id);
+        if (item.CanRetry) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry", here);
+        else if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
+        else RowAction.Gap(ref h);
+        RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.remove_history", Ic.Trash, RowKind.Danger, "do", "remove", here);
+    }
 
     /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>
     public static long[] Ids(PageContext c, FormData form) =>

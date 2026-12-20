@@ -87,7 +87,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
             Explorer = true, Key = "downloads-queue", Selection = selection, Head = Bar(DownloadViews.Queue, "downloads.queue.bar", _clients, _client, _category, _q, null), KeepHeadWhenEmpty = true,
             ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-            Actions = (ref Html h, ActivityItemV1 r) => RowActions(ref h, r, here),
+            Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
         };
 
         // pause all and resume all: two small forms of the page; the first button is the one main action, the rest stands in the "⋮" (UI-30)
@@ -96,20 +96,5 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
             new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right },
             new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);
-    }
-
-    // The icons stand in the same three columns in every row; a client that cannot do an action leaves its place empty (UI-19).
-    private static void RowActions(ref Html h, ActivityItemV1 item, string here)
-    {
-        var id = Number(item.Id);
-        if (item.CanPause)
-        {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
-            else RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
-        }
-        else RowAction.Gap(ref h);
-        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
-        else RowAction.Gap(ref h);
-        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
     }
 }

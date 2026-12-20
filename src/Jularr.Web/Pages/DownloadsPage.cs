@@ -35,9 +35,11 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     private Listing _queue = new([], null), _history = new([], null);
     private DownloadStatisticsV1? _statistics;
     private string? _client;
+    private string _here = Overview;
 
     public override async ValueTask Load(PageContext c)
     {
+        _here = c.Here;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
 
@@ -86,14 +88,17 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         }
 
         var clients = _clients;
+        var here = _here;
         page.Add(new Table<ActivityItemV1>(_queue.Items, QueueColumns(clients), "downloads.empty")
         {
             Explorer = true, Key = "downloads-overview", Head = TableHead("downloads.tab.queue", Queue, "downloads.overview.all_queue"), Foot = new Pager(_queue.Next),
+            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
         });
         page.Add(new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
         {
             Explorer = true, Key = "downloads-overview-history", Head = TableHead("downloads.tab.history", History, "downloads.overview.all_history"),
+            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
         });
     }
@@ -139,8 +144,9 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     private void SpeedPanel(ref Html h)
     {
-        var speeds = _statistics?.Speeds.ToArray() ?? [];
-        if (speeds.Length == 0 || speeds.All(s => s.PeakBytesPerSecond <= 0)) { Empty(ref h, "downloads.chart.speed", "downloads.chart.speed_empty"); return; }
+        // a client that did not move a byte in the day would only draw a flat layer: it is left out
+        var speeds = _statistics?.Speeds.Where(s => s.PeakBytesPerSecond > 0).ToArray() ?? [];
+        if (speeds.Length == 0) { Empty(ref h, "downloads.chart.speed", "downloads.chart.speed_empty"); return; }
         var stats = _statistics!;
         var zone = h.Context.Zone;
         var spec = h.Texts.Format;
@@ -162,9 +168,12 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             for (var s = 0; s < speeds.Length; s++) values[s] = speeds[s].BytesPerSecond.Skip(p * Merge).Take(Merge).Average();
             points[p] = new ChartPoint(Clock(stats.SpeedStart, p * Merge, stats.BucketMinutes, zone), values);
         }
-        var series = speeds.Select((s, i) => new ChartSeries(s.Name, i)).ToArray();
-        new El(Tag.Div, new Chart("downloads-speed", series, points) { TitleKey = "downloads.chart.speed", Format = v => RateText(v, spec) },
-            new Muted(new Say("downloads.chart.speed_peak", ("peak", RateText(peak, spec)), ("time", Clock(stats.SpeedStart, peakAt, stats.BucketMinutes, zone))))).Write(ref h);
+        var series = new ChartSeries[speeds.Length];
+        for (var i = 0; i < speeds.Length; i++)
+            series[i] = new ChartSeries(_clients.FirstOrDefault(client => ClientKey(client) == speeds[i].Key) is { } named ? ClientName(ref h, named) : speeds[i].Name, i);
+        // the caption stands in the chart's head, at the right of its title
+        new Chart("downloads-speed", series, points) { TitleKey = "downloads.chart.speed", Format = v => RateText(v, spec),
+            Actions = new Muted(new Say("downloads.chart.speed_peak", ("peak", RateText(peak, spec)), ("time", Clock(stats.SpeedStart, peakAt, stats.BucketMinutes, zone)))) }.Write(ref h);
     }
 
     private static string Clock(DateTime start, int index, int bucketMinutes, TimeZoneInfo zone) =>
@@ -191,8 +200,8 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var completed = days.Sum(d => d.CompletedCount);
         var failed = days.Sum(d => d.FailedCount);
         var rate = completed + failed == 0 ? 0 : 100.0 * completed / (completed + failed);
-        new El(Tag.Div, new Chart("downloads-week", [ChartSeries.Keyed("downloads.chart.loaded", 0)], points) { TitleKey = "downloads.chart.week", Kind = ChartKind.Bars, Format = v => BytesText(v, spec) },
-            new Muted(new Say("downloads.chart.week_sum", ("bytes", BytesText(days.Sum(d => d.CompletedBytes), spec)), ("rate", Fmt.Percent(ref h, rate / 100.0)), ("failed", failed.ToString(System.Globalization.CultureInfo.InvariantCulture))))).Write(ref h);
+        new Chart("downloads-week", [ChartSeries.Keyed("downloads.chart.loaded", 0)], points) { TitleKey = "downloads.chart.week", Kind = ChartKind.Bars, Format = v => BytesText(v, spec),
+            Actions = new Muted(new Say("downloads.chart.week_sum", ("bytes", BytesText(days.Sum(d => d.CompletedBytes), spec)), ("rate", Fmt.Percent(ref h, rate / 100.0)), ("failed", failed.ToString(System.Globalization.CultureInfo.InvariantCulture)))) }.Write(ref h);
     }
 
     /// <summary>No chart without data (UI-29): a short sentence in its place.</summary>

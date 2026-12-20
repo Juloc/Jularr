@@ -142,9 +142,20 @@ public sealed class DownloadsPageTests
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(body, "<figure").Count);
         Assert.Contains("Tempo, letzte 24 Stunden", body);
         Assert.Matches("Spitze [^<]{1,20}/s um \\d\\d:\\d\\d", body);
-        Assert.Contains("Geladen pro Tag", body);
+        Assert.Contains("Geladen, 7 Tage", body);
+        // the legend names the clients as everywhere else, and the client without a byte is left out; the captions stand in the chart heads
+        var flat = body.ReplaceLineEndings(" ");
+        var speed = flat[flat.IndexOf("<figure", StringComparison.Ordinal)..];
+        speed = speed[..speed.IndexOf("</figure>", StringComparison.Ordinal)];
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(speed, "class=\"ch-key\"").Count);
+        Assert.Contains("Jularr Usenet", speed);
+        Assert.Contains("Jularr Torrent", speed);
+        Assert.DoesNotContain("Direkte Quellen", speed);
+        Assert.Matches("<figcaption[^>]*>.*Spitze.*</figcaption>", speed.Insert(0, "<figcaption>").Replace("<div class=\"ch-legend", "</figcaption><div class=\"ch-legend"));
+        // the small tables start with the name of the download, as the tabs do
+        Assert.Matches("<th class=\"c-title\" scope=\"col\">Name</th><th[^>]*>Client</th>", flat);
         // one done and one failed today: half succeeded
-        Assert.Matches("7 Tage: [^<]{1,20} geladen · 50\\s*% erfolgreich · 1 fehlgeschlagen", body);
+        Assert.Matches("[^<]{1,20} geladen · 50\\s*% erfolgreich · 1 fehlgeschlagen", body);
         Assert.DoesNotContain("In den letzten 24 Stunden wurde nichts geladen.", body);
         // the small history table lists them with the same state tags as the history tab
         Assert.Contains("A Failed Made-Up Film", body);
