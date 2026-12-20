@@ -111,10 +111,24 @@ namespace Jularr.Backend.Service.Admin.Network.V1
 
         // The tunnel of a deleted profile ends with it. The route caches are cleared now, in this request, and again when the tunnel is down: the next call of a VPN source
         // asks for a tunnel again and waits when there is none, never reusing the old lease.
-        protected override void OnCommitted()
+        // The caches are cleared now, in this request, and again once the tunnel is down; the request ends when the second clear has.
+        protected override void OnCommitted() => StopAndClearAsync().GetAwaiter().GetResult();
+
+        private async Task StopAndClearAsync()
         {
-            _caches.TunnelEndedAsync().GetAwaiter().GetResult();
-            _ = _tunnels.StopAsync(Parameters.VpnProfileId).ContinueWith(_ => _caches.TunnelEndedAsync(), TaskScheduler.Default).Unwrap();
+            await _caches.TunnelEndedAsync();
+            try
+            {
+                await _tunnels.StopAsync(Parameters.VpnProfileId);
+            }
+            catch (Exception)
+            {
+                // The profile is gone and the request is committed: a tunnel that does not stop now ends with its next check, and its leases are refused by the caches cleared below.
+            }
+            finally
+            {
+                await _caches.TunnelEndedAsync();
+            }
         }
     }
 

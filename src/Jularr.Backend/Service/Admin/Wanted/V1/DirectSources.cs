@@ -38,11 +38,13 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private readonly NarouClient _narou;
         private readonly RoutedClients _routes;
         private readonly SourceBrowser _vpnBrowser;
+        private readonly DirectRouteWatch? _watch;
         private readonly IDataProtector _protector;
 
         public DirectSources(GutenbergClient gutenberg, OpdsClient opds, AnnasArchiveClient annas, NarouClient narou, RoutedClients routes, IDataProtectionProvider protection,
-            [FromKeyedServices(BrowserRoutes.VpnBrowserKey)] SourceBrowser vpnBrowser)
+            [FromKeyedServices(BrowserRoutes.VpnBrowserKey)] SourceBrowser vpnBrowser, DirectRouteWatch? watch = null)
         {
+            _watch = watch;
             _vpnBrowser = vpnBrowser;
             _routes = routes;
             _gutenberg = gutenberg;
@@ -188,8 +190,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         };
 
         // Null when the file is written; a source that downloads in passes (Narō) says how far this pass got.
-        public async Task<DirectDownloadPass?> DownloadAsync(LogicContext context, AcquisitionConnectionData source, DownloadData download, string destination, DownloadStoragePaths paths, CancellationToken ct, Func<long, long?, Task>? report = null)
+        public async Task<DirectDownloadPass?> DownloadAsync(LogicContext context, AcquisitionConnectionData source, DownloadData download, string destination, DownloadStoragePaths paths, CancellationToken callerToken, Func<long, long?, Task>? report = null)
         {
+            // A download that runs direct is watched: a switch of this source to VPN ends it (the file is fetched again through the tunnel, or the job waits), never goes on direct.
+            using var watch = source.UseVpn ? null : _watch?.Begin(source.Id, callerToken);
+            var ct = watch?.Token ?? callerToken;
             var directory = Path.GetDirectoryName(destination)!;
             IDisposable Reserve(long bytes) => paths.ReserveWrite(download.OperationId, directory, bytes);
             if (!Uri.TryCreate(download.SourceUrl, UriKind.Absolute, out var address))
@@ -291,6 +296,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             {
                 // No tunnel: the job rests and asks again; nothing is fetched directly.
                 throw new DirectSourceWaitException(TimeSpan.FromMinutes(2), "vpn_unavailable");
+            }
+            catch (OperationCanceledException) when (watch?.Switched == true && !callerToken.IsCancellationRequested)
+            {
+                // The source was switched to VPN while the file came directly: the next try goes through the tunnel or waits for one.
+                throw new DirectSourceWaitException(TimeSpan.FromSeconds(5), "vpn_unavailable");
             }
             catch (DirectDownloadException exception)
             {

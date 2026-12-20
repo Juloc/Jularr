@@ -84,6 +84,7 @@ namespace Jularr.Integrations.Logic.Browser
 
                     // A route that cannot say whether a VPN is required, or fails, ends the request here: nothing is tried directly.
                     var viaVpn = false;
+                    var epoch = route?.Epoch ?? 0;
                     if (route is not null)
                     {
                         try { viaVpn = await route.RequiresVpnAsync(deadline.Token); }
@@ -110,6 +111,13 @@ namespace Jularr.Integrations.Logic.Browser
                     }
 
                     var address = addresses[0];
+                    // The choice may have changed since it was read (a switch to VPN, a tunnel that ended): a connection that decided "direct" earlier does not dial now.
+                    if (route is not null && route.Epoch != epoch)
+                    {
+                        await stream.WriteAsync(Denied, deadline.Token);
+                        return;
+                    }
+
                     using var upstream = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                     await upstream.ConnectAsync(new IPEndPoint(address, 443), deadline.Token);
                     await stream.WriteAsync(Granted, deadline.Token);
