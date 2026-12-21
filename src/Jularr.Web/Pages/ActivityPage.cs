@@ -23,7 +23,7 @@ namespace Jularr.Web.Pages;
 public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readActivity, ReadDownloadClientsV1 readClients, ReadBookTranslationProgressV1 readTranslation) : Page
 {
     public const string Path = "/activity";
-    public const string SchedulePage = "/Admin/Jobs";
+    public const string SchedulePage = SystemViews.Schedule;
     private const string BookPage = "/Admin/Works/";
     private const int TaskSize = 100;
 
