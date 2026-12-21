@@ -293,6 +293,7 @@ activity.job.catalogcleanup = Katalog aufräumen
 activity.job.coverbackfill = Titelbilder umwandeln
 activity.job.covers = Titelbilder der Anbieter
 activity.job.discoverfeeds = Entdecken-Cache
+activity.job.discovertaste = Für dich
 activity.job.downloads = Download-Verfolgung
 activity.job.feedsync = Indexer-Feeds
 activity.job.health = Gesundheitsprüfung
@@ -864,6 +865,7 @@ schedule.about.discoverfeeds = Bereitet Entdecken-Listen und Empfehlungen vor un
 schedule.about.catalog = Hält den lokalen Discover-Katalog aktuell.
 schedule.about.resources = Misst die Auslastung des Prozesses für die Systemseite.
 schedule.about.health = Fragt jeden eingerichteten Dienst, ob er antwortet. Antworten die Datenbank, ein Speicher oder ein Download-Client nicht, schlägt der Lauf fehl und die Aktivität meldet es; die übrigen zeigt das Dashboard.
+schedule.about.discovertaste = Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest.
 
 # Naming (NamingPage)
 naming.title = Benennung

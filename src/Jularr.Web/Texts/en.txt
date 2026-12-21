@@ -293,6 +293,7 @@ activity.job.catalogcleanup = Catalog cleanup
 activity.job.coverbackfill = Cover conversion
 activity.job.covers = Provider covers
 activity.job.discoverfeeds = Discover cache
+activity.job.discovertaste = For you
 activity.job.downloads = Download tracking
 activity.job.feedsync = Indexer feeds
 activity.job.health = Health check
@@ -864,6 +865,7 @@ schedule.about.discoverfeeds = Prepares Discover lists and recommendations and r
 schedule.about.catalog = Keeps the local Discover catalog up to date.
 schedule.about.resources = Samples the load of the process for the System page.
 schedule.about.health = Asks every configured service whether it answers. When the database, a storage or a download client does not, the pass fails and Activity tells you; the Dashboard shows the others.
+schedule.about.discovertaste = Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.
 
 # Naming (NamingPage)
 naming.title = Naming
