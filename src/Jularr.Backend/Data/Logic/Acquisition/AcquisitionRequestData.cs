@@ -66,6 +66,45 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public long? GamePlatformId { get; }
     }
 
+    // A requester asking for their own request in another language.
+    internal sealed class AcquisitionRequestLanguageData : BaseData
+    {
+        public AcquisitionRequestLanguageData(long id, long requestedByProfileId, string language)
+        {
+            Id = id;
+            RequestedByProfileId = requestedByProfileId;
+            Language = language;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long RequestedByProfileId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage))]
+        public string Language { get; }
+    }
+
+    internal sealed class AcquisitionRequestLanguageStateData : BaseData
+    {
+        public AcquisitionRequestLanguageStateData(AcquisitionRequestStatusType acquisitionRequestStatusTypeId, bool hasLanguage, bool isLanguageFixed)
+        {
+            AcquisitionRequestStatusTypeId = acquisitionRequestStatusTypeId;
+            HasLanguage = hasLanguage;
+            IsLanguageFixed = isLanguageFixed;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.AcquisitionRequestStatusTypeId))]
+        public AcquisitionRequestStatusType AcquisitionRequestStatusTypeId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.HasLanguage))]
+        public bool HasLanguage { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsLanguageFixed))]
+        public bool IsLanguageFixed { get; }
+    }
+
     // A requester taking back their own request.
     internal sealed class AcquisitionRequestWithdrawData : BaseData
     {

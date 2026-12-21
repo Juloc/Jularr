@@ -31,7 +31,12 @@ namespace Jularr.Backend.Service.User.Request.V1
                     request."Id",
                     request."WorkId",
                     visible."Title" AS "CanonicalTitle",
-                    locale."Name" AS "RequestedLanguage",
+                    -- The language asked for by name where Jularr has one, else its code.
+                    CASE
+                        WHEN request."ContentLanguage" IS NULL OR request."ContentLanguage" = lower(split_part(locale."Locale", '-', 1)) THEN locale."Name"
+                        ELSE coalesce((SELECT named."Name" FROM "UiLocales" AS named WHERE lower(split_part(named."Locale", '-', 1)) = request."ContentLanguage" ORDER BY named."Id" LIMIT 1),
+                            upper(request."ContentLanguage"))
+                    END AS "RequestedLanguage",
                     request."AcquisitionRequestStatusTypeId",
                     request."CreatedAt",
                     waiting."OperationId",
@@ -41,7 +46,7 @@ namespace Jularr.Backend.Service.User.Request.V1
                     (
                         work."MediaTypeId" = 3
                         AND work."OriginalLanguage" IS NOT NULL
-                        AND work."OriginalLanguage" <> lower(split_part(locale."Locale", '-', 1))
+                        AND work."OriginalLanguage" <> coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))
                         AND NOT EXISTS (
                             SELECT
                                 1
@@ -49,7 +54,7 @@ namespace Jularr.Backend.Service.User.Request.V1
                                 "WorkEditions" AS edition
                             WHERE
                                 edition."WorkId" = work."Id"
-                                AND edition."LanguageCode" = lower(split_part(locale."Locale", '-', 1))
+                                AND edition."LanguageCode" = coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))
                         )
                     ) AS "ReadsTranslated",
                     work."MediaTypeId",
@@ -211,7 +216,7 @@ namespace Jularr.Backend.Service.User.Request.V1
                     wanted."LastOutcomeKey" AS "OutcomeKey",
                     wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
                     coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
-                    coalesce(own."FirstLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage"
+                    coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -294,6 +299,36 @@ namespace Jularr.Backend.Service.User.Request.V1
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             return new BaseDataList<RequestStepV1>(await Context.ReadSql.ReadListAsync<RequestStepV1>(sql, CancellationToken));
+        }
+    }
+
+    [ServiceEndpoint("PUT", "/api/v1/requests/{acquisitionRequestId:long}")]
+    public sealed class UpdateOwnRequestV1 : UserService<RequestParametersV1, UpdateRequestDataV1>
+    {
+        private readonly AcquisitionSearchSignal _searchSignal;
+        private bool _searchesNow;
+
+        internal UpdateOwnRequestV1(AcquisitionSearchSignal searchSignal)
+        {
+            _searchSignal = searchSignal;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(RequestParametersV1 parameters) => ModuleRequirement.All("Requests");
+        protected override ServicePermission GetPermission(RequestParametersV1 parameters, Type resultType) => new("profile.requests.update");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            var language = LanguageCodes.ToTwoLetter(Data.Language) ?? throw new DataValidationException(nameof(Data.Language), "invalid_value");
+            _searchesNow = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), ct),
+                CancellationToken);
+            return new UpdateResult(true);
+        }
+
+        protected override void OnCommitted()
+        {
+            if (_searchesNow) _searchSignal.RequestSearch();
         }
     }
 

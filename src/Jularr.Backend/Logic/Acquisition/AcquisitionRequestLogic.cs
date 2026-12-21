@@ -98,7 +98,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     "RequestedByAccountId",
                     "UiLocaleId",
                     "GamePlatformId",
-                    "AcquisitionProfileId"
+                    "AcquisitionProfileId",
+                    "ContentLanguage"
                 )
                 VALUES (
                     @WorkId,
@@ -106,7 +107,17 @@ namespace Jularr.Backend.Logic.Acquisition
                     @RequestedByAccountId,
                     @UiLocaleId,
                     @GamePlatformId,
-                    @AcquisitionProfileId
+                    @AcquisitionProfileId,
+                    -- A film or series is searched in the requester's audio language first, where they chose one.
+                    (
+                        SELECT
+                            preference."AudioLanguage"
+                        FROM
+                            "ProfilePlaybackPreferences" AS preference
+                            JOIN "Works" AS work ON work."Id" = @WorkId AND work."MediaTypeId" IN (1, 2)
+                        WHERE
+                            preference."ProfileId" = @RequestedByProfileId
+                    )
                 )
                 ON CONFLICT ("RequestedByProfileId", "WorkId", "UiLocaleId", "GamePlatformId")
                     WHERE "AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AND "RequestedByProfileId" IS NOT NULL
@@ -170,6 +181,85 @@ namespace Jularr.Backend.Logic.Acquisition
 
             await ctx.NotifyRequestAsync(new RequestNotificationData(request.Id,
                 data.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Approved ? NotificationType.RequestApproved : NotificationType.RequestRejected, data.ActorAccountId), ct);
+        }
+
+        // The requester asks for their own running request again in another language: the same request and target, searched anew.
+        public static async Task<bool> ChangeRequestLanguageAsync(this LogicContext ctx, AcquisitionRequestLanguageData data, CancellationToken ct)
+        {
+            // Another person's request reads as missing; a finished, rejected or withdrawn one is not searched any more.
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    request."AcquisitionRequestStatusTypeId",
+                    work."MediaTypeId" IN (1, 2, 3) AS "HasLanguage",
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "RequestTargets" AS target
+                            JOIN "WantedItemLanguageChains" AS own ON own."WantedItemId" = target."WantedItemId"
+                        WHERE
+                            target."AcquisitionRequestId" = request."Id"
+                    ) AS "IsLanguageFixed"
+                FROM
+                    "AcquisitionRequests" AS request
+                    JOIN "Works" AS work ON work."Id" = request."WorkId"
+                WHERE
+                    request."Id" = @Id
+                    AND request."RequestedByProfileId" = @RequestedByProfileId
+                FOR UPDATE OF
+                    request;
+                """;
+            sql.Parameters.Add(data);
+            var current = await ctx.ReadOptionalAsync<AcquisitionRequestLanguageStateData>(sql, ct) ?? throw new KeyNotFoundException("The request was not found.");
+            if (current.AcquisitionRequestStatusTypeId is not (AcquisitionRequestStatusType.Open or AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching
+                or AcquisitionRequestStatusType.Downloading or AcquisitionRequestStatusType.Importing))
+            {
+                throw new DataValidationException(nameof(data.Id), "invalid_transition");
+            }
+
+            // Music and games are not searched by language; a title an administrator gave its own languages keeps them.
+            if (!current.HasLanguage || current.IsLanguageFixed)
+            {
+                throw new DataValidationException(nameof(data.Language), "invalid_transition");
+            }
+
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AcquisitionRequests" AS request
+                SET
+                    "ContentLanguage" = @Language,
+                    "UpdatedAt" = now(),
+                    "Version" = request."Version" + 1
+                WHERE
+                    request."Id" = @Id;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // The target is due now; what the last search saw was asked in the other language.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "WantedItems" AS wanted
+                SET
+                    "NextSearchAt" = NULL,
+                    "LastOutcomeKey" = NULL,
+                    "SearchedLanguages" = NULL,
+                    "FoundLanguages" = NULL
+                FROM
+                    "RequestTargets" AS target
+                WHERE
+                    target."AcquisitionRequestId" = @Id
+                    AND wanted."Id" = target."WantedItemId"
+                    AND NOT wanted."IsPaused";
+                """;
+            sql.Parameters.Add(data);
+            return await ctx.ExecuteAsyncForAffectedRows(sql, ct) > 0;
         }
 
         public static async Task WithdrawAcquisitionRequestAsync(this LogicContext ctx, AcquisitionRequestWithdrawData data, CancellationToken ct)

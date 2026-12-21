@@ -19,6 +19,9 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly BoolField IsProfileAllowed = new();
         public static readonly LongField RecentCount = new() { Minimum = 0 };
         public static readonly IntField RequestCount = new() { Minimum = 0 };
+        public static readonly BoolField HasLanguage = new();
+        public static readonly BoolField IsLanguageFixed = new();
+        public static readonly StringField ChosenLanguage = new(NpgsqlDbType.Varchar) { MaximumLength = 16 };
         public static readonly EnumField RequestStateTypeId = new(typeof(RequestStateType));
         public static readonly IntField ProgressPercent = new() { Minimum = 0, Required = false };
         public static readonly StringArrayField FoundLanguages = new() { ItemMaximumLength = 3 };

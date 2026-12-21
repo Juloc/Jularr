@@ -131,7 +131,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     ) AS "ExternalIdentities",
                     ARRAY(
                         SELECT DISTINCT
-                            locale."Locale"
+                            coalesce(request."ContentLanguage", locale."Locale")
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
@@ -295,7 +295,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     LEFT JOIN "GamePlatforms" AS platform ON platform."Id" = wanted."GamePlatformId"
                     LEFT JOIN LATERAL (
                         SELECT
-                            array_agg(DISTINCT lower(split_part(locale."Locale", '-', 1))) AS "Languages"
+                            array_agg(DISTINCT coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))) AS "Languages"
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"

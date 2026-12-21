@@ -219,6 +219,19 @@ namespace Jularr.Backend.Data.User.Request.V1
         public long AcquisitionRequestId { get; }
     }
 
+    // Options of a running request; what is left out stays.
+    public sealed class UpdateRequestDataV1 : BaseData
+    {
+        public UpdateRequestDataV1(string language)
+        {
+            Language = language;
+        }
+
+        // A language code such as "de" or "ja".
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ChosenLanguage))]
+        public string Language { get; }
+    }
+
     public sealed class SaveRequestSourceLinkDataV1 : BaseData
     {
         public SaveRequestSourceLinkDataV1(long operationId, string sourceLinkUrl)
