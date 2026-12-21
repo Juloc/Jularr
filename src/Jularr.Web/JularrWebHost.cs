@@ -49,6 +49,9 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            // the person's own settings areas, in the group "Medien" (the pages ask for a session; the backend checks the right and the module of the mapped account)
+            new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
+            new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
         ],
     };
 
