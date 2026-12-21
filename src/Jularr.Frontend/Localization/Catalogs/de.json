@@ -13036,6 +13036,8 @@
    "Missing metadata",
    "Fehlende Metadaten"
   ],
+  "jobs.job.discoverTaste": ["For you", "Für dich"],
+  "jobs.about.discoverTaste": ["Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.", "Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest."],
   "jobs.job.autoTags": ["Automatic tags", "Automatische Tags"],
   "jobs.about.autoTags": ["Keeps the automatic tags of every title with a target current: media type, original language, genres and who requested it.", "Hält die automatischen Tags jedes Titels mit Ziel aktuell: Medientyp, Originalsprache, Genres und wer ihn angefragt hat."],
   "arr.tag.auto": ["{0} (automatic)", "{0} (automatisch)"],
@@ -18962,6 +18964,14 @@
   "tv.playback_exit_unsaved": [
    "Stop without saving",
    "Ohne Speicherung beenden"
+  ],
+  "tv.playback_error_title": [
+   "Playback failed",
+   "Wiedergabe fehlgeschlagen"
+  ],
+  "tv.playback_error_text": [
+   "This title could not be played on this TV. Try again or go back.",
+   "Dieser Titel lässt sich auf diesem Fernseher nicht abspielen. Versuche es erneut oder gehe zurück."
   ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",

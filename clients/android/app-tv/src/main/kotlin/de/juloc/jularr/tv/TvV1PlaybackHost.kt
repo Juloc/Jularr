@@ -7,7 +7,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import java.io.File
 import androidx.annotation.OptIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +91,8 @@ internal fun TvV1PlaybackHost(
     var storageWakeMessage by remember(mediaAssetId) { mutableStateOf<String?>(null) }
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
+    var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
+    var closeFailed by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
@@ -124,6 +130,7 @@ internal fun TvV1PlaybackHost(
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
+        closeFailed = false
         storageWakeMessage = null
         try {
             val oldPlan = plan
@@ -141,7 +148,13 @@ internal fun TvV1PlaybackHost(
                 plan = null
             }
             val current = retryWhileStorageWaking(
-                start = { api.start(mediaAssetId, TvV1PlaybackCapabilities.read(), audioStreamIndex) },
+                start = {
+                    api.start(
+                        mediaAssetId,
+                        TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.failedCodecs),
+                        audioStreamIndex,
+                    )
+                },
                 onWaiting = { attempt, maximum ->
                     storageWakeMessage = "NAS wird geweckt – Versuch $attempt von $maximum …"
                 },
@@ -176,10 +189,13 @@ internal fun TvV1PlaybackHost(
                     "Der Medienspeicher wird vom Server aufgeweckt. Versuche es anschließend erneut."
                 failure.code == "storage_unavailable" -> error =
                     "Der Medienspeicher ist derzeit nicht erreichbar. NAS-Verbindung prüfen und erneut versuchen."
-                else -> error = "Jularr Playback: ${failure.code} (HTTP ${failure.statusCode})"
+                else -> error = PLAIN_PLAYBACK_ERROR
             }
+            // A plan that is still set means the old session could not be closed: offer leaving without saving.
+            closeFailed = plan != null
         } catch (failure: Exception) {
-            error = failure.message ?: "Die Wiedergabe konnte nicht gestartet werden."
+            error = PLAIN_PLAYBACK_ERROR
+            closeFailed = plan != null
         } finally {
             loading = false
         }
@@ -542,15 +558,19 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else error = "Untertitel: ${failure.code} (HTTP ${failure.statusCode})"
+                else error = PLAIN_PLAYBACK_ERROR
             } catch (failure: Exception) {
-                error = failure.message ?: "Der Untertitel konnte nicht geladen werden."
+                error = PLAIN_PLAYBACK_ERROR
             }
         }
         return true
     }
 
-    fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
+    fun completePlayback(
+        completed: Boolean,
+        navigateTo: TvV1PlaybackAssetInfo? = null,
+        leaveUnsavedIfCloseFails: Boolean = false,
+    ) {
         if (finishing) return
         finishing = true
         val current = plan
@@ -574,12 +594,22 @@ internal fun TvV1PlaybackHost(
                         onUnauthorized()
                         return@launch
                     }
-                    error = "Fortschritt konnte nicht beendet werden: ${failure.code}"
+                    error = PLAIN_PLAYBACK_ERROR
                     finishing = false
+                    closeFailed = true
+                    if (leaveUnsavedIfCloseFails) {
+                        player.player.stop()
+                        onExit()
+                    }
                     return@launch
                 } catch (failure: Exception) {
-                    error = failure.message ?: "Fortschritt konnte nicht beendet werden."
+                    error = PLAIN_PLAYBACK_ERROR
                     finishing = false
+                    closeFailed = true
+                    if (leaveUnsavedIfCloseFails) {
+                        player.player.stop()
+                        onExit()
+                    }
                     return@launch
                 }
             }
@@ -588,30 +618,38 @@ internal fun TvV1PlaybackHost(
         }
     }
 
+    // The loading and error pages are not the player: BACK there must never leave the app.
+    BackHandler(enabled = error != null || loading || plan == null) {
+        if (error != null) {
+            if (plan == null) onExit() else completePlayback(completed = false, leaveUnsavedIfCloseFails = true)
+        } else {
+            completePlayback(completed = false)
+        }
+    }
+
     when {
-        error != null -> TvCenteredPanel(
-            title = "Wiedergabefehler",
-            description = requireNotNull(error),
-        ) {
-            Button(onClick = {
-                if (plan == null) retry += 1
-                else {
-                    // Allow the server to close its old session before starting another.
-                    completePlayback(completed = false)
-                }
-            }) {
-                Text(if (plan == null) "Erneut versuchen" else "Zurück zu den Details")
-            }
-            Button(onClick = {
-                if (plan != null) completePlayback(completed = false) else onExit()
-            }) { Text(tvString(R.string.tv_action_back)) }
-            if (plan != null) {
+        error != null -> {
+            val firstButton = remember { FocusRequester() }
+            LaunchedEffect(Unit) { firstButton.requestFocus() }
+            TvCenteredPanel(
+                title = tvString(R.string.tv_playback_error_title),
+                description = error.takeIf { !it.isNullOrBlank() } ?: tvString(R.string.tv_playback_error_text),
+            ) {
+                Button(
+                    onClick = { retry += 1 },
+                    modifier = Modifier.focusRequester(firstButton),
+                ) { Text(tvString(R.string.tv_action_retry)) }
                 Button(onClick = {
-                    // Explicit escape route when session close is blocked by a network error.
-                    // Do not mark the media completed or claim that progress was saved.
-                    player.player.stop()
-                    onExit()
-                }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
+                    if (plan != null) completePlayback(completed = false) else onExit()
+                }) { Text(tvString(R.string.tv_action_back)) }
+                if (closeFailed) {
+                    Button(onClick = {
+                        // Explicit escape route when session close is blocked by a network error.
+                        // Do not mark the media completed or claim that progress was saved.
+                        player.player.stop()
+                        onExit()
+                    }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
+                }
             }
         }
         loading || plan == null -> TvCenteredPanel(
@@ -664,9 +702,17 @@ internal fun TvV1PlaybackHost(
                 val autoplayTarget = if (playbackPreferences?.autoplayNext == true) nextAsset else null
                 completePlayback(completed = true, navigateTo = autoplayTarget)
             },
-            onPlaybackFailure = { position ->
+            onPlaybackFailure = { position, failure ->
                 positionMs = position
-                error = "Media3 konnte diesen Stream nicht wiedergeben."
+                val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
+                if (next is TvPlaybackFallback.RetryWithout) {
+                    // The server converts what this TV cannot decode; the new session resumes at the saved position.
+                    TvV1PlaybackFallback.failedCodecs += next.codec
+                    convertedOnce = true
+                    retry += 1
+                } else {
+                    error = PLAIN_PLAYBACK_ERROR
+                }
             },
             onPlaybackSpeedChanged = {
                 val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble())
@@ -711,3 +757,6 @@ internal fun TvV1PlaybackHost(
 /** Only actual server labels from the next/previous playback asset may be shown. */
 internal fun tvV1PlaybackAssetTitle(asset: TvV1PlaybackAssetInfo): String =
     asset.unitTitle?.takeIf(String::isNotBlank) ?: asset.canonicalTitle
+
+/** An `error` value of this kind shows the plain viewer sentence instead of a technical message. */
+private const val PLAIN_PLAYBACK_ERROR = ""

@@ -4,7 +4,6 @@ using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Account;
 using Jularr.Backend.Logic.Session;
-using Npgsql;
 
 namespace Jularr.Backend.Service.Core
 {
@@ -24,11 +23,13 @@ namespace Jularr.Backend.Service.Core
             RunAsync((ctx, token) => ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), token), ct);
 
         /// <summary>
-        /// A person who joined through base gets an account, its profile and the mapping INSIDE base's transaction (the connection and transaction base's hook hands over, <c>SqlTx.Borrowed</c>):
+        /// A person who joined through base gets an account, its profile and the mapping INSIDE base's transaction (the transaction base's hook hands over, read through <c>SqlTx.Borrowed</c> here):
         /// the person and the account commit or roll back together. Null while Jularr has no first owner (nothing is written; the hook refuses the join).
         /// </summary>
-        public async Task<long?> JoinAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
+        public async Task<long?> JoinAsync(Base.Data.SqlTx baseTransaction, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
         {
+            // base's own view of the hook's transaction; its connection stays inside the backend (no Npgsql type in this contract)
+            var (connection, transaction) = baseTransaction.Borrowed;
             await using var borrowed = await SqlContext.BorrowAsync(connection, transaction, ct);
             var account = await new LogicContext(borrowed).JoinPersonAsync(baseUserId, name, role, ct);
             await borrowed.CommitAsync(ct);
