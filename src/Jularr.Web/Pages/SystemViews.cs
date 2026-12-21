@@ -11,7 +11,7 @@ internal static class SystemViews
     // ---- Settings: Instance, Features (modules and media types), Naming, Replaced files ----
     public const string Instance = "/Admin/Instance";
     public const string Features = "/Admin/Instance/Modules";
-    public const string Naming = "/Admin/Instance/Naming";
+    public const string Naming = "/admin/settings/naming";
     public const string ReplacedFiles = "/Admin/Library/Versions";
 
     // ---- Languages: the interface languages (each opens its text catalog), local translation, speech ----
