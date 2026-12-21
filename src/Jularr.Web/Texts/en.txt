@@ -1619,6 +1619,20 @@ takeover.err.takeover_authentication_failed = The application did not accept the
 takeover.err.invalid_url = The address is not valid.
 takeover.err.failed = The takeover could not run.
 takeover.hint.done = Takeover finished: {n} taken over.
+matches.title = AniList matches
+matches.empty = No match waits for a decision
+matches.empty_text = Titles whose AniList entry is unsure are listed here.
+matches.off = The library is off
+matches.off_text = Turn on the Library module to see unsure matches.
+matches.web_novel = Web novel
+matches.anilist = AniList {number}
+matches.use = Use this entry
+matches.other = Other AniList number
+matches.none = No AniList entry
+matches.none_title = No AniList entry?
+matches.none_text = The title is marked as having no AniList entry and is not matched again.
+matches.hint.used = AniList entry chosen.
+matches.hint.none = Marked as having no AniList entry.
 
 # Jularr's card on base's person page (PersonJularrCard, PersonJularrPage)
 person.card = Jularr
