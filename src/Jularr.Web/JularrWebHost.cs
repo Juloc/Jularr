@@ -32,13 +32,17 @@ public static class JularrWebHost
         Schema = Schema,
         Embeddable = true,
         Registration = new RegistrationOptions { Role = "member" },
-        // the menu: "My requests" for every signed-in role (the page itself names the same permission); the other pages have no place yet
-        Places = [new("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session)],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
             new("member", new Localized("Member", "Mitglied")),
             new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
+        ],
+        // the menu: places for every signed-in role (the pages ask only for a session; the backend checks its own right for the mapped account)
+        Places =
+        [
+            new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
+            new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
         ],
     };
 
