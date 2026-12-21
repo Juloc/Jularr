@@ -1776,6 +1776,25 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AsApprovals()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AsApprovals));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await InsertWorkAsync(cs);
+            await ExecuteAsync(cs, """
+                INSERT INTO "DevicePairings" ("Code", "DevicePlatform", "ExpiresAt") VALUES ('123456', 'AndroidTV', now() + interval '10 minutes');
+                INSERT INTO "DevicePairingAttempts" ("AccountId") VALUES (41);
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0080_device_pairing_limits.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, Convert.ToInt64(await ScalarAsync(cs, "SELECT sum(\"FailedAttempts\") FROM \"DevicePairings\" WHERE \"Code\" = '123456';")));
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"DevicePairingAttempts\" WHERE \"AccountId\" = 41 AND NOT \"IsLookUp\";"));
+        }
+
+        [TestMethod]
         public async Task VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
@@ -1843,7 +1862,7 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
 
             var profiles = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0017_vpn_profiles.sql"));
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0080_vpn_traffic_samples.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0081_vpn_traffic_samples.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, profiles), Probe(3, sql)]).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """INSERT INTO "VpnProfiles" ("Id", "Name", "ProtectedConfiguration", "EndpointHost", "EndpointPort", "TunnelAddresses", "DnsServers", "HasIpv6Route") VALUES (1, 'Example', decode('00', 'hex'), 'vpn.example.com', 51820, ARRAY['192.0.2.2'], ARRAY['192.0.2.1'], FALSE)""");
             await ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" VALUES (1, now(), 100, 50)""");

@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Public.Device.V1;
 using Jularr.Backend.Data.User.Device.V1;
 using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Data.User.Session.V1;
+using Jularr.Backend.Logic.Session;
 using Jularr.Backend.Service.Core;
 
 namespace Jularr.Backend.Tests
@@ -121,15 +122,23 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(await swapped.Content.ReadAsStringAsync(), "pairing_expired");
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairings\" WHERE \"ApprovedAccountId\" IS NOT NULL"));
 
-            // Guessing stops after five wrong codes, the right one included.
+            // A wrong approval counts for the account: five in ten minutes (three above) and then the account waits, the right code included.
+            // (The id is read from the database: the old host also limits requests per address, ten a minute.)
             using var fresh = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Tablet", "iPadOS"));
             var open = (await fresh.Content.ReadFromJsonAsync<DevicePairingStartedV1>())!;
-            using var guess = await host.SendAsync(HttpMethod.Post, Inspection, new InspectDevicePairingDataV1(open.Code == "000000" ? "000001" : "000000"));
-            using var blocked = await host.SendAsync(HttpMethod.Post, Inspection, new InspectDevicePairingDataV1(open.Code));
+            var openId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"DevicePairings\" WHERE \"PublicId\" = '" + open.PairingId + "'"))!;
+            var wrongOpen = open.Code == "000000" ? "000001" : "000000";
+            for (var wrongApproval = 0; wrongApproval < 2; wrongApproval++)
+            {
+                using var refused = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(openId, wrongOpen));
+                StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "pairing_expired");
+            }
+            using var blocked = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(openId, open.Code));
             StringAssert.Contains(await blocked.Content.ReadAsStringAsync(), "device_pairing_attempts");
 
-            // The attempts are kept in the database, so a restart does not forget them.
-            Assert.AreEqual(5L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairingAttempts\""));
+            // The attempts are kept in the database, so a restart does not forget them: five wrong approvals, and the one wrong look-up in its own budget.
+            Assert.AreEqual(5L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairingAttempts\" WHERE NOT \"IsLookUp\""));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairingAttempts\" WHERE \"IsLookUp\""));
 
             // An optional public address for QR codes, stored like a provider address.
             var version = (long)(await host.ScalarAsync("SELECT \"Version\" FROM \"InstanceSettings\""))!;
@@ -139,6 +148,63 @@ namespace Jularr.Backend.Tests
             using var presentation = await host.SendAsync(HttpMethod.Get, "/api/v1/instance/presentation");
             Assert.AreEqual("https://jularr.example.test/home/",
                 (await presentation.Content.ReadFromJsonAsync<Jularr.Backend.Data.Public.Instance.V1.InstancePresentationDetailsV1>())!.PublicUrl);
+        }
+
+        [TestMethod]
+        public async Task Pairing_LookUpsWithAWrongCodeNeverLockThePersonOut()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
+            using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Living room TV", "AndroidTV"));
+            var pairing = (await started.Content.ReadFromJsonAsync<DevicePairingStartedV1>())!;
+
+            // more wrong look-ups than the account's five tries (a link opened again and again): the person can still look up and pair
+            var wrong = pairing.Code == "000000" ? "000001" : "000000";
+            for (var lookUp = 0; lookUp < DevicePairingLogic.AccountAttempts + 1; lookUp++)
+            {
+                using var guess = await host.SendAsync(HttpMethod.Post, Inspection, new InspectDevicePairingDataV1(wrong));
+                StringAssert.Contains(await guess.Content.ReadAsStringAsync(), "invalid_code");
+            }
+            var seen = await InspectAsync(host, pairing.Code);
+
+            // a person whose look-ups are used up only hears "code not found" (no lock-out, no way to guess on), and can still approve a code they know
+            await host.Fixture.RunSqlAsync("INSERT INTO \"DevicePairingAttempts\" (\"AccountId\", \"IsLookUp\") SELECT a.\"Id\", TRUE FROM \"Accounts\" AS a, generate_series(1, " + DevicePairingLogic.LookUpAttempts + ") WHERE a.\"Id\" = (SELECT \"AccountId\" FROM \"DevicePairingAttempts\" LIMIT 1)");
+            using var used = await host.SendAsync(HttpMethod.Post, Inspection, new InspectDevicePairingDataV1(pairing.Code));
+            StringAssert.Contains(await used.Content.ReadAsStringAsync(), "invalid_code");
+            using var approved = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(seen.Id, pairing.Code));
+            Assert.AreEqual(HttpStatusCode.OK, approved.StatusCode, await approved.Content.ReadAsStringAsync());
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairingAttempts\" WHERE NOT \"IsLookUp\""));
+        }
+
+        [TestMethod]
+        public async Task Pairing_EndsAfterThreeWrongCodes_AndWrongApprovalsOfAllAccountsHaveOneCap()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
+
+            // Three wrong codes for one pairing end it: the device must show a new code, and its old one pairs nothing.
+            using var started = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Living room TV", "AndroidTV"));
+            var pairing = (await started.Content.ReadFromJsonAsync<DevicePairingStartedV1>())!;
+            var seen = await InspectAsync(host, pairing.Code);
+            var wrong = pairing.Code == "000000" ? "000001" : "000000";
+            for (var attempt = 0; attempt < DevicePairingLogic.PairingAttempts; attempt++)
+            {
+                using var refused = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(seen.Id, wrong));
+                StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "pairing_expired");
+            }
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"DevicePairings\" WHERE \"PublicId\" = '" + pairing.PairingId + "'"));
+            using var late = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(seen.Id, pairing.Code));
+            StringAssert.Contains(await late.Content.ReadAsStringAsync(), "pairing_expired");
+
+            // Wrong approvals of all accounts have one cap: once it is reached nobody approves, the right code included; look-ups do not feed it and still work.
+            using var other = await host.SendAsync(HttpMethod.Post, "/api/v1/devices/pairings", new StartDevicePairingDataV1("Phone", "Android"));
+            var open = (await other.Content.ReadFromJsonAsync<DevicePairingStartedV1>())!;
+            await host.Fixture.RunSqlAsync("INSERT INTO \"DevicePairingAttempts\" (\"AccountId\") SELECT (SELECT min(\"Id\") FROM \"Accounts\") FROM generate_series(1, " + DevicePairingLogic.AllAttempts + ")");
+            var found = await InspectAsync(host, open.Code);
+            using var capped = await host.SendAsync(HttpMethod.Post, Approvals, new ApproveDevicePairingDataV1(found.Id, open.Code));
+            StringAssert.Contains(await capped.Content.ReadAsStringAsync(), "device_pairing_attempts");
         }
 
         [TestMethod]

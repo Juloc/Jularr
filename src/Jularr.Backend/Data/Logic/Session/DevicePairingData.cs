@@ -190,13 +190,18 @@ namespace Jularr.Backend.Data.Logic.Session
 
     internal sealed class DevicePairingAccountData : BaseData
     {
-        public DevicePairingAccountData(long accountId)
+        // A look-up (true) is counted in the account's own budget of look-ups; an approval (false) in its approvals and the cap of all approvals.
+        public DevicePairingAccountData(long accountId, bool isLookUp)
         {
             AccountId = accountId;
+            IsLookUp = isLookUp;
         }
 
         [DataField(typeof(DevicePairingAttemptFields), nameof(DevicePairingAttemptFields.AccountId))]
         public long AccountId { get; }
+
+        [DataField(typeof(DevicePairingAttemptFields), nameof(DevicePairingAttemptFields.IsLookUp))]
+        public bool IsLookUp { get; }
     }
 
     internal sealed class DevicePairingReplacementData : BaseData
