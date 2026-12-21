@@ -68,6 +68,7 @@ public static class JularrWebHost
         // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
         builder.Services.AddJularrDataProtection(builder.Configuration);
         AddPersonChanged(builder.Services, builder.Configuration);
+        builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
@@ -89,12 +90,27 @@ public static class JularrWebHost
         await import.RunAsync();
     }
 
+    /// <summary>
+    /// The owner's choice of 2026-12-14: a stranger asks and the owner approves (mode "approval"). Stored once, only while no mode is stored; a mode the owner chose later on base's installation page stays.
+    /// </summary>
+    internal const string RegistrationMode = "approval";
+
+    private static async Task StoreRegistrationModeAsync(WebApplication app)
+    {
+        var store = app.Services.GetRequiredService<SettingsStore>();
+        if ((await store.GetInstanceAsync()).ContainsKey(RegistrationPolicy.SettingKey)) return;
+        var json = System.Text.Json.JsonSerializer.Serialize(RegistrationMode);
+        await store.SetInstanceAsync(RegistrationPolicy.SettingKey, json);
+        app.Services.GetRequiredService<RegistrationPolicy>().Apply(json);
+    }
+
     /// <summary>Brings base's tables up to date (in the schema "base") and starts.</summary>
     public static async Task StartAsync(WebApplication app)
     {
         if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
             throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
         await app.StartBaseAsync();
+        await StoreRegistrationModeAsync(app);
         await ImportPeopleIfOnAsync(app);
         await app.StartAsync();
     }

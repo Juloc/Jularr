@@ -484,3 +484,4 @@ review.state.failed = Failed
 review.state.cancelled = Withdrawn
 review.hint.approved = Request approved.
 review.hint.rejected = Request rejected.
+err.jularr_not_ready = Jularr cannot make your account right now. Its setup is not finished yet, or try again in a moment.
