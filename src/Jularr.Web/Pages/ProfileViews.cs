@@ -2,7 +2,7 @@ using Base.Ui;
 
 namespace Jularr.Web.Pages;
 
-/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list, the editor, Custom formats, Release groups, Quality sizes and Languages are pages of the new host; Release profiles and Tags still lead to the old host's page until they are rebuilt.</summary>
+/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list, the editor, Custom formats, Release groups, Quality sizes and Languages are pages of the new host; Release profiles and Tags are pages of the new host too.</summary>
 internal static class ProfileViews
 {
     public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages", Formats = "/admin/profiles/formats", Groups = "/admin/profiles/groups", Sizes = "/admin/profiles/sizes";
@@ -27,8 +27,8 @@ internal static class ProfileViews
         new NavLink(Profiles, "profiles.tab.profiles", current == Profiles),
         new NavLink(Formats, "profiles.tab.formats", current == Formats),
         new NavLink(Groups, "profiles.tab.groups", current == Groups),
-        new NavLink(OldHome + "?tab=releases", "profiles.tab.releases"),
+        new NavLink(ReleaseProfilesPage.Path, "profiles.tab.releases", current == ReleaseProfilesPage.Path),
         new NavLink(Sizes, "profiles.tab.quality", current == Sizes),
         new NavLink(Languages, "profiles.tab.languages", current == Languages),
-        new NavLink(OldHome + "?tab=releases#tags", "profiles.tab.tags")) { Wrap = true };
+        new NavLink(TagsPage.Path, "profiles.tab.tags", current == TagsPage.Path)) { Wrap = true };
 }
