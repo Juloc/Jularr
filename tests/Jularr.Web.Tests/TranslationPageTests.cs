@@ -46,8 +46,8 @@ public sealed class TranslationPageTests
         Assert.Contains("fold-card", body);
         Assert.DoesNotContain("fold-card\" open", body);
         // the tab row of Languages, with this page marked
-        Assert.Contains("href=\"/Admin/Languages\"", body);
-        Assert.Contains("href=\"/Admin/Instance/Speech\"", body);
+        Assert.Contains("href=\"/admin/languages\"", body);
+        Assert.Contains("href=\"/admin/languages/speech\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, Path, member);
@@ -91,7 +91,7 @@ public sealed class TranslationPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, Path, admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Übersetzung ist aus", body);
-        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.Contains("href=\"/admin/settings/features\"", body);
         Assert.DoesNotContain("Übersetzte Bücher", body);
         await app.StopAsync();
     }

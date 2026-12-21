@@ -188,7 +188,7 @@ public sealed class SpeechPageTests
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/languages/speech", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.Contains("href=\"/admin/settings/features\"", body);
         Assert.DoesNotContain("Made-up voice A", body);
         await PostAsync(app, "/admin/languages/speech/switch/" + voices.HashA, admin, true, ("on", "1"), ("version", "0"));
         Assert.Equal("", await StatesAsync(db));

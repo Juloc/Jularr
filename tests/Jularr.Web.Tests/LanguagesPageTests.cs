@@ -57,7 +57,7 @@ public sealed class LanguagesPageTests
         Assert.Contains("href=\"/admin/languages/de/texts\"", body);
         Assert.Contains("href=\"/admin/languages/new\"", body);
         // the tab row of the entry, with the pages still on the old host
-        Assert.Contains("href=\"/Admin/Instance/Translation\"", body);
+        Assert.Contains("href=\"/admin/languages/translation\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (newStatus, newBody) = await DownloadsPageTests.GetAsync(app, "/admin/languages/new", admin);

@@ -23,7 +23,7 @@ public sealed class PerformancePageTests
         Assert.Contains("Langsame Seiten", body);
         // the tab row of Maintenance, this tab being the current one
         Assert.Contains("href=\"/admin/system/performance\"", body);
-        Assert.Contains("href=\"/Admin/Backup\"", body);
+        Assert.Contains("href=\"/admin/system/backup\"", body);
         Assert.DoesNotContain("<style", body);
         Assert.DoesNotContain("style=\"", body);
         Assert.DoesNotContain("Leistung ist ausgeschaltet", body);
@@ -46,7 +46,7 @@ public sealed class PerformancePageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/system/performance", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Leistung ist ausgeschaltet", body);
-        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.Contains("href=\"/admin/settings/features\"", body);
         Assert.DoesNotContain("Langsame Seiten", body);
         await app.StopAsync();
     }

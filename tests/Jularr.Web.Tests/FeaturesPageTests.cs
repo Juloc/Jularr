@@ -67,7 +67,7 @@ public sealed class FeaturesPageTests
         Assert.Contains("href=\"#m_Library\"", body);
         Assert.Contains("id=\"m_Library\"", body);
         // the tab row of Settings, with this page current
-        Assert.Contains("href=\"/Admin/Instance\"", body);
+        Assert.Contains("href=\"/admin/settings\"", body);
         Assert.Contains("href=\"/admin/settings/features\"", body);
         Assert.DoesNotContain("<style", body);
 

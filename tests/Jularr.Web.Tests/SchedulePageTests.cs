@@ -40,7 +40,7 @@ public sealed class SchedulePageTests
         Assert.Contains("Jetzt ausführen", body);
         // the tab row of Maintenance, and the backup's interval leads to Backup
         Assert.Contains("href=\"/admin/system/schedule\"", body);
-        Assert.Contains("href=\"/Admin/Backup\"", body);
+        Assert.Contains("href=\"/admin/system/backup\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, Path, member);

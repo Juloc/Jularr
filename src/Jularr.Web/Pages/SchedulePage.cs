@@ -136,11 +136,11 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
     }
 
     // Where the interval of a job is set: the backup's on Backup (a page of base's Maintenance row), the media server and wanted search intervals on the old host's Instance page
-    // (SystemViews.Instance) until they move to Media servers and Wanted; every other job has a fixed interval and no link.
+    // (the old host's Instance page, which still has them; the new one does not) until they move to Media servers and Wanted; every other job has a fixed interval and no link.
     private static string? SetAt(string key) => key switch
     {
         "backup" => SystemViews.Backup,
-        "providerSync" or "wantedSearch" => SystemViews.Instance,
+        "providerSync" or "wantedSearch" => "/Admin/Instance",
         _ => null,
     };
 

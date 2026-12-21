@@ -55,7 +55,7 @@ public sealed class InstancePageTests
         Assert.Contains("Zwischenspeicher", body);
         Assert.Contains("Verlauf", body);
         // the tab row of Settings
-        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.Contains("href=\"/admin/settings/features\"", body);
         // what moved elsewhere is not shown
         Assert.DoesNotContain("example.com", body);
         Assert.DoesNotContain("name=\"public", body);
