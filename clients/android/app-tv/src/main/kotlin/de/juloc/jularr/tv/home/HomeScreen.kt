@@ -106,7 +106,7 @@ private class HomeFocus(var userMoved: Boolean) {
 
 /** Vertical scrolling is done by [HomeScreen] itself, row by row; the focused card alone never moves the list. */
 @OptIn(ExperimentalFoundationApi::class)
-private val NoAutomaticScroll = object : BringIntoViewSpec {
+internal val NoAutomaticScroll = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 

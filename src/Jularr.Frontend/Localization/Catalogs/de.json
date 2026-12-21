@@ -18295,6 +18295,58 @@
    "Browse library / Search",
    "Bibliothek durchsuchen"
   ],
+  "tv.details_continue": [
+   "Continue",
+   "Fortsetzen"
+  ],
+  "tv.details_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "tv.details_missing_movie": [
+   "Not here yet. When you press Play, Jularr looks for the film and loads it.",
+   "Noch nicht da. Beim Abspielen sucht und lädt Jularr den Film."
+  ],
+  "tv.details_missing_series": [
+   "Not here yet. When you press Play, Jularr looks for the series and loads it.",
+   "Noch nicht da. Beim Abspielen sucht und lädt Jularr die Serie."
+  ],
+  "tv.details_requested_note": [
+   "Requested. Jularr is looking for the title.",
+   "Angefragt. Jularr sucht den Titel."
+  ],
+  "tv.details_request_failed": [
+   "The request did not work. Press Play to try again.",
+   "Die Anfrage hat nicht geklappt. Drücke Abspielen für einen neuen Versuch."
+  ],
+  "tv.details_not_in_library": [
+   "This title is not in your library yet.",
+   "Dieser Titel ist noch nicht in deiner Bibliothek."
+  ],
+  "tv.details_related": [
+   "Related titles",
+   "Verwandte Titel"
+  ],
+  "tv.details_versions": [
+   "Versions",
+   "Fassungen"
+  ],
+  "tv.details_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "tv.details_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "tv.details_error": [
+   "This title could not be loaded.",
+   "Dieser Titel konnte nicht geladen werden."
+  ],
+  "tv.details_unavailable": [
+   "This kind of title is not shown on the TV yet.",
+   "Diese Art von Titel wird am Fernseher noch nicht gezeigt."
+  ],
   "tv.player_skip_intro": [
    "Skip intro",
    "Intro überspringen"

@@ -58,6 +58,9 @@ import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import de.juloc.jularr.tv.details.DetailsNavigation
+import de.juloc.jularr.tv.details.DetailsRoute
+import de.juloc.jularr.tv.details.rememberDetailsModels
 import de.juloc.jularr.tv.home.HomeRoute
 import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
@@ -94,6 +97,7 @@ internal fun TvV1CatalogHost(
         HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
     val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot)
+    val detailModels = rememberDetailsModels(serverOrigin, deviceSession.accountKey, catalog, capabilities, playbackExtras)
     val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
     LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
@@ -185,15 +189,10 @@ internal fun TvV1CatalogHost(
     // Only the visit opened from the hint checks at once; Settings opened normally keeps its once-a-day rule.
     LaunchedEffect(page) { if (page != TvV1CatalogPage.Settings) checkUpdateOnOpen = false }
     var detailSeasonNumber by remember(serverOrigin) { mutableStateOf<Int?>(null) }
-    var detailRequestable by remember(serverOrigin) { mutableStateOf(false) }
     var watchlist by remember(serverOrigin) { mutableStateOf<List<WatchlistItem>>(emptyList()) }
     var collections by remember(serverOrigin) { mutableStateOf<List<TvCollectionV1>>(emptyList()) }
     var selectedCollectionId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var collectionsError by remember(serverOrigin) { mutableStateOf<String?>(null) }
-    var details by remember(serverOrigin) { mutableStateOf<AnimeDetail?>(null) }
-    var isWatchlisted by remember(serverOrigin) { mutableStateOf(false) }
-    var watchlistBusy by remember(serverOrigin) { mutableStateOf(false) }
-    var watchlistError by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var detailedTitle by remember(serverOrigin) { mutableStateOf("") }
     var credits by remember(serverOrigin) { mutableStateOf<List<TvWorkCreditV1>>(emptyList()) }
     var selectedPersonId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
@@ -202,17 +201,8 @@ internal fun TvV1CatalogHost(
     var personWorksNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var personWorksPagingBusy by remember(serverOrigin) { mutableStateOf(false) }
     var personWorksPagingError by remember(serverOrigin) { mutableStateOf<String?>(null) }
-    var fractionalEpisodes by remember(serverOrigin) {
-        mutableStateOf<List<de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1>>(emptyList())
-    }
     var detailWorkId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var selectedWorkUnitId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
-    var episodeByUnit by remember(serverOrigin) { mutableStateOf<Map<Long, TvWorkEpisodeV1>>(emptyMap()) }
-    var detailAssetByUnit by remember(serverOrigin) { mutableStateOf<Map<String, Long?>>(emptyMap()) }
-    var playableMovieAssets by remember(serverOrigin) { mutableStateOf<List<TvWorkAvailabilityV1>>(emptyList()) }
-    var movieAssetNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
-    var movieAssetPagingBusy by remember(serverOrigin) { mutableStateOf(false) }
-    var movieAssetPagingError by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var selectedEpisodeId by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var selectedAssetId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
 
@@ -242,12 +232,6 @@ internal fun TvV1CatalogHost(
         }
         detailWorkId = workId
         detailSeasonNumber = seasonNumber
-        detailRequestable = false
-        details = null
-        episodeByUnit = emptyMap()
-        playableMovieAssets = emptyList()
-        movieAssetNextPage = null
-        movieAssetPagingError = null
         selectedWorkUnitId = null
         selectedEpisodeId = null
         error = null
@@ -284,19 +268,6 @@ internal fun TvV1CatalogHost(
                 TvPlayChoice.Editions, TvPlayChoice.None -> openWork(workId.toString())
             }
         }
-    }
-
-    fun openEpisode(rawId: String) {
-        val unitId = rawId.toLongOrNull()
-        if (unitId == null || !episodeByUnit.containsKey(unitId)) {
-            error = "Diese Folge existiert nicht im aktuellen Work."
-            return
-        }
-        val workId = requireNotNull(detailWorkId)
-        navigation = TvV1AppController.episode(
-            navigation, workId, unitId, episodeByUnit.keys,
-        )
-        selectedWorkUnitId = unitId
     }
 
     fun loadNextPage(which: TvV1CatalogPage) {
@@ -366,30 +337,6 @@ internal fun TvV1CatalogHost(
         }
     }
 
-    fun loadMoreMovieAssets() {
-        val targetWorkId = detailWorkId ?: return
-        val next = movieAssetNextPage ?: return
-        if (movieAssetPagingBusy || page != TvV1CatalogPage.MovieEditions) return
-        movieAssetPagingBusy = true
-        movieAssetPagingError = null
-        scope.launch {
-            try {
-                val result = flow.movieAssetsPage(targetWorkId, next)
-                if (page == TvV1CatalogPage.MovieEditions && detailWorkId == targetWorkId) {
-                    playableMovieAssets = (playableMovieAssets + result.items).distinctBy { it.id }
-                    movieAssetNextPage = if (result.hasMore) next + 1 else null
-                }
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) expireSession()
-                else movieAssetPagingError = "Filmversionen: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                movieAssetPagingError = failure.message ?: "Weitere Filmversionen konnten nicht geladen werden."
-            } finally {
-                movieAssetPagingBusy = false
-            }
-        }
-    }
-
     fun back() {
         error = null
         val restored = TvV1AppController.back(navigation)
@@ -397,8 +344,6 @@ internal fun TvV1CatalogHost(
         val restoredWorkId = restored.current.workId
         if (restoredWorkId != null && restoredWorkId != detailWorkId) {
             detailWorkId = restoredWorkId
-            details = null // Reload selected Work's real metadata, not the last opened Work.
-            episodeByUnit = emptyMap()
         }
         restored.current.personId?.let { selectedPersonId = it }
         restored.current.workUnitId?.let { selectedWorkUnitId = it }
@@ -471,24 +416,7 @@ internal fun TvV1CatalogHost(
                     watchlistNextPage = if (first.hasMore) 2 else null
                     pagingError = null
                 }
-                TvV1CatalogPage.Details -> {
-                    val workId = requireNotNull(detailWorkId)
-                    // Like the web Details page: a title without details takes them from its catalog first.
-                    check(!catalog.openWork(workId)) { "Die Details dieses Titels sind derzeit nicht verfügbar." }
-                    val result = flow.work(workId)
-                    isWatchlisted = result.isWatchlisted
-                    detailRequestable = result.isRequestable
-                    watchlistError = null
-                    detailedTitle = result.title
-                    playableMovieAssets = result.availableMovieAssets
-                    movieAssetNextPage = if (result.hasMoreMovieAssets) 2 else null
-                    movieAssetPagingError = null
-                    fractionalEpisodes = result.fractionalEpisodes
-                    episodeByUnit = result.episodeByUnit
-                    detailAssetByUnit = result.assetByUnit
-                    details = result.detail
-                }
-                TvV1CatalogPage.Episode -> Unit
+                TvV1CatalogPage.Details, TvV1CatalogPage.Episode -> Unit
                 TvV1CatalogPage.Credits -> {
                     val workId = requireNotNull(detailWorkId)
                     credits = catalog.credits(workId)
@@ -742,105 +670,40 @@ internal fun TvV1CatalogHost(
         // Catalog results now live in Search, which also suggests popular titles while the query is empty.
         TvV1CatalogPage.Discover -> LaunchedEffect(Unit) { openPage(TvV1CatalogPage.Search) }
         TvV1CatalogPage.Details -> {
-            when {
-                error != null -> TvV1ApiMessage("Mediendetails", requireNotNull(error), { reload += 1 }, ::back)
-                details != null -> {
-                    Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
-                        TvAnimeScreen(
-                            anime = requireNotNull(details),
-                            continueWatching = emptyList(),
-                            focusMemory = focusMemory,
-                            serverOrigin = serverOrigin,
-                            requestHeaders = authorization,
-                            onEpisode = { episode -> openEpisode(episode.id) },
-                            onPlayEpisode = { episode ->
-                                playAsset(detailAssetByUnit[episode.id], episode.id)
-                            },
-                            onBack = ::back,
-                            isWatchlisted = isWatchlisted,
-                            onOpenCredits = {
-                                openPage(TvV1CatalogPage.Credits, workId = detailWorkId)
-                            },
-                            initialSeason = detailSeasonNumber,
-                            requestContent = if (detailRequestable && capabilities.hasModule("Requests") &&
-                                capabilities.hasPermission("profile.requests.update")
-                            ) {{
-                                TvV1RequestActions(
-                                    catalog = catalog,
-                                    workId = requireNotNull(detailWorkId),
-                                    canRequest = true,
-                                    onUnauthorized = expireSession,
-                                )
-                            }} else null,
-                            specialEpisodes = fractionalEpisodes,
-                            onPlaySpecialEpisode = { episode ->
-                                playAsset(episode.playableMediaAssetId(), episode.id.toString())
-                            },
-                            onToggleWatchlist = if (
-                                capabilities.hasPermission("profile.watchlist.update") && !watchlistBusy
-                            ) {{
-                                val targetWork = requireNotNull(detailWorkId)
-                                val targetValue = !isWatchlisted
-                                watchlistBusy = true
-                                scope.launch {
-                                    try {
-                                        check(catalog.setWatchlisted(targetWork, targetValue)) {
-                                            "Jularr hat die Watchlist-Änderung nicht bestätigt."
-                                        }
-                                        isWatchlisted = targetValue
-                                        watchlistError = null
-                                    } catch (failure: AppApiException) {
-                                        if (failure.statusCode == 401) expireSession()
-                                        else watchlistError = "Watchlist: ${failure.code} (HTTP ${failure.statusCode})"
-                                    } catch (failure: Exception) {
-                                        watchlistError = failure.message ?: "Watchlist-Änderung fehlgeschlagen."
-                                    } finally { watchlistBusy = false }
-                                }
-                            }} else null,
-                            onPlayMovie = if (tvMovieChoice(playableMovieAssets, movieAssetNextPage != null) != TvPlayChoice.None) {
-                                {
-                                    when (val choice = tvMovieChoice(playableMovieAssets, movieAssetNextPage != null)) {
-                                        is TvPlayChoice.Movie -> playAsset(choice.mediaAssetId)
-                                        else -> openPage(TvV1CatalogPage.MovieEditions)
-                                    }
-                                }
-                            } else null,
-                        )
-                        if (watchlistError != null) {
-                            Text(
-                                requireNotNull(watchlistError),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-
-                    }
+            val workId = navigation.current.workId
+            if (workId == null) LaunchedEffect(Unit) { back() } else {
+                val model = remember(detailModels, workId) { detailModels.of(workId) }
+                LaunchedEffect(model) { model.unauthorized.collect { expireSession() } }
+                LaunchedEffect(model, detailSeasonNumber) {
+                    detailSeasonNumber?.let(model::chooseSeason)
+                    detailSeasonNumber = null
                 }
-                !loading -> TvV1ApiMessage(
-                    detailedTitle.ifEmpty { "Mediendetails" },
-                    "Diese Medienart wird vom ursprünglichen TV-Videoplayer noch nicht unterstützt.",
-                    onRetry = { reload += 1 },
-                    onBack = ::back,
+                DetailsRoute(
+                    model = model,
+                    workId = workId,
+                    serverOrigin = serverOrigin,
+                    requestHeaders = authorization,
+                    focusMemory = focusMemory,
+                    navigation = DetailsNavigation(
+                        onPlay = { assetId, episodeId ->
+                            detailedTitle = model.state.value.head?.title.orEmpty()
+                            playAsset(assetId, episodeId?.toString())
+                        },
+                        onOpenWork = { id -> openWork(id.toString()) },
+                        onOpenPerson = { id ->
+                            selectedPersonId = id
+                            selectedPerson = null
+                            personWorks = emptyList()
+                            personWorksNextPage = null
+                            personWorksPagingError = null
+                            openPage(TvV1CatalogPage.Person, workId = detailWorkId, personId = id)
+                        },
+                    ),
                 )
-                else -> TvV1Waiting("Mediendetails werden geladen …")
             }
         }
-        TvV1CatalogPage.Episode -> {
-            val episode = selectedWorkUnitId?.let(episodeByUnit::get)
-            val work = details
-            if (work == null || episode == null) {
-                TvV1ApiMessage(
-                    "Episodendetails", "Die Folge wurde nicht im aktuellen Work gefunden.",
-                    onRetry = { back() }, onBack = ::back,
-                )
-            } else TvV1EpisodeDetailScreen(
-                work = work,
-                episode = episode,
-                serverOrigin = serverOrigin,
-                requestHeaders = authorization,
-                onPlay = { playAsset(episode.playableMediaAssetId(), episode.id.toString()) },
-                onBack = ::back,
-            )
-        }
+        // The details page has no separate episode or versions pages any more: it plays and chooses in place.
+        TvV1CatalogPage.Episode, TvV1CatalogPage.MovieEditions -> LaunchedEffect(Unit) { back() }
         TvV1CatalogPage.Credits -> TvV1CreditsScreen(
             title = detailedTitle,
             credits = credits,
@@ -873,43 +736,6 @@ internal fun TvV1CatalogHost(
             pagingError = personWorksPagingError,
             onBack = ::back,
         )
-        TvV1CatalogPage.MovieEditions -> Surface(modifier = Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.background)) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(tvString(R.string.tv_movie_version_title), style = MaterialTheme.typography.headlineLarge)
-                Text(detailedTitle, style = MaterialTheme.typography.bodyLarge)
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(playableMovieAssets, key = { it.id }) { asset ->
-                        Button(onClick = { playAsset(asset.id) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                listOfNotNull(
-                                    asset.height?.let { "${it}p" },
-                                    asset.audioLanguages.takeIf { it.isNotEmpty() }?.joinToString(", "),
-                                    asset.sizeBytes.takeIf { it > 0 }?.let { "${it / 1_000_000} MB" },
-                                ).joinToString("   ").ifEmpty { "Version ${asset.id}" },
-                            )
-                        }
-                    }
-                    if (playableMovieAssets.isEmpty() && movieAssetNextPage != null) item {
-                        Text(tvString(R.string.tv_movie_version_none))
-                    }
-                    if (movieAssetPagingBusy) item {
-                        Text(tvString(R.string.tv_movie_version_loading))
-                    }
-                    movieAssetPagingError?.let { message -> item {
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                    } }
-                    if (movieAssetNextPage != null && !movieAssetPagingBusy) item {
-                        Button(onClick = ::loadMoreMovieAssets) { Text(tvString(R.string.tv_movie_version_more)) }
-                    }
-                }
-            }
-        }
         TvV1CatalogPage.Player -> TvV1PlaybackHost(
             origin = serverOrigin,
             tokenStore = deviceSession.authenticatedTokenStore(),
