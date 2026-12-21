@@ -30,8 +30,8 @@ public sealed class StoragePageTests
         Assert.Contains("Bibliotheken: Made-up Films", body);
         Assert.Contains("href=\"/admin/libraries\"", body);
         Assert.Contains("Nichts nutzt diese Verbindung", body);
-        Assert.Contains("href=\"/Admin/Storage?storageMountId=" + id + "\"", body);
-        Assert.Contains("href=\"/Admin/Storage?protocol=Smb\"", body);
+        Assert.Contains("href=\"/admin/storage/" + id + "\"", body);
+        Assert.Contains("href=\"/admin/storage/new?protocol=smb\"", body);
         Assert.Contains("/admin/storage/" + id + "/check", body);
         Assert.DoesNotContain("/admin/storage/" + id + "/wake", body);
         Assert.DoesNotContain("<style", body);
