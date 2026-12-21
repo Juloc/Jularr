@@ -517,3 +517,4 @@ setup.check.downloadstorage.usenet = Wähle den Download-Speicher für den Usene
 setup.check.downloadstorage.direct = Wähle den Speicher für direkte Downloads und bestätige ihn.
 setup.check.downloadstorage.torrent = Wähle den Download-Speicher für die Torrent-Engine von Jularr und bestätige ihn.
 setup.check.ffmpeg = FFmpeg ist nicht eingerichtet; Dateien werden nur unverändert abgespielt.
+err.jularr_not_ready = Jularr kann dein Konto gerade nicht anlegen. Die Einrichtung ist noch nicht fertig, oder versuche es gleich noch einmal.
