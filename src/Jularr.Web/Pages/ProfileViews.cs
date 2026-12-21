@@ -27,8 +27,8 @@ internal static class ProfileViews
         new NavLink(Profiles, "profiles.tab.profiles", current == Profiles),
         new NavLink(OldHome + "?tab=formats", "profiles.tab.formats"),
         new NavLink(OldHome + "?tab=groups", "profiles.tab.groups"),
-        new NavLink(OldHome + "?tab=releases", "profiles.tab.releases"),
+        new NavLink(ReleaseProfilesPage.Path, "profiles.tab.releases", current == ReleaseProfilesPage.Path),
         new NavLink(OldHome + "?tab=quality", "profiles.tab.quality"),
         new NavLink(Languages, "profiles.tab.languages", current == Languages),
-        new NavLink(OldHome + "?tab=releases#tags", "profiles.tab.tags")) { Wrap = true };
+        new NavLink(TagsPage.Path, "profiles.tab.tags", current == TagsPage.Path)) { Wrap = true };
 }
