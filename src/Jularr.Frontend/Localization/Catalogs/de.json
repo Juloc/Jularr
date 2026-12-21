@@ -18891,6 +18891,78 @@
    "No matching titles of this type in the TV library.",
    "Keine passenden Titel dieser Art in der TV-Bibliothek."
   ],
+  "tv.library_title": [
+   "Library",
+   "Bibliothek"
+  ],
+  "tv.library_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.library_any_genre": [
+   "All genres",
+   "Alle Genres"
+  ],
+  "tv.library_sort_added": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
+  "tv.library_sort_title": [
+   "Title",
+   "Titel"
+  ],
+  "tv.library_sort_year": [
+   "Year",
+   "Jahr"
+  ],
+  "tv.library_seen_all": [
+   "All",
+   "Alle"
+  ],
+  "tv.library_seen_unwatched": [
+   "Unwatched",
+   "Ungesehen"
+  ],
+  "tv.library_seen_watched": [
+   "Watched",
+   "Gesehen"
+  ],
+  "tv.library_empty": [
+   "Nothing here yet.",
+   "Hier ist noch nichts."
+  ],
+  "tv.library_unreachable": [
+   "The library is not reachable right now.",
+   "Die Bibliothek ist gerade nicht erreichbar."
+  ],
+  "tv.favorites_all": [
+   "All",
+   "Alle"
+  ],
+  "tv.favorites_available": [
+   "Available",
+   "Da"
+  ],
+  "tv.favorites_missing": [
+   "Still missing",
+   "Fehlt noch"
+  ],
+  "tv.favorites_empty": [
+   "Nothing remembered yet.",
+   "Noch nichts gemerkt."
+  ],
+  "tv.favorites_filter_empty": [
+   "Nothing in this view.",
+   "In dieser Ansicht ist nichts."
+  ],
+  "tv.favorites_unreachable": [
+   "Favorites are not reachable right now.",
+   "Die Favoriten sind gerade nicht erreichbar."
+  ],
+  "tv.favorites_remove": [
+   "Remove",
+   "Entfernen"
+  ],
   "tv.search_genre": [
    "Genre",
    "Genre"
