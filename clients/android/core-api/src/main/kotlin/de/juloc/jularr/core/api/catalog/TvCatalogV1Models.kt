@@ -196,6 +196,14 @@ data class TvDiscoverCatalogItemV1(
     val seasonNumber: Int? = null,
 )
 
+/** One type's part of the profile's own rows; [genreId] null is the row "for you", else the row of that genre. */
+data class TvDiscoverTasteShelfV1(
+    val genreId: Int?,
+    val scopeSlug: String,
+    val items: List<TvDiscoverItemV1>,
+    val catalogItems: List<TvDiscoverCatalogItemV1>,
+)
+
 data class TvDiscoverShelfV1(
     val scopeSlug: String,
     val discoverFeedTypeId: Int,

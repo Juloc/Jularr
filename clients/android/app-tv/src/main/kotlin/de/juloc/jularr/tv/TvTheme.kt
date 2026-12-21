@@ -38,9 +38,9 @@ internal fun jularrTvColorScheme(design: TvPlayerDesign): ColorScheme = darkColo
 )
 
 internal object TvPalette {
-    val Background = Color(0xFF0A0C10)
+    val Background = Color(0xFF0F1013)
     val Surface = Color(0xFF16191F)
-    val SurfaceHigh = Color(0xFF242833)
+    val SurfaceHigh = Color(0xFF24262C)
     val OnSurface = Color(0xFFF2F2F4)
 }
 

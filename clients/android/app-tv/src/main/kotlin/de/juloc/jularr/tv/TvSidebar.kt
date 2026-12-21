@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -66,8 +66,13 @@ private val sidebarItems = listOf(
 ).associateBy { it.route }
 
 /** Width the rail takes from the layout; when focused it widens over the content instead of pushing it. */
-internal val TvRailWidth = 80.dp
+internal val TvRailWidth = 60.dp
 private val TvRailExpandedWidth = 236.dp
+/** The round slot of one entry; icons sit in its middle, so they stay on one axis whether the rail is open or not. */
+private val RailSlot = 36.dp
+private val RailPadding = (TvRailWidth - RailSlot) / 2
+private val RailGap = 14.dp
+private const val SOFT_FILL = 0.12f
 
 /**
  * A slim icon rail like the system launcher's: icons only while browsing, labels only while the remote is in it.
@@ -104,14 +109,13 @@ fun TvSidebar(
                 .onFocusChanged { expanded = it.hasFocus }
                 .focusRestorer(current)
                 .focusGroup()
-                .padding(horizontal = 16.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = RailPadding, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(RailGap),
         ) {
             Spacer(Modifier.weight(1f))
             val layout = TvMenu.layout
-            layout.main.mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            (layout.main + layout.footer).mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
             Spacer(Modifier.weight(1f))
-            layout.footer.mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
         }
     }
 }
@@ -131,28 +135,33 @@ private fun TvSidebarLink(
     val content = when {
         focused -> scheme.inverseOnSurface
         selectedHere -> scheme.onSurface
-        else -> scheme.onSurfaceVariant.copy(alpha = 0.6f)
+        else -> scheme.onSurfaceVariant
+    }
+    val fill = when {
+        focused -> scheme.inverseSurface
+        selectedHere -> scheme.onSurface.copy(alpha = SOFT_FILL)
+        else -> Color.Transparent
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(RailSlot)
             .then(if (selectedHere) Modifier.focusRequester(current) else Modifier)
             // Observe focus before the focus target that selectable adds, or the change is never seen.
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) focusMemory.remember("sidebar", item.memoryKey)
             }
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (focused) scheme.inverseSurface else Color.Transparent)
-            .selectable(selected = selectedHere, interactionSource = null, indication = null, onClick = { onSelect(item.route) })
-            .padding(horizontal = 12.dp),
+            .clip(CircleShape)
+            .background(fill)
+            .selectable(selected = selectedHere, interactionSource = null, indication = null, onClick = { onSelect(item.route) }),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(RailSlot), contentAlignment = Alignment.Center) {
+            Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(TvPillSize.Icon))
+        }
         AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
-            Text(tvString(item.labelRes), color = content, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(tvString(item.labelRes), color = content, style = tvCenteredStyle(TvPillSize.TextSize), maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 16.dp))
         }
     }
 }
