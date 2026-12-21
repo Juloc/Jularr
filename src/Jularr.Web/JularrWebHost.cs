@@ -50,7 +50,7 @@ public static class JularrWebHost
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path]) { NavGroup = "nav.media" },
+            new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path, Pages.ImportListPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
