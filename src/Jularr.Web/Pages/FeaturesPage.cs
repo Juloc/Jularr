@@ -73,9 +73,17 @@ public sealed class FeaturesPage(BaseSessionBridge bridge, ReadInstanceModulesV1
                 new UpdateInstanceModulesDataV1(new BaseDataList<InstanceModuleInputV1>(inputs), caching.CatalogDetailKeepDays, caching.DetailsDiscoverAhead), c.Ct);
             // the types before the subtypes: a subtype turns on only below an enabled type
             var bySubtype = media.ToDictionary(item => item.Key, item => item.IsSubtype);
-            foreach (var change in changes.OrderBy(change => bySubtype[change.Key]))
+            try
             {
-                await updateMedia.ExecuteAsync<UpdateResult>(new UpdateInstanceMediaParametersV1(), change, c.Ct);
+                foreach (var change in changes.OrderBy(change => bySubtype[change.Key]))
+                {
+                    await updateMedia.ExecuteAsync<UpdateResult>(new UpdateInstanceMediaParametersV1(), change, c.Ct);
+                }
+            }
+            catch (DataValidationException)
+            {
+                // the modules are saved already: the page opens fresh and says so, and that the media types were not (all) saved
+                return PageResult.Redirect(Path, "features.hint.media_not_saved");
             }
         }
         catch (DataValidationException exception)
