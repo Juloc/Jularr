@@ -1,11 +1,10 @@
-using System.Security;
 using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Account;
-using Jularr.Backend.Logic.Instance;
 using Jularr.Backend.Logic.Session;
+using Npgsql;
 
 namespace Jularr.Backend.Service.Core
 {
@@ -25,36 +24,16 @@ namespace Jularr.Backend.Service.Core
             RunAsync((ctx, token) => ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), token), ct);
 
         /// <summary>
-        /// A person who joined through base (an invitation finished, a registration approved or signed in at once) gets an account with its main profile and the mapping, in one transaction.
-        /// The user name is the person's name, made free when an old account holds it (a number added), so a new person never takes over an old account. The language is the instance's.
-        /// A person who has an account keeps it (a repeat makes nothing). Null when no account can be made yet: there is no owner (the setup has not made one).
+        /// A person who joined through base gets an account, its profile and the mapping INSIDE base's transaction (the connection and transaction base's hook hands over, <c>SqlTx.Borrowed</c>):
+        /// the person and the account commit or roll back together. Null while Jularr has no first owner (nothing is written; the hook refuses the join).
         /// </summary>
-        public Task<long?> JoinAsync(Guid baseUserId, string name, AccountRoleType role, CancellationToken ct) => RunAsync<long?>(async (ctx, token) =>
+        public async Task<long?> JoinAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
         {
-            if (await ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), token) is { } known)
-            {
-                return known;
-            }
-
-            var locale = (await ctx.ReadInitialInstanceSettingsAsync(token)).UiLocaleId;
-            var username = await ctx.UniqueUsernameAsync(name, token);
-            long? account;
-            try
-            {
-                account = await ctx.CreateAccountAsync(new AccountCreationData(username, null, username, true, null, role), locale, token);
-            }
-            catch (SecurityException)
-            {
-                return null;
-            }
-
-            if (account is { } id)
-            {
-                await ctx.MapPersonAsync(new PersonAccountParameters(id, baseUserId), token);
-            }
-
+            await using var borrowed = await SqlContext.BorrowAsync(connection, transaction, ct);
+            var account = await new LogicContext(borrowed).JoinPersonAsync(baseUserId, name, role, ct);
+            await borrowed.CommitAsync(ct);
             return account;
-        }, ct);
+        }
 
         /// <summary>Disables the account (the credential revision rises once, which ends the paired devices) and ends every session row.</summary>
         public Task BlockAsync(long accountId, CancellationToken ct) => RunAsync(async (ctx, token) =>

@@ -21,6 +21,7 @@ namespace Jularr.Backend.Infrastructure.Sql
         private int _shortBatchVersion;
         private bool _readEnded;
         private bool _disposed;
+        private string? _borrowedPath;
 
         public SqlReadCommands ReadSql { get; }
 
@@ -45,6 +46,28 @@ namespace Jularr.Backend.Infrastructure.Sql
         public SqlContext(SqlDatabase database) : this(database.DataSource)
         {
             _lane = database;
+        }
+
+        // A context over the connection and the transaction of somebody else (base's transaction of a person who joins, decision of 2026-12-21): Jularr's logic runs inside it and commits or rolls back with it.
+        // It never commits, rolls back or disposes either of them. base's connection lives in base's own schema, while Jularr's statements and triggers name their tables without a schema: for Jularr's
+        // statements the transaction's search path is Jularr's own ("public"), and CommitAsync puts base's path back before base goes on. This is the one place that changes it.
+        public static async Task<SqlContext> BorrowAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken)
+        {
+            var context = new SqlContext((NpgsqlDataSource?)null!);
+            await using (var read = new NpgsqlCommand("SELECT current_setting('search_path')", connection, transaction))
+            {
+                context._borrowedPath = (string)(await read.ExecuteScalarAsync(cancellationToken))!;
+            }
+
+            await using (var set = new NpgsqlCommand("SELECT set_config('search_path', 'public', TRUE)", connection, transaction))
+            {
+                await set.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            context._connection = connection;
+            context._transaction = transaction;
+            context._mode = SqlAccessMode.ReadWrite;
+            return context;
         }
 
         public async Task BeginAsync(SqlAccessMode mode, IsolationLevel isolationLevel = IsolationLevel.ReadCommitted, CancellationToken cancellationToken = default)
@@ -137,6 +160,15 @@ namespace Jularr.Backend.Infrastructure.Sql
             }
 
             RequireActive();
+            if (_borrowedPath is { } path)
+            {
+                // the owner commits; only its search path comes back
+                await using var restore = new NpgsqlCommand("SELECT set_config('search_path', @Path, TRUE)", _connection!, _transaction) { Parameters = { new("Path", path) } };
+                await restore.ExecuteNonQueryAsync(cancellationToken);
+                _finished = true;
+                return;
+            }
+
             await _transaction!.CommitAsync(cancellationToken);
             _finished = true;
         }
@@ -221,6 +253,15 @@ namespace Jularr.Backend.Infrastructure.Sql
 
         private async ValueTask CloseTransactionAsync()
         {
+            if (_borrowedPath is not null)
+            {
+                // somebody else's connection and transaction: left to their owner
+                _transaction = null;
+                _connection = null;
+                _mode = null;
+                return;
+            }
+
             var transaction = _transaction;
             var connection = _connection;
             _transaction = null;

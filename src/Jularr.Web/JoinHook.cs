@@ -8,8 +8,9 @@ namespace Jularr.Web;
 
 /// <summary>
 /// Stage 1.5: a person who joins through base (an invitation finished, a registration approved or signed in at once) gets a Jularr account with its main profile and the mapping, so the pages work for them at once.
-/// A registration that still waits for the owner's approval makes nothing; the approval does. The account is written in Jularr's own transaction while base's is open: when base's is undone after it, the account
-/// stays unmapped to any real person and harms nothing (its user name was made free, so it never blocks a later try). Refused (nothing of the person is kept) when Jularr cannot make the account yet.
+/// A registration that still waits for the owner's approval makes nothing; the approval does. The backend's own account logic runs INSIDE base's transaction (<see cref="SqlTx.Borrowed"/>,
+/// <see cref="PersonChangeAccounts.JoinAsync"/>), so the person and the account commit or roll back together. Refused (nothing of the person is kept) while Jularr has no first owner:
+/// only the setup's start makes the first owner (<c>SetupStartPage</c>), never an invitation.
 /// </summary>
 public sealed class JoinHook(PersonChangeAccounts accounts, ILogger<JoinHook> log) : IRegistrationHook
 {
@@ -24,9 +25,10 @@ public sealed class JoinHook(PersonChangeAccounts accounts, ILogger<JoinHook> lo
             return Error.Conflict(NotReady, "Jularr cannot make an account for this role.");
         }
 
-        if (await accounts.JoinAsync(joined.UserId, joined.Name, role, ct) is null)
+        var (connection, transaction) = tx.Borrowed;
+        if (await accounts.JoinAsync(connection, transaction, joined.UserId, joined.Name, role, ct) is null)
         {
-            log.LogWarning("The person {Person} joined, but Jularr could not make the account (no owner yet, or the name was taken at the same moment).", joined.UserId);
+            log.LogWarning("The person {Person} joined before Jularr's first owner exists; refused.", joined.UserId);
             return Error.Conflict(NotReady, "Jularr cannot make the account right now.");
         }
 

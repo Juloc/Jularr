@@ -55,10 +55,19 @@ public sealed class JoinTests
         await app.StopAsync();
     }
 
+    private static async Task<RegistrationMode> ModeAfterStartAsync(TestDatabase db)
+    {
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var mode = app.Services.GetRequiredService<RegistrationPolicy>().Mode;
+        await app.StopAsync();
+        return mode;
+    }
+
     [Fact]
-    public async Task TheRegistrationModeIsApprovalUntilTheOwnerChoosesAnother()
+    public async Task AFreshInstallationGetsApprovalAndAChosenModeStays()
     {
         await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
         await using (var app = await DownloadsPageTests.StartAsync(db))
         {
             Assert.Equal(RegistrationMode.Approval, app.Services.GetRequiredService<RegistrationPolicy>().Mode);
@@ -67,9 +76,29 @@ public sealed class JoinTests
             await app.StopAsync();
         }
 
-        await using var again = await DownloadsPageTests.StartAsync(db);
-        Assert.Equal(RegistrationMode.Invite, again.Services.GetRequiredService<RegistrationPolicy>().Mode);
-        await again.StopAsync();
+        Assert.Equal(RegistrationMode.Invite, await ModeAfterStartAsync(db));
+    }
+
+    [Fact]
+    public async Task AnUpgradeKeepsTheOldRegistrationAndNeverOpensItByItself()
+    {
+        // an installation that ran before (its first owner exists) with the old module Registration off: nobody comes in alone, and that is stored
+        await using var closed = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(closed);
+        await closed.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now()""");
+        Assert.Equal(RegistrationMode.Invite, await ModeAfterStartAsync(closed));
+        Assert.Equal(["\"invite\""], await closed.ColumnAsync("select value::text from base.instance_settings where key = 'people.registration'"));
+
+        // with the old module on, strangers kept asking for the owner's approval
+        await using var open = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(open);
+        await open.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now(); UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Registration'""");
+        Assert.Equal(RegistrationMode.Approval, await ModeAfterStartAsync(open));
+
+        // without Jularr's tables nothing is stored
+        await using var empty = await TestDatabase.CreateAsync();
+        Assert.Equal(RegistrationMode.Invite, await ModeAfterStartAsync(empty));
+        Assert.Empty(await empty.ColumnAsync("select value::text from base.instance_settings where key = 'people.registration'"));
     }
 
     [Fact]
@@ -78,8 +107,9 @@ public sealed class JoinTests
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
         await OldAccounts.AddAsync(db, "olivia", "owner", true, null);
-        // an old account that was never imported holds the name the new person picks
-        await OldAccounts.AddAsync(db, "nina", "user", true, null);
+        await db.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now()""");
+        // an old account that was never imported (spelled with a capital: names are compared without case) holds the name the new person picks
+        await OldAccounts.AddAsync(db, "Nina", "user", true, null);
         await using var app = await DownloadsPageTests.StartAsync(db);
         var admin = await AdminAsync(app);
         var people = app.Services.GetRequiredService<PeopleService>();
@@ -94,9 +124,9 @@ public sealed class JoinTests
         // a new account under a free name (the old "nina" stays the old one's), with its one profile
         Assert.Equal(["nina2,user,true,1"], await AccountOfAsync(db, person));
         Assert.Equal(["1"], await db.ColumnAsync("""select count(*)::text from "Accounts" where "Username" = 'nina'"""));
-        // a repeat makes nothing
-        Assert.NotNull(await app.Services.GetRequiredService<Jularr.Backend.Service.Core.PersonChangeAccounts>().JoinAsync(person, "nina", Jularr.Backend.Data.Enums.Account.AccountRoleType.User, default));
         Assert.Equal(["3"], await db.ColumnAsync("""select count(*)::text from "Accounts" """));
+        // the profile is the account's main profile, in the instance's language
+        Assert.Equal(["1"], await db.ColumnAsync($"""select count(*)::text from "Accounts" a join "AccountBaseUsers" m on m."AccountId" = a."Id" join "Profiles" p on p."Id" = a."PwaMainProfileId" where m."BaseUserId" = '{person}'"""));
         await app.StopAsync();
     }
 
@@ -106,6 +136,7 @@ public sealed class JoinTests
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
         await OldAccounts.AddAsync(db, "olivia", "owner", true, null);
+        await db.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now(); UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Registration'""");
         await using var app = await DownloadsPageTests.StartAsync(db);
         var admin = await AdminAsync(app);
         var registration = app.Services.GetRequiredService<RegistrationService>();
@@ -125,7 +156,7 @@ public sealed class JoinTests
     }
 
     [Fact]
-    public async Task NoOwnerYetRefusesTheJoinAndKeepsNothingOfThePerson()
+    public async Task BeforeTheFirstOwnerNoJoinMakesAnAccountNotEvenAnInvitedAdministrator()
     {
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
@@ -133,14 +164,48 @@ public sealed class JoinTests
         var admin = await AdminAsync(app);
         var people = app.Services.GetRequiredService<PeopleService>();
 
-        var made = await people.CreateAsync(admin, "early", "member", "192.0.2.7");
-        Assert.True((await people.BeginInviteAsync(made.Value.Invite.Token, Password, "192.0.2.7")).Ok);
-        var finished = await people.FinishInviteAsync(made.Value.Invite.Token, null, "192.0.2.7", "test", later: true);
-        Assert.False(finished.Ok);
-        Assert.Equal(JoinHook.NotReady, finished.Error!.Code);
-        // the invitation was not used up: the person is still invited and has no account
-        Assert.Equal(["invited"], await db.ColumnAsync($"select state from base.users where id = '{made.Value.Person.Id}'"));
+        foreach (var (name, role) in new[] { ("early", "member"), ("boss", Roles.Admin) })
+        {
+            var made = await people.CreateAsync(admin, name, role, "192.0.2.7");
+            Assert.True((await people.BeginInviteAsync(made.Value.Invite.Token, Password, "192.0.2.7")).Ok);
+            var finished = await people.FinishInviteAsync(made.Value.Invite.Token, null, "192.0.2.7", "test", later: true);
+            Assert.False(finished.Ok);
+            Assert.Equal(JoinHook.NotReady, finished.Error!.Code);
+            // the invitation was not used up: the person is still invited and has no account
+            Assert.Equal(["invited"], await db.ColumnAsync($"select state from base.users where id = '{made.Value.Person.Id}'"));
+        }
+
         Assert.Empty(await db.ColumnAsync("""select "Id"::text from "Accounts" """));
+        Assert.Equal(["false"], await db.ColumnAsync("""select ("OwnerCreatedAt" is not null)::text from "InstanceSetupState" """));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheJoinCommitsAndRollsBackWithTheTransactionItIsHandedAndPutsItsPathBack()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await OldAccounts.AddAsync(db, "olivia", "owner", true, null);
+        await db.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now()""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var accounts = app.Services.GetRequiredService<Jularr.Backend.Service.Core.PersonChangeAccounts>();
+        var (rolledBack, committed) = (Guid.NewGuid(), Guid.NewGuid());
+
+        foreach (var (person, commit) in new[] { (rolledBack, false), (committed, true) })
+        {
+            // a connection that lives in base's schema, as base's own transaction does
+            await using var conn = new Npgsql.NpgsqlConnection(new Npgsql.NpgsqlConnectionStringBuilder(db.Connection) { SearchPath = "base", Pooling = false }.ConnectionString);
+            await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            Assert.NotNull(await accounts.JoinAsync(conn, tx, person, commit ? "kept" : "undone", Jularr.Backend.Data.Enums.Account.AccountRoleType.User, default));
+            await using (var path = new Npgsql.NpgsqlCommand("select current_setting('search_path')", conn, tx))
+                Assert.Equal("base", await path.ExecuteScalarAsync());
+            if (commit) await tx.CommitAsync(); else await tx.RollbackAsync();
+        }
+
+        Assert.Empty(await AccountOfAsync(db, rolledBack));
+        Assert.Empty(await db.ColumnAsync("""select "Id"::text from "Accounts" where "Username" = 'undone'"""));
+        Assert.Equal(["kept,user,true,1"], await AccountOfAsync(db, committed));
         await app.StopAsync();
     }
 }
