@@ -863,6 +863,7 @@ features.title = Features
 features.media = Media types
 features.needs = Needs
 features.hint.saved = Saved.
+features.hint.media_not_saved = The modules were saved, the media types were not (all): they changed in the meantime or need their main type on. Check them and save again.
 features.t.no_library = No library yet; nothing is downloaded for it.
 features.err.module_dependency = A module is on while a module it needs is off. Nothing was saved; your entries are kept, please check them.
 features.err.outdated_version = A feature was changed in the meantime. Nothing was saved; your entries are kept, please check and save again.
