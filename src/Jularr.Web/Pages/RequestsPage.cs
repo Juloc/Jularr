@@ -50,7 +50,7 @@ public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read) 
         var rows = new List<RequestDetailsV1>();
         foreach (var filter in Filters(_list))
         {
-            var result = await read.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize, filter), c.Ct);
+            var result = await read.ExecuteAsync<Jularr.Backend.Data.PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize, filter), c.Ct);
             rows.AddRange(result.Items);
             _more |= result.Items.Count == PageSize;
         }
