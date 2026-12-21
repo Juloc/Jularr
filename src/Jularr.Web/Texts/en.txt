@@ -525,3 +525,4 @@ languages.no = No
 languages.read_only = You may not change these settings.
 languages.err.save = The settings could not be saved.
 languages.hint.saved = Saved.
+err.jularr_not_ready = Jularr cannot make your account right now. Its setup is not finished yet, or try again in a moment.
