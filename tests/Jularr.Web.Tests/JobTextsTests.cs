@@ -2,8 +2,8 @@ using Jularr.Backend.Service.Core;
 
 namespace Jularr.Web.Tests;
 
-// Every worker job needs its name in both web text files: the activity and schedule pages look up "activity.job.<key>", and a missing
-// key ends the page with a server error (the discoverTaste job came without one).
+// Every worker job needs its name and its line in both web text files: Activity and Schedule look up "activity.job.<key>" and
+// "schedule.about.<key>", and a missing key ends the page with a server error (the discoverTaste job came without both).
 public sealed class JobTextsTests
 {
     [Theory]
@@ -14,7 +14,7 @@ public sealed class JobTextsTests
         var keys = File.ReadAllLines(Path.Combine(Root(), "src", "Jularr.Web", "Texts", language + ".txt"))
             .Select(line => line.Split(" =", 2)[0].Trim())
             .ToHashSet(StringComparer.Ordinal);
-        var missing = WorkerJobs.Definitions.Select(job => "activity.job." + job.Key.ToLowerInvariant()).Where(key => !keys.Contains(key)).ToList();
+        var missing = WorkerJobs.Definitions.SelectMany(job => new[] { "activity.job.", "schedule.about." }.Select(prefix => prefix + job.Key.ToLowerInvariant())).Where(key => !keys.Contains(key)).ToList();
         Assert.Empty(missing);
     }
 
