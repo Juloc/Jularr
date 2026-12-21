@@ -56,7 +56,7 @@ internal class TvStartup(
             val snapshot = async { snapshots.read(key) }
             val known = capabilities.await()
             val home = snapshot.await()
-            if (known != null && home != null) prefetch(origin, home, clock())
+            if (known != null && home != null) prefetch(origin, home)
             TvStartRead(origin, known, known?.let { HomeSnapshotPreload(key, home) })
         }
     }
@@ -74,11 +74,11 @@ internal class TvStartup(
     }
 
     /** Pictures come from the disk cache when they are there, and from the server once otherwise. */
-    private fun prefetch(origin: String, home: HomeData, now: Long) {
+    private fun prefetch(origin: String, home: HomeData) {
         val headers = session.authenticatedTokenStore().current?.let { NetworkHeaders.Builder().set("Authorization", "Bearer $it").build() }
         val density = context.resources.displayMetrics.density
         val loader = SingletonImageLoader.get(context)
-        HomeFirstScreen.images(home, now).forEach { image ->
+        HomeFirstScreen.images(home).forEach { image ->
             val source = resolveArtworkSource(origin, image.url) ?: return@forEach
             val request = ImageRequest.Builder(context).data(source.url)
                 .size(Size((image.width.value * density).toInt(), (image.height.value * density).toInt()))

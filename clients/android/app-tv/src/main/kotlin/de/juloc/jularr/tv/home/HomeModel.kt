@@ -72,12 +72,6 @@ internal data class HomeRow(
     val paged: Boolean = false,
 )
 
-internal enum class HomeHeroLabel { FOR_YOU_IN_LIBRARY, FOR_YOU, TRENDING }
-
-/** The title that fills the top of Home. It is chosen once and does not follow the focus. */
-@Immutable
-internal data class HomeHero(val card: HomeCard, val label: HomeHeroLabel)
-
 internal data class HomeServerRow(val kind: String, val title: String, val scopeSlug: String?, val feedTypeId: Int?)
 
 /** Which rows exist and in what order: the server's own, or the three shelves an older server knows. */
@@ -138,9 +132,11 @@ internal sealed interface HomeError {
 @Immutable
 internal data class HomeUiState(
     val filter: TvContentFilter = TvContentFilter.ALL,
-    val hero: HomeHero? = null,
+    /** The titles the hero turns through, chosen once; they do not follow the focus. */
+    val heroes: List<HomeCard> = emptyList(),
     val canRemember: Boolean = false,
-    val remembered: Boolean? = null,
+    /** Per title (work id): whether it is on the watchlist, once known. */
+    val remembered: Map<Long, Boolean> = emptyMap(),
     val rows: List<HomeRow> = emptyList(),
     val loading: Boolean = true,
     val libraryEmpty: Boolean = true,

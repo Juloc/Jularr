@@ -74,9 +74,6 @@
     <string name="tv_home_fact_minutes_left">%1$d min left</string>
     <string name="tv_home_row_top_ten">Top 10 today</string>
     <string name="tv_home_row_for_you">For you</string>
-    <string name="tv_home_hero_for_you_in_library">For you · in your library</string>
-    <string name="tv_home_hero_for_you">For you</string>
-    <string name="tv_home_hero_trending">Trending</string>
     <string name="tv_home_hero_play">Play</string>
     <string name="tv_home_hero_remember">Remember</string>
     <string name="tv_home_hero_remembered">Remembered</string>

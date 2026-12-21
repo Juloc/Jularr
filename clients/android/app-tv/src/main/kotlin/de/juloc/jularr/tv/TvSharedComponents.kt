@@ -283,21 +283,7 @@ internal fun TvArtwork(
             return@Box
         }
 
-        val request = remember(source, requestHeaders) {
-            val builder = ImageRequest.Builder(context)
-                .data(source.url)
-
-            if (source.authenticated && requestHeaders.isNotEmpty()) {
-                val headers = NetworkHeaders.Builder().also { network ->
-                    requestHeaders.forEach { (name, value) ->
-                        network.set(name, value)
-                    }
-                }.build()
-                builder.httpHeaders(headers)
-            }
-
-            builder.build()
-        }
+        val request = remember(source, requestHeaders) { artworkRequest(context, source, requestHeaders) }
 
         AsyncImage(
             model = request,
@@ -306,6 +292,18 @@ internal fun TvArtwork(
             contentScale = contentScale,
         )
     }
+}
+
+/** The image request for [source], with the device's token where the picture is the server's own. */
+internal fun artworkRequest(context: android.content.Context, source: TvArtworkSource, requestHeaders: Map<String, String>): ImageRequest {
+    val builder = ImageRequest.Builder(context).data(source.url)
+    if (source.authenticated && requestHeaders.isNotEmpty()) {
+        val headers = NetworkHeaders.Builder().also { network ->
+            requestHeaders.forEach { (name, value) -> network.set(name, value) }
+        }.build()
+        builder.httpHeaders(headers)
+    }
+    return builder.build()
 }
 
 internal fun resolveArtworkSource(

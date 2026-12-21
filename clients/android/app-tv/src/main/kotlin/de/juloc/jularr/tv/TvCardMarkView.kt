@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +43,13 @@ private const val MARK_SHADE = 0.85f
 @Composable
 internal fun BoxScope.TvCardMarkView(mark: TvCardMark) {
     if (mark == TvCardMark.None) return
+    TvCardMarkPill(mark, MaterialTheme.colorScheme.background.copy(alpha = MARK_SHADE), Modifier.align(Alignment.TopStart).padding(MarkInset))
+}
+
+/** The mark as a small pill on [fill]: icon and flag share one centre line. */
+@Composable
+internal fun TvCardMarkPill(mark: TvCardMark, fill: Color, modifier: Modifier = Modifier) {
+    if (mark == TvCardMark.None) return
     val scheme = MaterialTheme.colorScheme
     val icon = when (mark) {
         TvCardMark.Download -> Icons.Outlined.Download
@@ -60,8 +68,7 @@ internal fun BoxScope.TvCardMarkView(mark: TvCardMark) {
         TvCardMark.None -> ""
     }
     Row(
-        Modifier.align(Alignment.TopStart).padding(MarkInset).height(MarkHeight)
-            .clip(CircleShape).background(scheme.background.copy(alpha = MARK_SHADE))
+        modifier.height(MarkHeight).clip(CircleShape).background(fill)
             .padding(horizontal = MarkPadding)
             .semantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,

@@ -13,7 +13,7 @@ class HomeFirstScreenTest {
 
     @Test
     fun theHeroBackdropComesFirstThenAtMostEightCardsOfTheFirstRowAtTheirSize() {
-        val images = HomeFirstScreen.images(withContinue, dayMillis = 0)
+        val images = HomeFirstScreen.images(withContinue)
         assertEquals(HomeImage("/backdrop/2", HomeDimens.HeroBackdropWidth, HomeDimens.HeroHeight), images.first())
         val cards = images.drop(1)
         assertEquals(8, cards.size)
@@ -23,12 +23,12 @@ class HomeFirstScreenTest {
 
     @Test
     fun withoutAnythingKnownThereAreNoPictures() {
-        assertTrue(HomeFirstScreen.images(HomeData(), dayMillis = 0).isEmpty())
+        assertTrue(HomeFirstScreen.images(HomeData()).isEmpty())
     }
 
     @Test
     fun cardsWithoutAPictureAreLeftOut() {
         val data = HomeData(layout = serverLayout, continueItems = listOf(continueCardOf(10).copy(imageUrl = null), continueCardOf(11)))
-        assertEquals(listOf("/poster/11"), HomeFirstScreen.images(data, dayMillis = 0).map { it.url })
+        assertEquals(listOf("/poster/11"), HomeFirstScreen.images(data).map { it.url })
     }
 }

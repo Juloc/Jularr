@@ -16,24 +16,28 @@ internal object HomeDimens {
     val ChipGap = 8.dp
 
     /** From the top of the hero down to the title of the first row. */
-    val HeroHeight = 316.dp
-    val HeroBackdropWidth = 710.dp
-    val HeroTextWidth = 450.dp
-    val HeroTextBottom = 16.dp
-    val HeroLabelGap = 4.dp
-    val HeroTitleGap = 8.dp
-    val HeroMetaGap = 6.dp
+    val HeroHeight = 321.dp
+    val HeroBackdropWidth = 750.dp
+    val HeroBackdropHeight = 422.dp
+    val HeroTextWidth = 460.dp
+    val HeroTextBottom = 60.dp
+    val HeroTitleGap = 9.dp
+    val HeroMetaGap = 9.dp
     val HeroMetaSpacing = 13.dp
-    val HeroButtonsGap = 14.dp
-    val ButtonSpacing = 10.dp
+    val HeroButtonsGap = 16.dp
+    val ButtonSpacing = 8.dp
     val NoticeTop = 38.dp
+    val HeroDot = 6.dp
+    val HeroDotGap = 6.dp
+    val HeroDotCurrent = 22.dp
+    val HeroDotsEnd = 48.dp
+    val HeroDotsBottom = 19.dp
 
-    val HeroLabelSize = 13.sp
-    val HeroTitleSize = 38.sp
-    val HeroTitleLine = 41.sp
+    val HeroTitleSize = 39.sp
+    val HeroTitleLine = 42.sp
     val HeroMetaSize = 13.5.sp
-    val HeroOverviewSize = 13.sp
-    val HeroOverviewLine = 18.sp
+    val HeroOverviewSize = 13.5.sp
+    val HeroOverviewLine = 19.2.sp
     const val HeroTitleLines = 2
     const val HeroOverviewLines = 3
 

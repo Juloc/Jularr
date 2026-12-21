@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +40,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -119,12 +123,13 @@ internal fun HomeScreen(
     onFilter: (TvContentFilter) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
-    onRemember: () -> Unit,
+    onRemember: (Long) -> Unit,
     onOpen: (HomeTarget) -> Unit,
     onPlay: (Long) -> Unit,
 ) {
     val rows = state.rows
-    val hero = state.hero
+    val heroes = state.heroes
+    val heroState = remember { HomeHeroState() }
     // Where the remote was when Home was left; forgotten with the first key, so a later filter never jumps back to it.
     var restoring by remember { mutableStateOf(focusMemory.recall(FOCUS_MEMORY_KEY)) }
     val restoringRow = restoring?.substringBefore(MEMORY_SEPARATOR)
@@ -133,7 +138,7 @@ internal fun HomeScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val restoreRow = rows.indexOfFirst { it.key == restoringRow }
-    val hasContent = rows.isNotEmpty() || hero != null
+    val hasContent = rows.isNotEmpty() || heroes.isNotEmpty()
     val failed = state.error == HomeError.Unreachable || state.error == HomeError.NotAllowed
 
     ReportDrawnWhen { listState.layoutInfo.visibleItemsInfo.any { it.index > HERO_ITEM } || (!hasContent && !state.loading) }
@@ -145,6 +150,9 @@ internal fun HomeScreen(
             if (focus.userMoved) listState.animateScrollToItem(if (item <= FIRST_ROW_ITEM) 0 else item)
         }
     }
+    // The hero turns only while it is on screen and the app is in front.
+    val heroVisible by remember { derivedStateOf { listState.firstVisibleItemIndex == HERO_ITEM } }
+    val turning = heroVisible && rememberInFront()
     val scrolledDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
     BackHandler(enabled = scrolledDown) {
         scope.launch {
@@ -159,7 +167,7 @@ internal fun HomeScreen(
         if (restoreRow >= 0) listState.scrollToItem((restoreRow + FIRST_ROW_ITEM).let { if (it <= FIRST_ROW_ITEM) 0 else it })
     }
 
-    val startKey = hero?.card?.key ?: if (failed && !hasContent) "retry" else rows.firstOrNull()?.cards?.firstOrNull()?.key
+    val startKey = heroes.firstOrNull()?.key ?: if (failed && !hasContent) "retry" else rows.firstOrNull()?.cards?.firstOrNull()?.key
     LaunchedEffect(startKey) {
         if (startKey != null && !focus.userMoved) focus.requestStart()
     }
@@ -171,11 +179,11 @@ internal fun HomeScreen(
         }
     }
     val onHeroFocused = remember { { focusedItem.intValue = HERO_ITEM } }
-    val actions = remember(hero, onOpen, onPlay, onRemember) {
+    val actions = remember(onOpen, onPlay, onRemember) {
         HomeHeroActions(
-            onPlay = { (hero?.card?.target as? HomeTarget.Work)?.let { onPlay(it.workId) } },
-            onDetails = { hero?.let { onOpen(it.card.target) } },
-            onRemember = onRemember,
+            onPlay = { card -> (card.target as? HomeTarget.Work)?.let { onPlay(it.workId) } },
+            onDetails = { card -> onOpen(card.target) },
+            onRemember = { card -> (card.target as? HomeTarget.Work)?.let { onRemember(it.workId) } },
         )
     }
 
@@ -202,6 +210,7 @@ internal fun HomeScreen(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
+                    heroState.keyPressed()
                     focus.userMoved = true
                     restoring = null
                 }
@@ -217,7 +226,7 @@ internal fun HomeScreen(
             ) {
                 item(key = "hero", contentType = "hero") {
                     HomeHeroSection(
-                        hero = hero,
+                        heroes = heroes,
                         remembered = state.remembered,
                         canRemember = state.canRemember,
                         filter = state.filter,
@@ -225,8 +234,10 @@ internal fun HomeScreen(
                         updateHint = updateHint,
                         serverOrigin = serverOrigin,
                         requestHeaders = requestHeaders,
-                        firstButton = focus.start.takeIf { hero != null },
+                        firstButton = focus.start.takeIf { heroes.isNotEmpty() },
                         actions = actions,
+                        state = heroState,
+                        turning = turning,
                         onFilter = onFilter,
                         onOpenUpdate = onOpenUpdate,
                         onFocused = onHeroFocused,
@@ -238,8 +249,8 @@ internal fun HomeScreen(
                         row = row,
                         rowItem = index + FIRST_ROW_ITEM,
                         restoringCard = restoringCard.takeIf { index == restoreRow },
-                        startFocus = focus.start.takeIf { index == 0 && hero == null },
-                        upFocus = focus.start.takeIf { index == 0 && hero != null },
+                        startFocus = focus.start.takeIf { index == 0 && heroes.isEmpty() },
+                        upFocus = focus.start.takeIf { index == 0 && heroes.isNotEmpty() },
                         serverOrigin = serverOrigin,
                         requestHeaders = requestHeaders,
                         onLoadMore = onLoadMore.takeIf { row.paged && state.canLoadMore },
@@ -274,4 +285,17 @@ private fun BoxScope.HomeMessage(text: String, onRetry: (() -> Unit)?, retryFocu
             }
         }
     }
+}
+
+/** Whether the app is in front; the hero does not turn behind another screen or with the TV off. */
+@Composable
+private fun rememberInFront(): Boolean {
+    val owner = LocalLifecycleOwner.current
+    var front by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, _ -> front = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return front
 }

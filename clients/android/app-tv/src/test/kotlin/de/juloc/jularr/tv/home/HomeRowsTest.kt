@@ -126,21 +126,27 @@ class HomeRowsTest {
     }
 
     @Test
-    fun theHeroIsTheFirstForYouTitleInTheLibraryVariedByDayAmongTheFirstFive() {
-        val cards = (1L..8L).map { cardOf(it, inLibrary = it != 1L) }
-        val days = (0L..4L).map { HomeRows.pickHero(cards, emptyList(), it)!!.card.target }
-        assertEquals((2L..6L).map { HomeTarget.Work(it) }, days)
-        assertEquals(HomeHeroLabel.FOR_YOU_IN_LIBRARY, HomeRows.pickHero(cards, emptyList(), 0)!!.label)
-        assertEquals(days[0], HomeRows.pickHero(cards, emptyList(), 5)!!.card.target)
+    fun theHeroesAreForYouTitlesFirstThenTrendingWithoutDoubles() {
+        val forYou = (1L..8L).map { cardOf(it) }
+        val trending = listOf(cardOf(3), cardOf(20), cardOf(21), cardOf(22))
+        val heroes = HomeRows.pickHeroes(forYou, trending)
+        assertEquals(listOf(1L, 2L, 3L, 4L, 20L, 21L), heroes.map { (it.target as HomeTarget.Work).workId })
+        assertEquals(HomeRows.HERO_COUNT, heroes.size)
     }
 
     @Test
-    fun theHeroFallsBackToTheFirstForYouTitleThenToTrending() {
-        val bare = cardOf(1, inLibrary = true).copy(overview = null)
-        val missing = cardOf(2, inLibrary = false)
-        assertEquals(HomeHero(bare, HomeHeroLabel.FOR_YOU), HomeRows.pickHero(listOf(bare, missing), listOf(cardOf(9)), 3))
-        assertEquals(HomeHero(cardOf(9), HomeHeroLabel.TRENDING), HomeRows.pickHero(emptyList(), listOf(cardOf(9)), 3))
-        assertNull(HomeRows.pickHero(emptyList(), emptyList(), 3))
+    fun onlyTitlesWithBackdropAndOverviewTurnInTheHero() {
+        val bare = cardOf(1).copy(overview = null)
+        val noPicture = cardOf(2).copy(backdropUrl = null)
+        val fine = cardOf(3)
+        assertEquals(listOf(fine), HomeRows.pickHeroes(listOf(bare, noPicture, fine), emptyList()))
+    }
+
+    @Test
+    fun withNoFittingTitleTheFirstOneStandsAlone() {
+        val bare = cardOf(1).copy(overview = null)
+        assertEquals(listOf(bare), HomeRows.pickHeroes(listOf(bare, cardOf(2).copy(backdropUrl = null)), listOf(cardOf(9).copy(overview = ""))))
+        assertEquals(emptyList<HomeCard>(), HomeRows.pickHeroes(emptyList(), emptyList()))
     }
 
     @Test

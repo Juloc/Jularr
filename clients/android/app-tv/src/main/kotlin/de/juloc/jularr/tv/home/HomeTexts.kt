@@ -39,15 +39,6 @@ internal fun homeResumeText(resume: HomeResume): String {
 }
 
 @Composable
-internal fun homeHeroLabelText(label: HomeHeroLabel): String = tvString(
-    when (label) {
-        HomeHeroLabel.FOR_YOU_IN_LIBRARY -> R.string.tv_home_hero_for_you_in_library
-        HomeHeroLabel.FOR_YOU -> R.string.tv_home_hero_for_you
-        HomeHeroLabel.TRENDING -> R.string.tv_home_hero_trending
-    },
-)
-
-@Composable
 internal fun homeFormatText(format: HomeFormat): String = tvString(
     when (format) {
         HomeFormat.MOVIE -> R.string.tv_home_format_movie

@@ -184,7 +184,7 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun theHeroStaysWhenTheDataChangesAfterLoadingButFollowsTheFilter() = runBlocking {
+    fun theHeroesStayWhenTheDataChangesAfterLoadingButFollowTheFilter() = runBlocking {
         fun item(id: Long, type: Int) = TvDiscoverItemV1(
             mediaTypeId = type, tmdbId = null, workId = id, title = "Pick $id", releaseYear = 2026, overview = "Story",
             posterUrl = "/p", backdropUrl = "/b", mediaStateTypeId = 3, plexUrl = null, rating = null, trailerKey = null,
@@ -195,13 +195,13 @@ class HomeViewModelTest {
         }
         val model = viewModel(withTaste)
         val loaded = model.until { !it.loading }
-        assertEquals(HomeHeroLabel.FOR_YOU_IN_LIBRARY, loaded.hero?.label)
-        val first = loaded.hero!!.card.title
+        val first = loaded.heroes.map { it.title }
+        assertEquals(listOf("Pick 1", "Pick 2"), first)
         shelves = listOf(TvDiscoverTasteShelfV1(null, "movies", listOf(item(3, 1)), emptyList()))
         model.onShown()
-        assertEquals(first, model.state.value.hero!!.card.title)
+        assertEquals(first, model.state.value.heroes.map { it.title })
         model.setFilter(TvContentFilter.SERIES)
-        assertEquals("Pick 2", model.state.value.hero!!.card.title)
+        assertEquals(listOf("Pick 2"), model.state.value.heroes.map { it.title })
     }
 
     @Test

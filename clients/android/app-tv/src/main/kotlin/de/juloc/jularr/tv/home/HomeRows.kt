@@ -9,8 +9,8 @@ internal object HomeRows {
     const val FOR_YOU_COUNT = 20
     const val TOP_TEN_COUNT = 10
     const val TOP_TEN_MIN = 5
-    const val HERO_POOL = 5
-    private const val MS_PER_DAY = 86_400_000L
+    const val HERO_COUNT = 6
+    const val HERO_FOR_YOU = 4
 
     fun build(data: HomeData, filter: TvContentFilter): List<HomeRow> {
         val layout = data.layout ?: return emptyList()
@@ -64,19 +64,19 @@ internal object HomeRows {
         return (own + rest).filter { it.cards.isNotEmpty() }
     }
 
-    /** The title for the top of Home, or null while nothing is known; [dayMillis] is any time of the day it is chosen for. */
-    fun hero(data: HomeData, filter: TvContentFilter, dayMillis: Long): HomeHero? {
+    /** The titles the hero turns through, or none while nothing is known: for-you titles first, then trending ones, without doubles. */
+    fun heroes(data: HomeData, filter: TvContentFilter): List<HomeCard> {
         val keep = Keep(filter)
         val feeds = data.feeds.filter { filter.includes(it.format) }.map { feed -> feed.copy(cards = feed.cards.filter(keep)) }
-        return pickHero(forYou(data.taste, keep), topTen(feeds), dayMillis / MS_PER_DAY)
+        return pickHeroes(forYou(data.taste, keep), topTen(feeds))
     }
 
-    /** The first fitting "for you" title in the library, varied by [day] among the first few; else the first of those, else the first trending one. */
-    fun pickHero(forYou: List<HomeCard>, trending: List<HomeCard>, day: Long): HomeHero? {
-        val fitting = forYou.filter { it.inLibrary && it.backdropUrl != null && !it.overview.isNullOrBlank() }.take(HERO_POOL)
-        if (fitting.isNotEmpty()) return HomeHero(fitting[Math.floorMod(day, fitting.size.toLong()).toInt()], HomeHeroLabel.FOR_YOU_IN_LIBRARY)
-        forYou.firstOrNull()?.let { return HomeHero(it, HomeHeroLabel.FOR_YOU) }
-        return trending.firstOrNull()?.let { HomeHero(it, HomeHeroLabel.TRENDING) }
+    /** Only titles with a backdrop and an overview fit; if none does, the first title there is stands alone. */
+    fun pickHeroes(forYou: List<HomeCard>, trending: List<HomeCard>): List<HomeCard> {
+        fun fits(card: HomeCard) = card.backdropUrl != null && !card.overview.isNullOrBlank()
+        val mine = forYou.filter(::fits).take(HERO_FOR_YOU)
+        val picked = (mine + trending.filter(::fits)).distinctBy { it.target }.take(HERO_COUNT)
+        return picked.ifEmpty { (forYou + trending).take(1) }
     }
 
     /** Films and series of the trending lists in turn, without doubles. */
