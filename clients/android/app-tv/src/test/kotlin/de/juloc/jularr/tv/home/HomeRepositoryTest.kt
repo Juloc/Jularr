@@ -7,6 +7,7 @@ import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverScopeV1
+import de.juloc.jularr.core.api.catalog.TvDiscoverTasteShelfV1
 import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import de.juloc.jularr.core.api.catalog.TvHomeShelfV1
 import de.juloc.jularr.core.api.catalog.TvPageV1
@@ -57,7 +58,7 @@ class HomeRepositoryTest {
         assertEquals(listOf("v1continue:9002"), parts.filterIsInstance<HomePart.Continue>().single().cards.map { it.key })
         assertTrue(parts.filterIsInstance<HomePart.Layout>().single().layout is HomeLayout.Server)
         val failures = parts.filterIsInstance<HomePart.Failed>()
-        assertEquals(listOf(HomePart.Source.Feeds), failures.map { it.source })
+        assertEquals(setOf(HomePart.Source.Feeds, HomePart.Source.Taste), failures.map { it.source }.toSet())
     }
 
     @Test
@@ -68,9 +69,20 @@ class HomeRepositoryTest {
             ): TvPageV1<TvWorkCardV1> = throw AppApiException(500, "boom", "key", null, "boom")
         }
         val parts = repository(broken).load().toList()
-        assertEquals(HomeError.Api("boom", 500), parts.filterIsInstance<HomePart.Failed>().first { it.source == HomePart.Source.Library }.error)
+        assertEquals(HomeError.Unreachable, parts.filterIsInstance<HomePart.Failed>().first { it.source == HomePart.Source.Library }.error)
         assertEquals(1, parts.filterIsInstance<HomePart.Continue>().size)
         assertEquals(1, parts.filterIsInstance<HomePart.Layout>().size)
+    }
+
+    @Test
+    fun tasteKeepsOnlyTheRowsWithoutAGenre() = runBlocking {
+        fun shelf(genre: Int?, scope: String) = TvDiscoverTasteShelfV1(genre, scope, emptyList(), emptyList())
+        val withTaste = object : TvCatalogV1Client by client() {
+            override suspend fun discoverTaste(scopeSlugs: List<String>) =
+                listOf(shelf(null, "movies"), shelf(18, "movies"), shelf(null, "anime"))
+        }
+        val taste = repository(withTaste).load().toList().filterIsInstance<HomePart.Taste>().single()
+        assertEquals(listOf("movies", "anime"), taste.shelves.map { it.scopeSlug })
     }
 
     @Test

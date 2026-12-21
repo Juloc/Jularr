@@ -89,6 +89,10 @@ internal fun HomeRoute(
     )
 }
 
+private data class HomeSpotlight(val title: String, val imageUrl: String?, val facts: List<String>, val overview: String?)
+
+private fun HomeCard.spotlight() = HomeSpotlight(title, backdropUrl ?: imageUrl, listOfNotNull(year?.toString()), overview)
+
 /** Whether the viewer has pressed a key yet, and the card that takes the first focus. */
 private class HomeFocus(var userMoved: Boolean) {
     val firstCard = FocusRequester()
@@ -123,7 +127,7 @@ internal fun HomeScreen(
 
     val focusedSpotlight = remember { mutableStateOf<HomeSpotlight?>(null) }
     val spotlight = remember { mutableStateOf<HomeSpotlight?>(null) }
-    LaunchedEffect(rows) { if (spotlight.value == null) spotlight.value = rows.firstOrNull()?.cards?.firstOrNull()?.spotlight }
+    LaunchedEffect(rows) { if (spotlight.value == null) spotlight.value = rows.firstOrNull()?.cards?.firstOrNull()?.spotlight() }
     LaunchedEffect(Unit) {
         snapshotFlow { focusedSpotlight.value }.filterNotNull().collectLatest { next ->
             delay(FOCUS_REST_MS)
@@ -145,7 +149,7 @@ internal fun HomeScreen(
     val onCardFocused = remember(focusMemory) {
         { card: HomeCard ->
             focusMemory.remember(FOCUS_MEMORY_KEY, card.key)
-            focusedSpotlight.value = card.spotlight
+            focusedSpotlight.value = card.spotlight()
         }
     }
 
@@ -179,7 +183,7 @@ internal fun HomeScreen(
                             }
                         }
                     }
-                    itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.wide }) { index, row ->
+                    itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.style }) { index, row ->
                         HomeCardRow(
                             row = row,
                             restoringKey = restoringKey.takeIf { index == restoreRow },
@@ -233,7 +237,7 @@ private fun HomeCardRow(
                 horizontalArrangement = Arrangement.spacedBy(TvCardSize.RowSpacing),
                 contentPadding = RowPadding,
             ) {
-                itemsIndexed(row.cards, key = { _, card -> card.key }, contentType = { _, _ -> row.wide }) { index, card ->
+                itemsIndexed(row.cards, key = { _, card -> card.key }, contentType = { _, _ -> row.style }) { index, card ->
                     val requester = remember(card.key, firstCard != null && index == 0) {
                         if (firstCard != null && index == 0) firstCard else FocusRequester()
                     }
@@ -242,7 +246,7 @@ private fun HomeCardRow(
                     }
                     val open = remember(card, onOpen) { { onOpen(card.target) } }
                     val focused = remember(card, onFocused) { { onFocused(card) } }
-                    if (row.wide) {
+                    if (row.style == HomeRowStyle.WIDE) {
                         TvWideCard(card.title, card.imageUrl, serverOrigin, requestHeaders, open,
                             progress = card.progress, focusRequester = requester, onFocused = focused)
                     } else {
@@ -285,7 +289,7 @@ private fun HomeSpotlightText(spotlightState: State<HomeSpotlight?>, modifier: M
         if (spotlight.facts.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 spotlight.facts.forEach { fact ->
-                    Text(homeFactText(fact), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fact, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

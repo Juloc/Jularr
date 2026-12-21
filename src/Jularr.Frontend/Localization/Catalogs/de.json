@@ -18207,41 +18207,73 @@
    "Upcoming series",
    "Bald erscheinende Serien"
   ],
-  "tv.home_fact_season": [
-   "Season {0}",
-   "Staffel {0}"
-  ],
-  "tv.home_fact_episode": [
-   "Episode {0}",
-   "Folge {0}"
-  ],
   "tv.home_fact_minutes_left": [
    "{0} min left",
    "Noch {0} Min."
   ],
-  "tv.home_fact_in_library": [
-   "In your library",
-   "In deiner Bibliothek"
+  "tv.home_row_top_ten": [
+   "Top 10 today",
+   "Top 10 heute"
   ],
-  "tv.home_error_api": [
-   "Jularr API: {0} (HTTP {1})",
-   "Jularr-API: {0} (HTTP {1})"
+  "tv.home_row_for_you": [
+   "For you",
+   "Für dich"
   ],
-  "tv.home_error_more_api": [
-   "More media: {0} (HTTP {1})",
-   "Weitere Medien: {0} (HTTP {1})"
+  "tv.home_hero_for_you_in_library": [
+   "For you · in your library",
+   "Für dich · in deiner Bibliothek"
+  ],
+  "tv.home_hero_for_you": [
+   "For you",
+   "Für dich"
+  ],
+  "tv.home_hero_trending": [
+   "Trending",
+   "Im Trend"
+  ],
+  "tv.home_hero_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.home_hero_remember": [
+   "Remember",
+   "Merken"
+  ],
+  "tv.home_hero_remembered": [
+   "Remembered",
+   "Gemerkt"
+  ],
+  "tv.home_filter_library_only": [
+   "Only my library",
+   "Nur meine Bibliothek"
+  ],
+  "tv.home_error_unreachable_stale": [
+   "Server not reachable. Showing the last known state.",
+   "Server nicht erreichbar. Du siehst den letzten Stand."
+  ],
+  "tv.home_error_unreachable": [
+   "Server not reachable.",
+   "Server nicht erreichbar."
+  ],
+  "tv.home_retry": [
+   "Try again",
+   "Erneut versuchen"
+  ],
+  "tv.home_resume_place": [
+   "S{0} E{1}",
+   "S{0} F{1}"
+  ],
+  "tv.home_format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "tv.home_format_series": [
+   "Series",
+   "Serie"
   ],
   "tv.home_error_not_allowed": [
    "The library is not enabled for this TV profile.",
    "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
-  ],
-  "tv.home_error_failed": [
-   "The media could not be loaded.",
-   "Die Medien konnten nicht geladen werden."
-  ],
-  "tv.home_error_more_failed": [
-   "More media could not be loaded.",
-   "Weitere Medien konnten nicht geladen werden."
   ],
   "tv.update_hint_available": [
    "Update {0} is ready. Open to install.",

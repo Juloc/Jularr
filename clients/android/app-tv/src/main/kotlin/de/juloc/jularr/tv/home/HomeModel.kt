@@ -21,19 +21,10 @@ internal enum class HomeFormat {
 
 internal fun TvContentFilter.includes(format: HomeFormat): Boolean = includes(format.name)
 
-/** One short line under the title in the spotlight; the words come from resources when it is shown. */
-internal sealed interface HomeFact {
-    data class Text(val value: String) : HomeFact
-    data class Season(val number: String) : HomeFact
-    data class Episode(val number: String) : HomeFact
-    data class MinutesLeft(val minutes: Long) : HomeFact
-    data object InLibrary : HomeFact
-}
-
 internal sealed interface HomeTitle {
     data class Server(val text: String) : HomeTitle
     data class Known(val kind: Kind) : HomeTitle {
-        enum class Kind { CONTINUE, SERIES, MOVIES, RECENT }
+        enum class Kind { CONTINUE, SERIES, MOVIES, RECENT, TOP_TEN, FOR_YOU }
     }
     data class Feed(val ranking: Int, val format: HomeFormat) : HomeTitle
 }
@@ -44,33 +35,42 @@ internal sealed interface HomeTarget {
     data class Resume(val workId: Long, val mediaAssetId: Long, val title: String) : HomeTarget
 }
 
+/** Where a viewer stopped, for the line under a continue card; the words come from resources when it is shown. */
 @Immutable
-internal data class HomeSpotlight(
-    val title: String,
-    val imageUrl: String?,
-    val facts: List<HomeFact>,
-    val overview: String?,
-)
+internal data class HomeResume(val season: String?, val episode: String?, val minutesLeft: Long?)
 
 @Immutable
 internal data class HomeCard(
     val key: String,
     val title: String,
     val imageUrl: String?,
+    val backdropUrl: String?,
+    val overview: String?,
+    val year: Int?,
+    val rating: Double?,
     val format: HomeFormat,
-    val spotlight: HomeSpotlight,
+    val inLibrary: Boolean,
     val target: HomeTarget,
     val progress: Float? = null,
+    val resume: HomeResume? = null,
 )
+
+internal enum class HomeRowStyle { WIDE, POSTER, TOP_TEN }
 
 @Immutable
 internal data class HomeRow(
     val key: String,
     val title: HomeTitle,
-    val wide: Boolean,
+    val style: HomeRowStyle,
     val cards: List<HomeCard>,
     val paged: Boolean = false,
 )
+
+internal enum class HomeHeroLabel { FOR_YOU_IN_LIBRARY, FOR_YOU, TRENDING }
+
+/** The title that fills the top of Home. It is chosen once and does not follow the focus. */
+@Immutable
+internal data class HomeHero(val card: HomeCard, val label: HomeHeroLabel)
 
 internal data class HomeServerRow(val kind: String, val title: String, val scopeSlug: String?, val feedTypeId: Int?)
 
@@ -78,12 +78,6 @@ internal data class HomeServerRow(val kind: String, val title: String, val scope
 internal sealed interface HomeLayout {
     data class Server(val rows: List<HomeServerRow>) : HomeLayout
     data class Shelves(val order: List<Int>) : HomeLayout
-
-    val wantsFeeds: Boolean
-        get() = when (this) {
-            is Server -> rows.any { it.kind == "discover" }
-            is Shelves -> SHELF_DISCOVER in order
-        }
 
     companion object {
         const val SHELF_CONTINUE = 1
@@ -102,6 +96,10 @@ internal data class HomeFeed(
     val cards: List<HomeCard>,
 )
 
+/** One type's part of the profile's own "for you" row. */
+@Immutable
+internal data class HomeTasteShelf(val scopeSlug: String, val cards: List<HomeCard>)
+
 /** Everything Home is built from. Nothing shows before [layout] is known, so rows never appear above rows already shown. */
 @Immutable
 internal data class HomeData(
@@ -109,6 +107,7 @@ internal data class HomeData(
     val library: List<HomeCard> = emptyList(),
     val continueItems: List<HomeCard> = emptyList(),
     val feeds: List<HomeFeed> = emptyList(),
+    val taste: List<HomeTasteShelf> = emptyList(),
 ) {
     /**
      * A partial answer only adds or replaces feeds by key; only the final answer drops feeds the server no longer has.
@@ -125,13 +124,16 @@ internal data class HomeData(
 internal sealed interface HomeError {
     data object Unauthorized : HomeError
     data object NotAllowed : HomeError
-    data class Api(val code: String, val status: Int, val more: Boolean = false) : HomeError
-    data class Other(val message: String?, val more: Boolean = false) : HomeError
+    data object Unreachable : HomeError
 }
 
 @Immutable
 internal data class HomeUiState(
     val filter: TvContentFilter = TvContentFilter.ALL,
+    val libraryOnly: Boolean = false,
+    val hero: HomeHero? = null,
+    val canRemember: Boolean = false,
+    val remembered: Boolean? = null,
     val rows: List<HomeRow> = emptyList(),
     val loading: Boolean = true,
     val libraryEmpty: Boolean = true,

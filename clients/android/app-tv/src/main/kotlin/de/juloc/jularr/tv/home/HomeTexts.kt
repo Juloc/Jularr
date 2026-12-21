@@ -13,6 +13,8 @@ internal fun homeTitleText(title: HomeTitle): String = when (title) {
             HomeTitle.Known.Kind.SERIES -> R.string.tv_home_row_series
             HomeTitle.Known.Kind.MOVIES -> R.string.tv_home_row_movies
             HomeTitle.Known.Kind.RECENT -> R.string.tv_home_row_recent
+            HomeTitle.Known.Kind.TOP_TEN -> R.string.tv_home_row_top_ten
+            HomeTitle.Known.Kind.FOR_YOU -> R.string.tv_home_row_for_you
         },
     )
     is HomeTitle.Feed -> tvString(feedTitleRes(title.ranking, title.format))
@@ -28,22 +30,35 @@ private fun feedTitleRes(ranking: Int, format: HomeFormat): Int {
     }
 }
 
+/** The line under a continue card: "S2 E4 · 20 min left", or just the time for a film. */
 @Composable
-internal fun homeFactText(fact: HomeFact): String = when (fact) {
-    is HomeFact.Text -> fact.value
-    is HomeFact.Season -> tvString(R.string.tv_home_fact_season, fact.number)
-    is HomeFact.Episode -> tvString(R.string.tv_home_fact_episode, fact.number)
-    is HomeFact.MinutesLeft -> tvString(R.string.tv_home_fact_minutes_left, fact.minutes)
-    HomeFact.InLibrary -> tvString(R.string.tv_home_fact_in_library)
+internal fun homeResumeText(resume: HomeResume): String {
+    val place = if (resume.season != null && resume.episode != null) tvString(R.string.tv_home_resume_place, resume.season, resume.episode) else null
+    val left = resume.minutesLeft?.let { tvString(R.string.tv_home_fact_minutes_left, it) }
+    return listOfNotNull(place, left).joinToString(" · ")
 }
+
+@Composable
+internal fun homeHeroLabelText(label: HomeHeroLabel): String = tvString(
+    when (label) {
+        HomeHeroLabel.FOR_YOU_IN_LIBRARY -> R.string.tv_home_hero_for_you_in_library
+        HomeHeroLabel.FOR_YOU -> R.string.tv_home_hero_for_you
+        HomeHeroLabel.TRENDING -> R.string.tv_home_hero_trending
+    },
+)
+
+@Composable
+internal fun homeFormatText(format: HomeFormat): String = tvString(
+    when (format) {
+        HomeFormat.MOVIE -> R.string.tv_home_format_movie
+        HomeFormat.SERIES -> R.string.tv_home_format_series
+        HomeFormat.ANIME, HomeFormat.ANIME_MOVIE -> R.string.tv_home_filter_anime
+    },
+)
 
 @Composable
 internal fun homeErrorText(error: HomeError): String = when (error) {
     HomeError.Unauthorized -> ""
     HomeError.NotAllowed -> tvString(R.string.tv_home_error_not_allowed)
-    is HomeError.Api -> tvString(
-        if (error.more) R.string.tv_home_error_more_api else R.string.tv_home_error_api,
-        error.code, error.status,
-    )
-    is HomeError.Other -> error.message ?: tvString(if (error.more) R.string.tv_home_error_more_failed else R.string.tv_home_error_failed)
+    HomeError.Unreachable -> tvString(R.string.tv_home_error_unreachable_stale)
 }

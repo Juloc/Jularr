@@ -8,7 +8,9 @@ import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
 import de.juloc.jularr.core.api.catalog.TvContinueItemV1
+import de.juloc.jularr.core.api.catalog.TvDiscoverItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverScopeV1
+import de.juloc.jularr.core.api.catalog.TvDiscoverTasteShelfV1
 import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import de.juloc.jularr.core.api.catalog.TvPageV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
@@ -20,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -83,6 +86,16 @@ class HomeViewModelTest {
     private suspend fun HomeViewModel.until(condition: (HomeUiState) -> Boolean): HomeUiState =
         withTimeout(10_000) { state.first(condition) }
 
+    /** The snapshot is written after the state says loading is over, on another thread, so tests wait for it. */
+    private suspend fun snapshotWhere(condition: (HomeData) -> Boolean): HomeData = withTimeout(10_000) {
+        var found = store.read(key)?.takeIf(condition)
+        while (found == null) {
+            delay(10)
+            found = store.read(key)?.takeIf(condition)
+        }
+        found
+    }
+
     private fun titles(state: HomeUiState) = state.rows.flatMap { row -> row.cards.map { it.title } }
 
     private val oldHome = HomeData(
@@ -102,7 +115,7 @@ class HomeViewModelTest {
         val fresh = model.until { !it.loading }
         assertEquals(listOf("Episode 9002", "Work 701"), titles(fresh))
         assertNull(fresh.error)
-        assertEquals("Work 701", store.read(key)!!.library.single().title)
+        assertEquals("Work 701", snapshotWhere { it.library.singleOrNull()?.title == "Work 701" }.library.single().title)
     }
 
     @Test
@@ -119,7 +132,7 @@ class HomeViewModelTest {
     fun aFailureWithoutASnapshotShowsTheErrorAndTheRowsThatDidLoad() = runBlocking {
         val model = viewModel(client(library = { throw AppApiException(503, "down", "key", null, "down") }))
         val state = model.until { !it.loading }
-        assertEquals(HomeError.Api("down", 503), state.error)
+        assertEquals(HomeError.Unreachable, state.error)
         assertEquals(listOf("Episode 9002"), titles(state))
         assertNull(store.read(key))
     }
@@ -129,7 +142,7 @@ class HomeViewModelTest {
         store.write(key, oldHome)
         val model = viewModel(client(library = { throw IOException("offline") }))
         val state = model.until { !it.loading }
-        assertEquals(HomeError.Other("offline"), state.error)
+        assertEquals(HomeError.Unreachable, state.error)
         assertEquals(listOf("Old", "Episode 9002").sorted(), titles(state).sorted())
         assertEquals("Old", store.read(key)!!.library.single().title)
     }
@@ -151,6 +164,36 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun theHeroStaysWhenTheDataChangesAfterLoadingButFollowsTheFilter() = runBlocking {
+        fun item(id: Long, type: Int) = TvDiscoverItemV1(
+            mediaTypeId = type, tmdbId = null, workId = id, title = "Pick $id", releaseYear = 2026, overview = "Story",
+            posterUrl = "/p", backdropUrl = "/b", mediaStateTypeId = 3, plexUrl = null, rating = null, trailerKey = null,
+        )
+        var shelves = listOf(TvDiscoverTasteShelfV1(null, "movies", listOf(item(1, 1), item(2, 2)), emptyList()))
+        val withTaste = object : TvCatalogV1Client by client() {
+            override suspend fun discoverTaste(scopeSlugs: List<String>) = shelves
+        }
+        val model = viewModel(withTaste)
+        val loaded = model.until { !it.loading }
+        assertEquals(HomeHeroLabel.FOR_YOU_IN_LIBRARY, loaded.hero?.label)
+        val first = loaded.hero!!.card.title
+        shelves = listOf(TvDiscoverTasteShelfV1(null, "movies", listOf(item(3, 1)), emptyList()))
+        model.onShown()
+        assertEquals(first, model.state.value.hero!!.card.title)
+        model.setFilter(TvContentFilter.SERIES)
+        assertEquals("Pick 2", model.state.value.hero!!.card.title)
+    }
+
+    @Test
+    fun onlyMyLibraryRebuildsTheRows() = runBlocking {
+        val model = viewModel(client())
+        model.until { !it.loading }
+        model.setLibraryOnly(true)
+        assertTrue(model.state.value.libraryOnly)
+        assertEquals(listOf("Episode 9002", "Work 701"), titles(model.state.value))
+    }
+
+    @Test
     fun forgetDeletesTheSnapshotAndStopsWriting() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         store.write(key, oldHome)
@@ -166,9 +209,10 @@ class HomeViewModelTest {
         var assetId = 9002L
         val model = viewModel(client(continueItems = { listOf(continueItem(assetId)) }))
         model.until { !it.loading }
+        snapshotWhere { it.continueItems.isNotEmpty() }
         assetId = 9003L
         model.onShown()
         model.until { state -> titles(state).contains("Episode 9003") }
-        assertEquals("Episode 9003", store.read(key)!!.continueItems.single().title)
+        assertEquals("Episode 9003", snapshotWhere { it.continueItems.singleOrNull()?.title == "Episode 9003" }.continueItems.single().title)
     }
 }
