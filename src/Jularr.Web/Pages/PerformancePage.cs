@@ -79,7 +79,7 @@ public sealed class PerformancePage(BaseSessionBridge bridge, ReadResourceSample
         "performance.name." + string.Join('.', new string([.. service.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     // processor and memory (as a share of what is allowed) are both percent, so one chart holds the two lines
-    private static void HistoryChart(ref Html h, ResourceHistoryV1 resources)
+    internal static void HistoryChart(ref Html h, ResourceHistoryV1 resources)
     {
         var samples = resources.Samples;
         var zone = h.Context.Zone;

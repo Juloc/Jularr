@@ -38,6 +38,9 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
         : item.OperationStatusTypeId == OperationStatusType.Running ? Group.Running
         : Group.Queued;
 
+    /// <summary>Whether the task needs help (failed, or waits for a person): the rows of "Needs help" here and on the admin dashboard.</summary>
+    internal static bool NeedsHelp(ActivityItemV1 item) => GroupOf(item) == Group.Help;
+
     public override async ValueTask Load(PageContext c)
     {
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
@@ -87,7 +90,7 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
 
     private static DateTimeOffset At(DateTime time) => new(DateTime.SpecifyKind(time, DateTimeKind.Utc));
 
-    private static void HelpRow(ref Html h, ActivityItemV1 item)
+    internal static void HelpRow(ref Html h, ActivityItemV1 item)
     {
         var reason = item.ReasonKey is { Length: > 0 } key && h.Texts.Has("activity.reason." + key) ? "activity.reason." + key : item.OperationStatusTypeId == OperationStatusType.Failed ? "activity.reason.failed" : "activity.reason.waiting";
         var line = new Compose((ref Html w) => { w.T(reason); w.Text(" · "); w.Ago(At(item.FinishedAt ?? item.CreatedAt)); });

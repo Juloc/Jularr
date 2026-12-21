@@ -42,14 +42,15 @@ public static class JularrWebHost
             new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
         ],
         // the menu: the places of every signed-in role first (the pages ask only for a session; the backend checks its own right for the mapped account), then the admin places in the owner's order
-        // (docs/plans/admin-menu.md, "On base"): Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first three.
-        // Not yet on base and so not listed: Dashboard, the other acquisition and connection pages.
+        // (docs/plans/admin-menu.md, "On base"): Dashboard and Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first three.
+        // Not yet on base and so not listed: the other acquisition and connection pages.
         // Maintenance opens its first tab, Server; its other pages (Logs included) light it up through Also.
         Places =
         [
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.AdminDashboardPage.Path, "dashboard.title", Base.Ui.Ic.Grid, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path, Pages.MatchesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path, Pages.RenamePage.Path]) { NavGroup = "nav.media" },
