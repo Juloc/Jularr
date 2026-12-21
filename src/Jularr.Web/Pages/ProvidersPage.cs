@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 /// Providers (the metadata providers): one card each with what it gives, its state, the switch and, when it takes one, the key. ONE form and ONE save for every card (the owner, 2026-12-20): the backend's
 /// <see cref="UpdateProviderV1"/> for a switch that changed and <see cref="SaveProviderSecretV1"/> for a key that was typed. A key field never shows the stored key; empty keeps it (the old service would remove the key on an empty save, so an empty field
 /// is never sent). There is no Test button: the old page had no test for these providers and the backend has no check per provider (not built).
-/// The media servers (Plex, Jellyfin, Emby) are not here (their tab leads to the old host's page); the Discover catalogue is <see cref="CatalogPage"/>. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// The media servers (Plex, Jellyfin, Emby) are not here (their tab is <see cref="MediaServersPage"/>); the Discover catalogue is <see cref="CatalogPage"/>. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 8)]
 public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read, UpdateProviderV1 update, SaveProviderSecretV1 saveSecret) : Page
