@@ -20,6 +20,8 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly BoolField IsAvailable = new();
         public static readonly BoolField HasOtherVersions = new();
         public static readonly BoolField OnlyUnmatched = new();
+        public static readonly StringField Search = new(NpgsqlDbType.Varchar) { MaximumLength = 100, Trim = true, Required = false };
+        public static readonly IntField Presence = new() { Minimum = 0, Maximum = 2 };
         public static readonly LongField FileCount = new() { Minimum = 0 };
         public static readonly StringField Payload = new() { AllowBlank = false };
         public static readonly LongField AfterId = new() { Minimum = 0 };

@@ -14,4 +14,17 @@ internal static class JularrSchema
         foreach (var name in Baselines) await db.ExecAsync(await File.ReadAllTextAsync(Path.Combine(database, name + ".sql")));
         foreach (var file in Directory.GetFiles(Path.Combine(database, "migrations"), "*.sql").Order(StringComparer.Ordinal)) await db.ExecAsync(await File.ReadAllTextAsync(file));
     }
+
+    /// <summary>Every account keeps exactly one hidden profile (decision of 2026-12-14) and the user services need it, so the test accounts get theirs.</summary>
+    public static async Task ProfilesAsync(TestDatabase db)
+    {
+        await db.ExecAsync("INSERT INTO \"UiLocales\" (\"Locale\", \"Name\") VALUES ('de', 'Deutsch') ON CONFLICT DO NOTHING");
+        await db.ExecAsync("""
+            DO $$ DECLARE a bigint; p bigint; BEGIN
+              FOR a IN SELECT "Id" FROM "Accounts" WHERE "Id" NOT IN (SELECT "AccountId" FROM "AccountProfiles") LOOP
+                INSERT INTO "Profiles" ("OwnerAccountId", "DisplayName", "UiLocaleId") SELECT a, 'p', "Id" FROM "UiLocales" ORDER BY "Id" LIMIT 1 RETURNING "Id" INTO p;
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (a, p);
+              END LOOP; END $$
+            """);
+    }
 }

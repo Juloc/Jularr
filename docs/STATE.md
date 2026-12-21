@@ -37,7 +37,6 @@ A short hand-over page. History is in git and the GitHub releases.
 
 ## Open owner questions
 
-- Stage 1: which `ImportValidFor` (base default 30 days), asked before the live import.
 - Storage connections with a wake address are skipped by the storage check: intended?
 - Colour of the new Jularr surface; the audit proposal #1456 (security checks in CI).
 
