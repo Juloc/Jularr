@@ -1,0 +1,107 @@
+# Audiobooks and audio plays
+
+Plan for issue #440 on today's `dev` (2026-12-21, base commit f526dc34f). The issue's list "already implemented" describes the old main line; none of its audiobook services exist on `dev`.
+
+## What is there
+
+| Part | State on `dev` |
+| --- | --- |
+| Library scan | A book library already takes `.mp3 .flac .m4a .m4b .ogg .opus .aac .wav .wv`. Every audio file is assigned on its own, as a further version of the book's plain edition; a file called "Chapter 3.mp3" even makes a chapter of the written book. |
+| Probe | ffprobe reads duration, streams, language and up to 500 chapters of audio files too (`MediaChapters`). |
+| Tags | `AudioTagReader` (TagLibSharp, already a package) reads title, disc, track and the embedded picture, for music only. |
+| Editions | `WorkEditions` has language, format (`Audiobook` = 3) and publisher; `WorkPeople` can credit an edition; the role `Narrator` exists. Only the catalog fills them. |
+| Progress | `MediaProgress` has one row per profile, work and unit. Reading a book and hearing it would share that row. |
+| Playback | Sessions, direct play with ranges, HLS conversion and progress work for audio. One asset plays exactly one file (the one with the lowest id). |
+| Web player | The old player plays music: bar that stays, chapters, speed, Media Session, one medium at a time. No sleep timer. `Jularr.Web` has no player yet. |
+| Android | ExoPlayer with a `MediaSession`, speed and chapters. No service that keeps playing in the background, no audio screen, no sleep timer, on phone and TV. |
+| Search, requests | Category 3000 for `AcquisitionKind.Audiobook`; `BookReleaseJudge` recognises an audiobook and refuses it. No request, no import of audio. |
+
+Traps found: the library rename would call all parts `Title (2).mp3`, `Title (3).mp3` and lose their order; "keep only this version" would delete the other parts; a metadata refresh deletes every credit of a work, so also narrators read from files; an audio file makes a wanted e-book count as present (`WantedStateLogic` and others do not ask for the asset type).
+
+## Who changes what now (2026-12-21)
+
+- Redesign: `web/downloads-*` (PRs 2214, 2220) change `src/Jularr.Web/Pages/Download*.cs`, `Texts/de.txt`, `Texts/en.txt` and their tests. The user pages (`docs/plans/user-pages.md`) come next: library, details, home, discover.
+- TV: PR 2219 (`tv/details`) changes `clients/android/app-tv` and `core-api`.
+- Free for audio: database, `Jularr.Backend`, `Jularr.Integrations`, `Jularr.Workers` and `tests/Jularr.Backend.Tests`. Slices 1 to 6 stay in there. The texts of the two new formats go into the old front end's resources, which nobody changes.
+- Slices 7 and later touch pages and apps. They start after the owner's yes to the pictures and after asking the redesign and TV chats.
+
+## Model
+
+An audiobook is an **edition of the book's work**, never a work of its own.
+
+- **Edition:** format `Audiobook` (3, one reader or a few) or the new `AudioPlay` (5, divided roles), with language, publisher and year. `Name` tells two recordings of one language apart: the narrators of an audiobook, the publisher of an audio play.
+- **People:** the narrators as `WorkPeople` of the edition, role `Narrator`; in an audio play `Credit` is the figure.
+- **Asset:** one `MediaAssets` row (type Audio) is one whole audiobook, for the work or for one volume. All its files belong to it: `StoredFiles.PartNumber` (1, 2, 3 …) and `PartTitle`. One M4B is an audiobook with one part.
+- **Chapters:** the chapters inside the files, moved by the length of the parts before; a part without chapters is one chapter with its title. Computed when read, never stored twice.
+- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Lichtspiel adds chapters) is unfinished again and goes on there.
+- **Cover:** the picture in the first part, else the work's poster. It is kept in the existing cover cache, with its widths and its limits.
+
+## Which files belong together
+
+1. Files of one folder; the folders `CD 1`, `Disc 2`, `Teil 3` below it count as the same folder. A file directly in the library is on its own.
+2. Within the folder the files with the same album tag; without albums, the files with the same volume number.
+3. Order: disc and track tag when every file has one and none is double, else the natural order of the paths (2 before 10).
+4. The book: the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books.
+5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays.
+
+## The contract with Lichtspiel (and any other tool)
+
+Layout: `<book library>/<book title>/<volume>/<file>`; the volume folder only for a book with volumes.
+
+- **One M4B per volume** with chapters, or **one M4B per chapter** in the volume's folder, with the same album and rising track numbers. New chapters may be added later; the audiobook grows.
+- Write under a name that does not end in an audio extension (`….partial`) and rename when done; the scan reads whatever has the right ending.
+
+| Meaning | M4B/M4A | MP3 | Needed |
+| --- | --- | --- | --- |
+| Book title, with the volume ("Title, Band 3") | `©alb` | `TALB` | yes |
+| Author | `aART`, else `©ART` | `TPE2`, else `TPE1` | yes |
+| Chapter title (file per chapter) | `©nam` | `TIT2` | for files per chapter |
+| Order | `trkn`, `disk` | `TRCK`, `TPOS` | for files per chapter |
+| Chapters | chapter track | `CHAP` | for one file per volume |
+| Audio play | `©gen` = `Hörspiel`, `Audio play`, `Audio drama` or `Radio play` | `TCON` | for an audio play |
+| Narrators, separated by `;`, the figure in brackets: `Anna (Erzählerin); Ben (Kai)` | `©nrt`, else `©wrt` | `TXXX:NARRATOR`, else `TCOM` | wanted |
+| Language | language of the audio stream, else `----:com.apple.iTunes:LANGUAGE` | `TLAN` | wanted |
+| Publisher ("Lichtspiel") | `----:com.apple.iTunes:PUBLISHER`, else `©pub` | `TPUB` | wanted |
+| Year | `©day` | `TDRC` | wanted |
+| Volume, when the title does not say it | `----:com.apple.iTunes:VOLUME` or `SERIES-PART` | `TXXX:VOLUME` or `SERIES-PART` | no |
+| Surest match | `----:com.apple.iTunes:ISBN`, `ANILIST_ID` | `TXXX:ISBN`, `TXXX:ANILIST_ID` | wanted |
+| Cover, JPEG or PNG | `covr` | `APIC` | wanted |
+
+Codec: AAC-LC in M4B, which every browser, Android and the TV play without conversion. The index (`moov`) at the front (`-movflags +faststart`), so a phone starts at once.
+
+## API
+
+All under the modules `Library` and `Playback`, for the signed-in account.
+
+- `GET /api/v1/works/{workId}/audiobooks`: the audiobooks of a book: asset, format, language, narrators, publisher, volume, length, parts, chapters, own progress.
+- `GET /api/v1/audiobooks/{mediaAssetId}`: one of them with its parts, its chapters over the whole length, the cast and the place to go on.
+- `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=`: its cover.
+- `GET /api/v1/listening/continue`: the started ones, latest first.
+- `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change.
+
+## Slices
+
+Each is a branch from `dev`, under about 500 changed lines, with its tests, merged with green checks.
+
+| | Slice | Shows on a page |
+| --- | --- | --- |
+| 1 | Data: migration 0083 (format, part columns, `ListeningProgress`), saving an audiobook, credits that survive a metadata refresh | no |
+| 2 | Recognition: tags, grouping, order, book matching taken out of the scan for both, the scan step; rename and replacement leave audiobooks alone | no |
+| 3 | Playback: sessions per part, the place in the whole audiobook, "continue" of books no longer takes audio | no |
+| 4 | API: list, one audiobook with chapters, cover, continue listening | no |
+| 5 | An audiobook is not the e-book: wanted, requests and book languages ask for the asset type | no |
+| 6 | A work without an e-book gets the audiobook's cover as poster; the parts of an audiobook are one row in the admin's file lists | admin |
+| 7 | Pictures of player, bar, book page and home row for the owner | pictures only |
+| 8 | Web player on base: chapters, speed per audiobook, 15 s back and 30 s on, sleep timer (minutes or end of chapter), Media Session, bar that stays | yes |
+| 9 | "Listen" on the book page, a row "Continue listening", the menu entry, as the owner decides | yes |
+| 10 | Phone: audio screen, `MediaSessionService` for background and lock screen, download for on the way | yes |
+| 11 | TV: listening on the book page, player with cover and chapters | yes |
+| 12 | Search and requests: category 3030, judging by language, narrator and unabridged, import of parts, LibriVox as a free source | yes |
+
+Not planned: making audio (Lichtspiel does that), protected files (AAX), podcasts.
+
+## Decisions for the owner
+
+1. The look of the player and the bar (slice 7).
+2. Where audiobooks stand: only on the book's page, or with a menu entry "Hörbücher" of their own.
+3. Whether a wanted book also means its audiobook; the plan says no.
