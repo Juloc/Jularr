@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
@@ -167,8 +168,11 @@ internal fun HomeTarget.workId(): Long? = when (this) {
 internal class HomeMenuState(val actions: HomeMenuActions, private val know: (Long) -> Unit) {
     var current by mutableStateOf<HomeMenuRequest?>(null)
 
+    /** Where the page begins on the screen: right of the side menu. Cards report their place on the whole screen. */
+    var pageOrigin = Offset.Zero
+
     fun open(request: HomeMenuRequest) {
-        current = request
+        current = HomeMenuRequest(request.card, request.rowKey, request.bounds.translate(-pageOrigin), request.back)
         request.card.target.workId()?.let(know)
     }
 }
@@ -179,7 +183,7 @@ internal fun rememberHomeMenu(
     onPlay: (Long) -> Unit,
     onRemember: (Long) -> Unit,
     onKnowRemembered: (Long) -> Unit,
-    onHideContinue: (Long) -> Unit,
+    onHideContinue: (HomeCard) -> Unit,
 ): HomeMenuState {
     val scope = rememberCoroutineScope()
     val holder = remember { arrayOfNulls<HomeMenuState>(1) }
@@ -208,7 +212,7 @@ internal fun rememberHomeMenu(
                 onRemember = { card -> card.target.workId()?.let(onRemember) },
                 onRemove = { card ->
                     close(false)
-                    card.target.workId()?.let(onHideContinue)
+                    onHideContinue(card)
                 },
                 onClose = { close(true) },
             ),

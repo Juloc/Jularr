@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,6 +36,7 @@ internal class HomeViewModel(
     private var nextPage: Int? = null
     private var loadError: HomeError? = null
     private var moreError: HomeError? = null
+    private val saving = Mutex()
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var continueJob: Job? = null
@@ -87,7 +90,7 @@ internal class HomeViewModel(
             if (!repository.hideContinue(workId)) return@launch
             data = data.copy(continueItems = data.continueItems.filterNot { (it.target as? HomeTarget.Resume)?.workId == workId })
             publish()
-            if (!closed) withContext(io) { snapshots.write(accountKey, data) }
+            save()
         }
     }
 
@@ -137,8 +140,13 @@ internal class HomeViewModel(
             }
             loaded = true
             mutableState.update { it.copy(loading = false) }
-            if (!failed && !closed) withContext(io) { snapshots.write(accountKey, data) }
+            if (!failed) save()
         }
+    }
+
+    /** One write at a time and always the newest data, so a slow write never brings an older state back. */
+    private suspend fun save() = saving.withLock {
+        if (!closed) withContext(io) { snapshots.write(accountKey, data) }
     }
 
     private suspend fun showSnapshot() {
@@ -156,8 +164,7 @@ internal class HomeViewModel(
             val before = data
             apply(part)
             publish()
-            val changed = data
-            if (changed != before && !closed) withContext(io) { snapshots.write(accountKey, changed) }
+            if (data != before) save()
         }
     }
 

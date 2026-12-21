@@ -219,7 +219,7 @@ class HomeViewModelTest {
         model.hideContinue(9003)
         assertEquals(9003L, hidden)
         assertTrue(!titles(model.state.value).contains("Episode 9002"))
-        assertTrue(store.read(key)!!.continueItems.isEmpty())
+        assertTrue(snapshotWhere { it.continueItems.isEmpty() }.continueItems.isEmpty())
     }
 
     @Test

@@ -28,11 +28,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -191,7 +194,19 @@ internal fun HomeScreen(
         )
     }
 
-    val menu = rememberHomeMenu(onOpen, onPlay, onRemember, onKnowRemembered, onHideContinue)
+    val currentRows by rememberUpdatedState(rows)
+    val removeCard = remember(onHideContinue) {
+        { card: HomeCard ->
+            // The remote moves to the neighbour before the card goes; with none left it returns to the top.
+            val row = currentRows.firstOrNull { card in it.cards }
+            val at = row?.cards?.indexOf(card) ?: -1
+            val neighbour = row?.cards?.let { it.getOrNull(at + 1) ?: it.getOrNull(at - 1) }
+            if (neighbour != null) restoring = "${row.key}$MEMORY_SEPARATOR${neighbour.key}" else scope.launch { focus.requestStart() }
+            card.target.workId()?.let(onHideContinue)
+            Unit
+        }
+    }
+    val menu = rememberHomeMenu(onOpen, onPlay, onRemember, onKnowRemembered, removeCard)
 
     val quietLine = notice ?: when {
         !hasContent -> null
@@ -214,6 +229,7 @@ internal fun HomeScreen(
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .onGloballyPositioned { menu.pageOrigin = it.positionInRoot() }
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
                     heroState.keyPressed()
@@ -243,7 +259,7 @@ internal fun HomeScreen(
                         firstButton = focus.start.takeIf { heroes.isNotEmpty() },
                         actions = actions,
                         state = heroState,
-                        turning = turning,
+                        turning = turning && menu.current == null,
                         onFilter = onFilter,
                         onOpenUpdate = onOpenUpdate,
                         onFocused = onHeroFocused,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -14,6 +16,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvCardMarkPill
@@ -28,7 +31,6 @@ internal fun HeroFacts(card: HomeCard) {
     val scheme = MaterialTheme.colorScheme
     val style = tvCenteredStyle(HomeDimens.HeroMetaSize, FontWeight.Normal)
     val facts = listOfNotNull(
-        card.rating?.takeIf { it > 0 }?.let { "★ " + "%.1f".format(it) },
         card.year?.toString(),
         homeFormatText(card.format),
     )
@@ -37,6 +39,13 @@ internal fun HeroFacts(card: HomeCard) {
         horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroMetaSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        card.rating?.takeIf { it > 0 }?.let { rating ->
+            Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroStarGap), verticalAlignment = Alignment.CenterVertically) {
+                // An icon, not the character: that comes from another font and sits lower than the digits.
+                Icon(Icons.Filled.Star, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(HomeDimens.HeroStar))
+                Text("%.1f".format(rating), style = style, color = scheme.onSurfaceVariant)
+            }
+        }
         facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
         TvCardMarkPill(card.mark, scheme.onSurface.copy(alpha = SOFT_FILL))
     }

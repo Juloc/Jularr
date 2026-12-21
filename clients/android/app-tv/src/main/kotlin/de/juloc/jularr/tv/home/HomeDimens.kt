@@ -24,6 +24,8 @@ internal object HomeDimens {
     val HeroTitleGap = 9.dp
     val HeroMetaGap = 9.dp
     val HeroMetaSpacing = 13.dp
+    val HeroStar = 14.dp
+    val HeroStarGap = 4.dp
     val HeroButtonsGap = 16.dp
     val ButtonSpacing = 8.dp
     val NoticeTop = 38.dp
