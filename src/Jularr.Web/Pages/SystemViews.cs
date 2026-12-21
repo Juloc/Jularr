@@ -22,7 +22,7 @@ internal static class SystemViews
     // ---- Maintenance: Server, Schedule, Transcoding, Performance, Logs, Backup ----
     public const string Server = "/admin/system";
     public const string Schedule = "/Admin/Jobs";
-    public const string Transcoding = "/Admin/Transcoding";
+    public const string Transcoding = "/admin/system/transcoding";
     public const string Performance = "/Admin/Performance";
     public const string Logs = "/Admin/Logs";
     public const string Backup = "/Admin/Backup";
