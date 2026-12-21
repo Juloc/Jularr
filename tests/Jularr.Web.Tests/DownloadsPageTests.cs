@@ -88,7 +88,7 @@ public sealed class DownloadsPageTests
         Assert.Contains("Gesamt", body);
         Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Usenet(?:(?!</a>).)*direkt", flat);
         Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Direkte Quellen(?:(?!</a>).)*direkt", flat);
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Torrent(?:(?!</a>).)*kein VPN-Tunnel", flat);
+        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Torrent(?:(?!</a>).)*kein Tunnel", flat);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
         Assert.Contains("1 aktiv", body);
         // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
@@ -199,7 +199,7 @@ public sealed class DownloadsPageTests
         var tiles = body.ReplaceLineEndings(" ");
         Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Usenet(?:(?!</a>).)*gemischt", tiles);
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Direkte Quellen(?:(?!</a>).)*kein VPN-Tunnel", tiles);
+        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Direkte Quellen(?:(?!</a>).)*kein Tunnel", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
         Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
         Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));

@@ -71,9 +71,9 @@ internal static class DownloadViews
     };
 
     /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
-    internal static PathMark PathOf(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
+    internal static PathMark PathOf(ref Html h, DownloadClientV1 client, bool brief = false) => client.NetworkPath switch
     {
-        NetworkPathType.Vpn => TunnelMark(ref h, client),
+        NetworkPathType.Vpn => TunnelMark(ref h, client, brief),
         NetworkPathType.Mixed => new(h.Plain("downloads.path.mixed"), BadgeKind.Neutral),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => new(h.Plain("downloads.path.own_vpn"), BadgeKind.Ok),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => new(h.Plain("downloads.path.same_as_host"), BadgeKind.Danger),

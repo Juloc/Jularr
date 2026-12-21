@@ -131,7 +131,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         {
             var key = ClientKey(client);
             var selected = string.Equals(key, _client, StringComparison.OrdinalIgnoreCase);
-            var mark = PathOf(ref h, client);
+            var mark = PathOf(ref h, client, brief: true);
             var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
             var line = Fmt.Rate(ref h, client.BytesPerSecond) + " · " + Say(ref h, "downloads.tile.counts",
                 ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)));
