@@ -25,7 +25,7 @@ internal static class SystemViews
     public const string Transcoding = "/Admin/Transcoding";
     public const string Performance = "/Admin/Performance";
     public const string Logs = "/Admin/Logs";
-    public const string Backup = "/Admin/Backup";
+    public const string Backup = "/admin/system/backup";
 
     public static IComponent SettingsTabs(string current) => new Tabs("system.settings.tabs",
         new NavLink(Instance, "system.tab.instance", current == Instance),
