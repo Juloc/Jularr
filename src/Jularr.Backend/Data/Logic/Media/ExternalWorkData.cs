@@ -313,6 +313,65 @@ namespace Jularr.Backend.Data.Logic.Media
         // A profile's own shelf: any of these genres, the most of them first, and only what the profile has not watched, read or kept on its watchlist.
         public short[]? AnyGenres { get; init; }
         public bool Unseen { get; init; }
+
+        // Read the titles of Jularr's own Discover lists instead of the whole catalog: for a catalog that is not kept whole.
+        public bool FromFeeds { get; init; }
+
+        // A profile's stored "For you" shelf, written by the background job: only a read of its titles, never a search of a catalog.
+        public bool Stored { get; init; }
+        public string? TasteScope { get; init; }
+        public short TasteRank { get; init; }
+    }
+
+    internal sealed class ExternalWorkLimitData : BaseData
+    {
+        public ExternalWorkLimitData(int limit)
+        {
+            Limit = limit;
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Limit))]
+        public int Limit { get; }
+    }
+
+    // A profile's computed "For you" rows, as the background job stores them.
+    internal sealed class ExternalWorkTasteStoreData : BaseData
+    {
+        public ExternalWorkTasteStoreData(long profileId, IReadOnlyList<(string Scope, int Rank, int Genre, IReadOnlyList<long> Works)> shelves)
+        {
+            ProfileId = profileId;
+            Shelves = JsonSerializer.Serialize(shelves.Select(shelf => new { shelf.Scope, shelf.Rank, shelf.Genre }));
+            Titles = JsonSerializer.Serialize(shelves.SelectMany(shelf => shelf.Works.Select((work, index) => new { shelf.Scope, shelf.Rank, Place = index + 1, WorkId = work })));
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteJson))]
+        public string Shelves { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteJson))]
+        public string Titles { get; }
+    }
+
+    // One stored shelf of a profile.
+    internal sealed class ExternalWorkTasteShelfData : BaseData
+    {
+        public ExternalWorkTasteShelfData(string scopeSlug, int genreRank, int genreId)
+        {
+            ScopeSlug = scopeSlug;
+            GenreRank = genreRank;
+            GenreId = genreId;
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteScope))]
+        public string ScopeSlug { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteRank))]
+        public int GenreRank { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TasteGenre))]
+        public int GenreId { get; }
     }
 
     // The kinds whose Works tell a profile's taste, and how many genres to name.
@@ -377,13 +436,14 @@ namespace Jularr.Backend.Data.Logic.Media
     // How a whole catalog ranks its lists; set by ExternalWorkLogic.
     internal sealed class ExternalWorkRankingData : BaseData
     {
-        public ExternalWorkRankingData(int limit, int topVotes, DateOnly newSince, DateOnly upcomingUntil, (short Season, short Year) season, (short Season, short Year) nextSeason)
+        public ExternalWorkRankingData(int limit, int candidates, int topVotes, DateOnly newSince, DateOnly upcomingUntil, (short Season, short Year) season, (short Season, short Year) nextSeason)
         {
             Season = season.Season;
             SeasonYear = season.Year;
             NextSeason = nextSeason.Season;
             NextSeasonYear = nextSeason.Year;
             Limit = limit;
+            Candidates = candidates;
             TopVotes = topVotes;
             NewSince = newSince;
             UpcomingUntil = upcomingUntil;
@@ -391,6 +451,9 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Limit))]
         public int Limit { get; }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Candidates))]
+        public int Candidates { get; }
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.TopVotes))]
         public int TopVotes { get; }
