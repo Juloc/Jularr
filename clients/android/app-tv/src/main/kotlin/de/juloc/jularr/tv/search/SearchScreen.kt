@@ -187,7 +187,7 @@ internal fun SearchScreen(
                         state = gridState,
                         modifier = Modifier.fillMaxSize().alpha(if (state.loading) SearchDimens.DimmedAlpha else 1f)
                             .onFocusChanged { inGrid = it.hasFocus },
-                        contentPadding = PaddingValues(top = SearchDimens.GridTop, end = HomeDimens.EdgeEnd, bottom = SearchDimens.GridBottom),
+                        contentPadding = PaddingValues(top = SearchDimens.GridTop, end = SearchDimens.GridEnd, bottom = SearchDimens.GridBottom),
                         horizontalArrangement = Arrangement.spacedBy(SearchDimens.CardGap),
                         verticalArrangement = Arrangement.spacedBy(SearchDimens.RowGap),
                     ) {

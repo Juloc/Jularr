@@ -16,8 +16,6 @@ internal object SearchDimens {
     val FieldIcon = 18.dp
     val FieldTextSize = 16.sp
 
-    /** The pills sit 4 dp left of the field so the text of the first one lines up with the field's. */
-    val PillsStart = (-4).dp
     val PillsTop = 13.dp
     val GridTop = 17.dp
 
@@ -27,6 +25,9 @@ internal object SearchDimens {
     /** Poster rows are 216 dp apart: the poster, the line for the title, and this. */
     val RowGap = 16.dp
     val GridBottom = 24.dp
+
+    /** Leaves exactly the room seven posters need. */
+    val GridEnd = 24.dp
 
     /** Cards still ahead when the next page is asked for: two rows of seven. */
     const val LoadMoreLead = 14

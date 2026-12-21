@@ -13,6 +13,7 @@ import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.libraryCard
 import de.juloc.jularr.tv.home.catalogCard
 import de.juloc.jularr.tv.home.discoverCard
+import de.juloc.jularr.tv.home.includes
 import de.juloc.jularr.tv.tvCardMark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -24,6 +25,7 @@ import java.io.IOException
 /**
  * Asks the server. Without a text it reads the whole catalog through Discover's filter; with a text the server only has a
  * text search (it takes no genre or country), so that is read and then narrowed by year and ordered by what the cards carry.
+ * What is in the library comes first, and it is still found when the catalogs outside do not answer.
  */
 internal class SearchRepository(
     private val api: TvCatalogV1Client,
@@ -60,15 +62,16 @@ internal class SearchRepository(
         if (!canRead) throw SearchException(SearchError.NotAllowed)
         coroutineScope {
             val text = query.trim()
-            val marks = async { markSource(text) }
-            val found = if (text.isEmpty()) browse(filters, page, options) else textSearch(text, filters, page)
-            val known = marks.await()
+            val own = async { if (text.isEmpty()) emptyList() else libraryCards(text) }
+            val marks = async { knownLanguages() }
+            val found = if (text.isEmpty()) browse(filters, page, options) else textSearch(text, filters, page, own.await())
+            val known = marks.await() + byWork(own.await())
             SearchPage(found.cards.map { mark(it, known) }, found.hasMore)
         }
     }
 
     private suspend fun browse(filters: SearchFilters, page: Int, options: Map<SearchScope, SearchOptions>): SearchPage = coroutineScope {
-        val parts = SearchLogic.scopesFor(filters, options).map { scope -> async { scopePage(scope, filters, page) } }.awaitAll()
+        val parts = answered(SearchLogic.scopesFor(filters, options).map { scope -> async { runCatching { scopePage(scope, filters, page) } } }.awaitAll())
         SearchPage(SearchLogic.merge(parts, filters.effectiveSort), parts.any { it.isNotEmpty() })
     }
 
@@ -88,39 +91,51 @@ internal class SearchRepository(
             result.catalogItems.map { catalogCard("search:${scope.slug}:${it.workId}:${it.seasonNumber}", it, scope.format) }
     }
 
-    private suspend fun textSearch(text: String, filters: SearchFilters, page: Int): SearchPage = coroutineScope {
+    private suspend fun textSearch(text: String, filters: SearchFilters, page: Int, library: List<HomeCard>): SearchPage = coroutineScope {
         val type = filters.type
         val video = if (type == TvContentFilter.ANIME) null else async {
-            api.discoverSearch(text, mediaType(type), page).filter { it.mediaTypeId == MOVIE || it.mediaTypeId == SERIES }
+            runCatching {
+                api.discoverSearch(text, mediaType(type), page).filter { it.mediaTypeId == MOVIE || it.mediaTypeId == SERIES }
+                    .map { discoverCard("search:${it.mediaTypeId}:${it.workId}", it, HomeFormat.of(it.mediaTypeId, null)) }
+            }
         }
         // The anime search has no pages: it answers once.
         val anime = if (page == 1 && (type == TvContentFilter.ALL || type == TvContentFilter.ANIME)) async {
-            api.discoverCatalogSearch(SERIES, text, ANIME_SUBTYPE)
+            runCatching { api.discoverCatalogSearch(SERIES, text, ANIME_SUBTYPE).map { catalogCard("search:anime:${it.workId}:${it.seasonNumber}", it, HomeFormat.ANIME) } }
         } else null
-        val videoItems = video?.await().orEmpty()
-        val videoCards = videoItems.map { discoverCard("search:${it.mediaTypeId}:${it.workId}", it, HomeFormat.of(it.mediaTypeId, null)) }
-        val animeCards = anime?.await().orEmpty().map { catalogCard("search:anime:${it.workId}:${it.seasonNumber}", it, HomeFormat.ANIME) }
-        val joined = SearchLogic.merge(listOf(videoCards, animeCards), filters.effectiveSort).distinctBy { it.target }
-        SearchPage(SearchLogic.inYear(joined, filters.year), video != null && videoItems.isNotEmpty())
+        val own = if (page == 1) library.filter { type.includes(it.format) } else emptyList()
+        val videoAnswer = video?.await()
+        val outside = answered(listOfNotNull(videoAnswer, anime?.await()), enough = own.isNotEmpty())
+        val joined = SearchLogic.withLibraryFirst(own, outside, filters.effectiveSort)
+        SearchPage(SearchLogic.inYear(joined, filters.year), videoAnswer?.getOrNull().orEmpty().isNotEmpty())
+    }
+
+    /** One catalog that fails does not hide what the others found; only when nothing answered is it an error. */
+    private fun answered(parts: List<Result<List<HomeCard>>>, enough: Boolean = false): List<List<HomeCard>> {
+        val failures = parts.mapNotNull { it.exceptionOrNull() }
+        failures.firstOrNull { it is CancellationException || (it as? AppApiException)?.statusCode == UNAUTHORIZED }?.let { throw it }
+        if (failures.isNotEmpty() && failures.size == parts.size && !enough) throw failures.first()
+        return parts.map { it.getOrDefault(emptyList()) }
     }
 
     /** Discover cards say nothing of languages; a title in the library takes them from its library card, as on Home. */
-    private suspend fun markSource(text: String): Map<Long, HomeCard> {
+    private suspend fun knownLanguages(): Map<Long, HomeCard> {
         if (!languagesKnown) {
             wanted = try { languages?.invoke() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { null }
             languagesKnown = true
         }
-        val own = libraryLanguages ?: librarySlice(null).also { libraryLanguages = it }
-        return if (text.isEmpty()) own else own + librarySlice(text)
+        return libraryLanguages ?: byWork(libraryCards(null)).also { libraryLanguages = it }
     }
 
-    private suspend fun librarySlice(text: String?): Map<Long, HomeCard> = try {
+    private fun byWork(cards: List<HomeCard>): Map<Long, HomeCard> =
+        cards.mapNotNull { card -> (card.target as? HomeTarget.Work)?.let { it.workId to card } }.toMap()
+
+    private suspend fun libraryCards(text: String?): List<HomeCard> = try {
         flow.videoPage(1, text).items.mapNotNull(::libraryCard)
-            .mapNotNull { card -> (card.target as? HomeTarget.Work)?.let { it.workId to card } }.toMap()
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {
-        emptyMap()
+        emptyList()
     }
 
     private fun mark(card: HomeCard, library: Map<Long, HomeCard>): HomeCard {

@@ -41,6 +41,13 @@ class SearchLogicTest {
         assertEquals(chosen, SearchLogic.clamp(chosen, SearchOptions.None))
     }
 
+    @Test fun ownTitlesComeFirstAndOnlyOnceUnlessASortSaysOtherwise() {
+        val own = listOf(searchCard(2, year = 2001))
+        val outside = listOf(listOf(searchCard(1, year = 2020), searchCard(2, year = 2001)), listOf(searchCard(3, year = 2010)))
+        assertEquals(listOf(2L, 1L, 3L), SearchLogic.withLibraryFirst(own, outside, SortId.POPULARITY).map { (it.target as HomeTarget.Work).workId })
+        assertEquals(listOf(1L, 3L, 2L), SearchLogic.withLibraryFirst(own, outside, SortId.RELEASED).map { (it.target as HomeTarget.Work).workId })
+    }
+
     @Test fun onlyScopesThatOfferTheChoiceAreAsked() {
         assertEquals(listOf(SearchScope.ANIME), SearchLogic.scopesFor(SearchFilters(genre = 9), known))
         assertEquals(listOf(SearchScope.MOVIES, SearchScope.SERIES), SearchLogic.scopesFor(SearchFilters(country = "US"), known))

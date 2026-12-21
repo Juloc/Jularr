@@ -2,7 +2,6 @@ package de.juloc.jularr.tv.search
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -47,8 +46,10 @@ internal fun SearchPills(
     modifier: Modifier = Modifier,
 ) {
     val filters = state.filters
+    // The server's text search knows no genre or country, so with a text those pills are not offered.
+    val browsing = state.query.isBlank()
     Row(
-        modifier.offset(x = SearchDimens.PillsStart).padding(top = SearchDimens.PillsTop),
+        modifier.padding(top = SearchDimens.PillsTop),
         horizontalArrangement = Arrangement.spacedBy(HomeDimens.ChipGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -60,11 +61,11 @@ internal fun SearchPills(
                 modifier = Modifier.focusRequester(focus.types.getValue(type)),
             )
         }
-        if (state.options.genres.any { SearchTexts.genre(it) != null }) {
+        if (browsing && state.options.genres.any { SearchTexts.genre(it) != null }) {
             MenuPill(SearchMenuKind.GENRE, filters.genre?.let { SearchTexts.genre(it) }?.let { tvString(it) } ?: tvString(R.string.tv_search_genre), filters.genre != null, focus, onMenu)
         }
         MenuPill(SearchMenuKind.YEAR, filters.year?.toString() ?: tvString(R.string.tv_search_year), filters.year != null, focus, onMenu)
-        if (state.options.countries.any { SearchTexts.country(it) != null }) {
+        if (browsing && state.options.countries.any { SearchTexts.country(it) != null }) {
             MenuPill(SearchMenuKind.COUNTRY, filters.country?.let { SearchTexts.country(it) }?.let { tvString(it) } ?: tvString(R.string.tv_search_country), filters.country != null, focus, onMenu)
         }
         val sortName = SearchTexts.sort(filters.effectiveSort)?.let { tvString(it) }

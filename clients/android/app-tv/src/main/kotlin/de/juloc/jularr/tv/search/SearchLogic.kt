@@ -62,6 +62,10 @@ internal object SearchLogic {
         return sorted(joined, sort)
     }
 
+    /** The viewer's own titles, then what the catalogs found; a title both know is shown once. A sort by card data orders them all. */
+    fun withLibraryFirst(library: List<HomeCard>, outside: List<List<HomeCard>>, sort: Int): List<HomeCard> =
+        sorted((library + merge(outside, sort)).distinctBy { it.target }, sort)
+
     /** Orders cards by data at hand; sorts the cards say nothing about keep the order they came in. */
     fun sorted(cards: List<HomeCard>, sort: Int): List<HomeCard> = comparator(sort)?.let { cards.sortedWith(it) } ?: cards
 
