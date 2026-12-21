@@ -5,7 +5,7 @@ namespace Jularr.Web.Pages;
 /// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list and the Languages tab are pages of the new host; the other tabs and the editor still lead to the old host's page until they are rebuilt.</summary>
 internal static class ProfileViews
 {
-    public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages";
+    public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages", Formats = "/admin/profiles/formats", Groups = "/admin/profiles/groups";
 
     /// <summary>The old host's list of profiles; its tabs are the address parameter <c>tab</c>.</summary>
     public const string OldHome = "/Admin/Acquisition/Profiles";
@@ -18,8 +18,8 @@ internal static class ProfileViews
 
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("profiles.tabs",
         new NavLink(Profiles, "profiles.tab.profiles", current == Profiles),
-        new NavLink(OldHome + "?tab=formats", "profiles.tab.formats"),
-        new NavLink(OldHome + "?tab=groups", "profiles.tab.groups"),
+        new NavLink(Formats, "profiles.tab.formats", current == Formats),
+        new NavLink(Groups, "profiles.tab.groups", current == Groups),
         new NavLink(OldHome + "?tab=releases", "profiles.tab.releases"),
         new NavLink(OldHome + "?tab=quality", "profiles.tab.quality"),
         new NavLink(Languages, "profiles.tab.languages", current == Languages),
