@@ -1876,6 +1876,25 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "VpnTrafficSamples" """));
         }
 
+        [TestMethod]
+        public async Task PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes") VALUES (now() - interval '1 minute', 5, 100)""");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0083_performance_samples_network.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+
+            // The sample of before stays, with no network figure; a figure is never negative.
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "PerformanceSamples" WHERE "NetworkBytesPerSecond" IS NULL"""));
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now(), 6, 200, 1500)""");
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now() + interval '1 minute', 6, 200, -1)"""));
+            Assert.AreEqual("PerformanceSamples_NetworkBytesPerSecond_check", negative.ConstraintName);
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
