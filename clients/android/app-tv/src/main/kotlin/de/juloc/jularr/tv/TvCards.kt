@@ -29,6 +29,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,11 +82,19 @@ private fun TvMediaCard(
     focusRequester: FocusRequester?,
     onFocused: () -> Unit,
     captionHeight: Dp,
+    onLongPress: ((Rect, FocusRequester) -> Unit)?,
+    held: Boolean,
     caption: @Composable (focused: Boolean) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale = animateFloatAsState(if (focused) TvCardFocus.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
+    // A card whose menu is open keeps its look while the remote is in the menu.
+    val lit = focused || held
+    val scale = animateFloatAsState(if (lit) TvCardFocus.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
+    val own = remember { FocusRequester() }
+    val requester = focusRequester ?: own
+    val press = remember { LongPress() }
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val line = MaterialTheme.colorScheme.inverseSurface
     val surface = MaterialTheme.colorScheme.surfaceVariant
     Column(modifier) {
@@ -84,7 +102,7 @@ private fun TvMediaCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .focusRequester(requester)
                 .onFocusChanged {
                     focused = it.isFocused
                     if (it.isFocused) onFocused()
@@ -93,17 +111,48 @@ private fun TvMediaCard(
                     scaleX = scale.value
                     scaleY = scale.value
                 }
+                .onGloballyPositioned { coordinates = it }
                 .clip(CardShape)
                 .background(surface)
-                .tvEdgeLine(line, TvCardSize.Corner) { focused }
+                .tvEdgeLine(line, TvCardSize.Corner) { lit }
+                .onPreviewKeyEvent { event ->
+                    press.handle(event, onClick, onLongPress != null) {
+                        coordinates?.takeIf { it.isAttached }?.let { onLongPress?.invoke(it.boundsInRoot(), requester) }
+                    }
+                }
                 .clickable(interactionSource = null, indication = null, onClick = onClick),
             content = content,
         )
         if (captionHeight > 0.dp) {
-            Box(Modifier.fillMaxWidth().height(captionHeight).padding(top = TvCardSize.CaptionGap)) { caption(focused) }
+            Box(Modifier.fillMaxWidth().height(captionHeight).padding(top = TvCardSize.CaptionGap)) { caption(lit) }
         }
     }
 }
+
+/** Tells a short press of the select key from a long one: the click comes on release, the long press while the key is held. */
+private class LongPress {
+    private var down = false
+    private var fired = false
+
+    fun handle(event: KeyEvent, onClick: () -> Unit, enabled: Boolean, onLong: () -> Unit): Boolean {
+        if (!enabled || event.key !in SelectKeys) return false
+        when (event.type) {
+            KeyEventType.KeyDown -> when {
+                event.nativeKeyEvent.repeatCount == 0 -> { down = true; fired = false }
+                down && !fired -> { fired = true; onLong() }
+            }
+            KeyEventType.KeyUp -> {
+                val short = down && !fired
+                down = false
+                fired = false
+                if (short) onClick()
+            }
+        }
+        return true
+    }
+}
+
+private val SelectKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
 
 /**
  * A 2:3 poster. With a [caption] (title and year) a line is always reserved under it and the text shows while the card has
@@ -123,6 +172,8 @@ internal fun TvPosterCard(
     width: Dp = TvCardSize.PosterWidth,
     caption: String? = null,
     mark: TvCardMark = TvCardMark.None,
+    onLongPress: ((Rect, FocusRequester) -> Unit)? = null,
+    held: Boolean = false,
 ) {
     val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width)
     TvMediaCard(
@@ -132,6 +183,8 @@ internal fun TvPosterCard(
         focusRequester = focusRequester,
         onFocused = onFocused,
         captionHeight = if (caption != null) TvCardSize.PosterCaptionHeight else 0.dp,
+        onLongPress = onLongPress,
+        held = held,
         caption = { focused ->
             // Only the focused card shows its line, so a long title may run past the edge of a narrow poster.
             if (focused && caption != null) {
@@ -168,6 +221,8 @@ internal fun TvWideCard(
     width: Dp = TvCardSize.WideWidth,
     captionTitle: String? = null,
     captionLine: String? = null,
+    onLongPress: ((Rect, FocusRequester) -> Unit)? = null,
+    held: Boolean = false,
 ) {
     TvMediaCard(
         onClick = onClick,
@@ -176,6 +231,8 @@ internal fun TvWideCard(
         focusRequester = focusRequester,
         onFocused = onFocused,
         captionHeight = if (captionTitle != null) TvCardSize.WideCaptionHeight else 0.dp,
+        onLongPress = onLongPress,
+        held = held,
         caption = {
             Column {
                 CaptionText(captionTitle.orEmpty(), maxLines = 2, bright = true)

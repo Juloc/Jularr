@@ -89,6 +89,8 @@ internal fun HomeRoute(
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
         onRemember = viewModel::toggleRemembered,
+        onKnowRemembered = viewModel::loadRemembered,
+        onHideContinue = viewModel::hideContinue,
         onOpen = onOpen,
         onPlay = onPlay,
     )
@@ -124,6 +126,8 @@ internal fun HomeScreen(
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onRemember: (Long) -> Unit,
+    onKnowRemembered: (Long) -> Unit,
+    onHideContinue: (Long) -> Unit,
     onOpen: (HomeTarget) -> Unit,
     onPlay: (Long) -> Unit,
 ) {
@@ -186,6 +190,8 @@ internal fun HomeScreen(
             onRemember = { card -> (card.target as? HomeTarget.Work)?.let { onRemember(it.workId) } },
         )
     }
+
+    val menu = rememberHomeMenu(onOpen, onPlay, onRemember, onKnowRemembered, onHideContinue)
 
     val quietLine = notice ?: when {
         !hasContent -> null
@@ -256,9 +262,14 @@ internal fun HomeScreen(
                         onLoadMore = onLoadMore.takeIf { row.paged && state.canLoadMore },
                         onFocused = onCardFocused,
                         onOpen = onOpen,
+                        heldKey = menu.current?.card?.key,
+                        onMenu = menu::open,
                     )
                 }
             }
+        }
+        menu.current?.let { request ->
+            HomeCardMenu(request, request.card.target.workId()?.let { state.remembered[it] }, state.canRemember, menu.actions)
         }
     }
 }

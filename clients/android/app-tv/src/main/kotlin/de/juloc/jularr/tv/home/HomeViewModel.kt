@@ -38,6 +38,7 @@ internal class HomeViewModel(
     private var moreJob: Job? = null
     private var continueJob: Job? = null
     private var rememberJob: Job? = null
+    private var toggleJob: Job? = null
     private var heroes: List<HomeCard> = emptyList()
     private var remembered: Map<Long, Boolean> = emptyMap()
     private var loaded = false
@@ -64,12 +65,29 @@ internal class HomeViewModel(
 
     fun retry() = load()
 
-    /** Remembers a hero title in the watchlist, or forgets it again. */
+    /** Learns whether a title is on the watchlist, for a menu that is about to show it. */
+    fun loadRemembered(workId: Long) {
+        if (remembered.containsKey(workId) || !repository.canRemember || closed) return
+        viewModelScope.launch { apply(repository.rememberedState(workId)) }
+    }
+
+    /** Remembers a title in the watchlist, or forgets it again. */
     fun toggleRemembered(workId: Long) {
-        val current = remembered[workId] ?: return
-        if (!mutableState.value.canRemember || rememberJob?.isActive == true || closed) return
-        rememberJob = viewModelScope.launch {
+        if (!mutableState.value.canRemember || toggleJob?.isActive == true || closed) return
+        toggleJob = viewModelScope.launch {
+            val current = remembered[workId] ?: (repository.rememberedState(workId) as? HomePart.Remembered)?.remembered ?: return@launch
             apply(repository.setRemembered(workId, !current))
+        }
+    }
+
+    /** Takes a title out of the Continue row; its progress stays, and the server decides when it returns. */
+    fun hideContinue(workId: Long) {
+        if (closed) return
+        viewModelScope.launch {
+            if (!repository.hideContinue(workId)) return@launch
+            data = data.copy(continueItems = data.continueItems.filterNot { (it.target as? HomeTarget.Resume)?.workId == workId })
+            publish()
+            if (!closed) withContext(io) { snapshots.write(accountKey, data) }
         }
     }
 
@@ -154,7 +172,7 @@ internal class HomeViewModel(
             is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final, part.failed)
             is HomePart.Taste -> data = data.copy(taste = part.shelves)
             is HomePart.Languages -> data = data.copy(languages = part.languages)
-            is HomePart.Remembered -> if (heroes.any { workIdOf(it) == part.workId }) {
+            is HomePart.Remembered -> {
                 remembered = remembered + (part.workId to part.remembered)
                 mutableState.update { it.copy(remembered = remembered) }
             }

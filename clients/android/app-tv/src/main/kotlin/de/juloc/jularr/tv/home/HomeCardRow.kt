@@ -67,6 +67,8 @@ internal fun HomeCardRow(
     onLoadMore: (() -> Unit)?,
     onFocused: (Int, String, HomeCard) -> Unit,
     onOpen: (HomeTarget) -> Unit,
+    heldKey: String?,
+    onMenu: (HomeMenuRequest) -> Unit,
 ) {
     val firstCard = remember(startFocus) { startFocus ?: FocusRequester() }
     val rowState = rememberLazyListState()
@@ -105,9 +107,9 @@ internal fun HomeCardRow(
                         else -> null
                     }
                     when (row.style) {
-                        HomeRowStyle.WIDE -> WideItem(card, requester, rowItem, row.key, serverOrigin, requestHeaders, onFocused, onOpen)
-                        HomeRowStyle.POSTER -> PosterItem(card, HomeDimens.PosterWidth, requester, rowItem, row.key, serverOrigin, requestHeaders, onFocused, onOpen)
-                        HomeRowStyle.TOP_TEN -> TopTenItem(card, index + 1, requester, rowItem, row.key, measurer, numberStyle, serverOrigin, requestHeaders, onFocused, onOpen)
+                        HomeRowStyle.WIDE -> WideItem(card, requester, rowItem, row.key, serverOrigin, requestHeaders, onFocused, onOpen, heldKey, onMenu)
+                        HomeRowStyle.POSTER -> PosterItem(card, HomeDimens.PosterWidth, requester, rowItem, row.key, serverOrigin, requestHeaders, onFocused, onOpen, heldKey, onMenu)
+                        HomeRowStyle.TOP_TEN -> TopTenItem(card, index + 1, requester, rowItem, row.key, measurer, numberStyle, serverOrigin, requestHeaders, onFocused, onOpen, heldKey, onMenu)
                     }
                 }
             }
@@ -118,7 +120,7 @@ internal fun HomeCardRow(
 @Composable
 private fun WideItem(
     card: HomeCard, requester: FocusRequester?, rowItem: Int, rowKey: String, serverOrigin: String, requestHeaders: Map<String, String>,
-    onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit,
+    onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit, heldKey: String?, onMenu: (HomeMenuRequest) -> Unit,
 ) {
     TvWideCard(
         title = card.title,
@@ -132,13 +134,15 @@ private fun WideItem(
         width = HomeDimens.WideWidth,
         captionTitle = card.title,
         captionLine = card.resume?.let { homeResumeText(it) },
+        onLongPress = { bounds, back -> onMenu(HomeMenuRequest(card, rowKey, bounds, back)) },
+        held = heldKey == card.key,
     )
 }
 
 @Composable
 private fun PosterItem(
     card: HomeCard, width: Dp, requester: FocusRequester?, rowItem: Int, rowKey: String, serverOrigin: String, requestHeaders: Map<String, String>,
-    onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit,
+    onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit, heldKey: String?, onMenu: (HomeMenuRequest) -> Unit,
 ) {
     TvPosterCard(
         title = card.title,
@@ -151,6 +155,8 @@ private fun PosterItem(
         width = width,
         caption = remember(card.title, card.year) { captionOf(card) },
         mark = card.mark,
+        onLongPress = { bounds, back -> onMenu(HomeMenuRequest(card, rowKey, bounds, back)) },
+        held = heldKey == card.key,
     )
 }
 
@@ -159,6 +165,7 @@ private fun PosterItem(
 private fun TopTenItem(
     card: HomeCard, rank: Int, requester: FocusRequester?, rowItem: Int, rowKey: String, measurer: TextMeasurer, style: TextStyle,
     serverOrigin: String, requestHeaders: Map<String, String>, onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit,
+    heldKey: String?, onMenu: (HomeMenuRequest) -> Unit,
 ) {
     val number = remember(rank, measurer, style) { measurer.measure(rank.toString(), style) }
     val outline = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = NUMBER_ALPHA)
@@ -166,7 +173,7 @@ private fun TopTenItem(
     val measured = with(LocalDensity.current) { number.size.width.toDp() } - HomeDimens.TopTenNumberOverlap
     Row {
         Box(Modifier.width(maxOf(measured, HomeDimens.TopTenSlot)).height(HomeDimens.TopTenPosterHeight).outlinedNumber(number, outline, page, HomeDimens.TopTenNumberStroke))
-        PosterItem(card, HomeDimens.TopTenPosterWidth, requester, rowItem, rowKey, serverOrigin, requestHeaders, onFocused, onOpen)
+        PosterItem(card, HomeDimens.TopTenPosterWidth, requester, rowItem, rowKey, serverOrigin, requestHeaders, onFocused, onOpen, heldKey, onMenu)
     }
 }
 

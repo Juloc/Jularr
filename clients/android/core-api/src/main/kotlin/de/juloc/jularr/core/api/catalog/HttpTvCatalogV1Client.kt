@@ -62,6 +62,9 @@ class HttpTvCatalogV1Client(
         readObject(TvCatalogV1Routes.watchlistItem(workId), "PUT", JSONObject().put("isWatchlisted", isWatchlisted))
             .getBoolean("success")
 
+    override suspend fun hideContinue(workId: Long): Boolean =
+        readObject(TvCatalogV1Routes.continueItem(workId), "DELETE").getBoolean("success")
+
     override suspend fun homeLayout(): List<TvHomeShelfV1> =
         readArray(TvCatalogV1Routes.HomeLayout).objects { homeShelf() }
 

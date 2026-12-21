@@ -31,6 +31,10 @@ import androidx.tv.material3.Text
 /** Sizes of the one pill that filters, hero buttons and menu lines share. */
 internal object TvPillSize {
     val Height = 32.dp
+
+    /** Lines of a menu are a little taller and wider than the pills in a row. */
+    val MenuHeight = 36.dp
+    val MenuPadding = 13.dp
     val Padding = 16.dp
     val Icon = 20.dp
     val Gap = 7.dp
@@ -87,11 +91,11 @@ internal fun TvPill(
                 focused = hasFocus
                 if (hasFocus) onFocused()
             }
-            .height(TvPillSize.Height)
+            .height(if (kind == TvPillKind.MenuLine) TvPillSize.MenuHeight else TvPillSize.Height)
             .clip(CircleShape)
             .then(if (fill != null) Modifier.background(fill) else Modifier)
             .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = TvPillSize.Padding),
+            .padding(horizontal = if (kind == TvPillKind.MenuLine) TvPillSize.MenuPadding else TvPillSize.Padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvPillSize.Gap),
     ) {

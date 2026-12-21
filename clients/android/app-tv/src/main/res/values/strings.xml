@@ -297,4 +297,6 @@
     <string name="tv_mark_download">Not in your library yet</string>
     <string name="tv_mark_audio">Audio in %1$s</string>
     <string name="tv_mark_subtitles">Subtitles in %1$s</string>
+    <string name="tv_home_menu_continue">Continue playing</string>
+    <string name="tv_home_menu_remove">Remove from this row</string>
 </resources>

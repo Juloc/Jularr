@@ -24,6 +24,8 @@ interface TvCatalogV1Client {
         collectionId: Long, page: Int = 1, pageSize: Int = 100,
     ): TvPageV1<TvWorkCardV1>
     suspend fun setWatchlisted(workId: Long, isWatchlisted: Boolean): Boolean
+    /** Takes a title out of the profile's continue rows; its progress stays. */
+    suspend fun hideContinue(workId: Long): Boolean = false
     suspend fun homeLayout(): List<TvHomeShelfV1>
     /** The TV home's rows as the server describes them; null when this server has no such list (it is older). */
     suspend fun tvHome(): List<TvHomeRowV1>? = null

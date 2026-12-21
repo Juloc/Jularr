@@ -69,6 +69,17 @@ internal class HomeRepository(
         HomePart.Remembered(workId, remembered)
     }
 
+    /** Whether the server took the title out of the continue rows. */
+    suspend fun hideContinue(workId: Long): Boolean = try {
+        api.hideContinue(workId)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: AppApiException) {
+        false
+    } catch (_: IOException) {
+        false
+    }
+
     private suspend fun taste(): HomePart = settle(HomePart.Source.Taste) {
         HomePart.Taste(api.discoverTaste(TASTE_SCOPES).filter { it.genreId == null }.map(::tasteOf))
     }

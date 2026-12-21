@@ -205,6 +205,24 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun hidingAContinueTitleTakesItOutAtOnceAndKeepsTheSnapshotInStep() = runBlocking {
+        var hidden: Long? = null
+        val hiding = object : TvCatalogV1Client by client() {
+            override suspend fun hideContinue(workId: Long): Boolean {
+                hidden = workId
+                return true
+            }
+        }
+        val model = viewModel(hiding)
+        model.until { !it.loading }
+        assertTrue(titles(model.state.value).contains("Episode 9002"))
+        model.hideContinue(9003)
+        assertEquals(9003L, hidden)
+        assertTrue(!titles(model.state.value).contains("Episode 9002"))
+        assertTrue(store.read(key)!!.continueItems.isEmpty())
+    }
+
+    @Test
     fun forgetDeletesTheSnapshotAndStopsWriting() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         store.write(key, oldHome)

@@ -41,6 +41,7 @@ object TvCatalogV1Routes {
     }
     fun availability(workId: Long, page: Int, pageSize: Int): String =
         "${work(workId)}/availability${pageQuery(page, pageSize)}"
+    fun continueItem(workId: Long): String = "$Continue/${positiveId(workId)}"
     fun watchlistItem(workId: Long): String = "$Watchlist/${positiveId(workId)}"
 
     /** Reading collections requires Library + Collections and profile.collections. */

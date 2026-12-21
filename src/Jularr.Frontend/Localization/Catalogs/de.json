@@ -18231,6 +18231,14 @@
    "Remembered",
    "Gemerkt"
   ],
+  "tv.home_menu_continue": [
+   "Continue playing",
+   "Weiter abspielen"
+  ],
+  "tv.home_menu_remove": [
+   "Remove from this row",
+   "Aus der Reihe entfernen"
+  ],
   "tv.mark_download": [
    "Not in your library yet",
    "Noch nicht in deiner Bibliothek"

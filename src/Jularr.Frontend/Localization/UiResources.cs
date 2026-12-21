@@ -4997,6 +4997,8 @@ namespace Jularr.Frontend.Localization
             new("tv.home_hero_play", "Play"),
             new("tv.home_hero_remember", "Remember"),
             new("tv.home_hero_remembered", "Remembered"),
+            new("tv.home_menu_continue", "Continue playing"),
+            new("tv.home_menu_remove", "Remove from this row"),
             new("tv.mark_download", "Not in your library yet"),
             new("tv.mark_audio", "Audio in {0}"),
             new("tv.mark_subtitles", "Subtitles in {0}"),
