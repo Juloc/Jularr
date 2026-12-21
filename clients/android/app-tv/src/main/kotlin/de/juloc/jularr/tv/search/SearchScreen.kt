@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -45,6 +46,8 @@ import kotlinx.coroutines.launch
 
 private const val FOCUS_MEMORY_KEY = "search"
 private const val FIELD_START_FRAMES = 10
+private const val HIT_FRAMES = 40
+private const val HIT_KEPT_FRAMES = 3
 
 /** Collects Search's state for as long as it is on screen and hands the stateless [SearchScreen] what it needs. */
 @Composable
@@ -136,12 +139,32 @@ internal fun SearchScreen(
         }
     }
     // The keyboard's search key waits for the answer to what was typed, then the remote goes to the first hit (or back to the field).
+    suspend fun focusFirstHit() {
+        // The closing keyboard can hand the remote back to the field after the card took it, so the card is asked again until it keeps it.
+        if (cards.isEmpty()) {
+            repeat(FIELD_START_FRAMES) {
+                withFrameNanos { }
+                if (runCatching { fieldFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return
+            }
+            return
+        }
+        var kept = 0
+        repeat(HIT_FRAMES) {
+            withFrameNanos { }
+            if (inGrid) kept++ else { kept = 0; runCatching { firstCard.requestFocus(FocusDirection.Enter) } }
+            if (kept >= HIT_KEPT_FRAMES) return
+        }
+    }
     LaunchedEffect(goToFirstHit, state.loading, cards.isEmpty()) {
         if (!goToFirstHit || state.loading) return@LaunchedEffect
-        goToFirstHit = false
-        gridState.scrollToItem(0)
-        withFrameNanos { }
-        runCatching { (if (cards.isEmpty()) fieldFocus else firstCard).requestFocus() }
+        // Cleared only at the end: clearing it first would restart this effect and cancel the move.
+        try {
+            gridState.scrollToItem(0)
+            // The keyboard closes and the field takes the remote first; the card can take it a frame or two later.
+            focusFirstHit()
+        } finally {
+            goToFirstHit = false
+        }
     }
     BackHandler(enabled = inGrid && focusedIndex > 0) {
         scope.launch {
