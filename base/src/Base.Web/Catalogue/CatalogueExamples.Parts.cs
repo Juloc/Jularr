@@ -330,6 +330,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Building blocks", "Flag", "The flag of a country from an ISO 3166-1 alpha-2 code in any case: a small image of the base's own SVG files (no flag emoji, so it also shows on Windows) with width and height set, lazy loading, a rounded corner and a hairline edge so a white flag shows on white. The alt is the name of the country in the page language when the system has names, else the code (Label gives the app's own name). An unknown code stands as quiet text, an empty one writes nothing.", typeof(Flag))]
+    private static IComponent FlagExample()
+    {
+        // show
+        return new El(Tag.Div, new Flag("de"), new Flag("FR"), new Flag("jp"), new Flag("us") { Width = 32 }, new Flag("BR") { Label = "Brazil" }, new Flag("gb"), new Flag("zz")).Class("cluster");
+        // end
+    }
+
     [Example("Building blocks", "Day balance", "The balance at the end of a day: quiet when it is only expected (the app puts the word in the text), with a warning icon and its words when something is wrong.", typeof(DayEndAmount))]
     private static IComponent DayEndAmountExample()
     {
