@@ -24,6 +24,8 @@ internal fun libraryCard(card: TvWorkCardV1): HomeCard? {
         format = HomeFormat.of(card.mediaTypeId, card.mediaSubtypeId),
         inLibrary = true,
         target = HomeTarget.Work(card.id),
+        audioLanguages = card.audioLanguages,
+        subtitleLanguages = card.subtitleLanguages,
     )
 }
 

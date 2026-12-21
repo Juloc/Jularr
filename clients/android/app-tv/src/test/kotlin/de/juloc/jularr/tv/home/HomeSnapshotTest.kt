@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.home
 
 import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.tvAccountKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,10 +14,11 @@ import java.nio.file.Files
 class HomeSnapshotTest {
     private val data = HomeData(
         layout = serverLayout,
-        library = listOf(cardOf(1), cardOf(2, HomeFormat.ANIME_MOVIE)),
+        library = listOf(cardOf(1).copy(audioLanguages = listOf("de"), subtitleLanguages = listOf("en", "ja")), cardOf(2, HomeFormat.ANIME_MOVIE)),
         continueItems = listOf(continueCardOf(10).copy(resume = HomeResume("1", "3", 20))),
         feeds = listOf(feedOf("movies", 1, HomeFormat.MOVIE, 100)),
         taste = listOf(tasteOf("anime", HomeFormat.ANIME, 7, 8)),
+        languages = TvLanguages("de", "en"),
     )
 
     private fun folder(): File = Files.createTempDirectory("home-snapshot").toFile()
@@ -51,7 +53,7 @@ class HomeSnapshotTest {
 
     @Test
     fun anotherVersionIsNoSnapshot() {
-        val text = HomeSnapshotCodec.encode("key", data).replace("\"version\":2", "\"version\":3")
+        val text = HomeSnapshotCodec.encode("key", data).replace("\"version\":3", "\"version\":4")
         assertNull(HomeSnapshotCodec.decode("key", text))
     }
 

@@ -18243,6 +18243,18 @@
    "Remembered",
    "Gemerkt"
   ],
+  "tv.mark_download": [
+   "Not in your library yet",
+   "Noch nicht in deiner Bibliothek"
+  ],
+  "tv.mark_audio": [
+   "Audio in {0}",
+   "Ton auf {0}"
+  ],
+  "tv.mark_subtitles": [
+   "Subtitles in {0}",
+   "Untertitel auf {0}"
+  ],
   "tv.home_error_unreachable_stale": [
    "Server not reachable. Showing the last known state.",
    "Server nicht erreichbar. Du siehst den letzten Stand."

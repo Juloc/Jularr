@@ -13,14 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
@@ -57,9 +53,6 @@ internal object TvCardSize {
     val ProgressHeight: Dp = 3.dp
     val ProgressInset: Dp = 7.dp
     val ProgressBottom: Dp = 6.dp
-    val MarkSize: Dp = 18.dp
-    val MarkInset: Dp = 5.dp
-    val MarkIcon: Dp = 12.dp
     val CaptionTitleSize = 12.5.sp
     val CaptionLineSize = 11.sp
     const val FocusScaleMillis = 100
@@ -112,21 +105,9 @@ private fun TvMediaCard(
     }
 }
 
-/** A quiet mark in the corner of a poster whose title is not in the library. */
-@Composable
-private fun BoxScope.NotInLibraryMark() {
-    Box(
-        Modifier.align(Alignment.TopEnd).padding(TvCardSize.MarkInset).size(TvCardSize.MarkSize)
-            .background(Color.Black.copy(alpha = 0.55f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(TvCardSize.MarkIcon))
-    }
-}
-
 /**
  * A 2:3 poster. With a [caption] (title and year) a line is always reserved under it and the text shows while the card has
- * focus, so nothing moves; [notInLibrary] adds the quiet mark.
+ * focus, so nothing moves; [mark] adds the language or download mark.
  */
 @Composable
 internal fun TvPosterCard(
@@ -141,7 +122,7 @@ internal fun TvPosterCard(
     fillWidth: Boolean = false,
     width: Dp = TvCardSize.PosterWidth,
     caption: String? = null,
-    notInLibrary: Boolean = false,
+    mark: TvCardMark = TvCardMark.None,
 ) {
     val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width)
     TvMediaCard(
@@ -165,7 +146,7 @@ internal fun TvPosterCard(
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
         )
-        if (notInLibrary) NotInLibraryMark()
+        TvCardMarkView(mark)
     }
 }
 

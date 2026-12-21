@@ -150,7 +150,7 @@ private fun PosterItem(
         onFocused = { onFocused(rowItem, rowKey, card) },
         width = width,
         caption = remember(card.title, card.year) { captionOf(card) },
-        notInLibrary = !card.inLibrary,
+        mark = card.mark,
     )
 }
 

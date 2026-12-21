@@ -10,7 +10,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1ClientFlow
 import de.juloc.jularr.tv.tvAccountKey
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +28,7 @@ internal fun rememberHomeViewModel(
     catalog: TvCatalogV1Client,
     flow: TvV1ClientFlow,
     capabilities: InstanceCapabilities,
+    playbackExtras: TvV1PlaybackExtrasClient,
     preloaded: HomeSnapshotPreload?,
 ): HomeViewModel {
     val cacheDir = LocalContext.current.applicationContext.cacheDir
@@ -35,7 +38,13 @@ internal fun rememberHomeViewModel(
         val factory = viewModelFactory {
             initializer {
                 HomeViewModel(
-                    repository = HomeRepository(catalog, flow, capabilities),
+                    repository = HomeRepository(
+                        catalog, flow, capabilities,
+                        languages = {
+                            val preferences = playbackExtras.preferences()
+                            TvLanguages.of(preferences.audioLanguage, preferences.subtitleLanguage, preferences.profileLanguage)
+                        },
+                    ),
                     snapshots = HomeSnapshotStore(TvJsonFiles(File(cacheDir, HOME_SNAPSHOT_FOLDER))),
                     accountKey = tvAccountKey(serverOrigin, account),
                     io = Dispatchers.IO,

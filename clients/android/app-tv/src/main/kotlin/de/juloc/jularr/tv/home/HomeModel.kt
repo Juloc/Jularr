@@ -1,7 +1,9 @@
 package de.juloc.jularr.tv.home
 
 import androidx.compose.runtime.Immutable
+import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvContentFilter
+import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1LegacyUiModels
 
 internal enum class HomeFormat {
@@ -53,6 +55,10 @@ internal data class HomeCard(
     val target: HomeTarget,
     val progress: Float? = null,
     val resume: HomeResume? = null,
+    val audioLanguages: List<String> = emptyList(),
+    val subtitleLanguages: List<String> = emptyList(),
+    /** Derived from the languages and the viewer's preference whenever Home is built; never stored. */
+    val mark: TvCardMark = TvCardMark.None,
 )
 
 internal enum class HomeRowStyle { WIDE, POSTER, TOP_TEN }
@@ -108,6 +114,8 @@ internal data class HomeData(
     val continueItems: List<HomeCard> = emptyList(),
     val feeds: List<HomeFeed> = emptyList(),
     val taste: List<HomeTasteShelf> = emptyList(),
+    /** What the viewer wants to hear and read; the marks on posters depend on it. */
+    val languages: TvLanguages? = null,
 ) {
     /**
      * A partial answer only adds or replaces feeds by key; only the final answer drops feeds the server no longer has.

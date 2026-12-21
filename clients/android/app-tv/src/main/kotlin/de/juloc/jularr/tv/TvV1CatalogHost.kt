@@ -90,7 +90,10 @@ internal fun TvV1CatalogHost(
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
-    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, homeSnapshot)
+    val playbackExtras = remember(serverOrigin, deviceSession) {
+        HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
+    }
+    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot)
     val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
     LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
@@ -147,9 +150,6 @@ internal fun TvV1CatalogHost(
         }
     }
     val scope = rememberCoroutineScope()
-    val playbackExtras = remember(serverOrigin, deviceSession) {
-        HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
-    }
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }

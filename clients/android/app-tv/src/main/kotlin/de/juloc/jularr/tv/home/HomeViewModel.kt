@@ -155,6 +155,7 @@ internal class HomeViewModel(
             is HomePart.Continue -> data = data.copy(continueItems = part.cards)
             is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final, part.failed)
             is HomePart.Taste -> data = data.copy(taste = part.shelves)
+            is HomePart.Languages -> data = data.copy(languages = part.languages)
             is HomePart.Remembered -> if (part.workId == (hero?.card?.target as? HomeTarget.Work)?.workId) {
                 mutableState.update { it.copy(remembered = part.remembered) }
             }
@@ -170,11 +171,12 @@ internal class HomeViewModel(
     /** The hero is chosen again while Home is still loading or when a filter changes, and stays put otherwise. */
     private fun publish(newHero: Boolean = false) {
         val before = hero
+        val marked = data.withMarks()
         mutableState.update {
-            if (newHero || hero == null || !loaded) hero = HomeRows.hero(data, it.filter, clock())
+            if (newHero || hero == null || !loaded) hero = HomeRows.hero(marked, it.filter, clock())
             it.copy(
                 hero = hero,
-                rows = HomeRows.build(data, it.filter),
+                rows = HomeRows.build(marked, it.filter),
                 libraryEmpty = data.library.isEmpty(),
                 canLoadMore = nextPage != null,
                 error = loadError ?: moreError,

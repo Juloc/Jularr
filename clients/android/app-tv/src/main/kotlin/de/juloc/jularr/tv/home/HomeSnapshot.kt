@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.home
 
 import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.TvLanguages
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -10,7 +11,7 @@ import org.json.JSONObject
  * It holds titles, posters and what a card opens, never a token. A text of another version or another account is no snapshot.
  */
 internal object HomeSnapshotCodec {
-    const val VERSION = 2
+    const val VERSION = 3
     const val MAX_CARDS = 20
 
     fun encode(key: String, data: HomeData): String {
@@ -23,6 +24,7 @@ internal object HomeSnapshotCodec {
             .put("continue", cardsJson(data.continueItems.take(MAX_CARDS)))
             .put("feeds", JSONArray(data.feeds.map { feedJson(it) }))
             .put("taste", JSONArray(data.taste.map { tasteJson(it) }))
+            .put("languages", data.languages?.let { JSONObject().put("audio", it.audio).put("subtitle", it.subtitle) } ?: JSONObject.NULL)
             .toString()
     }
 
@@ -35,6 +37,7 @@ internal object HomeSnapshotCodec {
             continueItems = cardsOf(root.getJSONArray("continue")),
             feeds = root.getJSONArray("feeds").objects().map(::feedOf),
             taste = root.getJSONArray("taste").objects().map(::tasteOf),
+            languages = root.optJSONObject("languages")?.let { TvLanguages(it.getString("audio"), it.getString("subtitle")) },
         )
     } catch (_: JSONException) {
         null
@@ -87,6 +90,7 @@ internal object HomeSnapshotCodec {
             .put("format", card.format.name).put("library", card.inLibrary)
             .put("progress", card.progress?.toDouble() ?: JSONObject.NULL)
             .put("resume", card.resume?.let(::resumeJson) ?: JSONObject.NULL)
+            .put("audio", JSONArray(card.audioLanguages)).put("subs", JSONArray(card.subtitleLanguages))
             .put("target", targetJson(card.target))
     })
 
@@ -104,6 +108,8 @@ internal object HomeSnapshotCodec {
             target = targetOf(json.getJSONObject("target")),
             progress = if (json.isNull("progress")) null else json.getDouble("progress").toFloat(),
             resume = if (json.isNull("resume")) null else resumeOf(json.getJSONObject("resume")),
+            audioLanguages = json.getJSONArray("audio").strings(),
+            subtitleLanguages = json.getJSONArray("subs").strings(),
         )
     }
 
@@ -132,6 +138,8 @@ internal object HomeSnapshotCodec {
 
     private fun formatOf(name: String): HomeFormat =
         HomeFormat.entries.firstOrNull { it.name == name } ?: throw JSONException("Unknown format.")
+
+    private fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
 
     private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 

@@ -3,6 +3,7 @@ package de.juloc.jularr.tv.home
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1ClientFlow
 import de.juloc.jularr.tv.TvV1HomeDiscoverFlow
 import kotlinx.coroutines.CancellationException
@@ -17,7 +18,7 @@ import java.io.IOException
 internal sealed interface HomePart {
     /** Feeds, taste and the watchlist are extras: when one fails, what Home already shows stays. */
     enum class Source(val essential: Boolean) {
-        Layout(true), Library(true), Continue(true), Feeds(false), Taste(false), Remember(false)
+        Layout(true), Library(true), Continue(true), Feeds(false), Taste(false), Remember(false), Languages(false)
     }
 
     data class Layout(val layout: HomeLayout) : HomePart
@@ -25,6 +26,7 @@ internal sealed interface HomePart {
     data class Continue(val cards: List<HomeCard>) : HomePart
     data class Feeds(val feeds: List<HomeFeed>, val final: Boolean, val failed: Set<String> = emptySet()) : HomePart
     data class Taste(val shelves: List<HomeTasteShelf>) : HomePart
+    data class Languages(val languages: TvLanguages) : HomePart
     data class Remembered(val workId: Long, val remembered: Boolean) : HomePart
     data class Failed(val source: Source, val error: HomeError, val more: Boolean = false) : HomePart
 }
@@ -35,6 +37,8 @@ internal class HomeRepository(
     private val flow: TvV1ClientFlow,
     private val capabilities: InstanceCapabilities,
     private val discover: TvV1HomeDiscoverFlow = TvV1HomeDiscoverFlow(api),
+    /** The viewer's wanted languages; null where the app cannot ask. */
+    private val languages: (suspend () -> TvLanguages)? = null,
 ) {
     private val canReadLibrary: Boolean
         get() = capabilities.hasModule("Library") && capabilities.hasPermission("profile.media.read")
@@ -53,6 +57,7 @@ internal class HomeRepository(
         launch { send(libraryPage(1)) }
         launch { send(refreshContinue()) }
         launch { send(taste()) }
+        languages?.let { ask -> launch { send(settle(HomePart.Source.Languages) { HomePart.Languages(ask()) }) } }
         launch { loadLayoutAndFeeds() }
     }
 

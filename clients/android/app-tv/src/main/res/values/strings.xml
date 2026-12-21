@@ -297,4 +297,7 @@
     <string name="tv_player_word_known">Known</string>
     <string name="tv_player_word_learning">Learning</string>
     <string name="tv_player_open_on_phone">Open on phone</string>
+    <string name="tv_mark_download">Not in your library yet</string>
+    <string name="tv_mark_audio">Audio in %1$s</string>
+    <string name="tv_mark_subtitles">Subtitles in %1$s</string>
 </resources>
