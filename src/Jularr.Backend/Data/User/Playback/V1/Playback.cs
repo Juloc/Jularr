@@ -283,9 +283,10 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
     public sealed class StartPlaybackDataV1 : BaseData
     {
-        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int audioOffsetMs = 0)
+        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null)
         {
             AudioOffsetMs = audioOffsetMs;
+            AudioTempo = audioTempo;
             Quality = quality;
             Containers = containers;
             VideoCodecs = videoCodecs;
@@ -306,9 +307,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex), false)]
         public int? AudioStreamIndex { get; }
 
-        // The audio moved against the picture; any value other than zero is delivered through a conversion.
-        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs))]
-        public int AudioOffsetMs { get; }
+        // The audio sync: moved against the picture by the offset and played at the tempo. Video time v plays the file's audio time (v - offset) * tempo; anything but
+        // zero and one is delivered through a conversion. With neither given, what the profile last used on this file applies; with one given, the other is its default.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs), false)]
+        public int? AudioOffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo), false)]
+        public decimal? AudioTempo { get; }
 
         // This playback's own quality; the device's applies without one.
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.PlaybackQuality), false)]
@@ -534,6 +539,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.PlaybackQuality))]
         public PlaybackQuality Quality { get; }
+
+        // The audio sync this playback applies: the request's, else the one remembered for this file, else none (0 and 1).
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs))]
+        public int AudioOffsetMs { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo))]
+        public decimal AudioTempo { get; init; } = 1m;
 
         // The server had no room for the wanted conversion and plays a lighter one.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsReduced))]

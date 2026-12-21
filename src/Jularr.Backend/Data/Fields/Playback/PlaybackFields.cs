@@ -34,6 +34,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly BoolField IsReduced = new();
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds.
         public static readonly IntField AudioOffsetMs = new() { Minimum = -10_000, Maximum = 10_000 };
+        // The audio plays this many times as fast as the file says: it runs a little faster or slower than the picture, such as a PAL track (25 fps) on a 23.976 fps video.
+        public static readonly DecimalField AudioTempo = new() { Minimum = 0.90m, Maximum = 1.10m, Scale = 6 };
         // The Info pane: what a conversion does with the video and the audio.
         public static readonly BoolField CopyVideo = new() { Required = false };
         public static readonly BoolField CopyAudio = new() { Required = false };

@@ -322,7 +322,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                                 "AccountSessions" AS session
                             WHERE
                                 session."PublicId" = @SessionPublicId
-                        ), 1) AS "PlaybackQuality"
+                        ), 1) AS "PlaybackQuality",
+                        sync."AudioOffsetMs",
+                        sync."AudioTempo"
                     FROM
                         "MediaAssets" AS asset
                         JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
@@ -331,6 +333,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         LEFT JOIN "MediaProgress" AS progress ON progress."ProfileId" = @ProfileId
                             AND progress."WorkId" = asset."WorkId"
                             AND progress."WorkUnitId" IS NOT DISTINCT FROM asset."WorkUnitId"
+                        LEFT JOIN "PlaybackAudioSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = file."Id"
                     WHERE
                         asset."Id" = @MediaAssetId
                         AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
@@ -415,7 +418,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             }, CancellationToken);
 
             // Delivery follows the client's actual capabilities and the chosen audio track.
-            if (Data.AudioStreamIndex is { } requested && !tracks.Any(track => track.StreamIndex == requested && track.MediaTrackTypeId == MediaTrackType.Audio))
+            if (Data.AudioStreamIndex is { } wantedStream && !tracks.Any(track => track.StreamIndex == wantedStream && track.MediaTrackTypeId == MediaTrackType.Audio))
             {
                 throw new DataValidationException(nameof(Data.AudioStreamIndex), "unknown_reference");
             }
@@ -434,6 +437,12 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 audioStreamIndex = PlaybackTracks.ChooseAudio(playable, preference.AudioLanguage) is { } preferred ? PlaybackTracks.ParseKey(preferred.Key).StreamIndex : null;
             }
 
+            // The request's sync, else the remembered one; a remembered one never turns a file this device could play into an error.
+            var requested = Data.AudioOffsetMs is not null || Data.AudioTempo is not null;
+            var audioOffsetMs = requested ? Data.AudioOffsetMs ?? 0 : canConvert ? source.AudioOffsetMs ?? 0 : 0;
+            var audioTempo = requested ? Data.AudioTempo ?? 1m : canConvert ? source.AudioTempo ?? 1m : 1m;
+            var synced = audioOffsetMs != 0 || audioTempo != 1m;
+
             // The device's quality, or this playback's own, caps what is converted.
             var quality = Data.Quality ?? source.PlaybackQuality;
             var target = PlaybackLogic.QualityTarget(quality);
@@ -442,7 +451,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // A device asking for smaller music converts it when it can; otherwise the original plays.
             var kilobits = _transcodes.IsAvailable && source.DurationMs is not null ? PlaybackLogic.AudioKilobits(target, tracks, source.BitRate) : null;
             var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate);
-            direct &= smaller is null && Data.AudioOffsetMs == 0;
+            direct &= smaller is null && !synced;
             var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate);
             if (!direct && (conversion is null || source.DurationMs is null || !_transcodes.IsAvailable))
             {
@@ -479,13 +488,13 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 var chosen = _transcodes.Admit([.. candidates.Select(candidate => candidate.Weight)], limits.TranscodingPriority, limits.MaxTranscodes ?? _options.MaxTranscodes, index =>
                 {
                     var (plan, weight, _) = candidates[index];
-                    // Moving the audio re-encodes it, whatever the file offers.
-                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio && Data.AudioOffsetMs == 0,
-                        source.DurationMs!.Value, plan.AudioKilobits ?? (Data.AudioOffsetMs != 0 ? 192 : null), plan.MaxHeight, plan.VideoKilobits)
-                    { Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = Data.AudioOffsetMs, AheadSeconds = limits.BufferSeconds };
+                    // Moving or retiming the audio re-encodes it, whatever the file offers.
+                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio && !synced,
+                        source.DurationMs!.Value, plan.AudioKilobits ?? (synced ? 192 : null), plan.MaxHeight, plan.VideoKilobits)
+                    { Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
                 });
                 conversion = candidates[chosen].Plan;
-                if (Data.AudioOffsetMs != 0 && conversion.CopyAudio)
+                if (synced && conversion.CopyAudio)
                 {
                     conversion = new PlaybackConversion(PlaybackModeType.Transcode, conversion.VideoStreamIndex, conversion.AudioStreamIndex, conversion.CopyVideo, false)
                     {
@@ -501,9 +510,18 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var mode = conversion?.PlaybackModeTypeId ?? PlaybackModeType.DirectPlay;
             try
             {
-                await Context.ExecuteBatchAsync((ctx, ct) =>
-                    ctx.CreatePlaybackSessionAsync(new PlaybackSessionCreationData(sessionId, lookup.ProfileId, Parameters.MediaAssetId, source.StoredFileId, mode, resume,
-                        Auth.SessionPublicId!.Value, Auth.SessionRevision!.Value), ct), CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    var created = await ctx.CreatePlaybackSessionAsync(new PlaybackSessionCreationData(sessionId, lookup.ProfileId, Parameters.MediaAssetId, source.StoredFileId, mode, resume,
+                        Auth.SessionPublicId!.Value, Auth.SessionRevision!.Value), ct);
+                    // A sync the viewer chose is remembered with the playback that uses it.
+                    if (requested && synced)
+                    {
+                        await ctx.SaveAudioSyncAsync(new PlaybackAudioSyncData(lookup.ProfileId, source.StoredFileId, audioOffsetMs, audioTempo), ct);
+                    }
+
+                    return created;
+                }, CancellationToken);
             }
             catch
             {
@@ -517,8 +535,39 @@ namespace Jularr.Backend.Service.User.Playback.V1
             return new PlaybackPlanV1(sessionId, mode, url + (conversion is null ? "/stream" : "/playlist.m3u8"), resume, source.DurationMs, audioStreamIndex, quality, reduced)
             {
                 BufferSeconds = limits.BufferSeconds,
-                ReconnectSeconds = limits.ReconnectSeconds
+                ReconnectSeconds = limits.ReconnectSeconds,
+                AudioOffsetMs = audioOffsetMs,
+                AudioTempo = audioTempo
             };
+        }
+    }
+
+    // Back to the file's own sync: forgets what this profile remembered for the asset's files. Nothing remembered is fine.
+    [ServiceEndpoint("DELETE", "/api/v1/playback/assets/{mediaAssetId:long}/audio-sync")]
+    public sealed class ResetPlaybackAudioSyncV1 : UserService<MediaAssetParametersV1, NoData>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(MediaAssetParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(MediaAssetParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnDelete()
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "PlaybackAudioSync" AS sync
+                USING
+                    "StoredFiles" AS file
+                WHERE
+                    file."Id" = sync."StoredFileId"
+                    AND file."MediaAssetId" = @MediaAssetId
+                    AND sync."ProfileId" = @ProfileId;
+                """;
+            sql.Parameters.Add(new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value));
+            await Context.ExecuteAsyncForAffectedRows(sql, CancellationToken);
+            return new UpdateResult(true);
         }
     }
 

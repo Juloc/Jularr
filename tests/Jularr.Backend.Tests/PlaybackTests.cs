@@ -15,6 +15,7 @@ using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Playback.V1;
+using Jularr.Backend.Data.User.Session.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
@@ -556,6 +557,77 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task AudioSync_IsRememberedPerViewerAndFile_UntilItIsReset()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var cache = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = Path.Combine(cache.Path, "missing-ffmpeg"),
+                ["Media:TranscodeCachePath"] = cache.Path
+            });
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false, fileName: "Film.mkv");
+            await host.Fixture.RunSqlAsync("UPDATE \"StoredFiles\" SET \"ProbedAt\" = now(), \"DurationMs\" = 13500; "
+                + "INSERT INTO \"MediaTracks\" (\"StoredFileId\", \"StreamIndex\", \"MediaTrackTypeId\", \"Codec\", \"IsDefault\", \"IsForced\") "
+                + "SELECT \"Id\", 0, 1, 'h264', TRUE, FALSE FROM \"StoredFiles\" UNION ALL SELECT \"Id\", 1, 2, 'aac', TRUE, FALSE FROM \"StoredFiles\"");
+            var address = "/api/v1/playback/assets/" + assetId;
+
+            async Task<PlaybackPlanV1> PlayAsync(StartPlaybackDataV1 data)
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, address + "/sessions", data);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return (await response.Content.ReadFromJsonAsync<PlaybackPlanV1>())!;
+            }
+
+            async Task SignInAsync(string email)
+            {
+                host.Cookies.Clear();
+                using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+                using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1(email, "test-password-123"));
+                Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+            }
+
+            async Task ResetAsync()
+            {
+                using var response = await host.SendAsync(HttpMethod.Delete, address + "/audio-sync");
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            }
+
+            var nothingSent = Hls;
+            var fixedSync = new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioOffsetMs: 500, audioTempo: 1.04271m);
+            var untouched = await PlayAsync(nothingSent);
+            Assert.AreEqual((PlaybackModeType.Remux, 0, 1m), (untouched.PlaybackModeTypeId, untouched.AudioOffsetMs, untouched.AudioTempo));
+
+            var chosen = await PlayAsync(fixedSync);
+            Assert.AreEqual((PlaybackModeType.Transcode, 500, 1.04271m), (chosen.PlaybackModeTypeId, chosen.AudioOffsetMs, chosen.AudioTempo));
+            var remembered = await PlayAsync(nothingSent);
+            Assert.AreEqual((PlaybackModeType.Transcode, 500, 1.04271m), (remembered.PlaybackModeTypeId, remembered.AudioOffsetMs, remembered.AudioTempo));
+            // A client that cannot take a conversion keeps playing the file as it is.
+            var direct = await PlayAsync(new StartPlaybackDataV1(["mkv"], ["h264"], ["aac"]));
+            Assert.AreEqual((PlaybackModeType.DirectPlay, 0, 1m), (direct.PlaybackModeTypeId, direct.AudioOffsetMs, direct.AudioTempo));
+            // An explicit default plays unshifted and forgets nothing.
+            Assert.AreEqual(PlaybackModeType.Remux, (await PlayAsync(new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioOffsetMs: 0))).PlaybackModeTypeId);
+            Assert.AreEqual(500, (await PlayAsync(nothingSent)).AudioOffsetMs);
+
+            // Another viewer neither gets it nor can change or remove it.
+            await SignInAsync("b@example.test");
+            var other = await PlayAsync(nothingSent);
+            Assert.AreEqual((0, 1m), (other.AudioOffsetMs, other.AudioTempo));
+            await PlayAsync(new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioTempo: 0.95904m));
+            Assert.AreEqual((0, 0.95904m), ((await PlayAsync(nothingSent)).AudioOffsetMs, (await PlayAsync(nothingSent)).AudioTempo));
+            await ResetAsync();
+            Assert.AreEqual(1m, (await PlayAsync(nothingSent)).AudioTempo);
+
+            await SignInAsync("a@example.test");
+            var kept = await PlayAsync(nothingSent);
+            Assert.AreEqual((500, 1.04271m), (kept.AudioOffsetMs, kept.AudioTempo));
+            await ResetAsync();
+            var reset = await PlayAsync(nothingSent);
+            Assert.AreEqual((PlaybackModeType.Remux, 0, 1m), (reset.PlaybackModeTypeId, reset.AudioOffsetMs, reset.AudioTempo));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackAudioSync\""));
+        }
+
+        [TestMethod]
         public void Playlist_FixedGrid_CoversWholeDuration()
         {
             var playlist = PlaybackTranscodes.BuildPlaylist(new PlaybackTranscodeSource(Guid.NewGuid(), 1, new StorageInput("film.mkv", null), 0, 1, true, true, 13_500));
@@ -609,8 +681,12 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(true, movedInfo.CopyVideo);
             Assert.AreEqual(false, movedInfo.CopyAudio);
             Assert.AreEqual(192, movedInfo.AudioKilobits);
-            using var outOfRange = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioOffsetMs: 20_000));
-            Assert.AreEqual(HttpStatusCode.BadRequest, outOfRange.StatusCode);
+            foreach (var refused in new[] { new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioOffsetMs: 20_000), new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioTempo: 0.89m),
+                new StartPlaybackDataV1(["hls"], ["h264"], ["aac"], audioTempo: 1.11m) })
+            {
+                using var outOfRange = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/" + assetId + "/sessions", refused);
+                Assert.AreEqual(HttpStatusCode.BadRequest, outOfRange.StatusCode);
+            }
 
             // Finished segments stream; missing ones need FFmpeg.
             var directory = Path.Combine(cache.Path, plan.PlaybackSessionId.ToString("N"));
