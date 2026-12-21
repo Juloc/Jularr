@@ -12,8 +12,9 @@ public sealed class MatchesPageTests
     private const string Seed = """
         INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "ReleaseYear", "DetailedAt") VALUES (9101, 2, 1, 'Made-Up Show', 2019, now()), (9102, 2, 1, 'Decided Made-Up Show', 2018, now());
         INSERT INTO "WorkIdentityMatches" ("WorkId", "Namespace", "IdentityMatchStatusTypeId", "Candidates") VALUES
-            (9101, 'anilist', 2, '[{"Id": 4001, "Title": "Made-Up Show", "Year": "2019", "Format": "TV"}, {"Id": 4002, "Title": "Made-Up Show Movie", "Year": "2020", "Format": "MOVIE"}]'),
+            (9101, 'anilist', 2, '[{"Id": 4001, "Title": "Made-Up Show", "Year": "2019", "Format": "TV", "Cover": "/api/v1/covers/external?u=https%3A%2F%2Fs4.anilist.co%2Fa.jpg&w=250"}, {"Id": 4002, "Title": "Made-Up Show Movie", "Year": "2020", "Format": "MOVIE"}]'),
             (9102, 'anilist', 1, '[]');
+        INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (9101, 'Poster', '/api/v1/covers/9101/poster-250.jpg', TRUE);
         """;
 
     private const string Waiting = """SELECT count(*)::text FROM "WorkIdentityMatches" WHERE "WorkId" = 9101 AND "IdentityMatchStatusTypeId" = 2""";
@@ -39,6 +40,11 @@ public sealed class MatchesPageTests
         Assert.Contains("AniList-Treffer", body);
         Assert.Contains("href=\"/works/9101\"", body);
         Assert.Contains("Made-Up Show Movie", body);
+        // the title's cover and a candidate's picture come from this host's cover paths, the year and format stand as their own parts
+        Assert.Contains("/api/v1/covers/9101/poster-250.jpg", body);
+        Assert.Contains("/api/v1/covers/external?u=https%3A%2F%2Fs4.anilist.co%2Fa.jpg", body);
+        Assert.DoesNotContain("https://s4.anilist.co", body);
+        Assert.Contains("2020 · MOVIE", body);
         Assert.Contains("AniList 4001", body);
         Assert.Contains("AniList 4002", body);
         Assert.Contains("action=\"/works/matches/use/9101\"", body);
