@@ -32,8 +32,8 @@ namespace Jularr.Backend.Logic.AniList
             return [.. units.Where(unit => !unit.IsCompleted && unit.Number <= reached)];
         }
 
-        // Progress to send, or null when nothing is to be sent: only entries the person tracks (or has planned), only further than AniList has, only progress made since sending was switched on,
-        // and never the last episode or volume, which AniList closes itself (it also dates the end).
+        // Progress to send, or null when nothing is to be sent: only entries the person tracks (or has planned), only further than AniList has, and only progress made since sending was switched on.
+        // The last episode or volume goes too and closes the entry (completed, with the date); more units here than AniList counts send its total.
         public static AniListPush? PlanPush(AniListEntryData entry, IReadOnlyList<AniListUnitData> units, DateTime pushEnabledAt)
         {
             if (entry.Status is not ("CURRENT" or "REPEATING" or "PLANNING"))
@@ -44,14 +44,19 @@ namespace Jularr.Backend.Logic.AniList
             var local = FinishedInARow(units);
             var remote = entry.IsManga ? entry.ProgressVolumes : entry.Progress;
             var total = entry.IsManga ? entry.TotalVolumes : entry.TotalCount;
-            if (local <= remote || total is { } count && local >= count)
+            if (total is { } count)
+            {
+                local = Math.Min(local, count);
+            }
+
+            if (local <= remote)
             {
                 return null;
             }
 
             // The further episodes were finished after sending was switched on.
             var recent = units.Any(unit => unit.IsCompleted && unit.Number > remote && unit.Number <= local && unit.CompletedAt is { } at && at >= pushEnabledAt);
-            return recent ? new AniListPush(entry.MediaId, entry.ListEntryId, entry.IsManga, local, entry.Status == "PLANNING") : null;
+            return recent ? new AniListPush(entry.MediaId, entry.ListEntryId, entry.IsManga, local, entry.Status == "PLANNING", total is { } all && local >= all) : null;
         }
 
         // Where the profile's progress stands against the entry: a completed entry counts as everything it names.
@@ -92,16 +97,17 @@ namespace Jularr.Backend.Logic.AniList
             attempts <= 1 ? BaseBackoff : TimeSpan.FromTicks(Math.Min(MaximumBackoff.Ticks, BaseBackoff.Ticks << Math.Min(attempts - 1, 20)));
     }
 
-    // One progress write: the number of episodes (or volumes) finished, and whether it starts a planned entry.
+    // One progress write: the number of episodes (or volumes) finished, whether it starts a planned entry and whether it finishes the entry.
     internal sealed class AniListPush
     {
-        public AniListPush(int mediaId, long listEntryId, bool isVolume, int progress, bool startsTracking)
+        public AniListPush(int mediaId, long listEntryId, bool isVolume, int progress, bool startsTracking, bool completes)
         {
             MediaId = mediaId;
             ListEntryId = listEntryId;
             IsVolume = isVolume;
             Progress = progress;
             StartsTracking = startsTracking;
+            Completes = completes;
         }
 
         public int MediaId { get; }
@@ -109,5 +115,6 @@ namespace Jularr.Backend.Logic.AniList
         public bool IsVolume { get; }
         public int Progress { get; }
         public bool StartsTracking { get; }
+        public bool Completes { get; }
     }
 }
