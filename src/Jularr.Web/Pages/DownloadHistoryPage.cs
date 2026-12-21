@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// The Verlauf tab: every finished, failed or importing download, endless like <see cref="DownloadQueuePage"/>. The chips filter the status (failed, importing, done); a failed download can be tried again, any entry can be taken out of the history.
 /// The same services as the old page, called as the mapped account (<see cref="BaseSessionBridge"/>).
 /// </summary>
-[Page(DownloadViews.History, DownloadsPage.Permission, MaxBody = 4096)]
+[Page(DownloadViews.History, DownloadsPage.Permission, MaxBody = 8192)]
 public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadClientsV1 readClients, ReadActivityV1 readActivity, RetryActivityV1 retry, RetryActivityImportV1 retryImport,
     DeleteActivityHistoryV1 delete) : Page
 {
@@ -49,14 +49,14 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
     {
         var action = form.Get("do");
         var ids = Ids(c, form);
-        if (action is not ("retry" or "retry_import" or "remove") || ids.Length != 1) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
+        if (action is not ("retry" or "retry_import" or "remove") || ids.Length == 0 || (action != "remove" && ids.Length != 1)) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         switch (action)
         {
             case "retry": await retry.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
             case "retry_import": await retryImport.ExecuteAsync<UpdateResult>(new ActivityOperationParametersV1(ids[0]), default, c.Ct); break;
-            default: await delete.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new DeleteActivityHistoryDataV1([ids[0]]), c.Ct); break;
+            default: await delete.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new DeleteActivityHistoryDataV1(ids), c.Ct); break;
         }
         return PageResult.Redirect(Back(form.Get("next"), DownloadViews.History), "downloads.hint.done");
     }
@@ -70,15 +70,18 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
         var clients = _clients;
         var here = _here;
         var columns = HistoryColumns(clients);
+        // removing is done for the chosen rows (the bar at the bottom); a row shows only its one action, trying again (base: at most one action in a row)
+        var selection = new TableSelection<ActivityItemV1>(Address(DownloadViews.History, _client, _category, _q, _status), "id", static (ref Html h, ActivityItemV1 r) => h.Set(Attr.Value, Number(r.Id)),
+            new BulkAction("downloads.remove_history", "remove", Ic.Trash, ButtonKind.QuietDanger));
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.history_empty")
         {
-            Explorer = true, Key = "downloads-history", Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, withStatus: true), KeepHeadWhenEmpty = true,
+            Explorer = true, Key = "downloads-history", Selection = selection, Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, withStatus: true), KeepHeadWhenEmpty = true,
             ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
             Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
         };
         // the old page stays reachable from the "⋮"; this tab has no main action of its own
-        page.Add(new ActionBar(null, null, new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)));
+        page.Add(new ActionBar(null, null, new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);
     }
 }

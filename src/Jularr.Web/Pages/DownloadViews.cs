@@ -337,33 +337,27 @@ internal static class DownloadViews
         }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
     ];
 
+    /// <summary>
+    /// The one action a queue row shows (base's rule: at most one action in a row; the others are done by choosing rows and the bar at the bottom): pause a running download, resume a paused one.
+    /// Priority, retrying the import and removing stand in the bar for the chosen rows.
+    /// </summary>
     public static void QueueRowActions(ref Html h, ActivityItemV1 item, string here)
     {
         var id = Number(item.Id);
-        if (item.CanPause)
-        {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", PlayIcon, RowKind.Quiet, "do", "resume", here);
-            else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
-        }
-        else RowAction.Gap(ref h);
-        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
-        else RowAction.Gap(ref h);
-        if (item.CanRetryImport) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
-        else RowAction.Gap(ref h);
-        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
+        if (!item.CanPause) { RowAction.Gap(ref h); return; }
+        if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", PlayIcon, RowKind.Quiet, "do", "resume", here);
+        else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
     }
 
-    // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
+    /// <summary>The one action a history row shows: try a failed download or its import again. Removing stands in the bar for the chosen rows.</summary>
     public static void HistoryRowActions(ref Html h, ActivityItemV1 item, string here)
     {
         var id = Number(item.Id);
         if (item.CanRetry) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry", here);
         else if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
         else RowAction.Gap(ref h);
-        RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.remove_history", Ic.Trash, RowKind.Danger, "do", "remove", here);
     }
 
-    /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>
     public static long[] Ids(PageContext c, FormData form) =>
         [.. form.GetAll("id").Append(c.Query("id") ?? "").Select(x => long.TryParse(x, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n > 0).Distinct().Take(500)];
 

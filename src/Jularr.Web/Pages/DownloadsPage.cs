@@ -112,32 +112,56 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         return text;
     }
 
+    /// <summary>
+    /// The tiles: the whole, then one per client (the owner, 21 Dec: "our tiles with everything, in the new style"). Built from the approved base materials only, no own CSS: a list in its tile look
+    /// (<see cref="ListVariant.Tiles"/>, a white raised card per row), the icon tile at the left, the name, one line with the speed and the counts, and the way as a tag with an icon at the right.
+    /// A client's tile filters the tables below; the chosen one leads back to all. A draft for the owner: when he takes it, it becomes a base part.
+    /// </summary>
     private void Tiles(ref Html h)
     {
         var speed = _clients.Sum(client => client.BytesPerSecond);
         var remaining = _clients.Sum(client => client.RemainingBytes);
         var eta = speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none");
-        var boxes = new List<NumberBox>
+        var rows = new List<IComponent>
         {
-            new(Ic.Down, Fmt.Rate(ref h, speed), "downloads.tile.total") { Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)) },
+            new ListRow(new Lead(Ic.Down, "accent"), new Text(h.Plain("downloads.tile.total")),
+                new Text(Fmt.Rate(ref h, speed) + " · " + Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)))) { Href = _client is null ? null : Overview },
         };
         foreach (var client in _clients)
         {
             var key = ClientKey(client);
             var selected = string.Equals(key, _client, StringComparison.OrdinalIgnoreCase);
-            var name = ClientName(ref h, client);
             var mark = PathOf(ref h, client);
             var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
-            boxes.Add(new NumberBox(Ic.Down, Fmt.Rate(ref h, client.BytesPerSecond), "", Address(Overview, selected ? null : key))
-            {
-                LabelText = name,
-                Badge = Badge.OfText(mark.Text, mark.Kind),
-                Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                Selected = selected,
-            });
+            var line = Fmt.Rate(ref h, client.BytesPerSecond) + " · " + Say(ref h, "downloads.tile.counts",
+                ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            var tagIcon = TagIcon(client, mark.Kind);
+            rows.Add(new ListRow(new Lead(ClientIcon(client), selected ? "accent" : null), new Text(ClientName(ref h, client)), new Text(line),
+                new Compose((ref Html w) => Badge.Text(ref w, mark.Text, KindName(mark.Kind), tagIcon))) { Href = Address(Overview, selected ? null : key) });
         }
-        new NumberStrip("downloads.tiles", [.. boxes]) { Many = true }.Write(ref h);
+        new RowList(rows) { Variant = ListVariant.Tiles }.Write(ref h);
     }
+
+    private static string ClientIcon(DownloadClientV1 client) => client.DownloadClientKindId switch
+    {
+        DownloadClientKind.Usenet => Ic.Archive,
+        DownloadClientKind.Torrent => Ic.Share,
+        DownloadClientKind.Direct => Ic.Globe,
+        _ => Ic.Down,
+    };
+
+    // the tag's icon says the way without its colour (UI-08): a shield for the VPN, a warning without a tunnel, a globe for direct
+    private static string TagIcon(DownloadClientV1 client, BadgeKind kind) => kind switch
+    {
+        BadgeKind.Gone or BadgeKind.Danger => Ic.Alert,
+        _ when client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed => Ic.Shield,
+        _ => Ic.Globe,
+    };
+
+    private static string KindName(BadgeKind kind) => kind switch
+    {
+        BadgeKind.Ok => "ok", BadgeKind.Wait => "wait", BadgeKind.Danger => "danger", BadgeKind.Gone => "gone", BadgeKind.No => "no", BadgeKind.Fail => "fail", BadgeKind.Info => "info", _ => "",
+    };
 
     // ---- the graphs ----
 
