@@ -71,6 +71,24 @@ public sealed class VpnPageTests
     }
 
     [Fact]
+    public async Task WithTheVpnModuleOffThePageSaysSoInsteadOfFailing()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Vpn';""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Das VPN-Modul ist aus", body);
+        Assert.Contains("href=\"/Admin/Instance/Modules\"", body);
+        Assert.DoesNotContain("Made-up profile", body);
+        Assert.Contains("href=\"/downloads/blocked\"", body);
+    }
+
+    [Fact]
     public async Task ASwitchPostsOnceAndIsSavedAndALanOnlySourceCannotBeSwitched()
     {
         await using var db = await TestDatabase.CreateAsync();
