@@ -24,6 +24,8 @@ interface TvCatalogV1Client {
         collectionId: Long, page: Int = 1, pageSize: Int = 100,
     ): TvPageV1<TvWorkCardV1>
     suspend fun setWatchlisted(workId: Long, isWatchlisted: Boolean): Boolean
+    /** Takes a title out of the profile's continue rows; its progress stays. */
+    suspend fun hideContinue(workId: Long): Boolean = false
     suspend fun homeLayout(): List<TvHomeShelfV1>
     /** The TV home's rows as the server describes them; null when this server has no such list (it is older). */
     suspend fun tvHome(): List<TvHomeRowV1>? = null
@@ -35,6 +37,8 @@ interface TvCatalogV1Client {
     suspend fun tvAccent(): String? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
+    /** The profile's own rows for these scopes; empty when this server is older and has none. */
+    suspend fun discoverTaste(scopeSlugs: List<String>): List<TvDiscoverTasteShelfV1> = emptyList()
     suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int = 1): List<TvDiscoverItemV1>
     suspend fun discoverSearch(query: String, mediaTypeId: Int? = null, page: Int = 1): List<TvDiscoverItemV1>
     suspend fun discoverCatalogSearch(mediaTypeId: Int, query: String, mediaSubtypeId: Int? = null): List<TvDiscoverCatalogItemV1>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The start window already has the app's dark background, so nothing flashes light before the first picture. -->
+    <style name="Theme.Jularr.Tv" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tv_background</item>
+    </style>
+</resources>

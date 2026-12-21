@@ -13,6 +13,7 @@ class TvCatalogV1RoutesTest {
         assertEquals("/api/v1/discover/search", TvCatalogV1Routes.DiscoverSearch)
         assertEquals("/api/v1/discover/feed", TvCatalogV1Routes.DiscoverFeed)
         assertEquals("/api/v1/discover/shelves", TvCatalogV1Routes.DiscoverShelves)
+        assertEquals("/api/v1/discover/taste", TvCatalogV1Routes.DiscoverTaste)
         assertEquals("/api/v1/discover/scopes", TvCatalogV1Routes.DiscoverScopes)
         assertEquals("/api/v1/discover/catalog/search", TvCatalogV1Routes.DiscoverCatalogSearch)
         assertEquals("/api/v1/discover/catalog/feed", TvCatalogV1Routes.DiscoverCatalogFeed)

@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -26,18 +28,25 @@ internal class HomeViewModel(
     private val accountKey: String,
     private val io: CoroutineDispatcher,
     scope: CoroutineScope,
+    preloaded: HomeSnapshotPreload? = null,
 ) : ViewModel(scope) {
-    private val mutableState = MutableStateFlow(HomeUiState())
+    private val mutableState = MutableStateFlow(HomeUiState(canRemember = repository.canRemember))
     private val unauthorizedEvents = Channel<Unit>(Channel.CONFLATED)
     private var data = HomeData()
     private var nextPage: Int? = null
     private var loadError: HomeError? = null
     private var moreError: HomeError? = null
+    private val saving = Mutex()
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var continueJob: Job? = null
+    private var rememberJob: Job? = null
+    private var toggleJob: Job? = null
+    private var heroes: List<HomeCard> = emptyList()
+    private var remembered: Map<Long, Boolean> = emptyMap()
     private var loaded = false
     private var closed = false
+    private var snapshotKnown = false
 
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
@@ -45,12 +54,44 @@ internal class HomeViewModel(
     val unauthorized: Flow<Unit> = unauthorizedEvents.receiveAsFlow()
 
     init {
+        preloaded?.takeIf { it.accountKey == accountKey }?.let { known ->
+            snapshotKnown = true
+            known.data?.let { data = it; publish() }
+        }
         load()
     }
 
     fun setFilter(filter: TvContentFilter) {
         mutableState.update { it.copy(filter = filter) }
-        publish()
+        publish(newHero = true)
+    }
+
+    fun retry() = load()
+
+    /** Learns whether a title is on the watchlist, for a menu that is about to show it. */
+    fun loadRemembered(workId: Long) {
+        if (remembered.containsKey(workId) || !repository.canRemember || closed) return
+        viewModelScope.launch { apply(repository.rememberedState(workId)) }
+    }
+
+    /** Remembers a title in the watchlist, or forgets it again. */
+    fun toggleRemembered(workId: Long) {
+        if (!mutableState.value.canRemember || toggleJob?.isActive == true || closed) return
+        toggleJob = viewModelScope.launch {
+            val current = remembered[workId] ?: (repository.rememberedState(workId) as? HomePart.Remembered)?.remembered ?: return@launch
+            apply(repository.setRemembered(workId, !current))
+        }
+    }
+
+    /** Takes a title out of the Continue row; its progress stays, and the server decides when it returns. */
+    fun hideContinue(workId: Long) {
+        if (closed) return
+        viewModelScope.launch {
+            if (!repository.hideContinue(workId)) return@launch
+            data = data.copy(continueItems = data.continueItems.filterNot { (it.target as? HomeTarget.Resume)?.workId == workId })
+            publish()
+            save()
+        }
     }
 
     /** Called whenever Home is shown again: refreshes Continue Watching quietly, or retries a load that failed. */
@@ -88,18 +129,24 @@ internal class HomeViewModel(
         moreError = null
         mutableState.update { it.copy(loading = true) }
         loadJob = viewModelScope.launch {
-            val stored = launch { showSnapshot() }
+            val stored = if (snapshotKnown) null else launch { showSnapshot() }
+            snapshotKnown = false
             var failed = false
             repository.load().collect { part ->
-                if (part is HomePart.Failed && part.source != HomePart.Source.Feeds) failed = true
-                if (part !is HomePart.Failed) stored.cancel()
+                if (part is HomePart.Failed && part.source.essential) failed = true
+                if (part !is HomePart.Failed) stored?.cancel()
                 apply(part)
                 publish()
             }
             loaded = true
             mutableState.update { it.copy(loading = false) }
-            if (!failed && !closed) withContext(io) { snapshots.write(accountKey, data) }
+            if (!failed) save()
         }
+    }
+
+    /** One write at a time and always the newest data, so a slow write never brings an older state back. */
+    private suspend fun save() = saving.withLock {
+        if (!closed) withContext(io) { snapshots.write(accountKey, data) }
     }
 
     private suspend fun showSnapshot() {
@@ -117,8 +164,7 @@ internal class HomeViewModel(
             val before = data
             apply(part)
             publish()
-            val changed = data
-            if (changed != before && !closed) withContext(io) { snapshots.write(accountKey, changed) }
+            if (data != before) save()
         }
     }
 
@@ -130,26 +176,49 @@ internal class HomeViewModel(
                 nextPage = if (part.hasMore) 2 else null
             }
             is HomePart.Continue -> data = data.copy(continueItems = part.cards)
-            is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final)
+            is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final, part.failed)
+            is HomePart.Taste -> data = data.copy(taste = part.shelves)
+            is HomePart.Languages -> data = data.copy(languages = part.languages)
+            is HomePart.Remembered -> {
+                remembered = remembered + (part.workId to part.remembered)
+                mutableState.update { it.copy(remembered = remembered) }
+            }
             is HomePart.Failed -> when {
                 part.error == HomeError.Unauthorized -> unauthorizedEvents.trySend(Unit)
-                part.source == HomePart.Source.Feeds -> Unit
-                part.error.isMore() -> moreError = part.error
+                !part.source.essential -> Unit
+                part.more -> moreError = part.error
                 else -> loadError = part.error
             }
         }
     }
 
-    private fun publish() {
+    /** The heroes are chosen again while Home is still loading or when a filter changes, and stay put otherwise (their marks still follow). */
+    private fun publish(newHero: Boolean = false) {
+        val before = heroes.map { it.target }
+        val marked = data.withMarks()
         mutableState.update {
+            heroes = if (newHero || heroes.isEmpty() || !loaded) HomeRows.heroes(marked, it.filter) else heroes.map(data.marker())
             it.copy(
-                rows = HomeRows.build(data, it.filter),
+                heroes = heroes,
+                rows = HomeRows.build(marked, it.filter),
                 libraryEmpty = data.library.isEmpty(),
                 canLoadMore = nextPage != null,
                 error = loadError ?: moreError,
             )
         }
+        if (heroes.map { it.target } != before) refreshRemembered()
     }
 
-    private fun HomeError.isMore() = (this as? HomeError.Api)?.more == true || (this as? HomeError.Other)?.more == true
+    private fun refreshRemembered() {
+        rememberJob?.cancel()
+        remembered = emptyMap()
+        mutableState.update { it.copy(remembered = remembered) }
+        val workIds = heroes.mapNotNull(::workIdOf)
+        if (workIds.isEmpty() || !repository.canRemember || closed) return
+        rememberJob = viewModelScope.launch {
+            workIds.forEach { apply(repository.rememberedState(it)) }
+        }
+    }
+
+    private fun workIdOf(card: HomeCard): Long? = (card.target as? HomeTarget.Work)?.workId
 }

@@ -1,0 +1,75 @@
+package de.juloc.jularr.tv.home
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import de.juloc.jularr.tv.TvCardMarkPill
+import de.juloc.jularr.tv.tvCenteredStyle
+
+private const val DOT_ALPHA = 0.35f
+private const val SOFT_FILL = 0.12f
+
+/** Rating, year, type and the language mark, on one centre line. */
+@Composable
+internal fun HeroFacts(card: HomeCard) {
+    val scheme = MaterialTheme.colorScheme
+    val style = tvCenteredStyle(HomeDimens.HeroMetaSize, FontWeight.Normal)
+    val facts = listOfNotNull(
+        card.year?.toString(),
+        homeFormatText(card.format),
+    )
+    Row(
+        Modifier.padding(bottom = HomeDimens.HeroMetaGap),
+        horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroMetaSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        card.rating?.takeIf { it > 0 }?.let { rating ->
+            Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroStarGap), verticalAlignment = Alignment.CenterVertically) {
+                // An icon, not the character: that comes from another font and sits lower than the digits.
+                Icon(Icons.Filled.Star, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(HomeDimens.HeroStar))
+                Text("%.1f".format(rating), style = style, color = scheme.onSurfaceVariant)
+            }
+        }
+        facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
+        TvCardMarkPill(card.mark, scheme.onSurface.copy(alpha = SOFT_FILL))
+    }
+}
+
+/** One dot per title; the current one is a longer pill that fills while the hero waits. Both are drawn from state read at draw time. */
+@Composable
+internal fun HeroDots(state: HomeHeroState, count: Int, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.onSurface
+    val dot = HomeDimens.HeroDot
+    val gap = HomeDimens.HeroDotGap
+    val current = HomeDimens.HeroDotCurrent
+    Canvas(modifier.size(dot * (count - 1) + gap * (count - 1) + current, dot)) {
+        val d = dot.toPx()
+        var x = 0f
+        repeat(count) { index ->
+            val width = if (index == state.shown) current.toPx() else d
+            drawRoundRect(color.copy(alpha = DOT_ALPHA), Offset(x, 0f), Size(width, d), CornerRadius(d / 2))
+            if (index == state.shown) {
+                clipRect(left = x, right = x + width * state.progress.value) {
+                    drawRoundRect(color, Offset(x, 0f), Size(width, d), CornerRadius(d / 2))
+                }
+            }
+            x += width + gap.toPx()
+        }
+    }
+}

@@ -12,6 +12,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The trending ranking: always loaded, because the Top 10 is made of it. */
+internal const val FEED_TRENDING = 1
+
+/** What the provider flow found; [failed] holds the keys of feeds whose provider did not answer, so the caller can keep what it knew. */
+internal data class TvV1HomeDiscoverResult(val feeds: List<TvV1HomeVideoFeed>, val failed: Set<String> = emptySet())
+
 /**
  * Recreates the Web Home recommendation feed from existing clean-start V1
  * Discover APIs. Scope/feed IDs are never substituted with another media type.
@@ -30,22 +36,26 @@ internal class TvV1HomeDiscoverFlow(
         require(providerConcurrency in 1..8)
     }
 
-    /** [wanted] holds the server's discover rows (scope slug, feed); without it the app's own four feeds per video type. */
+    /**
+     * [wanted] holds the server's discover rows (scope slug, feed); without it the app's own four feeds per video type.
+     * The trending feed of every scope is loaded either way.
+     */
     suspend fun load(
         wanted: List<Pair<String, Int>>? = null,
         onUpdate: suspend (List<TvV1HomeVideoFeed>) -> Unit,
-    ): List<TvV1HomeVideoFeed> {
+    ): TvV1HomeDiscoverResult {
         val chosen = wanted?.toSet()
         val allowed: (TvDiscoverScopeV1, Int) -> Boolean =
-            if (chosen == null) { _, feed -> feed in 1..4 } else { scope, feed -> (scope.slug to feed) in chosen }
+            if (chosen == null) { _, feed -> feed in 1..4 }
+            else { scope, feed -> feed == FEED_TRENDING || (scope.slug to feed) in chosen }
         val scopes = catalog.discoverScopes().filter {
             it.mediaTypeId == 1 || it.mediaTypeId == 2
         }
         if (scopes.isEmpty()) {
             onUpdate(emptyList())
-            return emptyList()
+            return TvV1HomeDiscoverResult(emptyList())
         }
-        val cached = optionalProviderRead { catalog.discoverShelves() }
+        val cached = optionalProviderRead { catalog.discoverShelves() } ?: emptyList()
         val initial = tvV1HomeVideoFeeds(scopes, cached, allowed)
         onUpdate(initial)
 
@@ -60,9 +70,9 @@ internal class TvV1HomeDiscoverFlow(
             .distinctBy { (scope, feed) -> scope.slug to feed }
             .filterNot { (scope, feed) -> "${scope.slug}:$feed" in available }
 
-        if (missing.isEmpty()) return initial
+        if (missing.isEmpty()) return TvV1HomeDiscoverResult(initial)
         val limit = Semaphore(providerConcurrency)
-        val extra = coroutineScope {
+        val answers = coroutineScope {
             missing.map { (scope, feed) ->
                 async {
                     limit.withPermit {
@@ -74,31 +84,36 @@ internal class TvV1HomeDiscoverFlow(
                                     catalog.discoverCatalogFeed(
                                         scope.mediaTypeId, feed, scope.mediaSubtypeId,
                                     )
-                                } ?: emptyList()
+                                }
                             }
-                            if (entries.isEmpty()) null else TvDiscoverShelfV1(
-                                scopeSlug = scope.slug,
-                                discoverFeedTypeId = feed,
-                                items = emptyList(),
-                                catalogItems = entries,
-                            )
+                            ProviderAnswer("${scope.slug}:$feed", entries?.takeIf { it.isNotEmpty() }?.let {
+                                TvDiscoverShelfV1(
+                                    scopeSlug = scope.slug,
+                                    discoverFeedTypeId = feed,
+                                    items = emptyList(),
+                                    catalogItems = it,
+                                )
+                            }, failed = entries == null)
                         } else {
                             val items = optionalProviderRead {
                                 withTimeoutOrNull(providerTimeoutMs) {
                                     catalog.discoverFeed(scope.mediaTypeId, feed)
-                                } ?: emptyList()
+                                }
                             }
-                            if (items.isEmpty()) null else TvDiscoverShelfV1(
-                                scopeSlug = scope.slug,
-                                discoverFeedTypeId = feed,
-                                items = items,
-                                catalogItems = emptyList(),
-                            )
+                            ProviderAnswer("${scope.slug}:$feed", items?.takeIf { it.isNotEmpty() }?.let {
+                                TvDiscoverShelfV1(
+                                    scopeSlug = scope.slug,
+                                    discoverFeedTypeId = feed,
+                                    items = it,
+                                    catalogItems = emptyList(),
+                                )
+                            }, failed = items == null)
                         }
                     }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll()
         }
+        val extra = answers.mapNotNull { it.shelf }
         // An empty/malformed cached pair must not shadow a valid provider answer
         // for the same scope/feed. Keep unaffected cached rows authoritative.
         val merged = cached.filterNot { old ->
@@ -109,18 +124,21 @@ internal class TvV1HomeDiscoverFlow(
         } + extra
         val complete = tvV1HomeVideoFeeds(scopes, merged, allowed)
         onUpdate(complete)
-        return complete
+        return TvV1HomeDiscoverResult(complete, answers.filter { it.failed }.map { it.key }.toSet())
     }
 
-    private suspend fun <T> optionalProviderRead(block: suspend () -> List<T>): List<T> =
+    private class ProviderAnswer(val key: String, val shelf: TvDiscoverShelfV1?, val failed: Boolean)
+
+    /** The answer, or null when the provider did not answer in time or at all; a revoked device still propagates. */
+    private suspend fun <T> optionalProviderRead(block: suspend () -> List<T>?): List<T>? =
         try {
             block()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: AppApiException) {
             if (failure.statusCode == 401) throw failure
-            emptyList()
+            null
         } catch (_: Exception) {
-            emptyList()
+            null
         }
 }

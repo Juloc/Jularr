@@ -57,7 +57,7 @@ class TvV1HomeDiscoverFlowTest {
         val updates = mutableListOf<List<TvV1HomeVideoFeed>>()
         val result = TvV1HomeDiscoverFlow(
             client, providerTimeoutMs = 2_000L, providerConcurrency = 3,
-        ).load { updates.add(it) }
+        ).load { updates.add(it) }.feeds
         assertEquals(listOf(1), updates.first().map { it.feedTypeId })
         assertEquals(listOf(1, 2, 3, 4), result.map { it.feedTypeId })
         assertEquals(listOf(2, 3, 4), called.sorted())
@@ -94,7 +94,7 @@ class TvV1HomeDiscoverFlowTest {
             }
         }
         val changes = mutableListOf<List<TvV1HomeVideoFeed>>()
-        val result = TvV1HomeDiscoverFlow(client).load { changes.add(it) }
+        val result = TvV1HomeDiscoverFlow(client).load { changes.add(it) }.feeds
         assertEquals(1, changes.first().size)
         assertEquals(listOf(Triple(2, 2, 1)), requested)
         assertEquals(listOf(1, 2), result.map { it.feedTypeId })
@@ -118,8 +118,33 @@ class TvV1HomeDiscoverFlowTest {
             }
         }
         val result = TvV1HomeDiscoverFlow(client).load {}
-        assertEquals(listOf(1, 3, 4), result.map { it.feedTypeId })
-        assertEquals(47, result.first().items.single().tmdbId)
+        assertEquals(listOf(1, 3, 4), result.feeds.map { it.feedTypeId })
+        assertEquals(47, result.feeds.first().items.single().tmdbId)
+        assertEquals(setOf("movies:2"), result.failed)
+    }
+
+    @Test fun anEmptyProviderAnswerIsNoFailure() = runBlocking {
+        val client = object : TvCatalogV1Client by fallback {
+            override suspend fun discoverScopes() = scopes.take(1)
+            override suspend fun discoverShelves(scopeSlug: String?) = emptyList<TvDiscoverShelfV1>()
+            override suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int) = emptyList<TvDiscoverItemV1>()
+        }
+        assertTrue(TvV1HomeDiscoverFlow(client).load {}.failed.isEmpty())
+    }
+
+    @Test fun trendingIsLoadedEvenWhenTheServerListsOtherFeedsOnly() = runBlocking {
+        val asked = mutableListOf<Int>()
+        val client = object : TvCatalogV1Client by fallback {
+            override suspend fun discoverScopes() = scopes.take(1)
+            override suspend fun discoverShelves(scopeSlug: String?) = emptyList<TvDiscoverShelfV1>()
+            override suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int): List<TvDiscoverItemV1> {
+                synchronized(asked) { asked.add(feedTypeId) }
+                return listOf(item(feedTypeId))
+            }
+        }
+        val result = TvV1HomeDiscoverFlow(client).load(wanted = listOf("movies" to 3)) {}
+        assertEquals(listOf(1, 3), asked.sorted())
+        assertEquals(listOf(1, 3), result.feeds.map { it.feedTypeId })
     }
 
     @Test fun badCachedCatalogPairDoesNotSuppressValidProviderFallback() = runBlocking {
@@ -138,7 +163,7 @@ class TvV1HomeDiscoverFlowTest {
                 mediaTypeId: Int, feedTypeId: Int, mediaSubtypeId: Int?,
             ) = listOf(item)
         }
-        val result = TvV1HomeDiscoverFlow(client).load {}
+        val result = TvV1HomeDiscoverFlow(client).load {}.feeds
         assertEquals("17", result.single().catalogItems.single().externalId)
         assertEquals("anime", result.single().scopeSlug)
     }

@@ -55,9 +55,11 @@ import de.juloc.jularr.core.model.ClientLibrary
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.core.model.WatchlistItem
 import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import de.juloc.jularr.tv.home.HomeRoute
+import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
 import kotlinx.coroutines.launch
@@ -68,7 +70,7 @@ import kotlinx.coroutines.launch
  * Media3 playback is owned by TvV1PlaybackHost; this host only navigates between surfaces.
  */
 @Composable
-fun TvV1CatalogHost(
+internal fun TvV1CatalogHost(
     serverOrigin: String,
     capabilities: InstanceCapabilities,
     deviceSession: TvV1DeviceSession,
@@ -77,6 +79,7 @@ fun TvV1CatalogHost(
     onSignedOut: () -> Unit,
     onChangeServer: () -> Unit,
     onSwitchAccount: () -> Unit,
+    homeSnapshot: HomeSnapshotPreload?,
 ) {
     val catalog: TvCatalogV1Client = remember(serverOrigin, deviceSession) {
         HttpTvCatalogV1Client(serverOrigin, deviceSession.authenticatedTokenStore())
@@ -87,7 +90,10 @@ fun TvV1CatalogHost(
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
-    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities)
+    val playbackExtras = remember(serverOrigin, deviceSession) {
+        HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
+    }
+    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot)
     val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
     LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
@@ -144,9 +150,6 @@ fun TvV1CatalogHost(
         }
     }
     val scope = rememberCoroutineScope()
-    val playbackExtras = remember(serverOrigin, deviceSession) {
-        HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
-    }
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
@@ -249,6 +252,38 @@ fun TvV1CatalogHost(
         selectedEpisodeId = null
         error = null
         navigation = TvV1AppController.work(navigation, workId)
+    }
+
+    /** Plays what the detail page's play button would; without a playable file, or when it fails, the details open. */
+    fun playWork(workId: Long) {
+        scope.launch {
+            val choice = try {
+                tvPlayChoice(flow.work(workId))
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) {
+                    expireSession()
+                    return@launch
+                }
+                TvPlayChoice.None
+            } catch (_: IOException) {
+                TvPlayChoice.None
+            } catch (_: IllegalStateException) {
+                TvPlayChoice.None
+            }
+            when (choice) {
+                is TvPlayChoice.Episode -> {
+                    detailWorkId = workId
+                    playAsset(choice.mediaAssetId, choice.episodeId)
+                }
+                is TvPlayChoice.Movie -> {
+                    detailWorkId = workId
+                    playAsset(choice.mediaAssetId)
+                }
+                TvPlayChoice.Editions, TvPlayChoice.None -> openWork(workId.toString())
+            }
+        }
     }
 
     fun openEpisode(rawId: String) {
@@ -556,6 +591,7 @@ fun TvV1CatalogHost(
                                     }
                                 }
                             },
+                            onPlay = ::playWork,
                         )
                         TvV1CatalogPage.Watchlist -> {
                             if (error != null) {
@@ -761,12 +797,11 @@ fun TvV1CatalogHost(
                                     } finally { watchlistBusy = false }
                                 }
                             }} else null,
-                            onPlayMovie = if (playableMovieAssets.isNotEmpty() || movieAssetNextPage != null) {
+                            onPlayMovie = if (tvMovieChoice(playableMovieAssets, movieAssetNextPage != null) != TvPlayChoice.None) {
                                 {
-                                    if (playableMovieAssets.size == 1 && movieAssetNextPage == null) {
-                                        playAsset(playableMovieAssets.single().id)
-                                    } else {
-                                        openPage(TvV1CatalogPage.MovieEditions)
+                                    when (val choice = tvMovieChoice(playableMovieAssets, movieAssetNextPage != null)) {
+                                        is TvPlayChoice.Movie -> playAsset(choice.mediaAssetId)
+                                        else -> openPage(TvV1CatalogPage.MovieEditions)
                                     }
                                 }
                             } else null,

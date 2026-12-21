@@ -175,47 +175,6 @@ internal fun TvFilterChipRow(
     }
 }
 
-/** A tab as a quiet pill: bright while focused, softly filled while selected, plain text otherwise. */
-@Composable
-internal fun TvPillTab(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onFocused: () -> Unit = {},
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .reportFocus { hasFocus ->
-                focused = hasFocus
-                if (hasFocus) onFocused()
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                when {
-                    focused -> scheme.inverseSurface
-                    selected -> scheme.surfaceVariant
-                    else -> Color.Transparent
-                },
-            )
-            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        val color = when {
-            focused -> scheme.inverseOnSurface
-            selected -> scheme.onSurface
-            else -> scheme.onSurfaceVariant
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-            Text(text = text, style = MaterialTheme.typography.labelLarge, color = color)
-        }
-    }
-}
-
 @Composable
 internal fun TvInfoPill(text: String) {
     Box(
@@ -324,21 +283,7 @@ internal fun TvArtwork(
             return@Box
         }
 
-        val request = remember(source, requestHeaders) {
-            val builder = ImageRequest.Builder(context)
-                .data(source.url)
-
-            if (source.authenticated && requestHeaders.isNotEmpty()) {
-                val headers = NetworkHeaders.Builder().also { network ->
-                    requestHeaders.forEach { (name, value) ->
-                        network.set(name, value)
-                    }
-                }.build()
-                builder.httpHeaders(headers)
-            }
-
-            builder.build()
-        }
+        val request = remember(source, requestHeaders) { artworkRequest(context, source, requestHeaders) }
 
         AsyncImage(
             model = request,
@@ -347,6 +292,18 @@ internal fun TvArtwork(
             contentScale = contentScale,
         )
     }
+}
+
+/** The image request for [source], with the device's token where the picture is the server's own. */
+internal fun artworkRequest(context: android.content.Context, source: TvArtworkSource, requestHeaders: Map<String, String>): ImageRequest {
+    val builder = ImageRequest.Builder(context).data(source.url)
+    if (source.authenticated && requestHeaders.isNotEmpty()) {
+        val headers = NetworkHeaders.Builder().also { network ->
+            requestHeaders.forEach { (name, value) -> network.set(name, value) }
+        }.build()
+        builder.httpHeaders(headers)
+    }
+    return builder.build()
 }
 
 internal fun resolveArtworkSource(
