@@ -46,7 +46,7 @@ public sealed class RequestRulesPageTests
         Assert.Contains("Standard", body);
         Assert.Contains("Made-up family", body);
         Assert.Contains("Von 0 Personen genutzt", body);
-        Assert.Contains("Unbegrenzt", body);
+        Assert.Contains("5 je 7 Tage", body);
         Assert.Contains("href=\"/requests/rules/new\"", body);
         Assert.DoesNotContain("<style", body);
 
