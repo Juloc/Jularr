@@ -5725,3 +5725,7 @@ textarea.mf-input { padding: 12px var(--s4); resize: none; }
 .main-side-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .main-side-main, .main-side-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 @container main-side (min-width: 1000px) { .main-side-grid { grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s5); } }
+/* ---- part: Components/Flag/Flag.css ---- */
+/* Flag: the picture of a country (Flag.cs). A small rounded corner of the look and a hairline inside the edge, so a white flag shows on a white page. Tokens only. */
+.flag { display: inline-block; flex: none; vertical-align: -0.2em; border-radius: calc(var(--r-xs) / 2); outline: 1px solid color-mix(in oklab, var(--text) 16%, transparent); outline-offset: -1px; background: var(--surface-2); object-fit: cover; }
+.flag-code { color: var(--text-2); font: 600 var(--text-xs)/1 var(--font); letter-spacing: 0.04em; }

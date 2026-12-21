@@ -265,6 +265,44 @@ namespace Jularr.Backend.Logic.Account
             return id;
         }
 
+        // A person who joined through base (an invitation finished, a registration signed in or approved) gets an account with its main profile and the mapping; one who has one keeps it.
+        // The user name is the person's name made free (never an old account of the same name), the language is the instance's. Null while Jularr has no first owner: only the setup's start
+        // makes it (CreateFirstOwnerOfPersonAsync), never a join; the setup row stays share-locked against that start until the transaction ends.
+        public static async Task<long?> JoinPersonAsync(this LogicContext ctx, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "OwnerCreatedAt" IS NOT NULL FROM "InstanceSetupState" WHERE "Id" = 1 FOR SHARE;""";
+            if (await ctx.Sql.ExecuteScalarAsync(sql, ct) is not true)
+            {
+                return null;
+            }
+
+            if (await ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), ct) is { } known)
+            {
+                return known;
+            }
+
+            var locale = (await ctx.ReadInitialInstanceSettingsAsync(ct)).UiLocaleId;
+            var username = await ctx.UniqueUsernameAsync(name, ct);
+            long? id;
+            try
+            {
+                id = await ctx.CreateAccountAsync(new AccountCreationData(username, null, username, true, null, role), locale, ct);
+            }
+            catch (SecurityException)
+            {
+                // no enabled owner account (the first owner was disabled since)
+                return null;
+            }
+
+            if (id is { } account)
+            {
+                await ctx.MapPersonAsync(new PersonAccountParameters(account, baseUserId), ct);
+            }
+
+            return id;
+        }
+
         // Serializes the first owner's creation: true while no owner was ever made and no account exists (the setup state row stays locked to the end of the transaction).
         private static async Task<bool> OpenFirstOwnerAsync(this LogicContext ctx, CancellationToken ct)
         {
@@ -336,7 +374,7 @@ namespace Jularr.Backend.Logic.Account
             {
                 var candidate = number == 1 ? cleaned : cleaned + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var sql = new SqlStatement();
-                sql.Statement = """SELECT EXISTS (SELECT 1 FROM "Accounts" WHERE "Username" = @Username);""";
+                sql.Statement = """SELECT EXISTS (SELECT 1 FROM "Accounts" WHERE lower("Username"::text) = lower(@Username));""";
                 sql.Parameters.Add(new AccountUsernameParameters(candidate));
                 if (!(bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!)
                 {

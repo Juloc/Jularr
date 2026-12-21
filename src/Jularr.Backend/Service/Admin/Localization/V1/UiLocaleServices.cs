@@ -72,4 +72,35 @@ namespace Jularr.Backend.Service.Admin.Localization.V1
             return new UpdateResult(true);
         }
     }
+
+    // The share of the catalog each language has translated, for the Languages page: one read for all languages.
+    [ServiceEndpoint("GET", "/api/v1/admin/localization/progress")]
+    public sealed class ReadUiLocaleProgressV1 : AdminService<ReadUiLocaleProgressParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<UiLocaleProgressV1>>()];
+        protected override ModuleRequirement GetInstanceModules(ReadUiLocaleProgressParametersV1 parameters) => ModuleRequirement.None;
+        protected override ServicePermission GetPermission(ReadUiLocaleProgressParametersV1 parameters, Type resultType) => new("localization.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    locale."Id" AS "UiLocaleId",
+                    CASE WHEN lower(locale."Locale") = 'en' THEN total.count ELSE (
+                        SELECT count(*) FROM "UiTranslations" AS translation
+                        WHERE translation."UiLocaleId" = locale."Id" AND translation."UiTranslationStatusTypeId" IN (2, 3, 4)
+                    ) END AS "Translated",
+                    total.count AS "Total"
+                FROM
+                    "UiLocales" AS locale
+                    CROSS JOIN (SELECT count(*) AS count FROM "UiTranslationMessages") AS total
+                ORDER BY
+                    locale."Locale",
+                    locale."Id";
+                """;
+            return new BaseDataList<UiLocaleProgressV1>(await Context.ReadSql.ReadListAsync<UiLocaleProgressV1>(sql, CancellationToken));
+        }
+    }
 }
