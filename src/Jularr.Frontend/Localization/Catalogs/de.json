@@ -18839,6 +18839,246 @@
    "No matching titles of this type in the TV library.",
    "Keine passenden Titel dieser Art in der TV-Bibliothek."
   ],
+  "tv.search_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.search_year": [
+   "Year",
+   "Jahr"
+  ],
+  "tv.search_country": [
+   "Country",
+   "Land"
+  ],
+  "tv.search_any_genre": [
+   "All genres",
+   "Alle Genres"
+  ],
+  "tv.search_any_year": [
+   "All years",
+   "Alle Jahre"
+  ],
+  "tv.search_any_country": [
+   "All countries",
+   "Alle Länder"
+  ],
+  "tv.search_nothing": [
+   "Nothing found.",
+   "Nichts gefunden."
+  ],
+  "tv.search_reset": [
+   "Reset filters",
+   "Filter zurücksetzen"
+  ],
+  "tv.search_unreachable": [
+   "Search is not reachable right now.",
+   "Die Suche ist gerade nicht erreichbar."
+  ],
+  "tv.search_sort_trending": [
+   "Trending",
+   "Trend"
+  ],
+  "tv.search_sort_popularity": [
+   "Popularity",
+   "Beliebtheit"
+  ],
+  "tv.search_sort_score": [
+   "Average score",
+   "Bewertung"
+  ],
+  "tv.search_sort_favourites": [
+   "Favorites",
+   "Favoriten"
+  ],
+  "tv.search_sort_added": [
+   "Date added",
+   "Neu hinzugefügt"
+  ],
+  "tv.search_sort_released": [
+   "Release date",
+   "Erscheinungsdatum"
+  ],
+  "tv.search_sort_title": [
+   "Title",
+   "Titel"
+  ],
+  "tv.search_country_us": [
+   "United States",
+   "USA"
+  ],
+  "tv.search_country_gb": [
+   "United Kingdom",
+   "Großbritannien"
+  ],
+  "tv.search_country_de": [
+   "Germany",
+   "Deutschland"
+  ],
+  "tv.search_country_fr": [
+   "France",
+   "Frankreich"
+  ],
+  "tv.search_country_es": [
+   "Spain",
+   "Spanien"
+  ],
+  "tv.search_country_it": [
+   "Italy",
+   "Italien"
+  ],
+  "tv.search_country_jp": [
+   "Japan",
+   "Japan"
+  ],
+  "tv.search_country_kr": [
+   "South Korea",
+   "Südkorea"
+  ],
+  "tv.search_country_cn": [
+   "China",
+   "China"
+  ],
+  "tv.search_country_in": [
+   "India",
+   "Indien"
+  ],
+  "tv.search_country_tw": [
+   "Taiwan",
+   "Taiwan"
+  ],
+  "tv.search_genre_action": [
+   "Action",
+   "Action"
+  ],
+  "tv.search_genre_adventure": [
+   "Adventure",
+   "Abenteuer"
+  ],
+  "tv.search_genre_comedy": [
+   "Comedy",
+   "Komödie"
+  ],
+  "tv.search_genre_drama": [
+   "Drama",
+   "Drama"
+  ],
+  "tv.search_genre_ecchi": [
+   "Ecchi",
+   "Ecchi"
+  ],
+  "tv.search_genre_fantasy": [
+   "Fantasy",
+   "Fantasy"
+  ],
+  "tv.search_genre_hentai": [
+   "Hentai",
+   "Hentai"
+  ],
+  "tv.search_genre_horror": [
+   "Horror",
+   "Horror"
+  ],
+  "tv.search_genre_mahou_shoujo": [
+   "Mahou Shoujo",
+   "Mahou Shoujo"
+  ],
+  "tv.search_genre_mecha": [
+   "Mecha",
+   "Mecha"
+  ],
+  "tv.search_genre_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.search_genre_mystery": [
+   "Mystery",
+   "Mystery"
+  ],
+  "tv.search_genre_psychological": [
+   "Psychological",
+   "Psychologisch"
+  ],
+  "tv.search_genre_romance": [
+   "Romance",
+   "Romantik"
+  ],
+  "tv.search_genre_science_fiction": [
+   "Science fiction",
+   "Science-Fiction"
+  ],
+  "tv.search_genre_slice_of_life": [
+   "Slice of life",
+   "Slice of Life"
+  ],
+  "tv.search_genre_sports": [
+   "Sports",
+   "Sport"
+  ],
+  "tv.search_genre_supernatural": [
+   "Supernatural",
+   "Übernatürlich"
+  ],
+  "tv.search_genre_thriller": [
+   "Thriller",
+   "Thriller"
+  ],
+  "tv.search_genre_animation": [
+   "Animation",
+   "Animation"
+  ],
+  "tv.search_genre_crime": [
+   "Crime",
+   "Krimi"
+  ],
+  "tv.search_genre_documentary": [
+   "Documentary",
+   "Dokumentarfilm"
+  ],
+  "tv.search_genre_family": [
+   "Family",
+   "Familie"
+  ],
+  "tv.search_genre_history": [
+   "History",
+   "Historie"
+  ],
+  "tv.search_genre_tv_movie": [
+   "TV movie",
+   "TV-Film"
+  ],
+  "tv.search_genre_war": [
+   "War",
+   "Krieg"
+  ],
+  "tv.search_genre_western": [
+   "Western",
+   "Western"
+  ],
+  "tv.search_genre_kids": [
+   "Kids",
+   "Kinder"
+  ],
+  "tv.search_genre_news": [
+   "News",
+   "Nachrichten"
+  ],
+  "tv.search_genre_reality": [
+   "Reality",
+   "Reality"
+  ],
+  "tv.search_genre_soap": [
+   "Soap",
+   "Seifenoper"
+  ],
+  "tv.search_genre_talk": [
+   "Talk",
+   "Talk"
+  ],
+  "tv.search_genre_politics": [
+   "Politics",
+   "Politik"
+  ],
   "tv.anime_seasons_count": [
    "{0} seasons",
    "{0} Staffeln"

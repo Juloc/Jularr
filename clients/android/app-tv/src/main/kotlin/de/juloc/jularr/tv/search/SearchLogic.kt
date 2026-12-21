@@ -69,8 +69,8 @@ internal object SearchLogic {
 
     private fun comparator(sort: Int): Comparator<HomeCard>? = when (sort) {
         SortId.SCORE -> compareByDescending<HomeCard> { it.rating ?: Double.NEGATIVE_INFINITY }
-        SortId.RELEASED -> compareByDescending { it.year ?: Int.MIN_VALUE }
-        SortId.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        SortId.RELEASED -> compareByDescending<HomeCard> { it.year ?: Int.MIN_VALUE }
+        SortId.TITLE -> compareBy<HomeCard, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
         else -> null
     }
 

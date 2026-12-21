@@ -23,7 +23,7 @@ class SearchLogicTest {
         assertEquals(listOf(1, 3, 4, 5, 9), all.genres)
         assertEquals(listOf("US", "DE", "JP", "KR"), all.countries)
         assertEquals(listOf(2, 3, 6, 7), all.sorts)
-        assertEquals(anime.sorts, SearchLogic.options(TvContentFilter.ANIME, known).sorts)
+        assertEquals(listOf(2, 1, 3, 4, 5, 6, 7), SearchLogic.options(TvContentFilter.ANIME, known).sorts)
     }
 
     @Test fun popularityComesFirstInTheSortMenu() {
