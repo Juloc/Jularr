@@ -5180,6 +5180,8 @@ namespace Jularr.Frontend.Localization
             new("tv.favorites_filter_empty", "Nothing in this view."),
             new("tv.favorites_unreachable", "Favorites are not reachable right now."),
             new("tv.favorites_remove", "Remove"),
+            new("tv.favorites_title", "Favorites"),
+            new("tv.rail_account_switch", "Switch account"),
             new("tv.search_genre", "Genre"),
             new("tv.search_year", "Year"),
             new("tv.search_country", "Country"),

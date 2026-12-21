@@ -1,6 +1,15 @@
 package de.juloc.jularr.tv.grid
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.TvCardSize
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvGridLoadMoreNearEnd
 import de.juloc.jularr.tv.TvLoadingCircle
@@ -48,6 +58,7 @@ import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.TvPosterCard
 import de.juloc.jularr.tv.home.HomeCard
 import de.juloc.jularr.tv.home.HomeCardMenu
+import de.juloc.jularr.tv.home.HomeDimens
 import de.juloc.jularr.tv.home.HomeMenuRequest
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeMenu
@@ -58,6 +69,8 @@ import kotlinx.coroutines.launch
 
 private const val FOCUS_FRAMES = 20
 private const val CARD = "card"
+/** A poster is 2:3. */
+private const val POSTER_HEIGHT = 1.5f
 
 /** What a list page hands to [TitleGrid]: its cards (already narrowed to the chosen view) and the state around them. */
 internal class TitleGridContent(
@@ -78,7 +91,7 @@ internal class TitleGridContent(
  * A header (pills) on top and a grid of posters below, with the states and the hold menu of Search. The remote lands on the first
  * card, or on the card it left when the viewer comes back; BACK goes to the first card before it leaves the page.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun TitleGrid(
     content: TitleGridContent,
@@ -151,14 +164,24 @@ internal fun TitleGrid(
     ) {
         Column(Modifier.fillMaxSize().padding(start = SearchDimens.Start)) {
             header()
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                if (cards.isNotEmpty()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxSize()) {
+                // Room under the last row, so it too can stand at the top of the grid.
+                val lastRowRoom = (maxHeight - SearchDimens.GridTop - SearchDimens.CardWidth * POSTER_HEIGHT - TvCardSize.PosterCaptionHeight)
+                    .coerceAtLeast(SearchDimens.GridBottom)
+                val rowTop = with(LocalDensity.current) { SearchDimens.GridTop.toPx() }
+                // The row the remote is in stands where the first row stood: no half row is left under the pills.
+                val rowAtTop = remember(rowTop) {
+                    object : BringIntoViewSpec {
+                        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - rowTop
+                    }
+                }
+                if (cards.isNotEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides rowAtTop) {
                     LazyVerticalGrid(
                         columns = GridCells.FixedSize(SearchDimens.CardWidth),
                         state = gridState,
                         modifier = Modifier.fillMaxSize().alpha(if (content.loading) SearchDimens.DimmedAlpha else 1f)
                             .onFocusChanged { inGrid = it.hasFocus },
-                        contentPadding = PaddingValues(top = SearchDimens.GridTop, end = SearchDimens.GridEnd, bottom = SearchDimens.GridBottom),
+                        contentPadding = PaddingValues(top = SearchDimens.GridTop, end = SearchDimens.GridEnd, bottom = lastRowRoom),
                         horizontalArrangement = Arrangement.spacedBy(SearchDimens.CardGap),
                         verticalArrangement = Arrangement.spacedBy(SearchDimens.RowGap),
                     ) {
@@ -209,6 +232,26 @@ internal fun TitleGrid(
                 }),
             )
         }
+    }
+}
+
+/** A list page's heading over its pills. */
+@Composable
+internal fun GridHeader(title: String, pills: @Composable RowScope.() -> Unit) {
+    Column(Modifier.padding(top = GridDimens.TitleTop)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontSize = GridDimens.TitleSize,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(
+            Modifier.padding(top = SearchDimens.PillsTop),
+            horizontalArrangement = Arrangement.spacedBy(HomeDimens.ChipGap),
+            verticalAlignment = Alignment.CenterVertically,
+            content = pills,
+        )
     }
 }
 

@@ -256,6 +256,8 @@
     <string name="tv_favorites_filter_empty">Nothing in this view.</string>
     <string name="tv_favorites_unreachable">Favorites are not reachable right now.</string>
     <string name="tv_favorites_remove">Remove</string>
+    <string name="tv_favorites_title">Favorites</string>
+    <string name="tv_rail_account_switch">Switch account</string>
     <string name="tv_search_genre">Genre</string>
     <string name="tv_search_year">Year</string>
     <string name="tv_search_country">Country</string>

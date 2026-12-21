@@ -1,9 +1,5 @@
 package de.juloc.jularr.tv.library
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
@@ -14,30 +10,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvPillTab
-import de.juloc.jularr.tv.grid.GridDimens
+import de.juloc.jularr.tv.grid.GridHeader
 import de.juloc.jularr.tv.grid.GridUiState
 import de.juloc.jularr.tv.grid.GridViewModel
 import de.juloc.jularr.tv.grid.TitleGrid
 import de.juloc.jularr.tv.grid.TitleGridContent
-import de.juloc.jularr.tv.home.HomeDimens
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.search.SearchChoice
-import de.juloc.jularr.tv.search.SearchDimens
 import de.juloc.jularr.tv.search.SearchPillMenu
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.launch
@@ -121,28 +111,15 @@ private fun LibraryScreen(
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
         header = {
-            Column(Modifier.padding(top = GridDimens.TitleTop)) {
-                Text(
-                    tvString(R.string.tv_library_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontSize = GridDimens.TitleSize,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Row(
-                    Modifier.padding(top = SearchDimens.PillsTop),
-                    horizontalArrangement = Arrangement.spacedBy(HomeDimens.ChipGap),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Types.forEach { type ->
-                        TvPillTab(tvString(type.labelRes), selected = filter.type == type, onClick = { viewModel.setFilter(filter.withType(type)) })
-                    }
-                    if (state.options.isNotEmpty() || filter.genre != null) {
-                        MenuPill(LibraryMenu.GENRE, filter.genre ?: tvString(R.string.tv_library_genre), filter.genre != null)
-                    }
-                    MenuPill(LibraryMenu.SORT, tvString(filter.sort.label), filter.sort != LibrarySort.ADDED)
-                    MenuPill(LibraryMenu.SEEN, tvString(filter.seen.label), filter.seen != LibrarySeen.ALL)
+            GridHeader(tvString(R.string.tv_library_title)) {
+                Types.forEach { type ->
+                    TvPillTab(tvString(type.labelRes), selected = filter.type == type, onClick = { viewModel.setFilter(filter.withType(type)) })
                 }
+                if (state.options.isNotEmpty() || filter.genre != null) {
+                    MenuPill(LibraryMenu.GENRE, filter.genre ?: tvString(R.string.tv_library_genre), filter.genre != null)
+                }
+                MenuPill(LibraryMenu.SORT, tvString(filter.sort.label), filter.sort != LibrarySort.ADDED)
+                MenuPill(LibraryMenu.SEEN, tvString(filter.seen.label), filter.seen != LibrarySeen.ALL)
             }
         },
         overlay = { origin ->

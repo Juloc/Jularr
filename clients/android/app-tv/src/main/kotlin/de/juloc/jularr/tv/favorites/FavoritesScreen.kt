@@ -1,24 +1,20 @@
 package de.juloc.jularr.tv.favorites
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvPillTab
 import de.juloc.jularr.tv.grid.FAVORITES_PAGE
+import de.juloc.jularr.tv.grid.GridHeader
 import de.juloc.jularr.tv.grid.GridViewModel
 import de.juloc.jularr.tv.grid.TitleGrid
 import de.juloc.jularr.tv.grid.TitleGridContent
-import de.juloc.jularr.tv.home.HomeDimens
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.tvString
 
@@ -63,7 +59,7 @@ internal fun FavoritesRoute(
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
         header = {
-            Row(Modifier.padding(top = HomeDimens.EdgeTop), horizontalArrangement = Arrangement.spacedBy(HomeDimens.ChipGap)) {
+            GridHeader(tvString(R.string.tv_favorites_title)) {
                 FavoritesView.entries.forEach { option ->
                     val label = when (option) {
                         FavoritesView.ALL -> R.string.tv_favorites_all

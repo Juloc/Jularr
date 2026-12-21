@@ -81,7 +81,7 @@ private val sidebarItems = listOf(
     TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Outlined.Home, "home"),
     TvSidebarItem(TvRoute.Library, R.string.tv_library_title, LibraryBooksIcon, "library"),
     TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.BookmarkBorder, "watchlist"),
-    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_profile_switch_profile, Icons.Outlined.AccountCircle, "profile_select"),
+    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_rail_account_switch, Icons.Outlined.AccountCircle, "profile_select"),
     TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Tune, "settings"),
 ).associateBy { it.route }
 
