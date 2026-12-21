@@ -3,6 +3,7 @@ package de.juloc.jularr.tv
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import java.io.File
 
 /**
  * The clean-start entry point starts with device pairing, not the legacy cookie login.
@@ -15,13 +16,14 @@ class TvMainActivity : ComponentActivity() {
         val settings = TvServerSettings(applicationContext)
         val sessionStore = TvSessionStore(applicationContext)
         val deviceSession = TvV1DeviceSession(sessionStore)
+        val capabilityStore = TvCapabilitiesStore(TvJsonFiles(File(filesDir, "capabilities")))
         TvTexts.restore(applicationContext)
         TvMenu.restore(applicationContext)
         TvLook.restore(applicationContext)
 
         setContent {
             JularrTvTheme {
-                TvV1EntryHost(settings, deviceSession) {
+                TvV1EntryHost(settings, deviceSession, capabilityStore) {
                         origin, capabilities, onExpired, onProfileChanged, onSignOut, onChangeServer, onSwitchAccount ->
                     TvV1CatalogHost(
                         origin, capabilities, deviceSession, onExpired,
