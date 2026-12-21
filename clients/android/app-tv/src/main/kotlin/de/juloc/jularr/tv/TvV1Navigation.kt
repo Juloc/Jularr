@@ -6,7 +6,7 @@ package de.juloc.jularr.tv
  * Never conflate WorkId, WorkUnitId or MediaAssetId.
  */
 internal enum class TvV1CatalogPage {
-    Home, Search, Discover, Watchlist, Settings, Statistics, Sessions, ProfileSelect,
+    Home, Search, Discover, Library, Watchlist, Settings, Statistics, Sessions, ProfileSelect,
     Details, Episode, Credits, Person, MovieEditions, PlaybackPending, Player,
 }
 
@@ -41,7 +41,8 @@ internal object TvV1Navigation {
         val destination = TvV1NavigationEntry(next, workId, personId, workUnitId)
         if (state.current == destination) return state
         // The original TV sidebar replaces roots instead of retaining other accounts' history.
-        if (next == TvV1CatalogPage.Home || next == TvV1CatalogPage.Watchlist ||
+        if (next == TvV1CatalogPage.Home || next == TvV1CatalogPage.Library ||
+            next == TvV1CatalogPage.Watchlist ||
             next == TvV1CatalogPage.Settings
         ) return TvV1NavigationState(destination)
         // A route's exact identity travels with the backstack.
@@ -65,7 +66,8 @@ internal object TvV1Navigation {
             TvV1CatalogPage.Statistics -> TvV1CatalogPage.Settings
             TvV1CatalogPage.Sessions -> TvV1CatalogPage.Settings
             TvV1CatalogPage.Details, TvV1CatalogPage.ProfileSelect,
-            TvV1CatalogPage.Watchlist, TvV1CatalogPage.Settings -> TvV1CatalogPage.Home
+            TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist,
+            TvV1CatalogPage.Settings -> TvV1CatalogPage.Home
         }
         return TvV1NavigationState(TvV1NavigationEntry(fallback))
     }

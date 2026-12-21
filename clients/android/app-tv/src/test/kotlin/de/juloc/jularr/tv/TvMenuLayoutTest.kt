@@ -8,7 +8,7 @@ class TvMenuLayoutTest {
     @Test
     fun anOldServerKeepsTheAppsOwnMenu() {
         val layout = TvMenuLayout.choose(null)
-        assertEquals(listOf(TvRoute.Search, TvRoute.Home, TvRoute.Watchlist), layout.main)
+        assertEquals(listOf(TvRoute.Search, TvRoute.Home, TvRoute.Library, TvRoute.Watchlist), layout.main)
         assertEquals(listOf(TvRoute.ProfileSelect, TvRoute.Settings), layout.footer)
     }
 
@@ -23,6 +23,12 @@ class TvMenuLayoutTest {
         ))
         assertEquals(listOf(TvRoute.Home, TvRoute.Search), layout.main)
         assertEquals(listOf(TvRoute.Settings), layout.footer)
+    }
+
+    @Test
+    fun libraryStandsBeforeFavorites_thoughNoServerNamesItYet() {
+        val layout = TvMenuLayout.choose(listOf(TvMenuEntryV1("home", "main"), TvMenuEntryV1("watchlist", "main")))
+        assertEquals(listOf(TvRoute.Home, TvRoute.Library, TvRoute.Watchlist), layout.main)
     }
 
     @Test
