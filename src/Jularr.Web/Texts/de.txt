@@ -562,3 +562,22 @@ languages.hint.added = Sprache hinzugefügt. Schalte sie an, sobald sie überset
 languages.err.duplicate_value = Dieses Kürzel gibt es schon.
 languages.err.invalid_locale = Das ist kein Sprachkürzel.
 languages.err.invalid_transition = Englisch bleibt an, oder eine Sprache wurde zwischendurch geändert. Öffne die Seite neu.
+
+# Text catalog (LanguageTextsPage, LanguageTextPage)
+texts.title = Texte
+texts.search = Schlüssel oder Text suchen
+texts.search_label = Texte durchsuchen
+texts.filters = Texte filtern
+texts.filter.all = Alle
+texts.filter.missing = Nur fehlende
+texts.col.key = Schlüssel
+texts.col.text = Text
+texts.missing = Fehlt
+texts.empty = Keine Texte gefunden
+texts.english = Englisch
+texts.translation = Übersetzung
+texts.hint.saved = Text gespeichert.
+texts.err.invalid_placeholders = Die Übersetzung muss dieselben Platzhalter in geschweiften Klammern haben wie das Englische.
+texts.err.outdated_version = Dieser Text hat sich zwischendurch geändert. Öffne ihn neu.
+texts.err.unknown_reference = Diese Sprache ist ausgeschaltet. Schalte sie zuerst an.
+texts.err.invalid_transition = Dieser Text kann jetzt nicht gespeichert werden. Öffne ihn neu.

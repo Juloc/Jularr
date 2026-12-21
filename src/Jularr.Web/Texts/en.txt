@@ -562,3 +562,22 @@ languages.hint.added = Language added. Switch it on once it is translated.
 languages.err.duplicate_value = This code is already in the list.
 languages.err.invalid_locale = This is not a language code.
 languages.err.invalid_transition = English stays on, or a language was changed meanwhile. Open the page again.
+
+# Text catalog (LanguageTextsPage, LanguageTextPage)
+texts.title = Texts
+texts.search = Search key or text
+texts.search_label = Search the texts
+texts.filters = Filter the texts
+texts.filter.all = All
+texts.filter.missing = Missing only
+texts.col.key = Key
+texts.col.text = Text
+texts.missing = Missing
+texts.empty = No texts found
+texts.english = English
+texts.translation = Translation
+texts.hint.saved = Text saved.
+texts.err.invalid_placeholders = The translation must keep the same placeholders in curly braces as the English.
+texts.err.outdated_version = This text changed meanwhile. Open it again.
+texts.err.unknown_reference = This language is switched off. Switch it on first.
+texts.err.invalid_transition = This text cannot be saved now. Open it again.
