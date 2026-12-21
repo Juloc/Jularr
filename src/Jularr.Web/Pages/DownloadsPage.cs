@@ -71,7 +71,6 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // pause all (or resume all when everything stands): the one main action, the other and the old page behind the "⋮" (UI-30)
-        foreach (var form in PauseForms(Overview, _client)) page.Add(form);
         var allPaused = _clients.Sum(client => client.QueueCount) > 0 && _clients.Sum(client => client.PausedCount) == _clients.Sum(client => client.QueueCount);
         var pause = new Button("downloads.pause_all", allPaused ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause };
         var resume = new Button("downloads.resume_all", allPaused ? ButtonKind.Primary : ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon };
@@ -101,6 +100,8 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
         });
+        // the two forms of pause all and resume all stand last: empty forms in the page's stack would each add a gap under the tabs (the owner, 21 Dec)
+        foreach (var form in PauseForms(Overview, _client)) page.Add(form);
     }
 
     // ---- the tiles: the whole, then one per client ----
@@ -126,7 +127,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var all = series.Count == 0 ? null : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
         var boxes = new List<NumberBox>
         {
-            new(Ic.Down, Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
+            new("download", Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
             {
                 ShowIcon = true, Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)),
                 Spark = all, SparkLabel = h.Plain("downloads.chart.speed"),
@@ -165,10 +166,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     private static string ClientIcon(DownloadClientV1 client) => client.DownloadClientKindId switch
     {
-        DownloadClientKind.Usenet => Ic.Archive,
+        DownloadClientKind.Usenet => "cloud",
         DownloadClientKind.Torrent => Ic.Share,
         DownloadClientKind.Direct => Ic.Globe,
-        _ => Ic.Down,
+        _ => "download",
     };
 
     // the tag's icon says the way without its colour (UI-08): a shield for the VPN, a warning without a tunnel, a globe for direct
