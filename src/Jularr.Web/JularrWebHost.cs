@@ -33,6 +33,8 @@ public static class JularrWebHost
         Embeddable = true,
         ActionsDock = true,
         Registration = new RegistrationOptions { Role = "member" },
+        // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
+        Setup = JularrSetup.Steps,
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
