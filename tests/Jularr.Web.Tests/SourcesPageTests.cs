@@ -46,7 +46,7 @@ public sealed class SourcesPageTests
         Assert.True(body.IndexOf("Indexer", StringComparison.Ordinal) < body.IndexOf("Made-up indexer", StringComparison.Ordinal));
         Assert.Contains("Priorität 7", body);
         Assert.Contains("href=\"/admin/sources/add\"", body);
-        Assert.Contains("AcquisitionConnectionId=11", body);
+        Assert.Contains("href=\"/admin/sources/11\"", body);
         Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", body);
         Assert.DoesNotContain("<style", body);
 
@@ -76,6 +76,7 @@ public sealed class SourcesPageTests
         Assert.Contains("Project Gutenberg", picker);
         Assert.Contains("Aus Prowlarr übernehmen", picker);
         Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", picker);
+        Assert.Contains("href=\"/admin/sources/new?type=", picker);
 
         var (refused, _) = await PostAsync(app, "/admin/sources/add", admin, false);
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
