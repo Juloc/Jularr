@@ -55,6 +55,8 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadCalendarV1 read) 
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try { _entries = [.. await read.ExecuteAsync<BaseDataList<CalendarEntryV1>>(new ReadCalendarParametersV1(_monday, 7), c.Ct)]; }
         catch (SecurityException) { /* the Library or Calendar module is off: nothing comes */ }
+        // an account without its one profile cannot use the user services: the same answer as no account
+        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
     }
 
     // "Mine": titles on the person's watchlist or requested by them (the service also lists titles that are only in the library)
