@@ -80,7 +80,7 @@ namespace Jularr.Backend.Tests
             using var own = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
             Assert.AreEqual(HttpStatusCode.OK, own.StatusCode, await own.Content.ReadAsStringAsync());
             var read = (await own.Content.ReadFromJsonAsync<RequestStateV1>())!;
-            Assert.AreEqual((RequestStateType.Searching, "en"), (read.RequestStateTypeId, read.SearchLanguage));
+            Assert.AreEqual((RequestStateType.Searching, "de"), (read.RequestStateTypeId, read.SearchLanguage));
         }
 
         private static CandidateEvaluation Evaluation(string title, string[] languages, ReleaseIdentityEvidence identity, string? safety = null)
