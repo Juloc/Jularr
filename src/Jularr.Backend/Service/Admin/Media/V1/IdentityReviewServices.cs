@@ -36,6 +36,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         FROM
                             jsonb_array_elements(match."Candidates") AS candidate
                     ) AS "CandidateLabels",
+                    ARRAY(SELECT coalesce(candidate ->> 'Title', '') FROM jsonb_array_elements(match."Candidates") AS candidate) AS "CandidateTitles",
+                    ARRAY(SELECT coalesce(candidate ->> 'Year', '') FROM jsonb_array_elements(match."Candidates") AS candidate) AS "CandidateYears",
+                    ARRAY(SELECT coalesce(candidate ->> 'Format', '') FROM jsonb_array_elements(match."Candidates") AS candidate) AS "CandidateFormats",
+                    ARRAY(SELECT coalesce(candidate ->> 'Cover', '') FROM jsonb_array_elements(match."Candidates") AS candidate) AS "CandidateImages",
+                    (SELECT (array_agg(fact."Value" ORDER BY fact."IsManual" DESC))[1] FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Poster') AS "PosterUrl",
                     EXISTS (
                         SELECT
                             1
