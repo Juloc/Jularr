@@ -46,6 +46,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -90,7 +91,7 @@ fun TvPlayerScreen(
     nextEpisodeTitle: String? = null,
     onPreviousEpisode: () -> Unit = {},
     onNextEpisode: () -> Unit = {},
-    onPlaybackFailure: (positionMs: Long) -> Unit = {},
+    onPlaybackFailure: (positionMs: Long, failure: TvPlaybackFailure) -> Unit = { _, _ -> },
     playbackError: String? = null,
     onRetryPlayback: () -> Unit = {},
     canOpenOnPhone: Boolean = false,
@@ -202,7 +203,11 @@ fun TvPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                currentOnPlaybackFailure(player.player.currentPosition.coerceAtLeast(0))
+                val format = (error as? ExoPlaybackException)?.rendererFormat
+                currentOnPlaybackFailure(
+                    player.player.currentPosition.coerceAtLeast(0),
+                    TvPlaybackFailure(error.errorCode, format?.sampleMimeType),
+                )
             }
         }
         player.player.addListener(listener)

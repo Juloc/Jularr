@@ -88,6 +88,7 @@ internal fun TvV1PlaybackHost(
     var storageWakeMessage by remember(mediaAssetId) { mutableStateOf<String?>(null) }
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
+    var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
     var closeFailed by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
@@ -144,7 +145,11 @@ internal fun TvV1PlaybackHost(
                 plan = null
             }
             val current = retryWhileStorageWaking(
-                start = { api.start(mediaAssetId, TvV1PlaybackCapabilities.read(), audioStreamIndex) },
+                start = { api.start(
+                        mediaAssetId,
+                        TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.failedCodecs),
+                        audioStreamIndex,
+                    ) },
                 onWaiting = { attempt, maximum ->
                     storageWakeMessage = "NAS wird geweckt – Versuch $attempt von $maximum …"
                 },
@@ -690,9 +695,17 @@ internal fun TvV1PlaybackHost(
                 val autoplayTarget = if (playbackPreferences?.autoplayNext == true) nextAsset else null
                 completePlayback(completed = true, navigateTo = autoplayTarget)
             },
-            onPlaybackFailure = { position ->
+            onPlaybackFailure = { position, failure ->
                 positionMs = position
-                error = "Media3 konnte diesen Stream nicht wiedergeben."
+                val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
+                if (next is TvPlaybackFallback.RetryWithout) {
+                    // The server converts what this TV cannot decode; the new session resumes at the saved position.
+                    TvV1PlaybackFallback.failedCodecs += next.codec
+                    convertedOnce = true
+                    retry += 1
+                } else {
+                    error = PLAIN_PLAYBACK_ERROR
+                }
             },
             onPlaybackSpeedChanged = {
                 val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble())
@@ -737,3 +750,6 @@ internal fun TvV1PlaybackHost(
 /** Only actual server labels from the next/previous playback asset may be shown. */
 internal fun tvV1PlaybackAssetTitle(asset: TvV1PlaybackAssetInfo): String =
     asset.unitTitle?.takeIf(String::isNotBlank) ?: asset.canonicalTitle
+
+/** An `error` value of this kind shows the plain viewer sentence instead of a technical message. */
+private const val PLAIN_PLAYBACK_ERROR = ""
