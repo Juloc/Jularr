@@ -7,6 +7,7 @@ using Jularr.Backend.Data.System.Acquisition.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Service.Core;
+using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.Admin.Activity.V1
 {
@@ -192,11 +193,13 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
     {
         private readonly VpnTunnels _tunnels;
         private readonly TimeProvider _time;
+        private readonly ILogger<RecordDownloadSpeedsV1> _logger;
 
-        internal RecordDownloadSpeedsV1(VpnTunnels tunnels, TimeProvider time)
+        internal RecordDownloadSpeedsV1(VpnTunnels tunnels, TimeProvider time, ILogger<RecordDownloadSpeedsV1> logger)
         {
             _tunnels = tunnels;
             _time = time;
+            _logger = logger;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -207,18 +210,33 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override async Task<IServiceOutput> OnExecute()
         {
             var now = _time.GetUtcNow().UtcDateTime;
-            var traffic = _tunnels.TakeTrafficDeltas();
             var saved = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                // What the tunnels moved since the last pass, every pass, apart from whether a client is switched on.
-                await ctx.SaveVpnTrafficSamplesAsync(new VpnTrafficSaveData([.. traffic.Select(t => t.ProfileId)], [.. traffic.Select(t => t.Received)], [.. traffic.Select(t => t.Sent)],
-                        DownloadStatisticsMath.BucketStart(now), DownloadStatisticsMath.RetentionCutoff(now)), ct);
                 var rates = await ctx.ReadDownloadClientRatesAsync(ct);
                 if (rates.Count == 0) return false;
                 await ctx.SaveDownloadSpeedSamplesAsync(new DownloadSpeedSaveData([.. rates.Select(rate => ReadDownloadClientsV1.Key(rate.DownloadClientKindId, rate.AcquisitionConnectionId))],
                     [.. rates.Select(rate => rate.BytesPerSecond)], DownloadStatisticsMath.BucketStart(now), DownloadStatisticsMath.RetentionCutoff(now)), ct);
                 return true;
             }, CancellationToken);
+
+            // What the tunnels moved goes in after the speeds, in its own batch: a failure here (for example a profile deleted meanwhile) never stops the speeds,
+            // and the baseline moves only after the save, so the next pass counts the same bytes again.
+            var take = _tunnels.TakeTrafficDeltas();
+            try
+            {
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.SaveVpnTrafficSamplesAsync(new VpnTrafficSaveData([.. take.Deltas.Select(t => t.ProfileId)], [.. take.Deltas.Select(t => t.Received)],
+                        [.. take.Deltas.Select(t => t.Sent)], DownloadStatisticsMath.BucketStart(now), DownloadStatisticsMath.RetentionCutoff(now)), ct);
+                    return true;
+                }, CancellationToken);
+                _tunnels.CommitTraffic(take);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogWarning(exception, "The VPN traffic samples were not saved; the next pass counts them again.");
+            }
+
             return new UpdateResult(saved);
         }
     }

@@ -63,29 +63,39 @@ namespace Jularr.Backend.Service.Core
 
         private readonly Dictionary<long, (long Received, long Sent)> _lastCounters = [];
 
-        // What each running tunnel moved since the last call (in memory per profile); the first look at a tunnel moved nothing, a counter that went down is a restart.
-        // Without any tunnel the list is empty and the memory is cleared. Called by one worker pass at a time.
-        internal IReadOnlyList<(long ProfileId, long Received, long Sent)> TakeTrafficDeltas()
+        // What each running tunnel moved since the last committed look (in memory per profile); the first look at a tunnel moved nothing, a counter that went down is a restart.
+        // The baseline stays where it is until CommitTraffic: a failed save counts the same bytes again on the next pass. Called by one worker pass at a time.
+        internal VpnTrafficTake TakeTrafficDeltas()
         {
             lock (_lastCounters)
             {
                 var deltas = new List<(long, long, long)>();
-                var seen = new HashSet<long>();
+                var next = new Dictionary<long, (long Received, long Sent)>();
                 foreach (var (profileId, tunnel) in _tunnels)
                 {
                     var snapshot = tunnel.Snapshot();
-                    seen.Add(profileId);
                     var known = _lastCounters.TryGetValue(profileId, out var before);
                     var received = DownloadStatisticsMath.CounterDelta(known ? before.Received : null, snapshot.ReceivedBytes);
                     var sent = DownloadStatisticsMath.CounterDelta(known ? before.Sent : null, snapshot.SentBytes);
-                    _lastCounters[profileId] = (snapshot.ReceivedBytes, snapshot.SentBytes);
+                    next[profileId] = (snapshot.ReceivedBytes, snapshot.SentBytes);
                     if (received > 0 || sent > 0) deltas.Add((profileId, received, sent));
                 }
 
-                foreach (var gone in _lastCounters.Keys.Where(id => !seen.Contains(id)).ToList()) _lastCounters.Remove(gone);
-                return deltas;
+                return new VpnTrafficTake(deltas, next);
             }
         }
+
+        // The new baseline once the deltas of the take are saved; tunnels that are gone leave the memory.
+        internal void CommitTraffic(VpnTrafficTake take)
+        {
+            lock (_lastCounters)
+            {
+                _lastCounters.Clear();
+                foreach (var (profileId, counters) in take.Next) _lastCounters[profileId] = counters;
+            }
+        }
+
+        internal sealed record VpnTrafficTake(IReadOnlyList<(long ProfileId, long Received, long Sent)> Deltas, IReadOnlyDictionary<long, (long Received, long Sent)> Next);
 
         // The verified tunnels as the route policy reads them: alive by its pings, its exit measured and not the host's own address.
         internal IReadOnlyList<VpnProfileHealth> Health() => [.. _tunnels.Values.Select(tunnel => tunnel.Health()).OfType<VpnProfileHealth>()];
