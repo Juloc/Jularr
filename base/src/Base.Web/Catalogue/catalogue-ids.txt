@@ -67,6 +67,7 @@ file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
 filter-sheet
+flag
 flash
 folding-card
 foot-bar-of-a-step-flow
