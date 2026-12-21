@@ -48,12 +48,17 @@ public sealed class RequestsPage(BaseSessionBridge bridge, ReadRequestsV1 read) 
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         // each filter is paged on its own, so a request shows on exactly one page; the rows of one page are put in order of their date
         var rows = new List<RequestDetailsV1>();
-        foreach (var filter in Filters(_list))
+        try
         {
-            var result = await read.ExecuteAsync<Jularr.Backend.Data.PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize, filter), c.Ct);
-            rows.AddRange(result.Items);
-            _more |= result.Items.Count == PageSize;
+            foreach (var filter in Filters(_list))
+            {
+                var result = await read.ExecuteAsync<Jularr.Backend.Data.PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize, filter), c.Ct);
+                rows.AddRange(result.Items);
+                _more |= result.Items.Count == PageSize;
+            }
         }
+        // an account without its one profile cannot use the user services: the same answer as no account
+        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return; }
         _items = [.. rows.OrderByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id)];
     }
 
