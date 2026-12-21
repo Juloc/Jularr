@@ -1,74 +1,127 @@
 package de.juloc.jularr.tv
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.Glow
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
 
 /** Sizes of the shared cards, so every row on every screen lines up. */
 internal object TvCardSize {
     val PosterWidth: Dp = 136.dp
     val WideWidth: Dp = 224.dp
     val RowSpacing: Dp = 20.dp
+    val Corner: Dp = 7.dp
+    val PosterCaptionHeight: Dp = 22.dp
+    val WideCaptionHeight: Dp = 52.dp
+    val CaptionGap: Dp = 6.dp
+    val ProgressHeight: Dp = 3.dp
+    val ProgressInset: Dp = 8.dp
+    val MarkSize: Dp = 18.dp
+    val MarkInset: Dp = 5.dp
+    val MarkIcon: Dp = 12.dp
+    val CaptionTitleSize = 12.5.sp
+    val CaptionLineSize = 11.sp
+    const val FocusScaleMillis = 100
 }
 
-private val CardShape = RoundedCornerShape(10.dp)
+private val CardShape = RoundedCornerShape(TvCardSize.Corner)
 
 /**
- * Native Android TV focus: the card grows, gets a bright outline and a soft glow, like the system launcher.
- * The outline color comes from the theme, never a literal.
+ * A card the remote can land on: it grows a little and gets a white ring with a gap, nothing else.
+ * Only this card recomposes when it gains or loses focus.
  */
 @Composable
 private fun TvMediaCard(
     onClick: () -> Unit,
     modifier: Modifier,
+    ratio: Float,
     focusRequester: FocusRequester?,
     onFocused: () -> Unit,
-    content: @Composable () -> Unit,
+    captionHeight: Dp,
+    caption: @Composable (focused: Boolean) -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val outline = MaterialTheme.colorScheme.onSurface
-    Card(
-        onClick = onClick,
-        modifier = modifier
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { if (it.isFocused) onFocused() },
-        shape = CardDefaults.shape(CardShape),
-        colors = CardDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        scale = CardDefaults.scale(focusedScale = 1.08f),
-        border = CardDefaults.border(
-            focusedBorder = Border(BorderStroke(3.dp, outline), shape = CardShape),
-        ),
-        glow = CardDefaults.glow(
-            focusedGlow = Glow(elevationColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), elevation = 12.dp),
-        ),
-    ) {
-        content()
+    var focused by remember { mutableStateOf(false) }
+    val scale = animateFloatAsState(if (focused) TvFocusRing.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
+    val ring = MaterialTheme.colorScheme.onSurface
+    val surface = MaterialTheme.colorScheme.surfaceVariant
+    Column(modifier) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (it.isFocused) onFocused()
+                }
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                }
+                .tvFocusRing(ring, TvCardSize.Corner) { focused }
+                .clip(CardShape)
+                .background(surface)
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
+            content = content,
+        )
+        if (captionHeight > 0.dp) {
+            Box(Modifier.fillMaxWidth().height(captionHeight).padding(top = TvCardSize.CaptionGap)) { caption(focused) }
+        }
     }
 }
 
-/** A bare 2:3 poster. Its title and details show in the screen's spotlight while it has focus, not under it. */
+/** A quiet mark in the corner of a poster whose title is not in the library. */
+@Composable
+private fun BoxScope.NotInLibraryMark() {
+    Box(
+        Modifier.align(Alignment.TopEnd).padding(TvCardSize.MarkInset).size(TvCardSize.MarkSize)
+            .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.Add, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(TvCardSize.MarkIcon))
+    }
+}
+
+/**
+ * A 2:3 poster. With a [caption] (title and year) a line is always reserved under it and the text shows while the card has
+ * focus, so nothing moves; [notInLibrary] adds the quiet mark.
+ */
 @Composable
 internal fun TvPosterCard(
     title: String,
@@ -80,9 +133,20 @@ internal fun TvPosterCard(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     fillWidth: Boolean = false,
+    width: Dp = TvCardSize.PosterWidth,
+    caption: String? = null,
+    notInLibrary: Boolean = false,
 ) {
-    val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(TvCardSize.PosterWidth)
-    TvMediaCard(onClick, modifier.then(size).aspectRatio(2f / 3f), focusRequester, onFocused) {
+    val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width)
+    TvMediaCard(
+        onClick = onClick,
+        modifier = modifier.then(size),
+        ratio = 2f / 3f,
+        focusRequester = focusRequester,
+        onFocused = onFocused,
+        captionHeight = if (caption != null) TvCardSize.PosterCaptionHeight else 0.dp,
+        caption = { focused -> if (focused && caption != null) CaptionText(caption) },
+    ) {
         TvArtwork(
             url = imageUrl,
             serverOrigin = serverOrigin,
@@ -90,10 +154,14 @@ internal fun TvPosterCard(
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
         )
+        if (notInLibrary) NotInLibraryMark()
     }
 }
 
-/** A bare 16:9 still with an optional progress bar laid over its bottom edge. */
+/**
+ * A 16:9 still with an optional progress bar on its bottom edge. With a [captionTitle] two lines of title and one line
+ * ([captionLine]) are always reserved under it.
+ */
 @Composable
 internal fun TvWideCard(
     title: String,
@@ -105,31 +173,53 @@ internal fun TvWideCard(
     progress: Float? = null,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
+    width: Dp = TvCardSize.WideWidth,
+    captionTitle: String? = null,
+    captionLine: String? = null,
 ) {
-    TvMediaCard(onClick, modifier.width(TvCardSize.WideWidth).aspectRatio(16f / 9f), focusRequester, onFocused) {
-        Box(Modifier.fillMaxSize()) {
-            TvArtwork(
-                url = imageUrl,
-                serverOrigin = serverOrigin,
-                requestHeaders = requestHeaders,
-                contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (progress != null) {
+    TvMediaCard(
+        onClick = onClick,
+        modifier = modifier.width(width),
+        ratio = 16f / 9f,
+        focusRequester = focusRequester,
+        onFocused = onFocused,
+        captionHeight = if (captionTitle != null) TvCardSize.WideCaptionHeight else 0.dp,
+        caption = {
+            Column {
+                CaptionText(captionTitle.orEmpty(), maxLines = 2, bright = true)
+                if (captionLine != null) CaptionText(captionLine, bright = false)
+            }
+        },
+    ) {
+        TvArtwork(
+            url = imageUrl,
+            serverOrigin = serverOrigin,
+            requestHeaders = requestHeaders,
+            contentDescription = title,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (progress != null) {
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(TvCardSize.ProgressInset).fillMaxWidth().height(TvCardSize.ProgressHeight)
+                    .background(Color.White.copy(alpha = 0.3f), CircleShape),
+            ) {
                 Box(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().height(36.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+                    Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
                 )
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(10.dp).fillMaxWidth().height(4.dp)
-                        .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)),
-                ) {
-                    Box(
-                        Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
-                    )
-                }
             }
         }
     }
+}
+
+@Composable
+private fun CaptionText(text: String, maxLines: Int = 1, bright: Boolean = true) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (bright) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        fontSize = if (bright) TvCardSize.CaptionTitleSize else TvCardSize.CaptionLineSize,
+    )
 }

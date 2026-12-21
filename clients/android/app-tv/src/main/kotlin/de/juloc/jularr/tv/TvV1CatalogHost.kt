@@ -589,6 +589,7 @@ fun TvV1CatalogHost(
                                     }
                                 }
                             },
+                            onPlay = ::playWork,
                         )
                         TvV1CatalogPage.Watchlist -> {
                             if (error != null) {
