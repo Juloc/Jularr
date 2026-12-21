@@ -15,7 +15,7 @@ internal static class SystemViews
     public const string ReplacedFiles = "/Admin/Library/Versions";
 
     // ---- Languages: the interface languages (each opens its text catalog), local translation, speech ----
-    public const string Languages = "/Admin/Languages";
+    public const string Languages = "/admin/languages";
     public const string Translation = "/Admin/Instance/Translation";
     public const string Speech = "/Admin/Instance/Speech";
 
@@ -24,7 +24,7 @@ internal static class SystemViews
     public const string Schedule = "/Admin/Jobs";
     public const string Transcoding = "/Admin/Transcoding";
     public const string Performance = "/Admin/Performance";
-    public const string Logs = "/Admin/Logs";
+    public const string Logs = LogsPage.Path;
     public const string Backup = "/Admin/Backup";
 
     public static IComponent SettingsTabs(string current) => new Tabs("system.settings.tabs",

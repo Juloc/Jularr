@@ -6,7 +6,6 @@ import de.juloc.jularr.core.update.UpdatePreferences
 import de.juloc.jularr.core.update.UpdateManager
 import de.juloc.jularr.core.update.UpdateCheckResult
 import de.juloc.jularr.core.update.AppVariant
-import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -40,7 +39,6 @@ import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
 import de.juloc.jularr.core.api.playback.TvCompanionV1Client
-import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvCollectionV1
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
@@ -59,6 +57,9 @@ import de.juloc.jularr.core.model.WatchlistItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import de.juloc.jularr.tv.home.HomeRoute
+import de.juloc.jularr.tv.home.HomeTarget
+import de.juloc.jularr.tv.home.rememberHomeViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -86,6 +87,9 @@ fun TvV1CatalogHost(
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
+    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities)
+    val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
+    LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
     val textContext = LocalContext.current.applicationContext
     // At start: does the server need a newer app, and (at most once a day, when checks are on) has GitHub a newer one?
@@ -168,22 +172,15 @@ fun TvV1CatalogHost(
     var loading by remember(serverOrigin) { mutableStateOf(false) }
     var settingsSignOutRequested by remember(serverOrigin) { mutableStateOf(false) }
     var error by remember(serverOrigin) { mutableStateOf<String?>(null) }
-    var library by remember(serverOrigin) { mutableStateOf(ClientLibrary(emptyList())) }
-    var homeNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var searchNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var watchlistNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var watchlistSort by remember(serverOrigin) { mutableStateOf(TvWatchlistSort.NEWEST) }
     var fetchingNextPage by remember(serverOrigin) { mutableStateOf(false) }
     var pagingError by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var searchResults by remember(serverOrigin) { mutableStateOf(ClientLibrary(emptyList())) }
-    var continueWatching by remember(serverOrigin) { mutableStateOf<List<TvContinueItemV1>>(emptyList()) }
-    var showContinueWatching by remember(serverOrigin) { mutableStateOf(true) }
-    var homeShelfOrder by remember(serverOrigin) { mutableStateOf(listOf(1, 4, 5)) }
-    var homeRows by remember(serverOrigin) { mutableStateOf<List<TvHomeRowV1>?>(null) }
     var checkUpdateOnOpen by remember(serverOrigin) { mutableStateOf(false) }
     // Only the visit opened from the hint checks at once; Settings opened normally keeps its once-a-day rule.
     LaunchedEffect(page) { if (page != TvV1CatalogPage.Settings) checkUpdateOnOpen = false }
-    var discoverHomeFeeds by remember(serverOrigin) { mutableStateOf<List<TvV1HomeVideoFeed>>(emptyList()) }
     var detailSeasonNumber by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var detailRequestable by remember(serverOrigin) { mutableStateOf(false) }
     var watchlist by remember(serverOrigin) { mutableStateOf<List<WatchlistItem>>(emptyList()) }
@@ -270,7 +267,6 @@ fun TvV1CatalogHost(
     fun loadNextPage(which: TvV1CatalogPage) {
         if (fetchingNextPage || page != which) return
         val next = when (which) {
-            TvV1CatalogPage.Home -> homeNextPage
             TvV1CatalogPage.Search -> searchNextPage
             TvV1CatalogPage.Watchlist -> watchlistNextPage
             else -> null
@@ -292,20 +288,15 @@ fun TvV1CatalogHost(
                         watchlistNextPage = if (result.hasMore) next + 1 else null
                     }
                 } else {
-                    val result = flow.videoPage(next, if (which == TvV1CatalogPage.Search) requestedQuery else null)
-                    if (page == which && (which != TvV1CatalogPage.Search || searchQuery == requestedQuery)) {
+                    val result = flow.videoPage(next, requestedQuery)
+                    if (page == which && searchQuery == requestedQuery) {
                         val added = TvV1LegacyUiModels.videoLibrary(result.items).anime
-                        if (which == TvV1CatalogPage.Home) {
-                            library = ClientLibrary((library.anime + added).distinctBy { it.id })
-                            homeNextPage = if (result.hasMore) next + 1 else null
-                        } else {
-                            searchResults = ClientLibrary((searchResults.anime + added).distinctBy { it.id })
-                            searchNextPage = if (result.hasMore) next + 1 else null
-                        }
+                        searchResults = ClientLibrary((searchResults.anime + added).distinctBy { it.id })
+                        searchNextPage = if (result.hasMore) next + 1 else null
                     }
                 }
             } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onAuthenticationExpired()
+                if (failure.statusCode == 401) expireSession()
                 else pagingError = "Weitere Medien: ${failure.code} (HTTP ${failure.statusCode})"
             } catch (failure: Exception) {
                 pagingError = failure.message ?: "Weitere Medien konnten nicht geladen werden."
@@ -332,7 +323,7 @@ fun TvV1CatalogHost(
                     personWorksNextPage = if (result.items.size == 100) requestedPage + 1 else null
                 }
             } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onAuthenticationExpired()
+                if (failure.statusCode == 401) expireSession()
                 else personWorksPagingError = "Filmografie: ${failure.code} (HTTP ${failure.statusCode})"
             } catch (failure: Exception) {
                 personWorksPagingError = failure.message ?: "Weitere Werke konnten nicht geladen werden."
@@ -354,7 +345,7 @@ fun TvV1CatalogHost(
                     movieAssetNextPage = if (result.hasMore) next + 1 else null
                 }
             } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onAuthenticationExpired()
+                if (failure.statusCode == 401) expireSession()
                 else movieAssetPagingError = "Filmversionen: ${failure.code} (HTTP ${failure.statusCode})"
             } catch (failure: Exception) {
                 movieAssetPagingError = failure.message ?: "Weitere Filmversionen konnten nicht geladen werden."
@@ -382,9 +373,10 @@ fun TvV1CatalogHost(
         if (settingsSignOutRequested) {
             try {
                 profileApi.signOut()
+                home.forget()
                 onSignedOut()
             } catch (failure: Exception) {
-                if (failure is AppApiException && failure.statusCode == 401) onAuthenticationExpired()
+                if (failure is AppApiException && failure.statusCode == 401) expireSession()
                 else error = failure.message ?: "Die Session konnte nicht abgemeldet werden."
             } finally {
                 settingsSignOutRequested = false
@@ -408,7 +400,7 @@ fun TvV1CatalogHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) {
-                    onAuthenticationExpired()
+                    expireSession()
                     return@LaunchedEffect
                 }
             } catch (_: Exception) {
@@ -427,16 +419,6 @@ fun TvV1CatalogHost(
         loading = true
         try {
             when (page) {
-                TvV1CatalogPage.Home -> {
-                    val home = flow.home()
-                    library = home.library
-                    continueWatching = home.continueWatching
-                    showContinueWatching = home.showContinueWatching
-                    homeShelfOrder = home.shelfOrder
-                    homeRows = home.rows
-                    homeNextPage = if (home.hasMoreVideo) 2 else null
-                    pagingError = null
-                }
                 TvV1CatalogPage.Search -> {
                     if (searchQuery.isNotBlank()) delay(300)
                     searchResults = flow.search(searchQuery)
@@ -485,7 +467,7 @@ fun TvV1CatalogHost(
                     personWorksNextPage = if (first.items.size == 100) 2 else null
                     personWorksPagingError = null
                 }
-                TvV1CatalogPage.PlaybackPending, TvV1CatalogPage.Player,
+                TvV1CatalogPage.Home, TvV1CatalogPage.PlaybackPending, TvV1CatalogPage.Player,
                 TvV1CatalogPage.MovieEditions, TvV1CatalogPage.Settings,
                 TvV1CatalogPage.ProfileSelect, TvV1CatalogPage.Discover,
                 TvV1CatalogPage.Statistics, TvV1CatalogPage.Sessions -> Unit
@@ -494,7 +476,7 @@ fun TvV1CatalogHost(
             throw cancel
         } catch (failure: AppApiException) {
             if (failure.statusCode == 401) {
-                onAuthenticationExpired()
+                expireSession()
                 return@LaunchedEffect
             }
             error = "Jularr-API: ${failure.code} (HTTP ${failure.statusCode})"
@@ -524,39 +506,10 @@ fun TvV1CatalogHost(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: AppApiException) {
-            if (failure.statusCode == 401) onAuthenticationExpired()
+            if (failure.statusCode == 401) expireSession()
             else collectionsError = "Sammlungen: ${failure.code} (HTTP ${failure.statusCode})"
         } catch (failure: Exception) {
             collectionsError = failure.message ?: "Sammlungen konnten nicht geladen werden."
-        }
-    }
-
-    // Remote rankings are optional: the library/Continue sections are independent.
-    // Refresh only while Home is mounted; scoped concurrency and timeout are
-    // implemented in the typed V1 flow, not in the Compose presentation layer.
-    LaunchedEffect(catalog, capabilities, page, homeShelfOrder, homeRows, reload) {
-        if (page != TvV1CatalogPage.Home || 5 !in homeShelfOrder ||
-            !capabilities.hasModule("Library") ||
-            !capabilities.hasPermission("profile.media.read")
-        ) {
-            discoverHomeFeeds = emptyList()
-            return@LaunchedEffect
-        }
-        discoverHomeFeeds = emptyList()
-        try {
-            val wanted = homeRows?.mapNotNull { row ->
-                val scope = row.scopeSlug
-                val feed = row.discoverFeedTypeId
-                if (row.kind == "discover" && scope != null && feed != null) scope to feed else null
-            }
-            TvV1HomeDiscoverFlow(catalog).load(wanted) { discoverHomeFeeds = it }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: AppApiException) {
-            if (failure.statusCode == 401) onAuthenticationExpired()
-            // A provider error must not replace local library content.
-        } catch (_: Exception) {
-            // Optional provider content is unavailable; the local Home remains.
         }
     }
 
@@ -582,35 +535,26 @@ fun TvV1CatalogHost(
                 )
                 Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
                     when (page) {
-                        TvV1CatalogPage.Home -> TvHomeScreen(
-                            library = library,
+                        TvV1CatalogPage.Home -> HomeRoute(
+                            viewModel = home,
                             serverOrigin = serverOrigin,
                             requestHeaders = authorization,
-                            error = error ?: pagingError,
-                            loading = loading,
                             focusMemory = focusMemory,
-                            onAnime = { card -> openWork(card.id) },
-                            v1ContinueWatching = continueWatching,
-                            showV1Continue = showContinueWatching,
-                            shelfOrder = homeShelfOrder,
-                            serverRows = homeRows,
+                            notice = error,
                             updateHint = updateHint,
                             onOpenUpdate = {
                                 checkUpdateOnOpen = true
                                 openPage(TvV1CatalogPage.Settings)
                             },
-                            discoverFeeds = discoverHomeFeeds,
-                            onDiscoverItem = { item -> openWork(item.workId.toString()) },
-                            onDiscoverCatalogItem = { _, item ->
-                                openWork(item.workId.toString(), item.seasonNumber)
-                            },
-                            onLoadMoreVideos = if (homeNextPage != null && !fetchingNextPage) {
-                                { loadNextPage(TvV1CatalogPage.Home) }
-                            } else null,
-                            onContinueWork = { item ->
-                                detailWorkId = item.workId
-                                detailedTitle = item.title
-                                playAsset(item.mediaAssetId)
+                            onOpen = { target ->
+                                when (target) {
+                                    is HomeTarget.Work -> openWork(target.workId.toString(), target.seasonNumber)
+                                    is HomeTarget.Resume -> {
+                                        detailWorkId = target.workId
+                                        detailedTitle = target.title
+                                        playAsset(target.mediaAssetId)
+                                    }
+                                }
                             },
                         )
                         TvV1CatalogPage.Watchlist -> {
@@ -680,7 +624,7 @@ fun TvV1CatalogHost(
                     serverOrigin = serverOrigin,
                     error = error,
                     playbackExtras = playbackExtras,
-                    onUnauthorized = onAuthenticationExpired,
+                    onUnauthorized = expireSession,
                     onSwitchProfile = { openPage(TvV1CatalogPage.ProfileSelect) },
                     onSwitchAccount = onSwitchAccount,
                     onOpenStatistics = if (capabilities.hasModule("Statistics") &&
@@ -695,7 +639,7 @@ fun TvV1CatalogHost(
                             settingsSignOutRequested = true
                         } else error = "Abmeldung ist für diese Session nicht freigegeben."
                     },
-                    onChangeServer = onChangeServer,
+                    onChangeServer = { home.forget(); onChangeServer() },
                     checkOnOpen = checkUpdateOnOpen,
                 )
             }
@@ -703,20 +647,20 @@ fun TvV1CatalogHost(
         TvV1CatalogPage.Sessions -> TvV1SessionsScreen(
             api = profileApi,
             canManageSessions = capabilities.hasPermission("session.self.manage"),
-            onUnauthorized = onAuthenticationExpired,
+            onUnauthorized = expireSession,
             onBack = ::back,
         )
         TvV1CatalogPage.Statistics -> TvV1StatisticsScreen(
             api = legacy,
             onOpenWork = { id -> openWork(id.toString()) },
-            onUnauthorized = onAuthenticationExpired,
+            onUnauthorized = expireSession,
             onBack = ::back,
         )
         TvV1CatalogPage.ProfileSelect -> TvV1ProfilesScreen(
             api = profileApi,
-            onSwitched = onProfileChanged,
+            onSwitched = { home.forget(); onProfileChanged() },
             onBack = ::back,
-            onUnauthorized = onAuthenticationExpired,
+            onUnauthorized = expireSession,
         )
         TvV1CatalogPage.Search -> Row(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
             TvSidebar(
@@ -751,7 +695,7 @@ fun TvV1CatalogHost(
                         pagingError = pagingError,
                         catalog = if (capabilities.hasModule("Library")) catalog else null,
                         onCatalogWork = { workId, season -> openWork(workId.toString(), season) },
-                        onUnauthorized = onAuthenticationExpired,
+                        onUnauthorized = expireSession,
                         onLoadMore = if (searchNextPage != null && !fetchingNextPage) {
                             { loadNextPage(TvV1CatalogPage.Search) }
                         } else null,
@@ -789,7 +733,7 @@ fun TvV1CatalogHost(
                                     catalog = catalog,
                                     workId = requireNotNull(detailWorkId),
                                     canRequest = true,
-                                    onUnauthorized = onAuthenticationExpired,
+                                    onUnauthorized = expireSession,
                                 )
                             }} else null,
                             specialEpisodes = fractionalEpisodes,
@@ -810,7 +754,7 @@ fun TvV1CatalogHost(
                                         isWatchlisted = targetValue
                                         watchlistError = null
                                     } catch (failure: AppApiException) {
-                                        if (failure.statusCode == 401) onAuthenticationExpired()
+                                        if (failure.statusCode == 401) expireSession()
                                         else watchlistError = "Watchlist: ${failure.code} (HTTP ${failure.statusCode})"
                                     } catch (failure: Exception) {
                                         watchlistError = failure.message ?: "Watchlist-Änderung fehlgeschlagen."
@@ -953,7 +897,7 @@ fun TvV1CatalogHost(
                     navigation, asset.mediaAssetId, asset,
                 )
             },
-            onUnauthorized = onAuthenticationExpired,
+            onUnauthorized = expireSession,
             launchId = launchId,
         )
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
