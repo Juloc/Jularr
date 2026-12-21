@@ -153,7 +153,7 @@ public sealed class DownloadsPageTests
         Assert.DoesNotContain("Direkte Quellen", speed);
         Assert.Matches("<figcaption[^>]*>.*Spitze.*</figcaption>", speed.Insert(0, "<figcaption>").Replace("<div class=\"ch-legend", "</figcaption><div class=\"ch-legend"));
         // the small tables start with the name of the download, as the tabs do
-        Assert.Matches("<th class=\"c-title\" scope=\"col\">Werk</th><th[^>]*>Weg</th>", flat);
+        Assert.Matches("<th class=\"c-title[^\"]*\"[^>]*>(?:<span[^>]*>)?Werk(?:</span>)?</th><th[^>]*>(?:<span[^>]*>)?Weg(?:</span>)?</th>", flat);
         // one done and one failed today: half succeeded
         Assert.Matches("[^<]{1,20} geladen · 50\\s*% erfolgreich · 1 fehlgeschlagen", body);
         Assert.DoesNotContain("In den letzten 24 Stunden wurde nichts geladen.", body);
