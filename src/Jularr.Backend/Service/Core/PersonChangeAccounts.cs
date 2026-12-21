@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Account;
 using Jularr.Backend.Logic.Session;
+using Npgsql;
 
 namespace Jularr.Backend.Service.Core
 {
@@ -21,6 +22,18 @@ namespace Jularr.Backend.Service.Core
         /// <summary>The account the person is mapped to; null when the person has none.</summary>
         public Task<long?> FindAccountAsync(Guid baseUserId, CancellationToken ct) =>
             RunAsync((ctx, token) => ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), token), ct);
+
+        /// <summary>
+        /// A person who joined through base gets an account, its profile and the mapping INSIDE base's transaction (the connection and transaction base's hook hands over, <c>SqlTx.Borrowed</c>):
+        /// the person and the account commit or roll back together. Null while Jularr has no first owner (nothing is written; the hook refuses the join).
+        /// </summary>
+        public async Task<long?> JoinAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
+        {
+            await using var borrowed = await SqlContext.BorrowAsync(connection, transaction, ct);
+            var account = await new LogicContext(borrowed).JoinPersonAsync(baseUserId, name, role, ct);
+            await borrowed.CommitAsync(ct);
+            return account;
+        }
 
         /// <summary>Disables the account (the credential revision rises once, which ends the paired devices) and ends every session row.</summary>
         public Task BlockAsync(long accountId, CancellationToken ct) => RunAsync(async (ctx, token) =>

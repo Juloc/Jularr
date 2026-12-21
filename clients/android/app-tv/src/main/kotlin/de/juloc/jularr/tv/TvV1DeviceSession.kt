@@ -28,6 +28,10 @@ class TvV1DeviceSession(
     private var tokens: DeviceTokenStore? = null
     private var api: AppApiClient? = null
 
+    /** Names the saved account in use on the selected server; null when the credential store keeps only one. */
+    val accountKey: String?
+        get() = accountSlot
+
     val hasDeviceToken: Boolean
         get() = tokens?.current != null
 
