@@ -197,7 +197,7 @@ public sealed class JoinTests
             await using var conn = new Npgsql.NpgsqlConnection(new Npgsql.NpgsqlConnectionStringBuilder(db.Connection) { SearchPath = "base", Pooling = false }.ConnectionString);
             await conn.OpenAsync();
             await using var tx = await conn.BeginTransactionAsync();
-            Assert.NotNull(await accounts.JoinAsync(conn, tx, person, commit ? "kept" : "undone", Jularr.Backend.Data.Enums.Account.AccountRoleType.User, default));
+            Assert.NotNull(await accounts.JoinAsync(Base.Data.SqlTx.Over(conn, tx), person, commit ? "kept" : "undone", Jularr.Backend.Data.Enums.Account.AccountRoleType.User, default));
             await using (var path = new Npgsql.NpgsqlCommand("select current_setting('search_path')", conn, tx))
                 Assert.Equal("base", await path.ExecuteScalarAsync());
             if (commit) await tx.CommitAsync(); else await tx.RollbackAsync();

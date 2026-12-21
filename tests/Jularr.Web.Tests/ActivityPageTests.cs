@@ -30,7 +30,7 @@ public sealed class ActivityPageTests
         Assert.Contains("Wartet", body);
         Assert.Contains("/activity/retry/1", body);
         Assert.Contains("/activity/dismiss/1", body);
-        Assert.Contains("href=\"/Admin/Jobs\"", body);
+        Assert.Contains("href=\"/admin/system/schedule\"", body);
         // only the failed tasks have buttons; the page needs no style of its own
         Assert.DoesNotContain("/activity/retry/3", body);
         Assert.DoesNotContain("/activity/retry/4", body);
