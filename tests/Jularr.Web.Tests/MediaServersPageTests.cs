@@ -73,7 +73,7 @@ public sealed class MediaServersPageTests
         Assert.Contains("jelly.example.com:8096", body);
         Assert.Contains("Made-up viewer", body);
         Assert.Contains("Verbunden", body);
-        Assert.Contains("href=\"/Admin/Providers?view=servers\"", body);
+        Assert.Contains("href=\"/admin/integrations/servers/plex\"", body);
         Assert.Contains("href=\"" + Path + "/jellyfin/disconnect\"", body);
         Assert.DoesNotContain("c0ffee", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<style", body);
