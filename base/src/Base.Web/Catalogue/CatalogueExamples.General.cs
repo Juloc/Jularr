@@ -51,6 +51,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Building blocks", "Inline change", "The new text with only the part that changed marked: the start and the end both texts share stay plain, the differing middle is in a mark (a rename marks only \" [1080p]\"). ShowOld writes the old text and marks what was taken out; equal texts are plain; text is always encoded.", typeof(InlineChange))]
+    private static IComponent InlineChangeExample()
+    {
+        // show
+        const string before = "Film (2020).mkv";
+        const string after = "Film (2020) [1080p].mkv";
+        return new El(Tag.Div,
+            new El(Tag.P, new InlineChange(before, after)),
+            new El(Tag.P, new InlineChange("Film [720p].mkv", "Film [1080p].mkv") { ShowOld = true }),
+            new El(Tag.P, new InlineChange(before, before)),
+            new El(Tag.P, new InlineChange("a < b", "a <b> & c"))).Class("stack");
+        // end
+    }
+
     [Example("Forms", "Sortable list", "A list the person puts in order and switches on and off, inside the page's own form. Every row posts its key in the order it stands, its switch posts the key when on, and Up and Down are submit buttons that post key:up or key:down: so it works without script, and the page reads it with SortableList.Read (a pressed move is applied, a forged key is dropped). With script a row is also dragged by its grip, the arrow keys on the grip move it, and the buttons move it in place.", typeof(SortableList), typeof(SortItem))]
     private static IComponent SortableListExample()
     {
