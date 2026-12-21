@@ -56,6 +56,8 @@ import de.juloc.jularr.tv.home.HomeRoute
 import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
+import de.juloc.jularr.tv.search.SearchRoute
+import de.juloc.jularr.tv.search.rememberSearchViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -89,6 +91,7 @@ internal fun TvV1CatalogHost(
     }
     val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot)
     val detailModels = rememberDetailsModels(serverOrigin, deviceSession.accountKey, catalog, capabilities, playbackExtras)
+    val search = rememberSearchViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras)
     val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
     LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }
@@ -381,12 +384,7 @@ internal fun TvV1CatalogHost(
         loading = true
         try {
             when (page) {
-                TvV1CatalogPage.Search -> {
-                    if (searchQuery.isNotBlank()) delay(300)
-                    searchResults = flow.search(searchQuery)
-                    searchNextPage = if (searchResults.anime.size == 100) 2 else null
-                    pagingError = null
-                }
+                TvV1CatalogPage.Search -> Unit // Search loads and pages itself (SearchViewModel).
                 TvV1CatalogPage.Watchlist -> {
                     // Collections and the ordinary Watchlist are separate, real
                     // API data sources. Never reuse stale works when selecting one.
@@ -624,29 +622,20 @@ internal fun TvV1CatalogHost(
                 },
             )
             Box(modifier = androidx.compose.ui.Modifier.weight(1f).tvPageFocus(page)) {
-                if (error != null) {
-                    TvV1ApiMessage("Suche", requireNotNull(error), { reload += 1 }, ::back)
-                } else {
-                    TvSearchScreen(
-                        library = searchResults,
-                        query = searchQuery,
-                        selectedFilter = category,
-                        serverOrigin = serverOrigin,
-                        requestHeaders = authorization,
-                        focusMemory = focusMemory,
-                        onQueryChange = { searchQuery = it },
-                        onFilterChange = { category = it },
-                        onAnime = { card -> openWork(card.id) },
-                        serverQueryResults = true,
-                        pagingError = pagingError,
-                        catalog = if (capabilities.hasModule("Library")) catalog else null,
-                        onCatalogWork = { workId, season -> openWork(workId.toString(), season) },
-                        onUnauthorized = expireSession,
-                        onLoadMore = if (searchNextPage != null && !fetchingNextPage) {
-                            { loadNextPage(TvV1CatalogPage.Search) }
-                        } else null,
-                    )
-                }
+                SearchRoute(
+                    viewModel = search,
+                    serverOrigin = serverOrigin,
+                    requestHeaders = authorization,
+                    focusMemory = focusMemory,
+                    onOpen = { target ->
+                        when (target) {
+                            is HomeTarget.Work -> openWork(target.workId.toString(), target.seasonNumber)
+                            is HomeTarget.Resume -> openWork(target.workId.toString())
+                        }
+                    },
+                    onPlay = ::playWork,
+                    onUnauthorized = expireSession,
+                )
             }
         }
         // Catalog results now live in Search, which also suggests popular titles while the query is empty.

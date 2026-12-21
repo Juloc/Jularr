@@ -23,6 +23,8 @@ object TvCatalogV1Routes {
     const val DiscoverSearch = "$base/discover/search"
     const val DiscoverCatalogSearch = "$base/discover/catalog/search"
     const val DiscoverCatalogFeed = "$base/discover/catalog/feed"
+    const val DiscoverFiltered = "$base/discover/filtered"
+    const val DiscoverFilterOptions = "$base/discover/filter-options"
     const val DiscoverSuggestions = "$base/discover/suggestions"
     const val RequestLocales = "$base/localization/locales"
 
