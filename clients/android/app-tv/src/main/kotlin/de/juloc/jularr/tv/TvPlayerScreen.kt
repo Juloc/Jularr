@@ -131,6 +131,9 @@ fun TvPlayerScreen(
     var trackSelectionError by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(player.player.isPlaying) }
     var playbackEnded by remember { mutableStateOf(false) }
+    var buffering by remember { mutableStateOf(player.player.playbackState != Player.STATE_READY) }
+    // Until the first picture is ready there is nothing to control: BACK leaves at once.
+    var opening by remember { mutableStateOf(buffering) }
     var scrubbing by remember { mutableStateOf(false) }
     var focusedLearningWord by remember { mutableStateOf(true) }
     var positionMs by remember { mutableStateOf(player.player.currentPosition.coerceAtLeast(0)) }
@@ -183,6 +186,8 @@ fun TvPlayerScreen(
                 positionMs = player.player.currentPosition.coerceAtLeast(0)
                 durationMs = player.player.duration.takeIf { it > 0 } ?: durationMs
                 bufferedPositionMs = player.player.bufferedPosition.coerceAtLeast(0L)
+                buffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) opening = false
                 if (playbackState == Player.STATE_ENDED) {
                     playbackEnded = true
                     uiState = uiState.copy(controlsVisible = true)
@@ -378,7 +383,7 @@ fun TvPlayerScreen(
     BackHandler {
         if (companionVisible) {
             onCloseCompanion()
-        } else if (playbackError != null) {
+        } else if (playbackError != null || opening) {
             onExit()
         } else if (trackPanel != null) {
             trackPanel = if (trackPanel == TvPlayerPanel.SPEED) TvPlayerPanel.SETTINGS else null
@@ -499,6 +504,10 @@ fun TvPlayerScreen(
                         style = MaterialTheme.typography.headlineSmall,
                     )
                 }
+            }
+
+            if (buffering && playbackError == null) {
+                TvLoadingCircle(MaterialTheme.colorScheme.onSurface, Modifier.align(Alignment.Center))
             }
 
             if (uiState.controlsVisible &&
