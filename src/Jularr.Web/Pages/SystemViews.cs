@@ -23,7 +23,7 @@ internal static class SystemViews
     public const string Server = "/admin/system";
     public const string Schedule = "/Admin/Jobs";
     public const string Transcoding = "/Admin/Transcoding";
-    public const string Performance = "/Admin/Performance";
+    public const string Performance = "/admin/system/performance";
     public const string Logs = "/Admin/Logs";
     public const string Backup = "/Admin/Backup";
 
