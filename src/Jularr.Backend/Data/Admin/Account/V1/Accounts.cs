@@ -104,4 +104,20 @@ namespace Jularr.Backend.Data.Admin.Account.V1
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority), false)]
         public bool? TranscodingPriority { get; }
     }
+
+    // Only the account's two switches (Jularr's card on base's person page): the name, role and state are base's and are not touched.
+    public sealed class UpdateAccountFlagsDataV1 : BaseData
+    {
+        public UpdateAccountFlagsDataV1(bool mayConfirmSources, bool transcodingPriority)
+        {
+            MayConfirmSources = mayConfirmSources;
+            TranscodingPriority = transcodingPriority;
+        }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayConfirmSources))]
+        public bool MayConfirmSources { get; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority))]
+        public bool TranscodingPriority { get; }
+    }
 }

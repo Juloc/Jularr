@@ -99,4 +99,19 @@ namespace Jularr.Backend.Service.Admin.Account.V1
             return new UpdateResult(true);
         }
     }
+
+    [ServiceEndpoint("PUT", "/api/v1/admin/accounts/{accountId:long}/flags")]
+    public sealed class UpdateAccountFlagsV1 : AdminService<AccountParametersV1, UpdateAccountFlagsDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override ModuleRequirement GetInstanceModules(AccountParametersV1 parameters) => ModuleRequirement.None;
+        protected override ServicePermission GetPermission(AccountParametersV1 parameters, Type resultType) => new("accounts.update");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            await Context.UpdateAccountFlagsAsync(new AccountFlagsData(Parameters.AccountId, Data.MayConfirmSources, Data.TranscodingPriority), CancellationToken);
+            return new UpdateResult(true);
+        }
+    }
 }
