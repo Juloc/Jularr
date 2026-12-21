@@ -5180,6 +5180,8 @@ namespace Jularr.Frontend.Localization
             new("tv.movie_version_loading", "Loading more versions…"),
             new("tv.movie_version_more", "Load more versions"),
             new("tv.playback_exit_unsaved", "Stop without saving"),
+            new("tv.playback_error_title", "Playback failed"),
+            new("tv.playback_error_text", "This title could not be played on this TV. Try again or go back."),
             new("tv.request_created", "Request created. You can follow it under Requests."),
             new("tv.request_title", "Request this title"),
             new("tv.request_loading_locales", "Loading languages…"),

@@ -9,6 +9,9 @@ import java.io.File
 import androidx.annotation.OptIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,10 +187,13 @@ internal fun TvV1PlaybackHost(
                     "Der Medienspeicher wird vom Server aufgeweckt. Versuche es anschließend erneut."
                 failure.code == "storage_unavailable" -> error =
                     "Der Medienspeicher ist derzeit nicht erreichbar. NAS-Verbindung prüfen und erneut versuchen."
-                else -> error = "Jularr Playback: ${failure.code} (HTTP ${failure.statusCode})"
+                else -> error = PLAIN_PLAYBACK_ERROR
             }
+            // A plan that is still set means the old session could not be closed: offer leaving without saving.
+            closeFailed = plan != null
         } catch (failure: Exception) {
-            error = failure.message ?: "Die Wiedergabe konnte nicht gestartet werden."
+            error = PLAIN_PLAYBACK_ERROR
+            closeFailed = plan != null
         } finally {
             loading = false
         }
@@ -550,9 +556,9 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else error = "Untertitel: ${failure.code} (HTTP ${failure.statusCode})"
+                else error = PLAIN_PLAYBACK_ERROR
             } catch (failure: Exception) {
-                error = failure.message ?: "Der Untertitel konnte nicht geladen werden."
+                error = PLAIN_PLAYBACK_ERROR
             }
         }
         return true
@@ -586,7 +592,7 @@ internal fun TvV1PlaybackHost(
                         onUnauthorized()
                         return@launch
                     }
-                    error = "Fortschritt konnte nicht beendet werden: ${failure.code}"
+                    error = PLAIN_PLAYBACK_ERROR
                     finishing = false
                     closeFailed = true
                     if (leaveUnsavedIfCloseFails) {
@@ -595,7 +601,7 @@ internal fun TvV1PlaybackHost(
                     }
                     return@launch
                 } catch (failure: Exception) {
-                    error = failure.message ?: "Fortschritt konnte nicht beendet werden."
+                    error = PLAIN_PLAYBACK_ERROR
                     finishing = false
                     closeFailed = true
                     if (leaveUnsavedIfCloseFails) {
@@ -620,29 +626,28 @@ internal fun TvV1PlaybackHost(
     }
 
     when {
-        error != null -> TvCenteredPanel(
-            title = "Wiedergabefehler",
-            description = requireNotNull(error),
-        ) {
-            Button(onClick = {
-                if (plan == null) retry += 1
-                else {
-                    // Allow the server to close its old session before starting another.
-                    completePlayback(completed = false)
-                }
-            }) {
-                Text(if (plan == null) "Erneut versuchen" else "Zurück zu den Details")
-            }
-            Button(onClick = {
-                if (plan != null) completePlayback(completed = false) else onExit()
-            }) { Text(tvString(R.string.tv_action_back)) }
-            if (plan != null) {
+        error != null -> {
+            val firstButton = remember { FocusRequester() }
+            LaunchedEffect(Unit) { firstButton.requestFocus() }
+            TvCenteredPanel(
+                title = tvString(R.string.tv_playback_error_title),
+                description = error.takeIf { !it.isNullOrBlank() } ?: tvString(R.string.tv_playback_error_text),
+            ) {
+                Button(
+                    onClick = { retry += 1 },
+                    modifier = Modifier.focusRequester(firstButton),
+                ) { Text(tvString(R.string.tv_action_retry)) }
                 Button(onClick = {
-                    // Explicit escape route when session close is blocked by a network error.
-                    // Do not mark the media completed or claim that progress was saved.
-                    player.player.stop()
-                    onExit()
-                }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
+                    if (plan != null) completePlayback(completed = false) else onExit()
+                }) { Text(tvString(R.string.tv_action_back)) }
+                if (closeFailed) {
+                    Button(onClick = {
+                        // Explicit escape route when session close is blocked by a network error.
+                        // Do not mark the media completed or claim that progress was saved.
+                        player.player.stop()
+                        onExit()
+                    }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
+                }
             }
         }
         loading || plan == null -> TvCenteredPanel(
