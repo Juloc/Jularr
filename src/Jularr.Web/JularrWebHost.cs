@@ -32,6 +32,8 @@ public static class JularrWebHost
         Schema = Schema,
         Embeddable = true,
         Registration = new RegistrationOptions { Role = "member" },
+        // the menu: "My requests" for every signed-in role (the page itself names the same permission); the other pages have no place yet
+        Places = [new("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session)],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
