@@ -26,6 +26,22 @@ public sealed class DownloadTabsTests
         """;
 
     [Fact]
+    public async Task TheSettingsTabLeadsToTheFourDownloadSettings()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(DownloadsPageTests.Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/downloads/settings", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        foreach (var href in new[] { "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/DownloadStorage" }) Assert.Contains($"href=\"{href}\"", body);
+        foreach (var word in new[] { "Server", "Tempo und Zeitplan", "Externe Clients", "Download-Speicher" }) Assert.Contains(word, body);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task EveryTabRendersForAnAdminWithTheSameTabRowAndAMemberGetsNoAccess()
     {
         await using var db = await TestDatabase.CreateAsync();
@@ -34,17 +50,18 @@ public sealed class DownloadTabsTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        foreach (var path in new[] { "/downloads", "/downloads/queue", "/downloads/history" })
+        foreach (var path in new[] { "/downloads", "/downloads/queue", "/downloads/history", "/downloads/settings" })
         {
             var (status, body) = await DownloadsPageTests.GetAsync(app, path, admin);
             Assert.Equal(HttpStatusCode.OK, status);
-            // one tab row on every page: the new pages and the four that still lead to the old host
+            // one tab row on every page: five areas and the settings (the owner, 21 Dec)
             Assert.Single(Regex.Matches(body, "<nav class=\"tabbar"));
-            // nine tabs wrap onto a second line on a phone instead of a sideways swipe
+            // the tabs wrap onto a second line on a phone instead of a sideways swipe
             Assert.Contains("<nav class=\"tabbar wraps\"", body);
-            foreach (var href in new[] { "/downloads", "/downloads/queue", "/downloads/history", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/DownloadStorage", "/downloads/vpn" })
+            foreach (var href in new[] { "/downloads", "/downloads/queue", "/downloads/history", "/downloads/blocked", "/downloads/vpn", "/downloads/settings" })
                 Assert.Contains($"href=\"{href}\"", body);
-            foreach (var word in new[] { "Übersicht", "Verlauf", "Tempo und Zeitplan", "Externe Clients", "Download-Speicher" }) Assert.Contains(word, body);
+            foreach (var word in new[] { "Übersicht", "Verlauf", "Blockiert", "VPN", "Einstellungen" }) Assert.Contains(word, body);
+            if (path != "/downloads/settings") Assert.DoesNotContain("href=\"/Admin/Downloads/Servers\"", body);
             Assert.Matches($"aria-current=\"page\"[^>]*href=\"{Regex.Escape(path)}\"|href=\"{Regex.Escape(path)}\"[^>]*aria-current=\"page\"", body);
             Assert.DoesNotContain("<style", body);
             var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, path, member);
@@ -54,7 +71,7 @@ public sealed class DownloadTabsTests
 
         var (_, queue) = await DownloadsPageTests.GetAsync(app, "/downloads/queue", admin);
         foreach (var title in new[] { "A Made-Up Film", "Another Made-Up Film", "A Third Made-Up Film" }) Assert.Contains(title, queue);
-        foreach (var header in new[] { "Werk", "Release", "Client", "Weg", "Status", "Fortschritt", "Größe", "Tempo", "Rest" }) Assert.Contains(header, queue);
+        foreach (var header in new[] { "Werk", "Release", "Client", "Weg", "Status", "Fortschritt", "Tempo", "Rest" }) Assert.Contains(header, queue);
         Assert.Contains("name=\"q\"", queue);
         // the torrent engine alone
         var (_, torrent) = await DownloadsPageTests.GetAsync(app, "/downloads/queue?client=Torrent", admin);
