@@ -7,6 +7,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import java.io.File
 import androidx.annotation.OptIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +88,7 @@ internal fun TvV1PlaybackHost(
     var storageWakeMessage by remember(mediaAssetId) { mutableStateOf<String?>(null) }
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
+    var closeFailed by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
@@ -124,6 +126,7 @@ internal fun TvV1PlaybackHost(
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
+        closeFailed = false
         storageWakeMessage = null
         try {
             val oldPlan = plan
@@ -550,7 +553,11 @@ internal fun TvV1PlaybackHost(
         return true
     }
 
-    fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
+    fun completePlayback(
+        completed: Boolean,
+        navigateTo: TvV1PlaybackAssetInfo? = null,
+        leaveUnsavedIfCloseFails: Boolean = false,
+    ) {
         if (finishing) return
         finishing = true
         val current = plan
@@ -576,15 +583,34 @@ internal fun TvV1PlaybackHost(
                     }
                     error = "Fortschritt konnte nicht beendet werden: ${failure.code}"
                     finishing = false
+                    closeFailed = true
+                    if (leaveUnsavedIfCloseFails) {
+                        player.player.stop()
+                        onExit()
+                    }
                     return@launch
                 } catch (failure: Exception) {
                     error = failure.message ?: "Fortschritt konnte nicht beendet werden."
                     finishing = false
+                    closeFailed = true
+                    if (leaveUnsavedIfCloseFails) {
+                        player.player.stop()
+                        onExit()
+                    }
                     return@launch
                 }
             }
             player.player.stop()
             if (navigateTo != null) onNavigateAsset(navigateTo) else onExit()
+        }
+    }
+
+    // The loading and error pages are not the player: BACK there must never leave the app.
+    BackHandler(enabled = error != null || loading || plan == null) {
+        if (error != null) {
+            if (plan == null) onExit() else completePlayback(completed = false, leaveUnsavedIfCloseFails = true)
+        } else {
+            completePlayback(completed = false)
         }
     }
 
