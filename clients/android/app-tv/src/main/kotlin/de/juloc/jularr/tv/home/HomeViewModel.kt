@@ -62,11 +62,6 @@ internal class HomeViewModel(
         publish(newHero = true)
     }
 
-    fun setLibraryOnly(libraryOnly: Boolean) {
-        mutableState.update { it.copy(libraryOnly = libraryOnly) }
-        publish(newHero = true)
-    }
-
     fun retry() = load()
 
     /** Remembers the hero title in the watchlist, or forgets it again. */
@@ -176,10 +171,10 @@ internal class HomeViewModel(
     private fun publish(newHero: Boolean = false) {
         val before = hero
         mutableState.update {
-            if (newHero || hero == null || !loaded) hero = HomeRows.hero(data, it.filter, it.libraryOnly, clock())
+            if (newHero || hero == null || !loaded) hero = HomeRows.hero(data, it.filter, clock())
             it.copy(
                 hero = hero,
-                rows = HomeRows.build(data, it.filter, it.libraryOnly),
+                rows = HomeRows.build(data, it.filter),
                 libraryEmpty = data.library.isEmpty(),
                 canLoadMore = nextPage != null,
                 error = loadError ?: moreError,

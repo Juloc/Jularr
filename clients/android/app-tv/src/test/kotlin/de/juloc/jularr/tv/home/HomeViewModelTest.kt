@@ -205,15 +205,6 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun onlyMyLibraryRebuildsTheRows() = runBlocking {
-        val model = viewModel(client())
-        model.until { !it.loading }
-        model.setLibraryOnly(true)
-        assertTrue(model.state.value.libraryOnly)
-        assertEquals(listOf("Episode 9002", "Work 701"), titles(model.state.value))
-    }
-
-    @Test
     fun forgetDeletesTheSnapshotAndStopsWriting() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         store.write(key, oldHome)

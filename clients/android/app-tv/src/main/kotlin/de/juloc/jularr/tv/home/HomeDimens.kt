@@ -14,8 +14,6 @@ internal object HomeDimens {
     val EdgeBottom = 24.dp
 
     val ChipGap = 8.dp
-    val ChipDividerWidth = 1.dp
-    val ChipDividerHeight = 16.dp
 
     /** From the top of the hero down to the title of the first row. */
     val HeroHeight = 316.dp

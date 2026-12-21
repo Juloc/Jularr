@@ -12,9 +12,9 @@ internal object HomeRows {
     const val HERO_POOL = 5
     private const val MS_PER_DAY = 86_400_000L
 
-    fun build(data: HomeData, filter: TvContentFilter, libraryOnly: Boolean): List<HomeRow> {
+    fun build(data: HomeData, filter: TvContentFilter): List<HomeRow> {
         val layout = data.layout ?: return emptyList()
-        val keep = Keep(filter, libraryOnly)
+        val keep = Keep(filter)
         val library = data.library.filter(keep)
         val (movies, series) = library.partition { it.format.isMovie }
         val feeds = data.feeds.map { feed -> feed.copy(cards = feed.cards.filter(keep)) }.filter { filter.includes(it.format) }
@@ -65,8 +65,8 @@ internal object HomeRows {
     }
 
     /** The title for the top of Home, or null while nothing is known; [dayMillis] is any time of the day it is chosen for. */
-    fun hero(data: HomeData, filter: TvContentFilter, libraryOnly: Boolean, dayMillis: Long): HomeHero? {
-        val keep = Keep(filter, libraryOnly)
+    fun hero(data: HomeData, filter: TvContentFilter, dayMillis: Long): HomeHero? {
+        val keep = Keep(filter)
         val feeds = data.feeds.filter { filter.includes(it.format) }.map { feed -> feed.copy(cards = feed.cards.filter(keep)) }
         return pickHero(forYou(data.taste, keep), topTen(feeds), dayMillis / MS_PER_DAY)
     }
@@ -96,7 +96,7 @@ internal object HomeRows {
         for (index in 0 until longest) lists.forEach { list -> list.getOrNull(index)?.let(::add) }
     }
 
-    private class Keep(private val filter: TvContentFilter, private val libraryOnly: Boolean) : (HomeCard) -> Boolean {
-        override fun invoke(card: HomeCard) = filter.includes(card.format) && (!libraryOnly || card.inLibrary)
+    private class Keep(private val filter: TvContentFilter) : (HomeCard) -> Boolean {
+        override fun invoke(card: HomeCard) = filter.includes(card.format)
     }
 }

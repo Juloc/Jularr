@@ -60,7 +60,6 @@ internal fun HomeHeroSection(
     remembered: Boolean?,
     canRemember: Boolean,
     filter: TvContentFilter,
-    libraryOnly: Boolean,
     quietLine: String?,
     updateHint: TvUpdateHint?,
     serverOrigin: String,
@@ -68,7 +67,6 @@ internal fun HomeHeroSection(
     firstButton: FocusRequester?,
     actions: HomeHeroActions,
     onFilter: (TvContentFilter) -> Unit,
-    onLibraryOnly: (Boolean) -> Unit,
     onOpenUpdate: () -> Unit,
     onFocused: () -> Unit,
     message: (@Composable BoxScope.() -> Unit)?,
@@ -79,9 +77,7 @@ internal fun HomeHeroSection(
         }
         HomeFilterBar(
             selected = filter,
-            libraryOnly = libraryOnly,
             onSelect = onFilter,
-            onLibraryOnly = onLibraryOnly,
             onFocused = onFocused,
             modifier = Modifier.padding(start = HomeDimens.ContentStart),
         )

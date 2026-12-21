@@ -12,9 +12,9 @@ internal object HomeFirstScreen {
     private const val WIDE_RATIO = 16f / 9f
 
     fun images(data: HomeData, dayMillis: Long): List<HomeImage> = buildList {
-        HomeRows.hero(data, TvContentFilter.ALL, libraryOnly = false, dayMillis = dayMillis)?.card?.backdropUrl
+        HomeRows.hero(data, TvContentFilter.ALL, dayMillis = dayMillis)?.card?.backdropUrl
             ?.let { add(HomeImage(it, HomeDimens.HeroBackdropWidth, HomeDimens.HeroHeight)) }
-        val row = HomeRows.build(data, TvContentFilter.ALL, libraryOnly = false).firstOrNull() ?: return@buildList
+        val row = HomeRows.build(data, TvContentFilter.ALL).firstOrNull() ?: return@buildList
         val (width, height) = when (row.style) {
             HomeRowStyle.WIDE -> HomeDimens.WideWidth to HomeDimens.WideWidth / WIDE_RATIO
             HomeRowStyle.POSTER -> HomeDimens.PosterWidth to HomeDimens.PosterHeight

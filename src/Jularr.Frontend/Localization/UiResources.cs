@@ -5000,7 +5000,6 @@ namespace Jularr.Frontend.Localization
             new("tv.home_hero_play", "Play"),
             new("tv.home_hero_remember", "Remember"),
             new("tv.home_hero_remembered", "Remembered"),
-            new("tv.home_filter_library_only", "Only my library"),
             new("tv.home_error_unreachable_stale", "Server not reachable. Showing the last known state."),
             new("tv.home_error_unreachable", "Server not reachable."),
             new("tv.home_retry", "Try again"),

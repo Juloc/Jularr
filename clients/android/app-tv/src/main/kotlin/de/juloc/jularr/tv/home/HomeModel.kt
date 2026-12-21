@@ -130,7 +130,6 @@ internal sealed interface HomeError {
 @Immutable
 internal data class HomeUiState(
     val filter: TvContentFilter = TvContentFilter.ALL,
-    val libraryOnly: Boolean = false,
     val hero: HomeHero? = null,
     val canRemember: Boolean = false,
     val remembered: Boolean? = null,

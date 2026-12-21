@@ -18243,10 +18243,6 @@
    "Remembered",
    "Gemerkt"
   ],
-  "tv.home_filter_library_only": [
-   "Only my library",
-   "Nur meine Bibliothek"
-  ],
   "tv.home_error_unreachable_stale": [
    "Server not reachable. Showing the last known state.",
    "Server nicht erreichbar. Du siehst den letzten Stand."
