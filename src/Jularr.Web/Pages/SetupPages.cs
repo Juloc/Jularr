@@ -141,7 +141,7 @@ public sealed class SetupFinishPage(BaseSessionBridge bridge, ReadSetupProgressV
     }
 
     // the step of base's guided setup that fixes a check; none for what concerns the whole installation or has no page here yet
-    internal static string? StepOf(string check) => check.Split('.')[0] switch
+    public static string? StepOf(string check) => check.Split('.')[0] switch
     {
         "storage" => "storage",
         "takeover" => "takeover",
