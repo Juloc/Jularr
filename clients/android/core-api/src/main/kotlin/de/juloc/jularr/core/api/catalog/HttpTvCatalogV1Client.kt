@@ -35,6 +35,11 @@ class HttpTvCatalogV1Client(
     ): TvPageV1<TvWorkCardV1> =
         readObject(TvCatalogV1Routes.libraryFiltered(page, pageSize, filters, query, sortTypeId)).page { workCard() }
 
+    override suspend fun libraryGenres(filters: TvCatalogV1Filters): List<String> {
+        val genres = readObject(TvCatalogV1Routes.libraryFilterOptions(filters)).getJSONArray("genres")
+        return (0 until genres.length()).map(genres::getString)
+    }
+
     override suspend fun continueWatching(): List<TvContinueItemV1> =
         readArray(TvCatalogV1Routes.Continue).objects { continueItem() }
 
