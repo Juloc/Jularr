@@ -27,6 +27,8 @@ internal object TvV1PlaybackFallback {
     private val codecByMime = mapOf(
         "video/avc" to "h264",
         "video/hevc" to "hevc",
+        // The files the server lists as hevc report this type when they carry Dolby Vision.
+        "video/dolby-vision" to "hevc",
         "video/x-vnd.on2.vp9" to "vp9",
         "video/x-vnd.on2.vp8" to "vp8",
         "video/av01" to "av1",

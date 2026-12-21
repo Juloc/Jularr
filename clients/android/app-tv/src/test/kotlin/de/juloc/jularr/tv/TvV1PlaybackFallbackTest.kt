@@ -26,6 +26,14 @@ class TvV1PlaybackFallbackTest {
     }
 
     @Test
+    fun dolbyVisionRetriesWithoutHevc() {
+        assertEquals(
+            TvPlaybackFallback.RetryWithout("hevc"),
+            decide(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, "video/dolby-vision"),
+        )
+    }
+
+    @Test
     fun secondFailureShowsTheError() {
         assertEquals(
             TvPlaybackFallback.ShowError,

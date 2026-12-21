@@ -148,11 +148,13 @@ internal fun TvV1PlaybackHost(
                 plan = null
             }
             val current = retryWhileStorageWaking(
-                start = { api.start(
+                start = {
+                    api.start(
                         mediaAssetId,
                         TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.failedCodecs),
                         audioStreamIndex,
-                    ) },
+                    )
+                },
                 onWaiting = { attempt, maximum ->
                     storageWakeMessage = "NAS wird geweckt – Versuch $attempt von $maximum …"
                 },
