@@ -174,6 +174,40 @@ namespace Jularr.Backend.Data.User.Request.V1
         public bool IsWithdrawable { get; }
     }
 
+    // What a viewer sees of the request: its state, the percent while downloading, the language searched and, when nothing was found in it, the languages the last search saw.
+    public sealed class RequestStateV1 : BaseResponse
+    {
+        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages)
+        {
+            Id = id;
+            WorkId = workId;
+            RequestStateTypeId = requestStateTypeId;
+            ProgressPercent = progressPercent;
+            SearchLanguage = searchLanguage;
+            FoundLanguages = foundLanguages;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestStateTypeId))]
+        public RequestStateType RequestStateTypeId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ProgressPercent), false)]
+        public int? ProgressPercent { get; }
+
+        // Two-letter code.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage))]
+        public string SearchLanguage { get; }
+
+        // Two-letter codes, only when the state is "not found".
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.FoundLanguages))]
+        public string[] FoundLanguages { get; }
+    }
+
     public sealed class RequestParametersV1 : BaseParameters
     {
         public RequestParametersV1(long acquisitionRequestId)

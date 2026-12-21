@@ -1,0 +1,96 @@
+using System.Net;
+using System.Net.Http.Json;
+using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Data.User.Request.V1;
+using Jularr.Backend.Logic.Acquisition;
+using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
+
+namespace Jularr.Backend.Tests
+{
+    // The stored state of a viewer's request: what each stored status says, which languages a search saw, and who may read it.
+    [TestClass]
+    public sealed class RequestStateTests
+    {
+        [TestMethod]
+        [DataRow(AcquisitionRequestStatusType.Open, false, "no_candidates", RequestStateType.AwaitingApproval)]
+        [DataRow(AcquisitionRequestStatusType.Approved, false, null, RequestStateType.Searching)]
+        [DataRow(AcquisitionRequestStatusType.Searching, false, "grabbed", RequestStateType.Searching)]
+        [DataRow(AcquisitionRequestStatusType.Searching, false, "indexers_unavailable", RequestStateType.Searching)]
+        [DataRow(AcquisitionRequestStatusType.Searching, false, "no_candidates", RequestStateType.NotFound)]
+        [DataRow(AcquisitionRequestStatusType.Searching, false, "manual_review", RequestStateType.NotFound)]
+        [DataRow(AcquisitionRequestStatusType.Searching, true, "no_candidates", RequestStateType.Downloading)]
+        [DataRow(AcquisitionRequestStatusType.Downloading, true, "grabbed", RequestStateType.Downloading)]
+        [DataRow(AcquisitionRequestStatusType.Importing, false, "grabbed", RequestStateType.Downloading)]
+        [DataRow(AcquisitionRequestStatusType.Completed, true, "grabbed", RequestStateType.Done)]
+        [DataRow(AcquisitionRequestStatusType.Failed, false, null, RequestStateType.NotFound)]
+        [DataRow(AcquisitionRequestStatusType.Rejected, false, null, RequestStateType.Rejected)]
+        [DataRow(AcquisitionRequestStatusType.Cancelled, false, null, RequestStateType.Rejected)]
+        public void Read_MapsEveryStoredStatus(AcquisitionRequestStatusType status, bool isDownloading, string? outcomeKey, RequestStateType expected) =>
+            Assert.AreEqual(expected, RequestStateLogic.Read(status, isDownloading, outcomeKey, ["de"], "de"));
+
+        [TestMethod]
+        public void Read_NothingFoundCountsOnlyForASearchThatAskedForTheLanguage()
+        {
+            Assert.AreEqual(RequestStateType.Searching, RequestStateLogic.Read(AcquisitionRequestStatusType.Searching, false, "no_candidates", null, "de"));
+            Assert.AreEqual(RequestStateType.Searching, RequestStateLogic.Read(AcquisitionRequestStatusType.Searching, false, "no_candidates", ["en"], "de"));
+            Assert.AreEqual(RequestStateType.NotFound, RequestStateLogic.Read(AcquisitionRequestStatusType.Searching, false, "no_candidates", [], "de"));
+        }
+
+        [TestMethod]
+        public void FoundLanguages_AreThoseOfTheStoredResult_WithoutOtherTitlesAndUnusableReleases()
+        {
+            var evaluations = new[]
+            {
+                Evaluation("A (EN)", ["EN"], ReleaseIdentityEvidence.Exact("title")),
+                Evaluation("A (JA)", ["jpn", "ENG"], ReleaseIdentityEvidence.Strong("title")),
+                Evaluation("B (FR)", ["FR"], ReleaseIdentityEvidence.Conflict("title")),
+                Evaluation("A (ES)", ["ES"], ReleaseIdentityEvidence.Exact("title"), safety: "Blocked")
+            };
+
+            CollectionAssert.AreEqual(new[] { "en", "ja" }, RequestStateLogic.FoundLanguages(evaluations));
+
+            var described = RequestStateLogic.Describe(new RequestStateData(1, 10, AcquisitionRequestStatusType.Searching, false, null, "manual_review", ["ja"], ["en", "ja"], "ja"));
+            Assert.AreEqual(RequestStateType.NotFound, described.RequestStateTypeId);
+            CollectionAssert.AreEqual(new[] { "en" }, described.FoundLanguages);
+        }
+
+        [TestMethod]
+        public async Task RequestState_IsReadOnlyByItsRequester()
+        {
+            await using var host = await Host.CreateAsync(media: true);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 1, 'Movie');
+                INSERT INTO "AcquisitionRequests" ("WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId") VALUES (10, 202, 42, 1);
+                """);
+            using var anonymous = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
+            Assert.AreEqual(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+
+            // Another viewer's request reads as missing.
+            using var foreign = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/works/10/requests", new CreateRequestDataV1(1));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            using var own = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
+            Assert.AreEqual(HttpStatusCode.OK, own.StatusCode, await own.Content.ReadAsStringAsync());
+            var read = (await own.Content.ReadFromJsonAsync<RequestStateV1>())!;
+            Assert.AreEqual((RequestStateType.Searching, "en"), (read.RequestStateTypeId, read.SearchLanguage));
+        }
+
+        private static CandidateEvaluation Evaluation(string title, string[] languages, ReleaseIdentityEvidence identity, string? safety = null)
+        {
+            var candidate = new SelectionCandidate(title, ReleaseParser.Parse(title), null, "indexer", 1, null, identity, new SelectionCoverage(1, 1, 0))
+            {
+                Languages = languages,
+                SafetyRejection = safety
+            };
+            return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, null, 0, []);
+        }
+    }
+}

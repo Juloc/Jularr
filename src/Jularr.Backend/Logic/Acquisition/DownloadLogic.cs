@@ -557,7 +557,9 @@ namespace Jularr.Backend.Logic.Acquisition
                     "LastSearchedAt" = CASE WHEN @IsAnswered THEN now() ELSE wanted."LastSearchedAt" END,
                     "NextSearchAt" = CASE WHEN @SearchesAll THEN coalesce(@NextSearchAt, 'infinity') ELSE wanted."NextSearchAt" END,
                     "PeriodicSearchAt" = @PeriodicSearchAt,
-                    "LastOutcomeKey" = @OutcomeKey
+                    "LastOutcomeKey" = @OutcomeKey,
+                    "SearchedLanguages" = CASE WHEN @IsAnswered THEN coalesce(@SearchedLanguages::varchar(3)[], wanted."SearchedLanguages") ELSE wanted."SearchedLanguages" END,
+                    "FoundLanguages" = CASE WHEN @IsAnswered THEN coalesce(@FoundLanguages::varchar(3)[], wanted."FoundLanguages") ELSE wanted."FoundLanguages" END
                 WHERE
                     wanted."Id" = @WantedItemId;
                 """;

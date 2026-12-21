@@ -188,6 +188,77 @@ namespace Jularr.Backend.Service.User.Request.V1
         }
     }
 
+    // The one stored state of the viewer's request for a Work, for TV and web: one indexed read, nothing is searched or asked of a source or a download client.
+    [ServiceEndpoint("GET", "/api/v1/works/{workId:long}/request-state")]
+    public sealed class ReadRequestStateV1 : UserService<CreateRequestParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RequestStateV1>()];
+        protected override ModuleRequirement GetInstanceModules(CreateRequestParametersV1 parameters) => ModuleRequirement.All("Requests");
+        protected override ServicePermission GetPermission(CreateRequestParametersV1 parameters, Type resultType) => new("profile.requests.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            // The profile's own request: a running one first, else the newest one that was not taken back.
+            var sql = new SqlStatement { DisableJit = true };
+            sql.Statement =
+                """
+                SELECT
+                    request."Id",
+                    request."WorkId",
+                    request."AcquisitionRequestStatusTypeId",
+                    download."Count" > 0 AS "IsDownloading",
+                    download."Percent" AS "ProgressPercent",
+                    wanted."LastOutcomeKey" AS "OutcomeKey",
+                    wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
+                    coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
+                    coalesce(own."FirstLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage"
+                FROM
+                    "AcquisitionRequests" AS request
+                INNER JOIN
+                    "UiLocales" AS locale ON locale."Id" = request."UiLocaleId"
+                LEFT JOIN
+                    "RequestTargets" AS target ON target."AcquisitionRequestId" = request."Id"
+                LEFT JOIN
+                    "WantedItems" AS wanted ON wanted."Id" = target."WantedItemId"
+                LEFT JOIN
+                    "WantedItemLanguageChains" AS own ON own."WantedItemId" = wanted."Id"
+                LEFT JOIN LATERAL (
+                    SELECT
+                        count(*) AS "Count",
+                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent"
+                    FROM
+                        "AcquisitionReleases" AS release
+                    INNER JOIN
+                        "Operations" AS operation ON operation."AcquisitionReleaseId" = release."Id" AND operation."OperationTypeId" = 2
+                    WHERE
+                        release."WantedItemId" = wanted."Id"
+                        AND operation."OperationStatusTypeId" IN (1, 2)
+                ) AS download ON TRUE
+                WHERE
+                    request."WorkId" = @WorkId
+                    AND request."RequestedByProfileId" = @ProfileId
+                    AND request."AcquisitionRequestStatusTypeId" <> 9
+                    AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "ProfileWorks" AS visible
+                        WHERE
+                            visible."WorkId" = request."WorkId"
+                            AND visible."ProfileId" = request."RequestedByProfileId"
+                    )
+                ORDER BY
+                    request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) DESC,
+                    request."Id" DESC
+                LIMIT 1;
+                """;
+            sql.Parameters.Add(Parameters);
+            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            var row = await Context.ReadSql.ReadOptionalAsync<RequestStateData>(sql, CancellationToken) ?? throw new KeyNotFoundException("The request was not found.");
+            return RequestStateLogic.Describe(row);
+        }
+    }
+
     [ServiceEndpoint("GET", "/api/v1/requests/{acquisitionRequestId:long}/steps")]
     public sealed class ReadRequestStepsV1 : UserService<RequestParametersV1>
     {
