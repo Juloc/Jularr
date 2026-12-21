@@ -2,10 +2,10 @@ using Base.Ui;
 
 namespace Jularr.Web.Pages;
 
-/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list and the Languages tab are pages of the new host; the other tabs still lead to the old host's page until they are rebuilt.</summary>
+/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list, the editor, Custom formats, Release groups, Quality sizes and Languages are pages of the new host; Release profiles and Tags are pages of the new host too.</summary>
 internal static class ProfileViews
 {
-    public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages";
+    public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages", Formats = "/admin/profiles/formats", Groups = "/admin/profiles/groups", Sizes = "/admin/profiles/sizes";
 
     /// <summary>The old host's list of profiles; its tabs are the address parameter <c>tab</c>.</summary>
     public const string OldHome = "/Admin/Acquisition/Profiles";
@@ -25,10 +25,10 @@ internal static class ProfileViews
 
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("profiles.tabs",
         new NavLink(Profiles, "profiles.tab.profiles", current == Profiles),
-        new NavLink(OldHome + "?tab=formats", "profiles.tab.formats"),
-        new NavLink(OldHome + "?tab=groups", "profiles.tab.groups"),
+        new NavLink(Formats, "profiles.tab.formats", current == Formats),
+        new NavLink(Groups, "profiles.tab.groups", current == Groups),
         new NavLink(ReleaseProfilesPage.Path, "profiles.tab.releases", current == ReleaseProfilesPage.Path),
-        new NavLink(OldHome + "?tab=quality", "profiles.tab.quality"),
+        new NavLink(Sizes, "profiles.tab.quality", current == Sizes),
         new NavLink(Languages, "profiles.tab.languages", current == Languages),
         new NavLink(TagsPage.Path, "profiles.tab.tags", current == TagsPage.Path)) { Wrap = true };
 }
