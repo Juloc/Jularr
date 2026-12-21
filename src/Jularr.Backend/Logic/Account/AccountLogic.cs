@@ -227,8 +227,47 @@ namespace Jularr.Backend.Logic.Account
         public static async Task<AccountAuthenticationData> CreateFirstOwnerAsync(this LogicContext ctx, string username, string profileName, string password, long uiLocaleId, CancellationToken ct)
         {
             AccountPasswordPolicy.Require(password, "Password");
+            if (!await ctx.OpenFirstOwnerAsync(ct))
+            {
+                throw new SecurityException("Initial Owner creation is closed.");
+            }
 
-            // Serialize first-run account creation.
+            // Reuse canonical account/profile writes.
+            await ctx.EnableInitialUiLocaleAsync(uiLocaleId, ct);
+            await ctx.SetInitialInstanceLocaleAsync(uiLocaleId, ct);
+            var data = new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner);
+            var id = await ctx.CreateAccountAsync(data, uiLocaleId, ct, profileName)
+                ?? throw new SecurityException("Initial Owner creation is unavailable.");
+            var account = new AccountAuthenticationData(id, 1, null, true, false);
+            await ctx.WritePasswordAsync(new AccountPasswordData(id, PasswordHasher.HashPassword(account, password)), ct);
+
+            await ctx.CloseFirstOwnerAsync(ct);
+            return account;
+        }
+
+        // The first owner of a fresh installation made in Jularr.Web: the base person who did base's first setup gets the owner's account and the mapping, once, while no account exists.
+        // Null when the first owner exists already (the old setup, an import, or somebody faster).
+        public static async Task<long?> CreateFirstOwnerOfPersonAsync(this LogicContext ctx, Guid baseUserId, string name, CancellationToken ct)
+        {
+            if (!await ctx.OpenFirstOwnerAsync(ct))
+            {
+                return null;
+            }
+
+            // the instance's language (base's first setup chose the person's own language there; Jularr's account starts with the instance's)
+            var locale = (await ctx.ReadInitialInstanceSettingsAsync(ct)).UiLocaleId;
+            await ctx.EnableInitialUiLocaleAsync(locale, ct);
+            var username = await ctx.UniqueUsernameAsync(name, ct);
+            var id = await ctx.CreateAccountAsync(new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner), locale, ct)
+                ?? throw new SecurityException("Initial Owner creation is unavailable.");
+            await ctx.MapPersonAsync(new PersonAccountParameters(id, baseUserId), ct);
+            await ctx.CloseFirstOwnerAsync(ct);
+            return id;
+        }
+
+        // Serializes the first owner's creation: true while no owner was ever made and no account exists (the setup state row stays locked to the end of the transaction).
+        private static async Task<bool> OpenFirstOwnerAsync(this LogicContext ctx, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -252,22 +291,13 @@ namespace Jularr.Backend.Logic.Account
                     FROM "Accounts"
                 );
                 """;
-            if (setup.OwnerCreatedAt is not null || (bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!)
-            {
-                throw new SecurityException("Initial Owner creation is closed.");
-            }
+            return setup.OwnerCreatedAt is null && !(bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!;
+        }
 
-            // Reuse canonical account/profile writes.
-            await ctx.EnableInitialUiLocaleAsync(uiLocaleId, ct);
-            await ctx.SetInitialInstanceLocaleAsync(uiLocaleId, ct);
-            var data = new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner);
-            var id = await ctx.CreateAccountAsync(data, uiLocaleId, ct, profileName)
-                ?? throw new SecurityException("Initial Owner creation is unavailable.");
-            var account = new AccountAuthenticationData(id, 1, null, true, false);
-            await ctx.WritePasswordAsync(new AccountPasswordData(id, PasswordHasher.HashPassword(account, password)), ct);
-
-            // Close bootstrap permanently on commit.
-            sql = new SqlStatement();
+        // Closes the first owner's creation for good when the transaction commits.
+        private static async Task CloseFirstOwnerAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 UPDATE
@@ -282,8 +312,6 @@ namespace Jularr.Backend.Logic.Account
             {
                 throw new SecurityException("Initial Owner creation is closed.");
             }
-
-            return account;
         }
 
         public static async Task CreateRegistrationRequestAsync(this LogicContext ctx, AccountCreationData data, string password, long uiLocaleId, CancellationToken ct)
