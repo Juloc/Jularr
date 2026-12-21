@@ -15,10 +15,7 @@ internal static class JularrSchema
         foreach (var file in Directory.GetFiles(Path.Combine(database, "migrations"), "*.sql").Order(StringComparer.Ordinal)) await db.ExecAsync(await File.ReadAllTextAsync(file));
     }
 
-    /// <summary>
-    /// Every account keeps exactly one hidden profile (decision of 2026-12-14) and the user services need it: each test account without one gets its own.
-    /// Run after the accounts are made.
-    /// </summary>
+    /// <summary>Every account keeps exactly one hidden profile (decision of 2026-12-14) and the user services need it, so the test accounts get theirs.</summary>
     public static async Task ProfilesAsync(TestDatabase db)
     {
         await db.ExecAsync("INSERT INTO \"UiLocales\" (\"Locale\", \"Name\") VALUES ('de', 'Deutsch') ON CONFLICT DO NOTHING");
