@@ -3,7 +3,9 @@ using Base.Service;
 using Base.Ui;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Admin.Instance.V1;
 using Jularr.Backend.Data.Admin.Network.V1;
+using Jularr.Backend.Service.Admin.Instance.V1;
 using Jularr.Backend.Service.Admin.Network.V1;
 using Jularr.Backend.Service.Core;
 
@@ -12,18 +14,21 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// The VPN tab: the VPN profiles as a dense table (state, exit country, since when, data, the icons to check and stop a tunnel) and the sources that can go through the VPN as ONE explorer table with one switch each and a group filter in its bar.
 /// A source on the VPN is reached only through a verified tunnel; without one it waits and never goes direct (one line above the table says so). Sources that Jularr only reaches on the LAN (SABnzbd, qBittorrent, the media servers, the translation
-/// machines) have no switch and are not listed. Adding or editing a profile stays on the old page (the "⋮"). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// machines) have no switch and are not listed. With the VPN module off the page says so and links to the modules page instead of reading the VPN services (they refuse then).
+/// Adding or editing a profile stays on the old page (the "⋮"). The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 4096)]
-public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : Page
+public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadVpnProfilesV1 readProfiles, ReadVpnSourcesV1 readSources, CheckVpnProfileV1 check, StopVpnProfileV1 stop) : Page
 {
     public const string Path = DownloadViews.Vpn;
     public const string OldPage = "/Admin/Network";
+    public const string ModulesPage = "/Admin/Instance/Modules";
 
     private IReadOnlyList<VpnProfileV1> _profiles = [];
     private IReadOnlyList<Source> _sources = [];
     private VpnSourceGroup? _group;
     private string _q = "";
+    private bool _moduleOff;
 
     /// <summary>One source with the key its switch posts to.</summary>
     internal sealed record Source(VpnSourceGroup Group, string Key, string Name, bool On);
@@ -69,6 +74,8 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
         foreach (var (group, slug, _) in Groups) if (slug == c.Query("group")) _group = group;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
+        _moduleOff = !await VpnModuleOnAsync(c.Ct);
+        if (_moduleOff) return;
         _profiles = [.. await readProfiles.ExecuteAsync<BaseDataList<VpnProfileV1>>(new ReadVpnProfilesParametersV1(), c.Ct)];
         _sources = [.. (await readSources.ExecuteAsync<BaseDataList<VpnSourceV1>>(new ReadVpnSourcesParametersV1(), c.Ct)).Select(source => new Source(source.GroupId, KeyOf(source), source.Name, source.UseVpn))];
     }
@@ -81,15 +88,21 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadVpnProfilesV1 readProf
         if (action is not ("check" or "stop") || !long.TryParse(idText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.Invalid("invalid", "Unknown action."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+        if (!await VpnModuleOnAsync(c.Ct)) return PageResult.Redirect(Path);
         if (action == "check") await check.ExecuteAsync<VpnTunnelV1>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
         else await stop.ExecuteAsync<UpdateResult>(new VpnProfileParametersV1(id), default(NoData), c.Ct);
         return PageResult.Redirect(Path, "vpn.hint.done");
     }
 
+    /// <summary>Whether the instance has the VPN module on; the VPN services refuse every call while it is off.</summary>
+    private async Task<bool> VpnModuleOnAsync(CancellationToken ct) =>
+        (await readModules.ExecuteAsync<BaseDataList<InstanceModuleDetailsV1>>(new ReadInstanceModulesParametersV1(), ct)).Any(m => m.Key == "Vpn" && m.IsEnabled);
+
     public override void Define(PageBody page)
     {
         page.Title("downloads.title");
         page.Add(DownloadViews.Tabs(Path));
+        if (_moduleOff) { page.Add(new EmptyState(Ic.Shield, "vpn.module_off", "vpn.module_off_text", ModulesPage, "vpn.module_off_link", Ic.Shield)); return; }
 
         // ONE main action (check the first tunnel) when there is a profile; adding and editing profiles lead to the old page from the "⋮" (UI-30)
         if (_profiles.Count > 0)
