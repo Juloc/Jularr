@@ -15,7 +15,7 @@ internal static class SystemViews
     public const string ReplacedFiles = "/Admin/Library/Versions";
 
     // ---- Languages: the interface languages (each opens its text catalog), local translation, speech ----
-    public const string Languages = "/Admin/Languages";
+    public const string Languages = "/admin/languages";
     public const string Translation = "/Admin/Instance/Translation";
     public const string Speech = "/Admin/Instance/Speech";
 
