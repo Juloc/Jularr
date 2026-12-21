@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.unit.dp
 import de.juloc.jularr.tv.R
@@ -51,17 +52,19 @@ internal fun DetailsEpisodesSection(
     val shown = shownSeason(seasons, state.chosenSeason, next) ?: return
     val episodes = remember(seasons, shown) { seasons.firstOrNull { it.number == shown }?.episodes.orEmpty().sortedBy { it.number } }
     if (seasons.size > 1) {
-        val pills = rememberLazyListState()
+        val ordered = remember(seasons) { seasons.sortedWith(compareBy({ it.number == 0 }, { it.number })) }
+        val pills = rememberLazyListState(ordered.indexOfFirst { it.number == shown }.coerceAtLeast(0))
+        val shownPill = remember { FocusRequester() }
         LazyRow(
             state = pills,
-            modifier = Modifier.padding(bottom = DetailsDimens.SeasonPillsGap),
+            modifier = Modifier.padding(bottom = DetailsDimens.SeasonPillsGap).focusRestorer(shownPill),
             horizontalArrangement = Arrangement.spacedBy(HomeDimens.ChipGap),
             contentPadding = PaddingValues(start = DetailsDimens.Start, end = DetailsDimens.End),
         ) {
-            itemsIndexed(seasons.sortedWith(compareBy({ it.number == 0 }, { it.number })), key = { _, season -> season.number }) { _, season ->
+            itemsIndexed(ordered, key = { _, season -> season.number }) { _, season ->
                 val key = "season:${season.number}"
                 val label = if (season.number == 0) tvString(R.string.tv_anime_specials) else tvString(R.string.tv_anime_season_header, season.number)
-                TvPillTab(label, season.number == shown, { actions.onSeason(season.number) }, onFocused = { actions.onFocused(key) })
+                TvPillTab(label, season.number == shown, { actions.onSeason(season.number) }, if (season.number == shown) Modifier.focusRequester(shownPill) else Modifier, onFocused = { actions.onFocused(key) })
             }
         }
     } else {
@@ -72,13 +75,13 @@ internal fun DetailsEpisodesSection(
         val start = if (next?.season == shown) episodes.indexOfFirst { it.id == next.id }.coerceAtLeast(0) else 0
         val rowState = rememberLazyListState(initialFirstVisibleItemIndex = start)
         val restoreIndex = episodes.indexOfFirst { "episode:${it.id}" == restoreKey }
-        val firstRequester = remember { FocusRequester() }
-        val restoreRequester = remember(restoreIndex) { if (restoreIndex > 0) FocusRequester() else firstRequester }
+        val startRequester = remember { FocusRequester() }
+        val restoreRequester = remember(restoreIndex) { if (restoreIndex >= 0 && restoreIndex != start) FocusRequester() else startRequester }
         RestoreOnce(restoreIndex, rowState, restoreRequester, actions.onRestored)
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(DetailsDimens.Start)) {
             LazyRow(
                 state = rowState,
-                modifier = Modifier.focusRestorer(firstRequester),
+                modifier = Modifier.focusRestorer(startRequester),
                 horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
                 contentPadding = PaddingValues(start = DetailsDimens.Start, end = DetailsDimens.End, top = if (seasons.size > 1) 0.dp else HomeDimens.RowTitleGap),
             ) {
@@ -86,7 +89,7 @@ internal fun DetailsEpisodesSection(
                     EpisodeCard(
                         episode, serverOrigin, requestHeaders, actions,
                         when (index) {
-                            0 -> firstRequester
+                            start -> startRequester
                             restoreIndex -> restoreRequester
                             else -> null
                         },

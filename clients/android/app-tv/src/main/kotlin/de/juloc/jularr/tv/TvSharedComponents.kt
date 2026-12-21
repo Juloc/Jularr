@@ -270,7 +270,9 @@ internal fun TvArtwork(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (source == null) {
+        // A picture that cannot be loaded shows the first letter too, never an empty box.
+        var failed by remember(source) { mutableStateOf(false) }
+        if (source == null || failed) {
             Text(
                 text = contentDescription
                     ?.trim()
@@ -290,6 +292,7 @@ internal fun TvArtwork(
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),
             contentScale = contentScale,
+            onError = { failed = true },
         )
     }
 }

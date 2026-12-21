@@ -193,6 +193,19 @@ class DetailsViewModelTest {
     }
 
     @Test
+    fun playOnACardStartsTheNextEpisodeAndResumesTheRunningOne() = runBlocking {
+        val next = DetailsRepository(client(), granted).toPlay(7).play as DetailsPlay.Episode
+        assertEquals(1002L to false, next.episode.mediaAssetId to next.resuming)
+        val running = DetailsRepository(client(continueItems = listOf(continueItem(1003))), granted).toPlay(7).play as DetailsPlay.Episode
+        assertEquals(1003L to true, running.episode.mediaAssetId to running.resuming)
+    }
+
+    @Test
+    fun playOnACardWithoutAFileStartsNothing() = runBlocking {
+        assertEquals(DetailsPlay.Nothing, DetailsRepository(client(files = false, work = work(mediaType = 1, units = 0)), granted).toPlay(7).play)
+    }
+
+    @Test
     fun aTitleThatCannotBeLoadedShowsAnErrorAndRetryLoadsAgain() = runBlocking {
         var fail = true
         val base = client()

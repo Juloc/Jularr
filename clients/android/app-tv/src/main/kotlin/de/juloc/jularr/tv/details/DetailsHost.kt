@@ -30,6 +30,9 @@ internal class DetailsModels(private val repository: DetailsRepository) {
         return known
     }
 
+    /** What "play" on a card starts, without building the page. */
+    suspend fun toPlay(workId: Long): DetailsState = repository.toPlay(workId)
+
     fun close() {
         kept.values.forEach(DetailsViewModel::close)
         kept.clear()

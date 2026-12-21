@@ -108,8 +108,16 @@ internal fun RestoreOnce(index: Int, state: LazyListState, requester: FocusReque
     LaunchedEffect(index) {
         if (index < 0) return@LaunchedEffect
         state.scrollToItem(index)
-        withFrameNanos { }
-        runCatching { requester.requestFocus() }
+        // The card is laid out a frame or two after the scroll; until then it cannot take the remote.
+        repeat(RESTORE_FRAMES) {
+            withFrameNanos { }
+            if (runCatching { requester.requestFocus() }.isSuccess) {
+                onRestored()
+                return@LaunchedEffect
+            }
+        }
         onRestored()
     }
 }
+
+private const val RESTORE_FRAMES = 10

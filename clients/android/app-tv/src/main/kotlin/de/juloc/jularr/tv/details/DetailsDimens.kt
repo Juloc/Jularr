@@ -20,7 +20,13 @@ internal object DetailsDimens {
 
     /** From the top of the page to the first row below the head. */
     val HeadHeight = 385.dp
-    val SectionGap = 23.dp
+    val SectionGap = 32.dp
+
+    /** A section the remote is on stands this far below the top edge; smaller than [SectionGap], so nothing of the one above shows. */
+    val SectionTop = 27.dp
+
+    /** Room below the last section, so it can stand at the top like the others. */
+    val EndSpace = 270.dp
     val SeasonPillsGap = 12.dp
 
     val MenuWidth = 250.dp

@@ -11,16 +11,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -33,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
@@ -50,16 +41,16 @@ import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
-import de.juloc.jularr.core.model.AnimeDetail
 import de.juloc.jularr.core.model.ClientLibrary
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.core.model.WatchlistItem
 import kotlinx.coroutines.CancellationException
-import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import de.juloc.jularr.tv.details.DetailsNavigation
 import de.juloc.jularr.tv.details.DetailsRoute
+import de.juloc.jularr.tv.details.DetailsError
+import de.juloc.jularr.tv.details.DetailsPlay
 import de.juloc.jularr.tv.details.rememberDetailsModels
 import de.juloc.jularr.tv.home.HomeRoute
 import de.juloc.jularr.tv.home.HomeSnapshotPreload
@@ -238,35 +229,26 @@ internal fun TvV1CatalogHost(
         navigation = TvV1AppController.work(navigation, workId)
     }
 
-    /** Plays what the detail page's play button would; without a playable file, or when it fails, the details open. */
+    /** Plays what the detail page's play button would; without a file, or when it cannot be read, the details open. */
     fun playWork(workId: Long) {
+        val before = navigation
         scope.launch {
-            val choice = try {
-                tvPlayChoice(flow.work(workId))
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) {
-                    expireSession()
-                    return@launch
-                }
-                TvPlayChoice.None
-            } catch (_: IOException) {
-                TvPlayChoice.None
-            } catch (_: IllegalStateException) {
-                TvPlayChoice.None
+            val title = detailModels.toPlay(workId)
+            if (title.error == DetailsError.Unauthorized) {
+                expireSession()
+                return@launch
             }
-            when (choice) {
-                is TvPlayChoice.Episode -> {
-                    detailWorkId = workId
-                    playAsset(choice.mediaAssetId, choice.episodeId)
-                }
-                is TvPlayChoice.Movie -> {
-                    detailWorkId = workId
-                    playAsset(choice.mediaAssetId)
-                }
-                TvPlayChoice.Editions, TvPlayChoice.None -> openWork(workId.toString())
+            // The viewer went somewhere else meanwhile: nothing may start over their head.
+            if (navigation != before) return@launch
+            val play = title.play
+            val asset = when (play) {
+                is DetailsPlay.Episode -> play.episode.mediaAssetId
+                is DetailsPlay.Movie -> play.assetId
+                DetailsPlay.Nothing, null -> null
             }
+            if (asset == null) return@launch openWork(workId.toString())
+            detailWorkId = workId
+            playAsset(asset, (play as? DetailsPlay.Episode)?.episode?.id?.toString())
         }
     }
 

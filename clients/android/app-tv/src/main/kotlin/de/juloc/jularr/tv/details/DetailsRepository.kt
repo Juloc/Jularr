@@ -59,7 +59,7 @@ internal class DetailsRepository(
             return@channelFlow
         }
         launch { send(resume(workId)) }
-        languages?.let { ask -> launch { send(settle(DetailsPart.Source.Languages) { DetailsPart.Languages(ask()) }) } }
+        if (languages != null) launch { send(wantedLanguages()) }
         if (canRequest) launch { send(locales()) }
         launch { loadWork(workId) }
     }
@@ -70,15 +70,18 @@ internal class DetailsRepository(
         if (unavailable is DetailsPart.Failed) return send(unavailable)
         launch { send(people(workId)) }
         if (canRelate) launch { send(related(workId)) }
-        val head = settle(DetailsPart.Source.Head) {
-            val work = api.work(workId)
-            if (!TvV1LegacyUiModels.isVideo(work.mediaTypeId)) {
-                DetailsPart.Failed(DetailsPart.Source.Head, DetailsError.Unavailable)
-            } else DetailsPart.Head(headOf(work))
-        }
+        val head = head(workId)
         send(head)
         if (head !is DetailsPart.Head) return
         if (head.head.kind == DetailsKind.MOVIE) send(editions(workId)) else send(seasons(workId))
+    }
+
+    /** Only what "play" needs, for a title that is started from a card: the choice is the same as on its page. */
+    suspend fun toPlay(workId: Long): DetailsState = coroutineScope {
+        val wanted = async { wantedLanguages() }
+        val head = head(workId)
+        val files = if (head is DetailsPart.Head) refreshFiles(workId, head.head.kind) else emptyList()
+        (listOf(head, wanted.await()) + files).fold(DetailsState(canPlay = canPlay)) { state, part -> state.with(part) }
     }
 
     suspend fun refreshFiles(workId: Long, kind: DetailsKind): List<DetailsPart> =
@@ -92,6 +95,17 @@ internal class DetailsRepository(
     suspend fun request(workId: Long, localeId: Long): DetailsPart = settle(DetailsPart.Source.Request) {
         check(api.requestWork(workId, localeId) > 0) { "The server did not confirm the request." }
         DetailsPart.Requested
+    }
+
+    private suspend fun head(workId: Long): DetailsPart = settle(DetailsPart.Source.Head) {
+        val work = api.work(workId)
+        if (!TvV1LegacyUiModels.isVideo(work.mediaTypeId)) {
+            DetailsPart.Failed(DetailsPart.Source.Head, DetailsError.Unavailable)
+        } else DetailsPart.Head(headOf(work))
+    }
+
+    private suspend fun wantedLanguages(): DetailsPart = settle(DetailsPart.Source.Languages) {
+        languages?.let { ask -> DetailsPart.Languages(ask()) } ?: DetailsPart.Opened
     }
 
     private fun headOf(work: TvWorkDetailsV1) = DetailsHead(

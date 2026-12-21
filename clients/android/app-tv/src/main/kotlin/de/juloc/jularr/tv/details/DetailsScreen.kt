@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,6 +102,7 @@ private fun DetailsScreen(
     val memory = "details:$workId"
     var restoring by remember { mutableStateOf(focusMemory.recall(memory)) }
     val listState = rememberLazyListState()
+    val sectionTop = with(LocalDensity.current) { DetailsDimens.SectionTop.roundToPx() }
     val buttons = remember { DetailsButtons() }
     val castFirst = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
@@ -117,7 +120,8 @@ private fun DetailsScreen(
     val focusedSection = remember { mutableStateOf(HEAD) }
     LaunchedEffect(listState) {
         snapshotFlow { focusedSection.value }.drop(1).collectLatest { section ->
-            listState.animateScrollToItem(currentSections.indexOf(section).coerceAtLeast(0))
+            val at = currentSections.indexOf(section).coerceAtLeast(0)
+            listState.animateScrollToItem(at, if (at > 0) -sectionTop else 0)
         }
     }
     val onFocused = remember(focusMemory) {
@@ -149,7 +153,7 @@ private fun DetailsScreen(
     val restoreSection = restoring?.let(::sectionOf)
     LaunchedEffect(restoreSection, sections.size) {
         val at = sections.indexOf(restoreSection)
-        if (at > 0) listState.scrollToItem(at)
+        if (at > 0) listState.scrollToItem(at, -sectionTop)
     }
 
     fun closeMenu() {
@@ -180,7 +184,7 @@ private fun DetailsScreen(
         onRemember = model::toggleRemembered,
         onCast = {
             scope.launch {
-                listState.animateScrollToItem(currentSections.indexOf(PEOPLE).coerceAtLeast(0))
+                listState.animateScrollToItem(currentSections.indexOf(PEOPLE).coerceAtLeast(0), -sectionTop)
                 repeat(FOCUS_FRAMES) {
                     withFrameNanos { }
                     if (runCatching { castFirst.requestFocus() }.isSuccess) return@launch
@@ -211,7 +215,7 @@ private fun DetailsScreen(
     ) {
         if (head != null) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutomaticScroll) {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = DetailsDimens.EndSpace)) {
                     item(key = HEAD, contentType = HEAD) {
                         DetailsHeadSection(state, head, buttons, headActions, serverOrigin, requestHeaders)
                     }
