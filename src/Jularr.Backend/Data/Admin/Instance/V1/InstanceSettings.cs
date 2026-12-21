@@ -106,8 +106,9 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
         public UpdateInstanceSettingsDataV1(string name, long uiLocaleId, long version, int? readingCacheMegabytes = null, int? readingCacheWorks = null, bool? usersConfirmSources = null,
             int? libraryScanIntervalHours = null, int? historyRetentionDays = null, int? historyMegabytes = null, int? collectionLimit = null, int? unitGroupLimit = null,
             string[]? subtitleLanguages = null, string? publicUrl = null, string[]? trustedProxies = null,
-            int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null)
+            int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null, string? backupFolder = null)
         {
+            BackupFolder = backupFolder;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             BackupKeep = backupKeep;
@@ -152,6 +153,10 @@ namespace Jularr.Backend.Data.Admin.Instance.V1
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.WantedSearchIntervalMinutes), false)]
         public int? WantedSearchIntervalMinutes { get; }
+
+        // The backup folder in the same save: null keeps it, a path must be a usable folder (going back to the default is SaveBackupFolderV1 with none).
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath), false)]
+        public string? BackupFolder { get; }
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.HistoryRetentionDays), false)]
         public int? HistoryRetentionDays { get; }

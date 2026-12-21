@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Backup (the chief's choice of 2026-12-20 in docs/plans/admin-pages.md): "Create backup" as the page action, the list of backups (date, size, kind) with Restore and Delete as links to their own question pages (a backup that cannot be restored says why and has
-/// no Restore link), and ONE card for what belongs to backups: the interval, how many to keep and the folder, with one save. The interval and the count lived on the Instance page; saving here reads the instance settings, changes those two and writes the rest back as it was.
+/// no Restore link), and ONE card for what belongs to backups: the interval, how many to keep and the folder, with one save. The interval and the count lived on the Instance page; saving here changes those two and the folder in one update, against the version the form was shown with; every other setting is left as it is.
 /// The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // three trips: the mapped account, the backups, the instance settings
@@ -48,7 +48,7 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
         _settings = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
     }
 
-    // The one save of the settings card: the folder first (the likelier refusal), then the interval and the count with every other instance setting as it was read just now.
+    // The one save of the settings card: interval, count and folder in one update of the instance settings, against the version the form was shown with.
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var wrong = new Dictionary<string, string>();
@@ -59,24 +59,24 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
         else if (folder.Length > 0 && !folder.StartsWith('/')) wrong["folder"] = "backup_folder_path";
         if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
 
+        // the version the form was shown with: another admin's save in between refuses this one instead of being overwritten
+        if (!long.TryParse(form.Get("version"), NumberStyles.None, CultureInfo.InvariantCulture, out var version) || version <= 0) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try
         {
+            // ONE update: interval, count and a new folder together, checked against the version; every other setting is sent as null and so kept
             var current = await read.ExecuteAsync<BackupsV1>(new BackupsParametersV1(), c.Ct);
-            if ((current.ChosenFolder ?? "") != folder) await saveFolder.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), new SaveBackupFolderDataV1(folder.Length == 0 ? null : folder), c.Ct);
+            var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
+            var data = new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, version, publicUrl: s.PublicUrl, backupIntervalHours: interval, backupKeep: keep,
+                backupFolder: folder.Length > 0 && folder != (current.ChosenFolder ?? "") ? folder : null);
+            await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
+            // going back to the default folder cannot be refused, so it follows the checked save
+            if (folder.Length == 0 && current.ChosenFolder is not null) await saveFolder.ExecuteAsync<UpdateResult>(new BackupsParametersV1(), new SaveBackupFolderDataV1(null), c.Ct);
         }
-        catch (DataValidationException exception)
+        catch (DataValidationException exception) when (exception.Code == "backup_folder_unusable")
         {
             return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The folder could not be saved.", new Dictionary<string, string> { ["folder"] = exception.Code }));
-        }
-
-        try
-        {
-            var s = await readSettings.ExecuteAsync<InstanceSettingsDetailsV1>(new ReadInstanceSettingsParametersV1(), c.Ct);
-            var data = new UpdateInstanceSettingsDataV1(s.Name, s.UiLocaleId, s.Version, s.ReadingCacheMegabytes, s.ReadingCacheWorks, s.UsersConfirmSources, s.LibraryScanIntervalHours, s.HistoryRetentionDays,
-                s.HistoryMegabytes, s.CollectionLimit, s.UnitGroupLimit, s.SubtitleLanguages, s.PublicUrl, s.TrustedProxies, interval, keep, s.ProviderSyncIntervalMinutes, s.WantedSearchIntervalMinutes);
-            await updateSettings.ExecuteAsync<UpdateResult>(new UpdateInstanceSettingsParametersV1(), data, c.Ct);
         }
         catch (DataValidationException exception)
         {
@@ -114,6 +114,7 @@ public sealed class BackupPage(BaseSessionBridge bridge, ReadBackupsV1 read, Sav
         else page.Add(new Card("backup.list", new RowList([.. backups.Items.Select(item => (IComponent)Row(item, backups.CanRestore))])) { Flush = true });
 
         page.Add(new Card("backup.settings", new Form(Path,
+            new HiddenField("version", settings.Version.ToString(CultureInfo.InvariantCulture)),
             new FormControl("interval", "backup.f.interval", Form, ControlKind.Number, 0, settings.BackupIntervalHours.ToString(CultureInfo.InvariantCulture)).Required().Range("0", "720").Hint("backup.f.interval_hint"),
             new FormControl("keep", "backup.f.keep", Form, ControlKind.Number, 0, settings.BackupKeep.ToString(CultureInfo.InvariantCulture)).Required().Range("1", "365").Hint("backup.f.keep_hint"),
             new FormControl("folder", "backup.f.folder", Form, ControlKind.Text, MaxFolder, backups.ChosenFolder ?? "").Raw().PlaceholderValue(backups.Folder).Hint("backup.f.folder_hint"),

@@ -853,6 +853,7 @@ features.title = Funktionen
 features.media = Medienarten
 features.needs = Braucht
 features.hint.saved = Gespeichert.
+features.hint.media_not_saved = Die Module sind gespeichert, die Medientypen nicht (alle): Sie wurden inzwischen geändert oder brauchen ihren Haupttyp. Bitte prüfen und noch einmal speichern.
 features.t.no_library = Noch keine Bibliothek; dafür wird nichts geladen.
 features.err.module_dependency = Ein Modul ist an, obwohl ein Modul, das es braucht, aus ist. Es wurde nichts gespeichert; deine Eingaben bleiben stehen, bitte prüfen.
 features.err.outdated_version = Eine Funktion wurde inzwischen geändert. Es wurde nichts gespeichert; deine Eingaben bleiben stehen, bitte prüfen und erneut speichern.
