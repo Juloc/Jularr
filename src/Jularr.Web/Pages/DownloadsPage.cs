@@ -248,6 +248,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new Card("downloads.storage.title", [.. meters]).Write(ref h);
     }
 
+    /// <summary>
+    /// The VPN tunnels (the owner, 21 Dec: "flag with a graph"): per tunnel its exit country as a flag at the left, the name, one line with the country, how long it runs and what it moved
+    /// (received and sent), its state at the right, and under it a small graph of what it moved in the last 24 hours (received and sent together, half-hour steps).
+    /// </summary>
     private static void TunnelPanel(ref Html h, DownloadStatisticsV1 stats)
     {
         var rows = new List<IComponent>();
@@ -260,10 +264,27 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
                 VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
                 _ => ("vpn.phase.stopped", "paused"),
             };
+            var country = t.ExitCountryCode is { Length: 2 } code ? code : null;
             var line = Say(ref h, "downloads.tunnel.line", ("uptime", t.UptimeSeconds is { } up ? Fmt.Duration(ref h, TimeSpan.FromSeconds(up)) : "–"),
                 ("received", Fmt.Bytes(ref h, t.ReceivedBytes)), ("sent", Fmt.Bytes(ref h, t.SentBytes)));
-            rows.Add(new ListRow(null, new Text(t.Name), new Text(line), new StateChip(key, tone)));
+            if (country is not null) line = country + " · " + line;
+            var moved = TrafficSteps(t.Traffic);
+            IComponent? lead = country is not null ? new Flag(country) { Width = 28 } : new Lead(Ic.Shield, null);
+            rows.Add(new ListRow(lead, new Text(t.Name), new Text(line), new StateChip(key, tone))
+            {
+                Extra = moved.Any(v => v > 0) ? [new Spark(moved) { Label = Say(ref h, "downloads.tunnel.spark", ("name", t.Name)) }] : null,
+            });
         }
         new Card("downloads.tunnel.title", new RowList([.. rows])) { Flush = true }.Write(ref h);
+    }
+
+    // what a tunnel moved per half hour of the last day: the 5-minute buckets (received and sent) added up in steps of six
+    internal static double[] TrafficSteps(DownloadTrafficV1? traffic)
+    {
+        if (traffic is null) return [];
+        var n = Math.Min(traffic.ReceivedBytes.Length, traffic.SentBytes.Length);
+        var steps = new double[(n + 5) / 6];
+        for (var k = 0; k < n; k++) steps[k / 6] += traffic.ReceivedBytes[k] + traffic.SentBytes[k];
+        return steps;
     }
 }

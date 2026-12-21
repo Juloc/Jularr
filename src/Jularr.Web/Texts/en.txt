@@ -175,6 +175,7 @@ downloads.storage.incomplete = In progress
 downloads.storage.free = {free} free of {total}
 downloads.tunnel.title = VPN tunnels
 downloads.tunnel.line = Uptime {uptime} · ↓ {received} · ↑ {sent}
+downloads.tunnel.spark = Traffic of {name} in the last 24 hours
 downloads.overview.all_queue = Show all downloads
 downloads.overview.all_history = Show the whole history
 downloads.reason.source_manual_link = Waiting for the source's check; Jularr tries again by itself. If it stays, open the source browser once to release every waiting book of this source

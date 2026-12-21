@@ -175,6 +175,7 @@ downloads.storage.incomplete = Unfertig
 downloads.storage.free = {free} frei von {total}
 downloads.tunnel.title = VPN-Tunnel
 downloads.tunnel.line = Laufzeit {uptime} · ↓ {received} · ↑ {sent}
+downloads.tunnel.spark = Verkehr von {name} in den letzten 24 Stunden
 downloads.overview.all_queue = Alle Downloads anzeigen
 downloads.overview.all_history = Ganzen Verlauf anzeigen
 downloads.reason.source_manual_link = Wartet auf die Prüfung der Quelle; Jularr versucht es von selbst erneut. Bleibt es so, öffne den Quellbrowser einmal: das gibt alle wartenden Bücher dieser Quelle frei
