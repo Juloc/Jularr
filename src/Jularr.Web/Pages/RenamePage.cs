@@ -55,8 +55,9 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
 
     internal static IComponent Row(LibraryRenameV1 item) => new Compose((ref Html h) =>
     {
-        var title = new Compose((ref Html w) => w.Text(item.RelativePath));
-        var line = new Say("rename.becomes", ("library", item.LibraryRootName), ("path", item.TargetPath));
+        // the name now with what goes marked, and under it the new name with what comes marked (base's InlineChange; owner: the changed part is highlighted)
+        var title = new InlineChange(item.RelativePath, item.TargetPath) { ShowOld = true };
+        var line = new Compose((ref Html w) => { w.T("rename.becomes", ("library", item.LibraryRootName)); w.Text(" "); new InlineChange(item.RelativePath, item.TargetPath).Write(ref w); });
         new ListRow(null, title, line).Write(ref h);
     });
 }

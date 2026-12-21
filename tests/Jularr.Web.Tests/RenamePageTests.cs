@@ -33,8 +33,10 @@ public sealed class RenamePageTests
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/rename", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains("Old Name (2001)/old-name.mkv", body);
-        Assert.Contains("New Name (2001)/new-name.mkv", body);
+        // both names are there, the changed part of each marked (base's InlineChange)
+        Assert.Contains("class=\"inline-change\"", body);
+        Assert.Contains("<mark>Old Name (2001)/old</mark>-name.mkv", body);
+        Assert.Contains("<mark>New Name (2001)/new</mark>-name.mkv", body);
         Assert.Contains("Made-Up Films", body);
         Assert.Contains("/admin/libraries/rename/plan", body);
         Assert.Contains("href=\"/Admin/Instance/Naming\"", body);
