@@ -114,6 +114,25 @@ public sealed class DownloadsPageTests
     }
 
     [Fact]
+    public async Task TheMenuShowsTheAdminPlacesInTheOwnersOrder()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await StartAsync(db);
+        // a place the person may not open is not shown (base); the admin sees them all
+        var (admin, _) = await PeopleAsync(app, db);
+
+        var (_, body) = await GetAsync(app, "/downloads", admin);
+        var flat = body.ReplaceLineEndings(" ");
+        // Activity with no heading, then "Beschaffung" with Downloads, then "System" with Benutzer (the request review); no "Administration" heading
+        Assert.Matches("href=\"/activity\".*class=\"nav-label\"[^>]*>Beschaffung<.*href=\"/downloads\".*class=\"nav-label\"[^>]*>System<.*href=\"/admin/requests\"", flat);
+        Assert.DoesNotContain(">Administration</div>", flat);
+
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task OverviewDrawsTheGraphsFromTheStatisticsAndSaysSoWhenThereIsNoData()
     {
         await using var db = await TestDatabase.CreateAsync();
