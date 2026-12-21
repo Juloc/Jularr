@@ -55,6 +55,8 @@ public static class JularrWebHost
             // settings areas of a person (not in the menu of places): the same data as the old Settings page
             new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
             new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
+            new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
+            new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
         ],
     };
 
