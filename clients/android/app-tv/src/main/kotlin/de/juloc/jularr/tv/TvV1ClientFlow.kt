@@ -1,11 +1,7 @@
 package de.juloc.jularr.tv
 
-import kotlinx.coroutines.CancellationException
-import de.juloc.jularr.core.api.AppApiException
-import de.juloc.jularr.core.api.catalog.TvHomeRowV1
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
-import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvCollectionV1
 import de.juloc.jularr.core.api.catalog.TvPageV1
 import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
@@ -28,16 +24,6 @@ internal class TvV1ClientFlow(
     private val api: TvCatalogV1Client,
     private val capabilities: InstanceCapabilities,
 ) {
-    data class Home(
-        val library: ClientLibrary,
-        val continueWatching: List<TvContinueItemV1>,
-        val showContinueWatching: Boolean,
-        val hasMoreVideo: Boolean = false,
-        val shelfOrder: List<Int> = listOf(1, 4, 5),
-        /** The rows the server chose, in order; null on an older server, which keeps the app's own rows. */
-        val rows: List<TvHomeRowV1>? = null,
-    )
-
     data class PageSlice<T>(val items: List<T>, val hasMore: Boolean)
 
     data class Work(
@@ -51,45 +37,6 @@ internal class TvV1ClientFlow(
         val hasMoreMovieAssets: Boolean = false,
         val isRequestable: Boolean = false,
     )
-
-    suspend fun home(): Home {
-        ensureLibrary()
-        val video = videoPage(1)
-        val library = TvV1LegacyUiModels.videoLibrary(video.items)
-        // Match the Web Home: 1=Continue, 4=Recently Added, 5=real
-        // provider-backed Discover recommendations (trending/new/top/upcoming).
-        // Audio/reading shelves are not video rows.
-        val configured = if (capabilities.hasModule("HomeLayout")) api.homeLayout()
-            .filterNot { it.isHidden }.map { it.homeShelfTypeId }
-        else listOf(1, 4, 5)
-        val rows = try {
-            api.tvHome()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: AppApiException) {
-            if (failure.statusCode == 401) throw failure
-            null // The rows are optional; the app's own order stays.
-        } catch (_: Exception) {
-            null
-        }
-        val videoShelfOrder = if (rows == null) configured.filter { it == 1 || it == 4 || it == 5 }.distinct()
-            else listOfNotNull(1.takeIf { rows.any { it.kind == "continue" } }, 5.takeIf { rows.any { it.kind == "discover" } })
-        val showContinue = 1 in videoShelfOrder
-
-        return Home(
-            library = library,
-            continueWatching = if (capabilities.hasModule("Playback") &&
-                capabilities.hasPermission("profile.playback")
-            ) {
-                // Reading progress or games must never be passed into a TV video player.
-                api.continueWatching().filter { it.mediaAssetTypeId == 1 }
-            } else emptyList(),
-            showContinueWatching = showContinue,
-            hasMoreVideo = video.hasMore,
-            shelfOrder = videoShelfOrder,
-            rows = rows,
-        )
-    }
 
     suspend fun search(query: String): ClientLibrary {
         ensureLibrary()

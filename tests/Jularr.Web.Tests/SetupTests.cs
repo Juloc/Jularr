@@ -39,6 +39,13 @@ public sealed class SetupTests
         await JularrSchema.InstallAsync(db);
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, session) = await PersonAsync(app, "first", Roles.Admin);
+        var (_, later) = await PersonAsync(app, "later", Roles.Admin);
+
+        // an administrator added after base's first setup never becomes the first owner, not even when they press first
+        var (early, _, _) = await DownloadsPageTests.PostAsync(app, SetupStartPage.Path, later, ("start", "new"));
+        Assert.Equal(HttpStatusCode.Forbidden, early);
+        Assert.Empty(await db.ColumnAsync("""select "Id"::text from "Accounts" """));
+        Assert.Equal(["false,1,1,false"], await SetupRowAsync(db));
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, SetupStartPage.Path + "?setup=start", session);
         Assert.Equal(HttpStatusCode.OK, status);

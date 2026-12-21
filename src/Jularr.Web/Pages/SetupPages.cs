@@ -14,10 +14,11 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The first step of Jularr's own setup (<see cref="JularrSetup"/>; the old <c>/Setup/Begin</c>): start new, or take over from Sonarr, Radarr, Readarr and Lidarr (and, when the backup page is here, restore a backup).
-/// On a fresh installation the administrator who did base's first setup has no Jularr account yet: the choice makes the first owner's account for them (the old <c>/Setup</c> owner form), once, while no account exists.
+/// On a fresh installation the administrator who did base's first setup has no Jularr account yet: the choice makes the first owner's account for them (the old <c>/Setup</c> owner form), once, while no account exists,
+/// and only for the oldest active administrator, never for one added later.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 1024)]
-public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState setup, UpdateSetupStartV1 update) : Page
+public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState setup, UpdateSetupStartV1 update, Base.Accounts.UserStore users) : Page
 {
     public const string Path = "/admin/setup/start";
 
@@ -42,7 +43,8 @@ public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState se
         if ((await setup.ReadAsync(c.Ct)).IsCompleted) return PageResult.Redirect("/");
 
         var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null && c.Caller is { Role: Base.Accounts.Roles.Admin } admin && await setup.CreateFirstOwnerAsync(admin.UserId, admin.Name, c.Ct) is not null)
+        if (scope is null && c.Caller is { Role: Base.Accounts.Roles.Admin } admin && await IsFirstAdminAsync(admin.UserId, c.Ct)
+            && await setup.CreateFirstOwnerAsync(admin.UserId, admin.Name, c.Ct) is not null)
         {
             scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         }
@@ -55,6 +57,10 @@ public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState se
 
         return PageResult.Redirect(SetupFrame.From(c) is { } key ? SetupFrame.AfterStep(key) : SetupFrame.Address);
     }
+
+    // only the administrator who did base's first setup becomes the first owner: the oldest active administrator (an administrator invited or let in by the emergency access later never does)
+    private async Task<bool> IsFirstAdminAsync(Guid person, CancellationToken ct) =>
+        (await users.ListAsync(ct)).Where(p => p.Role == Base.Accounts.Roles.Admin && p.State == "active").OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefault()?.Id == person;
 
     public override void Define(PageBody page)
     {
