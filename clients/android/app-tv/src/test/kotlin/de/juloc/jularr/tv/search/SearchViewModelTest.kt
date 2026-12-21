@@ -41,7 +41,7 @@ class SearchViewModelTest {
     }
 
     private fun page(vararg ids: Long, more: Boolean = false) = SearchPage(ids.map { searchCard(it) }, more)
-    private fun viewModel(source: SearchSource) = SearchViewModel(source, scope, debounceMillis = 40, thisYear = 2026)
+    private fun viewModel(source: SearchSource) = SearchViewModel(source, scope, debounceMillis = 40, thisYear = 2026).also { it.onShown() }
     private fun <T> wait(block: suspend () -> T): T = runBlocking { withTimeout(5_000) { block() } }
     private suspend fun until(check: () -> Boolean) { while (!check()) delay(5) }
     private fun keys(vm: SearchViewModel) = vm.state.value.cards.map { it.key }
@@ -54,6 +54,18 @@ class SearchViewModelTest {
         assertEquals("", source.calls.single().query)
         assertEquals(SearchFilters(), source.calls.single().filters)
         assertFalse(vm.state.value.loading)
+    }
+
+    @Test fun nothingIsAskedUntilSearchIsShown() = wait {
+        val source = FakeSource().apply { auto = { page(1) } }
+        val vm = SearchViewModel(source, scope, debounceMillis = 40, thisYear = 2026)
+        delay(100)
+        assertTrue(source.calls.isEmpty())
+        vm.onShown()
+        until { vm.state.value.loaded }
+        vm.onShown()
+        delay(50)
+        assertEquals(1, source.calls.size)
     }
 
     @Test fun typingWaitsForAPauseAndAsksOnceWithTheFinalText() = wait {

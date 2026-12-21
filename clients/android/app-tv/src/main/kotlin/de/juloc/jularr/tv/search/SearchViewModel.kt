@@ -24,7 +24,7 @@ internal class SearchViewModel(
     private val source: SearchSource,
     scope: CoroutineScope,
     private val debounceMillis: Long = TYPING_WAIT_MILLIS,
-    thisYear: Int = java.time.Year.now().value,
+    thisYear: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR),
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(SearchUiState(years = SearchLogic.years(thisYear), canRemember = source.canRemember))
     private val unauthorizedEvents = Channel<Unit>(Channel.CONFLATED)
@@ -37,16 +37,12 @@ internal class SearchViewModel(
     private var toggleJob: Job? = null
     private var typing = false
     private var closed = false
+    private var started = false
 
     val state: StateFlow<SearchUiState> = mutableState.asStateFlow()
 
     /** Fires once when the server no longer accepts this device. */
     val unauthorized: Flow<Unit> = unauthorizedEvents.receiveAsFlow()
-
-    init {
-        loadOptions()
-        request(wait = 0)
-    }
 
     fun setQuery(text: String) {
         if (text == mutableState.value.query) return
@@ -72,10 +68,20 @@ internal class SearchViewModel(
         request(wait = 0)
     }
 
-    /** Called whenever Search is shown again: results stay as they were, only a failed load is tried again. */
+    /**
+     * Called whenever Search is shown. The first time it starts the first load, so a viewer who never opens Search costs the server
+     * nothing; after that the results stay as they were and only a failed load is tried again.
+     */
     fun onShown() {
+        if (closed) return
+        if (!started) {
+            started = true
+            loadOptions()
+            request(wait = 0)
+            return
+        }
         val now = mutableState.value
-        if (!closed && now.error != null && !now.loading) retry()
+        if (now.error != null && !now.loading) retry()
     }
 
     fun loadMore() {
