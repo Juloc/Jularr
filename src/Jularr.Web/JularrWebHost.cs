@@ -79,6 +79,8 @@ public static class JularrWebHost
         // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
         builder.Services.AddJularrDataProtection(builder.Configuration);
         AddPersonChanged(builder.Services, builder.Configuration);
+        // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
+        builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         var app = builder.Build();
         app.UseBase();

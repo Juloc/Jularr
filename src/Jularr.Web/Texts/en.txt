@@ -681,3 +681,21 @@ logs.source.application = Application
 logs.empty = No messages
 logs.empty_text = Nothing matches these filters.
 nav.maintenance = Maintenance
+
+# Jularr's card on base's person page (PersonJularrCard, PersonJularrPage)
+person.card = Jularr
+person.no_account = This person has no Jularr account yet.
+person.rule = Request rule
+person.rule_default = Default rule
+person.rule_own = Own limits
+person.rule_own_hint = Instead of the rule: own limit, period, approval, media and quality profiles for this person.
+person.blocked = Blocked media
+person.blocked_none = None
+person.priority = Transcoding priority
+person.priority_hint = This person's playback gets the converter first when several play at once.
+person.confirm = May confirm source checks for own requests
+person.confirm_hint = A direct source may ask for a check before it fetches; this person may confirm it for their own requests.
+person.yes = Yes
+person.no = No
+person.edit = Edit
+person.hint.saved = Saved.

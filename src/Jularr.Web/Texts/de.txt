@@ -681,3 +681,21 @@ logs.source.application = Anwendung
 logs.empty = Keine Meldungen
 logs.empty_text = Zu diesen Filtern gibt es nichts.
 nav.maintenance = Wartung
+
+# Jularr's card on base's person page (PersonJularrCard, PersonJularrPage)
+person.card = Jularr
+person.no_account = Diese Person hat noch kein Jularr-Konto.
+person.rule = Anfrageregel
+person.rule_default = Standardregel
+person.rule_own = Eigene Grenzen
+person.rule_own_hint = Statt der Regel: eigene Grenze, Zeitraum, Genehmigung, Medien und Qualitätsprofile für diese Person.
+person.blocked = Gesperrte Medien
+person.blocked_none = Keine
+person.priority = Vorrang beim Umwandeln
+person.priority_hint = Die Wiedergabe dieser Person bekommt den Umwandler zuerst, wenn mehrere gleichzeitig abspielen.
+person.confirm = Darf Quellenprüfungen für eigene Anfragen bestätigen
+person.confirm_hint = Eine direkte Quelle kann vor dem Laden eine Prüfung verlangen; diese Person darf sie für eigene Anfragen bestätigen.
+person.yes = Ja
+person.no = Nein
+person.edit = Bearbeiten
+person.hint.saved = Gespeichert.
