@@ -54,6 +54,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.LogsPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
             // settings areas of a person (not in the menu of places): the same data as the old Settings page
             new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
             new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),

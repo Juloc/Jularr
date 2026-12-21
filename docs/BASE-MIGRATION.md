@@ -112,3 +112,4 @@ Step by step: a step is done only when all of this was run and looked at, and th
 
 - Go for stage 0 and 1?
 - ~~Player, reader and emulator keep their Vite build (exception to CODE-06)?~~ Yes (the owner, 2026-12-14).
+- Stage 2, Logs as built: `/maintenance/logs` in `Jularr.Web` (`Pages/LogsPage.cs`, base `[Page]`, `[Part]` and Kit parts only, no own CSS), for the base role admin, menu place "Maintenance" (last in the System group): `ReadLogsV1` as the mapped account, newest first, a search field, level chips (All, Errors, Warnings, Info) and source chips (All, Media, Jobs, Application only with the Diagnostics module), a row is a fold card that opens to the full message, kind and cause; the pager loads the next 50 in place through `/maintenance/logs/more` (plain link without script). Performance, Backup and Server are not on this page yet.
