@@ -766,6 +766,7 @@ For an app whose accounts are local and that lets people come in without the adm
        return null;                                                                                        // an Error (its message is shown) or a throw undoes everything
    }
    ```
+   An app whose own writes go through a data layer of its own (not `SqlTx`) takes the connection and the transaction of the hook with `tx.Borrowed` (decision 858) and runs them there; it never commits, rolls back or disposes them, and puts back any setting it changed for its statements.
    It is called when an invited person finishes (`InviteFinished`, `InvitedBy` is the name of who invited), when a registration finishes (`Registered`; `Pending` true in mode `approval`) and when an administrator approves (`Approved`). Keep it short: it runs inside the transaction.
 4. **The history** says `register.asked`, `register.done`, `register.approved`, `register.refused`; the limiter key per address is `register:<ip>` (AUTH-05).
 
@@ -821,6 +822,10 @@ return PageResult.HandBack("junotes", "paired", [("code", code), ("state", state
 - **What is written.** Status 200 with `Refresh: 0; url=<address>` and the door card with one button that has the same address (`handback.title`, `handback.line`, `handback.go` in de and en), `no-store`, no script. A browser moves on by itself; a browser that does not shows the button.
 - **Encoded.** Every name and value is percent-encoded (`&`, `=`, `#`, spaces, umlauts stay inside their value). The host is a plain name (`paired`), without port or path; no query gives `scheme://host`; an address over 2000 characters or a pair with no name throws at the call.
 - Only a `Post` of a page can answer it, after you have checked what the native app asked for (its registered scheme and the state it sent). The code must be short-lived and single-use: it is in an address the operating system hands to the app.
+
+## An app's card on the person page (decision 866, IPersonCard)
+
+An app that keeps something about a person (a media app: the request rule, blocked media types) shows it on base's person page `/people/<id>` instead of keeping a list of people of its own: `services.AddSingleton<IPersonCard, MyCard>()` with `LoadAsync(pageContext, personId)`, which returns a part (usually a `Card` with `Facts` and a `LinkButton` to the app's own edit page) or null for nothing. The cards stand below base's card, in the order they were registered; the page has asked `base.people` before any card loads, and a missing person is a 404 before it. A card that throws is left out and logged, so block and delete stay reachable. The card posts nothing on base's page: an edit is a page of the app with its own permission.
 
 ## What an app does when a person is deleted (decision 548, IPersonDeleting)
 
