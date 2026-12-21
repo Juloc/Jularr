@@ -105,6 +105,50 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public bool IsLanguageFixed { get; }
     }
 
+    // A requester switching "keep searching and tell me" on or off.
+    internal sealed class AcquisitionRequestKeepData : BaseData
+    {
+        public AcquisitionRequestKeepData(long id, long requestedByProfileId, bool keepSearching)
+        {
+            Id = id;
+            RequestedByProfileId = requestedByProfileId;
+            KeepSearching = keepSearching;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long RequestedByProfileId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsKeptSearching))]
+        public bool KeepSearching { get; }
+    }
+
+    // A kept request that is there now and whose requester has not been told.
+    internal sealed class RequestNoticeData : BaseData
+    {
+        public RequestNoticeData(long id, Guid baseUserId, string canonicalTitle, string locale)
+        {
+            Id = id;
+            BaseUserId = baseUserId;
+            CanonicalTitle = canonicalTitle;
+            Locale = locale;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle))]
+        public string CanonicalTitle { get; }
+
+        [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Locale))]
+        public string Locale { get; }
+    }
+
     // A requester taking back their own request.
     internal sealed class AcquisitionRequestWithdrawData : BaseData
     {

@@ -39,7 +39,7 @@ namespace Jularr.Backend.Logic.Acquisition
         {
             var state = Read(data.AcquisitionRequestStatusTypeId, data.IsDownloading, data.OutcomeKey, data.SearchedLanguages, data.SearchLanguage);
             return new RequestStateV1(data.Id, data.WorkId, state, state == RequestStateType.Downloading ? data.ProgressPercent : null, data.SearchLanguage,
-                state == RequestStateType.NotFound ? [.. data.FoundLanguages.Where(language => !string.Equals(language, data.SearchLanguage, StringComparison.OrdinalIgnoreCase))] : []);
+                state == RequestStateType.NotFound ? [.. data.FoundLanguages.Where(language => !string.Equals(language, data.SearchLanguage, StringComparison.OrdinalIgnoreCase))] : [], data.IsKeptSearching);
         }
 
         // The languages a search of the target asks for, as two-letter codes.

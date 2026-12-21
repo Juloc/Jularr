@@ -34,6 +34,7 @@ using Jularr.Integrations.Logic.Storage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OperationKind = Jularr.Backend.Data.Enums.Operation.OperationType;
 
 namespace Jularr.Backend.Service.System.Acquisition.V1
@@ -48,8 +49,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         private readonly WantedAcquisition _acquisition;
         private readonly TimeProvider _time;
 
-        internal SearchDueWantedV1(WantedAcquisition acquisition, TimeProvider time)
+        private readonly BaseNotices _notices;
+
+        internal SearchDueWantedV1(WantedAcquisition acquisition, TimeProvider time, BaseNotices notices)
         {
+            _notices = notices;
             _acquisition = acquisition;
             _time = time;
         }
@@ -65,6 +69,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var (due, connections, clients) = await Context.ExecuteBatchAsync(async (ctx, ct) => (await ctx.ReadDueWantedItemsAsync(new WantedDueData(now, BatchSize), ct),
                 await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, ct), await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Download, ct)),
                 CancellationToken);
+            await SendNoticesAsync();
             if (connections.Count == 0)
             {
                 return new UpdateResult(due.Count == 0);
@@ -89,6 +94,29 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
 
             return new UpdateResult(true);
+        }
+
+        // "Tell me": the requesters who asked to keep searching hear once their title is there. A failed send (base's tables missing) is tried again in the next cycle.
+        private async Task SendNoticesAsync()
+        {
+            var notices = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadDueRequestNoticesAsync(ct), CancellationToken);
+            foreach (var notice in notices.Where(_ => _notices.IsAvailable))
+            {
+                try
+                {
+                    await _notices.SendAvailableAsync(notice, CancellationToken);
+                }
+                catch (NpgsqlException)
+                {
+                    return;
+                }
+
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.MarkRequestNoticeSentAsync(notice, ct);
+                    return true;
+                }, CancellationToken);
+            }
         }
 
         // Which sources a due title asks: all on an event or a retry, else the sources without a feed whose rhythm came round; and when those are next due.

@@ -9,7 +9,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class RequestStateData : BaseData
     {
         public RequestStateData(long id, long workId, AcquisitionRequestStatusType acquisitionRequestStatusTypeId, bool isDownloading, int? progressPercent, string? outcomeKey,
-            string[]? searchedLanguages, string[] foundLanguages, string searchLanguage)
+            string[]? searchedLanguages, string[] foundLanguages, string searchLanguage, bool isKeptSearching = false)
         {
             Id = id;
             WorkId = workId;
@@ -20,6 +20,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             SearchedLanguages = searchedLanguages;
             FoundLanguages = foundLanguages;
             SearchLanguage = searchLanguage;
+            IsKeptSearching = isKeptSearching;
         }
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
@@ -49,5 +50,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage))]
         public string SearchLanguage { get; }
+
+        public bool IsKeptSearching { get; }
     }
 }

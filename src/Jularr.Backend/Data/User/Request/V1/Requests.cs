@@ -177,8 +177,9 @@ namespace Jularr.Backend.Data.User.Request.V1
     // What a viewer sees of the request: its state, the percent while downloading, the language searched and, when nothing was found in it, the languages the last search saw.
     public sealed class RequestStateV1 : BaseResponse
     {
-        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages)
+        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages, bool isKeptSearching = false)
         {
+            IsKeptSearching = isKeptSearching;
             Id = id;
             WorkId = workId;
             RequestStateTypeId = requestStateTypeId;
@@ -206,6 +207,8 @@ namespace Jularr.Backend.Data.User.Request.V1
         // Two-letter codes, only when the state is "not found".
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.FoundLanguages))]
         public string[] FoundLanguages { get; }
+
+        public bool IsKeptSearching { get; }
     }
 
     public sealed class RequestParametersV1 : BaseParameters
@@ -222,14 +225,19 @@ namespace Jularr.Backend.Data.User.Request.V1
     // Options of a running request; what is left out stays.
     public sealed class UpdateRequestDataV1 : BaseData
     {
-        public UpdateRequestDataV1(string language)
+        public UpdateRequestDataV1(string? language = null, bool? keepSearching = null)
         {
             Language = language;
+            KeepSearching = keepSearching;
         }
 
         // A language code such as "de" or "ja".
-        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ChosenLanguage))]
-        public string Language { get; }
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ChosenLanguage), false)]
+        public string? Language { get; }
+
+        // Search every day while nothing is found, and send a notice once it is there.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsKeptSearching), false)]
+        public bool? KeepSearching { get; }
     }
 
     public sealed class SaveRequestSourceLinkDataV1 : BaseData

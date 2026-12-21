@@ -216,7 +216,8 @@ namespace Jularr.Backend.Service.User.Request.V1
                     wanted."LastOutcomeKey" AS "OutcomeKey",
                     wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
                     coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
-                    coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage"
+                    coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage",
+                    request."KeepSearching" AS "IsKeptSearching"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -320,9 +321,20 @@ namespace Jularr.Backend.Service.User.Request.V1
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            var language = LanguageCodes.ToTwoLetter(Data.Language) ?? throw new DataValidationException(nameof(Data.Language), "invalid_value");
-            _searchesNow = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), ct),
-                CancellationToken);
+            if (Data.Language is null && Data.KeepSearching is null) throw new DataValidationException(nameof(Data.Language), "required");
+            var language = Data.Language is null ? null
+                : LanguageCodes.ToTwoLetter(Data.Language) ?? throw new DataValidationException(nameof(Data.Language), "invalid_value");
+            _searchesNow = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                var searches = language is not null
+                    && await ctx.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), ct);
+                if (Data.KeepSearching is { } keep)
+                {
+                    searches |= await ctx.SetRequestKeepSearchingAsync(new AcquisitionRequestKeepData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, keep), ct);
+                }
+
+                return searches;
+            }, CancellationToken);
             return new UpdateResult(true);
         }
 

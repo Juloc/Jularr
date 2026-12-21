@@ -102,6 +102,10 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\" WHERE \"ContentLanguage\" IS NOT NULL"));
 
+            using var foreignKeep = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/900", new UpdateRequestDataV1(keepSearching: true));
+            Assert.AreEqual(HttpStatusCode.NotFound, foreignKeep.StatusCode);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\" WHERE \"KeepSearching\""));
+
             using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/works/10/requests", new CreateRequestDataV1(1));
             var request = (await created.Content.ReadFromJsonAsync<CreateRequestResultV1>())!;
             using var changed = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/" + request.Id, new UpdateRequestDataV1("jpn"));
