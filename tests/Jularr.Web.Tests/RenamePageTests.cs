@@ -40,7 +40,12 @@ public sealed class RenamePageTests
         Assert.Contains("Made-Up Films", body);
         Assert.Contains("/admin/libraries/rename/plan", body);
         Assert.Contains("href=\"/Admin/Instance/Naming\"", body);
-        Assert.Contains("/admin/libraries/rename/apply?fingerprint=abababababababababababababababababababababababababababababababab&amp;count=1", body);
+        // the row has a tick (on) and its id, inside the form that the dock's Apply sends to the question
+        Assert.Contains("type=\"checkbox\"", body);
+        Assert.Contains("name=\"pick\"", body);
+        Assert.Contains("name=\"all\"", body);
+        Assert.Contains("checked", body);
+        Assert.Contains("action=\"/admin/libraries/rename/apply\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/rename", member);
@@ -81,6 +86,29 @@ public sealed class RenamePageTests
         var (done, _, back) = await DownloadsPageTests.PostAsync(app, "/admin/libraries/rename/apply", admin, ("fingerprint", "abababababababababababababababababababababababababababababababab"));
         Assert.Equal(HttpStatusCode.SeeOther, done);
         Assert.Equal("/admin/libraries/rename", back);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheQuestionNamesTheTickedCountAndPassesTheUntickedIdOn()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+        const string fingerprint = "abababababababababababababababababababababababababababababababab";
+
+        // the row stays ticked: one file moves, nothing is left out
+        var (ticked, onBody, _) = await DownloadsPageTests.PostAsync(app, "/admin/libraries/rename/apply", admin, ("step", "ask"), ("fingerprint", fingerprint), ("count", "1"), ("all", "1"), ("pick", "1"));
+        Assert.Equal(HttpStatusCode.OK, ticked);
+        Assert.Contains("1 Dateien", onBody);
+        Assert.DoesNotContain("name=\"skip\" value=\"1\"", onBody);
+
+        // the row is unticked (a browser sends no value for it): no file moves and its id is posted on with the question
+        var (unticked, offBody, _) = await DownloadsPageTests.PostAsync(app, "/admin/libraries/rename/apply", admin, ("step", "ask"), ("fingerprint", fingerprint), ("count", "1"), ("all", "1"));
+        Assert.Equal(HttpStatusCode.OK, unticked);
+        Assert.Contains("0 Dateien", offBody);
+        Assert.Contains("name=\"skip\"", offBody);
+        Assert.Contains("value=\"1\"", offBody);
         await app.StopAsync();
     }
 }
