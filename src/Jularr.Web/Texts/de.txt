@@ -523,4 +523,5 @@ library.files.state.present = Vorhanden
 library.files.state.missing = Fehlend
 library.files.state.nowork = Ohne Werk
 library.files.nowork = Kein Werk
+library.files.empty = Keine passenden Dateien
 nav.media = Medien
