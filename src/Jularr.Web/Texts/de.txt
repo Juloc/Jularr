@@ -145,7 +145,6 @@ downloads.chip.status.done = Status: Fertig
 downloads.tiles = Übersicht der Clients
 downloads.tile.total = Gesamt
 downloads.tile.total_sub = {remaining} übrig · {eta}
-downloads.tile.speed = Tempo
 downloads.tile.counts = {active} aktiv · {waiting} wartend
 downloads.chart.speed = Tempo, letzte 24 Stunden
 downloads.chart.speed_empty = In den letzten 24 Stunden wurde nichts geladen.

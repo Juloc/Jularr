@@ -40,6 +40,8 @@ public sealed class DownloadTabsTests
             Assert.Equal(HttpStatusCode.OK, status);
             // one tab row on every page: the new pages and the four that still lead to the old host
             Assert.Single(Regex.Matches(body, "<nav class=\"tabbar"));
+            // nine tabs wrap onto a second line on a phone instead of a sideways swipe
+            Assert.Contains("<nav class=\"tabbar wraps\"", body);
             foreach (var href in new[] { "/downloads", "/downloads/queue", "/downloads/history", "/Admin/Downloads/Servers", "/Admin/Downloads/Speed", "/Admin/Downloads/Clients", "/Admin/DownloadStorage", "/downloads/vpn" })
                 Assert.Contains($"href=\"{href}\"", body);
             foreach (var word in new[] { "Übersicht", "Verlauf", "Tempo und Zeitplan", "Externe Clients", "Download-Speicher" }) Assert.Contains(word, body);

@@ -145,7 +145,6 @@ downloads.chip.status.done = Status: Done
 downloads.tiles = Overview of the clients
 downloads.tile.total = Total
 downloads.tile.total_sub = {remaining} left · {eta}
-downloads.tile.speed = Speed
 downloads.tile.counts = {active} running · {waiting} waiting
 downloads.chart.speed = Speed, last 24 hours
 downloads.chart.speed_empty = Nothing was downloaded in the last 24 hours.
