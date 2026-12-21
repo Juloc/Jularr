@@ -1541,6 +1541,35 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
         }
 
+        [TestMethod]
+        public async Task Rename_WithExcludedFilesLeavesThemWhereTheyAre()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path);
+            var mountId = await CreateMountAsync(host);
+            var movies = Path.Combine(storage.Path, mountId.ToString(), "Movies");
+            Directory.CreateDirectory(Path.Combine(movies, "Some Folder"));
+            File.WriteAllText(Path.Combine(movies, "Some Folder", "movie file [Bluray-1080p].mkv"), "movie");
+            File.WriteAllText(Path.Combine(movies, "Some Folder", "movie file [Bluray-1080p].en.srt"), "subtitle");
+            var rootId = await CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            await ScanAsync(host, rootId);
+            var fileId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\" WHERE \"RelativePath\" = 'Some Folder/movie file [Bluray-1080p].mkv'"))!;
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + fileId + "/assignment", new AssignLibraryFileDataV1(null, "Example Movie", null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
+            await host.Fixture.RunSqlAsync("UPDATE \"Works\" SET \"ReleaseYear\" = 2020");
+            var plan = await BuildRenamePlanAsync(host);
+            Assert.AreEqual(2, plan.Items.Count);
+            var subtitle = plan.Items.Single(item => item.RelativePath.EndsWith(".srt")).StoredFileId;
+
+            // The subtitle is unticked: only the media file moves, the fingerprint is still that of the whole plan (without the list the whole plan moves, as the test above shows).
+            using var some = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/library/renames", new ApplyLibraryRenamesDataV1(plan.Fingerprint, null, [subtitle]));
+            Assert.AreEqual(HttpStatusCode.OK, some.StatusCode, await some.Content.ReadAsStringAsync());
+            var result = (await some.Content.ReadFromJsonAsync<ApplyLibraryRenamesResultV1>())!;
+            Assert.AreEqual((1, 0), (result.RenamedCount, result.SkippedCount));
+            Assert.IsTrue(File.Exists(Path.Combine(movies, "Example Movie (2020)", "Example Movie (2020) [Bluray-1080p].mkv")));
+            Assert.IsTrue(File.Exists(Path.Combine(movies, "Some Folder", "movie file [Bluray-1080p].en.srt")));
+        }
+
         // The Owner plans the renames of all libraries now; the tab then reads that plan.
         internal static async Task<LibraryRenamePlanV1> BuildRenamePlanAsync(Host host)
         {
