@@ -95,13 +95,26 @@ public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 rea
         var at = new DateTimeOffset(DateTime.SpecifyKind(entry.At, DateTimeKind.Utc));
         var tone = entry.Level switch { LogLevelType.Error => "fail", LogLevelType.Warning => "wait", _ => "ok" };
         var head = new Compose((ref Html h) => { new StateChip("logs.level." + level, tone).Write(ref h); h.Text(" "); h.Ago(at); });
-        var full = new Compose((ref Html h) =>
+        return new Compose((ref Html h) =>
         {
-            h.Open(Tag.P); h.Text(entry.Message); h.Close(Tag.P);
-            h.Open(Tag.P); h.Class("muted"u8); h.Text(entry.Origin); h.Close(Tag.P);
-            if (entry.Detail is { Length: > 0 } cause) { h.Open(Tag.P); h.Class("muted"u8); h.Text(cause); h.Close(Tag.P); }
+            // a failed job's message is its error key and its origin the job key, a media event's origin is its kind: the base host's words when it has them, else the raw value
+            var message = entry.Source == LogSourceType.Job ? Words(ref h, "logs.error.", entry.Message) : entry.Message;
+            var origin = entry.Source switch { LogSourceType.Job => Words(ref h, "activity.job.", entry.Origin), LogSourceType.Activity => Words(ref h, "logs.event.", entry.Origin), _ => entry.Origin };
+            var full = new Compose((ref Html f) =>
+            {
+                f.Open(Tag.P); f.Text(message); f.Close(Tag.P);
+                f.Open(Tag.P); f.Class("muted"u8); f.Text(origin); f.Close(Tag.P);
+                if (entry.Detail is { Length: > 0 } cause) { f.Open(Tag.P); f.Class("muted"u8); f.Text(cause); f.Close(Tag.P); }
+            });
+            new FoldCard("", full) { TitleText = Short(message), SubKey = "logs.source." + source, Values = head }.Write(ref h);
         });
-        return new FoldCard("", full) { TitleText = Short(entry.Message), SubKey = "logs.source." + source, Values = head };
+    }
+
+    /// <summary>The text of a raw key (lower-case, underscores as dashes, after <paramref name="prefix"/>) when the host has one, else the raw value.</summary>
+    private static string Words(ref Html h, string prefix, string raw)
+    {
+        var key = prefix + raw.ToLowerInvariant().Replace('_', '-');
+        return h.Texts.Has(key) ? h.Plain(key) : raw;
     }
 
     private static string Short(string message) => message.Length > 160 ? message[..160] + "…" : message;
