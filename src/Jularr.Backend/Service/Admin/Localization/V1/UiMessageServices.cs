@@ -39,13 +39,21 @@ namespace Jularr.Backend.Service.Admin.Localization.V1
                 LEFT JOIN
                     "UiTranslations" AS translation ON translation."UiTranslationMessageId" = message."Id"
                         AND translation."UiLocaleId" = @UiLocaleId
+                WHERE
+                    (@Key::text IS NULL OR message."Key" = @Key)
+                    AND (@Search::text IS NULL OR message."Key" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        OR message."EnglishText" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        OR coalesce(translation."Text", '') ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+                    -- No usable translation (none, missing or outdated); English is the source and misses nothing.
+                    AND (NOT @MissingOnly OR (coalesce(translation."UiTranslationStatusTypeId", 1) NOT IN (2, 3, 4)
+                        AND NOT EXISTS (SELECT 1 FROM "UiLocales" AS english WHERE english."Id" = @UiLocaleId AND lower(english."Locale") = 'en')))
                 ORDER BY
                     message."Key",
                     message."Id"
                 LIMIT @PageSize
                 OFFSET @Offset;
                 """;
-            sql.Parameters.Add(new UiLocaleParameters(Parameters.UiLocaleId));
+            sql.Parameters.Add(new UiMessageFilterData(Parameters.UiLocaleId, Parameters.Search, Parameters.MissingOnly, Parameters.Key));
             sql.Page = Page;
 
             return await Context.ReadSql.ReadPageAsync<UiMessageDetailsV1>(sql, CancellationToken);

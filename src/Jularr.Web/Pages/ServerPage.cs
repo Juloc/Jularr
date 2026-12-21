@@ -53,9 +53,9 @@ public sealed class ServerPage(BaseSessionBridge bridge, ReadSystemHealthV1 read
                 if (health.LastBackupAt is { } at) h.Text(h.StampText(Stamp(at))); else h.T("server.never");
             })))));
 
-        var tools = health.Tools.Select(tool => (IComponent)new ListRow(new Lead(tool.IsAvailable ? Ic.Check : Ic.Alert, tool.IsAvailable ? "ok" : "warn"), new T("server.tool." + tool.Key),
-            tool.IsAvailable ? null : new T("server.tool_fix." + tool.Key),
-            new StateChip(tool.IsAvailable ? "server.tool_ready" : "server.tool_missing", tool.IsAvailable ? "ok" : "warn"))).ToArray();
+        var tools = health.Tools.Select(tool => (IComponent)new ListRow(new Lead(tool.IsAvailable ? Ic.Check : Ic.Alert, tool.IsAvailable ? "ok" : "warn"), new T("server.tool." + tool.Key.ToLowerInvariant()),
+            tool.IsAvailable ? null : new T("server.tool_fix." + tool.Key.ToLowerInvariant()),
+            new StateChip(tool.IsAvailable ? "server.tool_ready" : "server.tool_missing", tool.IsAvailable ? "ok" : "fail"))).ToArray();
         page.Add(new Card("server.tools", new RowList(tools)) { Flush = true });
 
         if (health.Library.Count == 0) { page.Add(new Card("server.library", new Muted("server.library_empty"))); return; }
