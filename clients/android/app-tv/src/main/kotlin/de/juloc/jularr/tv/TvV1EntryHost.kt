@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,10 +33,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [onAuthenticated] renders the live V1 catalog after device authentication.
  */
 @Composable
-fun TvV1EntryHost(
+internal fun TvV1EntryHost(
     settings: TvServerSettings,
     session: TvV1DeviceSession,
     capabilityStore: TvCapabilitiesStore,
+    startup: TvStartup,
+    firstDraw: TvFirstDraw,
     onAuthenticated: @Composable (
         String, InstanceCapabilities, () -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit
     ) -> Unit,
@@ -76,9 +79,12 @@ fun TvV1EntryHost(
         when (phase) {
             TvV1EntryPhase.Restoring -> {
                 try {
-                    session.selectServer(requireNotNull(origin))
-                    val key = tvAccountKey(requireNotNull(origin), session.accountKey)
-                    val stored = if (session.hasDeviceToken) withContext(Dispatchers.IO) { capabilityStore.read(key) } else null
+                    val start = startup.first()?.takeIf { it.origin == origin }
+                    val stored = if (start != null) start.capabilities else {
+                        session.selectServer(requireNotNull(origin))
+                        val key = tvAccountKey(requireNotNull(origin), session.accountKey)
+                        if (session.hasDeviceToken) withContext(Dispatchers.IO) { capabilityStore.read(key) } else null
+                    }
                     if (stored != null) {
                         capabilities = stored
                         refreshStored.set(true)
@@ -162,6 +168,9 @@ fun TvV1EntryHost(
         }
     }
 
+    // The start window stays until the first state is known: a real screen, or the home snapshot being drawn.
+    SideEffect { if (phase != TvV1EntryPhase.Restoring) firstDraw.release() }
+
     when (phase) {
         TvV1EntryPhase.Setup -> TvSetupScreen(
             initialOrigin = origin.orEmpty(),
@@ -173,6 +182,7 @@ fun TvV1EntryHost(
             onConnect = { entered ->
                 // TvSetupScreen validates the address before it calls this callback.
                 capabilityStore.deleteAll()
+                startup.discard()
                 origin = TvServerOrigin.normalize(entered)
                 settings.origin = origin
                 pairing = null
@@ -208,11 +218,20 @@ fun TvV1EntryHost(
             }) { Text(tvString(R.string.tv_action_cancel)) }
         }
 
-        TvV1EntryPhase.Restoring -> TvCenteredPanel(
-            title = "Jularr TV",
-            description = "Verbindung zur Jularr-Instanz wird geprüft.",
-        ) {
-            Text(origin.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+        TvV1EntryPhase.Restoring -> {
+            var checking by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(CHECKING_DELAY_MILLIS)
+                checking = true
+            }
+            if (checking) {
+                TvCenteredPanel(
+                    title = "Jularr TV",
+                    description = "Verbindung zur Jularr-Instanz wird geprüft.",
+                ) {
+                    Text(origin.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
 
         TvV1EntryPhase.Pairing -> TvCenteredPanel(
@@ -302,6 +321,9 @@ fun TvV1EntryHost(
         }
     }
 }
+
+/** A start that has to ask the server shows nothing before this, so a quick answer never flashes a message. */
+private const val CHECKING_DELAY_MILLIS = 500L
 
 private enum class TvV1EntryPhase { Setup, Restoring, Pairing, Authenticated, AccountSelection, Failed }
 

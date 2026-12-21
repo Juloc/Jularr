@@ -27,6 +27,7 @@ internal class HomeViewModel(
     private val io: CoroutineDispatcher,
     scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
+    preloaded: HomeSnapshotPreload? = null,
 ) : ViewModel(scope) {
     private val mutableState = MutableStateFlow(HomeUiState(canRemember = repository.canRemember))
     private val unauthorizedEvents = Channel<Unit>(Channel.CONFLATED)
@@ -41,6 +42,7 @@ internal class HomeViewModel(
     private var hero: HomeHero? = null
     private var loaded = false
     private var closed = false
+    private var snapshotKnown = false
 
     val state: StateFlow<HomeUiState> = mutableState.asStateFlow()
 
@@ -48,6 +50,10 @@ internal class HomeViewModel(
     val unauthorized: Flow<Unit> = unauthorizedEvents.receiveAsFlow()
 
     init {
+        preloaded?.takeIf { it.accountKey == accountKey }?.let { known ->
+            snapshotKnown = true
+            known.data?.let { data = it; publish() }
+        }
         load()
     }
 
@@ -109,11 +115,12 @@ internal class HomeViewModel(
         moreError = null
         mutableState.update { it.copy(loading = true) }
         loadJob = viewModelScope.launch {
-            val stored = launch { showSnapshot() }
+            val stored = if (snapshotKnown) null else launch { showSnapshot() }
+            snapshotKnown = false
             var failed = false
             repository.load().collect { part ->
                 if (part is HomePart.Failed && part.source.essential) failed = true
-                if (part !is HomePart.Failed) stored.cancel()
+                if (part !is HomePart.Failed) stored?.cancel()
                 apply(part)
                 publish()
             }

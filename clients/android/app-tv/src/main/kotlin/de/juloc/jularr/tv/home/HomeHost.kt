@@ -26,6 +26,7 @@ internal fun rememberHomeViewModel(
     catalog: TvCatalogV1Client,
     flow: TvV1ClientFlow,
     capabilities: InstanceCapabilities,
+    preloaded: HomeSnapshotPreload?,
 ): HomeViewModel {
     val cacheDir = LocalContext.current.applicationContext.cacheDir
     val store = remember(serverOrigin, account, capabilities) { ViewModelStore() }
@@ -35,10 +36,11 @@ internal fun rememberHomeViewModel(
             initializer {
                 HomeViewModel(
                     repository = HomeRepository(catalog, flow, capabilities),
-                    snapshots = HomeSnapshotStore(TvJsonFiles(File(cacheDir, SNAPSHOT_FOLDER))),
+                    snapshots = HomeSnapshotStore(TvJsonFiles(File(cacheDir, HOME_SNAPSHOT_FOLDER))),
                     accountKey = tvAccountKey(serverOrigin, account),
                     io = Dispatchers.IO,
                     scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                    preloaded = preloaded,
                 )
             }
         }
@@ -46,4 +48,4 @@ internal fun rememberHomeViewModel(
     }
 }
 
-private const val SNAPSHOT_FOLDER = "home"
+internal const val HOME_SNAPSHOT_FOLDER = "home"

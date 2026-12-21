@@ -140,6 +140,9 @@ internal object HomeSnapshotCodec {
     private fun JSONObject.intOrNull(name: String): Int? = if (isNull(name)) null else getInt(name)
 }
 
+/** What the start already read from the snapshot file of [accountKey]; [data] is null when there is none. */
+internal class HomeSnapshotPreload(val accountKey: String, val data: HomeData?)
+
 /** The snapshot files in the app's private cache folder, one per server and account. */
 internal class HomeSnapshotStore(private val files: TvJsonFiles) {
     fun read(accountKey: String): HomeData? =

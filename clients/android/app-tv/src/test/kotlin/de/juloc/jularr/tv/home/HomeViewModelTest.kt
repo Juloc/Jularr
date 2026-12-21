@@ -49,12 +49,13 @@ class HomeViewModelTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun viewModel(client: TvCatalogV1Client) = HomeViewModel(
+    private fun viewModel(client: TvCatalogV1Client, preloaded: HomeSnapshotPreload? = null) = HomeViewModel(
         repository = HomeRepository(client, TvV1ClientFlow(client, granted), granted),
         snapshots = store,
         accountKey = key,
         io = Dispatchers.Unconfined,
         scope = scope,
+        preloaded = preloaded,
     )
 
     private fun client(
@@ -116,6 +117,25 @@ class HomeViewModelTest {
         assertEquals(listOf("Episode 9002", "Work 701"), titles(fresh))
         assertNull(fresh.error)
         assertEquals("Work 701", snapshotWhere { it.library.singleOrNull()?.title == "Work 701" }.library.single().title)
+    }
+
+    @Test
+    fun aSnapshotTheStartAlreadyReadShowsAtOnceAndTheFileIsNotReadAgain() = runBlocking {
+        store.write(key, oldHome.copy(library = listOf(cardOf(1, title = "On disk"))))
+        val gate = CompletableDeferred<Unit>()
+        val model = viewModel(client(gate), HomeSnapshotPreload(key, oldHome))
+        assertEquals(listOf("Old"), titles(model.state.value))
+        gate.complete(Unit)
+        assertEquals(listOf("Episode 9002", "Work 701"), titles(model.until { !it.loading }))
+    }
+
+    @Test
+    fun aSnapshotOfAnotherAccountIsNotShown() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val model = viewModel(client(gate), HomeSnapshotPreload("other", oldHome))
+        assertTrue(model.state.value.rows.isEmpty())
+        gate.complete(Unit)
+        assertTrue(titles(model.until { !it.loading }).isNotEmpty())
     }
 
     @Test

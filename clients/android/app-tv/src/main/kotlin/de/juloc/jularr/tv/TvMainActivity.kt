@@ -3,6 +3,11 @@ package de.juloc.jularr.tv
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.remember
+import androidx.lifecycle.lifecycleScope
+import de.juloc.jularr.tv.home.HOME_SNAPSHOT_FOLDER
+import de.juloc.jularr.tv.home.HomeSnapshotStore
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 
 /**
@@ -17,17 +22,23 @@ class TvMainActivity : ComponentActivity() {
         val sessionStore = TvSessionStore(applicationContext)
         val deviceSession = TvV1DeviceSession(sessionStore)
         val capabilityStore = TvCapabilitiesStore(TvJsonFiles(File(filesDir, "capabilities")))
+        val startup = TvStartup(
+            lifecycleScope, Dispatchers.IO, applicationContext, settings, deviceSession, capabilityStore,
+            HomeSnapshotStore(TvJsonFiles(File(cacheDir, HOME_SNAPSHOT_FOLDER))),
+        )
+        val firstDraw = TvFirstDraw(findViewById(android.R.id.content))
         TvTexts.restore(applicationContext)
         TvMenu.restore(applicationContext)
         TvLook.restore(applicationContext)
 
         setContent {
             JularrTvTheme {
-                TvV1EntryHost(settings, deviceSession, capabilityStore) {
+                TvV1EntryHost(settings, deviceSession, capabilityStore, startup, firstDraw) {
                         origin, capabilities, onExpired, onProfileChanged, onSignOut, onChangeServer, onSwitchAccount ->
                     TvV1CatalogHost(
                         origin, capabilities, deviceSession, onExpired,
                         onProfileChanged, onSignOut, onChangeServer, onSwitchAccount,
+                        homeSnapshot = remember { startup.consumeHomeSnapshot() },
                     )
                 }
             }

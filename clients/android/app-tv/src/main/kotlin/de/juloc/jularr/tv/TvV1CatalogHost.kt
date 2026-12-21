@@ -59,6 +59,7 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import de.juloc.jularr.tv.home.HomeRoute
+import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ import kotlinx.coroutines.launch
  * Media3 playback is owned by TvV1PlaybackHost; this host only navigates between surfaces.
  */
 @Composable
-fun TvV1CatalogHost(
+internal fun TvV1CatalogHost(
     serverOrigin: String,
     capabilities: InstanceCapabilities,
     deviceSession: TvV1DeviceSession,
@@ -78,6 +79,7 @@ fun TvV1CatalogHost(
     onSignedOut: () -> Unit,
     onChangeServer: () -> Unit,
     onSwitchAccount: () -> Unit,
+    homeSnapshot: HomeSnapshotPreload?,
 ) {
     val catalog: TvCatalogV1Client = remember(serverOrigin, deviceSession) {
         HttpTvCatalogV1Client(serverOrigin, deviceSession.authenticatedTokenStore())
@@ -88,7 +90,7 @@ fun TvV1CatalogHost(
     val profileApi: TvV1ProfileClient = remember(serverOrigin, deviceSession) {
         HttpTvV1ProfileClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
-    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities)
+    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, homeSnapshot)
     val expireSession = remember(home, onAuthenticationExpired) { { home.forget(); onAuthenticationExpired() } }
     LaunchedEffect(home) { home.unauthorized.collect { expireSession() } }
     var updateHint by remember(serverOrigin) { mutableStateOf<TvUpdateHint?>(null) }

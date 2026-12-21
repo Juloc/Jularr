@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.home
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -130,6 +131,8 @@ internal fun HomeScreen(
     val restoreRow = rows.indexOfFirst { it.key == restoringRow }
     val hasContent = rows.isNotEmpty() || hero != null
     val failed = state.error == HomeError.Unreachable || state.error == HomeError.NotAllowed
+
+    ReportDrawnWhen { listState.layoutInfo.visibleItemsInfo.any { it.index > HERO_ITEM } || (!hasContent && !state.loading) }
 
     val focusedItem = remember { mutableIntStateOf(HERO_ITEM) }
     LaunchedEffect(listState) {
