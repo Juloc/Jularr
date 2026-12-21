@@ -58,7 +58,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.SearchPage.Path, "search.page_title", Base.Ui.Ic.Search, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path]),
+            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path, Pages.TakeoverPage.Path]),
             new Base.Ui.Place(Pages.ProfilesPage.Path, "profiles.title", Base.Ui.Ic.List, Pages.DownloadsPage.Permission, [Pages.ProfileLanguagesPage.Path]),
             new Base.Ui.Place(Pages.ProvidersPage.Path, "integrations.title", Base.Ui.Ic.Link, Pages.DownloadsPage.Permission, [Pages.CatalogPage.Path, Pages.MediaServersPage.Path]) { NavGroup = "nav.connections" },
             new Base.Ui.Place(Pages.StoragePage.Path, "storage.title", Base.Ui.Ic.Disk, Pages.DownloadsPage.Permission) { NavGroup = "nav.connections" },

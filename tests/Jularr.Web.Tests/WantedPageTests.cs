@@ -30,7 +30,7 @@ public sealed class WantedPageTests
         Assert.Contains("Besser möglich", body);
         Assert.Contains("/admin/wanted/search/801", body);
         Assert.Contains("/admin/wanted/search-all", body);
-        Assert.Contains("/Admin/Wanted/801/Search", body);
+        Assert.Contains("/admin/wanted/801/search", body);
         Assert.DoesNotContain("<style", body);
 
         var (upgradeStatus, upgrade) = await DownloadsPageTests.GetAsync(app, "/admin/wanted?view=upgrade", admin);

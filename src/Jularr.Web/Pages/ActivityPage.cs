@@ -77,9 +77,10 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
         _ => Ic.Activity,
     };
 
-    // A scan or search names what it works on; a background job is named by its key (the Schedule has its words).
-    // a background job's title is its key; its readable name is a text of its own (the 40 names of the old Schedule page)
-    private static IComponent NameOf(ActivityItemV1 item) => item.OperationTypeId == OperationType.Job && item.Title.Length > 0 ? new T("activity.job." + item.Title.ToLowerInvariant())
+    // A scan or search names what it works on; a background job's title is its key and its readable name a text of its own (activity.job.*);
+    // a job without such a text (a new job) shows its key instead of failing the page.
+    private static IComponent NameOf(ActivityItemV1 item) => item.OperationTypeId == OperationType.Job && item.Title.Length > 0
+        ? new Compose((ref Html h) => { var key = "activity.job." + item.Title.ToLowerInvariant(); if (h.Texts.Has(key)) h.T(key); else h.Text(item.Title); })
         : item.Title.Length > 0 ? new Text(item.Title) : new T("activity.type." + item.OperationTypeId.ToString().ToLowerInvariant());
 
     private static IComponent KindOf(ActivityItemV1 item) => new T("activity.type." + item.OperationTypeId.ToString().ToLowerInvariant());

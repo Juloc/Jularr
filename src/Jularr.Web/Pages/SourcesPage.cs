@@ -144,7 +144,7 @@ public sealed class SourcesAddPage(BaseSessionBridge bridge, ReadSourceCatalogV1
         var groups = new List<IComponent>
         {
             new RowGroup("sources.group.import", new ListRow(new Lead(Ic.Down, null), new T("sources.import_prowlarr"), new T("sources.import_prowlarr_text"),
-                new LinkButton("/Admin/Acquisition/Takeover", "sources.set_up", ButtonKind.Quiet) { Mini = true }))
+                new LinkButton(TakeoverPage.Path, "sources.set_up", ButtonKind.Quiet) { Mini = true }))
         };
         foreach (var group in _catalog.Where(Addable).GroupBy(x => x.SourceGroupId).OrderBy(x => x.Key))
             groups.Add(new RowGroup("sources.group." + group.Key.ToString().ToLowerInvariant(), group.Select(item => (IComponent)Row(item)).ToArray()));
