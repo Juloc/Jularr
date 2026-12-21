@@ -1596,7 +1596,6 @@ profiles.lang.hint.saved = Saved.
 profiles.tabs = Quality profile sections
 
 # Storage (connections)
-nav.connections = Connections
 storage.title = Storage
 storage.add = Add connection
 storage.empty = No storage connection yet
@@ -1634,7 +1633,6 @@ storage.hint.woken = Wake packet sent.
 storage.hint.removed = Connection removed.
 storage.err.in_use = The connection is still in use and stays.
 storage.err.outdated_version = The connection was changed in the meantime. Please reload and try again.
-nav.connections = Connections
 aiuse.title = AI
 aiuse.used_for = What Jularr uses AI for
 aiuse.translation = Translation of books

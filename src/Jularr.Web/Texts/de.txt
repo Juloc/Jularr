@@ -1596,7 +1596,6 @@ profiles.lang.hint.saved = Gespeichert.
 profiles.tabs = Bereiche der Qualitätsprofile
 
 # Speicher (Anbindungen)
-nav.connections = Anbindungen
 storage.title = Speicher
 storage.add = Verbindung hinzufügen
 storage.empty = Noch keine Speicherverbindung
@@ -1634,7 +1633,6 @@ storage.hint.woken = Weckpaket gesendet.
 storage.hint.removed = Verbindung entfernt.
 storage.err.in_use = Die Verbindung wird noch genutzt und bleibt bestehen.
 storage.err.outdated_version = Die Verbindung wurde inzwischen geändert. Bitte neu laden und erneut versuchen.
-nav.connections = Anbindungen
 aiuse.title = KI
 aiuse.used_for = Wofür Jularr die KI nutzt
 aiuse.translation = Übersetzung von Büchern
