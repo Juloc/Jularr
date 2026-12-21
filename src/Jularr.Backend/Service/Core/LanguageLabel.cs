@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 
-namespace Jularr.Frontend.Framework
+namespace Jularr.Backend.Service.Core
 {
     // Track languages come as ISO codes ("de", "ger", "deu"); people read their native names.
     public static class LanguageLabel
