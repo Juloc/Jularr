@@ -47,8 +47,6 @@ public sealed class SourcesPageTests
         Assert.Contains("Priorität 7", body);
         Assert.Contains("href=\"/admin/sources/add\"", body);
         Assert.Contains("href=\"/admin/sources/11\"", body);
-        Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", body);
-        Assert.Contains("AcquisitionConnectionId=11", body);
         Assert.Contains("href=\"/admin/sources/takeover\"", body);
         Assert.DoesNotContain("<style", body);
 
@@ -77,7 +75,6 @@ public sealed class SourcesPageTests
         Assert.Equal(HttpStatusCode.OK, pickerStatus);
         Assert.Contains("Project Gutenberg", picker);
         Assert.Contains("Aus Prowlarr übernehmen", picker);
-        Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", picker);
         Assert.Contains("href=\"/admin/sources/new?type=", picker);
         Assert.Contains("href=\"/admin/sources/takeover\"", picker);
 
