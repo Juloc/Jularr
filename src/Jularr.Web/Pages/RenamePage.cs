@@ -12,8 +12,8 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Rename: the kept rename plan of all libraries as one list that scrolls on (<see cref="RenameMorePart"/>): per file its library, its path and the path it becomes. A note says when the plan read the files; "Plan again" builds it anew
-/// (<see cref="RenamePlanPage"/>), "Naming rules" leads to the naming page of the old host. "Apply" in the dock leads to the question (<see cref="RenameApplyPage"/>). The backend applies only the whole plan (it is refused when it changed
-/// since it was shown), so the rows have no tick and the changed part of a name is not marked (base has no marked text span): old and new path stand plainly.
+/// (<see cref="RenamePlanPage"/>), "Naming rules" leads to the naming page of the old host. "Apply" in the dock leads to the question (<see cref="RenameApplyPage"/>). Every row has a tick (all on, as in <see cref="ImportListPage"/>); the dock's "Apply" sends the form of ticks to the question, which names how many files will move
+/// and posts the UNTICKED ids to the service (small for a long plan), still guarded by the whole plan's fingerprint (it is refused when the plan changed since it was shown).
 /// The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // the mapped account, one page of the kept plan (four trips)
@@ -23,6 +23,7 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
     public const string Path = "/admin/libraries/rename";
     public const string NamingPage = "/Admin/Instance/Naming";
     internal const int PageSize = 50;
+    internal const string TickForm = "rename-ticks";
 
     private LibraryRenamePlanV1? _plan;
 
@@ -49,14 +50,25 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
         if (plan.Items.Count == 0) { if (built is not null) page.Add(new EmptyState(Ic.Check, "rename.empty", "rename.empty_text")); return; }
         page.Add(new Notice(NoticeKind.Warn, new Say("rename.warn", ("count", Number(plan.Total)))));
         var more = plan.Items.Count == PageSize;
-        page.Add(new Card(null, new RowList(plan.Items.Select(Row)), new Pager(more ? RenameMorePart.Address(2, false) : null) { Part = more ? RenameMorePart.Address(2, true) : null }) { Flush = true });
-        page.Add(new ActionBar(null, null, new LinkButton(RenameApplyPage.Address(plan.Fingerprint, plan.Total), "rename.apply", ButtonKind.Primary) { IconName = Ic.Check }));
+        // the ticks are one form: the dock's button sends it to the question (step "ask"), with every listed row's id and the ticked ones
+        page.Add(new Form(RenameApplyPage.Start,
+            new HiddenField("step", "ask"), new HiddenField("fingerprint", plan.Fingerprint), new HiddenField("count", Number(plan.Total)),
+            new Card(null, new RowList(plan.Items.Select(Row)), new Pager(more ? RenameMorePart.Address(2, false) : null) { Part = more ? RenameMorePart.Address(2, true) : null }) { Flush = true }) { Id = TickForm });
+        page.Add(new ActionBar(null, null, new Button("rename.apply", ButtonKind.Primary) { FormId = TickForm, IconName = Ic.Check }));
     }
 
     internal static IComponent Row(LibraryRenameV1 item) => new Compose((ref Html h) =>
     {
         // the name now with what goes marked, and under it the new name with what comes marked (base's InlineChange; owner: the changed part is highlighted)
-        var title = new InlineChange(item.RelativePath, item.TargetPath) { ShowOld = true };
+        var id = Number(item.StoredFileId);
+        var title = new Compose((ref Html t) =>
+        {
+            new HiddenField("all", id).Write(ref t);
+            t.Open(Tag.Label); t.Class("check"u8);
+            t.Open(Tag.Input); t.Set(Attr.Type, "checkbox"); t.Set(Attr.NameOf, "pick"); t.Set(Attr.Value, id); t.AttrT(Attr.AriaLabel, "rename.tick"); t.Flag(Attr.Checked);
+            t.Open(Tag.Span); new InlineChange(item.RelativePath, item.TargetPath) { ShowOld = true }.Write(ref t); t.Close(Tag.Span);
+            t.Close(Tag.Label);
+        });
         var line = new Compose((ref Html w) => { w.T("rename.becomes", ("library", item.LibraryRootName)); w.Text(" "); new InlineChange(item.RelativePath, item.TargetPath).Write(ref w); });
         new ListRow(null, title, line).Write(ref h);
     });
@@ -108,8 +120,8 @@ public sealed class RenamePlanPage(BaseSessionBridge bridge, BuildLibraryRenameP
     public override void Define(PageBody page) { }
 }
 
-/// <summary>The question before the plan is applied (files move on the storage): a get shows it with the plan's fingerprint and size from the address, a post applies exactly that plan (the service refuses it when the plan changed since) and goes back to <see cref="RenamePage"/>.</summary>
-[Page(Start, DownloadsPage.Permission, MaxBody = 4096)]
+/// <summary>The question before the plan is applied (files move on the storage): a get shows it with the plan's fingerprint and size from the address, a post from the tick form (step "ask") shows the question for the ticked rows, a post of the question applies that plan without the unticked ids (the service refuses it when the plan changed since) and goes back to <see cref="RenamePage"/>.</summary>
+[Page(Start, DownloadsPage.Permission, MaxBody = 262144)]
 public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRenamesV1 apply) : Page
 {
     public const string Start = "/admin/libraries/rename/apply";
@@ -118,6 +130,7 @@ public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRename
 
     private string _fingerprint = "";
     private long _count;
+    private string _skip = "";   // the unticked ids, comma separated
 
     // a fingerprint is a short hex text
     private static bool Valid(string? text) => text is { Length: > 0 and <= 64 } && text.All(char.IsAsciiHexDigit);
@@ -130,14 +143,28 @@ public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRename
         return ValueTask.CompletedTask;
     }
 
+    private static long[] Ids(IEnumerable<string> texts) => [.. texts.SelectMany(t => t.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Select(t => long.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 ? n : 0).Where(n => n > 0).Distinct()];
+
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         var fingerprint = form.Get("fingerprint");
         if (!Valid(fingerprint)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (form.Get("step") == "ask")
+        {
+            // the tick form: what is listed but not ticked stays; the rows not yet scrolled in are on
+            var ticked = Ids(form.GetAll("pick")).ToHashSet();
+            var left = Ids(form.GetAll("all")).Where(id => !ticked.Contains(id)).ToArray();
+            _fingerprint = fingerprint!;
+            _skip = string.Join(',', left);
+            _count = Math.Max(0, (long.TryParse(form.Get("count"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var total) ? total : 0) - left.Length);
+            return PageResult.Render();
+        }
+
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         ApplyLibraryRenamesResultV1 result;
-        try { result = await apply.ExecuteAsync<ApplyLibraryRenamesResultV1>(new LibraryRenamesParametersV1(), new ApplyLibraryRenamesDataV1(fingerprint!), c.Ct); }
+        try { result = await apply.ExecuteAsync<ApplyLibraryRenamesResultV1>(new LibraryRenamesParametersV1(), new ApplyLibraryRenamesDataV1(fingerprint!, null, Ids(form.GetAll("skip")) is { Length: > 0 } left ? left : null), c.Ct); }
         catch (DataValidationException) { return PageResult.Redirect(RenamePage.Path, "rename.hint.changed"); }
         return PageResult.Redirect(RenamePage.Path, "rename.hint.applied", [("renamed", result.RenamedCount), ("skipped", result.SkippedCount)]);
     }
@@ -145,6 +172,6 @@ public sealed class RenameApplyPage(BaseSessionBridge bridge, ApplyLibraryRename
     public override void Define(PageBody page) =>
         page.Title("rename.apply_title").AddDialog(new ConfirmDialog("rename.apply_title", [new Muted(new Say("rename.apply_text", ("count", Number(_count))))], "rename.apply_go", Start, RenamePage.Path, danger: false, icon: Ic.Check, problem: Form.Problem)
         {
-            Fields = [new HiddenField("fingerprint", _fingerprint)]
+            Fields = [new HiddenField("fingerprint", _fingerprint), new HiddenField("skip", _skip)]
         });
 }
