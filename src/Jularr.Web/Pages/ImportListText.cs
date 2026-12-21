@@ -21,14 +21,16 @@ public static partial class ImportListText
     [GeneratedRegex(@"^(?<title>.*\S)\s+(?<year>\d{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex Plain();
 
-    /// <summary>One line as its title and year; a number that is no year (outside 1800 to 2200) stays in the title, and so does a line that is only a number.</summary>
+    /// <summary>One line as its title and year; a number that is no year (in brackets outside 1800 to 2200, bare after next year but one) stays in the title, and so does a line that is only a number.</summary>
     public static (string Title, int? Year) Line(string line)
     {
         var text = line.Trim();
-        foreach (var pattern in new[] { Bracketed(), Plain() })
+        // a year in brackets is any year from 1800 to 2200; a bare number at the end is a year only up to two years ahead ("Blade Runner 2049" keeps its number)
+        var latestBare = DateTime.UtcNow.Year + 2;
+        foreach (var (pattern, last) in new[] { (Bracketed(), LastYear), (Plain(), latestBare) })
         {
             if (pattern.Match(text) is { Success: true } m
-                && int.Parse(m.Groups["year"].Value, CultureInfo.InvariantCulture) is var year && year is >= FirstYear and <= LastYear)
+                && int.Parse(m.Groups["year"].Value, CultureInfo.InvariantCulture) is var year && year >= FirstYear && year <= last)
                 return (m.Groups["title"].Value.Trim(), year);
         }
 
