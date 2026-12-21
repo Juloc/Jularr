@@ -113,33 +113,54 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
     }
 
     /// <summary>
-    /// The tiles: the whole, then one per client (the owner, 21 Dec: "our tiles with everything, in the new style"). Built from the approved base materials only, no own CSS: a list in its tile look
-    /// (<see cref="ListVariant.Tiles"/>, a white raised card per row), the icon tile at the left, the name, one line with the speed and the counts, and the way as a tag with an icon at the right.
-    /// A client's tile filters the tables below; the chosen one leads back to all. A draft for the owner: when he takes it, it becomes a base part.
+    /// The tiles: the whole, then one per client (the owner, 21 Dec: "tempo big"). Base's number tiles with their opt-in options: the white raised tile (<see cref="NumberStrip.Raised"/>),
+    /// the small icon at the left and the way as a tag with an icon at the right in the first row (<see cref="NumberBox.ShowIcon"/>), the speed as the big number, the client's name, one line
+    /// with the counts and a small graph of its speed over the last day (<see cref="NumberBox.Spark"/>). A client's tile filters the tables below; the chosen one leads back to all.
     /// </summary>
     private void Tiles(ref Html h)
     {
         var speed = _clients.Sum(client => client.BytesPerSecond);
         var remaining = _clients.Sum(client => client.RemainingBytes);
         var eta = speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none");
-        var rows = new List<IComponent>
+        var series = _statistics?.Speeds.ToDictionary(x => x.Key, x => x.BytesPerSecond, StringComparer.OrdinalIgnoreCase) ?? [];
+        var all = series.Count == 0 ? null : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
+        var boxes = new List<NumberBox>
         {
-            new ListRow(new Lead(Ic.Down, "accent"), new Text(h.Plain("downloads.tile.total")),
-                new Text(Fmt.Rate(ref h, speed) + " · " + Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)))) { Href = _client is null ? null : Overview },
+            new(Ic.Down, Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
+            {
+                ShowIcon = true, Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)),
+                Spark = all, SparkLabel = h.Plain("downloads.chart.speed"),
+            },
         };
         foreach (var client in _clients)
         {
             var key = ClientKey(client);
             var selected = string.Equals(key, _client, StringComparison.OrdinalIgnoreCase);
+            var name = ClientName(ref h, client);
             var mark = PathOf(ref h, client, brief: true);
             var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
-            var line = Fmt.Rate(ref h, client.BytesPerSecond) + " · " + Say(ref h, "downloads.tile.counts",
-                ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             var tagIcon = TagIcon(client, mark.Kind);
-            rows.Add(new ListRow(new Lead(ClientIcon(client), selected ? "accent" : null), new Text(ClientName(ref h, client)), new Text(line),
-                new Compose((ref Html w) => Badge.Text(ref w, mark.Text, KindName(mark.Kind), tagIcon))) { Href = Address(Overview, selected ? null : key) });
+            boxes.Add(new NumberBox(ClientIcon(client), Fmt.Rate(ref h, client.BytesPerSecond), "", Address(Overview, selected ? null : key))
+            {
+                ShowIcon = true,
+                LabelText = name,
+                Badge = new Compose((ref Html w) => Badge.Text(ref w, mark.Text, KindName(mark.Kind), tagIcon)),
+                Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                Spark = series.TryGetValue(key, out var own) ? Steps(own) : null,
+                SparkLabel = name,
+                Selected = selected,
+            });
         }
-        new RowList(rows) { Variant = ListVariant.Tiles }.Write(ref h);
+        new NumberStrip("downloads.tiles", [.. boxes]) { Many = true, Raised = true }.Write(ref h);
+    }
+
+    // a day of 5-minute speeds as half-hour steps for a tile's small graph; a day without a byte has no graph
+    private static double[]? Steps(long[] values)
+    {
+        if (values.Length == 0 || values.All(v => v <= 0)) return null;
+        var steps = new double[(values.Length + 5) / 6];
+        for (var k = 0; k < values.Length; k++) steps[k / 6] += values[k] / 6.0;
+        return steps;
     }
 
     private static string ClientIcon(DownloadClientV1 client) => client.DownloadClientKindId switch
