@@ -15,7 +15,8 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// Pair a device (a settings area, "Medien"): a TV or app shows a code; here the device's name, platform and code are shown first, and only a press on the one button pairs it with the person's profile. The TV's QR code opens this page with <c>?code=</c> filled in;
 /// opening it never pairs anything. Without a code a form asks for it and posts to show it (the code goes into the address, escaped, as it did on the old page). Only a person whose account has the right and the module the old page asks for ("profile.devices", "Devices") sees it; others get 404, as before.
-/// The backend counts every code tried per account (five wrong ones in ten minutes and the account waits). Base has no per-page rate limit (only the plain <see cref="Base.Web.RateLimit"/> for anonymous paths), so the old per-address limit of the old page is not repeated here.
+/// The backend limits guessing on every host: a wrong approval counts for the account (five in ten minutes), for the pairing (three end it) and toward one cap of all approvals (fifty in ten minutes);
+/// a look-up has the account's own budget (twenty wrong ones, then only "code not found"), so opening a link with a wrong code never uses up approvals and locks nobody out. No per-address limit is needed on top.
 /// </summary>
 // four trips: the mapped account, the capabilities, the pairing
 [Page(Path, Permissions.Session, MaxBody = 2048), Budget(Trips = 4)]

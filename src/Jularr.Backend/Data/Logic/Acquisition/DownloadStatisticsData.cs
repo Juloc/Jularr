@@ -55,6 +55,24 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public long? ReserveBytes { get; } = reserveBytes;
     }
 
+    // What moved through each tunnel since the last pass, as parallel lists, for one bucket.
+    internal sealed class VpnTrafficSaveData(long[] vpnProfileIds, long[] receivedBytes, long[] sentBytes, DateTime bucketStart, DateTime cutoff) : BaseData
+    {
+        public long[] VpnProfileIds { get; } = vpnProfileIds;
+        public long[] ReceivedBytes { get; } = receivedBytes;
+        public long[] SentBytes { get; } = sentBytes;
+        public DateTime BucketStart { get; } = bucketStart;
+        public DateTime Cutoff { get; } = cutoff;
+    }
+
+    internal sealed class VpnTrafficRowData(long vpnProfileId, DateTime bucketStart, long receivedBytes, long sentBytes) : BaseData
+    {
+        public long VpnProfileId { get; } = vpnProfileId;
+        public DateTime BucketStart { get; } = bucketStart;
+        public long ReceivedBytes { get; } = receivedBytes;
+        public long SentBytes { get; } = sentBytes;
+    }
+
     internal sealed class VpnProfileNameData(long id, string name) : BaseData
     {
         public long Id { get; } = id;
