@@ -2,7 +2,7 @@ using Base.Ui;
 
 namespace Jularr.Web.Pages;
 
-/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list and the Languages tab are pages of the new host; the other tabs and the editor still lead to the old host's page until they are rebuilt.</summary>
+/// <summary>What the pages of the Quality profiles area share: the addresses and the tab row. The profile list and the Languages tab are pages of the new host; the other tabs still lead to the old host's page until they are rebuilt.</summary>
 internal static class ProfileViews
 {
     public const string Profiles = "/admin/profiles", Languages = "/admin/profiles/languages", Formats = "/admin/profiles/formats", Groups = "/admin/profiles/groups";
@@ -10,11 +10,18 @@ internal static class ProfileViews
     /// <summary>The old host's list of profiles; its tabs are the address parameter <c>tab</c>.</summary>
     public const string OldHome = "/Admin/Acquisition/Profiles";
 
-    /// <summary>The old host's editor of one profile.</summary>
-    public static string OldEditor(long id) => OldHome + "/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The form of a new profile (it asks for the media type when none is given) and of an existing one.</summary>
+    public const string New = Profiles + "/new";
 
-    /// <summary>The old host's address that opens its question for the media type of a new profile.</summary>
-    public const string OldNew = OldHome + "?new=profile";
+    public static string NewFor(Jularr.Backend.Data.Enums.Acquisition.AcquisitionMediaKind kind) => New + "?kind=" + kind;
+
+    public static string Edit(long id) => Profiles + "/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // the words of a backend refusal; a code without words of its own gets the general one
+    private static readonly HashSet<string> Codes = ["required", "duplicate_value", "outdated_version", "invalid_transition", "unknown_catalog_value", "unknown_reference", "out_of_range", "mixed_quality_lists", "kind_in_use",
+        "default_required", "profile_has_titles", "profile_has_requests", "in_use"];
+
+    public static string ErrorKey(string code) => Codes.Contains(code) ? "pedit.err." + code : "pedit.err.other";
 
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("profiles.tabs",
         new NavLink(Profiles, "profiles.tab.profiles", current == Profiles),

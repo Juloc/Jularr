@@ -29,8 +29,8 @@ public sealed class ProfilesPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Qualitätsprofile", body);
         Assert.Contains("Made-up movie profile", body);
-        Assert.Contains("href=\"/Admin/Acquisition/Profiles/" + newId + "\"", body);
-        Assert.Contains("href=\"/Admin/Acquisition/Profiles?new=profile\"", body);
+        Assert.Contains("href=\"/admin/profiles/" + newId + "\"", body);
+        Assert.Contains("href=\"/admin/profiles/new\"", body);
         Assert.Contains("href=\"/admin/profiles/languages\"", body);
         Assert.Contains(" ★", body);
         Assert.DoesNotContain("<style", body);
