@@ -114,7 +114,7 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
     internal static bool TryVersion(string? value, out long version) => long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out version) && version > 0;
 }
 
-/// <summary>The post door of Approve: the open request is approved (the backend then records its target and signals the search), back to <see cref="RequestsPage"/>.</summary>
+/// <summary>The post door of Approve: the open request is approved (the backend then records its target and signals the search), back to <see cref="RequestReviewPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
 public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
 {
@@ -136,7 +136,7 @@ public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1
     public override void Define(PageBody page) { }
 }
 
-/// <summary>The question before a request is rejected (the service takes no reason): a get shows it, a post rejects and goes back to <see cref="RequestsPage"/>.</summary>
+/// <summary>The question before a request is rejected (the service takes no reason): a get shows it, a post rejects and goes back to <see cref="RequestReviewPage"/>.</summary>
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 4096)]
 public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
 {
