@@ -8,7 +8,6 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Service.Admin.Provider.V1;
 using Jularr.Backend.Service.Core;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -77,7 +76,9 @@ public sealed class PlexConnectPage(BaseSessionBridge bridge, ReadPlexServerV1 r
 
                 // the person signs in at plex.tv: the service keeps the attempt and its key, the page keeps only the link
                 var pin = await startPin.ExecuteAsync<StartPlexResultV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, null), c.Ct);
-                await ServiceApi.ApplyAuthenticationAsync(http, pin, http.RequestServices.GetRequiredService<IAntiforgery>());
+                // the browser's nonce binds the attempt to this browser, as the old door sets it (that door also needs ASP.NET's antiforgery, which this host does not have)
+                http.Response.Headers.CacheControl = "no-cache, no-store";
+                http.Response.Cookies.Append(ServiceApi.AuthenticationNonceCookieName, pin.BrowserNonce, new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/", Expires = pin.ExpiresAt });
                 await ReadAsync(c.Ct, 1);
                 _step = 1;
                 _pin = pin;
