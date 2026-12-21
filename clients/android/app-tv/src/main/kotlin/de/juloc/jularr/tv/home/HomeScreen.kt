@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.home
 
+import de.juloc.jularr.tv.tryFocus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -293,7 +294,7 @@ internal fun HomeScreen(
 private suspend fun HomeFocus.requestStart() {
     repeat(FIRST_FOCUS_FRAMES) {
         withFrameNanos { }
-        if (runCatching { start.requestFocus() }.isSuccess) return
+        if (start.tryFocus()) return
     }
 }
 

@@ -81,7 +81,8 @@ internal fun DetailsEpisodesSection(
         CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(DetailsDimens.Start)) {
             LazyRow(
                 state = rowState,
-                modifier = Modifier.focusRestorer(startRequester),
+                // Entering the row goes to the card being brought back, if any; a fallback to the first card would win over it.
+                modifier = Modifier.focusRestorer(restoreRequester),
                 horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
                 contentPadding = PaddingValues(start = DetailsDimens.Start, end = DetailsDimens.End, top = if (seasons.size > 1) 0.dp else HomeDimens.RowTitleGap),
             ) {

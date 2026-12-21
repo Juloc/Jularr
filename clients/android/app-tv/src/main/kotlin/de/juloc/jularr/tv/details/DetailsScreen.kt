@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.details
 
+import de.juloc.jularr.tv.tryFocus
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -144,7 +145,7 @@ private fun DetailsScreen(
         repeat(FOCUS_FRAMES) {
             withFrameNanos { }
             val order = listOfNotNull(wanted, buttons.main, buttons.remember, buttons.cast)
-            if (order.any { runCatching { it.requestFocus() }.isSuccess }) {
+            if (order.any { it.tryFocus() }) {
                 restoring = null
                 return@LaunchedEffect
             }
@@ -187,7 +188,7 @@ private fun DetailsScreen(
                 listState.animateScrollToItem(currentSections.indexOf(PEOPLE).coerceAtLeast(0), -sectionTop)
                 repeat(FOCUS_FRAMES) {
                     withFrameNanos { }
-                    if (runCatching { castFirst.requestFocus() }.isSuccess) return@launch
+                    if (castFirst.tryFocus()) return@launch
                 }
             }
         },
@@ -258,7 +259,7 @@ private fun DetailsMessage(error: DetailsError, onRetry: () -> Unit) {
     LaunchedEffect(canRetry) {
         if (canRetry) repeat(FOCUS_FRAMES) {
             withFrameNanos { }
-            if (runCatching { retry.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (retry.tryFocus()) return@LaunchedEffect
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.details
 
+import de.juloc.jularr.tv.tryFocus
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +66,8 @@ internal fun DetailsPosterRow(
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(DetailsDimens.Start)) {
         LazyRow(
             state = state,
-            modifier = Modifier.focusRestorer(first),
+            // Entering the row goes to the card being brought back, if any; a fallback to the first card would win over it.
+            modifier = Modifier.focusRestorer(restoreRequester),
             horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
             contentPadding = PaddingValues(start = DetailsDimens.Start, end = DetailsDimens.End, top = HomeDimens.RowTitleGap),
         ) {
@@ -111,7 +113,7 @@ internal fun RestoreOnce(index: Int, state: LazyListState, requester: FocusReque
         // The card is laid out a frame or two after the scroll; until then it cannot take the remote.
         repeat(RESTORE_FRAMES) {
             withFrameNanos { }
-            if (runCatching { requester.requestFocus() }.isSuccess) {
+            if (requester.tryFocus()) {
                 onRestored()
                 return@LaunchedEffect
             }
