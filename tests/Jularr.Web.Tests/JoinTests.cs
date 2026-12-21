@@ -179,4 +179,33 @@ public sealed class JoinTests
         Assert.Equal(["false"], await db.ColumnAsync("""select ("OwnerCreatedAt" is not null)::text from "InstanceSetupState" """));
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task TheJoinCommitsAndRollsBackWithTheTransactionItIsHandedAndPutsItsPathBack()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await OldAccounts.AddAsync(db, "olivia", "owner", true, null);
+        await db.ExecAsync("""UPDATE "InstanceSetupState" SET "OwnerCreatedAt" = now()""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var accounts = app.Services.GetRequiredService<Jularr.Backend.Service.Core.PersonChangeAccounts>();
+        var (rolledBack, committed) = (Guid.NewGuid(), Guid.NewGuid());
+
+        foreach (var (person, commit) in new[] { (rolledBack, false), (committed, true) })
+        {
+            // a connection that lives in base's schema, as base's own transaction does
+            await using var conn = new Npgsql.NpgsqlConnection(new Npgsql.NpgsqlConnectionStringBuilder(db.Connection) { SearchPath = "base", Pooling = false }.ConnectionString);
+            await conn.OpenAsync();
+            await using var tx = await conn.BeginTransactionAsync();
+            Assert.NotNull(await accounts.JoinAsync(conn, tx, person, commit ? "kept" : "undone", Jularr.Backend.Data.Enums.Account.AccountRoleType.User, default));
+            await using (var path = new Npgsql.NpgsqlCommand("select current_setting('search_path')", conn, tx))
+                Assert.Equal("base", await path.ExecuteScalarAsync());
+            if (commit) await tx.CommitAsync(); else await tx.RollbackAsync();
+        }
+
+        Assert.Empty(await AccountOfAsync(db, rolledBack));
+        Assert.Empty(await db.ColumnAsync("""select "Id"::text from "Accounts" where "Username" = 'undone'"""));
+        Assert.Equal(["kept,user,true,1"], await AccountOfAsync(db, committed));
+        await app.StopAsync();
+    }
 }
