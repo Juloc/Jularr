@@ -98,15 +98,16 @@ public static class JularrWebHost
     }
 
     /// <summary>
-    /// The owner's choice of 2026-12-14: a stranger asks and the owner approves (mode "approval"). Stored once, only while no mode is stored; a mode the owner chose later on base's installation page stays.
+    /// The registration mode, stored once while none is stored (a mode the owner chose later on base's installation page stays). A fresh installation (no first owner yet) gets the owner's choice of
+    /// 2026-12-14, "approval" (a stranger asks, the owner approves). An installation that ran before keeps what it had: "approval" when its own module Registration was on, else "invite" (nobody comes in alone),
+    /// so an upgrade never opens the registration by itself. Without Jularr's tables (a host started on an empty database) nothing is stored.
     /// </summary>
-    internal const string RegistrationMode = "approval";
-
     private static async Task StoreRegistrationModeAsync(WebApplication app)
     {
         var store = app.Services.GetRequiredService<SettingsStore>();
         if ((await store.GetInstanceAsync()).ContainsKey(RegistrationPolicy.SettingKey)) return;
-        var json = System.Text.Json.JsonSerializer.Serialize(RegistrationMode);
+        if (await RegistrationModeData.ModeAsync(app.Configuration["BASE_DB"]!) is not { } mode) return;
+        var json = System.Text.Json.JsonSerializer.Serialize(mode);
         await store.SetInstanceAsync(RegistrationPolicy.SettingKey, json);
         app.Services.GetRequiredService<RegistrationPolicy>().Apply(json);
     }
