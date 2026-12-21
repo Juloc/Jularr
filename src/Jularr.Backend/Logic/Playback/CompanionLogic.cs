@@ -243,7 +243,7 @@ namespace Jularr.Backend.Logic.Playback
             recent.Parameters.Add(controller);
             if (await ctx.ReadOptionalAsync<CompanionRevisionRow>(recent, ct) is not null)
             {
-                throw new ServiceUnavailableException("companion_commands");
+                throw new ServiceUnavailableException("rate_limit_exceeded");
             }
 
             // One outstanding command, one ordered revision. A silent TV cannot accumulate stale control actions.

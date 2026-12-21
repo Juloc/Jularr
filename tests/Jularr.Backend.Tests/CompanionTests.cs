@@ -202,7 +202,7 @@ namespace Jularr.Backend.Tests
                 "SELECT gen_random_uuid(), session.\"Id\", '" + grant.Id + "', 1000 + n, 'play', now(), TRUE FROM \"PlaybackSessions\" AS session, generate_series(1, " + Jularr.Backend.Logic.Playback.CompanionLogic.CommandsPerMinute + ") AS n WHERE session.\"PublicId\" = '" + playbackId + "'");
             using var refused = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/companion/" + grant.Id + "/commands",
                 new QueueCompanionCommandDataV1(Guid.NewGuid(), 0, "play", null));
-            StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "companion_commands");
+            StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "rate_limit_exceeded");
 
             // a minute later it may send again
             await host.Fixture.RunSqlAsync("UPDATE \"PlaybackCompanionCommands\" SET \"CreatedAt\" = now() - interval '2 minutes', \"ExpiresAt\" = now() - interval '1 minute'");
