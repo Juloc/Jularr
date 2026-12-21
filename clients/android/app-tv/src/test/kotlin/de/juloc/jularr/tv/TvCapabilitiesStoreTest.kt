@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
+import org.json.JSONException
 import java.io.IOException
 import java.nio.file.Files
 
@@ -67,5 +68,10 @@ class TvCapabilitiesStoreTest {
     @Test
     fun anUnreachableServerLeavesEverythingAsItIs() = runBlocking {
         assertEquals(TvCapabilitiesRefresh.Unreachable, refreshCapabilities(stored) { throw IOException("offline") })
+    }
+
+    @Test
+    fun anUnreadableAnswerLeavesEverythingAsItIs() = runBlocking {
+        assertEquals(TvCapabilitiesRefresh.Unreachable, refreshCapabilities(stored) { throw JSONException("not JSON") })
     }
 }

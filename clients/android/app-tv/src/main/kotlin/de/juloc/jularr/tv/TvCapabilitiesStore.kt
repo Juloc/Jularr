@@ -66,4 +66,6 @@ internal suspend fun refreshCapabilities(
     throw cancel
 } catch (_: IOException) {
     TvCapabilitiesRefresh.Unreachable
+} catch (_: JSONException) {
+    TvCapabilitiesRefresh.Unreachable // Something else answered, such as a proxy's error page.
 }
