@@ -48,6 +48,8 @@ public sealed class SourcesPageTests
         Assert.Contains("href=\"/admin/sources/add\"", body);
         Assert.Contains("href=\"/admin/sources/11\"", body);
         Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", body);
+        Assert.Contains("AcquisitionConnectionId=11", body);
+        Assert.Contains("href=\"/admin/sources/takeover\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/sources", member);
@@ -77,6 +79,7 @@ public sealed class SourcesPageTests
         Assert.Contains("Aus Prowlarr übernehmen", picker);
         Assert.Contains("href=\"/Admin/Acquisition/Takeover\"", picker);
         Assert.Contains("href=\"/admin/sources/new?type=", picker);
+        Assert.Contains("href=\"/admin/sources/takeover\"", picker);
 
         var (refused, _) = await PostAsync(app, "/admin/sources/add", admin, false);
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
