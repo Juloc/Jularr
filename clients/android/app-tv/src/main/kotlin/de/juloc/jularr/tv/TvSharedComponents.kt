@@ -175,47 +175,6 @@ internal fun TvFilterChipRow(
     }
 }
 
-/** A tab as a quiet pill: bright while focused, softly filled while selected, plain text otherwise. */
-@Composable
-internal fun TvPillTab(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onFocused: () -> Unit = {},
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .reportFocus { hasFocus ->
-                focused = hasFocus
-                if (hasFocus) onFocused()
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                when {
-                    focused -> scheme.inverseSurface
-                    selected -> scheme.surfaceVariant
-                    else -> Color.Transparent
-                },
-            )
-            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        val color = when {
-            focused -> scheme.inverseOnSurface
-            selected -> scheme.onSurface
-            else -> scheme.onSurfaceVariant
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-            Text(text = text, style = MaterialTheme.typography.labelLarge, color = color)
-        }
-    }
-}
-
 @Composable
 internal fun TvInfoPill(text: String) {
     Box(

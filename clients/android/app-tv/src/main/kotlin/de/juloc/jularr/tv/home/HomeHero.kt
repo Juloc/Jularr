@@ -1,7 +1,5 @@
 package de.juloc.jularr.tv.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,39 +9,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.tv.material3.Button
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvArtwork
 import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvUpdateHint
-import de.juloc.jularr.tv.tvFocusRing
+import de.juloc.jularr.tv.TvPill
+import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.tvString
 
 /** What the hero's buttons do. */
@@ -58,7 +48,6 @@ private const val BACKDROP_SHADE_END = 0.62f
 private const val BACKDROP_SHADE_ALPHA = 0.8f
 private const val BACKDROP_FLOOR_START = 0.02f
 private const val BACKDROP_FLOOR_END = 0.48f
-private const val BUTTON_FILL_ALPHA = 0.12f
 private const val OVERVIEW_ALPHA = 0.82f
 
 /**
@@ -216,27 +205,5 @@ private fun HeroFacts(card: HomeCard) {
 }
 
 @Composable
-private fun HeroButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, onFocused: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
-    val corner = HomeDimens.ButtonHeight / 2
-    Row(
-        modifier
-            .onFocusChanged {
-                focused = it.isFocused
-                if (it.isFocused) onFocused()
-            }
-            .tvFocusRing(scheme.onSurface, corner) { focused }
-            .clip(RoundedCornerShape(corner))
-            .background(if (focused) scheme.inverseSurface else scheme.onSurface.copy(alpha = BUTTON_FILL_ALPHA))
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .height(HomeDimens.ButtonHeight)
-            .padding(horizontal = HomeDimens.ButtonPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HomeDimens.ButtonIconGap),
-    ) {
-        val color = if (focused) scheme.inverseOnSurface else scheme.onSurface
-        if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(HomeDimens.ButtonIcon))
-        Text(label, color = color, fontSize = HomeDimens.ButtonTextSize)
-    }
-}
+private fun HeroButton(label: String, icon: ImageVector?, onClick: () -> Unit, modifier: Modifier, onFocused: () -> Unit) =
+    TvPill(label, onClick, modifier, TvPillKind.Button, icon = icon, onFocused = onFocused)

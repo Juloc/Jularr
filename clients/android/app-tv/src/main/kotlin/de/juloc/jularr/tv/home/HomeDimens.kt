@@ -27,11 +27,7 @@ internal object HomeDimens {
     val HeroMetaGap = 6.dp
     val HeroMetaSpacing = 13.dp
     val HeroButtonsGap = 14.dp
-    val ButtonHeight = 36.dp
     val ButtonSpacing = 10.dp
-    val ButtonPadding = 18.dp
-    val ButtonIcon = 18.dp
-    val ButtonIconGap = 8.dp
     val NoticeTop = 38.dp
 
     val HeroLabelSize = 13.sp
@@ -40,7 +36,6 @@ internal object HomeDimens {
     val HeroMetaSize = 13.5.sp
     val HeroOverviewSize = 13.sp
     val HeroOverviewLine = 18.sp
-    val ButtonTextSize = 14.5.sp
     const val HeroTitleLines = 2
     const val HeroOverviewLines = 3
 

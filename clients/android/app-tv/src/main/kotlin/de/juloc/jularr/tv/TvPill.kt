@@ -1,0 +1,114 @@
+package de.juloc.jularr.tv
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+
+/** Sizes of the one pill that filters, hero buttons and menu lines share. */
+internal object TvPillSize {
+    val Height = 32.dp
+    val Padding = 16.dp
+    val Icon = 20.dp
+    val Gap = 7.dp
+    val TextSize = 13.5.sp
+}
+
+/** How a pill looks while it is neither focused nor selected. */
+internal enum class TvPillKind { Filter, Button, MenuLine }
+
+/**
+ * Text that sits on one centre line with an icon beside it: no font padding, and the line box is trimmed evenly
+ * above and below. Marks and meta lines use it too, so every icon and text pair lines up.
+ */
+@Composable
+internal fun tvCenteredStyle(size: TextUnit, weight: FontWeight = FontWeight.Medium): TextStyle =
+    MaterialTheme.typography.labelLarge.copy(
+        fontSize = size,
+        lineHeight = size * 1.2f,
+        fontWeight = weight,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+    )
+
+/**
+ * Filter, hero button and menu line in one shape: plain (or soft-filled for a button), selected = soft grey, focused = light fill
+ * with dark text. It has no ring and changes no size when focused.
+ */
+@Composable
+internal fun TvPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: TvPillKind = TvPillKind.Filter,
+    selected: Boolean = false,
+    icon: ImageVector? = null,
+    onFocused: () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    var focused by remember { mutableStateOf(false) }
+    val soft = scheme.onSurface.copy(alpha = SOFT_FILL)
+    val fill = when {
+        focused -> scheme.inverseSurface
+        selected || kind == TvPillKind.Button -> soft
+        else -> null
+    }
+    val content = when {
+        focused -> scheme.inverseOnSurface
+        selected || kind != TvPillKind.Filter -> scheme.onSurface
+        else -> scheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .reportFocus { hasFocus ->
+                focused = hasFocus
+                if (hasFocus) onFocused()
+            }
+            .height(TvPillSize.Height)
+            .clip(CircleShape)
+            .then(if (fill != null) Modifier.background(fill) else Modifier)
+            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
+            .padding(horizontal = TvPillSize.Padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(TvPillSize.Gap),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))
+        Text(text, style = tvCenteredStyle(TvPillSize.TextSize), color = content, maxLines = 1)
+    }
+}
+
+/** A filter or tab pill. */
+@Composable
+internal fun TvPillTab(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {},
+    icon: ImageVector? = null,
+) = TvPill(text, onClick, modifier, TvPillKind.Filter, selected, icon, onFocused)
+
+private const val SOFT_FILL = 0.12f
