@@ -132,6 +132,7 @@ internal static class WorksList
         var title = new Compose((ref Html w) => { w.Open(Tag.A); w.Set(Attr.Href, WorkPage.Path + id); w.Text(item.CanonicalTitle); w.Close(Tag.A); });
         var line = new Compose((ref Html w) => { w.T("works.kind." + KindKey(item)); if (item.ReleaseYear is { } year) w.Text(" · " + year.ToString(CultureInfo.InvariantCulture)); });
         var (state, tone) = State(item.WorkListStatusId);
-        new ListRow(cover, title, line, new StateChip(state, tone), new LinkButton("/Details/" + id, "works.view", ButtonKind.Quiet) { IconName = Ic.Eye, Mini = true }).Write(ref h);
+        // the state stands under the name and "View" is an icon (its name is its label), so a phone row keeps the width for the title (it broke letter by letter)
+        new ListRow(cover, title, line, new LinkButton("/Details/" + id, "works.view", ButtonKind.Quiet) { IconName = Ic.Eye, IconOnly = true }) { Extra = [new StateChip(state, tone)] }.Write(ref h);
     });
 }

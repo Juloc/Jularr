@@ -1,5 +1,6 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Fields.Localization;
+using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Localization.V1
 {
@@ -112,5 +113,29 @@ namespace Jularr.Backend.Data.Admin.Localization.V1
 
         [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Id))]
         public long Id { get; }
+    }
+
+    public sealed class ReadUiLocaleProgressParametersV1 : BaseParameters
+    {
+    }
+
+    // How much of the catalog a language has: the texts translated (not missing, not outdated) of all texts. English is the source, so all of them.
+    public sealed class UiLocaleProgressV1 : BaseResponse
+    {
+        public UiLocaleProgressV1(long uiLocaleId, long translated, long total)
+        {
+            UiLocaleId = uiLocaleId;
+            Translated = translated;
+            Total = total;
+        }
+
+        [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Id))]
+        public long UiLocaleId { get; }
+
+        [DataField(typeof(StatisticsFields), nameof(StatisticsFields.Count))]
+        public long Translated { get; }
+
+        [DataField(typeof(StatisticsFields), nameof(StatisticsFields.Count))]
+        public long Total { get; }
     }
 }
