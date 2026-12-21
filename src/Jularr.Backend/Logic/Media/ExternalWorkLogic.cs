@@ -333,6 +333,8 @@ namespace Jularr.Backend.Logic.Media
         // AniList's season lists, all-time popular and Korea's manga by popularity, its top 100 like top.
         public const int ShelfSize = 20;
         public const int TopVotes = 300;
+        // The most popular titles of a profile's liked genres that "For you" ranks by shared genres.
+        public const int TasteCandidates = 500;
         public const int NewWithinDays = 60;
         public const int UpcomingWithinDays = 180;
         public const int SuggestionsPerType = 6;
@@ -386,7 +388,25 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     liked
                     JOIN "Works" AS work ON work."Id" = liked."WorkId"
-                    CROSS JOIN LATERAL unnest(work."GenreIds") AS genre
+                    -- A Work without genres takes those of the catalog entry of the same title, type and year, when the data has them; otherwise it adds none.
+                    LEFT JOIN LATERAL (
+                        SELECT
+                            entry."GenreIds"
+                        FROM
+                            "Works" AS entry
+                        WHERE
+                            cardinality(work."GenreIds") = 0
+                            AND entry."CanonicalTitle" = work."CanonicalTitle"
+                            AND entry."CatalogNamespace" IS NOT NULL
+                            AND entry."MediaTypeId" = work."MediaTypeId"
+                            AND entry."ReleaseYear" IS NOT DISTINCT FROM work."ReleaseYear"
+                            AND cardinality(entry."GenreIds") > 0
+                        ORDER BY
+                            entry."Popularity" DESC NULLS LAST,
+                            entry."Id"
+                        LIMIT 1
+                    ) AS catalog ON TRUE
+                    CROSS JOIN LATERAL unnest(CASE WHEN cardinality(work."GenreIds") > 0 THEN work."GenreIds" ELSE catalog."GenreIds" END) AS genre
                 WHERE
                     EXISTS (SELECT FROM unnest(@MediaTypeIds::smallint[], @MediaSubtypeIds::smallint[]) AS kind (type, subtype)
                         WHERE (kind.type = 0 OR work."MediaTypeId" = kind.type) AND coalesce(work."MediaSubtypeId", 0) = kind.subtype)
@@ -399,6 +419,92 @@ namespace Jularr.Backend.Logic.Media
                 """;
             sql.Parameters.Add(data);
             return [.. (await ctx.ReadSql.ReadListAsync<ExternalWorkTasteGenreData>(sql, ct)).Select(row => row.Genre)];
+        }
+
+        // The profiles whose "For you" is missing, or older than three hours with a new watch or watchlist entry, or older than a day; the oldest first.
+        public static async Task<IReadOnlyList<ProfileParameters>> ReadTasteDueProfilesAsync(this LogicContext ctx, int limit, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    profile."Id" AS "ProfileId"
+                FROM
+                    "Profiles" AS profile
+                    LEFT JOIN "ProfileTasteRuns" AS run ON run."ProfileId" = profile."Id"
+                WHERE
+                    run."ProfileId" IS NULL
+                    OR run."ComputedAt" < statement_timestamp() - interval '24 hours'
+                    OR run."ComputedAt" < statement_timestamp() - interval '3 hours' AND (
+                        EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = profile."Id" AND seen."UpdatedAt" > run."ComputedAt")
+                        OR EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = profile."Id" AND kept."CreatedAt" > run."ComputedAt"))
+                ORDER BY
+                    run."ComputedAt" NULLS FIRST,
+                    profile."Id"
+                LIMIT @Limit;
+                """;
+            sql.Parameters.Add(new ExternalWorkLimitData(limit));
+            return await ctx.ReadSql.ReadListAsync<ProfileParameters>(sql, ct);
+        }
+
+        // Replaces a profile's stored "For you" with the rows just computed.
+        public static async Task StoreTasteAsync(this LogicContext ctx, ExternalWorkTasteStoreData data, CancellationToken ct)
+        {
+            var remove = new SqlStatement();
+            remove.Statement = """DELETE FROM "ProfileTasteShelves" WHERE "ProfileId" = @ProfileId;""";
+            remove.Parameters.Add(new ProfileParameters(data.ProfileId));
+            await ctx.ExecuteAsyncForAffectedRows(remove, ct);
+
+            var shelves = new SqlStatement();
+            shelves.Statement =
+                """
+                INSERT INTO "ProfileTasteShelves" ("ProfileId", "ScopeSlug", "GenreRank", "GenreId")
+                SELECT @ProfileId, shelf."Scope", shelf."Rank", shelf."Genre"
+                FROM jsonb_to_recordset(@Shelves::jsonb) AS shelf ("Scope" text, "Rank" smallint, "Genre" smallint);
+                """;
+            shelves.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(shelves, ct);
+
+            var titles = new SqlStatement();
+            titles.Statement =
+                """
+                INSERT INTO "ProfileTasteTitles" ("ProfileId", "ScopeSlug", "GenreRank", "Place", "WorkId")
+                SELECT @ProfileId, title."Scope", title."Rank", title."Place", title."WorkId"
+                FROM jsonb_to_recordset(@Titles::jsonb) AS title ("Scope" text, "Rank" smallint, "Place" smallint, "WorkId" bigint);
+                """;
+            titles.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(titles, ct);
+
+            var run = new SqlStatement();
+            run.Statement =
+                """
+                INSERT INTO "ProfileTasteRuns" ("ProfileId", "ComputedAt") VALUES (@ProfileId, statement_timestamp())
+                ON CONFLICT ("ProfileId") DO UPDATE SET "ComputedAt" = excluded."ComputedAt";
+                """;
+            run.Parameters.Add(new ProfileParameters(data.ProfileId));
+            await ctx.ExecuteAsyncForAffectedRows(run, ct);
+        }
+
+        // The shelves stored for a profile; none before the job has run.
+        public static async Task<IReadOnlyList<ExternalWorkTasteShelfData>> ReadStoredTasteShelvesAsync(this LogicContext ctx, long profileId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    shelf."ScopeSlug",
+                    shelf."GenreRank"::integer AS "GenreRank",
+                    shelf."GenreId"::integer AS "GenreId"
+                FROM
+                    "ProfileTasteShelves" AS shelf
+                WHERE
+                    shelf."ProfileId" = @ProfileId
+                ORDER BY
+                    shelf."GenreRank",
+                    shelf."ScopeSlug";
+                """;
+            sql.Parameters.Add(new ProfileParameters(profileId));
+            return await ctx.ReadSql.ReadListAsync<ExternalWorkTasteShelfData>(sql, ct);
         }
 
         public static async Task<IReadOnlyList<ExternalWorkShelfItemData>> ReadExternalWorkShelvesAsync(this LogicContext ctx, ExternalWorkShelfQueryData data, CancellationToken ct)
@@ -429,8 +535,36 @@ namespace Jularr.Backend.Logic.Media
                     jsonb_to_recordset(@Shelves::jsonb) AS shelf ("Shelf" integer, "Namespace" text, "MediaTypeId" smallint, "MediaSubtypeId" smallint, "Feed" smallint, "Sort" smallint,
                         "Genres" smallint[], "Tags" integer[], "Formats" smallint[], "Statuses" smallint[], "Sources" smallint[], "Sites" integer[], "Country" text, "Season" smallint,
                         "YearFrom" integer, "YearTo" integer, "EpisodesFrom" integer, "EpisodesTo" integer, "ChaptersFrom" integer, "ChaptersTo" integer, "VolumesFrom" integer,
-                        "VolumesTo" integer, "DurationFrom" integer, "DurationTo" integer, "Adult" boolean, "GermanDub" boolean, "AnyGenres" smallint[], "Unseen" boolean)
+                        "VolumesTo" integer, "DurationFrom" integer, "DurationTo" integer, "Adult" boolean, "GermanDub" boolean, "AnyGenres" smallint[], "Unseen" boolean, "FromFeeds" boolean, "Stored" boolean, "TasteScope" text, "TasteRank" smallint)
                     CROSS JOIN LATERAL unnest(CASE
+                        -- A profile's stored "For you" shelf: an indexed read of what the job computed, minus what the profile has watched or kept since.
+                        WHEN shelf."Stored" IS TRUE THEN ARRAY(
+                            SELECT title."WorkId" FROM "ProfileTasteTitles" AS title
+                            WHERE title."ProfileId" = @ProfileId AND title."ScopeSlug" = shelf."TasteScope" AND title."GenreRank" = shelf."TasteRank"
+                                AND NOT EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkId" = title."WorkId")
+                                AND NOT EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = @ProfileId AND kept."WorkId" = title."WorkId")
+                            ORDER BY title."Place"
+                            LIMIT @Limit OFFSET @Offset)
+                        -- Without the whole catalog: the titles of Jularr's own Discover lists, the liked genres first, in the lists' order; a list holds at most 500 titles.
+                        WHEN shelf."FromFeeds" IS TRUE THEN ARRAY(
+                            SELECT work."Id" FROM (
+                                SELECT item."WorkId", min(item."Position") AS "Position"
+                                FROM "ExternalWorkFeeds" AS feed
+                                    JOIN "ExternalWorkFeedItems" AS item ON item."FeedId" = feed."Id"
+                                WHERE feed."Namespace" = shelf."Namespace" AND feed."SourceValue" IS NULL
+                                    AND (shelf."MediaTypeId" = 0 OR feed."MediaTypeId" = shelf."MediaTypeId") AND coalesce(feed."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
+                                GROUP BY item."WorkId"
+                            ) AS listed
+                                JOIN "Works" AS work ON work."Id" = listed."WorkId"
+                            WHERE (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
+                                AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."Unseen" IS NOT TRUE OR NOT EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkId" = work."Id")
+                                    AND NOT EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = @ProfileId AND kept."WorkId" = work."Id"))
+                            ORDER BY
+                                CASE WHEN shelf."AnyGenres" IS NOT NULL THEN cardinality(ARRAY(SELECT unnest(work."GenreIds") INTERSECT SELECT unnest(shelf."AnyGenres"))) END DESC NULLS LAST,
+                                listed."Position",
+                                work."Id"
+                            LIMIT @Limit OFFSET @Offset)
                         WHEN shelf."Sort" > 0 THEN ARRAY(
                             SELECT work."Id" FROM "Works" AS work
                                 JOIN "WorkExternalIdentities" AS listed ON listed."WorkId" = work."Id" AND listed."Namespace" = work."CatalogNamespace"
@@ -440,7 +574,15 @@ namespace Jularr.Backend.Logic.Media
                                 -- Discover's filters: genres and tags all, the lists any one; a season counts its own year.
                                 AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
                                 -- A profile's own shelf: any of its genres, and nothing it has seen or kept.
-                                AND (shelf."AnyGenres" IS NULL OR work."GenreIds" && shelf."AnyGenres")
+                                AND (shelf."AnyGenres" IS NULL OR work."GenreIds" && shelf."AnyGenres"
+                                    -- Only the most popular titles of the liked genres are ranked by shared genres, so the sort never reads a catalog of a million films.
+                                    AND work."Id" = ANY(ARRAY(
+                                        SELECT near."Id" FROM "Works" AS near
+                                        WHERE near."CatalogNamespace" = shelf."Namespace" AND (shelf."MediaTypeId" = 0 OR near."MediaTypeId" = shelf."MediaTypeId")
+                                            AND coalesce(near."MediaSubtypeId", 0) = shelf."MediaSubtypeId" AND (shelf."Adult" IS TRUE OR NOT near."IsAdult")
+                                            AND near."ImageUrl" IS NOT NULL AND near."GenreIds" && shelf."AnyGenres"
+                                        ORDER BY near."Popularity" DESC NULLS LAST, near."Id"
+                                        LIMIT @Candidates)))
                                 AND (shelf."Unseen" IS NOT TRUE OR NOT EXISTS (SELECT FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkId" = work."Id")
                                     AND NOT EXISTS (SELECT FROM "WatchlistEntries" AS kept WHERE kept."ProfileId" = @ProfileId AND kept."WorkId" = work."Id"))
                                 AND (shelf."Tags" IS NULL OR work."TagIds" @> shelf."Tags")
@@ -573,7 +715,7 @@ namespace Jularr.Backend.Logic.Media
                     picked."Place";
                 """;
             sql.Parameters.Add(data);
-            sql.Parameters.Add(new ExternalWorkRankingData(ShelfSize, TopVotes, data.Today.AddDays(-NewWithinDays), data.Today.AddDays(UpcomingWithinDays), DiscoverScopes.Season(data.Today, 0),
+            sql.Parameters.Add(new ExternalWorkRankingData(ShelfSize, TasteCandidates, TopVotes, data.Today.AddDays(-NewWithinDays), data.Today.AddDays(UpcomingWithinDays), DiscoverScopes.Season(data.Today, 0),
                 DiscoverScopes.Season(data.Today, 1)));
             return await ctx.ReadSql.ReadListAsync<ExternalWorkShelfItemData>(sql, ct);
         }

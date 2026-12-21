@@ -418,13 +418,11 @@ namespace Jularr.Backend.Service.User.Discover.V1
         }
     }
 
-    // The profile's own rows from the catalogs Jularr holds whole: what fits the genres it likes most, then a row for each of its two favourite genres;
-    // only titles it has not watched, read or kept on its watchlist. One local read, so the rows never wait for a provider.
+    // The profile's own rows, read from what the background job stored (RefreshDiscoverTasteV1): an indexed read, never a search of a catalog or a provider's list.
+    // Before the job has run for the profile the answer is empty; titles watched or kept since the job ran are left out.
     [ServiceEndpoint("POST", "/api/v1/discover/taste")]
     public sealed class ReadDiscoverTasteV1 : UserService<DiscoverParametersV1, ReadDiscoverTasteDataV1>
     {
-        private const int TasteGenres = 3;
-        private const int GenreRows = 2;
         private readonly TimeProvider _time;
 
         internal ReadDiscoverTasteV1(TimeProvider time)
@@ -442,47 +440,30 @@ namespace Jularr.Backend.Service.User.Discover.V1
             return await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var profileId = Auth.ProfileId!.Value;
-                var whole = await ctx.ReadWholeExternalWorkCatalogsAsync(ct);
+                var stored = await ctx.ReadStoredTasteShelvesAsync(profileId, ct);
+                if (stored.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
                 var scopes = (await DiscoverQueries.ReadScopesAsync(ctx, profileId, ct)).Where(scope => Data.ScopeSlugs.Contains(scope.Slug)).ToList();
-                if (scopes.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
+                var rows = stored.Select(shelf => (Shelf: shelf, Scope: scopes.FirstOrDefault(scope => scope.Slug == shelf.ScopeSlug)))
+                    .Where(row => row.Scope is not null)
+                    .OrderBy(row => row.Shelf.GenreRank).ThenBy(row => scopes.IndexOf(row.Scope!)).ToList();
+                if (rows.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
 
-                // Anime's films and series are one kind.
-                var genres = await ctx.ReadTasteGenresAsync(new ExternalWorkTasteData(profileId, [.. scopes.Select(scope =>
-                    (scope.MediaSubtypeId == MediaSubtype.Anime ? 0 : (int)scope.MediaTypeId, (int)(scope.MediaSubtypeId ?? 0)))], TasteGenres), ct);
-                var held = scopes.Where(scope => whole.Contains(DiscoverScopes.Namespace(scope))).ToList();
-                if (genres.Count == 0 || held.Count == 0) return new BaseDataList<DiscoverTasteShelfV1>([]);
-
-                var rows = new List<(Genre? Genre, DiscoverScopeV1 Scope, ExternalWorkShelfData Shelf)>();
-                foreach (var scope in held)
-                {
-                    rows.Add((null, scope, new ExternalWorkShelfData(rows.Count, DiscoverScopes.Namespace(scope), scope.MediaTypeId, scope.MediaSubtypeId, sort: DiscoverSort.Popularity)
+                var read = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([.. rows.Select((row, index) =>
+                    new ExternalWorkShelfData(index, DiscoverScopes.Namespace(row.Scope!), row.Scope!.MediaTypeId, row.Scope.MediaSubtypeId)
                     {
-                        MediaTypeId = scope.MediaSubtypeId == MediaSubtype.Anime ? (short)0 : (short)scope.MediaTypeId,
-                        AnyGenres = [.. genres.Select(genre => (short)genre)],
-                        Unseen = true
-                    }));
-                }
-
-                foreach (var genre in genres.Take(GenreRows))
-                {
-                    foreach (var scope in held)
-                    {
-                        rows.Add((genre, scope, new ExternalWorkShelfData(rows.Count, DiscoverScopes.Namespace(scope), scope.MediaTypeId, scope.MediaSubtypeId, sort: DiscoverSort.Popularity)
-                        {
-                            MediaTypeId = scope.MediaSubtypeId == MediaSubtype.Anime ? (short)0 : (short)scope.MediaTypeId,
-                            Genres = [(short)genre],
-                            Unseen = true
-                        }));
-                    }
-                }
-
-                var read = await ctx.ReadExternalWorkShelvesAsync(new ExternalWorkShelfQueryData([.. rows.Select(row => row.Shelf)], profileId,
-                    DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime)), ct);
+                        Stored = true,
+                        TasteScope = row.Shelf.ScopeSlug,
+                        TasteRank = (short)row.Shelf.GenreRank
+                    })], profileId, DateOnly.FromDateTime(_time.GetUtcNow().UtcDateTime)), ct);
                 var dubbed = await DiscoverQueries.ReadGermanDubsInBatchAsync(ctx, read.Select(row => (row.Namespace, row.WorkId, (int?)null)), ct);
                 var found = read.ToLookup(row => row.Shelf);
-                return new BaseDataList<DiscoverTasteShelfV1>([.. rows.Select((row, index) => row.Scope.IsCatalog
-                    ? new DiscoverTasteShelfV1(row.Genre, row.Scope.Slug, [], [.. found[index].Select(item => DiscoverQueries.CatalogItem(item, dubbed))])
-                    : new DiscoverTasteShelfV1(row.Genre, row.Scope.Slug, [.. found[index].Select(item => DiscoverQueries.ToItem(row.Scope.MediaTypeId, item))], []))]);
+                return new BaseDataList<DiscoverTasteShelfV1>([.. rows.Select((row, index) =>
+                {
+                    Genre? genre = row.Shelf.GenreId == 0 ? null : (Genre)row.Shelf.GenreId;
+                    return row.Scope!.IsCatalog
+                        ? new DiscoverTasteShelfV1(genre, row.Scope.Slug, [], [.. found[index].Select(item => DiscoverQueries.CatalogItem(item, dubbed))])
+                        : new DiscoverTasteShelfV1(genre, row.Scope.Slug, [.. found[index].Select(item => DiscoverQueries.ToItem(row.Scope.MediaTypeId, item))], []);
+                })]);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
     }
