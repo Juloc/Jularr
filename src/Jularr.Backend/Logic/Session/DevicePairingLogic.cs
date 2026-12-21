@@ -54,27 +54,34 @@ namespace Jularr.Backend.Logic.Session
             throw new ServiceUnavailableException("device_pairing_busy");
         }
 
-        // An attempt is recorded before a code is checked and removed when it was right; five wrong ones in ten minutes and the account waits.
+        // Wrong codes an account may try in ten minutes before it waits, and wrong codes of all accounts and look-ups together in the same time
+        // before every pairing waits (several accounts must not add up to a way of guessing a waiting device's code).
+        public const int AccountAttempts = 5;
+        public const int AllAttempts = 50;
+
+        // A wrong code given with a pairing's id ends that pairing after this many; the device then shows a new code.
+        public const int PairingAttempts = 3;
+
+        // An attempt is recorded before a code is checked and removed when it was right, so only wrong ones count. An approval counts for its account
+        // and toward the cap of all; a look-up (no account) only toward the cap of all, so opening a link with a wrong code never locks a person out.
         public static async Task<DevicePairingAttemptData> TakeDevicePairingAttemptAsync(this LogicContext ctx, DevicePairingAccountData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
-                    pg_advisory_xact_lock(hashtextextended('device-pairing-attempt', @AccountId));
+                    pg_advisory_xact_lock(hashtextextended('device-pairing-attempt', 0));
 
                 DELETE FROM
                     "DevicePairingAttempts" AS attempt
                 WHERE
-                    attempt."AccountId" = @AccountId
-                    AND attempt."AttemptedAt" < statement_timestamp() - interval '10 minutes';
+                    attempt."AttemptedAt" < statement_timestamp() - interval '10 minutes';
                 """;
-            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
 
             var take = new SqlStatement();
             take.Statement =
-                """
+                $"""
                 INSERT INTO
                     "DevicePairingAttempts" ("AccountId")
                 SELECT
@@ -85,14 +92,49 @@ namespace Jularr.Backend.Logic.Session
                             count(*)
                         FROM
                             "DevicePairingAttempts" AS attempt
-                        WHERE
-                            attempt."AccountId" = @AccountId
-                    ) < 5
+                    ) < {AllAttempts}
+                    AND (
+                        @AccountId IS NULL
+                        OR (
+                            SELECT
+                                count(*)
+                            FROM
+                                "DevicePairingAttempts" AS attempt
+                            WHERE
+                                attempt."AccountId" = @AccountId
+                        ) < {AccountAttempts}
+                    )
                 RETURNING
                     "Id";
                 """;
             take.Parameters.Add(data);
+            // the account's own tries are used up, or the cap of all is reached (then nobody can pair for a while); both say "too many wrong codes"
             return await ctx.ReadOptionalAsync<DevicePairingAttemptData>(take, ct) ?? throw new ServiceUnavailableException("device_pairing_attempts");
+        }
+
+        // A wrong code given for one pairing counts for that pairing; after a few the pairing ends, so its code cannot be guessed at for ten minutes.
+        public static async Task RecordDevicePairingFailureAsync(this LogicContext ctx, DevicePairingIdData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                UPDATE
+                    "DevicePairings" AS pairing
+                SET
+                    "FailedAttempts" = pairing."FailedAttempts" + 1
+                WHERE
+                    pairing."Id" = @Id
+                    AND pairing."ApprovedAccountId" IS NULL;
+
+                DELETE FROM
+                    "DevicePairings" AS pairing
+                WHERE
+                    pairing."Id" = @Id
+                    AND pairing."ApprovedAccountId" IS NULL
+                    AND pairing."FailedAttempts" >= {PairingAttempts};
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static async Task ReturnDevicePairingAttemptAsync(this LogicContext ctx, DevicePairingAttemptData data, CancellationToken ct)

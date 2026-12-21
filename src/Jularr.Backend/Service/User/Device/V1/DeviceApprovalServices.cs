@@ -19,8 +19,8 @@ namespace Jularr.Backend.Service.User.Device.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            var account = new DevicePairingAccountData(Auth.AccountId!.Value);
-            var attempt = await Context.ExecuteBatchAsync((ctx, ct) => ctx.TakeDevicePairingAttemptAsync(account, ct), CancellationToken);
+            // a look-up counts only toward the cap of all accounts: opening a link with a wrong code never uses up the person's own tries
+            var attempt = await Context.ExecuteBatchAsync((ctx, ct) => ctx.TakeDevicePairingAttemptAsync(new DevicePairingAccountData(null), ct), CancellationToken);
             var device = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadOpenDevicePairingAsync(new DevicePairingCodeData(Data.Code), ct), CancellationToken)
                 ?? throw new DataValidationException(nameof(InspectDevicePairingDataV1.Code), "invalid_code");
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
@@ -45,12 +45,25 @@ namespace Jularr.Backend.Service.User.Device.V1
             // The device signs in to the confirming account with its active profile.
             var account = new DevicePairingAccountData(Auth.AccountId!.Value);
             var attempt = await Context.ExecuteBatchAsync((ctx, ct) => ctx.TakeDevicePairingAttemptAsync(account, ct), CancellationToken);
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            try
             {
-                await ctx.ApproveDevicePairingAsync(new DevicePairingApprovalData(Data.Id, Data.Code, account.AccountId, Auth.ProfileId!.Value), ct);
-                await ctx.ReturnDevicePairingAttemptAsync(attempt, ct);
-                return true;
-            }, CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.ApproveDevicePairingAsync(new DevicePairingApprovalData(Data.Id, Data.Code, account.AccountId!.Value, Auth.ProfileId!.Value), ct);
+                    await ctx.ReturnDevicePairingAttemptAsync(attempt, ct);
+                    return true;
+                }, CancellationToken);
+            }
+            catch (DataValidationException)
+            {
+                // a wrong code for this pairing counts for the pairing too; after a few the pairing ends
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.RecordDevicePairingFailureAsync(new DevicePairingIdData(Data.Id), ct);
+                    return true;
+                }, CancellationToken);
+                throw;
+            }
             return new UpdateResult(true);
         }
     }

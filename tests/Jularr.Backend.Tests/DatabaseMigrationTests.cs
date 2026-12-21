@@ -1776,6 +1776,27 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AndAllowsLookUpsWithoutAnAccount()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AndAllowsLookUpsWithoutAnAccount));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await InsertWorkAsync(cs);
+            await ExecuteAsync(cs, """
+                INSERT INTO "DevicePairings" ("Code", "DevicePlatform", "ExpiresAt") VALUES ('123456', 'AndroidTV', now() + interval '10 minutes');
+                INSERT INTO "DevicePairingAttempts" ("AccountId") VALUES (41);
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0080_device_pairing_limits.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, Convert.ToInt64(await ScalarAsync(cs, "SELECT sum(\"FailedAttempts\") FROM \"DevicePairings\" WHERE \"Code\" = '123456';")));
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"DevicePairingAttempts\" WHERE \"AccountId\" = 41;"));
+            await ExecuteAsync(cs, "INSERT INTO \"DevicePairingAttempts\" (\"AccountId\") VALUES (NULL);");
+            Assert.AreEqual(2L, await ScalarAsync(cs, "SELECT count(*) FROM \"DevicePairingAttempts\";"));
+        }
+
+        [TestMethod]
         public async Task VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

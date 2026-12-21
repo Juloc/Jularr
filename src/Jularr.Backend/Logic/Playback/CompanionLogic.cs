@@ -9,6 +9,8 @@ namespace Jularr.Backend.Logic.Playback
 {
     internal static class CompanionLogic
     {
+        public const int CommandsPerMinute = 30;
+
         public static async Task<(string Token, DateTime ExpiresAt)> CreateCompanionInvitationAsync(this LogicContext ctx, CompanionOwnerData owner, CancellationToken ct)
         {
             var playback = await ctx.LockCompanionOwnerAsync(owner, ct);
@@ -219,6 +221,29 @@ namespace Jularr.Backend.Logic.Playback
             if (await ctx.ReadOptionalAsync<CompanionRevisionRow>(existing, ct) is { } repeated)
             {
                 return repeated.Revision;
+            }
+
+            // A controller sends at most this many commands a minute (the old per-address limit, now per controller, on every host).
+            var recent = new SqlStatement();
+            recent.Statement =
+                $"""
+                SELECT
+                    1 AS "Revision"
+                WHERE
+                    (
+                        SELECT
+                            count(*)
+                        FROM
+                            "PlaybackCompanionCommands" AS command
+                        WHERE
+                            command."ControllerGrantId" = @CompanionId
+                            AND command."CreatedAt" > statement_timestamp() - interval '1 minute'
+                    ) >= {CommandsPerMinute};
+                """;
+            recent.Parameters.Add(controller);
+            if (await ctx.ReadOptionalAsync<CompanionRevisionRow>(recent, ct) is not null)
+            {
+                throw new ServiceUnavailableException("companion_commands");
             }
 
             // One outstanding command, one ordered revision. A silent TV cannot accumulate stale control actions.
