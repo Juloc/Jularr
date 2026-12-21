@@ -30,15 +30,7 @@ public sealed class CalendarPageTests
         await JularrSchema.InstallAsync(db);
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
-        // every account keeps exactly one hidden profile (decision of 2026-12-14); the user services need it, so the test accounts get theirs
-        await db.ExecAsync("INSERT INTO \"UiLocales\" (\"Locale\", \"Name\") VALUES ('de', 'Deutsch') ON CONFLICT DO NOTHING");
-        await db.ExecAsync("""
-            DO $$ DECLARE a bigint; p bigint; BEGIN
-              FOR a IN SELECT "Id" FROM "Accounts" WHERE "Id" NOT IN (SELECT "AccountId" FROM "AccountProfiles") LOOP
-                INSERT INTO "Profiles" ("OwnerAccountId", "DisplayName", "UiLocaleId") SELECT a, 'p', "Id" FROM "UiLocales" ORDER BY "Id" LIMIT 1 RETURNING "Id" INTO p;
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (a, p);
-              END LOOP; END $$
-            """);
+        await JularrSchema.ProfilesAsync(db);
 
         // a plain member may open it (the page asks only for a session): the strip runs Monday to Sunday and keeps the chosen day in its links
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/calendar?list=all&day=2026-12-23", member);
