@@ -88,27 +88,4 @@ public sealed class ProvidersPageTests
         Assert.Contains("Leer lassen, um ihn zu behalten", page);
         await app.StopAsync();
     }
-
-    [Fact]
-    public async Task ATestKeepsWhatWasTypedSavesNothingAndSaysWhatItFound()
-    {
-        await using var db = await TestDatabase.CreateAsync();
-        await JularrSchema.InstallAsync(db);
-        await db.ExecAsync(Seed);
-        await using var app = await DownloadsPageTests.StartAsync(db);
-        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
-
-        var (status, body, _) = await PostAsync(app, admin, true, ("test", "tmdb"), ("on-tmdb", "1"), ("secret-tmdb", "typed-made-up-key"), ("on-musicbrainz", "1"));
-        Assert.NotEqual(HttpStatusCode.SeeOther, status);
-        Assert.Contains("typed-made-up-key", body);
-        Assert.Contains("Ein Schlüssel ist vorhanden", body);
-        Assert.Contains("Es wurde nichts gespeichert", body);
-        Assert.Equal("false", await OneAsync(db, """SELECT "IsEnabled"::text FROM "Providers" WHERE "Key" = 'musicbrainz'"""));
-        Assert.Equal("0", await OneAsync(db, """SELECT count(*)::text FROM "Providers" WHERE "Key" = 'tmdb' AND "ProtectedSecret" IS NOT NULL"""));
-
-        // nothing typed and nothing stored: the card says the key is missing
-        var (_, missing, _) = await PostAsync(app, admin, true, ("test", "tmdb"), ("on-tmdb", "1"));
-        Assert.Contains("Es fehlt ein Schlüssel", missing);
-        await app.StopAsync();
-    }
 }

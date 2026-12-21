@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// Providers (the metadata providers): one card each with what it gives, its state, the switch and, when it takes one, the key. ONE form and ONE save for every card (the owner, 2026-12-20): the backend's
 /// <see cref="UpdateProviderV1"/> for a switch that changed and <see cref="SaveProviderSecretV1"/> for a key that was typed. A key field never shows the stored key; empty keeps it (the old service would remove the key on an empty save, so an empty field
-/// is never sent). "Test" posts the same form with the typed values and saves nothing; the old page had no test for these providers (only for the media servers), so the test says whether a key is there and does not ask the provider.
+/// is never sent). There is no Test button: the old page had no test for these providers and the backend has no check per provider (not built).
 /// The media servers (Plex, Jellyfin, Emby) and the catalogue are not here: their tabs lead to the old host's pages. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 8)]
@@ -30,9 +30,6 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
     private static readonly string[] IdProviders = ["igdb", "anilist"];
 
     private IReadOnlyList<ProviderDetailsV1> _providers = [];
-
-    // what a test said, by provider key: the text of the answer and whether it is good
-    private readonly Dictionary<string, (string TextKey, bool Good)> _tested = [];
 
     private static bool Known(ProviderDetailsV1 provider) => Array.IndexOf(Order, provider.Key) >= 0;
 
@@ -64,16 +61,6 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
             if (client.Length > 0 && secret.Length == 0 && provider.HasSecret) wrong[SecretField(provider.Key)] = "required";
             if (client.Length > 0 && !IdProviders.Contains(provider.Key)) wrong[ClientField(provider.Key)] = "invalid";
             if (secret.Length > 0 && !KeyProviders.Contains(provider.Key)) wrong[SecretField(provider.Key)] = "invalid";
-        }
-
-        // a test: nothing is saved, the typed values stay in their fields, the card says what it found
-        if (form.Get("test") is { Length: > 0 } testKey)
-        {
-            var tested = providers.FirstOrDefault(provider => provider.Key == testKey);
-            if (tested is null) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
-            var typed = form.Get(SecretField(tested.Key)).Trim().Length > 0;
-            _tested[tested.Key] = !KeyProviders.Contains(tested.Key) ? ("providers.test.no_key", true) : typed || tested.HasSecret ? ("providers.test.key_found", true) : ("providers.test.key_missing", false);
-            return PageResult.Again(new Error(ErrorKind.Invalid, "tested", "Tested, nothing saved.", TextKey: "providers.tested"));
         }
 
         if (wrong.Count > 0) return PageResult.ShowAgain(new Error(ErrorKind.Invalid, "invalid", "The form has wrong fields.", wrong));
@@ -124,7 +111,6 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
     {
         var key = provider.Key;
         var needsKey = KeyProviders.Contains(key);
-        var typedKey = _tested.Count > 0;      // after a test the typed keys stay in their fields; after a failed save they are typed anew
         var children = new List<IComponent> { new Muted("providers.hint." + key) };
         children.Add(new FormSwitch(EnabledField(key), "providers.enabled", Form, provider.IsEnabled));
         if (needsKey)
@@ -132,15 +118,11 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
             if (IdProviders.Contains(key)) children.Add(new FormControl(ClientField(key), "providers.client_id." + key, Form, ControlKind.Text, 200).Raw().Hint("providers.client_id_hint"));
             var field = new FormControl(SecretField(key), "providers.key." + key, Form, ControlKind.Password, 500).Raw().Hints("new-password").Hint(provider.HasSecret ? "providers.key_stored" : "providers.key_missing");
             if (provider.HasSecret) field = field.Placeholder("providers.stored");
-            children.Add(typedKey ? field : field.NoEcho());
+            children.Add(field.NoEcho());
         }
 
-        if (_tested.TryGetValue(key, out var result)) children.Add(NoticeOf(result));
-        children.Add(new Button("providers.test", ButtonKind.Tonal) { Name = "test", Value = key, IconName = Ic.Check, NoValidate = true });
         return new Card("providers.name." + key, [.. children]) { Action = State(provider), Id = "provider-" + key };
     }
-
-    private static IComponent NoticeOf((string TextKey, bool Good) result) => result.Good ? Notice.Ok(result.TextKey) : Notice.Warn(result.TextKey);
 
     // off, still needs its key, or ready
     private static IComponent State(ProviderDetailsV1 provider) =>
