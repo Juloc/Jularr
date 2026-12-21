@@ -20,7 +20,9 @@ public sealed class RequestsPageTests
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/requests", token);
         Assert.Equal(HttpStatusCode.Forbidden, status);
-        Assert.Contains("kein Jularr-Konto", body);
+        // a plain request gets base's short refusal, never the list
+        Assert.DoesNotContain("requests.tab", body);
+        Assert.DoesNotContain("Offen", body);
         await app.StopAsync();
     }
 
