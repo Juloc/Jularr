@@ -18,8 +18,8 @@ namespace Jularr.Web.Pages;
 /// Everything runs through the backend services as the account the base person maps to (<see cref="BaseSessionBridge"/>); the modules Library and Playback must be on. Base has no per-page rate limit, so the old "companion-*" limits are not repeated here; an invite is an unpredictable one-use secret.
 /// The state does not update by itself: base's live region follows a stream that nothing publishes the TV's reports to, and <see cref="NoScriptRefresh"/> would only work without script and would wipe a typed position; a "Refresh" link reads it again.
 /// </summary>
-// four trips: the mapped account, the capabilities, the state, the action
-[Page(Path, Permissions.Session, MaxBody = 4096), Budget(Trips = 4)]
+// eight trips: the mapped account, the capabilities, the state (the claim, the command and the revoke take a few more of their own)
+[Page(Path, Permissions.Session, MaxBody = 4096), Budget(Trips = 8)]
 public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, ReadInstanceCapabilitiesV1 capabilities, ClaimCompanionV1 claim, ReadCompanionStateV1 read, QueueCompanionCommandV1 queue, RevokeCompanionV1 revoke) : Page
 {
     public const string Path = "/settings/remote";
@@ -88,7 +88,7 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
             var grant = new CompanionGrantParametersV1(id);
             if (what == "disconnect")
             {
-                await revoke.ExecuteAsync<UpdateResult>(grant, c.Ct);
+                await revoke.ExecuteAsync<UpdateResult>(grant, default(NoData), c.Ct);
                 return PageResult.Redirect(Path, "remote.hint.disconnected");
             }
 
@@ -122,7 +122,7 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
     private static Error Problem(string key, ErrorKind kind, string? code = null) => new(kind, code ?? key, "The remote could not do that.", TextKey: "remote.err." + key);
 
     /// <summary>A position typed as seconds ("83") or as minutes and seconds ("1:23", "1:02:03") in milliseconds; null when it is none (at most 240 hours, as the backend's limit).</summary>
-    internal static long? ParsePosition(string? text)
+    public static long? ParsePosition(string? text)
     {
         var parts = (text ?? "").Trim().Split(':');
         if (parts.Length is 0 or > 3 || parts.Any(p => p.Length is 0 or > 6 || !p.All(char.IsAsciiDigit))) return null;
@@ -132,7 +132,7 @@ public sealed class RemotePage(BaseSessionBridge bridge, TimeProvider time, Read
     }
 
     /// <summary>A time as "1:23" or "1:02:03".</summary>
-    internal static string Clock(long milliseconds)
+    public static string Clock(long milliseconds)
     {
         var total = Math.Max(0, milliseconds) / 1000;
         var (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
