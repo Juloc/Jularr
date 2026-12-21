@@ -1,0 +1,49 @@
+package de.juloc.jularr.tv.home
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
+import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.TvV1ClientFlow
+import de.juloc.jularr.tv.tvAccountKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+
+/** Home's view model lives as long as this server, account and set of rights are in use, and is dropped with them. */
+@Composable
+internal fun rememberHomeViewModel(
+    serverOrigin: String,
+    account: String?,
+    catalog: TvCatalogV1Client,
+    flow: TvV1ClientFlow,
+    capabilities: InstanceCapabilities,
+): HomeViewModel {
+    val cacheDir = LocalContext.current.applicationContext.cacheDir
+    val store = remember(serverOrigin, account, capabilities) { ViewModelStore() }
+    DisposableEffect(store) { onDispose { store.clear() } }
+    return remember(store) {
+        val factory = viewModelFactory {
+            initializer {
+                HomeViewModel(
+                    repository = HomeRepository(catalog, flow, capabilities),
+                    snapshots = HomeSnapshotStore(TvJsonFiles(File(cacheDir, SNAPSHOT_FOLDER))),
+                    accountKey = tvAccountKey(serverOrigin, account),
+                    io = Dispatchers.IO,
+                    scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                )
+            }
+        }
+        ViewModelProvider(store, factory)[HomeViewModel::class.java]
+    }
+}
+
+private const val SNAPSHOT_FOLDER = "home"

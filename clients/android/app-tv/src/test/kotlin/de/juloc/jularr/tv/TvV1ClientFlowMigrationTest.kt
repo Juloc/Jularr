@@ -4,8 +4,6 @@ import de.juloc.jularr.core.api.DeviceTokenStore
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
-import de.juloc.jularr.core.api.catalog.TvContinueItemV1
-import de.juloc.jularr.core.api.catalog.TvHomeShelfV1
 import de.juloc.jularr.core.api.catalog.TvPageV1
 import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
@@ -53,7 +51,7 @@ class TvV1ClientFlowMigrationTest {
         franchisePosition = null,
     )
 
-    @Test fun homeAndSearchUseActualServerSideVideoFiltersAndOnlyVideoContinue() = runBlocking {
+    @Test fun searchUsesActualServerSideVideoFilters() = runBlocking {
         val seenQueries = mutableListOf<String?>()
         val seenTypes = mutableListOf<List<Int>>()
         val seenSubtypes = mutableListOf<List<Int>>()
@@ -67,33 +65,12 @@ class TvV1ClientFlowMigrationTest {
                 seenSubtypes.add(filters.mediaSubtypeIds)
                 return TvPageV1(listOf(card(701)), page, pageSize)
             }
-            override suspend fun continueWatching() = listOf(
-                TvContinueItemV1(
-                    workId = 701, mediaAssetId = 9002, mediaAssetTypeId = 1,
-                    mediaTypeId = 2, mediaSubtypeId = 1, title = "Episode",
-                    releaseYear = 2026, posterUrl = null, workUnitTypeId = 2,
-                    unitNumber = BigDecimal.ONE, parentUnitNumber = BigDecimal.ONE,
-                    positionMs = 20000, durationMs = 100000, progression = null,
-                ),
-                TvContinueItemV1(
-                    workId = 733, mediaAssetId = 9901, mediaAssetTypeId = 2,
-                    mediaTypeId = 3, mediaSubtypeId = null, title = "Book",
-                    releaseYear = null, posterUrl = null, workUnitTypeId = null,
-                    unitNumber = null, parentUnitNumber = null,
-                    positionMs = 0, durationMs = null, progression = null,
-                ),
-            )
-            override suspend fun homeLayout() = listOf(TvHomeShelfV1(1, true))
         }
         val flow = TvV1ClientFlow(backend, permissions)
-        val home = flow.home()
-        assertEquals(listOf("701"), home.library.anime.map { it.id })
-        assertEquals(9002L, home.continueWatching.single().mediaAssetId)
-        assertFalse(home.showContinueWatching)
         assertEquals(listOf("701"), flow.search("Anime").anime.map { it.id })
-        assertEquals(listOf(null, "Anime"), seenQueries)
-        assertEquals(listOf(listOf(1, 2), listOf(1, 2)), seenTypes)
-        assertEquals(listOf(listOf(1), listOf(1)), seenSubtypes)
+        assertEquals(listOf("Anime"), seenQueries)
+        assertEquals(listOf(listOf(1, 2)), seenTypes)
+        assertEquals(listOf(listOf(1)), seenSubtypes)
     }
 
     @Test fun favoritesUseActualVideoAndAnimeFiltersAndServerSort() = runBlocking {
@@ -211,31 +188,13 @@ class TvV1ClientFlowMigrationTest {
         assertEquals(2_102L, last.items.last().id)
     }
 
-    @Test fun homeRespectsRealConfiguredVideoShelfOrderAndHiddenStatus() = runBlocking {
-        val backend = object : TvCatalogV1Client by fallback {
-            override suspend fun libraryFiltered(
-                page: Int, pageSize: Int, filters: TvCatalogV1Filters,
-                query: String?, sortTypeId: Int?,
-            ) = TvPageV1(listOf(card(701)), page, pageSize)
-            override suspend fun continueWatching() = emptyList<TvContinueItemV1>()
-            override suspend fun homeLayout() = listOf(
-                TvHomeShelfV1(5, false), // Recommendations require their own source.
-                TvHomeShelfV1(4, false), // Actual recently added.
-                TvHomeShelfV1(1, true),  // The user explicitly hid Continue Watching.
-            )
-        }
-        val home = TvV1ClientFlow(backend, permissions).home()
-        assertEquals(listOf(5, 4), home.shelfOrder)
-        assertFalse(home.showContinueWatching)
-    }
-
     @Test fun incompatibleOrUnauthorizedMediaMustNotBeShownAsLoaded() {
         val noPermission = InstanceCapabilities(
             permissions = emptyList(), modules = listOf("Library"),
         )
         val flow = TvV1ClientFlow(fallback, noPermission)
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { flow.home() }
+            runBlocking { flow.search("Anime") }
         }
     }
 }

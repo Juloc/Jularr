@@ -1,6 +1,5 @@
 package de.juloc.jularr.tv
 
-import androidx.compose.foundation.lazy.items
 import de.juloc.jularr.core.api.catalog.TvDiscoverCatalogItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverScopeV1
@@ -44,19 +43,3 @@ internal fun tvV1HomeVideoFeeds(
                 )
             }
         }
-
-internal fun tvV1HomeFeedTitle(feed: TvV1HomeVideoFeed): String {
-    val category = when {
-        feed.mediaSubtypeId == 1 -> "Anime"
-        feed.mediaTypeId == 1 -> "Filme"
-        else -> "Serien"
-    }
-    val ranking = when (feed.feedTypeId) {
-        1 -> "Angesagte"
-        2 -> "Beliebteste"
-        3 -> "Neue"
-        4 -> "Bald erscheinende"
-        else -> error("Unsupported feed type")
-    }
-    return "$ranking $category"
-}

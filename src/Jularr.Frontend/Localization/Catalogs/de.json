@@ -18159,6 +18159,90 @@
    "Recently added",
    "Zuletzt hinzugefügt"
   ],
+  "tv.home_feed_trending_anime": [
+   "Trending anime",
+   "Angesagte Anime"
+  ],
+  "tv.home_feed_trending_movies": [
+   "Trending films",
+   "Angesagte Filme"
+  ],
+  "tv.home_feed_trending_series": [
+   "Trending series",
+   "Angesagte Serien"
+  ],
+  "tv.home_feed_popular_anime": [
+   "Most popular anime",
+   "Beliebteste Anime"
+  ],
+  "tv.home_feed_popular_movies": [
+   "Most popular films",
+   "Beliebteste Filme"
+  ],
+  "tv.home_feed_popular_series": [
+   "Most popular series",
+   "Beliebteste Serien"
+  ],
+  "tv.home_feed_new_anime": [
+   "New anime",
+   "Neue Anime"
+  ],
+  "tv.home_feed_new_movies": [
+   "New films",
+   "Neue Filme"
+  ],
+  "tv.home_feed_new_series": [
+   "New series",
+   "Neue Serien"
+  ],
+  "tv.home_feed_upcoming_anime": [
+   "Upcoming anime",
+   "Bald erscheinende Anime"
+  ],
+  "tv.home_feed_upcoming_movies": [
+   "Upcoming films",
+   "Bald erscheinende Filme"
+  ],
+  "tv.home_feed_upcoming_series": [
+   "Upcoming series",
+   "Bald erscheinende Serien"
+  ],
+  "tv.home_fact_season": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "tv.home_fact_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "tv.home_fact_minutes_left": [
+   "{0} min left",
+   "Noch {0} Min."
+  ],
+  "tv.home_fact_in_library": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "tv.home_error_api": [
+   "Jularr API: {0} (HTTP {1})",
+   "Jularr-API: {0} (HTTP {1})"
+  ],
+  "tv.home_error_more_api": [
+   "More media: {0} (HTTP {1})",
+   "Weitere Medien: {0} (HTTP {1})"
+  ],
+  "tv.home_error_not_allowed": [
+   "The library is not enabled for this TV profile.",
+   "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
+  ],
+  "tv.home_error_failed": [
+   "The media could not be loaded.",
+   "Die Medien konnten nicht geladen werden."
+  ],
+  "tv.home_error_more_failed": [
+   "More media could not be loaded.",
+   "Weitere Medien konnten nicht geladen werden."
+  ],
   "tv.update_hint_available": [
    "Update {0} is ready. Open to install.",
    "Aktualisierung {0} ist bereit. Öffnen zum Installieren."
