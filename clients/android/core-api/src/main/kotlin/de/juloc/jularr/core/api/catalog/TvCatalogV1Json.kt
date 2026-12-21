@@ -214,6 +214,13 @@ internal fun JSONObject.discoverCatalogItem(): TvDiscoverCatalogItemV1 = TvDisco
     seasonNumber = nullableInt("seasonNumber"),
 )
 
+internal fun JSONObject.discoverTasteShelf(): TvDiscoverTasteShelfV1 = TvDiscoverTasteShelfV1(
+    genreId = nullableInt("genreId"),
+    scopeSlug = getString("scopeSlug"),
+    items = getJSONArray("items").objects { discoverItem() },
+    catalogItems = getJSONArray("catalogItems").objects { discoverCatalogItem() },
+)
+
 internal fun JSONObject.discoverShelf(): TvDiscoverShelfV1 = TvDiscoverShelfV1(
     scopeSlug = getString("scopeSlug"),
     discoverFeedTypeId = getInt("discoverFeedTypeId"),

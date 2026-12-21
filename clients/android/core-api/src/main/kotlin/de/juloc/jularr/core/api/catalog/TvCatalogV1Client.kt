@@ -35,6 +35,8 @@ interface TvCatalogV1Client {
     suspend fun tvAccent(): String? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
+    /** The profile's own rows for these scopes; empty when this server is older and has none. */
+    suspend fun discoverTaste(scopeSlugs: List<String>): List<TvDiscoverTasteShelfV1> = emptyList()
     suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int = 1): List<TvDiscoverItemV1>
     suspend fun discoverSearch(query: String, mediaTypeId: Int? = null, page: Int = 1): List<TvDiscoverItemV1>
     suspend fun discoverCatalogSearch(mediaTypeId: Int, query: String, mediaSubtypeId: Int? = null): List<TvDiscoverCatalogItemV1>

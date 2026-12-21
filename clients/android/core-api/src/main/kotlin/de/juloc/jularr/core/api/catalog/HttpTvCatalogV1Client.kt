@@ -104,6 +104,16 @@ class HttpTvCatalogV1Client(
             JSONObject().apply { if (scopeSlug != null) put("scopeSlug", scopeSlug) },
         ).objects { discoverShelf() }
 
+    override suspend fun discoverTaste(scopeSlugs: List<String>): List<TvDiscoverTasteShelfV1> = try {
+        readArray(
+            TvCatalogV1Routes.DiscoverTaste,
+            "POST",
+            JSONObject().put("scopeSlugs", JSONArray(scopeSlugs)),
+        ).objects { discoverTasteShelf() }
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) emptyList() else throw missing
+    }
+
     override suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int): List<TvDiscoverItemV1> {
         require(mediaTypeId > 0 && feedTypeId > 0 && page > 0)
         return readArray(
