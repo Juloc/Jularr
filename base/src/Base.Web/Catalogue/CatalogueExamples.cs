@@ -37,13 +37,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Card", "A card with a title and its children stacked. Flush takes the padding away, for a table or a list inside. Id gives the card an anchor, so a link inside the page (#new-link) can lead to it.", typeof(Card))]
+    [Example("Frame", "Card", "A card with a title and its children stacked. Flush takes the padding away, for a table or a list inside. Id gives the card an anchor, so a link inside the page (#new-link) can lead to it. Action is a button or a link written beside the title, at the end of the head (the last card here); without it the card is as it was.", typeof(Card))]
     private static IComponent CardExample()
     {
         // show
         return new El(Tag.Div,
             new Card("catalog.card.title", new El(Tag.P, new T("catalog.card.text")).Class("muted")) { Id = "catalog-card" },
-            new Card("catalog.card.flush", new EmptyState(Ic.Inbox, "catalog.empty.title")) { Flush = true }).Class("stack");
+            new Card("catalog.card.flush", new EmptyState(Ic.Inbox, "catalog.empty.title")) { Flush = true },
+            new Card("catalog.card.title", new El(Tag.P, new T("catalog.card.text")).Class("muted")) { Action = new LinkButton("/", "common.next", ButtonKind.Quiet) }).Class("stack");
         // end
     }
 
@@ -97,7 +98,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Frame", "Capsule and tabs", "A bar of links to states (capsule) or to pages (tabs). The page says which one is current, so it works without script and after a reload.", typeof(Capsule), typeof(Tabs), typeof(NavLink))]
+    [Example("Frame", "Capsule and tabs", "A bar of links to states (capsule) or to pages (tabs; with Wrap they wrap onto a second line on a phone instead of swiping). The page says which one is current, so it works without script and after a reload.", typeof(Capsule), typeof(Tabs), typeof(NavLink))]
     private static IComponent CapsuleTabsExample()
     {
         // show
@@ -107,7 +108,9 @@ internal static partial class CatalogueExamples
             new("/base/catalog?open=1", "catalog.nav.open"),
             new("/base/catalog?done=1", "catalog.nav.done"),
         ];
-        return new El(Tag.Div, new Capsule("catalog.nav.label", items), new Tabs("catalog.nav.label", items)).Class("stack");
+        return new El(Tag.Div, new Capsule("catalog.nav.label", items), new Tabs("catalog.nav.label", items),
+            // Wrap: on a phone the tabs wrap onto a second line instead of swiping sideways, a tab never wider than the row
+            new Tabs("catalog.nav.label", items) { Wrap = true }).Class("stack");
         // end
     }
 
@@ -346,13 +349,14 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Number boxes", "One to four number boxes in a row: a number and a label (the icon is not drawn in the B2 look); a box with a link leads to the list it counts. A grid of two columns on a phone. A count a list must not make itself comes in a deferred part (see Parts with script).", typeof(NumberBox), typeof(NumberStrip))]
+    [Example("Lists", "Number boxes", "One to four number boxes in a row: a number and a label (a text key, or a ready text with NumberBox.OfText; the icon is not drawn in the B2 look); a box with a link leads to the list it counts. A grid of two columns on a phone. A count a list must not make itself comes in a deferred part (see Parts with script).", typeof(NumberBox), typeof(NumberStrip))]
     private static IComponent NumberBoxExample()
     {
         // show
         return new NumberStrip("number.strip",
             new NumberBox(Ic.Clock, 12, "catalog.nav.open", "/base/catalog?open=1"),
-            new NumberBox(Ic.Check, 5, "catalog.nav.done"),
+            // a label that is a text of the app's own (a name from data), encoded when written
+            NumberBox.OfText(Ic.Check, 5, "Jularr Usenet"),
             new NumberBox(Ic.List, 17, "catalog.nav.all", "/base/catalog"),
             // a value of the app's own words, with the change against before: an arrow, a sign, a tone
             new NumberBox(Ic.Down, "1.3 GB", "catalog.nav.size") { Change = new NumberChange("+12 %", ChangeDirection.Up, "warn") });
@@ -599,8 +603,7 @@ internal static partial class CatalogueExamples
         return new DialogCard("catalog.dialog.title", "/base/catalog",
             [new Form(Here, new FormControl("title", "catalog.field.title", FormState.Empty, start: "Buy milk")) { Id = id }],
             [new LinkButton("/base/catalog", "common.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }],
-            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("catalog.dialog.save_more", ButtonKind.Tonal) { FormId = id, FormAction = "/base/catalog?more=1", IconName = Ic.Plus }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }],
-            size: 's');
+            [new LinkButton("/base/catalog", "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("catalog.dialog.save_more", ButtonKind.Tonal) { FormId = id, FormAction = "/base/catalog?more=1", IconName = Ic.Plus }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]);
         // end
     }
 
@@ -681,11 +684,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Parts with script", "Part that arrives later", "A Deferred holds a skeleton of a fixed height (a multiple of 40 px, here 80 and 120 on a phone) and, with script, fetches a Part right after the page: a class like a page, one component, its own permission and counts, answered without the shell. A failure keeps the room and offers Try again. Without script its room holds a quiet card of the same height with one line and a plain link to the part's address.", typeof(Deferred), typeof(Part))]
+    [Example("Parts with script", "Part that arrives later", "A Deferred holds a skeleton of a fixed height (a multiple of 40 px, here 40: the numbers are 49 px high, so the page hardly moves when they come) and, with script, fetches a Part right after the page: a class like a page, one component, its own permission and counts, answered without the shell. A failure keeps the room and offers Try again. Without script its room holds a quiet card of the same height with one line and a plain link to the part's address.", typeof(Deferred), typeof(Part))]
     private static IComponent DeferredExample()
     {
         // show
-        return new Deferred("/base/catalog/numbers", 80, 120);
+        return new Deferred("/base/catalog/numbers", 40);
         // a part is a class: [Part("/base/catalog/numbers", Permissions.Session)] ... Load(PageContext c) and Define() returns the component
         // end
     }
@@ -718,6 +721,14 @@ internal static partial class CatalogueExamples
             new El(Tag.P, new Text("<b>Encoded</b> & safe")).Class("muted"),
             new El(Tag.P, new Say("catalog.say.sample", ("name", "<Ada>"), ("app", "Start App"))),
             new El(Tag.P, new SayAt("catalog.sayat.sample", "when", new DateTimeOffset(2026, 11, 30, 13, 5, 0, TimeSpan.Zero), ("name", "Ada")))).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "MonoText", "Fixed-width text inside a line, such as a code, an address or a key: a span with the class mono (the font of code, a little smaller). A string is literal text and is written encoded; a component can be given too. It takes no colour or size of its own.", typeof(MonoText))]
+    private static IComponent MonoExample()
+    {
+        // show
+        return new El(Tag.P, new Text("Reference "), new MonoText("INV-2026-0042"), new Text(" was sent to "), new MonoText("192.0.2.10"), new Text("."));
         // end
     }
 

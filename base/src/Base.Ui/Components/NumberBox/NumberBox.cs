@@ -24,6 +24,15 @@ public sealed class NumberBox : IComponent
     /// <summary>A box whose value is a text of the app's own ("1.3 GB", "9.5 %"), formatted in the person's language by the app.</summary>
     public NumberBox(string icon, string text, string labelKey, string? href = null) { _icon = icon; _text = text; _labelKey = labelKey; _href = href; }
 
+    /// <summary>A label that is a text of the app's own ("Jularr Usenet"), written encoded under the number instead of the text key; it wins over the key. null (the default): the key is written, as before. See also <see cref="OfText(string, int, string, string?)"/>.</summary>
+    public string? LabelText { get; init; }
+
+    /// <summary>A box with a whole number and a label of ready text (a name from data) instead of a text key; the text is encoded when written.</summary>
+    public static NumberBox OfText(string icon, int value, string labelText, string? href = null) => new(icon, value, "", href) { LabelText = labelText ?? throw new ArgumentNullException(nameof(labelText)) };
+
+    /// <summary>A box with a value text of the app's own and a label of ready text.</summary>
+    public static NumberBox OfText(string icon, string text, string labelText, string? href = null) => new(icon, text, "", href) { LabelText = labelText ?? throw new ArgumentNullException(nameof(labelText)) };
+
     /// <summary>The change against before ("+12 %", an arrow, a tone), written beside the value.</summary>
     public NumberChange? Change { get; init; }
 
@@ -55,7 +64,7 @@ public sealed class NumberBox : IComponent
             h.Close(Tag.Span);
         }
         h.Close(Tag.B);
-        h.Open(Tag.Span); h.T(_labelKey); h.Close(Tag.Span);
+        h.Open(Tag.Span); if (LabelText is not null) h.Text(LabelText); else h.T(_labelKey); h.Close(Tag.Span);
         if (Sub is not null) { h.Open(Tag.Span); h.Class("number-sub"u8); h.Text(Sub); h.Close(Tag.Span); }
         h.Close(tag);
     }

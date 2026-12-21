@@ -29,7 +29,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
     /// <summary>Quick picks: a row of chips at the top, each a link to the list with a preset (the address carries the whole choice), so a preset is one tap and works without script. <see cref="QuickLabelKey"/> names the row.</summary>
     public Chip[] Quick { get; init; } = [];
 
-    public string QuickLabelKey { get; init; } = "filter.quick";
+    public string QuickLabelKey { get; init; } = "filtersheet.quick";
 
     /// <summary>Number ranges, written after the groups of choices.</summary>
     public FilterRange[] Ranges { get; init; } = [];
@@ -60,9 +60,9 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
             foreach (var g in groups) WriteGroup(ref h, g);
             foreach (var r in s.Ranges) WriteRange(ref h, r);
             h.Open(Tag.Div); h.Class("sheet-foot"u8); h.Class("filter-foot"u8);
-            if (s.Count is { } n) { h.Open(Tag.Span); h.Class("filter-count"u8); h.Set(Attr.Role, "status"); h.T("filter.count", ("n", n)); h.Close(Tag.Span); }
-            if (s.ResetHref is { } reset) new LinkButton(reset, "filter.reset", ButtonKind.Quiet).Write(ref h);
-            new Button("filter.apply", ButtonKind.Primary).Write(ref h);
+            if (s.Count is { } n) { h.Open(Tag.Span); h.Class("filter-count"u8); h.Set(Attr.Role, "status"); h.T("filtersheet.count", ("n", n)); h.Close(Tag.Span); }
+            if (s.ResetHref is { } reset) new LinkButton(reset, "filtersheet.reset", ButtonKind.Quiet).Write(ref h);
+            new Button("filtersheet.apply", ButtonKind.Primary).Write(ref h);
             h.Close(Tag.Div);
             h.Close(Tag.Form);
             h.Close(Tag.BFilter);
@@ -72,11 +72,11 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
         {
             h.Open(Tag.Div); h.Class("filter-group"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, r.LabelKey);
             if (r.ToName is not null) { h.Open(Tag.Span); h.Class("field-label"u8); h.Set(Attr.AriaHidden, "true"); h.T(r.LabelKey); h.Close(Tag.Span); }
-            var from = new FormControl(r.FromName, r.ToName is null ? r.LabelKey : "filter.from", FormState.Empty, ControlKind.Number, 0, r.From?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range(Num(r.Min), Num(r.Max));
+            var from = new FormControl(r.FromName, r.ToName is null ? r.LabelKey : "filtersheet.from", FormState.Empty, ControlKind.Number, 0, r.From?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range(Num(r.Min), Num(r.Max));
             if (r.ToName is null) { from.Write(ref h); }
             else
             {
-                var to = new FormControl(r.ToName, "filter.to", FormState.Empty, ControlKind.Number, 0, r.To?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range(Num(r.Min), Num(r.Max));
+                var to = new FormControl(r.ToName, "filtersheet.to", FormState.Empty, ControlKind.Number, 0, r.To?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").Range(Num(r.Min), Num(r.Max));
                 new FieldPair(from, to).Write(ref h);
             }
             h.Close(Tag.Div);
@@ -113,7 +113,7 @@ public sealed class FilterSheet(string id, string titleKey, string action, param
                 h.Gap(); h.Open(Tag.Label); h.Class("chip"u8); h.Class("chip-not"u8); if (o.Not) h.Class("on"u8);
                 h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, FilterGroup.NotName(g.Name)); h.Set(Attr.Value, o.Value); if (o.Not) h.Flag(Attr.Checked); h.Close(Tag.Input);
                 Icon.Write(ref h, Ic.X);
-                h.Open(Tag.Span); h.Class("sr-only"u8); h.T("filter.without", ("name", words)); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("sr-only"u8); h.T("filtersheet.without", ("name", words)); h.Close(Tag.Span);
                 h.Close(Tag.Label);
             }
         }

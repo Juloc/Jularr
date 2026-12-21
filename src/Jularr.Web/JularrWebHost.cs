@@ -39,6 +39,12 @@ public static class JularrWebHost
             new("member", new Localized("Member", "Mitglied")),
             new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
         ],
+        // the menu: places for every signed-in role (the pages ask only for a session; the backend checks its own right for the mapped account)
+        Places =
+        [
+            new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
+            new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
+        ],
     };
 
     /// <summary>The connection string base uses: BASE_DB as given, else JULARR_DB (the database of the old host). Base puts its tables into the schema itself. Null when neither is set.</summary>

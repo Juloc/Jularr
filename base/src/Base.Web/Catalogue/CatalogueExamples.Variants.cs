@@ -122,6 +122,26 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Lists", "Table with card rows", "The rows of an explorer are small raised cards with an even gap, their check box and actions inside the card, also at 375 px. The header is a set-in strip with a raised key per label.", typeof(Table<>))]
+    private static IComponent TableCardRowsExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id) },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => { h.Open(Tag.Code); h.Text(r.Target); h.Close(Tag.Code); }),
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M, State = true },
+        ];
+        return new Table<Route>(Plain, columns, "catalog.empty.title")
+        {
+            LabelKey = "catalog.p7d.table.label",
+            Explorer = true,
+            Selection = new TableSelection<Route>(Here, "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
+            Actions = static (ref Html h, Route r) => RowAction.Link(ref h, "/base/catalog#", r.Id, "", "common.edit", Ic.Edit),
+        };
+        // end
+    }
+
     [Example("Lists", "Table with tinted rows", "Every second row is tinted with the quiet fill instead of a line between rows; Variant = ListVariant.Table (or Dense) on the table, or the app's default Look.Lists. On a phone each row is two lines, and a column that is not needed there drops out (PhoneHide; From = ColumnFrom.M shows a column only on a wide panel).", typeof(ListVariant))]
     private static IComponent TableZebraExample()
     {
@@ -134,6 +154,19 @@ internal static partial class CatalogueExamples
         ];
         Route[] rows = [.. Plain, new(RouteId(14), "blog.example.com", "192.0.2.13:2368", true), new(RouteId(15), "mail.example.com", "192.0.2.14:25", true)];
         return new Card(null, new Table<Route>(rows, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Variant = ListVariant.Table }) { Flush = true };
+        // end
+    }
+    [Example("Lists", "Explorer table that keeps its title", "Opt-in per column, nothing changes for a table that does not set it: KeepWide on the first column keeps the title at 14rem or more however many fixed-width columns stand beside it (without it the title can shrink toward nothing); Priority = ColumnPriority.Medium or Low on the other columns folds them away on a narrower panel (below 900 or 1100 px) before the title is squeezed. PhoneText gives a column its own short text in the second line of a phone row (here the address without its port; a progress column writes \"45 %\"); null writes the cell as on a wide table.", typeof(ColumnPriority))]
+    private static IComponent ExplorerKeepWideExample()
+    {
+        // show
+        Column<Route>[] columns =
+        [
+            new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { KeepWide = true },
+            new("catalog.p7d.table.target", static (ref Html h, Route r) => h.Text(r.Target)) { Width = ColumnWidth.Medium, Priority = ColumnPriority.Low, PhoneText = static r => r.Target.Split(':')[0] },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { State = true, Priority = ColumnPriority.Medium },
+        ];
+        return new Table<Route>(Plain, columns, "catalog.empty.title") { LabelKey = "catalog.p7d.table.label", Explorer = true };
         // end
     }
 }
