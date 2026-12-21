@@ -25,8 +25,7 @@ public sealed class JoinHook(PersonChangeAccounts accounts, ILogger<JoinHook> lo
             return Error.Conflict(NotReady, "Jularr cannot make an account for this role.");
         }
 
-        var (connection, transaction) = tx.Borrowed;
-        if (await accounts.JoinAsync(connection, transaction, joined.UserId, joined.Name, role, ct) is null)
+        if (await accounts.JoinAsync(tx, joined.UserId, joined.Name, role, ct) is null)
         {
             log.LogWarning("The person {Person} joined before Jularr's first owner exists; refused.", joined.UserId);
             return Error.Conflict(NotReady, "Jularr cannot make the account right now.");

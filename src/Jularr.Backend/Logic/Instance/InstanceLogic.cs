@@ -164,6 +164,7 @@ namespace Jularr.Backend.Logic.Instance
                     "SubtitleLanguages" = coalesce(@SubtitleLanguages::varchar(2)[], settings."SubtitleLanguages"),
                     "PublicUrl" = @PublicUrl,
                     "TrustedProxies" = coalesce(@TrustedProxies::cidr[], settings."TrustedProxies"),
+                    "BackupPath" = coalesce(@BackupFolder, settings."BackupPath"),
                     "Version" = settings."Version" + 1
                 WHERE
                     settings."Id" = 1
