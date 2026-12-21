@@ -66,13 +66,16 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                     (@LibraryRootId::bigint IS NULL OR file."LibraryRootId" = @LibraryRootId)
                     AND (NOT @OnlyUnmatched OR file."MediaAssetId" IS NULL)
                     AND NOT file."IsSubtitle"
+                    AND (@Presence = 0 OR (@Presence = 1) = (file."MissingSince" IS NULL))
+                    AND (@Search::varchar IS NULL OR file."RelativePath" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        OR work."CanonicalTitle" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
                 ORDER BY
                     file."LibraryRootId",
                     file."RelativePath"
                 LIMIT @PageSize
                 OFFSET @Offset;
                 """;
-            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched));
+            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched, Parameters.Search, Parameters.Presence));
             sql.Page = Page;
             var rows = await Context.ReadSql.ReadPageAsync<LibraryFileRowData>(sql, CancellationToken);
 
