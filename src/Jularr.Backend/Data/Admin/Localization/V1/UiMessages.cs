@@ -6,8 +6,11 @@ namespace Jularr.Backend.Data.Admin.Localization.V1
 {
     public sealed class ReadUiMessagesParametersV1 : BaseParameters
     {
-        public ReadUiMessagesParametersV1(long uiLocaleId, int page = 1, int pageSize = 25)
+        public ReadUiMessagesParametersV1(long uiLocaleId, int page = 1, int pageSize = 25, string? search = null, bool missingOnly = false, string? key = null)
         {
+            Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()[..Math.Min(100, search.Trim().Length)];
+            MissingOnly = missingOnly;
+            Key = string.IsNullOrWhiteSpace(key) ? null : key;
             UiLocaleId = uiLocaleId;
             Page = page;
             PageSize = pageSize;
@@ -15,6 +18,17 @@ namespace Jularr.Backend.Data.Admin.Localization.V1
 
         [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Id))]
         public long UiLocaleId { get; }
+
+        // Words of the key, the English text or the translation (the whole catalog is searched, not the page).
+        [DataField(typeof(UiTextQueryFields), nameof(UiTextQueryFields.Search), false)]
+        public string? Search { get; }
+
+        [DataField(typeof(UiTextQueryFields), nameof(UiTextQueryFields.MissingOnly))]
+        public bool MissingOnly { get; }
+
+        // Exactly this key: the one text a page of its own edits.
+        [DataField(typeof(UiTranslationMessageFields), nameof(UiTranslationMessageFields.Key), false)]
+        public string? Key { get; }
 
         public int Page { get; }
         public int PageSize { get; }
