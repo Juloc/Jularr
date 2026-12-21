@@ -22,7 +22,7 @@ namespace Jularr.Web.Pages;
 [Page(Path, DownloadsPage.Permission)]
 public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV1 read) : Page
 {
-    public const string Path = "/requests/rules";
+    public const string Path = "/admin/requests/rules";
     internal const string New = Path + "/new";
 
     internal static string Edit(long id) => Path + "/" + id.ToString(CultureInfo.InvariantCulture);
@@ -74,7 +74,7 @@ public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV
 }
 
 /// <summary>
-/// The rule form, for a new rule (<c>/requests/rules/new</c>) and an existing one (<c>/requests/rules/{id}</c>): one form, one save. A failed save shows what was typed again with the error. The limit left empty is unlimited. The media and the quality profiles are
+/// The rule form, for a new rule (<c>/admin/requests/rules/new</c>) and an existing one (<c>/admin/requests/rules/{id}</c>): one form, one save. A failed save shows what was typed again with the error. The limit left empty is unlimited. The media and the quality profiles are
 /// lists of check boxes (base has no multi-select). The default rule stays the default (another rule takes its place by being made the default) and cannot be deleted.
 /// </summary>
 [Page(RequestRulesPage.Path + "/{id}", DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 4)]
