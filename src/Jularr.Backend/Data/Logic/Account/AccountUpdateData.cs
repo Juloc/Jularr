@@ -34,4 +34,23 @@ namespace Jularr.Backend.Data.Logic.Account
         [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority), false)]
         public bool? TranscodingPriority { get; set; }
     }
+
+    internal sealed class AccountFlagsData : BaseData
+    {
+        public AccountFlagsData(long id, bool mayConfirmSources, bool transcodingPriority)
+        {
+            Id = id;
+            MayConfirmSources = mayConfirmSources;
+            TranscodingPriority = transcodingPriority;
+        }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.Id))]
+        public long Id { get; set; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.MayConfirmSources))]
+        public bool MayConfirmSources { get; set; }
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.TranscodingPriority))]
+        public bool TranscodingPriority { get; set; }
+    }
 }
