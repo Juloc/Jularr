@@ -43,7 +43,8 @@ public static class JularrWebHost
         ],
         // the menu: the places of every signed-in role first (the pages ask only for a session; the backend checks its own right for the mapped account), then the admin places in the owner's order
         // (docs/plans/admin-menu.md, "On base"): Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first three.
-        // Not yet on base and so not listed: Dashboard, the other acquisition, connection and system pages.
+        // Not yet on base and so not listed: Dashboard, the other acquisition and connection pages.
+        // Maintenance opens its first tab, Server; its other pages (Logs included) light it up through Also.
         Places =
         [
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
@@ -54,8 +55,11 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.SearchPage.Path, "search.page_title", Base.Ui.Ic.Search, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
-            new Base.Ui.Place(Pages.LogsPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.InstancePage.Path, "nav.settings", Base.Ui.Ic.Sliders, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.LanguagesPage.Path, "nav.languages", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.ServerPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission, [Pages.LogsPage.Path]) { NavGroup = "nav.system" },
             // settings areas of a person (not in the menu of places): the same data as the old Settings page
             new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
             new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
@@ -81,6 +85,8 @@ public static class JularrWebHost
         // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
         builder.Services.AddJularrDataProtection(builder.Configuration);
         AddPersonChanged(builder.Services, builder.Configuration);
+        // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
+        builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
         var app = builder.Build();
         app.UseBase();
