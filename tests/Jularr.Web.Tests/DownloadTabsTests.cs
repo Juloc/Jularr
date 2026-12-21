@@ -14,7 +14,7 @@ public sealed class DownloadTabsTests
             SELECT 2, 2, release."Id", 1, 40, 2000000000, 1200000000, 600, 2 FROM "AcquisitionReleases" AS release WHERE release."ReleaseIdentity" LIKE 'x%';
         """;
 
-    private const string HistoryWork = """
+    internal const string HistoryWork = """
         INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (1, 'A Failed Made-Up Film'), (1, 'A Done Made-Up Film'), (1, 'An Importing Made-Up Film');
         INSERT INTO "WantedItems" ("WorkId") SELECT "Id" FROM "Works" WHERE "CanonicalTitle" IN ('A Failed Made-Up Film', 'A Done Made-Up Film', 'An Importing Made-Up Film');
         INSERT INTO "AcquisitionReleases" ("WantedItemId", "AcquisitionConnectionId", "ReleaseIdentity", "Title", "AcquisitionReleaseStatusTypeId")

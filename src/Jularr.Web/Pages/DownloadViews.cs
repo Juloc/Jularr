@@ -62,11 +62,11 @@ internal static class DownloadViews
     internal readonly record struct PathMark(string Text, BadgeKind Kind);
 
     /// <summary>"VPN · NL", "VPN · connecting" or "no VPN tunnel": the tunnel a client that goes (wholly or in part) through the VPN uses.</summary>
-    internal static PathMark TunnelMark(ref Html h, DownloadClientV1 client) => Tunnel(client) switch
+    internal static PathMark TunnelMark(ref Html h, DownloadClientV1 client, bool brief = false) => Tunnel(client) switch
     {
         TunnelState.Connected => new(client.ExitCountryCode is { Length: > 0 } country ? h.Plain("downloads.path.vpn").Replace("{country}", country.ToUpperInvariant(), StringComparison.Ordinal) : h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
         TunnelState.Connecting => new(h.Plain("downloads.path.connecting"), BadgeKind.Wait),
-        _ => new(h.Plain("downloads.path.no_tunnel"), BadgeKind.Gone),
+        _ => new(h.Plain(brief ? "downloads.path.no_tunnel_short" : "downloads.path.no_tunnel"), BadgeKind.Gone),
     };
 
     /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
@@ -81,9 +81,9 @@ internal static class DownloadViews
     };
 
     /// <summary>One download's path: the choice of its own connection (the client's tunnel when it goes through the VPN), else its client's.</summary>
-    internal static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client) => item.NetworkPath switch
+    internal static PathMark? PathOf(ref Html h, ActivityItemV1 item, DownloadClientV1? client, bool brief = false) => item.NetworkPath switch
     {
-        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
+        NetworkPathType.Vpn => client is { NetworkPath: NetworkPathType.Vpn or NetworkPathType.Mixed } ? TunnelMark(ref h, client, brief) : new(h.Plain("downloads.path.vpn_plain"), BadgeKind.Ok),
         NetworkPathType.Direct => new(h.Plain("downloads.path.direct"), BadgeKind.Neutral),
         NetworkPathType.External => client is not null ? PathOf(ref h, client) : new(h.Plain("downloads.path.external"), BadgeKind.Neutral),
         _ => client is not null ? PathOf(ref h, client) : null,
@@ -135,7 +135,7 @@ internal static class DownloadViews
     /// <summary>One cell: the path badge of a download.</summary>
     public static void PathCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {
-        if (PathOf(ref h, item, ClientOf(clients, item)) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
+        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
     }
 
     public static void ClientCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
@@ -200,7 +200,7 @@ internal static class DownloadViews
 
     /// <summary>The place a post goes back to: the address it was sent from when that is a local address of the same list, else the list itself.</summary>
     public static string Back(string? next, string list) =>
-        next is { Length: > 0 } && RequestChecks.LocalOrNull(next) is { } local && (local == list || local.StartsWith(list + "?", StringComparison.Ordinal)) ? local : list;
+        next is { Length: > 0 } && RequestChecks.LocalOrNull(next) is { } local && (local == list || local.StartsWith(list + "?", StringComparison.Ordinal) || local == Overview || local.StartsWith(Overview + "?", StringComparison.Ordinal)) ? local : list;
 
     private static readonly string[] Statuses = ["failed", "importing", "done"];
 
@@ -260,12 +260,89 @@ internal static class DownloadViews
     /// One page of the activity list as the service gives it: the filters, the search and the status are SQL, so they cover every row, and the cursor <c>after</c> is the id of the last row of the page before (a keyset, LIST-01), never a page number.
     /// </summary>
     public static async Task<Listing> ReadAsync(ReadActivityV1 read, ActivityFilterType filter, DownloadClientV1? client, MediaType? category, string q, int? historyStatus, long after,
-        Func<long, string> nextAddress, CancellationToken ct)
+        Func<long, string> nextAddress, CancellationToken ct, int pageSize = PageSize)
     {
-        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, 1, PageSize, downloadsOnly: true,
+        var page = await read.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(filter, 1, pageSize, downloadsOnly: true,
             downloadClientKindId: client?.DownloadClientKindId, acquisitionConnectionId: client?.AcquisitionConnectionId, mediaTypeId: category,
             search: q, afterId: after > 0 ? after : null, historyStatus: historyStatus), ct);
-        return new(page.Items, page.Items.Count == PageSize ? nextAddress(page.Items[^1].Id) : null);
+        return new(page.Items, page.Items.Count == pageSize ? nextAddress(page.Items[^1].Id) : null);
+    }
+
+    /// <summary>Pause or resume the queue of the chosen client (a SABnzbd or qBittorrent by its connection), or all of it: the one door of the "all" buttons of the overview and of the queue.</summary>
+    public static async Task PauseAllAsync(ReadDownloadClientsV1 readClients, PauseActivityQueueV1 pauseQueue, string? client, bool pause, CancellationToken ct)
+    {
+        var picked = (await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), ct)).FirstOrDefault(x => string.Equals(ClientKey(x), client, StringComparison.OrdinalIgnoreCase));
+        await pauseQueue.ExecuteAsync<UpdateResult>(new PauseActivityQueueParametersV1(picked?.DownloadClientKindId,
+            picked?.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null), new PauseActivityDownloadDataV1(pause), ct);
+    }
+
+    /// <summary>
+    /// The columns of the open downloads: the queue tab writes all of them, the overview's small table only the few that <see cref="OverviewQueueKeys"/> names. The widths are chosen so the fixed ones leave the work (the title column) room on a table of about
+    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px.
+    /// </summary>
+    public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
+    [
+        new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L },
+        new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
+        new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
+        {
+            if (r.SizeBytes is not { } size) { h.Text("–"); return; }
+            h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
+        }) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
+        new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
+    ];
+
+    /// <summary>The columns the overview's small table of downloads keeps: what the download is, its way, its state, its progress and speed.</summary>
+    private static readonly string[] OverviewQueueKeys = ["downloads.col.work", "downloads.col.path", "downloads.col.state", "downloads.col.progress", "downloads.col.speed"];
+
+    public static Column<ActivityItemV1>[] OverviewQueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
+        [.. QueueColumns(clients).Where(c => OverviewQueueKeys.Contains(c.HeaderKey))];
+
+    /// <summary>The columns of the finished downloads: the history tab and the overview's small table.</summary>
+    public static Column<ActivityItemV1>[] HistoryColumns(IReadOnlyList<DownloadClientV1> clients) =>
+    [
+        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+        new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
+        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
+        new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
+        {
+            if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
+        }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
+    ];
+
+    public static void QueueRowActions(ref Html h, ActivityItemV1 item, string here)
+    {
+        var id = Number(item.Id);
+        if (item.CanPause)
+        {
+            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
+            else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
+        }
+        else RowAction.Gap(ref h);
+        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
+        else RowAction.Gap(ref h);
+        if (item.CanRetryImport) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
+        else RowAction.Gap(ref h);
+        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
+    }
+
+    // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
+    public static void HistoryRowActions(ref Html h, ActivityItemV1 item, string here)
+    {
+        var id = Number(item.Id);
+        if (item.CanRetry) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry", here);
+        else if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
+        else RowAction.Gap(ref h);
+        RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.remove_history", Ic.Trash, RowKind.Danger, "do", "remove", here);
     }
 
     /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>

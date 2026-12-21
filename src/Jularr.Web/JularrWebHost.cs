@@ -31,6 +31,7 @@ public static class JularrWebHost
         Description = new Localized("Your own media library.", "Deine eigene Medienbibliothek."),
         Schema = Schema,
         Embeddable = true,
+        ActionsDock = true,
         Registration = new RegistrationOptions { Role = "member" },
         Roles =
         [

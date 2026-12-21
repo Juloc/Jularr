@@ -67,10 +67,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
                     await apply.ExecuteAsync<UpdateResult>(new ApplyActivityDownloadsParametersV1(), new ApplyActivityDownloadsDataV1(ids, type), c.Ct);
                 break;
             default:
-                var picked = (await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)).FirstOrDefault(x => string.Equals(ClientKey(x), form.Get("client"), StringComparison.OrdinalIgnoreCase));
-                await pauseQueue.ExecuteAsync<UpdateResult>(new PauseActivityQueueParametersV1(picked?.DownloadClientKindId,
-                    picked?.DownloadClientKindId is Jularr.Backend.Data.Enums.Acquisition.DownloadClientKind.Sabnzbd or Jularr.Backend.Data.Enums.Acquisition.DownloadClientKind.Qbittorrent ? picked.AcquisitionConnectionId : null),
-                    new PauseActivityDownloadDataV1(action == "queue_pause"), c.Ct);
+                await PauseAllAsync(readClients, pauseQueue, form.Get("client"), action == "queue_pause", c.Ct);
                 break;
         }
         return PageResult.Redirect(back, "downloads.hint.done");
@@ -88,31 +85,13 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         var selection = new TableSelection<ActivityItemV1>(Address(DownloadViews.Queue, _client, _category, _q), "id", static (ref Html h, ActivityItemV1 r) => h.Set(Attr.Value, Number(r.Id)),
             new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", Ic.Right), new BulkAction("downloads.top", "top", Ic.Sort), new BulkAction("downloads.retry_import", "retry_import", Ic.Refresh),
             new BulkAction("downloads.remove", "remove", Ic.Trash, ButtonKind.QuietDanger));
-        Column<ActivityItemV1>[] columns =
-        [
-            new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
-            new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { From = ColumnFrom.L, Hideable = true },
-            new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
-            new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Medium, PhoneHide = true },
-            new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.L },
-            new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
-            new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-            new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { From = ColumnFrom.L, Hideable = true },
-            new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { Width = ColumnWidth.Medium },
-            new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
-            {
-                if (r.SizeBytes is not { } size) { h.Text("–"); return; }
-                h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-            }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
-            new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
-            new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
-        ];
+        var columns = QueueColumns(clients);
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.empty")
         {
             Explorer = true, Key = "downloads-queue", Selection = selection, Head = Bar(DownloadViews.Queue, "downloads.queue.bar", _clients, _client, _category, _q, null), KeepHeadWhenEmpty = true,
             ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-            Actions = (ref Html h, ActivityItemV1 r) => RowActions(ref h, r, here),
+            Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
         };
 
         // pause all and resume all: two small forms of the page; the first button is the one main action, the rest stands in the "⋮" (UI-30)
@@ -122,22 +101,5 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
             new LinkButton(ImportFolderPage, "downloads.import_folder", ButtonKind.Quiet),
             new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);
-    }
-
-    // The icons stand in the same three columns in every row; a client that cannot do an action leaves its place empty (UI-19).
-    private static void RowActions(ref Html h, ActivityItemV1 item, string here)
-    {
-        var id = Number(item.Id);
-        if (item.CanPause)
-        {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
-            else RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
-        }
-        else RowAction.Gap(ref h);
-        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
-        else RowAction.Gap(ref h);
-        if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
-        else RowAction.Gap(ref h);
-        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
     }
 }

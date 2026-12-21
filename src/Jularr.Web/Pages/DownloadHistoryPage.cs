@@ -69,36 +69,16 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
 
         var clients = _clients;
         var here = _here;
-        Column<ActivityItemV1>[] columns =
-        [
-            new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
-            new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { Width = ColumnWidth.Medium },
-            new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-            new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },
-            new("downloads.col.finished", static (ref Html h, ActivityItemV1 r) =>
-            {
-                if (r.FinishedAt is { } at) h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); else h.Text("–");
-            }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
-        ];
+        var columns = HistoryColumns(clients);
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.history_empty")
         {
             Explorer = true, Key = "downloads-history", Head = Bar(DownloadViews.History, "downloads.history.bar", _clients, _client, _category, _q, _status, withStatus: true), KeepHeadWhenEmpty = true,
             ShowActionsOnPhone = true, Foot = new Pager(_list.Next),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
-            Actions = (ref Html h, ActivityItemV1 r) => RowActions(ref h, r, here),
+            Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
         };
         // the old page stays reachable from the "⋮"; this tab has no main action of its own
         page.Add(new ActionBar(null, null, new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)));
         page.Add(table);
-    }
-
-    // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
-    private static void RowActions(ref Html h, ActivityItemV1 item, string here)
-    {
-        var id = Number(item.Id);
-        if (item.CanRetry) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry", here);
-        else if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
-        else RowAction.Gap(ref h);
-        RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.remove_history", Ic.Trash, RowKind.Danger, "do", "remove", here);
     }
 }
