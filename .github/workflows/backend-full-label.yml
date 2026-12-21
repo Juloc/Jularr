@@ -1,7 +1,8 @@
 name: Backend (ci/full)
 
 # Adding the label ci/full to a PR starts its full regression at once; later pushes run it inside Backend
-# (backend-pr.yml), whose run then supersedes this one (same concurrency group in backend.yml).
+# (backend-pr.yml). The two full regressions have concurrency groups of their own (backend.yml), so this run never
+# cancels a job of Backend and the required `Backend / test` has exactly one run per head commit.
 # Backend itself listens to no label, so no label restarts or cancels it. For any other label the one job here
 # is skipped: a skipped check of its own name, while Backend's checks keep their results.
 on:
