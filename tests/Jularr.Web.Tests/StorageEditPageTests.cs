@@ -135,4 +135,23 @@ public sealed class StorageEditPageTests
         Assert.Equal("1", await OneAsync(db, """SELECT count(*)::text FROM "StorageMounts" WHERE "Name" = 'Made-up new' AND "ProtectedPassword" IS NOT NULL"""));
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task ASaveWithoutTheFieldsThatWereNotShownKeepsWhatIsStored()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await db.ExecAsync("""UPDATE "StorageMounts" SET "IsVolume" = TRUE, "IsReadOnly" = FALSE, "WakeOnDemand" = TRUE, "WakeMacAddress" = 'AA:BB:CC:DD:EE:FF' WHERE "Name" = 'Made-up Open NAS'""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+        var id = await OneAsync(db, """SELECT "Id"::text FROM "StorageMounts" WHERE "Name" = 'Made-up Open NAS'""");
+
+        // the version, the reach, the access and the wake policy were not on the form: they are not posted
+        var (saved, _, _) = await RequestRulesPageTests.PostAsync(app, "/admin/storage/" + id, admin, true, ("name", "Made-up Open NAS"), ("host", "open.example.com"), ("share_path", "/open"), ("username", "made-up-user"), ("domain", ""),
+            ("password", ""), ("wake_mac", "AA:BB:CC:DD:EE:FF"), ("wake_broadcast", ""));
+        Assert.Equal(HttpStatusCode.SeeOther, saved);
+        Assert.Equal("3.1.1|true|false|true", await OneAsync(db, """SELECT "ProtocolVersion" || '|' || "IsVolume"::text || '|' || "IsReadOnly"::text || '|' || "WakeOnDemand"::text FROM "StorageMounts" WHERE "Name" = 'Made-up Open NAS'"""));
+        await app.StopAsync();
+    }
 }

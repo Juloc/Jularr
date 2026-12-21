@@ -73,4 +73,21 @@ public sealed class PlexConnectPageTests
         Assert.Equal("0", (await db.ColumnAsync("""SELECT count(*)::text FROM "Providers" WHERE "Key" = 'plex' AND "ExternalId" IS NOT NULL""")).Single());
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task AChangedAddressNeedsTheTokenTypedAgain()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync("""UPDATE "Providers" SET "BaseUrl" = 'http://plex.example.com:32400/', "ExternalId" = 'made-up-server', "ProtectedSecret" = decode('c0ffee', 'hex') WHERE "Key" = 'plex'""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, _, location) = await RequestRulesPageTests.PostAsync(app, Path, admin, true, ("do", "save"), ("url", "http://other.example.com:32400"), ("token", ""));
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        Assert.Null(location);
+        Assert.Equal("http://plex.example.com:32400/", (await db.ColumnAsync("""SELECT "BaseUrl" FROM "Providers" WHERE "Key" = 'plex'""")).Single());
+        Assert.Equal("c0ffee", (await db.ColumnAsync("""SELECT encode("ProtectedSecret", 'hex') FROM "Providers" WHERE "Key" = 'plex'""")).Single());
+        await app.StopAsync();
+    }
 }

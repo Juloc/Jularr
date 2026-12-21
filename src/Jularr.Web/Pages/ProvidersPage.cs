@@ -57,8 +57,8 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
             var client = form.Get(ClientField(provider.Key)).Trim();
             if (secret.Length > 500) wrong[SecretField(provider.Key)] = "too_long";
             if (client.Length > 200) wrong[ClientField(provider.Key)] = "too_long";
-            // the service would remove the stored key when it gets no secret, so the public id alone cannot be saved
-            if (client.Length > 0 && secret.Length == 0 && provider.HasSecret) wrong[SecretField(provider.Key)] = "required";
+            // the service would remove the stored key when it gets no secret, and with none stored the id would be dropped, so the public id alone cannot be saved
+            if (client.Length > 0 && secret.Length == 0) wrong[SecretField(provider.Key)] = "required";
             if (client.Length > 0 && !IdProviders.Contains(provider.Key)) wrong[ClientField(provider.Key)] = "invalid";
             if (secret.Length > 0 && !KeyProviders.Contains(provider.Key)) wrong[SecretField(provider.Key)] = "invalid";
         }

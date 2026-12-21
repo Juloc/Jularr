@@ -70,6 +70,9 @@ public sealed class PlexConnectPage(BaseSessionBridge bridge, ReadPlexServerV1 r
                 if (token.Length > 500) return Wrong("token", "too_long");
                 if (action == "save")
                 {
+                    // the stored token is never sent to another server: a changed server needs the token typed again
+                    var stored = await readPlex.ExecuteAsync<PlexServerDetailsV1>(new PlexServerParametersV1(), c.Ct);
+                    if (token.Length == 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !MediaServersPage.SameServer(url, stored.BaseUrl)) return Wrong("token", "required");
                     var test = await savePlex.ExecuteAsync<PlexServerTestV1>(new PlexServerParametersV1(), new SavePlexServerDataV1(url, token.Length == 0 ? null : token), c.Ct);
                     return PageResult.Redirect(Path + "?step=2", "plexconnect.hint.connected", [("libraries", test.Sections.Length)]);
                 }

@@ -150,4 +150,26 @@ public sealed class MediaServersPageTests
         Assert.NotEqual(HttpStatusCode.OK, unknown);
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task AChangedServerNeedsTheKeyTypedAgainOnSaveAndOnTest()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+        var version = await OneAsync(db, """SELECT "Version"::text FROM "InstanceSettings" WHERE "Id" = 1""");
+
+        foreach (var action in new[] { "", "test:jellyfin" })
+        {
+            var (status, _, location) = await RequestRulesPageTests.PostAsync(app, Path, admin, true, ("do", action), ("url-jellyfin", "http://other.example.com:8096"), ("key-jellyfin", ""), ("interval", "42"), ("version", version));
+            Assert.NotEqual(HttpStatusCode.SeeOther, status);
+            Assert.Null(location);
+        }
+
+        Assert.Equal("http://jelly.example.com:8096/", await OneAsync(db, """SELECT "BaseUrl" FROM "Providers" WHERE "Key" = 'jellyfin'"""));
+        Assert.Equal("c0ffee", await OneAsync(db, """SELECT encode("ProtectedSecret", 'hex') FROM "Providers" WHERE "Key" = 'jellyfin'"""));
+        await app.StopAsync();
+    }
 }
