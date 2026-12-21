@@ -33,6 +33,8 @@ public static class JularrWebHost
         Embeddable = true,
         ActionsDock = true,
         Registration = new RegistrationOptions { Role = "member" },
+        // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
+        Setup = JularrSetup.Steps,
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
@@ -41,14 +43,23 @@ public static class JularrWebHost
         ],
         // the menu: the places of every signed-in role first (the pages ask only for a session; the backend checks its own right for the mapped account), then the admin places in the owner's order
         // (docs/plans/admin-menu.md, "On base"): Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first two.
-        // Not yet on base and so not listed: Dashboard, Works (only the page of one work), Library, the other acquisition, connection and system pages.
+        // Not yet on base and so not listed: Dashboard, Library, the other acquisition, connection and system pages.
+        // Not yet on base and so not listed: Dashboard, Works (only the page of one work), the other acquisition, connection and system pages.
         Places =
         [
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path]) { NavGroup = "nav.media" },
+            new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.LogsPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            // settings areas of a person (not in the menu of places): the same data as the old Settings page
+            new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
+            new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
+            new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
+            new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
         ],
     };
 
@@ -91,15 +102,16 @@ public static class JularrWebHost
     }
 
     /// <summary>
-    /// The owner's choice of 2026-12-14: a stranger asks and the owner approves (mode "approval"). Stored once, only while no mode is stored; a mode the owner chose later on base's installation page stays.
+    /// The registration mode, stored once while none is stored (a mode the owner chose later on base's installation page stays). A fresh installation (no first owner yet) gets the owner's choice of
+    /// 2026-12-14, "approval" (a stranger asks, the owner approves). An installation that ran before keeps what it had: "approval" when its own module Registration was on, else "invite" (nobody comes in alone),
+    /// so an upgrade never opens the registration by itself. Without Jularr's tables (a host started on an empty database) nothing is stored.
     /// </summary>
-    internal const string RegistrationMode = "approval";
-
     private static async Task StoreRegistrationModeAsync(WebApplication app)
     {
         var store = app.Services.GetRequiredService<SettingsStore>();
         if ((await store.GetInstanceAsync()).ContainsKey(RegistrationPolicy.SettingKey)) return;
-        var json = System.Text.Json.JsonSerializer.Serialize(RegistrationMode);
+        if (await RegistrationModeData.ModeAsync(app.Configuration["BASE_DB"]!) is not { } mode) return;
+        var json = System.Text.Json.JsonSerializer.Serialize(mode);
         await store.SetInstanceAsync(RegistrationPolicy.SettingKey, json);
         app.Services.GetRequiredService<RegistrationPolicy>().Apply(json);
     }
