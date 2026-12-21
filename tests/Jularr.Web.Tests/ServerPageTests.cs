@@ -26,7 +26,7 @@ public sealed class ServerPageTests
         Assert.Contains("Werkzeuge", body);
         Assert.Contains("pg_dump (sichert die Datenbank)", body);
         // the tab row of Maintenance, with the pages still on the old host
-        Assert.Contains("href=\"/Admin/Jobs\"", body);
+        Assert.Contains("href=\"/admin/system/schedule\"", body);
         Assert.Contains("href=\"/Admin/Backup\"", body);
         Assert.Contains("Noch keine Dateien in der Bibliothek.", body);
         Assert.DoesNotContain("<style", body);
