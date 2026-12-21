@@ -32,6 +32,7 @@ object TvCatalogV1Routes {
     fun seasons(workId: Long): String = "${work(workId)}/seasons"
     fun editions(workId: Long): String = "${work(workId)}/editions"
     fun credits(workId: Long): String = "${work(workId)}/credits"
+    fun relations(workId: Long): String = "${work(workId)}/relations"
     fun person(personId: Long): String = "$base/people/${positiveId(personId)}"
     fun personWorks(personId: Long, page: Int, pageSize: Int): String =
         "${person(personId)}/works${pageQuery(page, pageSize)}"

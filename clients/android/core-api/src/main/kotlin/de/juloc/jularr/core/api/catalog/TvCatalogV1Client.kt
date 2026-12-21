@@ -51,6 +51,8 @@ interface TvCatalogV1Client {
     suspend fun work(workId: Long): TvWorkDetailsV1
     suspend fun editions(workId: Long): List<TvWorkEditionV1>
     suspend fun credits(workId: Long): List<TvWorkCreditV1>
+    /** Titles related to this one that the profile may open; empty when this server has none or is older. */
+    suspend fun relations(workId: Long): List<TvWorkRelationV1> = emptyList()
     suspend fun person(personId: Long): TvPersonV1
     suspend fun personWorks(personId: Long, page: Int = 1, pageSize: Int = 25): TvPageV1<TvWorkCardV1>
     suspend fun seasons(workId: Long): List<TvWorkSeasonV1>

@@ -203,6 +203,9 @@ class HttpTvCatalogV1Client(
     override suspend fun credits(workId: Long): List<TvWorkCreditV1> =
         readArray(TvCatalogV1Routes.credits(workId)).objects { workCredit() }
 
+    override suspend fun relations(workId: Long): List<TvWorkRelationV1> =
+        readArray(TvCatalogV1Routes.relations(workId)).objects { workRelation() }
+
     override suspend fun person(personId: Long): TvPersonV1 =
         readObject(TvCatalogV1Routes.person(personId)).person()
 
