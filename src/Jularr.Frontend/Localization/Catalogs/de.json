@@ -18965,6 +18965,14 @@
    "Stop without saving",
    "Ohne Speicherung beenden"
   ],
+  "tv.playback_error_title": [
+   "Playback failed",
+   "Wiedergabe fehlgeschlagen"
+  ],
+  "tv.playback_error_text": [
+   "This title could not be played on this TV. Try again or go back.",
+   "Dieser Titel lässt sich auf diesem Fernseher nicht abspielen. Versuche es erneut oder gehe zurück."
+  ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",
    "Anfrage erstellt. Den Fortschritt kannst du unter Anfragen verfolgen."

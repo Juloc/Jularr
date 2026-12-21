@@ -64,7 +64,10 @@ public sealed class BackupPageTests : IDisposable
         return (response.StatusCode, await response.Content.ReadAsStringAsync(), response.Headers.Location?.ToString());
     }
 
-    private static (string, string)[] Settings(string interval, string keep, string folder) => [("interval", interval), ("keep", keep), ("folder", folder)];
+    private static (string, string)[] Settings(string interval, string keep, string folder, string version) => [("interval", interval), ("keep", keep), ("folder", folder), ("version", version)];
+
+    // the version the settings form is shown with
+    private static Task<string> VersionAsync(TestDatabase db) => OneAsync(db, """SELECT "Version"::text FROM "InstanceSettings" WHERE "Id" = 1""");
 
     [Fact]
     public async Task AdminSeesTheListWithTheReasonAndTheSettingsAndAMemberIsRefused()
@@ -216,28 +219,35 @@ public sealed class BackupPageTests : IDisposable
         Directory.CreateDirectory(newFolder);
 
         // no token, a member: nothing changes
-        var (noToken, _, _) = await PostAsync(app, Path, admin, false, Settings("6", "3", newFolder));
+        var (noToken, _, _) = await PostAsync(app, Path, admin, false, Settings("6", "3", newFolder, await VersionAsync(db)));
         Assert.NotEqual(HttpStatusCode.SeeOther, noToken);
-        var (byMember, _, _) = await PostAsync(app, Path, member, true, Settings("6", "3", newFolder));
+        var (byMember, _, _) = await PostAsync(app, Path, member, true, Settings("6", "3", newFolder, await VersionAsync(db)));
         Assert.NotEqual(HttpStatusCode.SeeOther, byMember);
         Assert.Equal(backup, await BackupSettingsAsync(db));
         Assert.Equal(others, await OthersAsync(db));
 
         // wrong values show the typed text again and change nothing
-        var (invalid, invalidBody, _) = await PostAsync(app, Path, admin, true, Settings("721", "0", "relative/path"));
+        var (invalid, invalidBody, _) = await PostAsync(app, Path, admin, true, Settings("721", "0", "relative/path", await VersionAsync(db)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid);
         Assert.Contains("value=\"721\"", invalidBody);
         Assert.Contains("value=\"relative/path\"", invalidBody);
         Assert.Contains("Außerhalb des erlaubten Bereichs", invalidBody);
         Assert.Contains("vollständigen Pfad", invalidBody);
-        var (unusable, unusableBody, _) = await PostAsync(app, Path, admin, true, Settings("6", "3", System.IO.Path.Combine(_root, "does-not-exist")));
+        var (unusable, unusableBody, _) = await PostAsync(app, Path, admin, true, Settings("6", "3", System.IO.Path.Combine(_root, "does-not-exist"), await VersionAsync(db)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, unusable);
         Assert.Contains("nicht beschreibbar", unusableBody);
         Assert.Equal(backup, await BackupSettingsAsync(db));
         Assert.Equal(others, await OthersAsync(db));
 
+        // another admin saved in between: the old version is refused and nothing changes
+        var stale = await VersionAsync(db);
+        await db.ExecAsync("""UPDATE "InstanceSettings" SET "Version" = "Version" + 1 WHERE "Id" = 1""");
+        var (refused, _, _) = await PostAsync(app, Path, admin, true, Settings("6", "3", newFolder, stale));
+        Assert.NotEqual(HttpStatusCode.SeeOther, refused);
+        Assert.Equal(backup, await BackupSettingsAsync(db));
+
         // one save changes the three backup settings and nothing else
-        var (status, _, location) = await PostAsync(app, Path, admin, true, Settings("6", "3", newFolder));
+        var (status, _, location) = await PostAsync(app, Path, admin, true, Settings("6", "3", newFolder, await VersionAsync(db)));
         Assert.Equal(HttpStatusCode.SeeOther, status);
         Assert.Equal(Path, location);
         Assert.Equal("6|3|" + newFolder, await BackupSettingsAsync(db));
@@ -245,7 +255,7 @@ public sealed class BackupPageTests : IDisposable
         Assert.Equal("Made-up home", await OneAsync(db, """SELECT "Name" FROM "InstanceSettings" WHERE "Id" = 1"""));
 
         // an empty folder goes back to the default
-        var (cleared, _, _) = await PostAsync(app, Path, admin, true, Settings("6", "3", ""));
+        var (cleared, _, _) = await PostAsync(app, Path, admin, true, Settings("6", "3", "", await VersionAsync(db)));
         Assert.Equal(HttpStatusCode.SeeOther, cleared);
         Assert.Equal("6|3", await BackupSettingsAsync(db));
         Assert.Equal(others, await OthersAsync(db));

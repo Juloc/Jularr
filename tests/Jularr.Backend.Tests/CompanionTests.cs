@@ -187,6 +187,31 @@ namespace Jularr.Backend.Tests
 
 
         [TestMethod]
+        public async Task Commands_AreLimitedPerController()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (tvToken, playbackId) = await PrepareTvAsync(host, storage.Path);
+            var grant = await PairAsync(host, tvToken, playbackId);
+            using var heartbeat = await host.SendAsAppAsync(HttpMethod.Put, OwnerPath(playbackId) + "/state", tvToken,
+                new CompanionReportStateDataV1(0, false, 0, 60_000));
+            Assert.AreEqual(HttpStatusCode.OK, heartbeat.StatusCode);
+
+            // a controller that sent its commands of this minute waits, on every host (the old limit was per address and only on the API)
+            await host.Fixture.RunSqlAsync("INSERT INTO \"PlaybackCompanionCommands\" (\"Id\", \"PlaybackSessionId\", \"ControllerGrantId\", \"Revision\", \"Action\", \"FinishedAt\", \"Succeeded\") " +
+                "SELECT gen_random_uuid(), session.\"Id\", '" + grant.Id + "', 1000 + n, 'play', now(), TRUE FROM \"PlaybackSessions\" AS session, generate_series(1, " + Jularr.Backend.Logic.Playback.CompanionLogic.CommandsPerMinute + ") AS n WHERE session.\"PublicId\" = '" + playbackId + "'");
+            using var refused = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/companion/" + grant.Id + "/commands",
+                new QueueCompanionCommandDataV1(Guid.NewGuid(), 0, "play", null));
+            StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "rate_limit_exceeded");
+
+            // a minute later it may send again
+            await host.Fixture.RunSqlAsync("UPDATE \"PlaybackCompanionCommands\" SET \"CreatedAt\" = now() - interval '2 minutes', \"ExpiresAt\" = now() - interval '1 minute'");
+            using var queued = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/companion/" + grant.Id + "/commands",
+                new QueueCompanionCommandDataV1(Guid.NewGuid(), 0, "play", null));
+            Assert.AreEqual(HttpStatusCode.OK, queued.StatusCode, await queued.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
         public async Task QueuedCommand_FromLoggedOutController_IsNeverDispatched()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
