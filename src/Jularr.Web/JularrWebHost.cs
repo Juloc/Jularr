@@ -56,6 +56,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
             new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
             new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
+            new Base.Ui.Place(Pages.RemotePage.Path, "remote.title", Base.Ui.Ic.Phone, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "remote.sub"),
         ],
     };
 
