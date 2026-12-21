@@ -76,7 +76,7 @@ internal sealed class StorageUses
 
 /// <summary>
 /// Storage: the storage connections as one card each (<c>/admin/storage</c>): the name and where it points, the state (reachable, asleep, unreachable) when Jularr last looked, the free space as a meter with figures, and what lives on it (libraries, download folders,
-/// the recycle bin) with links there; "Check" looks at the connection now and "Wake" (where the connection has a device to wake) sends the wake packet, both as post doors. "Edit" and "Add connection" lead to the old page until the form moves; "Remove" asks first
+/// the recycle bin) with links there; "Check" looks at the connection now and "Wake" (where the connection has a device to wake) sends the wake packet, both as post doors. "Edit" and "Add connection" lead to <see cref="StorageEditPage"/>; "Remove" asks first
 /// (<see cref="StorageDeletePage"/>). Libraries are still created under Library. The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 6)]
@@ -84,11 +84,12 @@ public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 re
 {
     public const string Path = "/admin/storage";
     internal const string OldPage = "/Admin/Storage";
-    internal const string AddPage = OldPage + "?protocol=Smb";
+    internal const string AddPage = StorageEditPage.New + "?protocol=smb";
     internal const string DownloadFolders = "/Admin/DownloadStorage";
     internal const string RecycleBin = "/Admin/Library/Versions";
     internal const int PageSize = 25;
 
+    /// <summary>The old detail page: paths on the connection, the Docker volume lines and the NAS's own administration live there until they move.</summary>
     internal static string EditPage(long id) => OldPage + "?storageMountId=" + id.ToString(CultureInfo.InvariantCulture);
 
     private IReadOnlyList<StorageMountDetailsV1> _mounts = [];
@@ -121,7 +122,7 @@ public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 re
         _ => ("paused", "storage.state.unknown"),
     };
 
-    private static string Problem(string code) => code is "permission_denied" or "probe_timeout" or "storage_not_mounted" or "storage_mount_changed" ? code : "storage_unavailable";
+    internal static string Problem(string code) => code is "permission_denied" or "probe_timeout" or "storage_not_mounted" or "storage_mount_changed" ? code : "storage_unavailable";
 
     private IComponent MountCard(StorageMountDetailsV1 mount)
     {
@@ -164,7 +165,7 @@ public sealed class StoragePage(BaseSessionBridge bridge, ReadStorageMountsV1 re
         {
             PostButton.Write(ref h, Path + "/" + id + "/check", "storage.check", ButtonKind.Quiet, Ic.Refresh);
             if (mount.WakeMacAddress is not null) PostButton.Write(ref h, Path + "/" + id + "/wake", "storage.wake", ButtonKind.Quiet, Ic.Bolt);
-            new LinkButton(EditPage(mount.Id), "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, Mini = true }.Write(ref h);
+            new LinkButton(StorageEditPage.Address(mount.Id), "common.edit", ButtonKind.Quiet) { IconName = Ic.Edit, Mini = true }.Write(ref h);
             new LinkButton(StorageDeletePage.Address(mount.Id), "storage.remove", ButtonKind.QuietDanger) { IconName = Ic.Trash, Mini = true }.Write(ref h);
         }));
 

@@ -17,8 +17,7 @@ namespace Jularr.Web.Pages;
 /// Media servers (the second tab of Integrations), first slice: one card per server (Plex, Jellyfin, Emby) with its state, the last sync, "Sync now" and "Disconnect" (the question is <see cref="MediaServerDisconnectPage"/>).
 /// Jellyfin and Emby: the address and the key in ONE form with ONE save (the owner, 2026-12-20): <see cref="SaveMediaServerV1"/> for each server whose address changed or whose key was typed, and the sync interval of the instance
 /// settings (<see cref="UpdateInstanceSettingsV1"/>, only that field, against the version the form was shown with). The backend's save also tests the server and stores it only when it answers, so "Test" is the same call for
-/// one server (a server that answers is stored). A key field never shows the stored key; empty keeps it (the service keeps the stored key on none). Plex is read-only here: its state, "Sync now", "Disconnect" and a link to the old
-/// host's Plex form (the steps come next). The user mapping is a table under the cards (read-only here: confirming a profile is still on the old page). Jellyfin and Emby need the modules ProgressSync and Library.
+/// one server (a server that answers is stored). A key field never shows the stored key; empty keeps it (the service keeps the stored key on none). Plex is read-only here: its state, "Sync now", "Disconnect" and a link to <see cref="PlexConnectPage"/> (the connection in steps). The user mapping is a table under the cards (read-only here: confirming a profile is still on the old page). Jellyfin and Emby need the modules ProgressSync and Library.
 /// The buttons inside the form post the form with <c>do=...</c> (a form cannot hold a form); Plex's stand outside it as post buttons.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 16384), Budget(Trips = 14)]
@@ -26,7 +25,6 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
     ReadPlexServerV1 readPlex, SyncPlexServerV1 syncPlex, ReadInstanceSettingsV1 readSettings, UpdateInstanceSettingsV1 updateSettings) : Page
 {
     public const string Path = IntegrationViews.Servers;
-    internal const string OldPlex = "/Admin/Providers?view=servers";
     private const string FormId = "servers-form";
     private const int MaxLinks = 200;
     private static readonly MediaServerType[] Types = [MediaServerType.Jellyfin, MediaServerType.Emby];
@@ -167,7 +165,7 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
             {
                 if (plex.ExternalId is not null) PostButton.Write(ref h, Path, "mediasrv.sync", ButtonKind.Quiet, Ic.Refresh, false, ("do", "plex-sync"));
                 if (plex.ExternalId is not null) new LinkButton(MediaServerDisconnectPage.Address("plex"), "mediasrv.disconnect", ButtonKind.QuietDanger) { IconName = Ic.Trash }.Write(ref h);
-                new LinkButton(OldPlex, "mediasrv.plex_connect", ButtonKind.Quiet).Write(ref h);
+                new LinkButton(PlexConnectPage.Path, "mediasrv.plex_connect", ButtonKind.Quiet).Write(ref h);
             })) { Id = "server-plex" });
 
         var children = new List<IComponent>();
