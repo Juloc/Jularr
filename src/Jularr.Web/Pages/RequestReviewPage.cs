@@ -125,7 +125,7 @@ public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
-        if (!RequestsPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Approved, version), c.Ct); }
@@ -150,7 +150,7 @@ public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 
     public override ValueTask Load(PageContext c)
     {
         if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _id) || _id <= 0) c.Fail(Error.NotFound("request_not_found", "No such request."));
-        if (!RequestsPage.TryVersion(c.Query("version"), out _version)) c.Fail(Error.Invalid("invalid", "The address could not be read."));
+        if (!RequestReviewPage.TryVersion(c.Query("version"), out _version)) c.Fail(Error.Invalid("invalid", "The address could not be read."));
         _back = Back(c.Query("back"), RequestReviewPage.Path);
         return ValueTask.CompletedTask;
     }
@@ -158,7 +158,7 @@ public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!long.TryParse(c.Route("id"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("request_not_found", "No such request."));
-        if (!RequestsPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        if (!RequestReviewPage.TryVersion(form.Get("version"), out var version)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await update.ExecuteAsync<UpdateResult>(new UpdateRequestParametersV1(id), new UpdateRequestDataV1(AcquisitionRequestStatusType.Rejected, version), c.Ct); }
