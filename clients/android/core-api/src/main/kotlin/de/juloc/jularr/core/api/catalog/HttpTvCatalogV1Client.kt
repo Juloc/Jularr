@@ -166,6 +166,22 @@ class HttpTvCatalogV1Client(
         ).objects { discoverCatalogItem() }
     }
 
+    override suspend fun discoverFiltered(query: TvDiscoverFilterQueryV1): TvDiscoverFilteredV1 =
+        readObject(TvCatalogV1Routes.DiscoverFiltered, "POST", query.toJson()).discoverFiltered()
+
+    override suspend fun discoverFilterOptions(scopeSlug: String): TvDiscoverFilterOptionsV1? {
+        require(scopeSlug.isNotBlank())
+        return try {
+            readObject(
+                TvCatalogV1Routes.DiscoverFilterOptions,
+                "POST",
+                JSONObject().put("scopeSlug", scopeSlug).put("includesNames", false),
+            ).discoverFilterOptions()
+        } catch (missing: AppApiException) {
+            if (missing.statusCode == 404) null else throw missing
+        }
+    }
+
     override suspend fun discoverSuggestions(query: String, scopeSlug: String?): List<TvDiscoverSuggestionV1> {
         require(query.isNotBlank())
         return readArray(

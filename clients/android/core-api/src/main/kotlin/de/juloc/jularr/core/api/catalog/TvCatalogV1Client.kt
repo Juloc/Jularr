@@ -43,6 +43,10 @@ interface TvCatalogV1Client {
     suspend fun discoverSearch(query: String, mediaTypeId: Int? = null, page: Int = 1): List<TvDiscoverItemV1>
     suspend fun discoverCatalogSearch(mediaTypeId: Int, query: String, mediaSubtypeId: Int? = null): List<TvDiscoverCatalogItemV1>
     suspend fun discoverCatalogFeed(mediaTypeId: Int, feedTypeId: Int, mediaSubtypeId: Int? = null): List<TvDiscoverCatalogItemV1>
+    /** A page narrowed by Discover's filter, in the chosen order; empty on a server that is older and has no filter. */
+    suspend fun discoverFiltered(query: TvDiscoverFilterQueryV1): TvDiscoverFilteredV1 = TvDiscoverFilteredV1(emptyList(), emptyList())
+    /** What a scope's filter offers; null on a server that is older and has no filter. */
+    suspend fun discoverFilterOptions(scopeSlug: String): TvDiscoverFilterOptionsV1? = null
     suspend fun discoverSuggestions(query: String, scopeSlug: String? = null): List<TvDiscoverSuggestionV1>
     suspend fun requestLocales(): List<TvRequestLocaleV1>
     /** Imports the Work's details on first open; true when they are unavailable. */
