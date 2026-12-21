@@ -43,6 +43,17 @@ public static class JoinData
     /// <summary>The account of the person: the one they have already, or a new one. Null while Jularr has no first owner (nothing is written).</summary>
     public static async ValueTask<long?> JoinAsync(SqlTx tx, Guid person, string name, string roleKey, CancellationToken ct)
     {
+        // Jularr's triggers name their tables without a schema: for these statements the transaction's path is Jularr's own, then base's path again for the rest of base's work
+        var path = (await tx.QueryAsync("SELECT current_setting('search_path')", r => r.GetString(0), ct))[0];
+        await tx.QueryAsync("SELECT set_config('search_path', 'public', true)", r => r.GetString(0), ct);
+        // a failing statement ends base's transaction anyway (nothing is kept), so the path is put back only after success
+        var account = await WriteAsync(tx, person, name, roleKey, ct);
+        await tx.QueryAsync("SELECT set_config('search_path', $1, true)", r => r.GetString(0), ct, path);
+        return account;
+    }
+
+    private static async ValueTask<long?> WriteAsync(SqlTx tx, Guid person, string name, string roleKey, CancellationToken ct)
+    {
         // the first owner was made by the setup's start (or the old setup); the row stays shared-locked against that start to the end of base's transaction
         var ready = await tx.QueryAsync("""SELECT "OwnerCreatedAt" IS NOT NULL FROM public."InstanceSetupState" WHERE "Id" = 1 FOR SHARE""", r => r.GetBoolean(0), ct);
         if (ready is not [true]) return null;
