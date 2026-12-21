@@ -7,8 +7,10 @@ namespace Jularr.Backend.Data.Admin.Library.V1
 {
     public sealed class ReadLibraryFilesParametersV1 : BaseParameters
     {
-        public ReadLibraryFilesParametersV1(long? libraryRootId = null, bool onlyUnmatched = true, int page = 1, int pageSize = 25)
+        public ReadLibraryFilesParametersV1(long? libraryRootId = null, bool onlyUnmatched = true, int page = 1, int pageSize = 25, string? search = null, int presence = 0)
         {
+            Search = search;
+            Presence = presence;
             LibraryRootId = libraryRootId;
             OnlyUnmatched = onlyUnmatched;
             Page = page;
@@ -20,6 +22,13 @@ namespace Jularr.Backend.Data.Admin.Library.V1
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.OnlyUnmatched))]
         public bool OnlyUnmatched { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Search), false)]
+        public string? Search { get; }
+
+        // 0 all, 1 present, 2 missing.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Presence))]
+        public int Presence { get; }
 
         public int Page { get; }
         public int PageSize { get; }
