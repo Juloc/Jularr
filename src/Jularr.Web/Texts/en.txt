@@ -504,3 +504,4 @@ wanted.state.downloading = Downloading
 wanted.state.requested = Searching
 wanted.hint.search = Search started.
 wanted.hint.nothing = Nothing to search.
+err.jularr_not_ready = Jularr cannot make your account right now. Its setup is not finished yet, or try again in a moment.
