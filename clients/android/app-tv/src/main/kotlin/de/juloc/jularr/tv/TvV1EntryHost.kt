@@ -18,8 +18,11 @@ import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.DiscoveredJularrServer
 import de.juloc.jularr.core.model.InstanceCapabilities
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Clean-start authentication gate for the original TV app. Reuses the original setup and
@@ -32,6 +35,7 @@ import kotlinx.coroutines.isActive
 fun TvV1EntryHost(
     settings: TvServerSettings,
     session: TvV1DeviceSession,
+    capabilityStore: TvCapabilitiesStore,
     onAuthenticated: @Composable (
         String, InstanceCapabilities, () -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit
     ) -> Unit,
@@ -45,6 +49,11 @@ fun TvV1EntryHost(
     var discovered by remember { mutableStateOf<List<DiscoveredJularrServer>>(emptyList()) }
     var discovering by remember { mutableStateOf(false) }
     var discoveryRevision by remember { mutableStateOf(0) }
+    val refreshStored = remember { AtomicBoolean(false) }
+    suspend fun storeCapabilities(restored: InstanceCapabilities) {
+        val key = tvAccountKey(requireNotNull(origin), session.accountKey)
+        withContext(Dispatchers.IO) { capabilityStore.write(key, restored) }
+    }
 
     // LAN discovery is best-effort: manual URL setup stays available throughout.
     LaunchedEffect(phase, discoveryRevision) {
@@ -68,10 +77,19 @@ fun TvV1EntryHost(
             TvV1EntryPhase.Restoring -> {
                 try {
                     session.selectServer(requireNotNull(origin))
+                    val key = tvAccountKey(requireNotNull(origin), session.accountKey)
+                    val stored = if (session.hasDeviceToken) withContext(Dispatchers.IO) { capabilityStore.read(key) } else null
+                    if (stored != null) {
+                        capabilities = stored
+                        refreshStored.set(true)
+                        phase = TvV1EntryPhase.Authenticated
+                        return@LaunchedEffect
+                    }
                     val restored = session.restore()
                     if (restored == null) {
                         phase = TvV1EntryPhase.Pairing
                     } else {
+                        storeCapabilities(restored)
                         capabilities = restored
                         phase = TvV1EntryPhase.Authenticated
                     }
@@ -97,9 +115,11 @@ fun TvV1EntryHost(
                                 delay(5_000L)
                                 val claimed = session.claimPairing(started.pairingId)
                                 if (claimed.isPaired) {
-                                    capabilities = requireNotNull(session.restore()) {
+                                    val paired = requireNotNull(session.restore()) {
                                         "The paired device no longer has a valid session."
                                     }
+                                    storeCapabilities(paired)
+                                    capabilities = paired
                                     phase = TvV1EntryPhase.Authenticated
                                     return@LaunchedEffect
                                 }
@@ -123,6 +143,25 @@ fun TvV1EntryHost(
         }
     }
 
+    // A start from stored capabilities opens at once; the server is asked in the background afterwards.
+    LaunchedEffect(phase) {
+        if (phase != TvV1EntryPhase.Authenticated || !refreshStored.getAndSet(false)) return@LaunchedEffect
+        val current = capabilities ?: return@LaunchedEffect
+        when (val result = refreshCapabilities(current) { session.restore() }) {
+            TvCapabilitiesRefresh.Unchanged, TvCapabilitiesRefresh.Unreachable -> Unit
+            is TvCapabilitiesRefresh.Changed -> {
+                storeCapabilities(result.capabilities)
+                capabilities = result.capabilities
+            }
+            TvCapabilitiesRefresh.Expired -> {
+                capabilityStore.deleteAll()
+                pairing = null
+                capabilities = null
+                phase = TvV1EntryPhase.Pairing
+            }
+        }
+    }
+
     when (phase) {
         TvV1EntryPhase.Setup -> TvSetupScreen(
             initialOrigin = origin.orEmpty(),
@@ -133,6 +172,7 @@ fun TvV1EntryHost(
             onDiscoverAgain = { discoveryRevision++ },
             onConnect = { entered ->
                 // TvSetupScreen validates the address before it calls this callback.
+                capabilityStore.deleteAll()
                 origin = TvServerOrigin.normalize(entered)
                 settings.origin = origin
                 pairing = null
@@ -207,6 +247,7 @@ fun TvV1EntryHost(
             requireNotNull(capabilities),
             {
                 // A revoked bearer cannot reuse an authenticated catalog screen.
+                capabilityStore.deleteAll()
                 pairing = null
                 capabilities = null
                 phase = TvV1EntryPhase.Pairing
@@ -214,15 +255,18 @@ fun TvV1EntryHost(
             {
                 // Changing profiles rotates the device bearer; reload permissions and
                 // discard the previous profile's cached library/continue data.
+                capabilityStore.deleteAll()
                 capabilities = null
                 phase = TvV1EntryPhase.Restoring
             },
             {
+                capabilityStore.deleteAll()
                 capabilities = null
                 pairing = null
                 phase = TvV1EntryPhase.Pairing
             },
             {
+                capabilityStore.deleteAll()
                 capabilities = null
                 pairing = null
                 phase = TvV1EntryPhase.Setup

@@ -202,7 +202,7 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
     }
 
     // the categories that have words in the texts; another one shows its key
-    private static readonly HashSet<string> MediaKeys = ["Movie", "Series", "Book", "Anime", "Manga", "LightNovel", "Music", "Game"];
+    internal static readonly HashSet<string> MediaKeys = ["Movie", "Series", "Book", "Anime", "Manga", "LightNovel", "Music", "Game"];
 }
 
 /// <summary>The question before a rule is deleted (DIALOG-01): the people who use it fall back to the default rule. The default rule cannot be deleted and the page says so.</summary>

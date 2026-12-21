@@ -335,11 +335,21 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed class LibraryFileFilterData : BaseData
     {
-        public LibraryFileFilterData(long? libraryRootId, bool onlyUnmatched)
+        public LibraryFileFilterData(long? libraryRootId, bool onlyUnmatched, string? search = null, int presence = 0)
         {
             LibraryRootId = libraryRootId;
             OnlyUnmatched = onlyUnmatched;
+            Search = search;
+            Presence = presence;
         }
+
+        // A part of the path or of the work's title; empty reads all.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Search), false)]
+        public string? Search { get; }
+
+        // 0 all, 1 present, 2 missing.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Presence))]
+        public int Presence { get; }
 
         [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id), false)]
         public long? LibraryRootId { get; }
