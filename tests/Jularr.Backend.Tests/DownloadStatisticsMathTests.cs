@@ -64,5 +64,36 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(DownloadStatisticsMath.UptimeSeconds(true, null, Now));
             Assert.IsNull(DownloadStatisticsMath.UptimeSeconds(true, Now.AddSeconds(5), Now), "A start in the future says nothing.");
         }
+
+        [TestMethod]
+        public void CounterDelta_IsWhatMoved_ZeroForTheFirstLook_AndTheNewValueAfterARestart()
+        {
+            Assert.AreEqual(250L, DownloadStatisticsMath.CounterDelta(1000, 1250));
+            Assert.AreEqual(0L, DownloadStatisticsMath.CounterDelta(1000, 1000));
+            Assert.AreEqual(0L, DownloadStatisticsMath.CounterDelta(null, 987654), "No earlier value: no delta.");
+            Assert.AreEqual(40L, DownloadStatisticsMath.CounterDelta(1000, 40), "A counter that went down is a restart: the new value moved.");
+            Assert.AreEqual(0L, DownloadStatisticsMath.CounterDelta(1000, 0));
+        }
+
+        [TestMethod]
+        public void TrafficSeries_IsOneValuePerBucketOfTheLastDay_AlignedWithTheSpeedSeries()
+        {
+            var current = DownloadStatisticsMath.BucketStart(Now);
+            var series = DownloadStatisticsMath.TrafficSeries(
+            [
+                (current, 300),
+                (current.AddMinutes(-5), 10),
+                (current.AddHours(-23).AddMinutes(-55), 70),
+                (current.AddHours(-24), 999),
+                (current.AddMinutes(5), 999),
+                (current.AddMinutes(-2), 999)
+            ], Now);
+            Assert.AreEqual(288, series.Length);
+            Assert.AreEqual(300, series[^1]);
+            Assert.AreEqual(10, series[^2]);
+            Assert.AreEqual(70, series[0]);
+            Assert.AreEqual(380, series.Sum(), "Rows outside the 24 hours or off the bucket marks are left out.");
+            Assert.AreEqual(DownloadStatisticsMath.Series([(current, 300, 1)], Now).Length, series.Length);
+        }
     }
 }

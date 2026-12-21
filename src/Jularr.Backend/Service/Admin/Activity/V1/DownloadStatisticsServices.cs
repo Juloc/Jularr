@@ -156,11 +156,30 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     profile."Id"
                 LIMIT 100;
                 """;
+            var trafficSql = new SqlStatement();
+            trafficSql.Statement =
+                """
+                SELECT
+                    sample."VpnProfileId",
+                    sample."BucketStart",
+                    sample."ReceivedBytes",
+                    sample."SentBytes"
+                FROM
+                    "VpnTrafficSamples" AS sample
+                WHERE
+                    sample."BucketStart" >= @From;
+                """;
+            trafficSql.Parameters.Add(window);
+            var traffic = !granted.Contains("instance.settings.read") ? Enumerable.Empty<VpnTrafficRowData>().ToLookup(row => row.VpnProfileId)
+                : (await Context.ReadSql.ReadListAsync<VpnTrafficRowData>(trafficSql, CancellationToken)).ToLookup(row => row.VpnProfileId);
             var tunnels = (!granted.Contains("instance.settings.read") ? [] : await Context.ReadSql.ReadListAsync<VpnProfileNameData>(vpnSql, CancellationToken)).Select(profile =>
             {
                 var tunnel = _tunnels.Read(profile.Id);
                 return new DownloadTunnelV1(profile.Id, profile.Name, tunnel.Phase, tunnel.StartedAt,
-                    DownloadStatisticsMath.UptimeSeconds(tunnel.Phase == VpnTunnelPhase.Connected, tunnel.StartedAt, now), tunnel.ReceivedBytes, tunnel.SentBytes);
+                    DownloadStatisticsMath.UptimeSeconds(tunnel.Phase == VpnTunnelPhase.Connected, tunnel.StartedAt, now), tunnel.ReceivedBytes, tunnel.SentBytes,
+                    tunnel.ExitCountryCode?.Trim().ToUpperInvariant() is { Length: > 0 } country ? country : null,
+                    new DownloadTrafficV1(DownloadStatisticsMath.TrafficSeries(traffic[profile.Id].Select(row => (row.BucketStart, row.ReceivedBytes)), now),
+                        DownloadStatisticsMath.TrafficSeries(traffic[profile.Id].Select(row => (row.BucketStart, row.SentBytes)), now)));
             });
 
             return new DownloadStatisticsV1(DownloadStatisticsMath.BucketMinutes, start, new BaseDataList<DownloadClientSpeedV1>(speeds), new BaseDataList<DownloadDayV1>(days),
@@ -171,10 +190,12 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
     // The download worker's pass takes each client's pace into the 5-minute bucket it is in, so the overview graphs have a day of speed to draw.
     public sealed class RecordDownloadSpeedsV1 : SystemService<AcquisitionCycleParametersV1, NoData>
     {
+        private readonly VpnTunnels _tunnels;
         private readonly TimeProvider _time;
 
-        internal RecordDownloadSpeedsV1(TimeProvider time)
+        internal RecordDownloadSpeedsV1(VpnTunnels tunnels, TimeProvider time)
         {
+            _tunnels = tunnels;
             _time = time;
         }
 
@@ -186,8 +207,12 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override async Task<IServiceOutput> OnExecute()
         {
             var now = _time.GetUtcNow().UtcDateTime;
+            var traffic = _tunnels.TakeTrafficDeltas();
             var saved = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
+                // What the tunnels moved since the last pass, every pass, apart from whether a client is switched on.
+                await ctx.SaveVpnTrafficSamplesAsync(new VpnTrafficSaveData([.. traffic.Select(t => t.ProfileId)], [.. traffic.Select(t => t.Received)], [.. traffic.Select(t => t.Sent)],
+                        DownloadStatisticsMath.BucketStart(now), DownloadStatisticsMath.RetentionCutoff(now)), ct);
                 var rates = await ctx.ReadDownloadClientRatesAsync(ct);
                 if (rates.Count == 0) return false;
                 await ctx.SaveDownloadSpeedSamplesAsync(new DownloadSpeedSaveData([.. rates.Select(rate => ReadDownloadClientsV1.Key(rate.DownloadClientKindId, rate.AcquisitionConnectionId))],
