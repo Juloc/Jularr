@@ -47,15 +47,16 @@ internal object TvCardSize {
     val PosterWidth: Dp = 136.dp
     val WideWidth: Dp = 224.dp
     val RowSpacing: Dp = 20.dp
-    val Corner: Dp = 7.dp
+    val Corner: Dp = 8.dp
     val PosterCaptionHeight: Dp = 30.dp
     val PosterCaptionWidth: Dp = 220.dp
     val WideCaptionHeight: Dp = 58.dp
 
-    /** Clears the focus ring of the grown card. */
+    /** Clears the grown card. */
     val CaptionGap: Dp = 12.dp
     val ProgressHeight: Dp = 3.dp
-    val ProgressInset: Dp = 8.dp
+    val ProgressInset: Dp = 7.dp
+    val ProgressBottom: Dp = 6.dp
     val MarkSize: Dp = 18.dp
     val MarkInset: Dp = 5.dp
     val MarkIcon: Dp = 12.dp
@@ -67,7 +68,7 @@ internal object TvCardSize {
 private val CardShape = RoundedCornerShape(TvCardSize.Corner)
 
 /**
- * A card the remote can land on: it grows a little and gets a white ring with a gap, nothing else.
+ * A card the remote can land on: it grows a little and gets one thin light line on its edge, nothing else.
  * Only this card recomposes when it gains or loses focus.
  */
 @Composable
@@ -82,8 +83,8 @@ private fun TvMediaCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scale = animateFloatAsState(if (focused) TvFocusRing.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
-    val ring = MaterialTheme.colorScheme.onSurface
+    val scale = animateFloatAsState(if (focused) TvCardFocus.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
+    val line = MaterialTheme.colorScheme.inverseSurface
     val surface = MaterialTheme.colorScheme.surfaceVariant
     Column(modifier) {
         Box(
@@ -99,9 +100,9 @@ private fun TvMediaCard(
                     scaleX = scale.value
                     scaleY = scale.value
                 }
-                .tvFocusRing(ring, TvCardSize.Corner) { focused }
                 .clip(CardShape)
                 .background(surface)
+                .tvEdgeLine(line, TvCardSize.Corner) { focused }
                 .clickable(interactionSource = null, indication = null, onClick = onClick),
             content = content,
         )
@@ -210,12 +211,12 @@ internal fun TvWideCard(
         )
         if (progress != null) {
             Box(
-                Modifier.align(Alignment.BottomStart).padding(TvCardSize.ProgressInset).fillMaxWidth().height(TvCardSize.ProgressHeight)
-                    .background(Color.White.copy(alpha = 0.3f), CircleShape),
+                Modifier.align(Alignment.BottomStart).padding(horizontal = TvCardSize.ProgressInset, vertical = TvCardSize.ProgressBottom).fillMaxWidth().height(TvCardSize.ProgressHeight)
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), CircleShape),
             ) {
                 Box(
                     Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(MaterialTheme.colorScheme.inverseSurface, CircleShape),
                 )
             }
         }

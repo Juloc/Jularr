@@ -53,25 +53,23 @@ fun Modifier.tvFocusIndication(
 fun Modifier.reportFocus(onFocused: (Boolean) -> Unit): Modifier =
     this.onFocusChanged { onFocused(it.isFocused) }
 
-/** The ring around whatever has the remote: a plain stroke with a gap, no glow and no shadow. */
-internal object TvFocusRing {
-    val Stroke = 4.dp
-    val Gap = 2.dp
-    const val Scale = 1.05f
+/** How a card shows the remote: it grows a little and a thin light line sits right on its edge. */
+internal object TvCardFocus {
+    val Line = 2.dp
+    const val Scale = 1.07f
 }
 
-/** Draws the focus ring outside the bounds, around a shape with [corner] radius, while [focused] is true; the state is read at draw time only. */
-internal fun Modifier.tvFocusRing(color: Color, corner: Dp, focused: () -> Boolean): Modifier = drawWithContent {
+/** Draws the focus line on the inside of the edge, over the content, around a shape with [corner] radius; [focused] is read at draw time only. */
+internal fun Modifier.tvEdgeLine(color: Color, corner: Dp, focused: () -> Boolean): Modifier = drawWithContent {
     drawContent()
     if (focused()) {
-        val stroke = TvFocusRing.Stroke.toPx()
-        val grow = TvFocusRing.Gap.toPx() + stroke / 2
+        val line = TvCardFocus.Line.toPx()
         drawRoundRect(
             color = color,
-            topLeft = Offset(-grow, -grow),
-            size = Size(size.width + 2 * grow, size.height + 2 * grow),
-            cornerRadius = CornerRadius(corner.toPx() + grow),
-            style = Stroke(stroke),
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(size.width - line, size.height - line),
+            cornerRadius = CornerRadius(corner.toPx() - line / 2),
+            style = Stroke(line),
         )
     }
 }
