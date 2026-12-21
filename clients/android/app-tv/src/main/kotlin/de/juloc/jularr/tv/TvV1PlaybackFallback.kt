@@ -4,7 +4,7 @@ import androidx.media3.common.PlaybackException
 import de.juloc.jularr.core.api.playback.TvPlaybackV1Capabilities
 
 /** What the player reported when it stopped: the Media3 error code and the MIME type of the format it was decoding. */
-internal data class TvPlaybackFailure(val errorCode: Int, val mimeType: String?)
+data class TvPlaybackFailure(val errorCode: Int, val mimeType: String?)
 
 internal sealed interface TvPlaybackFallback {
     /** Start a new session without [codec] (a server codec name such as `hevc`), from the last position. */
