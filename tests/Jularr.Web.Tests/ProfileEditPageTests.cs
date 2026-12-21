@@ -18,7 +18,7 @@ public sealed class ProfileEditPageTests
     private static async Task<string> OneAsync(TestDatabase db, string sql) => (await db.ColumnAsync(sql)).Single();
 
     private static (string, string)[] Fields(string version, string name, params (string, string)[] more) =>
-        [("version", version), ("name", name), ("kinds", "Movie"), ("qualities", "Bluray-1080p"), ("qualities", "WEBDL-1080p"), ("upgrade", "1"), ("cutoff", "WEBDL-1080p"), ("minscore", "0"), .. more];
+        [("version", version), ("name", name), ("kinds", "Movie"), ("qshown", "Bluray-1080p"), ("qshown", "WEBDL-1080p"), ("upgrade", "1"), ("cutoff", "WEBDL-1080p"), ("minscore", "0"), .. more];
 
     [Fact]
     public async Task AdminSeesTheFormAndAMemberGetsNoAccess()
@@ -33,7 +33,8 @@ public sealed class ProfileEditPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/profiles/" + id, admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("value=\"Made-up edit profile\"", body);
-        Assert.Contains("name=\"qualities\"", body);
+        Assert.Contains("name=\"qshown\"", body);
+        Assert.Contains("name=\"qmove\"", body);
         Assert.Contains("Upgrade bis", body);
         Assert.Contains("href=\"/admin/profiles/" + id + "/delete\"", body);
         Assert.DoesNotContain("<style", body);
@@ -99,6 +100,12 @@ public sealed class ProfileEditPageTests
         Assert.Contains("value=\"-7\"", body);
         Assert.Contains("value=\"Bluray-1080p\" checked", body);
         Assert.Contains("name=\"name\"", body);
+        Assert.Equal("Made-up edit profile", await OneAsync(db, $"""SELECT "Name" FROM "AcquisitionProfiles" WHERE "Id" = {id}"""));
+
+        // a pressed move shows the form again with the typed name and saves nothing
+        var (moved, movedBody, _) = await RequestRulesPageTests.PostAsync(app, "/admin/profiles/" + id, admin, true, Fields(version, "Made-up typed name", ("qmove", "Bluray-1080p:down")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, moved);
+        Assert.Contains("value=\"Made-up typed name\"", movedBody);
         Assert.Equal("Made-up edit profile", await OneAsync(db, $"""SELECT "Name" FROM "AcquisitionProfiles" WHERE "Id" = {id}"""));
 
         // upgrades without a quality to stop at are refused the same way

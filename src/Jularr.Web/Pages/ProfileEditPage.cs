@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The quality profile form, for a new profile (<c>/admin/profiles/new?kind=Movie</c>, without a kind it asks for the media type first) and an existing one (<c>/admin/profiles/{id}</c>): one form, one save. A failed save shows every typed value again with the
-/// error. Allowed qualities are a list of check boxes in the profile's own order (base has no ordered-list editor, so the order is kept as it is and not edited here) and "upgrade until" is a choice among them. The score of every custom format is a number in a folded card.
+/// error. Allowed qualities are a base SortableList: the order of the profile (best first, saved as its quality order) and a switch per quality for what is allowed and "upgrade until" is a choice among them. The score of every custom format is a number in a folded card.
 /// What the form does not show (size limits, quality groups, the cut-off and upgrade scores, languages, the switches for sources, codec and size) stays as the profile has it. Called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(ProfileViews.Profiles + "/{id}", DownloadsPage.Permission, MaxBody = 32768), Budget(Trips = 8)]
@@ -30,6 +30,7 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
     private AcquisitionProfileDetailsV1? _profile;
     private HashSet<string> _enabled = [];
     private List<CustomFormatDetailsV1> _formats = [];
+    private SortableList.Result? _sort; // the order and ticks of the last post, shown again
 
     // "new" or a positive id
     private static bool TryKey(string? key, out bool isNew, out long id)
@@ -148,9 +149,11 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         if (!CheckList.TryRead(form, "default", kindRows, out var defaultValues) || defaultValues.Any(value => !kindValues.Contains(value))) wrong["default"] = "invalid";
 
         var order = QualityOrder(profile, family);
-        var qualityRows = order.Select(quality => new CheckRow(quality, null, false, QualityLabel(profile, quality))).ToArray();
-        if (!CheckList.TryRead(form, "qualities", qualityRows, out var allowed)) wrong["qualities"] = "invalid";
-        else if (allowed.Count == 0) wrong["qualities"] = "required";
+        var sort = SortableList.Read(form, "qorder", "qshown", "qmove", order);
+        _sort = sort;
+        var allowed = sort.Shown;
+        if (sort.Moved) return PageResult.Again(new Error(ErrorKind.Invalid, "moved", "The order changed.", TextKey: "pedit.moved"));
+        if (allowed.Count == 0) return PageResult.Again(new Error(ErrorKind.Invalid, "required", "No quality is allowed.", TextKey: "pedit.err.no_quality"));
 
         var upgrade = form.Get("upgrade") == "1";
         var cutoff = form.Get("cutoff");
@@ -188,7 +191,7 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
 
         AcquisitionMediaKind[] Kinds(IReadOnlyList<string> values) => [.. values.Select(value => Enum.Parse<AcquisitionMediaKind>(value))];
         var data = new SaveAcquisitionProfileDataV1(name, Kinds(kindValues), Kinds(defaultValues), [.. allowed], upgrade, upgrade ? cutoff : null, profile?.MinimumSizeMb, profile?.MaximumSizeMb, version,
-            profile?.QualityOrder, profile?.QualityGroups, new BaseDataList<CustomFormatScoreV1>(scores), minimumScore, profile?.CutoffFormatScore ?? 0, profile?.MinimumUpgradeFormatScore ?? 1, profile?.LanguageOrder,
+            [.. sort.Order], profile?.QualityGroups, new BaseDataList<CustomFormatScoreV1>(scores), minimumScore, profile?.CutoffFormatScore ?? 0, profile?.MinimumUpgradeFormatScore ?? 1, profile?.LanguageOrder,
             profile?.LanguageFallback ?? LanguageFallbackType.Any, profile?.GoodGroupScore ?? GoodGroupScore,
             profile?.BadGroupScore ?? BadGroupScore, profile?.BlockBadSources ?? true,
             profile?.CodecPreference ?? CodecPreference.Any, profile?.SizePreference ?? SizePreference.Any);
@@ -223,9 +226,9 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         var own = profile?.MediaKinds ?? [_newKind!.Value];
         var kindRows = KindsOf(family, _enabled, own).Select(kind => new CheckRow(kind.ToString(), KindKey(kind), own.Contains(kind))).ToArray();
         var defaultRows = kindRows.Select(row => row with { On = profile?.DefaultFor.Any(kind => kind.ToString() == row.Value) ?? false }).ToArray();
-        var order = QualityOrder(profile, family);
-        var allowed = profile?.AllowedQualities ?? ProfileQualities.StartingQualities(family);
-        var qualityRows = order.Select(quality => new CheckRow(quality, null, allowed.Contains(quality, StringComparer.OrdinalIgnoreCase), QualityLabel(profile, quality))).ToArray();
+        var order = _sort?.Order.ToArray() ?? QualityOrder(profile, family);
+        var allowed = _sort?.Shown ?? profile?.AllowedQualities ?? ProfileQualities.StartingQualities(family);
+        var sortItems = order.Select(quality => new SortItem(quality, null, allowed.Contains(quality, StringComparer.OrdinalIgnoreCase), QualityLabel(profile, quality))).ToArray();
         var upgrade = profile?.UpgradeAllowed ?? ProfileQualities.StartingCutoff(family) is not null;
         var cutoff = profile is null ? ProfileQualities.StartingCutoff(family) : profile.UpgradeCutoffQuality;
         var cutoffChoices = new[] { new Choice("", "pedit.cutoff_none") }.Concat(order.Select(quality => new Choice(quality, "", Text: QualityLabel(profile, quality)))).ToArray();
@@ -237,8 +240,8 @@ public sealed class ProfileEditPage(BaseSessionBridge bridge, ReadAcquisitionPro
         children.Add(new FormControl("name", "pedit.name", Form, ControlKind.Text, 100, profile?.Name ?? "").Required());
         children.Add(new CheckList("kinds", "pedit.kinds", Form, kindRows));
         children.Add(new CheckList("default", "pedit.default", Form, defaultRows));
-        children.Add(new CheckList("qualities", "pedit.qualities", Form, qualityRows));
         children.Add(new Muted(new Say("pedit.order_info")));
+        children.Add(new SortableList("qorder", "qshown", "qmove", "pedit.qualities", sortItems));
         children.Add(new FormSwitch("upgrade", "pedit.upgrade", Form, upgrade));
         children.Add(new FormSelect("cutoff", "pedit.cutoff", Form, cutoffChoices, cutoff ?? ""));
         children.Add(new FormControl("minscore", "pedit.min_score", Form, ControlKind.Number, 0, Number(profile?.MinimumFormatScore ?? 0)).Hint("pedit.min_score_hint").Range("-1000000", "1000000"));
