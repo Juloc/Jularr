@@ -15,7 +15,7 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// Settings area "Remote" (<c>/settings/remote</c>), what the old Companion page does without script: a phone claims the invite a TV shows (the form posts the invite, which never goes into an address or a log), then plays, pauses, seeks and disconnects that player.
 /// The grant id is already part of the old API's addresses, so the page after a claim is <c>?grant=&lt;id&gt;</c>: it reads the state of the player (<see cref="ReadCompanionStateV1"/>) and every action is a post. A grant that is gone, ended or not this person's shows the claim form with a short notice.
-/// Everything runs through the backend services as the account the base person maps to (<see cref="BaseSessionBridge"/>); the modules Library and Playback must be on. Base has no per-page rate limit, so the old "companion-*" limits are not repeated here; an invite is an unpredictable one-use secret.
+/// Everything runs through the backend services as the account the base person maps to (<see cref="BaseSessionBridge"/>); the modules Library and Playback must be on. The backend limits commands per controller (30 a minute, on every host); an invite is an unpredictable one-use secret.
 /// The state does not update by itself: base's live region follows a stream that nothing publishes the TV's reports to, and <see cref="NoScriptRefresh"/> would only work without script and would wipe a typed position; a "Refresh" link reads it again.
 /// </summary>
 // eight trips: the mapped account, the capabilities, the state (the claim, the command and the revoke take a few more of their own)
