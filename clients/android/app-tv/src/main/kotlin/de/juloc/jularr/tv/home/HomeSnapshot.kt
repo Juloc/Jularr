@@ -1,13 +1,9 @@
 package de.juloc.jularr.tv.home
 
+import de.juloc.jularr.tv.TvJsonFiles
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
 
 /**
  * The last Home that loaded well, as a small versioned JSON text, so the next start shows something at once.
@@ -147,41 +143,16 @@ internal object HomeSnapshotCodec {
 }
 
 /** The snapshot files in the app's private cache folder, one per server and account. */
-internal class HomeSnapshotStore(private val directory: File) {
-    fun read(accountKey: String): HomeData? {
-        val file = fileOf(accountKey)
-        if (!file.isFile) return null
-        val text = try {
-            file.readText()
-        } catch (_: IOException) {
-            return null
-        }
-        return HomeSnapshotCodec.decode(accountKey, text)
-    }
+internal class HomeSnapshotStore(private val files: TvJsonFiles) {
+    fun read(accountKey: String): HomeData? =
+        files.read(fileOf(accountKey))?.let { HomeSnapshotCodec.decode(accountKey, it) }
 
     fun write(accountKey: String, data: HomeData) {
         if (data.layout == null) return
-        val target = fileOf(accountKey)
-        val temporary = File(directory, "${target.name}.tmp")
-        try {
-            directory.mkdirs()
-            temporary.writeText(HomeSnapshotCodec.encode(accountKey, data))
-            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: IOException) {
-            temporary.delete()
-        }
+        files.write(fileOf(accountKey), HomeSnapshotCodec.encode(accountKey, data))
     }
 
-    fun deleteAll() {
-        directory.listFiles()?.forEach { it.delete() }
-    }
+    fun deleteAll() = files.deleteAll()
 
-    private fun fileOf(accountKey: String) = File(directory, "home-$accountKey.json")
-
-    companion object {
-        /** A name for one server and account that says nothing about either. */
-        fun keyOf(serverOrigin: String, account: String?): String =
-            MessageDigest.getInstance("SHA-256").digest("$serverOrigin\n${account.orEmpty()}".toByteArray())
-                .joinToString("") { "%02x".format(it) }
-    }
+    private fun fileOf(accountKey: String) = "home-$accountKey.json"
 }

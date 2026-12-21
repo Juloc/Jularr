@@ -114,8 +114,11 @@ internal class HomeViewModel(
         continueJob = viewModelScope.launch {
             val part = repository.refreshContinue()
             if (part is HomePart.Failed && part.error != HomeError.Unauthorized) return@launch
+            val before = data
             apply(part)
             publish()
+            val changed = data
+            if (changed != before && !closed) withContext(io) { snapshots.write(accountKey, changed) }
         }
     }
 
@@ -127,7 +130,7 @@ internal class HomeViewModel(
                 nextPage = if (part.hasMore) 2 else null
             }
             is HomePart.Continue -> data = data.copy(continueItems = part.cards)
-            is HomePart.Feeds -> data = data.copy(feeds = part.feeds)
+            is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final)
             is HomePart.Failed -> when {
                 part.error == HomeError.Unauthorized -> unauthorizedEvents.trySend(Unit)
                 part.source == HomePart.Source.Feeds -> Unit

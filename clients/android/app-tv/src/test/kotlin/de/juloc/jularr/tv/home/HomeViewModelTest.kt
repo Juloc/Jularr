@@ -1,5 +1,7 @@
 package de.juloc.jularr.tv.home
 
+import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.tvAccountKey
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.DeviceTokenStore
 import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
@@ -37,8 +39,8 @@ class HomeViewModelTest {
     )
     private val fallback = HttpTvCatalogV1Client("http://127.0.0.1:1", DeviceTokenStore("test-token"))
     private val directory: File = Files.createTempDirectory("home-vm").toFile()
-    private val store = HomeSnapshotStore(directory)
-    private val key = HomeSnapshotStore.keyOf("https://jularr.example", "slot-1")
+    private val store = HomeSnapshotStore(TvJsonFiles(directory))
+    private val key = tvAccountKey("https://jularr.example", "slot-1")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
     @After
@@ -157,5 +159,16 @@ class HomeViewModelTest {
         gate.complete(Unit)
         assertNull(store.read(key))
         assertEquals(0, directory.list()!!.size)
+    }
+
+    @Test
+    fun aQuietContinueRefreshWritesTheSnapshotAgain() = runBlocking {
+        var assetId = 9002L
+        val model = viewModel(client(continueItems = { listOf(continueItem(assetId)) }))
+        model.until { !it.loading }
+        assetId = 9003L
+        model.onShown()
+        model.until { state -> titles(state).contains("Episode 9003") }
+        assertEquals("Episode 9003", store.read(key)!!.continueItems.single().title)
     }
 }

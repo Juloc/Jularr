@@ -10,7 +10,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.tv.TvJsonFiles
 import de.juloc.jularr.tv.TvV1ClientFlow
+import de.juloc.jularr.tv.tvAccountKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,8 +35,8 @@ internal fun rememberHomeViewModel(
             initializer {
                 HomeViewModel(
                     repository = HomeRepository(catalog, flow, capabilities),
-                    snapshots = HomeSnapshotStore(File(cacheDir, SNAPSHOT_FOLDER)),
-                    accountKey = HomeSnapshotStore.keyOf(serverOrigin, account),
+                    snapshots = HomeSnapshotStore(TvJsonFiles(File(cacheDir, SNAPSHOT_FOLDER))),
+                    accountKey = tvAccountKey(serverOrigin, account),
                     io = Dispatchers.IO,
                     scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                 )

@@ -109,7 +109,15 @@ internal data class HomeData(
     val library: List<HomeCard> = emptyList(),
     val continueItems: List<HomeCard> = emptyList(),
     val feeds: List<HomeFeed> = emptyList(),
-)
+) {
+    /** A partial answer only adds or replaces feeds by key; only the final answer drops feeds the server no longer has. */
+    fun withFeeds(incoming: List<HomeFeed>, final: Boolean): HomeData {
+        if (final) return copy(feeds = incoming)
+        val byKey = incoming.associateBy { it.key }
+        val known = feeds.map { byKey[it.key] ?: it }
+        return copy(feeds = known + incoming.filter { new -> feeds.none { it.key == new.key } })
+    }
+}
 
 internal sealed interface HomeError {
     data object Unauthorized : HomeError

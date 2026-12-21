@@ -1,5 +1,7 @@
 package de.juloc.jularr.tv.home
 
+import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.tvAccountKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -67,21 +69,21 @@ class HomeSnapshotTest {
 
     @Test
     fun anotherAccountsSnapshotIsNotShown() {
-        val store = HomeSnapshotStore(folder())
-        val mine = HomeSnapshotStore.keyOf("https://jularr.example", "slot-1")
-        val other = HomeSnapshotStore.keyOf("https://jularr.example", "slot-2")
+        val store = HomeSnapshotStore(TvJsonFiles(folder()))
+        val mine = tvAccountKey("https://jularr.example", "slot-1")
+        val other = tvAccountKey("https://jularr.example", "slot-2")
         store.write(mine, data)
         assertEquals(data, store.read(mine))
         assertNull(store.read(other))
-        assertNull(store.read(HomeSnapshotStore.keyOf("https://other.example", "slot-1")))
+        assertNull(store.read(tvAccountKey("https://other.example", "slot-1")))
     }
 
     @Test
     fun aTextCopiedToAnotherAccountsFileIsNotShown() {
         val directory = folder()
-        val store = HomeSnapshotStore(directory)
-        val mine = HomeSnapshotStore.keyOf("https://jularr.example", "slot-1")
-        val other = HomeSnapshotStore.keyOf("https://jularr.example", "slot-2")
+        val store = HomeSnapshotStore(TvJsonFiles(directory))
+        val mine = tvAccountKey("https://jularr.example", "slot-1")
+        val other = tvAccountKey("https://jularr.example", "slot-2")
         store.write(mine, data)
         File(directory, "home-$mine.json").copyTo(File(directory, "home-$other.json"))
         assertNull(store.read(other))
@@ -90,7 +92,7 @@ class HomeSnapshotTest {
 
     @Test
     fun theFileNameSaysNothingAboutServerOrAccount() {
-        val key = HomeSnapshotStore.keyOf("https://jularr.example", "slot-1")
+        val key = tvAccountKey("https://jularr.example", "slot-1")
         assertFalse(key.contains("jularr") || key.contains("slot"))
         assertEquals(64, key.length)
     }
@@ -98,8 +100,8 @@ class HomeSnapshotTest {
     @Test
     fun aDamagedFileIsIgnoredAndDeleteAllRemovesEverything() {
         val directory = folder()
-        val store = HomeSnapshotStore(directory)
-        val key = HomeSnapshotStore.keyOf("https://jularr.example", null)
+        val store = HomeSnapshotStore(TvJsonFiles(directory))
+        val key = tvAccountKey("https://jularr.example", null)
         store.write(key, data)
         File(directory, "home-$key.json").writeText("{")
         assertNull(store.read(key))
@@ -112,7 +114,7 @@ class HomeSnapshotTest {
     @Test
     fun withoutALayoutNothingIsWritten() {
         val directory = folder()
-        val store = HomeSnapshotStore(directory)
+        val store = HomeSnapshotStore(TvJsonFiles(directory))
         store.write("k", HomeData())
         assertEquals(0, directory.list()!!.size)
     }
