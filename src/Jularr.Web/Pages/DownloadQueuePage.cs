@@ -83,7 +83,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         var clients = _clients;
         var here = _here;
         var selection = new TableSelection<ActivityItemV1>(Address(DownloadViews.Queue, _client, _category, _q), "id", static (ref Html h, ActivityItemV1 r) => h.Set(Attr.Value, Number(r.Id)),
-            new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", Ic.Right), new BulkAction("downloads.top", "top", Ic.Sort), new BulkAction("downloads.retry_import", "retry_import", Ic.Refresh),
+            new BulkAction("downloads.pause", "pause", Ic.Pause), new BulkAction("downloads.resume", "resume", DownloadViews.PlayIcon), new BulkAction("downloads.top", "top", Ic.Sort), new BulkAction("downloads.retry_import", "retry_import", Ic.Refresh),
             new BulkAction("downloads.remove", "remove", Ic.Trash, ButtonKind.QuietDanger));
         var columns = QueueColumns(clients);
         var table = new Table<ActivityItemV1>(_list.Items, columns, "downloads.empty")
@@ -97,7 +97,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         // pause all and resume all: two small forms of the page; the first button is the one main action, the rest stands in the "⋮" (UI-30)
         foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);
         page.Add(new ActionBar(null, null, new Button("downloads.pause_all", ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause },
-            new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right },
+            new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon },
             new LinkButton(ImportFolderPage, "downloads.import_folder", ButtonKind.Quiet),
             new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);

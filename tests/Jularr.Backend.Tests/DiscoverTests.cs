@@ -1597,6 +1597,20 @@ namespace Jularr.Backend.Tests
             }
         }
 
+        // The background job that computes "For you"; Discover only reads what it stored.
+        private static async Task ComputeTasteAsync(Host host)
+        {
+            await using var scope = host.Services.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<RefreshDiscoverTasteV1>().ExecuteAsync<UpdateResult>(new RefreshDiscoverTasteParametersV1(), default);
+        }
+
+        private static async Task<BaseDataList<DiscoverTasteShelfV1>> ReadTasteAsync(Host host, params string[] scopes)
+        {
+            using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/taste", new ReadDiscoverTasteDataV1(scopes));
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverTasteShelfV1>>())!;
+        }
+
         private static async Task FillAsync(Host host)
         {
             await using var scope = host.Services.CreateAsyncScope();
@@ -1623,9 +1637,10 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") SELECT "Id", 9404 FROM "Profiles";
                 """);
 
-            using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/taste", new ReadDiscoverTasteDataV1(["anime"]));
-            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
-            var shelves = (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverTasteShelfV1>>())!;
+            // Before the job has run there is nothing stored: the request answers empty and searches nothing.
+            Assert.IsEmpty(await ReadTasteAsync(host, "anime"));
+            await ComputeTasteAsync(host);
+            var shelves = await ReadTasteAsync(host, "anime");
 
             // For you: titles of the liked genres, those sharing the most of them first; nothing watched or kept, nothing of another genre.
             var forYou = shelves.Single(shelf => shelf.GenreId is null);
@@ -1634,6 +1649,99 @@ namespace Jularr.Backend.Tests
             // A row for each of the two favourite genres, the most liked first.
             CollectionAssert.AreEqual(new Genre?[] { null, Genre.Mecha, Genre.Action }, shelves.Select(shelf => shelf.GenreId).ToArray());
             CollectionAssert.AreEqual(new[] { "9403", "9402" }, shelves.Single(shelf => shelf.GenreId == Genre.Mecha).CatalogItems.Select(item => item.ExternalId).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Taste_WithoutWholeCatalog_ReadsTheKeptLists_AndLeavesOutWhatWasWatched()
+        {
+            var tmdb = new FakeTmdb();
+            await using var host = await CreateHostAsync(fake: tmdb);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'LocalDiscovery';
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds") VALUES
+                    (9501, NULL, 1, 'Watched Action', 2019, NULL, NULL, FALSE, '{1}'),
+                    (9502, 'tmdb_movie', 1, 'Listed Action', 2021, 'https://img.test/502.jpg', 1, FALSE, '{1}'),
+                    (9503, 'tmdb_movie', 1, 'Listed Plain', 2021, 'https://img.test/503.jpg', 1, FALSE, '{}'),
+                    (9504, 'tmdb_movie', 1, 'Listed Watched', 2021, 'https://img.test/504.jpg', 1, FALSE, '{1}'),
+                    (9505, 'tmdb_movie', 1, 'Listed Comedy', 2021, 'https://img.test/505.jpg', 1, FALSE, '{4}');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'tmdb_movie', "Id"::text FROM "Works" WHERE "Id" BETWEEN 9502 AND 9505;
+                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
+                    VALUES ('tmdb_movie:taste-test', 'tmdb_movie', 1, NULL, 1, 1, now());
+                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
+                    SELECT feed."Id", item."Position", item."WorkId" FROM "ExternalWorkFeeds" AS feed
+                        CROSS JOIN (VALUES (1, 9503), (2, 9502), (3, 9504), (4, 9505)) AS item ("Position", "WorkId") WHERE feed."Key" = 'tmdb_movie:taste-test';
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                    SELECT "Id", "WorkId", 1, 1000, TRUE, now() FROM "Profiles" CROSS JOIN (VALUES (9501), (9504)) AS watched ("WorkId");
+                """);
+            var asked = tmdb.Requests.Count;
+
+            await ComputeTasteAsync(host);
+            var shelves = await ReadTasteAsync(host, "movies");
+
+            // The liked genre first, then the list's own order; the watched title is left out and no provider is asked.
+            var forYou = shelves.Single(shelf => shelf.GenreId is null);
+            CollectionAssert.AreEqual(new[] { 9502L, 9503L, 9505L }, forYou.Items.Select(item => item.WorkId).ToArray());
+            CollectionAssert.AreEqual(new[] { 9502L }, shelves.Single(shelf => shelf.GenreId == Genre.Action).Items.Select(item => item.WorkId).ToArray());
+            Assert.AreEqual(asked, tmdb.Requests.Count, "Kept lists are read locally.");
+
+            // The request reads only the stored list: a title watched after the job ran is left out at once, and rows the job wrote are what is answered,
+            // without any catalog or list data behind them.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                    SELECT "Id", 9502, 1, 1000, TRUE, now() FROM "Profiles";
+                DELETE FROM "ExternalWorkFeedItems";
+                """);
+            CollectionAssert.AreEqual(new[] { 9503L, 9505L }, (await ReadTasteAsync(host, "movies")).Single(shelf => shelf.GenreId is null).Items.Select(item => item.WorkId).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Taste_LikedWorkWithoutGenres_TakesTheGenresOfItsCatalogEntry()
+        {
+            await using var host = await CreateHostAsync();
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds") VALUES
+                    (9511, NULL, 1, 'Same Title', 2018, NULL, NULL, FALSE, '{}'),
+                    (9512, 'tmdb_movie', 1, 'Same Title', 2018, 'https://img.test/512.jpg', 1, FALSE, '{4}'),
+                    (9513, 'tmdb_movie', 1, 'Other Comedy', 2020, 'https://img.test/513.jpg', 1, FALSE, '{4}'),
+                    (9514, NULL, 1, 'No Entry', 2017, NULL, NULL, FALSE, '{}');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (9513, 'tmdb_movie', '9513');
+                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt")
+                    VALUES ('tmdb_movie:taste-test', 'tmdb_movie', 1, NULL, 1, 1, now());
+                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId") SELECT "Id", 1, 9513 FROM "ExternalWorkFeeds" WHERE "Key" = 'tmdb_movie:taste-test';
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                    SELECT "Id", "WorkId", 1, 1000, TRUE, now() FROM "Profiles" CROSS JOIN (VALUES (9511), (9514)) AS watched ("WorkId");
+                """);
+
+            await ComputeTasteAsync(host);
+            var shelves = await ReadTasteAsync(host, "movies");
+
+            // Drama comes only from the catalog entry of the watched title; the one without an entry adds nothing.
+            CollectionAssert.AreEqual(new Genre?[] { null, Genre.Drama }, shelves.Select(shelf => shelf.GenreId).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Taste_WholeCatalog_RanksOnlyTheMostPopularCandidates()
+        {
+            await using var host = await CreateHostAsync();
+            await host.Fixture.RunSqlAsync($$"""
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'LocalDiscovery';
+                UPDATE "ExternalWorkSyncs" SET "CompletedAt" = now() WHERE "Namespace" = 'tmdb_movie';
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds") VALUES
+                    (9521, NULL, 1, 'Liked Both', 2019, NULL, NULL, FALSE, '{1,4}');
+                -- More popular titles of one liked genre than the cap holds, and one unpopular title of both: the sort never reaches it.
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds")
+                    SELECT 100000 + n, 'tmdb_movie', 1, 'Popular ' || n, 2020, 'https://img.test/p.jpg', 1000 + n, FALSE, '{1}' FROM generate_series(1, {{ExternalWorkLogic.TasteCandidates + 5}}) AS n;
+                INSERT INTO "Works" ("Id", "CatalogNamespace", "MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl", "Popularity", "IsAdult", "GenreIds") VALUES
+                    (9522, 'tmdb_movie', 1, 'Unpopular Both', 2020, 'https://img.test/9522.jpg', 1, FALSE, '{1,4}');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'tmdb_movie', "Id"::text FROM "Works" WHERE "CatalogNamespace" = 'tmdb_movie';
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                    SELECT "Id", 9521, 1, 1000, TRUE, now() FROM "Profiles";
+                """);
+
+            await ComputeTasteAsync(host);
+            var forYou = (await ReadTasteAsync(host, "movies")).Single(shelf => shelf.GenreId is null);
+            Assert.HasCount(ExternalWorkLogic.ShelfSize, forYou.Items);
+            Assert.IsFalse(forYou.Items.Any(item => item.WorkId == 9522), "Outside the candidate cap, so never ranked.");
         }
 
         [TestMethod]

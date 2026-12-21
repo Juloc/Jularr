@@ -13,5 +13,6 @@ namespace Jularr.Backend.Data.Fields.Account
         public static readonly LongField ApprovedAccountId = new() { Minimum = 1, Required = false };
         public static readonly LongField ApprovedProfileId = new() { Minimum = 1, Required = false };
         public static readonly DateTimeField CreatedAt = new();
+        public static readonly IntField FailedAttempts = new() { Minimum = 0 };
     }
 }
