@@ -70,6 +70,14 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
     private static string KeyField(MediaServerType type) => "key-" + type.ProviderKey();
 
     // the same address (the backend stores it with a closing slash)
+    // the same server: scheme, host and port (another path on it is the same host); a stored key may only go to the same server
+    internal static bool SameServer(string typed, string? stored)
+    {
+        if (Same(typed, stored)) return true;
+        return Uri.TryCreate(typed, UriKind.Absolute, out var a) && Uri.TryCreate(stored, UriKind.Absolute, out var b)
+            && a.Scheme == b.Scheme && a.Port == b.Port && string.Equals(a.IdnHost, b.IdnHost, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool Same(string typed, string? stored) => string.Equals(typed.TrimEnd('/'), (stored ?? "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -117,6 +125,8 @@ public sealed class MediaServersPage(BaseSessionBridge bridge, ReadInstanceModul
                     if (url.Length > 500) wrong[UrlField(type)] = "too_long";
                     else if (url.Length == 0 && (key.Length > 0 || testing)) wrong[UrlField(type)] = "required";
                     if (key.Length > 500) wrong[KeyField(type)] = "too_long";
+                    // a stored key is never sent to another server: a changed server needs the key typed again (a save and a test alike)
+                    else if (key.Length == 0 && url.Length > 0 && !string.IsNullOrEmpty(stored.BaseUrl) && !SameServer(url, stored.BaseUrl)) wrong[KeyField(type)] = "required";
                     // an unchanged address with no new key is not sent again (a save calls the server); a test always asks it
                     if (!wrong.ContainsKey(UrlField(type)) && !wrong.ContainsKey(KeyField(type)) && url.Length > 0 && (testing || key.Length > 0 || !Same(url, stored.BaseUrl)))
                         changes.Add((type, url, key.Length == 0 ? null : key));

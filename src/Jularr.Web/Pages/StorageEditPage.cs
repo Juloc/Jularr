@@ -130,6 +130,8 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
         return PageResult.Redirect(StoragePage.Path, "storageedit.hint.saved");
     }
 
+    private static bool Shown(FormData form, string name) => form.GetAll(name).Count > 0;
+
     private static SaveStorageMountDataV1 Read(FormData form, StorageProtocolType protocol, StorageMountDetailsV1? stored, Dictionary<string, string> wrong)
     {
         var name = Blank(form.Get("name"));
@@ -154,12 +156,16 @@ public sealed class StorageEditPage(BaseSessionBridge bridge, ReadStorageMountV1
         if (wakeBroadcast.Length > 15) wrong["wake_broadcast"] = "too_long";
         // a wake policy or a broadcast address belongs to a device, which the MAC address names
         if (!local && wakeMac.Length == 0 && (wakeBroadcast.Length > 0 || form.Get("wake_policy") == "1")) wrong["wake_mac"] = "required";
-        var version = Blank(form.Get("version"));
+        // a field the form did not show (no versions to choose, another protocol) is not in the post: what is stored stays, so a save never resets it
+        var version = Shown(form, "version") ? Blank(form.Get("version")) : stored?.ProtocolVersion ?? "";
         if (version.Length > 8) wrong["version"] = "too_long";
+        var readOnly = Shown(form, "access") ? form.Get("access") != "0" : stored?.IsReadOnly ?? true;
+        var isVolume = smb && Shown(form, "reach") ? form.Get("reach") == "1" : stored?.IsVolume ?? false;
+        var wakeOnDemand = Shown(form, "wake_policy") ? form.Get("wake_policy") == "1" : stored?.WakeOnDemand ?? false;
         // a local connection has no device to wake: what is stored stays
-        return new SaveStorageMountDataV1(name, protocol, local ? null : host, path, local ? null : NullIfEmpty(version), smb ? NullIfEmpty(username) : null, smb ? NullIfEmpty(domain) : null, form.Get("access") != "0",
-            smb ? NullIfEmpty(password) : null, local ? stored?.WakeMacAddress : NullIfEmpty(wakeMac), local ? stored?.WakeBroadcastAddress : NullIfEmpty(wakeBroadcast), local ? stored?.WakeOnDemand ?? false : form.Get("wake_policy") == "1",
-            smb && form.Get("reach") == "1");
+        return new SaveStorageMountDataV1(name, protocol, local ? null : host, path, local ? null : NullIfEmpty(version), smb ? NullIfEmpty(username) : null, smb ? NullIfEmpty(domain) : null, readOnly,
+            smb ? NullIfEmpty(password) : null, local ? stored?.WakeMacAddress : NullIfEmpty(wakeMac), local ? stored?.WakeBroadcastAddress : NullIfEmpty(wakeBroadcast), local ? stored?.WakeOnDemand ?? false : wakeOnDemand,
+            isVolume);
     }
 
     public override void Define(PageBody page)
