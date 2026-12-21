@@ -83,12 +83,12 @@ public sealed class DownloadsPageTests
         var (status, body) = await GetAsync(app, "/downloads", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         var flat = body.ReplaceLineEndings(" ");
-        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag (the torrent engine without a tunnel is the amber one)
+        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag above its name as the label (the torrent engine without a tunnel is the amber one)
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"trio many\""));
         Assert.Contains("Gesamt", body);
-        Assert.Matches("Jularr Usenet\\s*<span[^>]*>(?:(?!</span>).)*direkt", flat);
-        Assert.Matches("Direkte Quellen\\s*<span[^>]*>(?:(?!</span>).)*direkt", flat);
-        Assert.Matches("Jularr Torrent\\s*<span[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", flat);
+        Assert.Matches("<a [^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*<span>Jularr Usenet</span>", flat);
+        Assert.Matches("<a [^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*<span>Direkte Quellen</span>", flat);
+        Assert.Matches("<a [^>]*>(?:(?!</a>).)*kein VPN-Tunnel(?:(?!</a>).)*<span>Jularr Torrent</span>", flat);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
         Assert.Contains("1 aktiv", body);
         // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
@@ -178,9 +178,9 @@ public sealed class DownloadsPageTests
 
         var (_, body) = await GetAsync(app, "/downloads", admin);
         var tiles = body.ReplaceLineEndings(" ");
-        Assert.Matches("Jularr Usenet\\s*<span[^>]*>(?:(?!</span>).)*gemischt", tiles);
+        Assert.Matches("<a [^>]*>(?:(?!</a>).)*gemischt(?:(?!</a>).)*<span>Jularr Usenet</span>", tiles);
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
-        Assert.Matches("Direkte Quellen\\s*<span[^>]*>(?:(?!</span>).)*kein VPN-Tunnel", tiles);
+        Assert.Matches("<a [^>]*>(?:(?!</a>).)*kein VPN-Tunnel(?:(?!</a>).)*<span>Direkte Quellen</span>", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
         Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
         Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));

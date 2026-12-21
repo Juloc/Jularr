@@ -33,7 +33,7 @@ internal static class DownloadViews
         new NavLink("/Admin/Downloads/Speed", "downloads.tab.speed"),
         new NavLink("/Admin/Downloads/Clients", "downloads.tab.clients"),
         new NavLink("/Admin/DownloadStorage", "downloads.tab.storage"),
-        new NavLink(Vpn, "downloads.tab.vpn", current == Vpn));
+        new NavLink(Vpn, "downloads.tab.vpn", current == Vpn)) { Wrap = true };
 
     internal static string ClientKey(DownloadClientV1 client) => ReadDownloadClientsV1.Key(client.DownloadClientKindId, client.AcquisitionConnectionId);
 
@@ -282,15 +282,15 @@ internal static class DownloadViews
     /// </summary>
     public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
-        new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)),
-        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
-        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L },
+        new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)) { KeepWide = true },
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L, Priority = ColumnPriority.Medium },
         new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
         new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Hideable = true },
-        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { PhoneHide = true, Width = ColumnWidth.Narrow },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { PhoneText = static r => Math.Clamp(r.ProgressPercent ?? 0, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %", Width = ColumnWidth.Narrow },
         new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
         {
             if (r.SizeBytes is not { } size) { h.Text("–"); return; }
@@ -309,7 +309,7 @@ internal static class DownloadViews
     /// <summary>The columns of the finished downloads: the history tab and the overview's small table.</summary>
     public static Column<ActivityItemV1>[] HistoryColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
-        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))),
+        new("downloads.col.name", static (ref Html h, ActivityItemV1 r) => h.Text(TitleOf(r))) { KeepWide = true },
         new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
         new("downloads.col.size", static (ref Html h, ActivityItemV1 r) => h.Text(r.SizeBytes is { } size ? Fmt.Bytes(ref h, size) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.M },

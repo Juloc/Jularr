@@ -130,9 +130,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             var name = ClientName(ref h, client);
             var mark = PathOf(ref h, client);
             var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
-            boxes.Add(new NumberBox(Ic.Down, Fmt.Rate(ref h, client.BytesPerSecond), "downloads.tile.speed", Address(Overview, selected ? null : key))
+            boxes.Add(new NumberBox(Ic.Down, Fmt.Rate(ref h, client.BytesPerSecond), "", Address(Overview, selected ? null : key))
             {
-                Badge = new Compose((ref Html w) => { w.Text(name); Badge.OfText(mark.Text, mark.Kind).Write(ref w); }),
+                LabelText = name,
+                Badge = Badge.OfText(mark.Text, mark.Kind),
                 Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
                 Selected = selected,
             });
