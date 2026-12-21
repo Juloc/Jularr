@@ -12,8 +12,8 @@ using static Jularr.Web.Pages.DownloadViews;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// AniList matches (de "AniList-Treffer"): the titles whose AniList entry is unsure, a card per title under Works (beside Unidentified), 25 per page. A card has the title (a link to its work page, a letter avatar: the service gives no cover) and its candidates as rows
-/// (the label of the service: title, year and format in one text, and the AniList number) each with "Use this entry"; a small form takes another AniList number; "No AniList entry" asks first (<see cref="MatchesNonePage"/>). The data is
+/// AniList matches (de "AniList-Treffer"): the titles whose AniList entry is unsure, a card per title under Works (beside Unidentified), 25 per page. A card has the title (a link to its work page, its cover as the Works list has it) and its candidates as rows
+/// (picture, name, year, format and the AniList number as separate parts; the picture comes through the cover cache of this host) each with "Use this entry"; a small form takes another AniList number; "No AniList entry" asks first (<see cref="MatchesNonePage"/>). The data is
 /// <see cref="ReadIdentityReviewsV1"/> (the same as the old page), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>); the decisions go through <see cref="ResolveIdentityReviewV1"/>.
 /// </summary>
 // four trips: the mapped account, the module check and the page of matches (as Unidentified)
@@ -49,17 +49,31 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
         page.Add(new Pager(_items.Count == PageSize ? Address(_number + 1) : null));
     }
 
+    private static string Part(string[] parts, int i) => i < parts.Length ? parts[i] : "";
+
+    private static string? Local(string? url) => url is not null && url.StartsWith("/api/v1/covers/", StringComparison.Ordinal) ? url : null;
+
     private static void Body(ref Html h, IdentityReviewV1 item, FormState state)
     {
         var id = Number(item.WorkId);
         var title = new Compose((ref Html w) => { w.Open(Tag.A); w.Set(Attr.Href, "/works/" + id); w.Text(item.CanonicalTitle); w.Close(Tag.A); });
         var kind = item.IsWebNovel ? "matches.web_novel" : WorkPage.KindKey(item.MediaTypeId);
-        var rows = new List<IComponent> { new ListRow(new Avatar(item.CanonicalTitle) { Square = true }, title, new Compose((ref Html w) => w.T(kind))) };
+        // a picture is shown only from this host's own address (the page's images are 'self' only)
+        var cover = new Avatar(item.CanonicalTitle) { Square = true, Image = Local(item.PosterUrl) };
+        var rows = new List<IComponent> { new ListRow(cover, title, new Compose((ref Html w) => w.T(kind))) };
         for (var i = 0; i < item.CandidateIds.Length; i++)
         {
-            var label = i < item.CandidateLabels.Length ? item.CandidateLabels[i] : "";
             var number = Number(item.CandidateIds[i]);
-            rows.Add(new ListRow(new Avatar(label) { Square = true }, new Compose((ref Html w) => w.Text(label)), new Compose((ref Html w) => w.T("matches.anilist", ("number", number))),
+            var name = Part(item.CandidateTitles, i) is { Length: > 0 } t ? t : Part(item.CandidateLabels, i);
+            var year = Part(item.CandidateYears, i);
+            var format = Part(item.CandidateFormats, i);
+            var line = new Compose((ref Html w) =>
+            {
+                w.Text(string.Join(" · ", new[] { year, format }.Where(part => part.Length > 0)));
+                if (year.Length > 0 || format.Length > 0) w.Text(" · ");
+                w.T("matches.anilist", ("number", number));
+            });
+            rows.Add(new ListRow(new Avatar(name) { Square = true, Image = Local(Part(item.CandidateImages, i)) }, new Compose((ref Html w) => w.Text(name)), line,
                 new PostButton(MatchesUsePage.Start + id, "matches.use") { Kind = ButtonKind.Primary, Fields = [("anilist", number)] }));
         }
         new RowList(rows).Write(ref h);

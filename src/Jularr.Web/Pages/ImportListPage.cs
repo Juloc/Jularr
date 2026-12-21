@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// Import list, slice 1 (the old Import page, renamed): many titles at once in three steps. 1: the list pasted or loaded from a file (JSON of the old page, or a plain text list with one title per line and an optional year, see
 /// <see cref="ImportListText"/>), the kind of the titles of a text list and what to do with them (add only, monitor, monitor and search). 2: the preview, what each title matches in the library or at the providers, with a tick per row.
 /// 3: the ticked rows queued as a job of the backend, with its progress and report (a plain status with a refresh link). The backend's services do the matching and the work, as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
-/// Next slice: CSV and the exports of known services.
+/// The text may also be a CSV or the export of a known service (Trakt, Letterboxd, IMDb, MyAnimeList or AniList XML); the preview says which format was detected.
 /// </summary>
 // the mapped account, then a preview or a queue or a job read, and the latest job
 [Page(Path, WorkPage.Permission, MaxBody = 4 * 1024 * 1024), Budget(Calls = 8, Trips = 8)]
@@ -32,6 +32,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     private MediaImportJobStatusV1? _job;
     private Guid? _latest;
     private bool _none;
+    private string _format = ImportListText.Text;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -88,6 +89,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     private async ValueTask<PageResult> Preview(PageContext c, string json, string text)
     {
         _text = text;
+        _format = ImportListText.Detect(text, _kind).Format;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { _preview = await preview.ExecuteAsync<MediaImportPreviewV1>(new MediaImportParametersV1(), new MediaImportDataV1(null, json, ActionOf(_action)), c.Ct); }
@@ -146,7 +148,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
             new FormSegmented("action", "import.f.action", Form, actions, _action),
             new ActionBar(null, null, Button.Primary("import.preview"))) { Id = "paste" });
         page.Add(new Muted("import.or_file"));
-        page.Add(new FileDrop(Path, "file") { Id = "import-file", Accept = ".json,.txt,application/json,text/plain", HintKey = "import.drop_hint", SubmitKey = "import.load", Hidden = [("step", "load")] });
+        page.Add(new FileDrop(Path, "file") { Id = "import-file", Accept = ".json,.txt,.csv,.xml,application/json,text/plain,text/csv,text/xml", HintKey = "import.drop_hint", SubmitKey = "import.load", Hidden = [("step", "load")] });
     }
 
     // ---- step 2: the preview ----
@@ -155,6 +157,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
     {
         var rows = listing.Rows.ToArray();
         page.Add(new Steps(2, 3));
+        page.Add(Notice.Info("import.fmt." + _format));
         if (_none) page.Add(Notice.Warn("import.none"));
         if (listing.ProviderFailure is not null) page.Add(Notice.Warn("import.provider_failure"));
         else if (listing.Unsearched > 0) page.Add(Notice.Info(new Say("import.unsearched", ("n", listing.Unsearched.ToString(CultureInfo.InvariantCulture)))));
