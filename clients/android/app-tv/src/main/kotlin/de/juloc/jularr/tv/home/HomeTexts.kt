@@ -15,24 +15,17 @@ internal fun homeTitleText(title: HomeTitle): String = when (title) {
             HomeTitle.Known.Kind.RECENT -> R.string.tv_home_row_recent
         },
     )
-    is HomeTitle.Feed -> tvString(
-        R.string.tv_home_feed_title,
-        tvString(
-            when (title.ranking) {
-                1 -> R.string.tv_home_feed_ranking_trending
-                2 -> R.string.tv_home_feed_ranking_popular
-                3 -> R.string.tv_home_feed_ranking_new
-                else -> R.string.tv_home_feed_ranking_upcoming
-            },
-        ),
-        tvString(
-            when {
-                title.format == HomeFormat.ANIME || title.format == HomeFormat.ANIME_MOVIE -> R.string.tv_home_feed_category_anime
-                title.format == HomeFormat.MOVIE -> R.string.tv_home_feed_category_movies
-                else -> R.string.tv_home_feed_category_series
-            },
-        ),
-    )
+    is HomeTitle.Feed -> tvString(feedTitleRes(title.ranking, title.format))
+}
+
+private fun feedTitleRes(ranking: Int, format: HomeFormat): Int {
+    val anime = format == HomeFormat.ANIME || format == HomeFormat.ANIME_MOVIE
+    return when (ranking) {
+        1 -> when { anime -> R.string.tv_home_feed_trending_anime; format == HomeFormat.MOVIE -> R.string.tv_home_feed_trending_movies; else -> R.string.tv_home_feed_trending_series }
+        2 -> when { anime -> R.string.tv_home_feed_popular_anime; format == HomeFormat.MOVIE -> R.string.tv_home_feed_popular_movies; else -> R.string.tv_home_feed_popular_series }
+        3 -> when { anime -> R.string.tv_home_feed_new_anime; format == HomeFormat.MOVIE -> R.string.tv_home_feed_new_movies; else -> R.string.tv_home_feed_new_series }
+        else -> when { anime -> R.string.tv_home_feed_upcoming_anime; format == HomeFormat.MOVIE -> R.string.tv_home_feed_upcoming_movies; else -> R.string.tv_home_feed_upcoming_series }
+    }
 }
 
 @Composable
