@@ -22,6 +22,7 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly IntField Offset = new() { Minimum = 0 };
         // The place of a Discover shelf or scope in its request.
         public static readonly IntField Shelf = new() { Minimum = 0 };
+        public static readonly IntField Candidates = new() { Minimum = 1, Maximum = 10000 };
         public static readonly IntField TopVotes = new() { Minimum = 0 };
         // An anime season, 1 winter to 4 fall, and the year it counts to.
         public static readonly IntField Season = new() { Minimum = 1, Maximum = 4 };
@@ -53,5 +54,10 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly IntArrayField KindTypes = new() { Minimum = 0, MaximumLength = 20 };
         public static readonly IntArrayField KindSubtypes = new() { Minimum = 0, MaximumLength = 20 };
         public static readonly EnumField Genre = new(typeof(Genre));
+        // A stored "For you" shelf: its scope, its place among a profile's rows (0 for the liked genres, then the favourite genres) and its genre (0 for none).
+        public static readonly StringField TasteScope = new() { MaximumLength = 32, AllowBlank = false };
+        public static readonly IntField TasteRank = new() { Minimum = 0, Maximum = 9 };
+        public static readonly IntField TasteGenre = new() { Minimum = 0, Maximum = 255 };
+        public static readonly StringField TasteJson = new() { AllowBlank = false };
     }
 }

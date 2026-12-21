@@ -63,6 +63,7 @@ namespace Jularr.Frontend.Pages.Admin.Jobs
             ["recognition"] = ("text-select", UiTone.Accent),
             ["catalog"] = ("globe", UiTone.Warning),
             ["discoverFeeds"] = ("globe", UiTone.Warning),
+            ["discoverTaste"] = ("globe", UiTone.Warning),
             ["resources"] = ("pulse", UiTone.Accent),
             ["health"] = ("status", UiTone.Success)
         };
