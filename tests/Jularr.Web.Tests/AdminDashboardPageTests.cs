@@ -24,17 +24,17 @@ public sealed class AdminDashboardPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         // Acquisition is on: its tile is there; Requests is off: no tile (the menu links to the same pages, so the labels tell)
         Assert.Contains("Downloads laufen", body);
-        Assert.DoesNotContain("Wünsche warten", body);
+        Assert.DoesNotContain("Anfragen warten", body);
         Assert.DoesNotContain("<style", body);
 
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = ("Key" = 'Requests') WHERE "Key" IN ('Acquisition', 'Requests');""");
         var (_, other) = await DownloadsPageTests.GetAsync(app, "/admin", admin);
-        Assert.Contains("Wünsche warten", other);
+        Assert.Contains("Anfragen warten", other);
         Assert.DoesNotContain("Downloads laufen", other);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
-        Assert.DoesNotContain("Wünsche warten", memberBody);
+        Assert.DoesNotContain("Anfragen warten", memberBody);
         await app.StopAsync();
     }
 
