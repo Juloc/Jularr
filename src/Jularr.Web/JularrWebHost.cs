@@ -54,7 +54,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
-            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path]),
+            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path, Pages.TakeoverPage.Path]),
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
             new Base.Ui.Place(Pages.LogsPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
             // settings areas of a person (not in the menu of places): the same data as the old Settings page
