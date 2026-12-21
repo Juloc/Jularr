@@ -69,7 +69,7 @@ public sealed class RequestRulesPage(BaseSessionBridge bridge, ReadRequestRulesV
 
     internal static void MediaName(ref Html h, string key)
     {
-        if (h.Texts.Has("rules.media." + key)) h.T("rules.media." + key); else h.Text(key);
+        if (h.Texts.Has("rules.media." + key.ToLowerInvariant())) h.T("rules.media." + key.ToLowerInvariant()); else h.Text(key);
     }
 }
 
@@ -182,7 +182,7 @@ public sealed class RequestRuleEditPage(BaseSessionBridge bridge, ReadRequestRul
         page.Title("rules.rule").Back(RequestRulesPage.Path).Layout("narrow stack");
         var rule = _rule;
         var allowed = rule?.AllowedMediaKeys ?? [];
-        var mediaRows = _media.Select(item => new CheckRow(item.Key, MediaKeys.Contains(item.Key) ? "rules.media." + item.Key : null, rule is null || allowed.Contains(item.Key), MediaKeys.Contains(item.Key) ? null : item.Key)).ToArray();
+        var mediaRows = _media.Select(item => new CheckRow(item.Key, MediaKeys.Contains(item.Key) ? "rules.media." + item.Key.ToLowerInvariant() : null, rule is null || allowed.Contains(item.Key), MediaKeys.Contains(item.Key) ? null : item.Key)).ToArray();
         var profileRows = _profiles.Select(item => new CheckRow(item.Id.ToString(CultureInfo.InvariantCulture), null, rule?.AcquisitionProfileIds.Contains(item.Id) ?? false, item.Name)).ToArray();
         var children = new List<IComponent>();
         if (rule is not null) children.Add(new HiddenField("version", rule.Version.ToString(CultureInfo.InvariantCulture)));
