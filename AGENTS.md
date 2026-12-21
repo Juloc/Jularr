@@ -30,5 +30,5 @@ Find code with `rg`; the code is the reference.
 
 ## Checks
 
-- Run only the affected builds and tests.
-- Run `scripts/check.sh` before every push; push only when it is green.
+- Before a push: the build and the tests of what you changed, plus `node scripts/verify-repository-hygiene.mjs`.
+- The full run is on GitHub, not on the machine: a PR to `dev` with the label `ci/full` for code; merge only when it is green. `scripts/check.sh` stays for a check without GitHub.
