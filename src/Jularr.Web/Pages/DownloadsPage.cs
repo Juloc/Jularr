@@ -29,7 +29,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     public const string OldPage = "/Admin/Downloads";
 
-    private const int QueueRows = 10, HistoryRows = 5;
+    private const int QueueRows = 5, HistoryRows = 5;
 
     private IReadOnlyList<DownloadClientV1> _clients = [];
     private Listing _queue = new([], null), _history = new([], null);
@@ -74,7 +74,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         foreach (var form in PauseForms(Overview, _client)) page.Add(form);
         var allPaused = _clients.Sum(client => client.QueueCount) > 0 && _clients.Sum(client => client.PausedCount) == _clients.Sum(client => client.QueueCount);
         var pause = new Button("downloads.pause_all", allPaused ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause };
-        var resume = new Button("downloads.resume_all", allPaused ? ButtonKind.Primary : ButtonKind.Quiet) { FormId = "queue-resume", IconName = Ic.Right };
+        var resume = new Button("downloads.resume_all", allPaused ? ButtonKind.Primary : ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon };
         page.Add(new ActionBar(null, null, allPaused ? resume : pause, allPaused ? pause : resume, new LinkButton(OldPage, "downloads.old_page", ButtonKind.Quiet)));
 
         page.Add(new Compose((ref Html h) => Tiles(ref h)));
@@ -91,19 +91,17 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var here = _here;
         page.Add(new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
         {
-            Explorer = true, Key = "downloads-overview", Head = TableHead("downloads.tab.queue", Queue, "downloads.overview.all_queue"), Foot = new Pager(_queue.Next),
+            Explorer = true, Key = "downloads-overview", Head = new BlockTitle(new T("downloads.tab.queue")), Foot = new MoreLink(Queue, "downloads.overview.all_queue"),
             ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
         });
         page.Add(new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
         {
-            Explorer = true, Key = "downloads-overview-history", Head = TableHead("downloads.tab.history", History, "downloads.overview.all_history"),
+            Explorer = true, Key = "downloads-overview-history", Head = new BlockTitle(new T("downloads.tab.history")), Foot = new MoreLink(History, "downloads.overview.all_history"),
             ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
         });
     }
-
-    private static IComponent TableHead(string titleKey, string href, string linkKey) => new El(Tag.Div, new BlockTitle(new T(titleKey)), new QuietLink(href, linkKey));
 
     // ---- the tiles: the whole, then one per client ----
 

@@ -54,45 +54,104 @@ namespace Jularr.Backend.Logic.Session
             throw new ServiceUnavailableException("device_pairing_busy");
         }
 
-        // An attempt is recorded before a code is checked and removed when it was right; five wrong ones in ten minutes and the account waits.
-        public static async Task<DevicePairingAttemptData> TakeDevicePairingAttemptAsync(this LogicContext ctx, DevicePairingAccountData data, CancellationToken ct)
+        // Wrong approvals an account may send in ten minutes before it waits, and wrong approvals of all accounts in the same time before every approval
+        // waits (several accounts must not add up to a way of guessing a waiting device's code).
+        public const int AccountAttempts = 5;
+        public const int AllAttempts = 50;
+
+        // Wrong look-ups an account may make in ten minutes; after that a look-up only answers "code not found". They are the account's own budget:
+        // they never use up its approvals and never count toward the cap of all, so neither a link with a wrong code nor one person's look-ups lock anybody out,
+        // and a look-up is still no free way to guess a code.
+        public const int LookUpAttempts = 20;
+
+        // A wrong code given with a pairing's id ends that pairing after this many; the device then shows a new code.
+        public const int PairingAttempts = 3;
+
+        // An attempt is recorded before a code is checked and removed when it was right, so only wrong ones count. Null: the budget of this kind is used up.
+        public static async Task<DevicePairingAttemptData?> TakeDevicePairingAttemptAsync(this LogicContext ctx, DevicePairingAccountData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
-                    pg_advisory_xact_lock(hashtextextended('device-pairing-attempt', @AccountId));
+                    pg_advisory_xact_lock(hashtextextended('device-pairing-attempt', 0));
 
                 DELETE FROM
                     "DevicePairingAttempts" AS attempt
                 WHERE
-                    attempt."AccountId" = @AccountId
-                    AND attempt."AttemptedAt" < statement_timestamp() - interval '10 minutes';
+                    attempt."AttemptedAt" < statement_timestamp() - interval '10 minutes';
                 """;
-            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
 
             var take = new SqlStatement();
             take.Statement =
-                """
+                $"""
                 INSERT INTO
-                    "DevicePairingAttempts" ("AccountId")
+                    "DevicePairingAttempts" ("AccountId", "IsLookUp")
                 SELECT
-                    @AccountId
+                    @AccountId,
+                    @IsLookUp
                 WHERE
-                    (
-                        SELECT
-                            count(*)
-                        FROM
-                            "DevicePairingAttempts" AS attempt
-                        WHERE
-                            attempt."AccountId" = @AccountId
-                    ) < 5
+                    CASE
+                        WHEN @IsLookUp THEN
+                            (
+                                SELECT
+                                    count(*)
+                                FROM
+                                    "DevicePairingAttempts" AS attempt
+                                WHERE
+                                    attempt."AccountId" = @AccountId
+                                    AND attempt."IsLookUp"
+                            ) < {LookUpAttempts}
+                        ELSE
+                            (
+                                SELECT
+                                    count(*)
+                                FROM
+                                    "DevicePairingAttempts" AS attempt
+                                WHERE
+                                    attempt."AccountId" = @AccountId
+                                    AND NOT attempt."IsLookUp"
+                            ) < {AccountAttempts}
+                            AND (
+                                SELECT
+                                    count(*)
+                                FROM
+                                    "DevicePairingAttempts" AS attempt
+                                WHERE
+                                    NOT attempt."IsLookUp"
+                            ) < {AllAttempts}
+                    END
                 RETURNING
                     "Id";
                 """;
             take.Parameters.Add(data);
-            return await ctx.ReadOptionalAsync<DevicePairingAttemptData>(take, ct) ?? throw new ServiceUnavailableException("device_pairing_attempts");
+            return await ctx.ReadOptionalAsync<DevicePairingAttemptData>(take, ct);
+        }
+
+        // A wrong code given for one pairing counts for that pairing; after a few the pairing ends, so its code cannot be guessed at for ten minutes.
+        public static async Task RecordDevicePairingFailureAsync(this LogicContext ctx, DevicePairingIdData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                UPDATE
+                    "DevicePairings" AS pairing
+                SET
+                    "FailedAttempts" = pairing."FailedAttempts" + 1
+                WHERE
+                    pairing."Id" = @Id
+                    AND pairing."ApprovedAccountId" IS NULL;
+
+                DELETE FROM
+                    "DevicePairings" AS pairing
+                WHERE
+                    pairing."Id" = @Id
+                    AND pairing."ApprovedAccountId" IS NULL
+                    AND pairing."FailedAttempts" >= {PairingAttempts};
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static async Task ReturnDevicePairingAttemptAsync(this LogicContext ctx, DevicePairingAttemptData data, CancellationToken ct)

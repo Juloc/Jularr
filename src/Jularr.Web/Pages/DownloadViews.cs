@@ -16,24 +16,25 @@ namespace Jularr.Web.Pages;
 /// <summary>What the pages of the Downloads area share: the clients' names and paths, a download's state, the tab row, the filters in an address and one read of the activity list. The overview, the queue and the history all use these, so a badge or a state reads the same everywhere.</summary>
 internal static class DownloadViews
 {
-    public const string Overview = "/downloads", Queue = "/downloads/queue", History = "/downloads/history", Vpn = "/downloads/vpn", Blocked = "/downloads/blocked";
+    public const string Overview = "/downloads", Queue = "/downloads/queue", History = "/downloads/history", Vpn = "/downloads/vpn", Blocked = "/downloads/blocked", Settings = "/downloads/settings";
 
     /// <summary>A page of the queue and the history holds this many rows.</summary>
     public const int PageSize = 25;
 
     // ---- the tab row: one part for every page of the area ----
 
-    /// <summary>The tabs of the Downloads area. The first three and the VPN tab are pages of the new host; Server, Speed and schedule, External clients and Download storage still lead to the old host's pages until they are rebuilt.</summary>
+    /// <summary>The tabs of the Downloads area (the owner, 21 Dec): the overview, the downloads, the history, the blocked releases, the VPN, and one tab "Einstellungen" that leads to the download settings
+    /// (servers, speed and schedule, external clients, download storage; still the old host's pages until they are rebuilt).</summary>
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("downloads.tabs",
         new NavLink(Overview, "downloads.tab.overview", current == Overview),
         new NavLink(Queue, "downloads.tab.queue", current == Queue),
         new NavLink(History, "downloads.tab.history", current == History),
         new NavLink(Blocked, "downloads.tab.blocked", current == Blocked),
-        new NavLink("/Admin/Downloads/Servers", "downloads.tab.servers"),
-        new NavLink("/Admin/Downloads/Speed", "downloads.tab.speed"),
-        new NavLink("/Admin/Downloads/Clients", "downloads.tab.clients"),
-        new NavLink("/Admin/DownloadStorage", "downloads.tab.storage"),
-        new NavLink(Vpn, "downloads.tab.vpn", current == Vpn)) { Wrap = true };
+        new NavLink(Vpn, "downloads.tab.vpn", current == Vpn),
+        new NavLink(Settings, "downloads.tab.settings", current == Settings)) { Wrap = true };
+
+    /// <summary>The play triangle of the base's icon sprite for "resume" (base has no <c>Ic</c> name for it yet; the chevron <c>Ic.Right</c> read as "next", the owner, 21 Dec).</summary>
+    public const string PlayIcon = "play";
 
     internal static string ClientKey(DownloadClientV1 client) => ReadDownloadClientsV1.Key(client.DownloadClientKindId, client.AcquisitionConnectionId);
 
@@ -105,7 +106,11 @@ internal static class DownloadViews
         {
             DownloadStateType.Downloading => ("downloads.state.downloading", "wait"),
             DownloadStateType.Paused => ("downloads.state.paused", "paused"),
-            DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving => ("downloads.state.processing", "wait"),
+            DownloadStateType.Verifying => ("downloads.state.verifying", "wait"),
+            DownloadStateType.Repairing => ("downloads.state.repairing", "wait"),
+            DownloadStateType.Extracting => ("downloads.state.extracting", "wait"),
+            DownloadStateType.Moving => ("downloads.state.moving", "wait"),
+            DownloadStateType.PostProcessing => ("downloads.state.processing", "wait"),
             DownloadStateType.Resolving => ("downloads.state.resolving", "wait"),
             _ => ("downloads.state.queued", "wait"),
         };
@@ -127,9 +132,27 @@ internal static class DownloadViews
             ("ok", _) => ("ok", Ic.CheckCircle),
             ("paused", _) => ("hidden", Ic.Pause),
             (_, DownloadStateType.Downloading) => ("ok", Ic.Down),
-            _ => ("waiting", key == "downloads.state.processing" ? Ic.Refresh : Ic.Clock),
+            (_, DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving) => ("waiting", Ic.Refresh),
+            _ => ("waiting", Ic.Clock),
         };
         StateTag.Write(ref h, kind, key, null, icon);
+    }
+
+    /// <summary>
+    /// The progress of a download as one meter: the share on the left, how much of how much is loaded on the right ("3,2 GB / 7 GB"), so the size stands in the same cell (the owner, 21 Dec).
+    /// What step it is in (loading, checking, repairing, unpacking, moving, importing) says the state column.
+    /// </summary>
+    public static void ProgressCell(ref Html h, ActivityItemV1 item)
+    {
+        var percent = Math.Clamp(item.ProgressPercent ?? 0, 0, 100);
+        string? size = item.SizeBytes is not { } total ? null
+            : item.RemainingBytes is { } left && left > 0 ? Fmt.Bytes(ref h, Math.Max(0, total - left)) + " / " + Fmt.Bytes(ref h, total) : Fmt.Bytes(ref h, total);
+        new Meter(percent, 100)
+        {
+            LabelText = percent.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %",
+            Text = size ?? "–",
+            Tone = item.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "",
+        }.Write(ref h);
     }
 
     /// <summary>One cell: the path badge of a download.</summary>
@@ -290,12 +313,7 @@ internal static class DownloadViews
         new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
         new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
-        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => new Meter(Math.Clamp(r.ProgressPercent ?? 0, 0, 100), 100) { Tone = r.OperationStatusTypeId == OperationStatusType.Failed ? "danger" : "" }.Write(ref h)) { PhoneText = static r => Math.Clamp(r.ProgressPercent ?? 0, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %", Width = ColumnWidth.Narrow },
-        new("downloads.col.size", static (ref Html h, ActivityItemV1 r) =>
-        {
-            if (r.SizeBytes is not { } size) { h.Text("–"); return; }
-            h.Text(r.RemainingBytes is { } left ? Fmt.Bytes(ref h, Math.Max(0, size - left)) + " / " + Fmt.Bytes(ref h, size) : Fmt.Bytes(ref h, size));
-        }) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
+        new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => ProgressCell(ref h, r)) { PhoneText = static r => Math.Clamp(r.ProgressPercent ?? 0, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %", Width = ColumnWidth.Medium },
         new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
         new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
     ];
@@ -324,7 +342,7 @@ internal static class DownloadViews
         var id = Number(item.Id);
         if (item.CanPause)
         {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", Ic.Right, RowKind.Quiet, "do", "resume", here);
+            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", PlayIcon, RowKind.Quiet, "do", "resume", here);
             else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
         }
         else RowAction.Gap(ref h);

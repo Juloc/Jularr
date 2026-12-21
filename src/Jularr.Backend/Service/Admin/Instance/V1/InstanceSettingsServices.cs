@@ -72,11 +72,17 @@ namespace Jularr.Backend.Service.Admin.Instance.V1
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
+            // a backup folder saved with the settings must be usable, as SaveBackupFolderV1 checks it
+            if (Data.BackupFolder is { Length: > 0 } folder && !BackupFiles.IsUsable(folder))
+            {
+                throw new DataValidationException(nameof(UpdateInstanceSettingsDataV1.BackupFolder), "backup_folder_unusable");
+            }
+
             // Use the canonical writer; the stored proxies apply once committed.
             await Context.UpdateInstanceSettingsAsync(new InstanceSettingsUpdateData(Data.Name, Data.UiLocaleId, Data.Version, Data.ReadingCacheMegabytes, Data.ReadingCacheWorks,
                 Data.UsersConfirmSources, Data.LibraryScanIntervalHours, Data.HistoryRetentionDays, Data.HistoryMegabytes,
                 Data.CollectionLimit, Data.UnitGroupLimit, Data.SubtitleLanguages, Data.PublicUrl, Data.TrustedProxies, Data.BackupIntervalHours, Data.BackupKeep, Data.ProviderSyncIntervalMinutes,
-                Data.WantedSearchIntervalMinutes), CancellationToken);
+                Data.WantedSearchIntervalMinutes, Data.BackupFolder), CancellationToken);
             _saved = await Context.ReadTrustedProxiesAsync(CancellationToken);
             _workerSettings = await Context.ReadWorkerSettingsAsync(CancellationToken);
             return new UpdateResult(true);
