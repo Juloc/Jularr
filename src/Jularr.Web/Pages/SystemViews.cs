@@ -16,7 +16,7 @@ internal static class SystemViews
 
     // ---- Languages: the interface languages (each opens its text catalog), local translation, speech ----
     public const string Languages = "/Admin/Languages";
-    public const string Translation = "/Admin/Instance/Translation";
+    public const string Translation = "/admin/languages/translation";
     public const string Speech = "/Admin/Instance/Speech";
 
     // ---- Maintenance: Server, Schedule, Transcoding, Performance, Logs, Backup ----
