@@ -55,6 +55,100 @@ public sealed class ImportListPageTests
         Assert.Null(ImportListText.ToJson(" \n ", "movie"));
     }
 
+    private static System.Text.Json.JsonElement Items(string? json) => System.Text.Json.JsonDocument.Parse(json!).RootElement.GetProperty("items");
+
+    [Fact]
+    public void TraktJsonGivesMoviesAndSeriesWithTheIdsTheBackendReads()
+    {
+        const string trakt = """
+            [ { "plays": 2, "movie": { "title": "Heat", "year": 1995, "ids": { "trakt": 1, "slug": "heat-1995", "imdb": "tt0113277", "tmdb": 949 } } },
+              { "rank": 1, "type": "show", "show": { "title": "Severance", "year": 2022, "ids": { "trakt": 2, "tvdb": 371980, "imdb": "tt11280740", "tmdb": 95396 } } },
+              { "type": "episode", "episode": { "season": 1, "number": 1 } } ]
+            """;
+        var (format, json) = ImportListText.Detect(trakt, "game");
+        Assert.Equal(ImportListText.Trakt, format);
+        var items = Items(json);
+        Assert.Equal(2, items.GetArrayLength());
+        Assert.Equal("movie", items[0].GetProperty("type").GetString());
+        Assert.Equal("tt0113277", items[0].GetProperty("ids").GetProperty("imdb").GetString());
+        Assert.Equal("949", items[0].GetProperty("ids").GetProperty("tmdb").GetString());
+        Assert.False(items[0].GetProperty("ids").TryGetProperty("trakt", out _));
+        Assert.Equal("series", items[1].GetProperty("type").GetString());
+        Assert.Equal("371980", items[1].GetProperty("ids").GetProperty("tvdb").GetString());
+        Assert.Equal(2022, items[1].GetProperty("year").GetInt32());
+    }
+
+    [Fact]
+    public void LetterboxdCsvIsMovies()
+    {
+        var (format, json) = ImportListText.Detect("Date,Name,Year,Letterboxd URI\r\n2021-03-01,\"Crouching Tiger, Hidden Dragon\",2000,https://boxd.it/abc\r\n2021-03-02,Alien,1979,https://boxd.it/def\r\n", "series");
+        Assert.Equal(ImportListText.Letterboxd, format);
+        var items = Items(json);
+        Assert.Equal(2, items.GetArrayLength());
+        Assert.Equal("Crouching Tiger, Hidden Dragon", items[0].GetProperty("title").GetString());
+        Assert.Equal("movie", items[1].GetProperty("type").GetString());
+        Assert.Equal(1979, items[1].GetProperty("year").GetInt32());
+    }
+
+    [Fact]
+    public void ImdbCsvMapsTheTitleTypeAndKeepsTheConst()
+    {
+        const string csv = "Const,Your Rating,Date Rated,Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres\n"
+            + "tt0133093,9,2020-01-01,The Matrix,https://www.imdb.com/title/tt0133093/,Movie,8.7,136,1999,Action\n"
+            + "tt0903747,10,2020-01-02,Breaking Bad,https://www.imdb.com/title/tt0903747/,TV Series,9.5,49,2008,Crime\n"
+            + "tt2301452,8,2020-01-03,Pilot,https://www.imdb.com/title/tt2301452/,TV Episode,8.0,45,2008,Crime\n"
+            + "tt0000001,,2020-01-04,Some Game,https://www.imdb.com/title/tt0000001/,Video Game,,,2015,\n";
+        var (format, json) = ImportListText.Detect(csv, "movie");
+        Assert.Equal(ImportListText.Imdb, format);
+        var items = Items(json);
+        Assert.Equal(3, items.GetArrayLength());
+        Assert.Equal("tt0133093", items[0].GetProperty("ids").GetProperty("imdb").GetString());
+        Assert.Equal("series", items[1].GetProperty("type").GetString());
+        Assert.Equal("game", items[2].GetProperty("type").GetString());
+        Assert.False(items[2].TryGetProperty("ids", out _));
+    }
+
+    [Fact]
+    public void MyAnimeListXmlGivesAnimeAndMangaAndRefusesADtd()
+    {
+        const string xml = """
+            <?xml version="1.0" encoding="UTF-8" ?>
+            <myanimelist>
+              <myinfo><user_export_type>1</user_export_type></myinfo>
+              <anime><series_animedb_id>1</series_animedb_id><series_title><![CDATA[Cowboy Bebop]]></series_title><series_type>TV</series_type></anime>
+              <manga><manga_mangadb_id>2</manga_mangadb_id><manga_title><![CDATA[Berserk]]></manga_title></manga>
+            </myanimelist>
+            """;
+        var (format, json) = ImportListText.Detect(xml, "movie");
+        Assert.Equal(ImportListText.Mal, format);
+        var items = Items(json);
+        Assert.Equal(2, items.GetArrayLength());
+        Assert.Equal("anime", items[0].GetProperty("type").GetString());
+        Assert.Equal("Cowboy Bebop", items[0].GetProperty("title").GetString());
+        Assert.Equal("manga", items[1].GetProperty("type").GetString());
+        Assert.False(items[1].TryGetProperty("ids", out _));
+        // a DTD is not read: the text then is a plain list
+        Assert.Equal(ImportListText.Text, ImportListText.Detect("<!DOCTYPE x [<!ENTITY a \"b\">]><myanimelist><anime><series_title>&a;</series_title></anime></myanimelist>", "movie").Format);
+    }
+
+    [Fact]
+    public void ACsvWithATitleColumnTakesYearAndType()
+    {
+        var (format, json) = ImportListText.Detect("title,year,type\n\"Line 1\n\"\"two\"\"\",,\nBerserk,1989,Manga\nDune,2021,\nHeat,abc,tv show\n", "movie");
+        Assert.Equal(ImportListText.Csv, format);
+        var items = Items(json);
+        Assert.Equal(4, items.GetArrayLength());
+        Assert.Equal("Line 1\n\"two\"", items[0].GetProperty("title").GetString());
+        Assert.Equal("manga", items[1].GetProperty("type").GetString());
+        Assert.Equal(1989, items[1].GetProperty("year").GetInt32());
+        Assert.Equal("movie", items[2].GetProperty("type").GetString());
+        Assert.False(items[3].TryGetProperty("year", out _));
+        Assert.Equal("series", items[3].GetProperty("type").GetString());
+        Assert.Equal(ImportListText.Text, ImportListText.Detect("Alien, Aliens\nHeat", "movie").Format);
+        Assert.Equal(ImportListText.Json, ImportListText.Detect("{\"version\":1,\"items\":[]}", "movie").Format);
+        Assert.Null(ImportListText.Detect("Date,Name,Year,Letterboxd URI\n", "movie").Json);
+    }
+
     private static async Task<(WebApplication App, string Admin, string Member)> StartAsync(TestDatabase db)
     {
         await JularrSchema.InstallAsync(db);
