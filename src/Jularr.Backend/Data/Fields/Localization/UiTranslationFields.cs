@@ -18,6 +18,12 @@ namespace Jularr.Backend.Data.Fields.Localization
     {
         /// <summary>Only the keys that start with this, such as "tv." for the TV app.</summary>
         public static readonly StringField KeyPrefix = new(NpgsqlDbType.Varchar) { MaximumLength = 40, AllowBlank = false, Required = false };
+
+        /// <summary>Words of the key, the English text or the translation, in any case, anywhere in it.</summary>
+        public static readonly StringField Search = new(NpgsqlDbType.Varchar) { MaximumLength = 100, AllowBlank = false, Required = false };
+
+        /// <summary>Only the texts of this language that have no usable translation (none yet, or a missing or outdated one); nothing is missing in English, the source.</summary>
+        public static readonly BoolField MissingOnly = new();
     }
 
     public static class UiTranslationFields

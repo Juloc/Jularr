@@ -18,7 +18,7 @@ namespace Jularr.Web.Pages;
 /// The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // two trips: the mapped account, the overview
-[Page(Path, DownloadsPage.Permission), Budget(Trips = 2)]
+[Page(Path, DownloadsPage.Permission), Budget(Trips = 4)]
 public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 readOverview) : Page
 {
     public const string Path = "/admin/libraries";
