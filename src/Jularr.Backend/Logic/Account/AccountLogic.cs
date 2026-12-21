@@ -24,6 +24,28 @@ namespace Jularr.Backend.Logic.Account
         private static readonly AccountAuthenticationData MissingAccount = new(1, 1, null, false, false);
         private static readonly string MissingPasswordHash = PasswordHasher.HashPassword(MissingAccount, Guid.NewGuid().ToString());
 
+        // Only the two switches; the role and state stay, so no session ends and no other admin's change is undone.
+        public static async Task UpdateAccountFlagsAsync(this LogicContext ctx, AccountFlagsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "Accounts" AS account
+                SET
+                    "MayConfirmSources" = @MayConfirmSources,
+                    "TranscodingPriority" = @TranscodingPriority,
+                    "UpdatedAt" = clock_timestamp()
+                WHERE
+                    account."Id" = @Id;
+                """;
+            sql.Parameters.Add(data);
+            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
+            {
+                throw new KeyNotFoundException("The account was not found.");
+            }
+        }
+
         public static async Task UpdateAccountAsync(this LogicContext ctx, AccountUpdateData data, CancellationToken ct)
         {
             // Retain an enabled Owner.
