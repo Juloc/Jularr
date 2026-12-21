@@ -100,7 +100,7 @@ public sealed class DownloadsPageTests
         Assert.Contains("A Made-Up Film", body);
         Assert.Contains("href=\"/downloads/queue\"", body);
         Assert.Contains("href=\"/downloads/history\"", body);
-        Assert.Contains("Alle im Reiter", body);
+        Assert.Contains("Alle Downloads anzeigen", body);
         // a tile filters the small table of downloads to its client, and the tile is then the chosen one that leads back to all
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
         Assert.Contains("Another Made-Up Film", torrent);
