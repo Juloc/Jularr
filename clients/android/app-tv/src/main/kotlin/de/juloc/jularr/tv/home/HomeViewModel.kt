@@ -130,7 +130,7 @@ internal class HomeViewModel(
                 nextPage = if (part.hasMore) 2 else null
             }
             is HomePart.Continue -> data = data.copy(continueItems = part.cards)
-            is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final)
+            is HomePart.Feeds -> data = data.withFeeds(part.feeds, part.final, part.failed)
             is HomePart.Failed -> when {
                 part.error == HomeError.Unauthorized -> unauthorizedEvents.trySend(Unit)
                 part.source == HomePart.Source.Feeds -> Unit

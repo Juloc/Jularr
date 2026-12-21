@@ -19,7 +19,7 @@ internal sealed interface HomePart {
     data class Layout(val layout: HomeLayout) : HomePart
     data class Library(val cards: List<HomeCard>, val hasMore: Boolean) : HomePart
     data class Continue(val cards: List<HomeCard>) : HomePart
-    data class Feeds(val feeds: List<HomeFeed>, val final: Boolean) : HomePart
+    data class Feeds(val feeds: List<HomeFeed>, val final: Boolean, val failed: Set<String> = emptySet()) : HomePart
     data class Failed(val source: Source, val error: HomeError) : HomePart
 }
 
@@ -64,7 +64,7 @@ internal class HomeRepository(
         if (layout !is HomePart.Layout || !layout.layout.wantsFeeds) return
         val result = settle(HomePart.Source.Feeds) {
             val loaded = discover.load(wanted(layout.layout)) { send(HomePart.Feeds(it.map(::feedOf), final = false)) }
-            HomePart.Feeds(loaded.map(::feedOf), final = true)
+            HomePart.Feeds(loaded.feeds.map(::feedOf), final = true, failed = loaded.failed)
         }
         send(result)
     }

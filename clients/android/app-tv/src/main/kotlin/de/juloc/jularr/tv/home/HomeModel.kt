@@ -110,9 +110,12 @@ internal data class HomeData(
     val continueItems: List<HomeCard> = emptyList(),
     val feeds: List<HomeFeed> = emptyList(),
 ) {
-    /** A partial answer only adds or replaces feeds by key; only the final answer drops feeds the server no longer has. */
-    fun withFeeds(incoming: List<HomeFeed>, final: Boolean): HomeData {
-        if (final) return copy(feeds = incoming)
+    /**
+     * A partial answer only adds or replaces feeds by key; only the final answer drops feeds the server no longer has.
+     * A feed whose provider did not answer ([failed]) stays as it was known.
+     */
+    fun withFeeds(incoming: List<HomeFeed>, final: Boolean, failed: Set<String> = emptySet()): HomeData {
+        if (final) return copy(feeds = incoming + feeds.filter { old -> old.key in failed && incoming.none { it.key == old.key } })
         val byKey = incoming.associateBy { it.key }
         val known = feeds.map { byKey[it.key] ?: it }
         return copy(feeds = known + incoming.filter { new -> feeds.none { it.key == new.key } })

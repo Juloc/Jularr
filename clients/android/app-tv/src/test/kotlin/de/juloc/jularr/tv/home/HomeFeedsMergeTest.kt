@@ -25,4 +25,10 @@ class HomeFeedsMergeTest {
     fun onlyTheFinalAnswerRemovesFeedsTheServerNoLongerHas() {
         assertEquals(listOf(c), data.withFeeds(listOf(c), final = true).feeds)
     }
+
+    @Test
+    fun aFeedWhoseProviderFailedStaysEvenInTheFinalAnswer() {
+        assertEquals(listOf(c, b), data.withFeeds(listOf(c), final = true, failed = setOf(b.key)).feeds)
+        assertEquals(listOf(a), data.withFeeds(listOf(a), final = true, failed = setOf(a.key)).feeds)
+    }
 }
