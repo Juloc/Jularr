@@ -1760,7 +1760,6 @@ mediasrv.err.media_server_unavailable = Der Server war nicht erreichbar.
 mediasrv.err.media_server_outdated = Diese Jellyfin-Version ist zu alt (ab 10.9).
 mediasrv.err.plex_unavailable = Plex ist nicht verbunden oder antwortet nicht.
 form.error.invalid_url = Das ist keine brauchbare Serveradresse.
-<<<<<<< HEAD
 sizes.off = Qualitätsgrößen lassen sich nicht einstellen, solange das Modul Beschaffung aus ist.
 sizes.group.movie = Filme und Anime-Filme
 sizes.group.series = Serien und Anime-Serien
@@ -1779,7 +1778,6 @@ sizes.err.changed = Die Größen wurden inzwischen geändert. Es wurde nichts ge
 sizes.hint.saved = Gespeichert.
 form.error.sizes_order = Die kleinste Größe darf nicht über der größten liegen.
 form.error.sizes_preferred = Die bevorzugte Größe muss zwischen der kleinsten und der größten liegen.
-=======
 rename.title = Umbenennen
 rename.link = Umbenennen
 rename.rules = Benennungsregeln
@@ -1797,4 +1795,3 @@ rename.apply_go = Anwenden
 rename.hint.planned = Plan erstellt: {count} Dateien umzubenennen.
 rename.hint.applied = {renamed} Dateien umbenannt, {skipped} übersprungen.
 rename.hint.changed = Der Plan hat sich geändert, seit du ihn gesehen hast. Sieh dir den neuen Plan an und wende ihn erneut an.
->>>>>>> origin/dev
