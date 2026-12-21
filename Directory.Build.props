@@ -8,6 +8,7 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(UsesBase)' == 'true'">
     <Version>0.1.0</Version>
+    <BaseAppIcon>jularr</BaseAppIcon>
   </PropertyGroup>
   <Import Project="base/build/App.props" Condition="'$(UsesBase)' == 'true'" />
 </Project>

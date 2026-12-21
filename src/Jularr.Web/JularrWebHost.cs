@@ -30,7 +30,24 @@ public static class JularrWebHost
         Description = new Localized("Your own media library.", "Deine eigene Medienbibliothek."),
         Schema = Schema,
         Embeddable = true,
+        AppIcon = "jularr",
+        Look = Base.Ui.Look.Default with { Side = Base.Ui.Side.Narrow },
         Registration = new RegistrationOptions { Role = "member" },
+        Places =
+        [
+            new("/discover", "preview.place.alles", Base.Ui.Ic.Grid, Base.Service.Permissions.Session) { PhoneBar = true }, new("/discover/filme", "preview.place.filme", Base.Ui.Ic.Video, Base.Service.Permissions.Session),
+            new("/discover/serien", "preview.place.serien", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session), new("/discover/anime", "preview.place.anime", Base.Ui.Ic.Spark, Base.Service.Permissions.Session),
+            new("/discover/manga", "preview.place.manga", Base.Ui.Ic.Manga, Base.Service.Permissions.Session), new("/discover/lightnovels", "preview.place.lightnovels", Base.Ui.Ic.Novel, Base.Service.Permissions.Session),
+            new("/discover/buecher", "preview.place.buecher", Base.Ui.Ic.Book, Base.Service.Permissions.Session), new("/discover/musik", "preview.place.musik", Base.Ui.Ic.Music, Base.Service.Permissions.Session),
+            new("/discover/spiele", "preview.place.spiele", Base.Ui.Ic.Gamepad, Base.Service.Permissions.Session),
+            new("/library", "preview.place.library", Base.Ui.Ic.Archive, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine", PhoneBar = true },
+            new("/calendar", "preview.place.calendar", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine" },
+            new("/favorites", "preview.place.favorites", "heart", Base.Service.Permissions.Session) { NavGroup = "preview.group.mine", PhoneBar = true },
+            new("/requests", "preview.place.requests", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine" },
+            new("/activity", "preview.place.admin", Base.Ui.Ic.Shield, Base.Service.Permissions.Session, Foot: true, Check: c => c.Role == Roles.Admin),
+            new("/settings", "preview.place.settings", Base.Ui.Ic.Sliders, Base.Service.Permissions.Session, Foot: true),
+        ],
+
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),

@@ -12,6 +12,7 @@
 //     hides or shows it. Kept in this browser by data-key of the table, beside the widths. A group's head spans the columns a name spans one shorter per hidden one; a column that shows only from a width has a cell of its own there.
 //  7. (decision 446, from the Docker app) Live values: a table with data-stream follows the page's live stream (stream.js, one connection per address) for the event "cell" ({row, col, text, state, icon}) and puts the new words, or the
 //     new state tag, into the cells of that row (data-id) and column (data-live), in the wide cell and in the phone row's second line. Nothing else changes: ticks, search, sort, open groups and the scroll stay.
+//     The event "rows" (the 16-hex mark of the whole list, decision 838) is compared with data-rows of the hidden notice .t-changed: another mark shows it, the same mark hides it. No id travels; rows are never added or removed here.
 // The words (the count, "Done", the labels) come from data- attributes written by the server.
 import { h, icon, word, fragment } from './dom.js';
 import { openMenuAt } from './menu-at.js';
@@ -31,6 +32,7 @@ class BTable extends HTMLElement {
   #bar = null;
   #text = null;
   #select = null;
+  #word = null;
   #all = null;
   #label = '';
   #onClick = (e) => this.#click(e);
@@ -70,7 +72,10 @@ class BTable extends HTMLElement {
     if (this.classList.contains('has-panel')) document.addEventListener('click', this.#onDoc);
     if (this.classList.contains('t-explorer') && this.dataset.resize) this.#startResizing();
     if (this.dataset.cols) this.#startColumns();
-    if (this.dataset.stream) this.#live = subscribe(this.dataset.stream, 'cell', (data) => this.#cell(data));
+    if (this.dataset.stream) {
+      const off = [subscribe(this.dataset.stream, 'cell', (data) => this.#cell(data)), subscribe(this.dataset.stream, 'rows', (data) => this.#rows(data))];
+      this.#live = () => off.forEach((f) => f());
+    }
   }
 
   disconnectedCallback() {
@@ -305,13 +310,14 @@ class BTable extends HTMLElement {
   #startChoosing() {
     this.#select = this.querySelector('[data-select]');
     if (!this.#select) return;
-    this.#label = this.#select.textContent;
+    this.#word = this.#select.querySelector('.t-select-label') ?? this.#select;
+    this.#label = this.#word.textContent;
     this.#select.addEventListener('click', () => this.#setSelecting(!this.classList.contains('selecting')));
     const head = this.querySelector('thead th.c-sel');
     if (head) {
       this.#all = h('input', { class: 't-check', type: 'checkbox', 'aria-label': word(this, 'all') });
       this.#all.addEventListener('change', () => { for (const box of this.#boxes()) box.checked = this.#all.checked; this.#changed(); });
-      head.append(this.#all);
+      (head.querySelector('.t-hl') ?? head).append(this.#all);     // an explorer's header cell is a key (Table.cs): the box stands on it
     }
     for (const box of this.#boxes()) box.addEventListener('change', () => this.#changed());
   }
@@ -319,7 +325,7 @@ class BTable extends HTMLElement {
   #setSelecting(on) {
     if (this.classList.contains('selecting') === on) return;
     this.classList.toggle('selecting', on);
-    this.#select.textContent = on ? word(this, 'done') : this.#label;
+    this.#word.textContent = on ? word(this, 'done') : this.#label;
     this.#select.setAttribute('aria-pressed', String(on));
     if (on) document.addEventListener('keydown', this.#onKey);
     else {
@@ -409,6 +415,13 @@ class BTable extends HTMLElement {
 
   // ---- live values of cells (7.)
   #live = null;
+
+  #rows(data) {
+    const mark = String(data).trim();
+    if (!/^[0-9a-f]{16}$/.test(mark)) return;
+    const notice = this.querySelector(':scope > .t-changed[data-rows]');
+    if (notice) notice.hidden = mark === notice.dataset.rows;
+  }
 
   #cell(data) {
     let v;

@@ -109,6 +109,12 @@ public readonly record struct TableStatus(IComponent Text, string? ActionHref = 
 /// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
 public enum ColumnFrom { Always, M, L, Xl }
 
+/// <summary>
+/// Opt-in folding of a column by the room of its table, in addition to <see cref="ColumnFrom"/> (a container query too): <see cref="Medium"/> folds away below 900 px of the table's panel, <see cref="Low"/> below 1100 px, so a table with
+/// many fixed-width columns gives up the low ones before the title is squeezed (see <see cref="Column{TRow}.KeepWide"/>). <see cref="None"/> (the default) changes nothing.
+/// </summary>
+public enum ColumnPriority { None, Medium, Low }
+
 /// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
 public enum ColumnWidth { Auto, Narrow, Medium }
 
@@ -126,6 +132,15 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     public bool End { get; init; }
     public bool PhoneHide { get; init; }
 
+    /// <summary>Opt-in, the first column only: on a wide explorer table the title keeps at least 14rem (or its 44 %, the larger) however many fixed-width columns stand beside it. Off by default: the title column is as before. Use it with <see cref="Priority"/> on the columns that may fold away.</summary>
+    public bool KeepWide { get; init; }
+
+    /// <summary>Opt-in: the column folds away on a narrower table before the title column is squeezed (<see cref="ColumnPriority"/>); <see cref="ColumnPriority.None"/> by default. Not the first column.</summary>
+    public ColumnPriority Priority { get; init; }
+
+    /// <summary>Opt-in: the text this column writes in the second line of a phone row instead of its cell (a progress column writes "45 %" there); null (the default), or null for a row, writes the cell as on a wide table. The text is encoded.</summary>
+    public Func<TRow, string?>? PhoneText { get; init; }
+
     /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
     public bool State { get; init; }
 
@@ -139,8 +154,8 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     public bool OwnLine { get; init; }
 
     /// <summary>
-    /// On a phone row the title (the first column) may break over several lines instead of ending in dots, anywhere in a word: for a first line that is content and cannot be short (an IPv6 address, a path, a host name) and that a cut would make unreadable. Only the
-    /// first column; the default is one line with an ellipsis, so a row keeps two lines.
+    /// On a phone row the title (the first column) may break over several lines instead of ending in dots, anywhere in a word: for a first line that is content and cannot be short (an IPv6 address, a path, a host name) and that a cut would make unreadable.
+    /// Another column that sets it breaks its cell on a wide screen the same way (<c>c-wrap</c>: the target of a redirect), so the row grows instead of cutting. The default is one line with an ellipsis.
     /// </summary>
     public bool Wrap { get; init; }
 
@@ -164,7 +179,42 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 /// The live stream of a table (decision 446, from the Docker app; the owner's choice for its lists: values change, ticks, search, sort, open groups and the scroll stay). <paramref name="Stream"/> is the app's stream address (the same as a
 /// <see cref="LiveRegion"/> or <see cref="LiveFeed"/> of the page: one connection per address); <paramref name="Id"/> names a row (written as <c>data-id</c>). The server sends <c>LiveHub.PublishCell(topic, row, col, text, state)</c>.
 /// </summary>
-public sealed record TableLive<TRow>(string Stream, Func<TRow, string> Id);
+public sealed record TableLive<TRow>(string Stream, Func<TRow, string> Id)
+{
+    /// <summary>The address of the "Show" link of the list-changed notice (decision 838); null: the current address, so the link reloads this page.</summary>
+    public string? Reload { get; init; }
+
+    /// <summary>
+    /// The ids of the whole list this table is a part of, before paging, search and filter (decision 838). The page writes <see cref="TableRows.Mark"/> of them as <c>data-rows</c> of the notice, and the server publishes the mark of the same list
+    /// with <c>LiveHub.PublishRows</c>; publish with the same list the page counts. Null: the ids of the rows given to the table.
+    /// </summary>
+    public IEnumerable<string>? AllIds { get; init; }
+}
+
+/// <summary>
+/// The mark of a set of row ids (decision 838): 16 hex characters of SHA-256 over the sorted, distinct ids, each written as its length in bytes (4 bytes) and its UTF-8 bytes, so ["a","bc"] and ["ab","c"] differ, the order does not matter, a
+/// repeated id counts once, and an empty list has a mark too. The page and the stream carry only this mark, never an id.
+/// </summary>
+public static class TableRows
+{
+    public static string Mark(IEnumerable<string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var sorted = ids.Distinct(StringComparer.Ordinal).OrderBy(static x => x, StringComparer.Ordinal).ToArray();
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        Span<byte> len = stackalloc byte[4];
+        foreach (var id in sorted)
+        {
+            var bytes = System.Text.Encoding.UTF8.GetBytes(id);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(len, bytes.Length);
+            sha.AppendData(len); sha.AppendData(bytes);
+        }
+        return Convert.ToHexStringLower(sha.GetHashAndReset().AsSpan(0, 8));
+    }
+
+    /// <summary>True for a mark as <see cref="Mark"/> writes it: 16 lower-case hex characters.</summary>
+    public static bool IsMark(string? value) => value is { Length: 16 } && value.All(static c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
+}
 
 /// <summary>Writes a piece of a group's head (the buttons at its right: add, a menu) straight into the writer.</summary>
 public delegate void GroupCell(ref Html h);
@@ -279,7 +329,7 @@ public sealed class Table<TRow> : IComponent
     public string? LabelKey { get; init; }
 
     /// <summary>
-    /// The explorer look (decision 421; the owner's mockups of 8 December 2026): rows of 34 px with a tint on every second one and no lines, a header that sorts, columns that the person can widen by script, a card around the toolbar, the table and its
+    /// The explorer look (decision 421; the owner's mockups of 8 December 2026): rows as small raised cards (one card per row), a header that sorts, columns that the person can widen by script, a card around the toolbar, the table and its
     /// foot, and on a phone two-line rows. It is the same table, so groups, selection and row actions all work in it.
     /// </summary>
     public bool Explorer { get; init; }
@@ -327,6 +377,8 @@ public sealed class Table<TRow> : IComponent
     public bool ShowActionsOnPhone { get; init; }
 
     private static bool HasNewTabLink(Column<TRow>[] columns) { for (var c = 0; c < columns.Length; c++) if (columns[c].NewTab) return true; return false; }
+
+    private static ReadOnlySpan<byte> PriorityClass(ColumnPriority p) => p switch { ColumnPriority.Medium => "t-p-m"u8, ColumnPriority.Low => "t-p-l"u8, _ => default };
 
     private static ReadOnlySpan<byte> FromClass(ColumnFrom from) => from switch { ColumnFrom.M => "t-from-m"u8, ColumnFrom.L => "t-from-l"u8, ColumnFrom.Xl => "t-from-xl"u8, _ => default };
 
@@ -376,7 +428,7 @@ public sealed class Table<TRow> : IComponent
         if (Panel is not null) h.Use("c/SidePanel.js");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
-        if (Explorer) h.Class("t-explorer"u8);
+        if (Explorer) { h.Class("t-explorer"u8); }
         if (rowLink) h.Class("rowlink"u8);
         if (Detail is not null) h.Class("has-folds"u8);
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);
@@ -397,6 +449,14 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
             h.Close(Tag.Div);
         }
+        if (Live is not null)
+        {
+            // decision 838: the notice that the set of rows changed; written hidden, the script of the table shows it when the event "rows" carries another mark than data-rows; a plain link, so it works as a reload
+            h.Open(Tag.Div); h.Class("t-changed"u8); h.Set(Attr.Role, "status"); h.Set(Attr.AriaLive, "polite"); h.Set(DataRows, TableRows.Mark(Live.AllIds ?? (_groups is null ? _rows : _groups.SelectMany(static g => g.Rows)).Select(Live.Id))); h.Flag(Attr.Hidden);
+            h.Open(Tag.Span); h.T("table.changed"); h.Close(Tag.Span); h.Text(" ");
+            h.Open(Tag.A); h.Set(Attr.Href, Live.Reload ?? ""); h.T("table.changed_show"); h.Close(Tag.A);
+            h.Close(Tag.Div);
+        }
         h.Open(Tag.Div); h.Class("table-wrap"u8);
         h.Open(Tag.Table); h.Class("table"u8); h.Class("rich"u8);
         if (LabelKey is not null) h.AttrT(Attr.AriaLabel, LabelKey);
@@ -404,7 +464,10 @@ public sealed class Table<TRow> : IComponent
         if (Selection is not null)
         {
             h.Open(Tag.Th); h.Class("c-sel"u8); h.Set(Attr.Scope, "col");
+            // an explorer's header cell is the key (Table.js puts the select-all box into it); the label stays for a reader
+            if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); }
             h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.select_row"); h.Close(Tag.Span);
+            if (Explorer) h.Close(Tag.Span);
             h.Close(Tag.Th);
         }
         for (var c = 0; c < columns.Length; c++)
@@ -416,7 +479,8 @@ public sealed class Table<TRow> : IComponent
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
             if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8);
-            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
+            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
             if (col.Hideable || col.Hidden) h.Set(DataCol, c.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (col.SortKey is { } sortKey && Sort is { } sort)
@@ -426,11 +490,12 @@ public sealed class Table<TRow> : IComponent
                 h.Set(Attr.Scope, "col");
                 if (current) h.Set(AriaSort, sort.Descending ? "descending" : "ascending");
                 // a plain link: the list again, in the order of this column (the other way when it is the column in order now)
+                if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); }
                 h.Open(Tag.A); h.Class("t-sort"u8); h.Set(Attr.Href, SortHref(sort, sortKey, current && !sort.Descending ? "desc" : "asc"));
                 h.T(col.HeaderKey); Icon.Write(ref h, Ic.Down);
-                h.Close(Tag.A);
+                h.Close(Tag.A); if (Explorer) h.Close(Tag.Span);
             }
-            else { h.Set(Attr.Scope, "col"); h.T(col.HeaderKey); }
+            else { h.Set(Attr.Scope, "col"); if (Explorer) { h.Open(Tag.Span); h.Class("t-hl"u8); } h.T(col.HeaderKey); if (Explorer) h.Close(Tag.Span); }
             h.Close(Tag.Th);
         }
         if (hasActs)
@@ -493,8 +558,8 @@ public sealed class Table<TRow> : IComponent
         Head?.Write(ref h);
         if (Selection is not null)
         {
-            // exists only with script (kit.css shows it only then, and only where the rows are two lines); it stands in the bar so it never floats alone
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("t-select"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
+            // exists only with script (kit.css shows it only then, and only where the rows are two lines); it stands in the bar so it never floats alone (on a phone a small icon button at the end of the search row, its word only for a reader)
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("t-select"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.AttrT(Attr.Title, "table.select"); Icon.Write(ref h, Ic.CheckCircle); h.Open(Tag.Span); h.Class("t-select-label"u8); h.T("table.select"); h.Close(Tag.Span); h.Close(Tag.Button);
         }
         if (Status is { } status)
         {
@@ -508,7 +573,7 @@ public sealed class Table<TRow> : IComponent
         h.Close(Tag.Div);
     }
 
-    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataStream = Attr.UrlOf("data-stream");
+    private static readonly Attr AriaSort = Attr.Of("aria-sort"), DataKey = Attr.Data("key"), DataResize = Attr.Data("resize"), DataPanel = Attr.UrlOf("data-panel"), DataId = Attr.Data("id"), DataCols = Attr.Data("cols"), DataCol = Attr.Data("col"), DataLive = Attr.Data("live"), DataRows = Attr.Data("rows"), DataStream = Attr.UrlOf("data-stream");
 
     private static string SortHref(TableSort sort, string key, string dir) =>
         sort.Base + (sort.Base.Contains('?') ? "&" : "?") + TableSort.SortField + "=" + key + "&" + TableSort.DirField + "=" + dir;
@@ -523,10 +588,12 @@ public sealed class Table<TRow> : IComponent
     /// </summary>
     private bool _acts, _switch;      // the end columns of this write: set by Write, read by the heads and the rows
 
+    private static bool Folds(Column<TRow> col) => col.From != ColumnFrom.Always || col.Priority != ColumnPriority.None;
+
     private int FromColumns()
     {
         var n = 0;
-        for (var c = 1; c < columns.Length; c++) if (columns[c].From != ColumnFrom.Always) n++;
+        for (var c = 1; c < columns.Length; c++) if (Folds(columns[c])) n++;
         return n;
     }
 
@@ -540,7 +607,7 @@ public sealed class Table<TRow> : IComponent
         // so a container query hides it with the column and the buttons and the switch stay in the last visible cells at every width (decision 432)
         var lead = cells - tail - FromColumns();
         // a column hidden at first (Column.Hidden) that the name spans makes the span one shorter; one that shows only from a width has an empty cell of its own, hidden with it (the script does the same when the person hides or shows one)
-        for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden && columns[c].From == ColumnFrom.Always) lead--;
+        for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden && !Folds(columns[c])) lead--;
         h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
@@ -550,8 +617,9 @@ public sealed class Table<TRow> : IComponent
         for (var c = 1; c < columns.Length; c++)
         {
             var from = FromClass(columns[c].From);
-            if (from.IsEmpty) continue;
-            h.Open(Tag.Td); h.Class(from); if (columns[c].Hidden) h.Class("t-hid"u8);
+            var pri = PriorityClass(columns[c].Priority);
+            if (from.IsEmpty && pri.IsEmpty) continue;
+            h.Open(Tag.Td); if (!from.IsEmpty) h.Class(from); if (!pri.IsEmpty) h.Class(pri); if (columns[c].Hidden) h.Class("t-hid"u8);
             if (columns[c].Hideable || columns[c].Hidden) h.Set(DataCol, c.ToString(System.Globalization.CultureInfo.InvariantCulture));
             h.Close(Tag.Td);
         }
@@ -658,9 +726,10 @@ public sealed class Table<TRow> : IComponent
             if (c == 0) h.Class("c-title"u8); else h.Class("c-col"u8);
             if (col.End) h.Class("r"u8);
             if (c > 0 && col.State) h.Class("c-state"u8);
+            if (c > 0 && col.Wrap) h.Class("c-wrap"u8);
             // on a two-line row the other columns stand in the second line of the first cell, so their own cells are hidden there
             if (c > 0) h.Class("m-hide"u8);
-            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
+            if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
             if (Live is not null && col.LiveKey is { } cellKey) h.Set(DataLive, cellKey);
             if (c == 0)
@@ -710,6 +779,12 @@ public sealed class Table<TRow> : IComponent
         else col.Write(ref h, row);
     }
 
+    private static void WriteSecondCell(ref Html h, Column<TRow> col, TRow row)
+    {
+        if (col.PhoneText?.Invoke(row) is { } text) h.Text(text);
+        else WriteCell(ref h, col, row, withLink: false);
+    }
+
     private void WriteSecondLine(ref Html h, TRow row)
     {
         // the second line of a phone row: the columns side by side in one block; a column that says OwnLine closes that block and stands in a block of its own (class t-own), the next ones start a new block
@@ -723,7 +798,7 @@ public sealed class Table<TRow> : IComponent
                 h.Open(Tag.Div); h.Class("t-sub-m"u8); h.Class("t-own"u8);
                 h.Open(Tag.Span);
                 if (Live is not null && columns[c].LiveKey is { } ownKey) h.Set(DataLive, ownKey);
-                WriteCell(ref h, columns[c], row, withLink: false);
+                WriteSecondCell(ref h, columns[c], row);
                 h.Close(Tag.Span);
                 h.Close(Tag.Div);
                 continue;
@@ -732,7 +807,7 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Span);
             if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
             if (Live is not null && columns[c].LiveKey is { } subKey) h.Set(DataLive, subKey);
-            WriteCell(ref h, columns[c], row, withLink: false);
+            WriteSecondCell(ref h, columns[c], row);
             h.Close(Tag.Span);
         }
         if (opened) h.Close(Tag.Div);

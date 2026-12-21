@@ -12,46 +12,6 @@ internal static partial class CatalogueExamples
 {
     // ---- Parts with script (step 7b) ----
 
-    [Example("Parts with script", "Chart", "A stacked area chart drawn on the server: smooth layers in the category colours (or a tone: ok, warn, danger, as the third layer here, and neutral for a series that is neither good nor bad, the last one), three guide lines with their numbers (four round steps, whole numbers for counts), an axis, a legend and a sentence and a hidden table for a screen reader. The title of a tip is a text key with values (ChartPoint.TitleKey and TitleValues), so it follows the person's language. With script a dark tip with every value follows the pointer, a tap and the arrow keys, and the keys of the legend become buttons that hide or show a layer (the scale stays, the table keeps every value). Without script that is the whole chart and the legend is plain text.", typeof(Chart), typeof(ChartSeries), typeof(ChartPoint))]
-    private static IComponent ChartExample()
-    {
-        // show
-        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-        double[][] values =
-        [
-            [820, 340, 120], [820, 310, 160], [820, 360, 90], [830, 420, 210], [830, 390, 140], [830, 450, 80],
-            [830, 480, 260], [830, 430, 190], [840, 400, 150], [840, 460, 120], [840, 520, 310], [840, 610, 380],
-        ];
-        var points = new ChartPoint[months.Length];
-        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], [.. values[i], 60 + i * 8]) { TitleKey = "catalog.live.chart.month", TitleValues = [("month", months[i]), ("year", "2026")] };
-        return new Chart("catalog-chart", [ChartSeries.Keyed("catalog.live.chart.rent"), new("Food"), new("Fun", Tone: "danger"), new("Other", Tone: "neutral")], points) { TitleKey = "catalog.live.chart.title" };
-        // end
-    }
-
-    [Example("Parts with script", "Chart bars", "The same chart as bars (Kind = ChartKind.Bars): a group of vertical bars per point, one bar per series side by side (months of this year against last year), drawn on the server in the series' colours. The scale is the highest single value, not the sum; the legend, the tip, Format and Height work as on the area chart. Without script it is the whole chart.", typeof(Chart), typeof(ChartKind), typeof(ChartMath))]
-    private static IComponent ChartBarsExample()
-    {
-        // show
-        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
-        double[][] values = [[120, 90], [140, 110], [95, 130], [180, 150], [160, 170], [210, 160]];
-        var points = new ChartPoint[months.Length];
-        for (var i = 0; i < months.Length; i++) points[i] = new ChartPoint(months[i], values[i]);
-        return new Chart("catalog-chart-bars", [new ChartSeries("2026", 1), new ChartSeries("2025", Tone: "neutral")], points) { Kind = ChartKind.Bars, Height = 160 };
-        // end
-    }
-
-    [Example("Parts with script", "Chart horizontal bars", "One row per point with a bar per series (Kind = ChartKind.BarsHorizontal): the names of the rows stand at the left, the values under the bars. Good for a ranking or long names; the height is the plot's usual Height, so give a chart with many rows more of it.", typeof(Chart), typeof(ChartKind))]
-    private static IComponent ChartBarsHorizontalExample()
-    {
-        // show
-        string[] names = ["Files", "Notes", "Calendar", "Photos"];
-        double[][] values = [[42, 30], [18, 24], [35, 12], [60, 55]];
-        var points = new ChartPoint[names.Length];
-        for (var i = 0; i < names.Length; i++) points[i] = new ChartPoint(names[i], values[i]);
-        return new Chart("catalog-chart-bars-h", [new ChartSeries("This month", 0), new ChartSeries("Last month", Tone: "neutral")], points) { Kind = ChartKind.BarsHorizontal, Height = 190 };
-        // end
-    }
-
     [Example("Parts with script", "Live feed", "Rows with a colour dot, the newest first. The server writes the first rows, so without script it is a plain list. With a Stream (the address of a server-sent event stream of the app, whose events are one row each, written with LiveFeed.Row) and script the element follows it, a button pauses it and counts the rows that wait. This example has no stream, so it shows the plain state.", typeof(LiveFeed), typeof(FeedItem), typeof(FeedTone))]
     private static IComponent LiveFeedExample()
     {
@@ -83,6 +43,18 @@ internal static partial class CatalogueExamples
         ];
         return new LiveLog("catalog.live.log.label", lines) { TitleKey = "catalog.live.log.title", DownloadHref = "/base/catalog" };
         // a log that follows events: new LiveLog(label, lines) { Stream = "/api/live/x", DownloadHref = "/x/log.txt" } and, on the server, live.PublishLog(topic, text, "14:02:20", "warn")
+        // end
+    }
+
+    [Example("Parts with script", "Live terminal", "A terminal that follows a session of the app's server (b-terminal): the frame of the terminal (title bar, screen, extra keys: Esc, Tab, Ctrl and Alt as sticky keys, the arrows) written hidden, so without script the page shows its first state (WorkspaceStart). With script it opens or takes up a session through the open address, shows the output in a screen emulator that treats everything as text, and sends the keys in order; paste is cleaned of escape characters and asks first when it would run several lines. The three addresses are paths of this server. The exec and every permission check stay in the app. This example is a still picture of the frame (SampleLines): it has no connection.", typeof(LiveTerminal))]
+    private static IComponent LiveTerminalExample()
+    {
+        // show
+        return new LiveTerminal("web-1", "web-1", "/api/terminal/open", "/api/terminal/", "/api/live/terminal/")
+        {
+            SampleLines = ["$ ls", "app  data  logs", "$ tail -n 2 logs/access.log", "192.0.2.7 GET /app 200", "192.0.2.7 GET /health 200", "$"],
+            ErrorTexts = new Dictionary<string, string> { ["terminal_limit"] = "common.search" },
+        };
         // end
     }
 
@@ -191,6 +163,7 @@ internal static partial class CatalogueExamples
                 h.Text(Money(sum));
             },
             Link = static (ref Html h, Spend r) => h.SetUrl(Attr.Href, "/base/catalog?spend=", r.Id),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, Spend r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],      // from 1100 px: one line per row, the column before the amount
             Today = Today,
             Earlier = new DayMore("/base/catalog/days", Part: "/base/catalog/days"),
             Selectable = static r => r.Place != "Landlord",      // the rent is only expected: a line with a link and no box
@@ -288,6 +261,7 @@ internal sealed class CatalogueDaysPart : Part
         return new DayList<(DateOnly Day, string Name, decimal Amount)>(rows, static r => r.Day, "catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Name))
         {
             Amount = static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Amount.ToString("0.00", CultureInfo.InvariantCulture)),
+            Dense = true, Columns = [new("catalog.live.days.label", static (ref Html h, (DateOnly Day, string Name, decimal Amount) r) => h.Text(r.Day.DayOfWeek.ToString()[..3]), DayColumnWidth.Narrow)],
             Today = CatalogueExamples.Today,
             Fragment = true,
         };
