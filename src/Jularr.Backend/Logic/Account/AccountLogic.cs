@@ -80,6 +80,15 @@ namespace Jularr.Backend.Logic.Account
             return (await ctx.ReadOptionalAsync<AccountParameters>(sql, ct))?.AccountId;
         }
 
+        // A person who joined through base (invitation, registration, the first owner) gets the account just made for it; one person, one account.
+        public static async Task MapPersonAsync(this LogicContext ctx, PersonAccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """INSERT INTO "AccountBaseUsers" ("AccountId", "BaseUserId") VALUES (@AccountId, @BaseUserId);""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         // Disables once: a second run finds it disabled and bumps nothing. The bump ends the paired devices (their rows carry the old revision).
         public static async Task DisableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
         {

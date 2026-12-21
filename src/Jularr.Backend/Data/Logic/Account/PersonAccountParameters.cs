@@ -30,4 +30,20 @@ namespace Jularr.Backend.Data.Logic.Account
         [DataField(typeof(AccountFields), nameof(AccountFields.AccountRoleTypeId))]
         public Enums.Account.AccountRoleType AccountRoleTypeId { get; }
     }
+
+    // A base person and the account made for it, to store the mapping of "AccountBaseUsers" (a person who joined through base).
+    public sealed class PersonAccountParameters : BaseData
+    {
+        public PersonAccountParameters(long accountId, Guid baseUserId)
+        {
+            AccountId = accountId;
+            BaseUserId = baseUserId;
+        }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.AccountId))]
+        public long AccountId { get; }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+    }
 }

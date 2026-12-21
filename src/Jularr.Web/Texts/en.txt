@@ -493,3 +493,4 @@ unidentified.suggested = Suggestion:
 unidentified.present = On disk
 unidentified.missing = Missing
 unidentified.assign = Assign
+err.jularr_not_ready = Jularr cannot make your account right now. Its setup is not finished yet, or try again in a moment.

@@ -493,3 +493,4 @@ unidentified.suggested = Vorschlag:
 unidentified.present = Vorhanden
 unidentified.missing = Fehlt
 unidentified.assign = Zuordnen
+err.jularr_not_ready = Jularr kann dein Konto gerade nicht anlegen. Die Einrichtung ist noch nicht fertig, oder versuche es gleich noch einmal.
