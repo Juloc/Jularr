@@ -72,12 +72,12 @@ public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read
             return PageResult.Again(new Error(ErrorKind.Invalid, exception.Code, "The languages could not be saved.", TextKey: "languages.err." + exception.Code));
         }
 
-        return PageResult.Redirect(Path, "languages.hint.saved");
+        return PageResult.Redirect(Path, "languages.admin_saved");
     }
 
     public override void Define(PageBody page)
     {
-        page.Title("languages.title");
+        page.Title("languages.admin_title");
         page.Add(SystemViews.LanguageTabs(Path));
         page.Action(new LinkButton(New, "languages.add", ButtonKind.Neutral) { IconName = Ic.Plus });
         if (_locales.Count == 0) { page.Add(new EmptyState(Ic.Globe, "languages.empty", "languages.empty_text")); return; }
@@ -104,7 +104,7 @@ public sealed class LanguagesPage(BaseSessionBridge bridge, ReadUiLocalesV1 read
                 h.Open(Tag.A); h.Set(Attr.Href, Texts(r.Locale)); h.T("languages.texts"); h.Close(Tag.A);
             }) { Width = ColumnWidth.Narrow },
         ];
-        page.Add(new Form(Path, new Table<UiLocaleDetailsV1>(_locales, columns, "languages.empty") { LabelKey = "languages.title" }) { Id = FormId });
+        page.Add(new Form(Path, new Table<UiLocaleDetailsV1>(_locales, columns, "languages.empty") { LabelKey = "languages.admin_title" }) { Id = FormId });
     }
 
     private static string Id(UiLocaleDetailsV1 r) => r.Id.ToString(CultureInfo.InvariantCulture);

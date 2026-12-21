@@ -33,7 +33,7 @@ internal class TvV1HomeDiscoverFlow(
     /** [wanted] holds the server's discover rows (scope slug, feed); without it the app's own four feeds per video type. */
     suspend fun load(
         wanted: List<Pair<String, Int>>? = null,
-        onUpdate: (List<TvV1HomeVideoFeed>) -> Unit,
+        onUpdate: suspend (List<TvV1HomeVideoFeed>) -> Unit,
     ): List<TvV1HomeVideoFeed> {
         val chosen = wanted?.toSet()
         val allowed: (TvDiscoverScopeV1, Int) -> Boolean =
