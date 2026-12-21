@@ -24,8 +24,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -33,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Button
@@ -44,7 +48,8 @@ import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvUpdateHint
 import de.juloc.jularr.tv.tvString
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private const val FIRST_FOCUS_FRAMES = 10
@@ -122,7 +127,8 @@ internal fun HomeScreen(
 ) {
     val rows = state.rows
     val hero = state.hero
-    val restoring = remember { focusMemory.recall(FOCUS_MEMORY_KEY) }
+    // Where the remote was when Home was left; forgotten with the first key, so a later filter never jumps back to it.
+    var restoring by remember { mutableStateOf(focusMemory.recall(FOCUS_MEMORY_KEY)) }
     val restoringRow = restoring?.substringBefore(MEMORY_SEPARATOR)
     val restoringCard = restoring?.substringAfter(MEMORY_SEPARATOR)
     val focus = remember { HomeFocus(userMoved = restoring != null) }
@@ -136,7 +142,8 @@ internal fun HomeScreen(
 
     val focusedItem = remember { mutableIntStateOf(HERO_ITEM) }
     LaunchedEffect(listState) {
-        snapshotFlow { focusedItem.intValue }.distinctUntilChanged().collect { item ->
+        // The latest focus wins, and a scroll another one interrupts ends alone instead of ending the collection.
+        snapshotFlow { focusedItem.intValue }.drop(1).collectLatest { item ->
             if (focus.userMoved) listState.animateScrollToItem(if (item <= FIRST_ROW_ITEM) 0 else item)
         }
     }
@@ -195,7 +202,13 @@ internal fun HomeScreen(
 
     Box(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .onPreviewKeyEvent { focus.userMoved = true; false }
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) {
+                    focus.userMoved = true
+                    restoring = null
+                }
+                false
+            }
             .focusRestorer(),
     ) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides NoAutomaticScroll) {

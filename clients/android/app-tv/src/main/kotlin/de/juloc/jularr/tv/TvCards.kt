@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,9 +48,12 @@ internal object TvCardSize {
     val WideWidth: Dp = 224.dp
     val RowSpacing: Dp = 20.dp
     val Corner: Dp = 7.dp
-    val PosterCaptionHeight: Dp = 22.dp
-    val WideCaptionHeight: Dp = 52.dp
-    val CaptionGap: Dp = 6.dp
+    val PosterCaptionHeight: Dp = 30.dp
+    val PosterCaptionWidth: Dp = 220.dp
+    val WideCaptionHeight: Dp = 58.dp
+
+    /** Clears the focus ring of the grown card. */
+    val CaptionGap: Dp = 12.dp
     val ProgressHeight: Dp = 3.dp
     val ProgressInset: Dp = 8.dp
     val MarkSize: Dp = 18.dp
@@ -145,7 +150,12 @@ internal fun TvPosterCard(
         focusRequester = focusRequester,
         onFocused = onFocused,
         captionHeight = if (caption != null) TvCardSize.PosterCaptionHeight else 0.dp,
-        caption = { focused -> if (focused && caption != null) CaptionText(caption) },
+        caption = { focused ->
+            // Only the focused card shows its line, so a long title may run past the edge of a narrow poster.
+            if (focused && caption != null) {
+                Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = TvCardSize.PosterCaptionWidth)) { CaptionText(caption) }
+            }
+        },
     ) {
         TvArtwork(
             url = imageUrl,

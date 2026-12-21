@@ -211,7 +211,7 @@ private fun HeroFacts(card: HomeCard) {
         homeFormatText(card.format),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroMetaSpacing), modifier = Modifier.padding(bottom = HomeDimens.HeroMetaGap)) {
-        facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = HomeDimens.HeroMetaSize) }
+        facts.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = HomeDimens.HeroMetaSize, modifier = Modifier.alignByBaseline()) }
     }
 }
 

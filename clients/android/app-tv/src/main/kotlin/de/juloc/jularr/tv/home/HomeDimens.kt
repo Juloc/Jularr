@@ -45,7 +45,7 @@ internal object HomeDimens {
     const val HeroOverviewLines = 3
 
     val RowTitleSize = 16.sp
-    val RowTitleGap = 10.dp
+    val RowTitleGap = 13.dp
     val RowSpacing = 23.dp
     val CardGap = 12.dp
 
@@ -57,7 +57,10 @@ internal object HomeDimens {
 
     val TopTenNumberSize = 145.sp
     val TopTenNumberSpacing = (-13).sp
-    val TopTenNumberStroke = 2.5.dp
+    val TopTenNumberStroke = 1.5.dp
+
+    /** Room left of a Top 10 poster for a number of one digit; "10" takes what it needs. */
+    val TopTenSlot = 72.dp
     val TopTenNumberOverlap = 11.dp
 
     val MessageWidth = 420.dp

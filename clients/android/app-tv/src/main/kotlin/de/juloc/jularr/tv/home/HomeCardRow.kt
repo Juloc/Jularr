@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvPosterCard
@@ -87,7 +89,7 @@ internal fun HomeCardRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = HomeDimens.ContentStart),
         )
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(HomeDimens.ContentStart)) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(HomeDimens.ContentStart + if (row.style == HomeRowStyle.TOP_TEN) HomeDimens.TopTenSlot else 0.dp)) {
             LazyRow(
                 state = rowState,
                 modifier = Modifier
@@ -159,20 +161,25 @@ private fun TopTenItem(
     serverOrigin: String, requestHeaders: Map<String, String>, onFocused: (Int, String, HomeCard) -> Unit, onOpen: (HomeTarget) -> Unit,
 ) {
     val number = remember(rank, measurer, style) { measurer.measure(rank.toString(), style) }
-    val density = LocalDensity.current
-    val slot = with(density) { number.size.width.toDp() } - HomeDimens.TopTenNumberOverlap
     val outline = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = NUMBER_ALPHA)
+    val page = MaterialTheme.colorScheme.background
+    val measured = with(LocalDensity.current) { number.size.width.toDp() } - HomeDimens.TopTenNumberOverlap
     Row {
-        Box(Modifier.width(slot).height(HomeDimens.TopTenPosterHeight).outlinedNumber(number, outline, HomeDimens.TopTenNumberStroke))
+        Box(Modifier.width(maxOf(measured, HomeDimens.TopTenSlot)).height(HomeDimens.TopTenPosterHeight).outlinedNumber(number, outline, page, HomeDimens.TopTenNumberStroke))
         PosterItem(card, HomeDimens.TopTenPosterWidth, requester, rowItem, rowKey, serverOrigin, requestHeaders, onFocused, onOpen)
     }
 }
 
-/** The number is laid out once, and its outline is drawn from a cached stroke, bottom on the baseline at the poster's bottom edge. */
-private fun Modifier.outlinedNumber(layout: TextLayoutResult, color: Color, stroke: Dp): Modifier = drawWithCache {
-    val style = Stroke(stroke.toPx())
+/**
+ * The number is laid out once and reaches a little under the poster, whatever its width. The page colour fills it over
+ * the outline, so the strokes a digit is built from do not show where they cross.
+ */
+private fun Modifier.outlinedNumber(layout: TextLayoutResult, color: Color, fill: Color, stroke: Dp): Modifier = drawWithCache {
+    val style = Stroke(stroke.toPx() * 2)
+    val topLeft = Offset(size.width + HomeDimens.TopTenNumberOverlap.toPx() - layout.size.width, size.height - layout.firstBaseline)
     onDrawBehind {
-        drawText(layout, color = color, topLeft = Offset(0f, size.height - layout.firstBaseline), drawStyle = style)
+        drawText(layout, color = color, topLeft = topLeft, drawStyle = style)
+        drawText(layout, color = fill, topLeft = topLeft, drawStyle = Fill)
     }
 }
 
