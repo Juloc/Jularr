@@ -49,6 +49,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.LogsPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
         ],
     };
 
