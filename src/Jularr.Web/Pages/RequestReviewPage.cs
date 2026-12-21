@@ -20,7 +20,7 @@ namespace Jularr.Web.Pages;
 [Page(Path, DownloadsPage.Permission), Budget(Trips = 3)]
 public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 readRequests, ReadRequestsSummaryV1 readSummary) : Page
 {
-    public const string Path = "/requests/review";
+    public const string Path = "/admin/requests";
     public const string WorkPage = "/works/";
     private const int PageSize = 25;
 
@@ -118,7 +118,7 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 1024, PostOnly = true)]
 public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
 {
-    public const string Start = "/requests/review/approve/";
+    public const string Start = "/admin/requests/approve/";
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
@@ -140,7 +140,7 @@ public sealed class RequestApprovePage(BaseSessionBridge bridge, UpdateRequestV1
 [Page(Start + "{id}", DownloadsPage.Permission, MaxBody = 4096)]
 public sealed class RequestRejectPage(BaseSessionBridge bridge, UpdateRequestV1 update) : Page
 {
-    public const string Start = "/requests/review/reject/";
+    public const string Start = "/admin/requests/reject/";
 
     internal static string Address(long id, long version, string back) => Start + Number(id) + "?version=" + Number(version) + "&back=" + Uri.EscapeDataString(back);
 

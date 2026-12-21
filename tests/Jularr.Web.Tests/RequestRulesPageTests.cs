@@ -40,20 +40,20 @@ public sealed class RequestRulesPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/requests/rules", admin);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Anfrageregeln", body);
         Assert.Contains("Standard", body);
         Assert.Contains("Made-up family", body);
         Assert.Contains("Von 0 Personen genutzt", body);
         Assert.Contains("5 je 7 Tage", body);
-        Assert.Contains("href=\"/requests/rules/new\"", body);
+        Assert.Contains("href=\"/admin/requests/rules/new\"", body);
         Assert.DoesNotContain("<style", body);
 
-        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/requests/rules", member);
+        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("Made-up family", memberBody);
-        var (memberEdit, _) = await DownloadsPageTests.GetAsync(app, "/requests/rules/new", member);
+        var (memberEdit, _) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/new", member);
         Assert.NotEqual(HttpStatusCode.OK, memberEdit);
         await app.StopAsync();
     }
@@ -67,18 +67,18 @@ public sealed class RequestRulesPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
 
-        var (formStatus, form) = await DownloadsPageTests.GetAsync(app, "/requests/rules/new", admin);
+        var (formStatus, form) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/new", admin);
         Assert.Equal(HttpStatusCode.OK, formStatus);
         Assert.Contains("Leer = unbegrenzt", form);
 
         var fields = new[] { ("name", "Made-up new rule"), ("description", ""), ("limit", ""), ("period", "30"), ("approval", "1"), ("media", "Movie") };
-        var (refused, _, _) = await PostAsync(app, "/requests/rules/new", admin, false, fields);
+        var (refused, _, _) = await PostAsync(app, "/admin/requests/rules/new", admin, false, fields);
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
         Assert.Equal("0", await OneAsync(db, """SELECT count(*)::text FROM "RequestRules" WHERE "Name" = 'Made-up new rule'"""));
 
-        var (status, _, location) = await PostAsync(app, "/requests/rules/new", admin, true, fields);
+        var (status, _, location) = await PostAsync(app, "/admin/requests/rules/new", admin, true, fields);
         Assert.Equal(HttpStatusCode.SeeOther, status);
-        Assert.Equal("/requests/rules", location);
+        Assert.Equal("/admin/requests/rules", location);
         Assert.Equal("1", await OneAsync(db, """SELECT count(*)::text FROM "RequestRules" WHERE "Name" = 'Made-up new rule' AND "RequestLimit" IS NULL AND "IsAutomaticApproval" AND NOT "IsDefault" """));
         await app.StopAsync();
     }
@@ -94,7 +94,7 @@ public sealed class RequestRulesPageTests
         var id = await OneAsync(db, """SELECT "Id"::text FROM "RequestRules" WHERE "Name" = 'Made-up family'""");
         var version = await OneAsync(db, """SELECT "Version"::text FROM "RequestRules" WHERE "Name" = 'Made-up family'""");
 
-        var (status, body, _) = await PostAsync(app, "/requests/rules/" + id, admin, true,
+        var (status, body, _) = await PostAsync(app, "/admin/requests/rules/" + id, admin, true,
             ("version", version), ("name", "Typed rule name"), ("description", "Typed text"), ("limit", "0"), ("period", "14"), ("approval", "0"), ("media", "Book"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
         Assert.Contains("value=\"Typed rule name\"", body);
@@ -104,10 +104,10 @@ public sealed class RequestRulesPageTests
         Assert.Equal("Made-up family", await OneAsync(db, $"""SELECT "Name" FROM "RequestRules" WHERE "Id" = {id}"""));
 
         // a valid save keeps the rule's id and changes it
-        var (saved, _, location) = await PostAsync(app, "/requests/rules/" + id, admin, true,
+        var (saved, _, location) = await PostAsync(app, "/admin/requests/rules/" + id, admin, true,
             ("version", version), ("name", "Made-up family"), ("description", ""), ("limit", "8"), ("period", "14"), ("approval", "0"), ("media", "Book"));
         Assert.Equal(HttpStatusCode.SeeOther, saved);
-        Assert.Equal("/requests/rules", location);
+        Assert.Equal("/admin/requests/rules", location);
         Assert.Equal("8", await OneAsync(db, $"""SELECT "RequestLimit"::text FROM "RequestRules" WHERE "Id" = {id}"""));
         await app.StopAsync();
     }
@@ -126,28 +126,28 @@ public sealed class RequestRulesPageTests
         var defaultVersion = await OneAsync(db, """SELECT "Version"::text FROM "RequestRules" WHERE "IsDefault" """);
 
         // the editor of a rule links to the question; a visit to the question deletes nothing and says who falls back
-        var (_, editor) = await DownloadsPageTests.GetAsync(app, "/requests/rules/" + id, admin);
-        Assert.Contains("href=\"/requests/rules/" + id + "/delete\"", editor);
-        var (askStatus, ask) = await DownloadsPageTests.GetAsync(app, "/requests/rules/" + id + "/delete", admin);
+        var (_, editor) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/" + id, admin);
+        Assert.Contains("href=\"/admin/requests/rules/" + id + "/delete\"", editor);
+        var (askStatus, ask) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/" + id + "/delete", admin);
         Assert.Equal(HttpStatusCode.OK, askStatus);
         Assert.Contains("fallen auf die Standardregel zurück", ask);
         Assert.Equal("1", await OneAsync(db, $"""SELECT count(*)::text FROM "RequestRules" WHERE "Id" = {id}"""));
 
         // the default rule: no link to a delete, a page that says so, and a post is refused
-        var (_, defaultEditor) = await DownloadsPageTests.GetAsync(app, "/requests/rules/" + defaultId, admin);
+        var (_, defaultEditor) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/" + defaultId, admin);
         Assert.DoesNotContain("/delete", defaultEditor);
         Assert.Contains("kann nicht gelöscht werden", defaultEditor);
-        var (_, defaultAsk) = await DownloadsPageTests.GetAsync(app, "/requests/rules/" + defaultId + "/delete", admin);
+        var (_, defaultAsk) = await DownloadsPageTests.GetAsync(app, "/admin/requests/rules/" + defaultId + "/delete", admin);
         Assert.Contains("kann nicht gelöscht werden", defaultAsk);
         Assert.DoesNotContain("confirm-form", defaultAsk);
-        var (refused, _, _) = await PostAsync(app, "/requests/rules/" + defaultId + "/delete", admin, true, ("version", defaultVersion));
+        var (refused, _, _) = await PostAsync(app, "/admin/requests/rules/" + defaultId + "/delete", admin, true, ("version", defaultVersion));
         Assert.NotEqual(HttpStatusCode.SeeOther, refused);
         Assert.Equal("1", await OneAsync(db, $"""SELECT count(*)::text FROM "RequestRules" WHERE "Id" = {defaultId}"""));
 
         // the confirmed post deletes the other rule
-        var (status, _, location) = await PostAsync(app, "/requests/rules/" + id + "/delete", admin, true, ("version", version));
+        var (status, _, location) = await PostAsync(app, "/admin/requests/rules/" + id + "/delete", admin, true, ("version", version));
         Assert.Equal(HttpStatusCode.SeeOther, status);
-        Assert.Equal("/requests/rules", location);
+        Assert.Equal("/admin/requests/rules", location);
         Assert.Equal("0", await OneAsync(db, $"""SELECT count(*)::text FROM "RequestRules" WHERE "Id" = {id}"""));
         await app.StopAsync();
     }
