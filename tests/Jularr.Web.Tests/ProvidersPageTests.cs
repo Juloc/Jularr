@@ -46,7 +46,7 @@ public sealed class ProvidersPageTests
         Assert.Contains("MusicBrainz", body);
         Assert.Contains("Schlüssel fehlt", body);
         Assert.DoesNotContain("Plex", body);
-        Assert.Contains("href=\"/Admin/Providers?view=servers\"", body);
+        Assert.Contains("href=\"/admin/integrations/servers\"", body);
         Assert.Contains("href=\"/admin/integrations/catalog\"", body);
         Assert.DoesNotContain("<style", body);
 

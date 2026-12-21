@@ -5729,3 +5729,11 @@ textarea.mf-input { padding: 12px var(--s4); resize: none; }
 /* Flag: the picture of a country (Flag.cs). A small rounded corner of the look and a hairline inside the edge, so a white flag shows on a white page. Tokens only. */
 .flag { display: inline-block; flex: none; vertical-align: -0.2em; border-radius: calc(var(--r-xs) / 2); outline: 1px solid color-mix(in oklab, var(--text) 16%, transparent); outline-offset: -1px; background: var(--surface-2); object-fit: cover; }
 .flag-code { color: var(--text-2); font: 600 var(--text-xs)/1 var(--font); letter-spacing: 0.04em; }
+/* ---- part: Components/LanguageFlags/LanguageFlags.css ---- */
+/* LanguageFlags: the flags of the languages in a row; a flag with the small CC mark at its corner says "subtitles only". Tokens only. */
+.lang-flags { display: inline-flex; align-items: center; gap: var(--s1); }
+.lang-flag { position: relative; display: inline-flex; align-items: center; }
+.lang-cc { position: absolute; inset-inline-end: -4px; bottom: -5px; width: 12px; height: 12px; padding: 0.5px; border-radius: 3px; background: var(--surface); color: var(--text); stroke-width: 2.2; }
+/* ---- part: Components/InlineChange/InlineChange.css ---- */
+/* InlineChange: the part of a text that changed, in a mark. Tokens only; the colour stays the text's, the tint is the soft accent. */
+.inline-change mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
