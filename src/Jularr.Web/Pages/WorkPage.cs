@@ -105,7 +105,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         new HeroCard(head, new NumberStrip("work.figures", [.. figures])) { Mark = Badge.Neutral(KindKey(work.MediaTypeId)) }.Write(ref h);
     });
 
-    private static string KindKey(MediaType type) => type switch
+    internal static string KindKey(MediaType type) => type switch
     {
         MediaType.Movie => "work.kind.movie", MediaType.Series => "work.kind.series", MediaType.Book => "work.kind.book", MediaType.Music => "work.kind.music", _ => "work.kind.game",
     };

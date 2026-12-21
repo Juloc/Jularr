@@ -99,10 +99,7 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadCalendarV1 read) 
     // "Series · S1 · F2": the kind, then the unit when the release is one (an episode, a volume, a chapter, a track)
     private static string SubOf(ref Html h, CalendarEntryV1 e)
     {
-        var parts = new List<string> { h.Plain(e.MediaTypeId switch
-        {
-            MediaType.Movie => "work.kind.movie", MediaType.Series => "work.kind.series", MediaType.Book => "work.kind.book", MediaType.Music => "work.kind.music", _ => "work.kind.game",
-        }) };
+        var parts = new List<string> { h.Plain(WorkPage.KindKey(e.MediaTypeId)) };
         if (e is { WorkUnitTypeId: { } type, UnitNumber: { } number })
         {
             var n = number.ToString("0.###", CultureInfo.InvariantCulture);
