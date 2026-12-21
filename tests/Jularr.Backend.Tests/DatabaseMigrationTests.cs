@@ -1834,6 +1834,29 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("DownloadSpeedSamples_SampleCount_check", empty.ConstraintName);
         }
 
+        [TestMethod]
+        public async Task VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var profiles = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0017_vpn_profiles.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0080_vpn_traffic_samples.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, profiles), Probe(3, sql)]).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """INSERT INTO "VpnProfiles" ("Id", "Name", "ProtectedConfiguration", "EndpointHost", "EndpointPort", "TunnelAddresses", "DnsServers", "HasIpv6Route") VALUES (1, 'Example', decode('00', 'hex'), 'vpn.example.com', 51820, ARRAY['192.0.2.2'], ARRAY['192.0.2.1'], FALSE)""");
+            await ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" VALUES (1, now(), 100, 50)""");
+
+            // One row per profile and bucket, never negative bytes, and the rows go with their profile.
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" SELECT "VpnProfileId", "BucketStart", 1, 1 FROM "VpnTrafficSamples" """));
+            Assert.AreEqual("VpnTrafficSamples_pkey", twice.ConstraintName);
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" VALUES (1, now() - interval '1 hour', -1, 1)"""));
+            Assert.AreEqual("VpnTrafficSamples_ReceivedBytes_check", negative.ConstraintName);
+            await ExecuteAsync(cs, """DELETE FROM "VpnProfiles" WHERE "Id" = 1""");
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "VpnTrafficSamples" """));
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
