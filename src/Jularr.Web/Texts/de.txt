@@ -293,6 +293,7 @@ activity.job.catalogcleanup = Katalog aufräumen
 activity.job.coverbackfill = Titelbilder umwandeln
 activity.job.covers = Titelbilder der Anbieter
 activity.job.discoverfeeds = Entdecken-Cache
+activity.job.discovertaste = Für dich
 activity.job.downloads = Download-Verfolgung
 activity.job.feedsync = Indexer-Feeds
 activity.job.health = Gesundheitsprüfung

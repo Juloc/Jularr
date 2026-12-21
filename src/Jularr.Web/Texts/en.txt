@@ -293,6 +293,7 @@ activity.job.catalogcleanup = Catalog cleanup
 activity.job.coverbackfill = Cover conversion
 activity.job.covers = Provider covers
 activity.job.discoverfeeds = Discover cache
+activity.job.discovertaste = For you
 activity.job.downloads = Download tracking
 activity.job.feedsync = Indexer feeds
 activity.job.health = Health check
