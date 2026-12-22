@@ -27,7 +27,14 @@ import androidx.compose.ui.unit.sp
 
 /** A pill of a row of choices; the chosen one is filled quietly. */
 @Composable
-internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun Pill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Adds the arrow of something that opens a list. */
+    choice: Boolean = false,
+) {
     Row(
         modifier.minimumInteractiveComponentSize().height(36.dp).clip(CircleShape)
             .background(if (selected) Phone.colors.soft else Color.Transparent)
@@ -36,6 +43,7 @@ internal fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        if (choice) Icon(PhoneIcons.Down, contentDescription = null, modifier = Modifier.padding(start = 6.dp).size(19.dp))
     }
 }
 
