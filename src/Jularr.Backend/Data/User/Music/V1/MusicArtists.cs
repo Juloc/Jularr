@@ -1,0 +1,104 @@
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Fields.Media;
+
+namespace Jularr.Backend.Data.User.Music.V1
+{
+    // The artists by name; Letter is a first letter, "#" for names that start with none.
+    public sealed class ReadMusicArtistsParametersV1 : BaseParameters
+    {
+        public ReadMusicArtistsParametersV1(int page = 1, int pageSize = 48, string? letter = null, string? query = null)
+        {
+            Page = page;
+            PageSize = pageSize;
+            Letter = letter;
+            Query = query;
+        }
+
+        public int Page { get; }
+        public int PageSize { get; }
+
+        [DataField(typeof(MusicArtistFields), nameof(MusicArtistFields.Letter))]
+        public string? Letter { get; }
+
+        [DataField(typeof(MusicArtistFields), nameof(MusicArtistFields.Query))]
+        public string? Query { get; }
+    }
+
+    public sealed class MusicArtistParametersV1 : BaseParameters
+    {
+        public MusicArtistParametersV1(long personId)
+        {
+            PersonId = personId;
+        }
+
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id))]
+        public long PersonId { get; }
+    }
+
+    public sealed class MusicArtistPictureParametersV1 : BaseParameters
+    {
+        public MusicArtistPictureParametersV1(long personId, int? w = null)
+        {
+            PersonId = personId;
+            W = w;
+        }
+
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id))]
+        public long PersonId { get; }
+
+        [DataField(typeof(CoverCacheFields), nameof(CoverCacheFields.Width))]
+        public int? W { get; }
+    }
+
+    public sealed class MusicArtistItemV1(long id, string name, ArtistKind? artistKindId, int albumCount, string? pictureUrl) : BaseResponse
+    {
+        public long Id { get; } = id;
+        public string Name { get; } = name;
+        public ArtistKind? ArtistKindId { get; } = artistKindId;
+        public int AlbumCount { get; } = albumCount;
+        public string? PictureUrl { get; } = pictureUrl;
+    }
+
+    // An album the library has of this artist.
+    public sealed class MusicArtistAlbumV1(long workId, string title, int? year, AlbumKind? albumKindId, AlbumSecondaryKind[] secondaryKindIds, string? posterUrl) : BaseResponse
+    {
+        public long WorkId { get; } = workId;
+        public string Title { get; } = title;
+        public int? Year { get; } = year;
+        public AlbumKind? AlbumKindId { get; } = albumKindId;
+        public AlbumSecondaryKind[] SecondaryKindIds { get; } = secondaryKindIds;
+        public string? PosterUrl { get; } = posterUrl;
+    }
+
+    // A release group MusicBrainz names that the library has no file of.
+    public sealed class MusicArtistReleaseV1(string releaseGroupId, string title, AlbumKind? albumKindId, AlbumSecondaryKind[] secondaryKindIds, string? firstReleaseDate) : BaseResponse
+    {
+        public string ReleaseGroupId { get; } = releaseGroupId;
+        public string Title { get; } = title;
+        public AlbumKind? AlbumKindId { get; } = albumKindId;
+        public AlbumSecondaryKind[] SecondaryKindIds { get; } = secondaryKindIds;
+        public string? FirstReleaseDate { get; } = firstReleaseDate;
+    }
+
+    // The artist itself; the author and licence belong to a Wikimedia picture and are empty for an album's cover.
+    public sealed class MusicArtistHeadV1(long id, string name, ArtistKind? artistKindId, string? pictureUrl, string? picturePageUrl, string? pictureAuthor, string? pictureLicense,
+        string? pictureLicenseUrl) : BaseResponse
+    {
+        public long Id { get; } = id;
+        public string Name { get; } = name;
+        public ArtistKind? ArtistKindId { get; } = artistKindId;
+        public string? PictureUrl { get; } = pictureUrl;
+        public string? PicturePageUrl { get; } = picturePageUrl;
+        public string? PictureAuthor { get; } = pictureAuthor;
+        public string? PictureLicense { get; } = pictureLicense;
+        public string? PictureLicenseUrl { get; } = pictureLicenseUrl;
+    }
+
+    public sealed class MusicArtistV1(MusicArtistHeadV1 artist, IReadOnlyList<MusicArtistAlbumV1> albums, IReadOnlyList<MusicArtistReleaseV1> missing) : BaseResponse
+    {
+        public MusicArtistHeadV1 Artist { get; } = artist;
+        public IReadOnlyList<MusicArtistAlbumV1> Albums { get; } = albums;
+        public IReadOnlyList<MusicArtistReleaseV1> Missing { get; } = missing;
+    }
+}

@@ -28,6 +28,7 @@ using Jularr.Integrations.Logic.Djvu;
 using Jularr.Integrations.Logic.Igdb;
 using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
@@ -552,6 +553,9 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton<TrustedProxies>();
 
 
+            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
+            services.AddSingleton(covers);
+
             // Bound external communication; pasted source links reach public addresses only. Files and long lists keep coming for a long time,
             // as long as data keeps coming; answers arrive whole within their time.
             AddClient<PlexClient>(services, ExternalCallLimits.Answer(10), 1);
@@ -572,6 +576,9 @@ namespace Jularr.Backend.Service.Core
             AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
+            AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
+                publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
             AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
             AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
@@ -592,8 +599,6 @@ namespace Jularr.Backend.Service.Core
                 routing: new ClientRouting([NarouMetadata.Namespace], ScopedOnly: true, PublicOnly: true));
 
             // Covers come from the providers' image hosts only, over public addresses.
-            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
-            services.AddSingleton(covers);
             AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 routing: new ClientRouting([], FailsAsHttp: true, PublicOnly: true));
             services.TryAddTransient<CoverStore>();

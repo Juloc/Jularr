@@ -38,6 +38,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
         public int? Year { get; }
         public string? PrimaryType { get; }
 
+        // "2019", "2019-05" or "2019-05-03", as precise as MusicBrainz knows it.
+        public string? FirstReleaseDate { get; init; }
+
         // The credited people with their ids at this provider.
         public IReadOnlyList<ProviderPerson> People { get; init; } = [];
 
@@ -47,6 +50,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
         // The most voted genres, as MusicBrainz writes them; only a read of the album asks for them.
         public IReadOnlyList<string> Genres { get; init; } = [];
     }
+
+    // What MusicBrainz says about an artist itself: "Person", "Group" and so on, and its Wikidata entry.
+    internal sealed record MusicBrainzArtist(string? Type, string? WikidataId);
 
     internal sealed class MusicBrainzTrack
     {
