@@ -1,0 +1,122 @@
+name: Apple
+
+on:
+  workflow_dispatch:
+
+  pull_request:
+    paths:
+      - "clients/apple/**"
+      - ".github/workflows/apple.yml"
+  push:
+    branches:
+      - "apple/**"
+    paths:
+      - "clients/apple/**"
+      - ".github/workflows/apple.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build app and tests
+        run: |
+          xcodebuild -version
+          xcodebuild build-for-testing -quiet \
+            -project clients/apple/Jularr.xcodeproj -scheme Jularr \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath derived ARCHS=arm64
+          tar -czf products.tar.gz -C derived/Build Products
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: products
+          path: products.tar.gz
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iPhone 17
+            name: iphone
+            only: ""
+          # The unit tests run once, on the phone.
+          - device: iPad Pro 11-inch (M5)
+            name: ipad
+            only: "-only-testing:JularrUITests"
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: products
+
+      - name: Test and take pictures
+        timeout-minutes: 35
+        env:
+          DEVICE: ${{ matrix.device }}
+          ONLY: ${{ matrix.only }}
+        run: |
+          mkdir -p derived/Build && tar -xzf products.tar.gz -C derived/Build
+          xcodebuild test-without-building \
+            -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
+            -destination "platform=iOS Simulator,name=$DEVICE,OS=26.5" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            -resultBundlePath result.xcresult $ONLY
+
+      - name: Export pictures
+        if: always()
+        run: |
+          test -d result.xcresult || exit 0
+          xcrun xcresulttool export attachments --path result.xcresult --output-path attachments
+          python3 - <<'PY'
+          import json, os, re, shutil
+          os.makedirs("pictures", exist_ok=True)
+          for test in json.load(open("attachments/manifest.json")):
+              for item in test.get("attachments", []):
+                  name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", item["suggestedHumanReadableName"])
+                  if name.startswith(("iphone-", "ipad-")) and name.endswith(".png"):
+                      shutil.copy(os.path.join("attachments", item["exportedFileName"]), os.path.join("pictures", name))
+          print(sorted(os.listdir("pictures")))
+          PY
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.name }}
+          path: pictures
+
+  pictures:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pictures-*
+          path: pictures
+          merge-multiple: true
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: pictures
