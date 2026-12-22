@@ -220,9 +220,9 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            // A game an import placed may be a file no scan takes by its name (an installer, a .md ROM): the scan still sees those a game holds.
+            // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
             var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
-            var held = root.MediaTypeId == MediaType.Game ? await ReadHeldPathsAsync(root.Id, scanned) : [];
+            var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
             IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
