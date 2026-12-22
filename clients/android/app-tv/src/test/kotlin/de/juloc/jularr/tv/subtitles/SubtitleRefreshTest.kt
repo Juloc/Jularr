@@ -33,7 +33,7 @@ class SubtitleRefreshTest {
     private fun fails(failure: Exception): suspend () -> TvV1SubtitlePart<String> = { throw failure }
 
     /** Each step answers one call; after the last one the call waits. */
-    private fun run(vararg steps: suspend () -> TvV1SubtitlePart<String>, onPause: () -> Unit = {}) = runBlocking {
+    private fun drive(vararg steps: suspend () -> TvV1SubtitlePart<String>, onPause: () -> Unit = {}) = runBlocking {
         val open = ArrayDeque(steps.toList())
         val done = CompletableDeferred<Unit>()
         val refresh = SubtitleRefresh(
@@ -72,28 +72,28 @@ class SubtitleRefreshTest {
     }
 
     @Test fun aWholeTrackIsNotAskedForAgain() {
-        run(part("all", null))
+        drive(part("all", null))
         assertEquals(listOf("all"), shown)
         assertEquals(1, asked.size)
         assertTrue(pauses.isEmpty())
     }
 
     @Test fun aPartIsAskedForAgainEveryMinuteUntilTheWholeTrackIsThere() {
-        run(part("a", 330_000), part("b", 390_000), part("all", null))
+        drive(part("a", 330_000), part("b", 390_000), part("all", null))
         assertEquals(listOf("a", "b", "all"), shown)
         assertEquals(listOf(0L, 60_000L, 120_000L), asked.map { it.first })
         assertEquals(1, mostRunning)
     }
 
     @Test fun aPartIsReplacedBeforeItEnds() {
-        run(part("short", 100_000), part("all", null))
+        drive(part("short", 100_000), part("all", null))
         // 60 s before its end.
         assertEquals(40_000L, asked[1].first)
     }
 
     @Test fun aSeekOutOfThePartAsksAtOnce() {
         var sought = false
-        run(part("a", 330_000), part("all", null), onPause = {
+        drive(part("a", 330_000), part("all", null), onPause = {
             if (!sought) position = 2_000_000
             sought = true
         })
@@ -101,7 +101,7 @@ class SubtitleRefreshTest {
     }
 
     @Test fun aFailedRepeatKeepsThePartAndTriesAgainAfter15Seconds() {
-        run(part("a", 330_000), fails(failure(404)), fails(IOException()), part("all", null))
+        drive(part("a", 330_000), fails(failure(404)), fails(IOException()), part("all", null))
         assertEquals(listOf("a", "all"), shown)
         assertEquals(listOf(60_000L, 75_000L, 90_000L), asked.drop(1).map { it.first })
         assertEquals(1, mostRunning)
@@ -109,7 +109,7 @@ class SubtitleRefreshTest {
 
     @Test fun aServerThatDoesNotAnswerAtFirstIsAskedAgainLessAndLessOften() {
         val late = fails(SocketTimeoutException())
-        run(late, late, fails(failure(503)), late, late, part("all", null))
+        drive(late, late, fails(failure(503)), late, late, part("all", null))
         assertEquals(listOf(5_000L, 10_000L, 20_000L, 30_000L, 30_000L), pauses)
         assertEquals(listOf("all"), shown)
     }
@@ -122,7 +122,7 @@ class SubtitleRefreshTest {
     }
 
     @Test fun aLoadThatFailsForGoodIsThrown() {
-        val thrown = runCatching { run(fails(failure(404))) }.exceptionOrNull()
+        val thrown = runCatching { drive(fails(failure(404))) }.exceptionOrNull()
         assertTrue(thrown is AppApiException)
         assertTrue(pauses.isEmpty())
     }
