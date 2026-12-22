@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Requests: the queue of what people asked for, by state (Open first and the default, then Approved, Running, Done, Rejected, each with its count) as filter chips in a row of their own. Per request: its title (a link to the work page), the kind, the language asked for,
-/// who asked and when; an open one has Approve and Reject on its row (Reject asks first, <see cref="RequestRejectPage"/>). 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
+/// who asked and when; an open one has one ⋮ on its row with Approve and Reject (Reject asks first, <see cref="RequestRejectPage"/>). 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
 /// (<see cref="BaseSessionBridge"/>). The list has no cover, no season or volumes and no person id of the requester yet (the backend's row carries only the name), so the row shows the name as plain text.
 /// </summary>
 // three trips: the mapped account, the counts, the page of requests
@@ -101,13 +101,14 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
         _ => "wait",
     };
 
-    // Approve is a post with the token and the version the person saw (a request decided meanwhile is refused by the service); Reject leads to the question first.
+    // One ⋮ per row: Approve is a post with the token and the version the person saw (a request decided meanwhile is refused by the service); Reject leads to the question first.
     private static void Actions(ref Html h, RequestDetailsV1 item, string here)
     {
         var id = Number(item.Id);
         var version = Number(item.Version);
-        new PostButton(RequestApprovePage.Start + id, "review.approve") { Kind = ButtonKind.Primary, IconName = Ic.Check, Fields = [("version", version), ("next", here)] }.Write(ref h);
-        new PostButton(RequestRejectPage.Start + id, "review.reject") { Kind = ButtonKind.QuietDanger, IconName = Ic.X, ConfirmHref = RequestRejectPage.Address(item.Id, item.Version, here) }.Write(ref h);
+        new Menu("table.row_menu",
+            MenuItem.Post("review.approve", RequestApprovePage.Start + id, Ic.Check, false, ("version", version), ("next", here)),
+            MenuItem.Link("review.reject", RequestRejectPage.Address(item.Id, item.Version, here), Ic.X, danger: true, dialog: true)).Write(ref h);
     }
 
     /// <summary>The number of a form field as the services take it.</summary>
