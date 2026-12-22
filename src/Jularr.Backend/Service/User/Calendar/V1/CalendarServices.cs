@@ -320,7 +320,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
         {
             if (timeZone is not null && !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _))
             {
-                throw new DataValidationException("timeZone", "unknown_time_zone");
+                throw new DataValidationException("timeZone", "unknown_catalog_value");
             }
         }
     }
