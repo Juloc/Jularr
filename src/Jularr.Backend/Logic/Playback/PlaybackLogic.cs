@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
 
 namespace Jularr.Backend.Logic.Playback
 {
@@ -135,10 +136,19 @@ namespace Jularr.Backend.Logic.Playback
                             AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = session."ProfileId")
                     )
                 RETURNING
-                    session."MediaAssetId" AS "Id";
+                    session."MediaAssetId" AS "Id",
+                    session."StoredFileId";
                 """;
             sql.Parameters.Add(data);
-            var asset = await ctx.ReadOptionalAsync<MediaAssetIdData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
+            var session = await ctx.ReadOptionalAsync<PlaybackMovedSessionData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
+
+            // An audiobook keeps one place over all its parts, apart from the reading progress of the same book.
+            var parts = await ctx.Sql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(new PlaybackSourceParameters(session.Id, data.ProfileId)), ct);
+            if (parts.Count > 0)
+            {
+                await ctx.SaveListeningPlaceAsync(session.StoredFileId, data, parts, ct);
+                return;
+            }
 
             // Completion stays; a finished item restarts at zero.
             sql = new SqlStatement();
@@ -168,7 +178,7 @@ namespace Jularr.Backend.Logic.Playback
                     "UpdatedAt" = now();
                 """;
             sql.Parameters.Add(data);
-            sql.Parameters.Add(asset);
+            sql.Parameters.Add(new MediaAssetIdData(session.Id));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 

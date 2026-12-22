@@ -223,6 +223,7 @@ internal fun TvWideCard(
     captionLine: String? = null,
     onLongPress: ((Rect, FocusRequester) -> Unit)? = null,
     held: Boolean = false,
+    mark: TvCardMark = TvCardMark.None,
 ) {
     TvMediaCard(
         onClick = onClick,
@@ -247,6 +248,7 @@ internal fun TvWideCard(
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
         )
+        TvCardMarkView(mark)
         if (progress != null) {
             Box(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = TvCardSize.ProgressInset, vertical = TvCardSize.ProgressBottom).fillMaxWidth().height(TvCardSize.ProgressHeight)

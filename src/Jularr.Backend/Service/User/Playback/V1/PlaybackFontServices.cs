@@ -35,6 +35,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     AND file."MissingSince" IS NULL
                     AND NOT file."IsSubtitle"
                 ORDER BY
+                    file."PartNumber" NULLS LAST,
                     file."Id"
                 LIMIT 1;
                 """;

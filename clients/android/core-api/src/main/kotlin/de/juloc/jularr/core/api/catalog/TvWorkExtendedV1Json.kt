@@ -27,3 +27,16 @@ internal fun JSONObject.person(): TvPersonV1 = TvPersonV1(
     name = getString("name"),
     imageUrl = nullableString("imageUrl"),
 )
+
+internal fun JSONObject.workRelation(): TvWorkRelationV1 = TvWorkRelationV1(
+    relatedWorkId = getLong("relatedWorkId"),
+    workRelationTypeId = getInt("workRelationTypeId"),
+    mediaTypeId = getInt("mediaTypeId"),
+    mediaSubtypeId = nullableInt("mediaSubtypeId"),
+    title = getString("title"),
+    releaseYear = nullableInt("releaseYear"),
+    posterUrl = nullableString("posterUrl"),
+    availabilityStateId = nullableInt("availabilityStateId"),
+    availableUnits = getInt("availableUnits"),
+    monitoredUnits = getInt("monitoredUnits"),
+)
