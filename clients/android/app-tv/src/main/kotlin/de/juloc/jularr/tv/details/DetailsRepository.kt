@@ -30,7 +30,7 @@ internal sealed interface DetailsPart {
 
     data class Head(val head: DetailsHead) : DetailsPart
     data class Seasons(val seasons: List<DetailsSeason>) : DetailsPart
-    data class Editions(val editions: List<DetailsEdition>, val more: Boolean) : DetailsPart
+    data class Editions(val editions: List<DetailsEdition>) : DetailsPart
     data class Resume(val resume: DetailsResume?) : DetailsPart
     data class People(val people: List<DetailsPerson>) : DetailsPart
     data class Related(val related: List<DetailsRelated>) : DetailsPart
@@ -187,7 +187,6 @@ internal class DetailsRepository(
         DetailsPart.Editions(
             page.items.filter { it.playableMediaAssetId() != null }
                 .map { DetailsEdition(it.id, it.height, it.audioLanguages, it.subtitleLanguages, it.sizeBytes) },
-            more = page.items.size == PAGE_SIZE,
         )
     }
 

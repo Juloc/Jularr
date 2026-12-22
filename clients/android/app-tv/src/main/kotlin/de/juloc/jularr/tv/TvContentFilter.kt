@@ -20,13 +20,4 @@ enum class TvContentFilter(val labelRes: Int) {
             MOVIES -> movie
         }
     }
-
-    companion object {
-        val visible: List<TvContentFilter> = listOf(
-            ALL,
-            ANIME,
-            SERIES,
-            MOVIES,
-        )
-    }
 }

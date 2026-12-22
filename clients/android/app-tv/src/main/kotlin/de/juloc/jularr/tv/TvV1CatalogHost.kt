@@ -597,13 +597,6 @@ internal fun TvV1CatalogHost(
 }
 
 @Composable
-private fun TvV1Waiting(message: String) {
-    TvCenteredPanel("Jularr TV", message) {
-        Text(message)
-    }
-}
-
-@Composable
 private fun TvV1ApiMessage(title: String, message: String, onRetry: (() -> Unit)?, onBack: () -> Unit) {
     TvCenteredPanel(title = title, description = message) {
         if (onRetry != null) Button(onClick = onRetry) { Text(tvString(R.string.tv_action_retry)) }
