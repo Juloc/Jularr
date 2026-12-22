@@ -145,7 +145,7 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
         public string Folder { get; }
 
-        // The system the file itself names, when no platform of the folder's name exists.
+        // The system the folder or else the file's extension names, when no platform is called like the folder.
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.IgdbId), false)]
         public int? IgdbId { get; }
     }

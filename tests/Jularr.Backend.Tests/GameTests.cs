@@ -602,6 +602,25 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Game_PlatformFolder_IsReadHoweverTheSystemIsSpelled()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var workId = await CreateGameShelfAsync(host, storage);
+            foreach (var (folder, expected) in new (string, string?)[]
+            {
+                ("SuperNintendo", "SNES"), ("Super Nintendo Entertainment System", "SNES"), ("s.n.e.s", "SNES"), ("Nintendo Entertainment System", "NES"),
+                ("gba", "GBA"), ("Game-Boy Advance", "GBA"), ("Nintendo", null)
+            })
+            {
+                // A disc image's extension names no system, so only the folder can.
+                var file = await AddGameFileAsync(host, folder + "/quest.bin");
+                await AssignAsync(host, file, workId);
+                Assert.AreEqual(expected, await PlatformAsync(host, file), folder);
+            }
+        }
+
+        [TestMethod]
         public void Game_RomNames_NameTheirGame()
         {
             Assert.AreEqual("The Legend of Zelda - A Link to the Past", GameRomMatching.Title("Legend of Zelda, The - A Link to the Past (USA) [b]"));
