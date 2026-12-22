@@ -20,4 +20,12 @@ class TvTextFormatTest {
     fun aMissingArgumentLeavesItsPlaceholder() {
         assertEquals("Weiter bei {0}", TvTextFormat.format("Weiter bei {0}", "Continue at %1\$s", emptyArray()))
     }
+
+    @Test
+    fun theServersLanguageTagBecomesTheAppsLocale() {
+        assertEquals("Deutsch", TvTextFormat.localeOf("de").let { it.getDisplayLanguage(it) })
+        assertEquals("BR", TvTextFormat.localeOf("pt-BR").country)
+        assertEquals(java.util.Locale.getDefault(), TvTextFormat.localeOf(""))
+        assertEquals(java.util.Locale.getDefault(), TvTextFormat.localeOf(null))
+    }
 }

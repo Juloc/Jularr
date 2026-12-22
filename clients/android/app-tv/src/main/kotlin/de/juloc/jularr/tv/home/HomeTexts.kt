@@ -10,6 +10,7 @@ internal fun homeTitleText(title: HomeTitle): String = when (title) {
     is HomeTitle.Known -> tvString(
         when (title.kind) {
             HomeTitle.Known.Kind.CONTINUE -> R.string.tv_home_row_continue_watching
+            HomeTitle.Known.Kind.REQUESTED -> R.string.tv_home_row_requested
             HomeTitle.Known.Kind.SERIES -> R.string.tv_home_row_series
             HomeTitle.Known.Kind.MOVIES -> R.string.tv_home_row_movies
             HomeTitle.Known.Kind.RECENT -> R.string.tv_home_row_recent
