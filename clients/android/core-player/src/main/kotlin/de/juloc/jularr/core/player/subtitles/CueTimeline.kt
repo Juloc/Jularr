@@ -1,5 +1,7 @@
 package de.juloc.jularr.core.player.subtitles
 
+import kotlin.math.abs
+
 /** Something shown from [startMs] until before [endMs] of the track's own time. */
 data class TimedCue<T>(val startMs: Long, val endMs: Long, val value: T)
 
@@ -23,6 +25,12 @@ class CueTimeline<T>(cues: List<TimedCue<T>>) {
     }
 
     fun nextStartAfter(timeMs: Long): Long? = cues.getOrNull(firstStartingAfter(timeMs))?.startMs
+
+    /** The start closest to [timeMs], before or after it. */
+    fun nearestStart(timeMs: Long): Long? {
+        val index = firstStartingAfter(timeMs)
+        return listOfNotNull(cues.getOrNull(index - 1), cues.getOrNull(index)).minByOrNull { abs(it.startMs - timeMs) }?.startMs
+    }
 
     /** The next moment at which [activeAt] gives something else; null when never again. */
     fun nextChangeAfter(timeMs: Long): Long? {

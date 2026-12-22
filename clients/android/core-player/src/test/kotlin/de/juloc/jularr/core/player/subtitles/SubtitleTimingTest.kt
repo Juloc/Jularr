@@ -51,7 +51,7 @@ class SubtitleTimingTest {
         assertEquals(emptyList<String>() to null, shown(60_000, timing))
     }
 
-    @Test fun lineStartsNowMovesTheNextLineToThisMoment() {
+    @Test fun lineStartsNowMovesTheClosestLineToThisMoment() {
         val current = SubtitleTiming(offsetMs = 1_000, tempo = 1.04)
         val moved = SubtitleTiming.lineStartsNow(timeline, 27_345, current)!!
         assertEquals(current.tempo, moved.tempo, 0.0)
@@ -59,8 +59,15 @@ class SubtitleTimingTest {
         assertEquals(27_345.0, moved.videoTime(30_000).toDouble(), 1.0)
     }
 
+    @Test fun lineStartsNowAlsoDelaysAnEarlyLineAndASecondPressChangesNothing() {
+        val lines = CueTimeline(listOf(TimedCue(20_000, 22_000, Unit), TimedCue(24_000, 26_000, Unit)))
+        val moved = SubtitleTiming.lineStartsNow(lines, 21_500, SubtitleTiming())!!
+        assertEquals(1_500, moved.offsetMs)
+        assertEquals(moved, SubtitleTiming.lineStartsNow(lines, 21_500, moved))
+    }
+
     @Test fun lineStartsNowNeedsALineWithinReach() {
-        assertNull(SubtitleTiming.lineStartsNow(timeline, 40_000, SubtitleTiming()))
+        assertNull(SubtitleTiming.lineStartsNow(CueTimeline<Unit>(emptyList()), 40_000, SubtitleTiming()))
         assertNull(SubtitleTiming.lineStartsNow(CueTimeline(listOf(TimedCue(700_000, 701_000, Unit))), 0, SubtitleTiming()))
     }
 

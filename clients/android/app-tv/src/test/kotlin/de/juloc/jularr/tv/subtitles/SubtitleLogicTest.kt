@@ -57,7 +57,8 @@ class SubtitleLogicTest {
         val lines = CueTimeline(listOf(TimedCue(20_000, 21_000, Unit)))
         assertEquals(-5_000, SubtitleSync().lineStartsNow(lines, 15_000)?.timing?.offsetMs)
         assertNull(SubtitleSync().lineStartsNow(lines, 14_999))
-        assertNull(SubtitleSync().lineStartsNow(lines, 21_000))
+        assertEquals(5_000, SubtitleSync().lineStartsNow(lines, 25_000)?.timing?.offsetMs)
+        assertNull(SubtitleSync().lineStartsNow(lines, 25_001))
     }
 
     @Test fun anOlderServerIsKnownByItsTracksAndA404TakesOneFunctionAway() {

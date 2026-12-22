@@ -6,6 +6,7 @@ import de.juloc.jularr.tv.player.AudioSync
 import de.juloc.jularr.tv.player.AudioSyncMath
 import de.juloc.jularr.tv.player.SyncPoint
 import de.juloc.jularr.tv.player.TwoPointResult
+import kotlin.math.abs
 
 /** "Synchronise subtitles" of one track: the same rule and two-point assistant as the sound's. */
 data class SubtitleSync(
@@ -25,10 +26,10 @@ data class SubtitleSync(
 
     fun tempoBy(direction: Int): SubtitleSync = tempo(AudioSyncMath.stepTempo(timing.tempo, direction))
 
-    /** Null when the next line is not near: a press far from any line must not move the subtitles by seconds. */
+    /** Null when no line is near: a press far from any line must not move the subtitles by seconds. */
     fun lineStartsNow(timeline: CueTimeline<*>, videoMs: Long): SubtitleSync? {
-        val next = timeline.nextStartAfter(timing.trackTime(videoMs)) ?: return null
-        if (timing.videoTime(next) - videoMs > NEAR_LINE_MS) return null
+        val line = timeline.nearestStart(timing.trackTime(videoMs)) ?: return null
+        if (abs(timing.videoTime(line) - videoMs) > NEAR_LINE_MS) return null
         return SubtitleTiming.lineStartsNow(timeline, videoMs, timing)?.let { copy(timing = it) }
     }
 

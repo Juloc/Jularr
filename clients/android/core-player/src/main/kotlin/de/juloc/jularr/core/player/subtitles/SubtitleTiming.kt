@@ -19,12 +19,13 @@ data class SubtitleTiming(val offsetMs: Int = 0, val tempo: Double = 1.0) {
         private const val ROUNDING = 1e-6
 
         /**
-         * "This line starts now": the offset with which the next line, seen from [videoMs] under [current], begins at
-         * [videoMs]. Null when no line follows or it lies further away than the server keeps.
+         * "This line starts now": the offset with which the line closest to [videoMs] under [current] begins at [videoMs]. The
+         * closest and not the next, since subtitles may also be early, and a second press must not go on to another line.
+         * Null when there is no line or it lies further away than the server keeps.
          */
         fun lineStartsNow(timeline: CueTimeline<*>, videoMs: Long, current: SubtitleTiming): SubtitleTiming? {
-            val next = timeline.nextStartAfter(current.trackTime(videoMs)) ?: return null
-            val offset = videoMs - (next / current.tempo).roundToLong()
+            val line = timeline.nearestStart(current.trackTime(videoMs)) ?: return null
+            val offset = videoMs - (line / current.tempo).roundToLong()
             if (offset < -MAX_OFFSET_MS || offset > MAX_OFFSET_MS) return null
             return current.copy(offsetMs = offset.toInt())
         }
