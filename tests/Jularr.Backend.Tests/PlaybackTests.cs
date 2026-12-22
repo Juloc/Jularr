@@ -423,6 +423,20 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void Subtitle_DrawingsAreNotShownAsWords()
+        {
+            // What FFmpeg makes of an ASS file: a drawing alone, words, a drawing before words, a drawing in tags and one on its own line.
+            const string vtt = "WEBVTT\n\n00:01.000 --> 00:05.000\nm -120 -100 l 2080 -100 2080 1260 -120 1260\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n"
+                + "00:06.000 --> 00:08.000\nm 0 0 b 1.5 2 3 4 5 6Hallo\nWelt\n\n00:09.000 --> 00:10.000\n<i>m 0 0 l 5 5</i>\n\n00:11.000 --> 00:12.000\nm 0 0 l 5 5 c\nEnde\n";
+            Assert.AreEqual(
+                "WEBVTT\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n00:06.000 --> 00:08.000\nHallo\nWelt\n\n00:11.000 --> 00:12.000\nEnde\n",
+                PlaybackTracks.WithoutDrawings(vtt));
+
+            const string words = "WEBVTT\n\n00:01.000 --> 00:02.000\nIch bin 5 m 20 groß, 100 m 10 5 Sekunden\n";
+            Assert.AreEqual(words, PlaybackTracks.WithoutDrawings(words));
+        }
+
+        [TestMethod]
         public void Tracks_SidecarNamesAndSubRip_BecomeLanguagesAndWebVtt()
         {
             Assert.AreEqual(("de", true), PlaybackTracks.Describe("Film (2001)/Film.de.forced.srt"));
@@ -973,6 +987,7 @@ namespace Jularr.Backend.Tests
             var fonts = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!;
             Assert.AreEqual(1, fonts.Count);
             Assert.AreEqual("Lettering.ttf", fonts[0].Name);
+            Assert.AreEqual((fonts[0].Key, (long)fontBytes.Length), (fonts[0].Index, fonts[0].SizeBytes));
             using var bytes = await host.SendAsync(HttpMethod.Get, route + "/" + fonts[0].Key);
             Assert.AreEqual(HttpStatusCode.OK, bytes.StatusCode);
             CollectionAssert.AreEqual(fontBytes, await bytes.Content.ReadAsByteArrayAsync());

@@ -87,6 +87,8 @@ namespace Jularr.Backend.Service.Core
         public const string DevicePairingRateLimit = "device-pairing";
         // A cast device fetches a segment every few seconds, and several at once after a seek.
         public const string CastRateLimit = "cast";
+        // Generous, for several phones and TVs behind one address; a phone's commands are also counted on their own (RemoteSignals).
+        public const string RemoteRateLimit = "remote";
         public const string DeviceApprovalRateLimit = "device-approval";
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
@@ -316,6 +318,14 @@ namespace Jularr.Backend.Service.Core
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));
+                options.AddPolicy(RemoteRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 3000,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
                 // A TV page asks every few seconds until a phone confirms it; several may share one address.
                 options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                     DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
@@ -415,6 +425,7 @@ namespace Jularr.Backend.Service.Core
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
             services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
             services.TryAddSingleton<LiveChanges>();
+            services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
             services.TryAddSingleton<WorkSignals>();
@@ -457,6 +468,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<AudioFingerprinter>();
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddSingleton<SubtitleExtractions>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
@@ -490,6 +502,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
             services.TryAddTransient<HealthProbes>();
             services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<SubtitleHandSearch>();
+            services.TryAddSingleton<SubtitleSearchBudget>();
             services.TryAddTransient<DownloadImport>();
             services.TryAddSingleton<UsenetDownloader>();
             services.TryAddSingleton<DownloadSpeeds>();
@@ -776,6 +790,11 @@ namespace Jularr.Backend.Service.Core
                 {
                     http.Response.Headers["Access-Control-Allow-Origin"] = "*";
                     http.Response.Headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges";
+                }
+
+                if (result is IWindowOutput { UntilMs: { } until })
+                {
+                    http.Response.Headers["Jularr-Subtitle-Until"] = until.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
                 }
 
                 // Authorized files stream after the service committed.

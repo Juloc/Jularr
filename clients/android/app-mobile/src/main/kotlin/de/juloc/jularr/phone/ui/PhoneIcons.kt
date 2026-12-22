@@ -16,6 +16,7 @@ internal object PhoneIcons {
     val Watchlist by lazy { icon("watchlist", "M6.5 4h11v16L12 16l-5.5 4z") }
     val Back by lazy { icon("back", "M15 5l-7 7 7 7") }
     val Down by lazy { icon("down", "M6 9l6 6 6-6") }
+    val Up by lazy { icon("up", "M6 15l6-6 6 6") }
     val Chevron by lazy { icon("chevron", "M9 6l6 6-6 6") }
     val Check by lazy { icon("check", "M5 12.5l4.5 4.5L19 7.5") }
     val Plus by lazy { icon("plus", "M12 5v14M5 12h14") }
@@ -46,6 +47,10 @@ internal object PhoneIcons {
     val Device by lazy { icon("device", box(7f, 3f, 10f, 18f, 2.5f), "M11 18h2") }
     val Statistics by lazy { icon("statistics", "M5 20V11M12 20V4M19 20v-6") }
     val Update by lazy { icon("update", "M5 12a7 7 0 0 1 12-5l2 2M19 5v4h-4M19 12a7 7 0 0 1-12 5l-2-2M5 19v-4h4") }
+
+    val Tv by lazy { icon("tv", box(3f, 5f, 18f, 12f, 2f), "M8.5 20.5h7") }
+    val Keyboard by lazy { icon("keyboard", box(2.5f, 6f, 19f, 12.5f, 2.5f), "M6 10h.2M10 10h.2M14 10h.2M18 10h.2M8 14.7h8") }
+    val More by lazy { icon("more", filled = circle(12f, 5.5f, 1.8f) + circle(12f, 12f, 1.8f) + circle(12f, 18.5f, 1.8f)) }
 
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
 

@@ -47,8 +47,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false)
         {
+            IsAudiobook = isAudiobook;
             PlatformName = platformName;
             ImportedReleaseIdentities = importedReleaseIdentities ?? [];
             LanguageRules = languageRules ?? "[]";
@@ -94,6 +95,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
+
+        // The wish for the book's audiobook; the e-book is another one.
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
 
         // A wanted game's platform, as the library's folders name it.
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Name), false)]

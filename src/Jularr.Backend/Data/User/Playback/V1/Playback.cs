@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Fields.Account;
+using Jularr.Backend.Data.Fields.Acquisition;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
@@ -48,7 +49,7 @@ namespace Jularr.Backend.Data.User.Playback.V1
         public int Index { get; }
     }
 
-    // An audio or subtitle choice; image subtitles are listed but not yet supported.
+    // An audio or subtitle choice. Picture subtitles are not "supported": only a player that draws them takes them from their own address.
     public sealed class PlaybackTrackV1 : BaseResponse
     {
         public PlaybackTrackV1(string key, MediaTrackType mediaTrackTypeId, string? language, string? title, int? channels, bool isDefault, bool isForced, bool isSupported, bool isSelected, bool isStyled = false, string? languageCode = null)
@@ -101,6 +102,21 @@ namespace Jularr.Backend.Data.User.Playback.V1
         // The track the profile's preferences pick; one audio and at most one subtitle track.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSelected))]
         public bool IsSelected { get; }
+
+        // The remembered timing of a subtitle: a cue of the track's own time t is due at video time t / tempo + offset.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; init; } = 1m;
+
+        // The second subtitle the viewer chose to show beside the selected one.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSecond))]
+        public bool IsSecond { get; init; }
+
+        // PGS or VobSub pictures, read as Matroska from the track's pictures address.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsPicture))]
+        public bool IsPicture { get; init; }
     }
 
     // The track to translate, in which language it is written and which language is wanted.
@@ -151,10 +167,11 @@ namespace Jularr.Backend.Data.User.Playback.V1
     // A font the played file carries.
     public sealed class PlaybackFontV1 : BaseResponse
     {
-        public PlaybackFontV1(int key, string name)
+        public PlaybackFontV1(int key, string name, long sizeBytes)
         {
             Key = key;
             Name = name;
+            SizeBytes = sizeBytes;
         }
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontKey))]
@@ -162,6 +179,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontName))]
         public string Name { get; }
+
+        // The same number as the key.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontKey))]
+        public int Index => Key;
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontSizeBytes))]
+        public long SizeBytes { get; }
     }
 
     public sealed class PlaybackFontParametersV1 : BaseParameters
@@ -181,12 +205,17 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
     public sealed class PlaybackSubtitleParametersV1 : BaseParameters
     {
-        public PlaybackSubtitleParametersV1(long mediaAssetId, string key, bool styled = false)
+        public PlaybackSubtitleParametersV1(long mediaAssetId, string key, bool styled = false, long? positionMs = null)
         {
+            PositionMs = positionMs;
             MediaAssetId = mediaAssetId;
             Key = key;
             Styled = styled;
         }
+
+        // Where the player is: an embedded track that is not read yet answers with a window around it.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PositionMs { get; }
 
         // The subtitle as ASS text, for the tracks that are ASS or SSA.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.Styled))]
@@ -199,10 +228,112 @@ namespace Jularr.Backend.Data.User.Playback.V1
         public string Key { get; }
     }
 
-    public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput
+    public sealed class SubtitleSyncDataV1 : BaseData
     {
-        public PlaybackSubtitleV1(string text, bool styled = false)
+        public SubtitleSyncDataV1(int offsetMs, decimal tempo)
         {
+            OffsetMs = offsetMs;
+            Tempo = tempo;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; }
+    }
+
+    // The subtitles a viewer chose for this work: no key means off; a second one only beside a first.
+    public sealed class SubtitleChoiceDataV1 : BaseData
+    {
+        public SubtitleChoiceDataV1(string? key, string? secondKey = null)
+        {
+            Key = key;
+            SecondKey = secondKey;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey), false)]
+        public string? Key { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey), false)]
+        public string? SecondKey { get; }
+    }
+
+    public sealed class SubtitleSearchDataV1 : BaseData
+    {
+        public SubtitleSearchDataV1(string language)
+        {
+            Language = language;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleLanguage))]
+        public string Language { get; }
+    }
+
+    // One subtitle a provider offers; the id holds for this account and file for the following minutes only.
+    public sealed class PlaybackSubtitleOfferV1 : BaseResponse
+    {
+        public PlaybackSubtitleOfferV1(string id, string provider, string language, string? releaseName, bool isHearingImpaired, long downloads)
+        {
+            Id = id;
+            Provider = provider;
+            Language = language;
+            ReleaseName = releaseName;
+            IsHearingImpaired = isHearingImpaired;
+            Downloads = downloads;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleOfferId))]
+        public string Id { get; }
+
+        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.Name))]
+        public string Provider { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleLanguage))]
+        public string Language { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.Title), false)]
+        public string? ReleaseName { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.IsHearingImpaired))]
+        public bool IsHearingImpaired { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Downloads))]
+        public long Downloads { get; }
+    }
+
+    public sealed class SubtitleDownloadDataV1 : BaseData
+    {
+        public SubtitleDownloadDataV1(string offerId)
+        {
+            OfferId = offerId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleOfferId))]
+        public string OfferId { get; }
+    }
+
+    // The track key of the subtitle file; not new when a file of that language already stood beside the video and was kept.
+    public sealed class SubtitleDownloadV1 : BaseResponse
+    {
+        public SubtitleDownloadV1(string key, bool isNew)
+        {
+            Key = key;
+            IsNew = isNew;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey))]
+        public string Key { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsNew))]
+        public bool IsNew { get; }
+    }
+
+    public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput, IWindowOutput
+    {
+        public PlaybackSubtitleV1(string text, bool styled = false, long? untilMs = null)
+        {
+            UntilMs = untilMs;
             Text = text;
             ContentType = styled ? "text/x-ssa; charset=utf-8" : "text/vtt; charset=utf-8";
         }
@@ -212,6 +343,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [JsonIgnore]
         public string ContentType { get; }
+
+        [JsonIgnore]
+        public long? UntilMs { get; }
     }
 
     public sealed class PlaybackPlaylistV1 : BaseResponse, ITextOutput
@@ -632,10 +766,11 @@ namespace Jularr.Backend.Data.User.Playback.V1
         }
     }
 
-    public sealed class PlaybackStreamV1 : BaseResponse, IFileOutput
+    public sealed class PlaybackStreamV1 : BaseResponse, IFileOutput, IWindowOutput
     {
-        public PlaybackStreamV1(Stream content, string contentType)
+        public PlaybackStreamV1(Stream content, string contentType, long? untilMs = null)
         {
+            UntilMs = untilMs;
             Content = content;
             ContentType = contentType;
         }
@@ -645,6 +780,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [JsonIgnore]
         public string ContentType { get; }
+
+        [JsonIgnore]
+        public long? UntilMs { get; }
     }
 
     // Seek thumbnails: one tile per interval, row by row on sheets of columns times rows.
