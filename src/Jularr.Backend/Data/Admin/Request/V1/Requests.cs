@@ -155,7 +155,7 @@ namespace Jularr.Backend.Data.Admin.Request.V1
         public DateTime CreatedAt { get; }
 
         // Why an approved request is not there yet, or why it failed: the last search or download outcome of its wanted target that went wrong. Null for open, done and turned-down requests and when nothing is stored.
-        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.OutcomeKey), false)]
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.OutcomeKey), false)]
         public string? OutcomeKey { get; }
     }
 }
