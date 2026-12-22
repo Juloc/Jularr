@@ -120,7 +120,8 @@ struct Shelf<Content: View>: View {
 }
 
 /// The title picture: under the status bar and, on iPad, under the sidebar. A mask lets it fade into whatever
-/// lies behind the page, so no edge shows; a light shade at the top keeps the status bar readable.
+/// lies behind the page, so no edge shows. A shade in the page colour at the top keeps the status bar, which
+/// follows the system, readable.
 struct HeroPicture<Content: View>: View {
     let url: URL?
     let height: CGFloat
@@ -130,7 +131,8 @@ struct HeroPicture<Content: View>: View {
         RemoteImage(url: url)
             .frame(height: height)
             .overlay {
-                LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.22)],
+                LinearGradient(stops: [.init(color: Color(.systemBackground).opacity(0.55), location: 0),
+                                       .init(color: Color(.systemBackground).opacity(0), location: 0.22)],
                                startPoint: .top, endPoint: .bottom)
                     .allowsHitTesting(false)
             }
@@ -144,28 +146,4 @@ struct HeroPicture<Content: View>: View {
                 content.padding(20)
             }
     }
-}
-
-/// While the title picture is under the navigation bar, the status bar and the bar's symbols are light; once
-/// the page has scrolled past it they follow the system again.
-private struct OverHeroBar: ViewModifier {
-    let heroHeight: CGFloat
-    @State private var past = false
-
-    func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > heroHeight - 110
-            } action: { _, isPast in
-                past = isPast
-            }
-            // A color scheme for the bar only counts while it has a background, so it gets a clear one.
-            .toolbarBackground(.clear, for: .navigationBar)
-            .toolbarBackgroundVisibility(past ? .automatic : .visible, for: .navigationBar)
-            .toolbarColorScheme(past ? nil : .dark, for: .navigationBar)
-    }
-}
-
-extension View {
-    func overHeroBar(heroHeight: CGFloat) -> some View { modifier(OverHeroBar(heroHeight: heroHeight)) }
 }

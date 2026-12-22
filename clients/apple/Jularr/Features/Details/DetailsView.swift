@@ -38,7 +38,6 @@ struct DetailsView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
-        .overHeroBar(heroHeight: heroHeight)
         .background { PageBackdrop(url: title.backdropURL) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
