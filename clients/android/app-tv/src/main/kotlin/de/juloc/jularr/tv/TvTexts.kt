@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import de.juloc.jularr.core.api.profile.TvTextsV1
 import org.json.JSONObject
 import java.util.Locale
 
@@ -18,19 +19,27 @@ import java.util.Locale
 object TvTexts {
     private const val PREFERENCES = "jularr_tv_texts"
     private const val KEY_TEXTS = "texts_v1"
+    private const val KEY_LOCALE = "locale"
 
     private var texts by mutableStateOf<Map<String, String>>(emptyMap())
 
+    /** The language the app speaks: names of languages, days and numbers follow the texts, not the TV's own setting. */
+    var locale: Locale by mutableStateOf(Locale.getDefault())
+        private set
+
     /** The last texts the server sent, so the TV starts in the right language even before it reaches the server. */
     fun restore(context: Context) {
-        val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(KEY_TEXTS, null) ?: return
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        val stored = preferences.getString(KEY_TEXTS, null) ?: return
+        locale = TvTextFormat.localeOf(preferences.getString(KEY_LOCALE, null))
         texts = runCatching { TvTextFormat.parse(JSONObject(stored)) }.getOrDefault(emptyMap())
     }
 
-    fun replace(context: Context, next: Map<String, String>) {
-        texts = next
+    fun replace(context: Context, next: TvTextsV1) {
+        texts = next.texts
+        locale = TvTextFormat.localeOf(next.locale)
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-            .putString(KEY_TEXTS, JSONObject(next).toString()).apply()
+            .putString(KEY_TEXTS, JSONObject(next.texts).toString()).putString(KEY_LOCALE, next.locale).apply()
     }
 
     fun text(key: String): String? = texts[key]
@@ -44,6 +53,10 @@ object TvTextFormat {
     /** strings.xml name `tv_setup_title` is the server key `tv.setup_title`. */
     fun keyOf(resourceName: String): String = "tv." + resourceName.removePrefix("tv_")
 
+    /** The server's language tag as a locale; the TV's own where the server names none. */
+    fun localeOf(tag: String?): Locale =
+        tag?.takeIf { it.isNotBlank() }?.let(Locale::forLanguageTag)?.takeIf { it.language.isNotEmpty() } ?: Locale.getDefault()
+
     fun parse(json: JSONObject): Map<String, String> =
         json.keys().asSequence().associateWith { json.getString(it) }
 
@@ -56,7 +69,7 @@ object TvTextFormat {
         return serverPlaceholder.replace(serverText) { match ->
             val index = match.groupValues[1].toInt()
             val arg = args.getOrNull(index) ?: return@replace match.value
-            specs[index]?.let { spec -> runCatching { String.format(Locale.getDefault(), "%$spec", arg) }.getOrNull() } ?: arg.toString()
+            specs[index]?.let { spec -> runCatching { String.format(TvTexts.locale, "%$spec", arg) }.getOrNull() } ?: arg.toString()
         }
     }
 }

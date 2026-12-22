@@ -5,6 +5,7 @@ import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.request.TvRequest
 
 internal enum class HomeFormat {
     SERIES, ANIME, MOVIE, ANIME_MOVIE;
@@ -26,7 +27,7 @@ internal fun TvContentFilter.includes(format: HomeFormat): Boolean = includes(fo
 internal sealed interface HomeTitle {
     data class Server(val text: String) : HomeTitle
     data class Known(val kind: Kind) : HomeTitle {
-        enum class Kind { CONTINUE, SERIES, MOVIES, RECENT, TOP_TEN, FOR_YOU }
+        enum class Kind { CONTINUE, REQUESTED, SERIES, MOVIES, RECENT, TOP_TEN, FOR_YOU }
     }
     data class Feed(val ranking: Int, val format: HomeFormat) : HomeTitle
 }
@@ -59,6 +60,8 @@ internal data class HomeCard(
     val subtitleLanguages: List<String> = emptyList(),
     /** Derived from the languages and the viewer's preference whenever Home is built; never stored. */
     val mark: TvCardMark = TvCardMark.None,
+    /** The profile's request for a title that was asked for. */
+    val request: TvRequest? = null,
 )
 
 internal enum class HomeRowStyle { WIDE, POSTER, TOP_TEN }
@@ -108,6 +111,8 @@ internal data class HomeData(
     val continueItems: List<HomeCard> = emptyList(),
     val feeds: List<HomeFeed> = emptyList(),
     val taste: List<HomeTasteShelf> = emptyList(),
+    /** The profile's requests, already marked; never stored. */
+    val requested: List<HomeCard> = emptyList(),
     /** What the viewer wants to hear and read; the marks on posters depend on it. */
     val languages: TvLanguages? = null,
 ) {
@@ -135,6 +140,7 @@ internal data class HomeUiState(
     /** The titles the hero turns through, chosen once; they do not follow the focus. */
     val heroes: List<HomeCard> = emptyList(),
     val canRemember: Boolean = false,
+    val canRequest: Boolean = false,
     /** Per title (work id): whether it is on the watchlist, once known. */
     val remembered: Map<Long, Boolean> = emptyMap(),
     val rows: List<HomeRow> = emptyList(),
