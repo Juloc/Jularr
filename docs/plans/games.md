@@ -79,8 +79,36 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | #1253 | Popular, New, Top, Upcoming and Retro exist for games; a real trending list is missing (L2). |
 | #776, #777, #1331 | Not built; later. |
 
+## The play screen (W1)
+
+The look is the one of the approved pictures (outside the repository, notes folder `games-play-screen`). Wide: the menu stays, the game large in the middle, one bar below it (pause, save, faster, sound, full screen), at the right the game, its saves with picture and time, and the controls with the connected gamepad. Phone: upright the picture on top and the buttons below, sideways the buttons left and right; "Pause" opens a sheet with go on, saves, save, sound, button size, start over, end.
+
+The emulator runs in a frame of its own that holds nothing else, sandboxed without the origin (`sandbox="allow-scripts allow-pointer-lock"`, and the same as `sandbox` in the frame's own policy, so opening its address directly is no way around it). Tried on 2026-12-22 with EmulatorJS 4.2.3, the core mgba and a homebrew ROM in headless Chromium: the game runs, sound runs, a save state comes out, save memory goes out to the page and back in, eight gamepad places and full screen are allowed; the frame reads neither the cookie nor the page nor the app's answers. Not tried: the other cores, Firefox, Safari, a real gamepad, a real phone.
+
+What the frame needs:
+
+- Its own policy only on its own answer: `script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'` (the core stops without `unsafe-eval`), `worker-src blob:`, `connect-src 'self' blob: data:`, `style-src 'self' 'unsafe-inline'`, `frame-ancestors 'self'`. No page of Jularr gets any of this. If base cannot give one answer its own policy, base gets that part.
+- `Access-Control-Allow-Origin: *` on the files under `/emulator` (public files, nothing personal), because the frame has no origin.
+- `allow="gamepad; fullscreen; autoplay; screen-wake-lock"` for the frame, `EJS_disableDatabases`, `EJS_disableLocalStorage`, and `localStorage` taken off `window` before the loader runs (reading it throws there).
+- The page fetches the ROM and the save and hands them over by message; it takes a message only from its own frame and checks kind and size, because what comes back is foreign data. Nothing of a person stays in the browser, so the parking of saves in the old player goes with the old page. A save the server did not take must be kept by the page, under the person's id, until it is taken.
+
+| | Slice | Page |
+| --- | --- | --- |
+| P1 | Saves hang on person, game, platform and ROM (B2) | no |
+| P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
+| P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
+| P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
+| P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
+| P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
+
+"Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
+
+## Decisions
+
+- 2026-12-22, the owner: retro games in the browser matter most. PC games and newer consoles come after them.
+- 2026-12-22, the owner: the play screen looks like the pictures of that day and is built first; the games pages (W2, W3) come after it, with pictures of their own.
+
 ## Open (the owner's choice)
 
-- Which games matter most: retro in the browser, PC games as a library to download, or newer consoles as a collection.
-- What comes first after the repairs: the play screen, the games pages, or PlayStation 1 with BIOS files.
-- The look of the play screen and the games pages (pictures first).
+- The look of the games start and the details page of a game (pictures first).
+- After them: PlayStation 1 with BIOS files, or something else.
