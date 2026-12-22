@@ -105,7 +105,7 @@ namespace Jularr.Backend.Service.Admin.System.V1
         // The last 24 hours, oldest first, and the memory the process may use at most.
         protected override Task<IServiceOutput> OnRead() =>
             Task.FromResult<IServiceOutput>(new ResourceHistoryV1(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
-                new BaseDataList<ResourceSampleV1>(_history.Read().Select(sample => new ResourceSampleV1(sample.At, sample.ProcessorPercent, sample.MemoryBytes)))));
+                new BaseDataList<ResourceSampleV1>(_history.Read().Select(sample => new ResourceSampleV1(sample.At, sample.ProcessorPercent, sample.MemoryBytes, sample.NetworkBytesPerSecond)))));
     }
 
     [ServiceEndpoint("GET", "/api/v1/admin/system/timings")]
