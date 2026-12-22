@@ -73,6 +73,17 @@ namespace Jularr.Backend.Logic.Library
             return assetId;
         }
 
+        // What the library saves of a grouped recording: the scan and an import name its edition alike.
+        public static AudiobookData DataOf(Audiobook book, long workId, decimal? volumeNumber)
+        {
+            var narrators = book.FirstPartNarrators.Select(narrator => narrator.Name).ToArray();
+            return new AudiobookData(workId, volumeNumber, book.IsAudioPlay ? EditionFormat.AudioPlay : EditionFormat.Audiobook, book.LanguageCode,
+                book.IsAudioPlay ? book.Publisher : narrators.Length == 0 ? null : string.Join(", ", narrators), null, book.Publisher,
+                book.Year is >= 1400 ? book.Year : null,
+                [.. book.Narrators.Select(narrator => new AudiobookNarratorData(narrator.Name, narrator.Credit))],
+                [.. book.Parts.Select(part => new AudiobookPartData(part.StoredFileId, part.PartNumber, part.PartTitle))]);
+        }
+
         private static string? Text(string? value, int length) => string.IsNullOrWhiteSpace(value) ? null : TextLimit.Cut(value.Trim(), length);
 
         private static Task<IReadOnlyList<StoredFileLockData>> LockAudiobookFilesAsync(this LogicContext ctx, AudiobookIdsData data, CancellationToken ct)

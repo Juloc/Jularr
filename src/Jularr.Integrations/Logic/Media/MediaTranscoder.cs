@@ -18,6 +18,9 @@ namespace Jularr.Integrations.Logic.Media
         // A read from the loopback stream server (a file on a direct share) that stalls this long, such as on a NAS that stopped answering, ends the run.
         internal static readonly TimeSpan DefaultInputTimeout = TimeSpan.FromSeconds(30);
 
+        // Attachments sit in the header of the container, so hardly any of the streams is analysed: in front of "-i".
+        internal static readonly string[] HeaderOnly = ["-probesize", "32768", "-analyzeduration", "100000"];
+
         // A large file on a slow share is read whole for its embedded subtitles.
         private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
 
@@ -336,9 +339,9 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // Takes one attachment of a container (a font) out into a file of our own naming; the name inside the container is never used as a path.
-        // FFmpeg ends this run with a complaint that it has no output, the file is what counts.
-        public async Task DumpAttachmentAsync(string inputPath, int streamIndex, string outputPath, CancellationToken ct)
+        // Takes attachments of a container (fonts) out in one run, into files of our own naming; the names inside the container are never used as paths.
+        // FFmpeg ends this run with a complaint that it has no output, the files are what counts. False when the run was cut off and a file may be half written.
+        public async Task<bool> DumpAttachmentsAsync(string inputPath, IReadOnlyList<(int StreamIndex, string Path)> outputs, CancellationToken ct)
         {
             if (!IsAvailable)
             {
@@ -352,14 +355,14 @@ namespace Jularr.Integrations.Logic.Media
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout),
-                "-dump_attachment:" + streamIndex.ToString(CultureInfo.InvariantCulture), outputPath, "-i", inputPath])
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout), .. HeaderOnly,
+                .. outputs.SelectMany(x => new[] { "-dump_attachment:" + x.StreamIndex.ToString(CultureInfo.InvariantCulture), x.Path }), "-i", inputPath])
             {
                 start.ArgumentList.Add(argument);
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
             try
             {
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
@@ -374,7 +377,10 @@ namespace Jularr.Integrations.Logic.Media
                 {
                     process.Kill(true);
                     ct.ThrowIfCancellationRequested();
+                    return false;
                 }
+
+                return true;
             }
             catch (Win32Exception)
             {

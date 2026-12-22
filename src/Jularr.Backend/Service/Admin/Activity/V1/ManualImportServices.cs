@@ -95,11 +95,16 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         // chapter, quality, languages and release group, the name the library would give it, and what a person must check. Handled files of a download and why its import left a file out
         // come along.
         public static async Task<IReadOnlyList<ManualImportFileV1>> DetectAsync(LogicContext context, IReadOnlyList<StorageFile> files, string folderName, long? wantedItemId,
-            IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons, CancellationToken ct)
+            IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons, CancellationToken ct, StorageFiles? source = null, string directory = "")
         {
             if (wantedItemId is { } own && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(own, token), ct) is { MediaTypeId: MediaType.Game })
             {
                 return ProposeGame(await ReadTargetAsync(context, own, ct), files, handled, reasons);
+            }
+
+            if (wantedItemId is { } wish && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(wish, token), ct) is { IsAudiobook: true })
+            {
+                return await ProposeAudiobookAsync(await ReadTargetAsync(context, wish, ct), files, source!, directory, handled, reasons, ct);
             }
 
             var media = ManualImportLogic.Importable(files);
@@ -158,6 +163,20 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             }
 
             return [.. media.Select(file => detected[file.RelativePath])];
+        }
+
+        // The audio files of a download for an audiobook wish, each with the name the library would give it.
+        private static async Task<IReadOnlyList<ManualImportFileV1>> ProposeAudiobookAsync(ManualImportTarget loaded, IReadOnlyList<StorageFile> files, StorageFiles source, string directory,
+            IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons, CancellationToken ct)
+        {
+            var target = loaded.Target;
+            var title = target.CanonicalTitle + (target.ReleaseYear is { } year ? " (" + year.ToString(CultureInfo.InvariantCulture) + ")" : "");
+            var media = ManualImportLogic.Importable(MediaType.Book, files, true);
+            var plan = await AudiobookImport.PlanAsync(source, directory, media, target, loaded.Patterns, [], ct);
+            var names = plan.Placements.ToDictionary(placement => placement.SourcePath, placement => plan.Folder + "/" + placement.TargetStem + placement.Extension, StringComparer.Ordinal);
+            return [.. media.Select(file => new ManualImportFileV1(file.RelativePath, file.SizeBytes, null, null, null, names.GetValueOrDefault(file.RelativePath), null,
+                handled.Contains(file.RelativePath), reasons.GetValueOrDefault(file.RelativePath), target.WantedItemId, target.MediaTypeId, target.MediaSubtypeId, title,
+                isAudiobook: true))];
         }
 
         // Every file of a game's download but its release files, the proposed main file first, so an import of one file after the other takes it first.
@@ -261,7 +280,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         public static Dictionary<string, string> ReadQualities(IEnumerable<ManualImportChoiceV1> choices, WantedTargetData target)
         {
             var qualities = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var choice in choices)
+            // Audiobooks have no quality names yet.
+            foreach (var choice in target.IsAudiobook ? [] : choices)
             {
                 if (choice.QualityKey is null)
                 {
@@ -322,7 +342,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             // Plan every group before anything is placed.
             var targets = await ReadTargetsAsync(context, wantedItemId, chosen, ct);
             var plans = new List<(ManualImportTarget Loaded, ManualImportChoiceV1[] Choices, IReadOnlyList<ImportPlacementData> Placements, Dictionary<string, string> Qualities,
-                Dictionary<string, ChosenLanguages> Languages)>();
+                Dictionary<string, ChosenLanguages> Languages, AudiobookImportPlan? Audiobook)>();
             foreach (var group in chosen.GroupBy(choice => TargetOf(choice, wantedItemId)))
             {
                 var loaded = targets[group.Key];
@@ -344,8 +364,20 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     }
                 }
 
-                var placements = ImportPlacementLogic.PlanChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, files, Numbers(members), loaded.Patterns, loaded.Units,
-                    qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
+                AudiobookImportPlan? audiobook = null;
+                if (target.IsAudiobook)
+                {
+                    var paths = members.Select(member => member.Path).ToHashSet(StringComparer.Ordinal);
+                    audiobook = await AudiobookImport.PlanAsync(source, directory, [.. files.Where(file => paths.Contains(file.RelativePath)
+                        && LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio)], target, loaded.Patterns, [], ct);
+                    if (audiobook.IsDoubtful)
+                    {
+                        throw new DataValidationException(nameof(RunManualImportDataV1.Files), "invalid_value");
+                    }
+                }
+
+                var placements = audiobook?.Placements ?? ImportPlacementLogic.PlanChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, files, Numbers(members),
+                    loaded.Patterns, loaded.Units, qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
 
                 // A film, episode or book is placed once for each file; a game's files are one release with one main file.
                 if (placements.Count(placement => placement.IsMedia) != (isGame ? 1 : members.Length))
@@ -353,7 +385,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     throw new DataValidationException(nameof(RunManualImportDataV1.Files), "unknown_reference");
                 }
 
-                plans.Add((loaded, members, placements, qualities, ReadLanguages(members)));
+                plans.Add((loaded, members, placements, qualities, ReadLanguages(members), audiobook));
             }
 
             var outcomes = new List<ManualImportOutcomeV1>();
@@ -369,10 +401,11 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 taken = taken.Concat(plans.SelectMany(plan => plan.Placements).Select(placement => placement.SourcePath));
             }
 
-            var finishes = download is not null && wantedItemId is { } own && ManualImportLogic.CompletesDownload(targets[own].Target.MediaTypeId, files, taken, download.Finishes);
+            var finishes = download is not null && wantedItemId is { } own
+                && ManualImportLogic.CompletesDownload(targets[own].Target.MediaTypeId, files, taken, download.Finishes, targets[own].Target.IsAudiobook);
             for (var index = 0; index < plans.Count; index++)
             {
-                var (loaded, members, placements, qualities, languages) = plans[index];
+                var (loaded, members, placements, qualities, languages, audiobook) = plans[index];
                 var target = loaded.Target;
                 var isMovie = target.MediaTypeId == MediaType.Movie;
 
@@ -389,7 +422,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 var finishesHere = finishes && index == plans.Count - 1 && firstFailure is null;
                 var commit = loaded.Root is { } root
                     ? await import.CommitAsync(context, new ImportCommitRequest(root, target.WorkId, null, placements, source, directory, files, FactsOf, download?.OperationId, accountId, target.MediaTypeId,
-                        target.Definition is null ? null : AcquisitionSelectionLogic.ReadProfile(target), languages, finishesHere), ct)
+                        target.Definition is null ? null : AcquisitionSelectionLogic.ReadProfile(target), languages, finishesHere, audiobook), ct)
                     : new ImportCommit("import_no_library", []);
                 firstFailure ??= commit.FailureKey;
                 if (commit.FailureKey is null)
@@ -449,7 +482,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     work."MediaTypeId",
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
-                    work."ReleaseYear"::integer AS "ReleaseYear"
+                    work."ReleaseYear"::integer AS "ReleaseYear",
+                    wanted."IsAudiobook"
                 FROM
                     "WantedItems" AS wanted
                     JOIN "Works" AS work ON work."Id" = wanted."WorkId"
@@ -492,7 +526,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     work."MediaTypeId",
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
-                    work."ReleaseYear"::integer AS "ReleaseYear"
+                    work."ReleaseYear"::integer AS "ReleaseYear",
+                    wanted."IsAudiobook"
                 FROM
                     "WantedItems" AS wanted
                     JOIN "Works" AS work ON work."Id" = wanted."WorkId"
@@ -552,7 +587,11 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 var named = ManualImportLogic.NameChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, ManualImport.Numbers(members),
                     ManualImport.ReadQualities(members, target), loaded.Patterns, loaded.Units, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
                 ManualImport.ReadLanguages(members);
-                names.AddRange(members.Select(member => new ManualImportNameV1(member.Path, group.Key, target.MediaTypeId, target.CanonicalTitle, named.GetValueOrDefault(member.Path), target.MediaSubtypeId)));
+                // An audiobook's files keep their own names inside the book's folder.
+                var folder = target.IsAudiobook ? ImportPlacementLogic.BookFolder(target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, loaded.Patterns, ImportPlacementLogic.KnownValues(target)) : null;
+                names.AddRange(members.Select(member => new ManualImportNameV1(member.Path, group.Key, target.MediaTypeId, target.CanonicalTitle,
+                    folder is null ? named.GetValueOrDefault(member.Path)
+                        : folder + "/" + (AudiobookFiles.IsDiscFolder(StoragePath.Name(StoragePath.Parent(member.Path))) ? StoragePath.Name(StoragePath.Parent(member.Path)) + "/" : "") + StoragePath.Name(member.Path), target.MediaSubtypeId, target.IsAudiobook)));
             }
 
             return new BaseDataList<ManualImportNameV1>(names);
@@ -614,7 +653,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             var files = await ManualImport.ListFolderAsync(source, reference.Directory, CancellationToken);
             var handled = ImportProposal.ReadHandled(download.AttentionProposal).ToHashSet(StringComparer.Ordinal);
             var detected = await ManualImport.DetectAsync(Context, files, StoragePath.Name(reference.Directory), download.WantedItemId, handled, ImportProposal.ReadReasons(download.AttentionProposal),
-                CancellationToken);
+                CancellationToken, source, reference.Directory);
             return new ManualImportDownloadV1(download.WantedItemId, new BaseDataList<ManualImportFileV1>(detected), folder, isReadOnly);
         }
     }
