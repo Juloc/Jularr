@@ -442,7 +442,7 @@ namespace Jularr.Backend.Logic.AniList
                 SET
                     "Progress" = @Progress,
                     "ProgressVolumes" = @ProgressVolumes,
-                    "Status" = CASE WHEN entry."Status" = 'PLANNING' THEN 'CURRENT' ELSE entry."Status" END,
+                    "Status" = CASE WHEN @IsCompleted THEN 'COMPLETED' WHEN entry."Status" = 'PLANNING' THEN 'CURRENT' ELSE entry."Status" END,
                     "RemoteUpdatedAt" = @UpdatedAt,
                     "ImportedUpdatedAt" = @UpdatedAt,
                     "AttemptCount" = 0,

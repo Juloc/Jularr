@@ -207,10 +207,10 @@ namespace Jularr.Backend.Service.Core
 
                     try
                     {
-                        var saved = await _client.SaveProgressAsync(accessToken, push.ListEntryId, push.IsVolume, push.Progress, push.StartsTracking, _time.GetUtcNow(), ct);
+                        var saved = await _client.SaveProgressAsync(accessToken, push.ListEntryId, push.IsVolume, push.Progress, push.StartsTracking, push.Completes, _time.GetUtcNow(), ct);
                         await context.ExecuteBatchAsync(async (ctx, token) =>
                         {
-                            await ctx.RecordAniListPushedAsync(new AniListPushedData(connection.ProfileId, push.MediaId, saved.Progress, saved.ProgressVolumes, saved.UpdatedAt.UtcDateTime), token);
+                            await ctx.RecordAniListPushedAsync(new AniListPushedData(connection.ProfileId, push.MediaId, saved.Progress, saved.ProgressVolumes, push.Completes, saved.UpdatedAt.UtcDateTime), token);
                             return true;
                         }, ct);
                     }
