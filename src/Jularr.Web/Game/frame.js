@@ -28,17 +28,21 @@
     const blank = bytes => (bytes[0] === 0 || bytes[0] === 255) && bytes.every(value => value === bytes[0]);
     const isBytes = value => value instanceof ArrayBuffer && value.byteLength > 0;
 
-    function writeMemory(bytes) {
+    function putFile(path, bytes) {
         const game = emulator.gameManager;
-        const path = game.getSaveFilePath();
-        if (!path) return false;
         let folder = "";
         for (const part of path.split("/").slice(0, -1).filter(Boolean)) {
             folder += "/" + part;
             if (!game.FS.analyzePath(folder).exists) game.FS.mkdir(folder);
         }
         game.FS.writeFile(path, bytes);
-        game.loadSaveFiles();
+    }
+
+    function writeMemory(bytes) {
+        const path = emulator.gameManager.getSaveFilePath();
+        if (!path) return false;
+        putFile(path, bytes);
+        emulator.gameManager.loadSaveFiles();
         memory = bytes.slice();
         return true;
     }
@@ -152,6 +156,8 @@
             const run = made.Module.callMain;
             // callMain loads the ROM and returns before the first frame: the save memory goes in between
             made.Module.callMain = args => {
+                // the DS core reads its own save file while it loads the ROM, so that one has to be there before
+                if (saved && made.config.system === "melonds") putFile(`/data/saves/melonDS/${made.fileName.replace(/\.[^.]*$/, "")}.sav`, saved);
                 const result = run.call(made.Module, args);
                 if (saved) {
                     try {
