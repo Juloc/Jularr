@@ -29,6 +29,32 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Head with a cover", "CoverHead: the head of a page about one thing with a picture (an album, an audiobook). The picture blurred and dimmed is the ground; the way back, the picture, the name, a second line, tags, on a wide screen a few lines of text and the actions stand on it. On a phone the actions stand under the ground. CoverBackdrop alone is the same ground for a full-screen player.", typeof(CoverHead), typeof(CoverBackdrop))]
+    private static IComponent CoverHeadExample()
+    {
+        // show
+        return new CoverHead(null, "The Lighthouse Keeper's Notebook")
+        {
+            BackHref = "/base/catalog", Sub = "A. Writer · read by B. Reader", Tags = ["Audiobook", "2016", "English", "9 h 26 min"],
+            Text = "A keeper on a small island writes down every ship that passes, until one night a ship passes that is not on any list.",
+            Actions = [new LinkButton("#", "common.back", ButtonKind.Primary), new LinkButton("#", "common.close", ButtonKind.Neutral)],
+        };
+        // end
+    }
+
+    [Example("Media", "Tracks and chapters", "TrackList: flat lines of number, name and time. The one that plays has a soft plate and a bar mark in place of its number, the heard ones are quieter. A line is a button that is off until the app's script turns it on, so it looks the same and does nothing without script. TrackList.Template writes one empty line in a template for a script that fills a list.", typeof(TrackList), typeof(Track))]
+    private static IComponent TrackListExample()
+    {
+        // show
+        return new TrackList("common.back",
+        [
+            new Track(1, "The boy who lived on the island", "30:12") { State = TrackState.Heard },
+            new Track(2, "A window disappears", "noch 17:22") { State = TrackState.Current },
+            new Track(3, "A chapter with a very long name that is cut at the end of its line on a phone", "25:08"),
+        ]);
+        // end
+    }
+
     [Example("Building blocks", "Code view", "A text file shown read only with line numbers: every line goes through the Html builder (encoded), the numbers are drawn by a stylesheet counter so copying the text takes none along, and a long line scrolls sideways inside the box instead of widening the page. An optional title and a language word (only a class, nothing is coloured); an empty text shows a quiet line, and more than MaxLines (5000) lines end in a note of how many are left out.", typeof(CodeView))]
     private static IComponent CodeViewExample()
     {

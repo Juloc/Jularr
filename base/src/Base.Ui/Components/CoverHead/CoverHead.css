@@ -1,0 +1,36 @@
+/* CoverHead and CoverBackdrop: the head of a page about one thing with a picture. Tokens only. The picture's ground is the same in light and dark (--picture-*). */
+.cover-backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; background: var(--screen-bg); pointer-events: none; }
+.cover-backdrop > img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(34px) saturate(1.25); }
+.cover-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--picture-scrim), var(--picture-scrim-2)); }
+
+.cover-head { position: relative; display: grid; grid-template-columns: 124px minmax(0, 1fr); column-gap: var(--s4); align-items: end; min-width: 0; }
+.cover-head > .cover-backdrop { position: relative; grid-column: 1 / -1; grid-row: 1 / 4; align-self: stretch; justify-self: stretch; margin: 0; border-radius: var(--r-xl); z-index: 0; }
+.cover-head > :not(.cover-backdrop) { position: relative; z-index: 1; }
+.cover-head-back { grid-column: 1 / -1; grid-row: 1; align-self: start; justify-self: start; padding: var(--s3) var(--s4) 0; }
+.cover-head-back .back-link { color: var(--picture-ink); background: var(--picture-key); border-radius: var(--r-btn); min-height: var(--touch); padding: 0 var(--s4) 0 var(--s3); box-sizing: border-box; margin: 0; }
+.cover-head-picture { grid-column: 1; grid-row: 2; aspect-ratio: 1; margin: var(--s4) 0 0 var(--s4); width: calc(100% - var(--s4)); border-radius: var(--r-l); overflow: hidden; box-shadow: var(--plate); background: var(--screen-key); }
+.cover-head-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-head-names { grid-column: 2; grid-row: 2; padding-right: var(--s4); min-width: 0; color: var(--picture-ink); }
+.cover-head-title { margin: 0; font: 700 22px/1.15 var(--font-head); letter-spacing: -0.02em; overflow-wrap: anywhere; hyphens: auto; }
+.cover-head-sub { margin: var(--s1) 0 0; color: var(--picture-ink-2); overflow-wrap: anywhere; }
+.cover-head-tags { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: var(--s3) var(--s4) var(--s5); list-style: none; }
+.cover-head-tags > li { display: inline-flex; align-items: center; min-height: 26px; padding: 0 11px; border-radius: var(--r-btn); background: var(--picture-key); color: var(--picture-ink); font: 600 13px/1.3 var(--font); }
+.cover-head-text { display: none; }
+.cover-head-actions { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: wrap; gap: var(--s2); padding-top: var(--s4); min-width: 0; }
+.cover-head-actions > :first-child { flex: 1 1 auto; }
+
+@media (min-width: 900px) {
+  .cover-head { grid-template-columns: 228px minmax(0, 1fr); column-gap: var(--s6); grid-template-rows: auto auto auto auto auto; }
+  .cover-head > .cover-backdrop { grid-row: 1 / -1; }
+  .cover-head-back { padding: var(--s4) var(--s5) 0; }
+  .cover-head-picture { grid-row: 2 / 6; align-self: end; margin: var(--s4) 0 var(--s5) var(--s5); width: calc(100% - var(--s5)); }
+  .cover-head-tags { grid-column: 2; grid-row: 2; padding: var(--s4) var(--s5) 0 0; }
+  .cover-head-names { grid-column: 2; grid-row: 3; padding: var(--s3) var(--s5) 0 0; }
+  .cover-head-title { font-size: 36px; letter-spacing: -0.025em; }
+  .cover-head-sub { margin-top: var(--s1); }
+  .cover-head-text { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; grid-column: 2; grid-row: 4; max-width: 70ch; margin: var(--s2) 0 0; padding-right: var(--s5); color: var(--picture-ink-2); }
+  .cover-head-actions { grid-column: 2; grid-row: 5; padding: var(--s4) var(--s5) var(--s5) 0; }
+  .cover-head-actions > :first-child { flex: 0 1 auto; }
+}
+
+@media (forced-colors: active) { .cover-backdrop { display: none; } .cover-head-tags > li, .cover-head-back .back-link { border: 1px solid CanvasText; } }

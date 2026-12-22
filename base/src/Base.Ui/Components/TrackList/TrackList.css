@@ -1,0 +1,17 @@
+/* TrackList: flat lines of number, name, time. Tokens only. */
+.track-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.track-list > li { min-width: 0; }
+.track { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 6px 12px; border: 0; border-radius: var(--r-l); background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.track:disabled { cursor: default; color: var(--text); }
+.track:not(:disabled):hover { background: var(--surface-1); }
+.track:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.track-number { display: grid; place-items: center; color: var(--text-3); font-size: 13px; font-variant-numeric: tabular-nums; }
+.track-number > .icon { display: none; width: 16px; height: 16px; }
+.track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-time { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track.heard, .track.heard:disabled, .track.heard .track-time { color: var(--text-3); }
+.track.current, .track.current:disabled, .track.current:not(:disabled):hover { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.track.current .track-number, .track.current .track-time { color: inherit; }
+.track.current .track-index { display: none; }
+.track.current .track-number > .icon { display: block; }
+@media (forced-colors: active) { .track.current { outline: 2px solid Highlight; } }
