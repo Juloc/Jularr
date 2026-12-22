@@ -12,12 +12,14 @@ import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
+import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.app.details.DetailsRepository
 import de.juloc.jularr.core.app.home.HomeSnapshotStore
 import de.juloc.jularr.core.app.media.Languages
 import de.juloc.jularr.core.app.media.Rights
 import de.juloc.jularr.core.app.media.Watchlist
 import de.juloc.jularr.core.app.request.RequestsStore
+import de.juloc.jularr.core.app.search.RecentSearches
 import de.juloc.jularr.core.model.InstanceCapabilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +36,7 @@ internal class CurrentAccount(
     val tokens: DeviceTokenStore,
     homeSnapshots: HomeSnapshotStore,
     homeKey: String,
+    recentSearches: RecentSearches,
 ) {
     val catalog: TvCatalogV1Client = HttpTvCatalogV1Client(origin, tokens)
     val playback: TvPlaybackV1Client = HttpTvPlaybackV1Client(origin, tokens)
@@ -63,7 +66,10 @@ internal class CurrentAccount(
     private val detailsRepository = DetailsRepository(catalog, { rights }, languages)
     val titles = TitleActions(Watchlist(catalog), detailsRepository, scope)
 
-    val pages = Pages(catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey)
+    val pages = Pages(
+        catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey,
+        playbackExtras, profile, HttpTvV1LegacyFeaturesClient(origin, tokens), recentSearches,
+    )
 
     fun close() {
         pages.close()

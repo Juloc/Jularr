@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.phone.ui.phoneString
 
 /** A round button with an icon; [size] is what is drawn, the target is at least 48 dp. */
@@ -54,10 +55,11 @@ internal fun RoundButton(
     }
 }
 
-/** The 10 s buttons: the arc with its number inside. */
+/** The skip buttons: the arc with its number of seconds inside. */
 @Composable
 internal fun SkipButton(forward: Boolean, size: Dp, onClick: () -> Unit) {
-    val label = phoneString(if (forward) R.string.mobile_player_forward else R.string.mobile_player_rewind)
+    val seconds = PhoneSettings.doubleTapSeconds
+    val label = phoneString(if (forward) R.string.mobile_player_forward else R.string.mobile_player_rewind, seconds)
     Box(
         Modifier.minimumInteractiveComponentSize().size(size).clip(CircleShape).background(PlayerShade.Button)
             .clickable(role = Role.Button, onClick = onClick)
@@ -68,7 +70,7 @@ internal fun SkipButton(forward: Boolean, size: Dp, onClick: () -> Unit) {
             if (forward) PlayerIcons.Forward else PlayerIcons.Rewind, contentDescription = null,
             tint = Color.White, modifier = Modifier.size(28.dp),
         )
-        Text("10", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+        Text(seconds.toString(), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

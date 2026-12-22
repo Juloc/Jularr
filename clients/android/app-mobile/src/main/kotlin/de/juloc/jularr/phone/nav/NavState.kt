@@ -2,12 +2,19 @@ package de.juloc.jularr.phone.nav
 
 internal enum class Tab { HOME, SEARCH, LIBRARY, WATCHLIST }
 
+/** The pages under Settings. */
+internal enum class SettingsSection { APPEARANCE, PLAYBACK, LANGUAGES, DEVICES, STATISTICS, UPDATES, LICENCES }
+
 /** A page above a tab. [encode] is what survives the end of the process. */
 internal sealed interface Route {
     fun encode(): String
 
     data object Settings : Route {
         override fun encode() = "settings"
+    }
+
+    data class Section(val section: SettingsSection) : Route {
+        override fun encode() = "section:${section.name}"
     }
 
     data class Details(val workId: Long) : Route {
@@ -25,6 +32,7 @@ internal sealed interface Route {
             val id = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }
             return when (parts[0]) {
                 "settings" -> Settings.takeIf { parts.size == 1 }
+                "section" -> SettingsSection.entries.firstOrNull { parts.size == 2 && it.name == parts[1] }?.let(::Section)
                 "details" -> id?.takeIf { parts.size == 2 }?.let(::Details)
                 "person" -> id?.takeIf { parts.size == 3 }?.let { Person(it, parts[2].toIntOrNull() ?: 0) }
                 else -> null

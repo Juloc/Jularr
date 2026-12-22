@@ -35,8 +35,8 @@ object Gestures {
     }
 }
 
-/** Double taps add up: two quick ones on a side are 10 s, each further tap 10 s more. */
-class SkipTaps {
+/** Double taps add up: two quick ones on a side are one step, each further tap one step more. */
+class SkipTaps(private val stepMs: () -> Long = { Gestures.DOUBLE_TAP_STEP_MS }) {
     private var side = 0
     private var at = 0L
     private var total = 0L
@@ -46,7 +46,7 @@ class SkipTaps {
 
     /** The total of this run in milliseconds, after one more step. */
     fun add(tapSide: Int, nowMs: Long): Long {
-        total = if (continues(tapSide, nowMs)) total + Gestures.DOUBLE_TAP_STEP_MS else Gestures.DOUBLE_TAP_STEP_MS
+        total = if (continues(tapSide, nowMs)) total + stepMs() else stepMs()
         side = tapSide
         at = nowMs
         return total

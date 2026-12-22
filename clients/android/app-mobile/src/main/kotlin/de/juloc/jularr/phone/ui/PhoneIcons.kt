@@ -41,6 +41,11 @@ internal object PhoneIcons {
         icon("versions", box(3f, 6f, 18f, 12f, 2.5f), "M7 9.5v5M10.5 9.5v5M7 12h3.5M14 9.5v5h1.2a2.3 2.3 0 0 0 0-5z")
     }
     val Download by lazy { icon("download", "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14") }
+    val Look by lazy { icon("look", circle(12f, 12f, 8.5f), filled = "M12 3.5a8.5 8.5 0 0 1 0 17z") }
+    val Devices by lazy { icon("devices", box(3f, 5f, 13f, 10f, 2f), box(17f, 9f, 5f, 10f, 1.5f), "M7 19h6") }
+    val Device by lazy { icon("device", box(7f, 3f, 10f, 18f, 2.5f), "M11 18h2") }
+    val Statistics by lazy { icon("statistics", "M5 20V11M12 20V4M19 20v-6") }
+    val Update by lazy { icon("update", "M5 12a7 7 0 0 1 12-5l2 2M19 5v4h-4M19 12a7 7 0 0 1-12 5l-2-2M5 19v-4h4") }
 
     private fun circle(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
 

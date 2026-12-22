@@ -16,10 +16,11 @@ import androidx.core.content.ContextCompat
 import de.juloc.jularr.R
 import de.juloc.jularr.core.app.texts.TextFormat
 import de.juloc.jularr.core.app.texts.Texts
+import de.juloc.jularr.phone.ui.PhoneSettings
 
 internal enum class PipAction { BACK, PLAY_PAUSE, FORWARD }
 
-/** Picture in picture: the shape of the video, play/pause and 10 s back and forward. */
+/** Picture in picture: the shape of the video, play/pause and a skip back and forward. */
 internal class PlayerPip(private val activity: ComponentActivity, private val onAction: (PipAction) -> Unit) {
     private val supported = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     private var params: PictureInPictureParams? = null
@@ -50,7 +51,7 @@ internal class PlayerPip(private val activity: ComponentActivity, private val on
                     action(PipAction.FORWARD, R.drawable.ic_pip_forward, R.string.mobile_player_forward),
                 ),
             )
-        if (Build.VERSION.SDK_INT >= 31) next.setAutoEnterEnabled(playing)
+        if (Build.VERSION.SDK_INT >= 31) next.setAutoEnterEnabled(playing && PhoneSettings.pipOnLeave)
         params = next.build().also(activity::setPictureInPictureParams)
     }
 
@@ -65,7 +66,11 @@ internal class PlayerPip(private val activity: ComponentActivity, private val on
             activity, kind.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val set = Texts.current.value
-        val text = set.texts[TextFormat.keyOf(activity.resources.getResourceEntryName(label))] ?: activity.getString(label)
+        // Only the skip labels have a number; the others ignore it.
+        val args = arrayOf<Any>(PhoneSettings.doubleTapSeconds)
+        val server = set.texts[TextFormat.keyOf(activity.resources.getResourceEntryName(label))]
+        val text = server?.let { TextFormat.format(it, activity.resources.getString(label), args, set.locale) }
+            ?: activity.getString(label, *args)
         return RemoteAction(Icon.createWithResource(activity, icon), text, text, pending)
     }
 

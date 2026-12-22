@@ -1,6 +1,7 @@
 package de.juloc.jularr.core.app.player
 
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
+import de.juloc.jularr.core.app.media.LanguageCode
 import java.util.Locale
 
 /** The sound tracks and subtitles of a file, as the panels list them. */
@@ -17,7 +18,8 @@ object Tracks {
     fun streamIndex(key: String): Int? = key.takeIf { it.startsWith("s") }?.drop(1)?.toIntOrNull()?.takeIf { it >= 0 }
 
     fun languageName(track: TvV1PlaybackTrack, locale: Locale): String {
-        val code = track.language?.takeIf { it.isNotBlank() }
+        // The file may say "ger" or "deu" where the texts know "de".
+        val code = track.language?.takeIf { it.isNotBlank() }?.let(LanguageCode::of)
             ?: return track.title?.takeIf { it.isNotBlank() } ?: track.key
         return Locale.forLanguageTag(code).getDisplayLanguage(locale)
             .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }

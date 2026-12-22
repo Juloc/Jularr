@@ -2,6 +2,7 @@ package de.juloc.jularr.phone
 
 import de.juloc.jularr.phone.nav.NavState
 import de.juloc.jularr.phone.nav.Route
+import de.juloc.jularr.phone.nav.SettingsSection
 import de.juloc.jularr.phone.nav.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,5 +46,13 @@ class NavStateTest {
         assertEquals(Route.Details(5), Route.decode("details:5"))
         assertEquals(Route.Person(5, 0), Route.decode("person:5:0"))
         listOf("details", "details:x", "details:0", "person:5", "settings:1").forEach { assertNull(it, Route.decode(it)) }
+    }
+
+    @Test
+    fun everySettingsPageComesBack() {
+        SettingsSection.entries.forEach {
+            assertEquals(Route.Section(it), Route.decode(Route.Section(it).encode()))
+        }
+        listOf("section", "section:NOPE", "section:APPEARANCE:1").forEach { assertNull(it, Route.decode(it)) }
     }
 }
