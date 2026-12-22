@@ -7,11 +7,21 @@ import de.juloc.jularr.core.model.DevicePairingRequest
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.InstanceCapabilities
 import kotlinx.coroutines.runBlocking
+import de.juloc.jularr.tv.account.nextActiveAccount
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
 
 class TvV1MultiAccountSessionTest {
+    private fun TvV1DeviceSession.pairAs(token: String) {
+        runBlocking { claimPairing("pair") }
+        authenticatedTokenStore().update(token)
+    }
+
+    private companion object {
+        const val SERVER = "https://jularr.example"
+    }
+
     private class Vault : TvV1AccountPersistence {
         private data class Slot(val origin: String, val id: String, val label: String, var token: String?)
         private val saved = mutableListOf<Slot>()
@@ -22,7 +32,7 @@ class TvV1MultiAccountSessionTest {
             active[serverOrigin] ?: createV1Account(serverOrigin)
         override fun createV1Account(serverOrigin: String): String {
             val id = UUID.randomUUID().toString()
-            saved.add(Slot(serverOrigin, id, "Anmeldung ${saved.count { it.origin == serverOrigin }}", null))
+            saved.add(Slot(serverOrigin, id, "", null))
             active[serverOrigin] = id
             return id
         }
@@ -30,10 +40,19 @@ class TvV1MultiAccountSessionTest {
             require(saved.any { it.origin == serverOrigin && it.id == id })
             active[serverOrigin] = id
         }
+        override fun renameV1Account(serverOrigin: String, id: String, label: String) {
+            val at = saved.indexOfFirst { it.origin == serverOrigin && it.id == id }
+            saved[at] = saved[at].copy(label = label)
+        }
+        override fun removeV1Account(serverOrigin: String, id: String) {
+            val next = nextActiveAccount(listV1Accounts(serverOrigin).map { it.id to it.hasToken }, id, active.getValue(serverOrigin))
+            saved.removeAll { it.origin == serverOrigin && it.id == id }
+            if (next == null) active.remove(serverOrigin) else active[serverOrigin] = next
+        }
         override fun loadV1AccountToken(serverOrigin: String, id: String): String? =
             saved.single { it.origin == serverOrigin && it.id == id }.token
         override fun storeV1AccountToken(serverOrigin: String, id: String, token: String?) {
-            saved.single { it.origin == serverOrigin && it.id == id }.token = token
+            saved.singleOrNull { it.origin == serverOrigin && it.id == id }?.token = token
         }
         override fun loadToken(serverOrigin: String): String? =
             loadV1AccountToken(serverOrigin, ensureV1Account(serverOrigin))
@@ -74,24 +93,49 @@ class TvV1MultiAccountSessionTest {
         assertFalse(session.hasDeviceToken)
     }
 
-    @Test fun forgetDeviceClearsOnlySelectedAccountAndPreservesTheOther() {
+    @Test fun removingAnAccountForgetsItsTokenEvenForALateAnswer() {
         val vault = Vault()
         val session = TvV1DeviceSession(vault) { _, token -> FakeApi(token) }
-        session.selectServer("https://jularr.example")
+        session.selectServer(SERVER)
         val first = session.accounts().single().id
-        runBlocking { session.claimPairing("pair") }
+        session.pairAs("alice-token")
         session.beginNewAccount()
         val second = session.accounts().last().id
-        // Populate new slot after pairing.
-        session.selectAccount(first)
-        session.selectAccount(second)
+        session.pairAs("bob-token")
+        val bobsOldStore = session.authenticatedTokenStore()
+
+        session.removeAccount(second)
+        bobsOldStore.update("bob-rotated-late")
+
+        assertEquals(listOf(first), session.accounts().map { it.id })
+        assertEquals("alice-token", session.authenticatedTokenStore().current)
+    }
+
+    @Test fun removingTheLastAccountLeavesAnEmptySlot() {
+        val vault = Vault()
+        val session = TvV1DeviceSession(vault) { _, token -> FakeApi(token) }
+        session.selectServer(SERVER)
+        val only = session.accounts().single().id
+        session.pairAs("alice-token")
+
+        session.removeAccount(only)
+
+        assertNotEquals(only, session.accountKey)
         assertFalse(session.hasDeviceToken)
-        // Simulate token persistence via currently selected slot.
-        vault.storeV1AccountToken("https://jularr.example", second, "second-token")
-        session.selectAccount(first)
-        session.forgetDevice()
-        assertFalse(session.hasDeviceToken)
-        session.selectAccount(second)
-        assertEquals("second-token", session.authenticatedTokenStore().current)
+    }
+
+    @Test fun leavingAPairingReturnsToTheOtherAccountAndKeepsNoEmptySlot() {
+        val vault = Vault()
+        val session = TvV1DeviceSession(vault) { _, token -> FakeApi(token) }
+        session.selectServer(SERVER)
+        assertFalse(session.leavePairing())
+        session.pairAs("alice-token")
+        session.nameAccount("Alex")
+        session.beginNewAccount()
+
+        assertTrue(session.leavePairing())
+
+        assertEquals("Alex", session.accounts().single().label)
+        assertEquals("alice-token", session.authenticatedTokenStore().current)
     }
 }

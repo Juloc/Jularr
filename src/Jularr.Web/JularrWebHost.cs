@@ -1,0 +1,147 @@
+using Base.Web.Settings;
+using Base.Accounts;
+using Base.Core;
+using Base.Web;
+using Jularr.Backend.Service.Core;
+using Jularr.Web.Game;
+
+namespace Jularr.Web;
+
+/// <summary>
+/// Jularr's new host on base: its definition (id, name, roles, registration, desk window) and the calls of the base. It has no pages and no migrations of its own yet;
+/// base's tables live in the schema "base" of Jularr's database (docs/DECISIONS.md), which base itself creates (<see cref="BaseAppOptions.Schema"/>).
+/// </summary>
+public static class JularrWebHost
+{
+    public const string AppIdValue = Jularr.Shared.BaseHostIdentity.AppId;
+
+    /// <summary>The schema of base's tables in Jularr's database, so they never meet Jularr's own tables.</summary>
+    public const string Schema = Jularr.Shared.BaseHostIdentity.Schema;
+
+    /// <summary>The role of Jularr's media managers (the old role "media_manager"); the owner is "admin", a user is "member".</summary>
+    public const string MediaManagerRole = "media_manager";
+
+    public const string DefaultUrl = "http://127.0.0.1:5180";
+
+    /// <summary>
+    /// The definition. Registration is switched on with "member" as the role of a person who asks; the mode itself (invite, members, approval, open) is base's instance setting
+    /// <c>people.registration</c>, which the owner sets to "approval" (the owner's decision of 2026-12-14: a stranger asks, the owner approves).
+    /// </summary>
+    public static BaseAppOptions Options => new(AppIdValue, "Jularr", typeof(JularrWebHost).Assembly)
+    {
+        Description = new Localized("Your own media library.", "Deine eigene Medienbibliothek."),
+        Schema = Schema,
+        Embeddable = true,
+        ActionsDock = true,
+        Registration = new RegistrationOptions { Role = "member" },
+        // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
+        Setup = JularrSetup.Steps,
+        Roles =
+        [
+            new(Roles.Admin, new Localized("Administrator", "Administration")),
+            new("member", new Localized("Member", "Mitglied")),
+            new(MediaManagerRole, new Localized("Media manager", "Medienverwaltung")),
+        ],
+        // the menu: the places of every signed-in role first (the pages ask only for a session; the backend checks its own right for the mapped account), then the admin places in the owner's order
+        // (docs/plans/admin-menu.md, "On base"): Dashboard and Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first three.
+        // Not yet on base and so not listed: the other acquisition and connection pages.
+        // Maintenance opens its first tab, Server; its other pages (Logs included) light it up through Also.
+        Places =
+        [
+            new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
+            new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.AdminDashboardPage.Path, "dashboard.title", Base.Ui.Ic.Grid, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path, Pages.MatchesPage.Path, Pages.ImportListPage.Path]) { NavGroup = "nav.media" },
+            new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path, Pages.RenamePage.Path]) { NavGroup = "nav.media" },
+            new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
+            new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.SearchPage.Path, "search.page_title", Base.Ui.Ic.Search, Pages.DownloadsPage.Permission),
+            new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path, Pages.TakeoverPage.Path, Pages.BrowserPage.Path]),
+            new Base.Ui.Place(Pages.ProfilesPage.Path, "profiles.title", Base.Ui.Ic.List, Pages.DownloadsPage.Permission, [Pages.ProfileLanguagesPage.Path, Pages.CustomFormatsPage.Path, Pages.ReleaseGroupsPage.Path, Pages.QualitySizesPage.Path]),
+            new Base.Ui.Place(Pages.ProvidersPage.Path, "integrations.title", Base.Ui.Ic.Link, Pages.DownloadsPage.Permission, [Pages.CatalogPage.Path, Pages.MediaServersPage.Path]) { NavGroup = "nav.connections" },
+            new Base.Ui.Place(Pages.StoragePage.Path, "storage.title", Base.Ui.Ic.Disk, Pages.DownloadsPage.Permission) { NavGroup = "nav.connections" },
+            new Base.Ui.Place(Pages.AiAdminPage.Path, "aiuse.title", Base.Ui.Ic.Spark, Pages.DownloadsPage.Permission) { NavGroup = "nav.connections" },
+            new Base.Ui.Place(Pages.RequestReviewPage.Path, "nav.users", Base.Ui.Ic.User, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.InstancePage.Path, "nav.settings", Base.Ui.Ic.Sliders, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.LanguagesPage.Path, "nav.languages", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission) { NavGroup = "nav.system" },
+            new Base.Ui.Place(Pages.ServerPage.Path, "nav.maintenance", Base.Ui.Ic.Cpu, Pages.DownloadsPage.Permission, [Pages.LogsPage.Path]) { NavGroup = "nav.system" },
+            // settings areas of a person (not in the menu of places): the same data as the old Settings page
+            new Base.Ui.Place(Pages.PlaybackSettingsPage.Path, "playback.title", Base.Ui.Ic.Video, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "playback.sub"),
+            new Base.Ui.Place(Pages.LanguageSettingsPage.Path, "languages.title", Base.Ui.Ic.Globe, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "languages.sub"),
+            new Base.Ui.Place(Pages.AniListSettingsPage.Path, "anilist.title", Base.Ui.Ic.Link, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "anilist.sub"),
+            new Base.Ui.Place(Pages.DevicePairPage.Path, "devices.pair.title", Base.Ui.Ic.Monitor, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "devices.sub"),
+            new Base.Ui.Place(Pages.RemotePage.Path, "remote.title", Base.Ui.Ic.Phone, Base.Service.Permissions.Session, SettingsGroup: "settings.group.media", SubKey: "remote.sub"),
+        ],
+    };
+
+    /// <summary>The connection string base uses: BASE_DB as given, else JULARR_DB (the database of the old host). Base puts its tables into the schema itself. Null when neither is set.</summary>
+    public static string? ResolveConnection(Func<string, string?> setting) =>
+        setting("BASE_DB") is { Length: > 0 } given ? given : setting("JULARR_DB") is { Length: > 0 } jularr ? jularr : null;
+
+    /// <summary>Makes the app. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
+    public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(args);
+        configure?.Invoke(builder);
+        builder.AddBase(Options);
+        // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
+        if (builder.Configuration["BASE_DB"] is { Length: > 0 } db) builder.Configuration["JULARR_DB"] = db;
+        builder.Services.AddJularrBackendServices(builder.Configuration);
+        // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
+        builder.Services.AddJularrDataProtection(builder.Configuration);
+        AddPersonChanged(builder.Services, builder.Configuration);
+        // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
+        builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
+        builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
+        var app = builder.Build();
+        app.UseBase();
+        app.MapBase();
+        app.MapCovers();
+        app.MapGameFrame();       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
+        app.MapGamePlay();        // what the play page reads and writes
+        return app;
+    }
+
+    /// <summary>Stage 1.3b: base's person changes reach Jularr's own accounts (one hook; the connection is BASE_DB, read when the hook is first used).</summary>
+    public static void AddPersonChanged(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddSingleton(sp => new PersonChangeLogic(sp.GetRequiredService<PersonChangeAccounts>(), sp.GetRequiredService<ILogger<PersonChangeLogic>>()));
+        services.AddSingleton<IPersonChanged, PersonChangedHook>();
+    }
+
+    /// <summary>The start step of stage 1.2: only when <c>JULARR_IMPORT_PEOPLE</c> is true (off by default), the accounts of the old host become base people, once.</summary>
+    private static async Task ImportPeopleIfOnAsync(WebApplication app)
+    {
+        if (!AccountImport.IsOn(app.Configuration[AccountImport.SwitchName])) return;
+        var import = new AccountImport(new AccountImportData(app.Configuration["BASE_DB"]!), app.Services.GetRequiredService<PeopleImport>(), app.Services.GetRequiredService<SettingsStore>(), app.Services.GetRequiredService<SettingRules>(), app.Services.GetRequiredService<ILogger<AccountImport>>());
+        await import.RunAsync();
+    }
+
+    /// <summary>
+    /// The registration mode, stored once while none is stored (a mode the owner chose later on base's installation page stays). A fresh installation (no first owner yet) gets the owner's choice of
+    /// 2026-12-14, "approval" (a stranger asks, the owner approves). An installation that ran before keeps what it had: "approval" when its own module Registration was on, else "invite" (nobody comes in alone),
+    /// so an upgrade never opens the registration by itself. Without Jularr's tables (a host started on an empty database) nothing is stored.
+    /// </summary>
+    private static async Task StoreRegistrationModeAsync(WebApplication app)
+    {
+        var store = app.Services.GetRequiredService<SettingsStore>();
+        if ((await store.GetInstanceAsync()).ContainsKey(RegistrationPolicy.SettingKey)) return;
+        if (await RegistrationModeData.ModeAsync(app.Configuration["BASE_DB"]!) is not { } mode) return;
+        var json = System.Text.Json.JsonSerializer.Serialize(mode);
+        await store.SetInstanceAsync(RegistrationPolicy.SettingKey, json);
+        app.Services.GetRequiredService<RegistrationPolicy>().Apply(json);
+    }
+
+    /// <summary>Brings base's tables up to date (in the schema "base") and starts.</summary>
+    public static async Task StartAsync(WebApplication app)
+    {
+        if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
+            throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
+        await app.StartBaseAsync();
+        await StoreRegistrationModeAsync(app);
+        await ImportPeopleIfOnAsync(app);
+        await app.StartAsync();
+    }
+}

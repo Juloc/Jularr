@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Encodings.Web;
 using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Localization;
 
@@ -18,51 +17,92 @@ namespace Jularr.Frontend.Framework
             await server.WaitForShutdownAsync(cancellationToken);
         }
 
-        // The page: the title and one line with the migration name, in German; the log holds the reason. It styles itself with the compiled
-        // error-state styles when they are built and stays readable without them.
-        public static string Page(DatabaseUpgradeFailure failure, FrontendAssets? assets = null)
+        private static readonly string[] HintCodes = ["backup_version_mismatch", "backup_disk_full", "backup_auth_failed", "backup_tool_missing", "backup_timeout", "backup_folder_unusable"];
+
+        // A code that has its own text and to-do wins over the step: a refusal is not a failed migration, and nothing was rolled back.
+        // Everything else falls back to the step (the backup, the baseline or a migration) with the generic to-do.
+        private static readonly Dictionary<string, string> CodeKeys = new(StringComparer.Ordinal)
         {
-            var encoder = HtmlEncoder.Default;
-            var title = Text("maintenance.databaseUpdate.title");
-            var text = string.Format(CultureInfo.InvariantCulture, Text("maintenance.databaseUpdate.text"), failure.Migration);
-            string styles;
-            try
+            ["database_newer"] = "databaseNewer",
+            ["history_mismatch"] = "historyMismatch",
+            ["changed_during_backup"] = "changedDuringBackup",
+            ["install_failed"] = "installFailed",
+            ["database_unreachable"] = "databaseUnreachable",
+            ["database_error"] = "databaseError"
+        };
+
+        // The text and the to-do for a failure, German as the catalog ships it. Pure; the page only encodes them.
+        internal static (string Text, string Todo) Describe(DatabaseUpgradeFailure failure)
+        {
+            ArgumentNullException.ThrowIfNull(failure);
+            if (failure.Code is { } code && CodeKeys.TryGetValue(code, out var key))
             {
-                using var writer = new StringWriter(CultureInfo.InvariantCulture);
-                assets?.Styles("Assets/Shared/shell.entry.scss", "Pages/Shared/ErrorState.entry.ts").WriteTo(writer, encoder);
-                styles = writer.ToString();
-            }
-            catch (InvalidOperationException)
-            {
-                // The frontend was not built (tests, a bare checkout): the page is plain.
-                styles = "";
+                return (Text("maintenance.databaseUpdate.text." + key), Text("maintenance.databaseUpdate.todo." + key));
             }
 
-            return $"""
+            var text = failure.Migration switch
+            {
+                "backup" => Text("maintenance.databaseUpdate.text.backup"),
+                var step when step.StartsWith("baseline", StringComparison.Ordinal) => Text("maintenance.databaseUpdate.text.baseline"),
+                var step => string.Format(CultureInfo.InvariantCulture, Text("maintenance.databaseUpdate.text.migration"), step)
+            };
+            return (text, Text("maintenance.databaseUpdate.todo"));
+        }
+
+        // The page, in German and self-contained like the status page (same inline styles and mark, no asset, no reload: the 503 server could not
+        // serve one anyway): what failed (the backup, the baseline or a migration), what to do, and for a known tool code one short hint. The
+        // reason and the exception message stay in the log; they can hold paths.
+        public static string Page(DatabaseUpgradeFailure failure)
+        {
+            ArgumentNullException.ThrowIfNull(failure);
+            var encoder = StartupStatusPage.Encoder;
+            var title = Text("maintenance.databaseUpdate.title");
+            var (text, todo) = Describe(failure);
+            var hint = failure.Code is { } code && HintCodes.Contains(code, StringComparer.Ordinal)
+                ? $"<p class=\"hint\">{encoder.Encode(Text("maintenance.databaseUpdate.hint." + code))}</p>"
+                : "";
+
+            return $$"""
                 <!DOCTYPE html>
-                <html lang="de" dir="ltr" data-skin="clean" data-mode="system">
+                <html lang="de" dir="ltr">
                 <head>
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
                 <meta name="color-scheme" content="light dark" />
-                <title>{encoder.Encode(title)}</title>
-                {styles}
+                <title>{{encoder.Encode(title)}}</title>
+                <style>{{StartupStatusPage.Styles}}{{FailureStyles}}</style>
                 </head>
-                <body class="auth-page">
-                <main class="auth-main" id="main-content">
-                <section class="error-state error-state--500 error-state--standalone" data-error-code="503">
-                <h1 class="error-state__title">{encoder.Encode(title)}</h1>
-                <p class="error-state__text" role="alert">{encoder.Encode(text)}</p>
-                </section>
+                <body>
+                <main data-error-code="503">
+                <div class="mark mark--failed" aria-hidden="true">{{StartupStatusPage.Mark()}}</div>
+                <h1>{{encoder.Encode(title)}}</h1>
+                <p class="text" role="alert">{{encoder.Encode(text)}}</p>
+                {{hint}}
+                <p class="todo">{{encoder.Encode(todo)}}</p>
                 </main>
                 </body>
                 </html>
                 """;
         }
 
+        // On top of the status page's styles: the mark stands still and turns muted, the hint is a soft panel, the to-do line stands out.
+        private const string FailureStyles = """
+            .mark--failed{animation:none;color:var(--muted)}
+            .hint{margin:18px 0 0;padding:12px 16px;max-width:440px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--accent-text);font-size:14px;line-height:1.5}
+            .todo{margin:22px 0 0;max-width:440px;font-size:15px;font-weight:600;line-height:1.55;text-wrap:balance}
+            """;
+
+        // The German texts, parsed once on first use: the status and failure pages answer every request (no sign-in) and the start page reloads every
+        // few seconds, so a lookup must not read and parse all catalogs again.
+        private static readonly Lazy<IReadOnlyDictionary<string, (string English, string Text)>> German = new(() =>
+            UiCatalogs.Load().FirstOrDefault(catalog => catalog.Locale == "de")?.Texts ?? new Dictionary<string, (string English, string Text)>());
+
+        // The cached German catalog; the same instance on every call.
+        public static IReadOnlyDictionary<string, (string English, string Text)> GermanTexts => German.Value;
+
         // German as the catalog ships it, English when the catalog lacks the text.
         internal static string Text(string key) =>
-            UiCatalogs.Load().FirstOrDefault(catalog => catalog.Locale == "de")?.Texts.GetValueOrDefault(key).Text is { Length: > 0 } german
+            German.Value.GetValueOrDefault(key).Text is { Length: > 0 } german
                 ? german
                 : UiResources.English.First(resource => resource.Key == key).EnglishText;
     }

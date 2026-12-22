@@ -9,9 +9,12 @@
     <InternalsVisibleTo Include="Jularr.Backend.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
     <ProjectReference Include="../Jularr.Integrations/Jularr.Integrations.csproj" />
+    <!-- 1.3a: reads the sessions of the base host (Base.Accounts.SessionReader); the shared file names the app id and schema once -->
+    <ProjectReference Include="../../base/src/Base.Accounts/Base.Accounts.csproj" />
+    <Compile Include="../Shared/BaseHostIdentity.cs" Link="BaseHostIdentity.cs" />
     <EmbeddedResource Include="../../database/Account.sql" LogicalName="Jularr.Database.Account.sql" />
     <EmbeddedResource Include="../../database/Media.sql" LogicalName="Jularr.Database.Media.sql" />
     <EmbeddedResource Include="../../database/Acquisition.sql" LogicalName="Jularr.Database.Acquisition.sql" />

@@ -16,9 +16,6 @@ namespace Jularr.Frontend.Framework
         public static bool CanRead(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading");
         public static bool CanTranslate(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading", "Translation");
         public static bool CanTranslateInBrowser(this UiText texts) => texts.Can("profile.media.read", "Library", "Reading", "Translation", "TranslationBrowser");
-        public static bool CanManageProfiles(this UiText texts) => texts.Can(null, "Profiles");
-        public static bool CanCreateProfiles(this UiText texts) => texts.Can("session.profile.create", "Profiles");
-        public static bool CanDeleteProfile(this UiText texts) => texts.Can("profile.self.delete", "Profiles");
         public static bool CanPlayGames(this UiText texts) => texts.Can("profile.playback", "Library", "Emulation");
         public static bool CanReadOwnProfile(this UiText texts) => texts.Can("profile.self.read");
         public static bool CanNotify(this UiText texts) => texts.Can("profile.notifications", "Notifications");
@@ -34,8 +31,8 @@ namespace Jularr.Frontend.Framework
         public static bool CanEditMarkers(this UiText texts) => texts.Can("media.manual.update", "Library", "Playback");
         public static bool CanGroupUnits(this UiText texts) => texts.Can("media.manual.update", "Library", "UnitGroups");
         public static bool CanArrangeHome(this UiText texts) => texts.Can("profile.self.update", "Library", "HomeLayout");
-        public static bool CanSyncAniList(this UiText texts) => texts.Can("profile.self.update", "Library", "ProgressSync", "AniList");
-        public static bool CanSeeAniList(this UiText texts) => texts.Can("profile.media.read", "Library", "ProgressSync", "AniList");
+        public static bool CanSyncAniList(this UiText texts) => texts.Can("profile.self.update", "Library", "AniList");
+        public static bool CanSeeAniList(this UiText texts) => texts.Can("profile.media.read", "Library", "AniList");
         public static bool CanTranslateSubtitles(this UiText texts) => texts.Can("profile.playback", "Library", "Playback", "Translation");
 
         public static bool CanPreviewSeeking(this UiText texts) => texts.Can("profile.playback", "Library", "Playback", "Trickplay");

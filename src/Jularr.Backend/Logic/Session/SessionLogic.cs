@@ -8,7 +8,6 @@ using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.Logic.Session;
 using Jularr.Backend.Data.User.Session.V1;
 using Jularr.Backend.Infrastructure.Sql;
-using Jularr.Backend.Logic.Profile;
 
 namespace Jularr.Backend.Logic.Session
 {
@@ -28,7 +27,7 @@ namespace Jularr.Backend.Logic.Session
                 WHERE
                     session."PublicId" = @SessionPublicId
                     AND session."RotationRevision" = @SessionRevision
-                    AND session."TokenHash" = @SessionTokenHash;
+                    AND session."TokenHash" IS NOT DISTINCT FROM @SessionTokenHash;
                 """;
             sql.Parameters.Add(proof);
             sql.Parameters.Add(data);
@@ -36,6 +35,113 @@ namespace Jularr.Backend.Logic.Session
             {
                 throw new UnauthorizedAccessException("The account session changed.");
             }
+        }
+
+        // The account's row for a session the base host verified on this request, made when it is new (the account's main profile, no device, no token: the base session id is its proof)
+        // and kept alive with the base session. An unmapped person, a disabled account and a revoked row give null: no ticket, and never another account.
+        public static async Task<BaseSessionData?> EnsureBaseSessionAsync(this LogicContext ctx, BaseSessionParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "AccountSessions" ("AccountId", "ActiveProfileId", "BaseSessionId", "CredentialRevision", "ExpiresAt")
+                SELECT
+                    account."Id",
+                    (
+                        SELECT
+                            accountProfile."ProfileId"
+                        FROM
+                            "AccountProfiles" AS accountProfile
+                        INNER JOIN
+                            "Profiles" AS profile ON profile."Id" = accountProfile."ProfileId"
+                        WHERE
+                            accountProfile."AccountId" = account."Id"
+                        ORDER BY
+                            (profile."OwnerAccountId" = account."Id") DESC,
+                            profile."Id"
+                        LIMIT 1
+                    ),
+                    @BaseSessionId,
+                    account."CredentialRevision",
+                    @ExpiresAt
+                FROM
+                    "AccountBaseUsers" AS person
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = person."AccountId"
+                WHERE
+                    person."BaseUserId" = @BaseUserId
+                    AND account."IsEnabled" = TRUE
+                    AND NOT EXISTS (SELECT 1 FROM "AccountSessions" AS known WHERE known."BaseSessionId" = @BaseSessionId)
+                ON CONFLICT ("BaseSessionId") DO NOTHING;
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // Past half of its life, or after the account's credentials changed, the row is renewed with the base session.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "ExpiresAt" = @ExpiresAt,
+                    "LastSeenAt" = statement_timestamp(),
+                    "CredentialRevision" = account."CredentialRevision"
+                FROM
+                    "Accounts" AS account
+                WHERE
+                    account."Id" = session."AccountId"
+                    AND session."BaseSessionId" = @BaseSessionId
+                    AND session."RevokedAt" IS NULL
+                    AND (session."ExpiresAt" - statement_timestamp() < (@ExpiresAt - statement_timestamp()) / 2
+                        OR session."CredentialRevision" <> account."CredentialRevision");
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    session."AccountId",
+                    session."PublicId",
+                    session."RotationRevision"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = session."AccountId"
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = session."AccountId"
+                WHERE
+                    session."BaseSessionId" = @BaseSessionId
+                    AND person."BaseUserId" = @BaseUserId
+                    AND session."RevokedAt" IS NULL
+                    AND account."IsEnabled" = TRUE;
+                """;
+            sql.Parameters.Add(parameters);
+            return await ctx.ReadOptionalAsync<BaseSessionData>(sql, ct);
+        }
+
+        // Browser rows whose base session base no longer accepts (ended, deleted with the person's block) are revoked when the handler meets the account again: one statement, no job.
+        // Base's table lives in the schema "base" of the same database.
+        public static async Task RevokeStaleBaseSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "AccountSessions" AS session
+                SET
+                    "RevokedAt" = statement_timestamp()
+                WHERE
+                    session."AccountId" = @AccountId
+                    AND session."BaseSessionId" IS NOT NULL
+                    AND session."RevokedAt" IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM base.sessions AS alive WHERE alive.id = session."BaseSessionId");
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static async Task RevokeOutdatedAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
@@ -54,22 +160,40 @@ namespace Jularr.Backend.Logic.Session
                     account."Id" = @AccountId
                     AND session."AccountId" = account."Id"
                     AND session."CredentialRevision" <> account."CredentialRevision"
+                    AND session."BaseSessionId" IS NULL
                     AND session."RevokedAt" IS NULL;
                 """;
             sql.Parameters.Add(parameters);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        public static async Task<SessionCredentialsData?> SelectSessionProfileAsync(this LogicContext ctx, SessionParameters proof, AccountProfileData target, string? pin, CancellationToken ct)
+        // Ends every session row of the account (browser rows, old cookie rows, device rows). With a bump the revision rises only when something was live, so a repeated run changes nothing;
+        // without it (a blocked account was bumped when it was disabled) the rows are just ended.
+        public static async Task EndAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, bool bumpRevision, CancellationToken ct)
         {
-            // Lock the account/profile link.
+            var sql = new SqlStatement();
+            sql.Statement = bumpRevision
+                ? """
+                    WITH ended AS (
+                        UPDATE "AccountSessions" SET "RevokedAt" = statement_timestamp()
+                        WHERE "AccountId" = @AccountId AND "RevokedAt" IS NULL
+                        RETURNING 1)
+                    UPDATE "Accounts" SET "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
+                    WHERE "Id" = @AccountId AND EXISTS (SELECT 1 FROM ended);
+                    """
+                : """UPDATE "AccountSessions" SET "RevokedAt" = statement_timestamp() WHERE "AccountId" = @AccountId AND "RevokedAt" IS NULL;""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task<SessionCredentialsData> SelectMainSessionProfileAsync(this LogicContext ctx, SessionParameters proof, AccountProfileData target, CancellationToken ct)
+        {
+            // Lock the account/profile link; only the main profile can be selected.
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
                     profile."Id" AS "ProfileId",
-                    CASE WHEN selectable."IsPinRequired" THEN profile."PinHash" END AS "PinHash",
-                    COALESCE(profile."PinLockedUntil" > statement_timestamp(), FALSE) AS "IsPinLocked",
                     session."ExpiresAt",
                     session."CredentialRevision"
                 FROM
@@ -77,39 +201,31 @@ namespace Jularr.Backend.Logic.Session
                 INNER JOIN
                     "Profiles" AS profile ON profile."Id" = accountProfile."ProfileId"
                 INNER JOIN
-                    "SelectableProfiles" AS selectable ON selectable."AccountId" = accountProfile."AccountId" AND selectable."ProfileId" = accountProfile."ProfileId"
-                INNER JOIN
                     "AccountSessions" AS session ON session."AccountId" = accountProfile."AccountId"
                 WHERE
                     session."PublicId" = @SessionPublicId
                     AND accountProfile."AccountId" = @AccountId
                     AND accountProfile."ProfileId" = @ProfileId
+                    AND accountProfile."ProfileId" = (
+                        SELECT
+                            main."ProfileId"
+                        FROM
+                            "AccountProfiles" AS main
+                        INNER JOIN
+                            "Profiles" AS candidate ON candidate."Id" = main."ProfileId"
+                        WHERE
+                            main."AccountId" = accountProfile."AccountId"
+                        ORDER BY
+                            (candidate."OwnerAccountId" = main."AccountId") DESC,
+                            candidate."Id"
+                        LIMIT 1
+                    )
                 FOR UPDATE OF
                     accountProfile, profile;
                 """;
             sql.Parameters.Add(proof);
             sql.Parameters.Add(target);
             var profile = await ctx.ReadRequiredAsync<SessionProfileData>(sql, ct);
-            if (profile.PinHash is not null)
-            {
-                // PIN access remains fail-closed; a locked profile verifies nothing.
-                if (pin is null)
-                {
-                    throw new SecurityException("The profile requires PIN verification.");
-                }
-
-                if (profile.IsPinLocked)
-                {
-                    throw new DataValidationException("Pin", "pin_locked");
-                }
-
-                var isValid = ProfilePinLogic.VerifyPin(profile.PinHash, pin);
-                await ctx.RecordPinAttemptAsync(profile.ProfileId, isValid, ct);
-                if (!isValid)
-                {
-                    return null;
-                }
-            }
 
             // Replace both identifier and secret.
             var token = NewToken();
@@ -129,7 +245,8 @@ namespace Jularr.Backend.Logic.Session
                     "RotatedAt" = statement_timestamp()
                 WHERE
                     session."PublicId" = @SessionPublicId
-                    AND session."RotationRevision" = @SessionRevision;
+                    AND session."RotationRevision" = @SessionRevision
+                    AND session."BaseSessionId" IS NULL;
                 """;
             sql.Parameters.Add(proof);
             sql.Parameters.Add(credentials);
@@ -175,12 +292,8 @@ namespace Jularr.Backend.Logic.Session
                     "AccountProfiles" AS accountProfile
                 INNER JOIN
                     "Profiles" AS profile ON profile."Id" = accountProfile."ProfileId"
-                INNER JOIN
-                    "SelectableProfiles" AS selectable ON selectable."AccountId" = accountProfile."AccountId" AND selectable."ProfileId" = accountProfile."ProfileId"
                 WHERE
                     accountProfile."AccountId" = @AccountId
-                    AND NOT selectable."IsPinRequired"
-                    AND (SELECT count(*) FROM "SelectableProfiles" AS other WHERE other."AccountId" = @AccountId) = 1
                 ORDER BY
                     (profile."OwnerAccountId" = @AccountId) DESC,
                     profile."Id"
@@ -190,7 +303,7 @@ namespace Jularr.Backend.Logic.Session
                 """;
             sql.Parameters.Add(new AccountParameters(account.Id));
 
-            // A profile remains optional.
+            // The session carries the account's main profile; an account without any profile has none.
             var profile = await ctx.ReadOptionalAsync<ProfileUpdateData>(sql, ct);
             var profileId = profile?.Id;
 
@@ -261,7 +374,7 @@ namespace Jularr.Backend.Logic.Session
                 WHERE
                     session."PublicId" = @SessionPublicId
                     AND session."RotationRevision" = @SessionRevision
-                    AND session."TokenHash" = @SessionTokenHash
+                    AND session."TokenHash" IS NOT DISTINCT FROM @SessionTokenHash
                     AND session."RevokedAt" IS NULL
                     AND session."ExpiresAt" > statement_timestamp()
                     AND session."CredentialRevision" = account."CredentialRevision"
@@ -298,7 +411,7 @@ namespace Jularr.Backend.Logic.Session
                                 session."AccountId" = account."Id"
                                 AND session."PublicId" = @SessionPublicId
                                 AND session."RotationRevision" = @SessionRevision
-                                AND session."TokenHash" = @SessionTokenHash
+                                AND session."TokenHash" IS NOT DISTINCT FROM @SessionTokenHash
                                 AND session."RevokedAt" IS NULL
                                 AND session."ExpiresAt" > statement_timestamp()
                                 AND session."CredentialRevision" = account."CredentialRevision"
@@ -319,7 +432,7 @@ namespace Jularr.Backend.Logic.Session
                     WHERE
                         session."PublicId" = @SessionPublicId
                         AND session."RotationRevision" = @SessionRevision
-                        AND session."TokenHash" = @SessionTokenHash
+                        AND session."TokenHash" IS NOT DISTINCT FROM @SessionTokenHash
                         AND session."RevokedAt" IS NULL
                         AND session."ExpiresAt" > statement_timestamp()
                         AND session."CredentialRevision" = account."CredentialRevision"

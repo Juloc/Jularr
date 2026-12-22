@@ -24,6 +24,28 @@ namespace Jularr.Backend.Logic.Account
         private static readonly AccountAuthenticationData MissingAccount = new(1, 1, null, false, false);
         private static readonly string MissingPasswordHash = PasswordHasher.HashPassword(MissingAccount, Guid.NewGuid().ToString());
 
+        // Only the two switches; the role and state stay, so no session ends and no other admin's change is undone.
+        public static async Task UpdateAccountFlagsAsync(this LogicContext ctx, AccountFlagsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "Accounts" AS account
+                SET
+                    "MayConfirmSources" = @MayConfirmSources,
+                    "TranscodingPriority" = @TranscodingPriority,
+                    "UpdatedAt" = clock_timestamp()
+                WHERE
+                    account."Id" = @Id;
+                """;
+            sql.Parameters.Add(data);
+            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
+            {
+                throw new KeyNotFoundException("The account was not found.");
+            }
+        }
+
         public static async Task UpdateAccountAsync(this LogicContext ctx, AccountUpdateData data, CancellationToken ct)
         {
             // Retain an enabled Owner.
@@ -68,6 +90,60 @@ namespace Jularr.Backend.Logic.Account
 
             // Same transaction, canonical Session writer.
             await ctx.RevokeOutdatedAccountSessionsAsync(new AccountParameters(data.Id), ct);
+        }
+
+        // The acts base's person changes cause on the account (Jularr.Web's person-changed hook). Each can run again with the same result.
+
+        public static async Task<long?> FindAccountOfPersonAsync(this LogicContext ctx, PersonParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "AccountId" FROM "AccountBaseUsers" WHERE "BaseUserId" = @BaseUserId;""";
+            sql.Parameters.Add(parameters);
+            return (await ctx.ReadOptionalAsync<AccountParameters>(sql, ct))?.AccountId;
+        }
+
+        // A person who joined through base (invitation, registration, the first owner) gets the account just made for it; one person, one account.
+        public static async Task MapPersonAsync(this LogicContext ctx, PersonAccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """INSERT INTO "AccountBaseUsers" ("AccountId", "BaseUserId") VALUES (@AccountId, @BaseUserId);""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Disables once: a second run finds it disabled and bumps nothing. The bump ends the paired devices (their rows carry the old revision).
+        public static async Task DisableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE "Accounts"
+                SET "IsEnabled" = FALSE, "CredentialRevision" = "CredentialRevision" + 1, "UpdatedAt" = clock_timestamp()
+                WHERE "Id" = @AccountId AND "IsEnabled";
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task EnableAccountAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "Accounts" SET "IsEnabled" = TRUE, "UpdatedAt" = clock_timestamp() WHERE "Id" = @AccountId AND NOT "IsEnabled";""";
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task SetAccountRoleAsync(this LogicContext ctx, AccountRoleParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE "Accounts"
+                SET "AccountRoleTypeId" = @AccountRoleTypeId, "UpdatedAt" = clock_timestamp()
+                WHERE "Id" = @AccountId AND "AccountRoleTypeId" <> @AccountRoleTypeId;
+                """;
+            sql.Parameters.Add(parameters);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static async Task<AccountAuthenticationData> AuthenticatePasswordAsync(this LogicContext ctx, AccountLoginParameters parameters, string password, CancellationToken ct)
@@ -173,8 +249,85 @@ namespace Jularr.Backend.Logic.Account
         public static async Task<AccountAuthenticationData> CreateFirstOwnerAsync(this LogicContext ctx, string username, string profileName, string password, long uiLocaleId, CancellationToken ct)
         {
             AccountPasswordPolicy.Require(password, "Password");
+            if (!await ctx.OpenFirstOwnerAsync(ct))
+            {
+                throw new SecurityException("Initial Owner creation is closed.");
+            }
 
-            // Serialize first-run account creation.
+            // Reuse canonical account/profile writes.
+            await ctx.EnableInitialUiLocaleAsync(uiLocaleId, ct);
+            await ctx.SetInitialInstanceLocaleAsync(uiLocaleId, ct);
+            var data = new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner);
+            var id = await ctx.CreateAccountAsync(data, uiLocaleId, ct, profileName)
+                ?? throw new SecurityException("Initial Owner creation is unavailable.");
+            var account = new AccountAuthenticationData(id, 1, null, true, false);
+            await ctx.WritePasswordAsync(new AccountPasswordData(id, PasswordHasher.HashPassword(account, password)), ct);
+
+            await ctx.CloseFirstOwnerAsync(ct);
+            return account;
+        }
+
+        // The first owner of a fresh installation made in Jularr.Web: the base person who did base's first setup gets the owner's account and the mapping, once, while no account exists.
+        // Null when the first owner exists already (the old setup, an import, or somebody faster).
+        public static async Task<long?> CreateFirstOwnerOfPersonAsync(this LogicContext ctx, Guid baseUserId, string name, CancellationToken ct)
+        {
+            if (!await ctx.OpenFirstOwnerAsync(ct))
+            {
+                return null;
+            }
+
+            // the instance's language (base's first setup chose the person's own language there; Jularr's account starts with the instance's)
+            var locale = (await ctx.ReadInitialInstanceSettingsAsync(ct)).UiLocaleId;
+            await ctx.EnableInitialUiLocaleAsync(locale, ct);
+            var username = await ctx.UniqueUsernameAsync(name, ct);
+            var id = await ctx.CreateAccountAsync(new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner), locale, ct)
+                ?? throw new SecurityException("Initial Owner creation is unavailable.");
+            await ctx.MapPersonAsync(new PersonAccountParameters(id, baseUserId), ct);
+            await ctx.CloseFirstOwnerAsync(ct);
+            return id;
+        }
+
+        // A person who joined through base (an invitation finished, a registration signed in or approved) gets an account with its main profile and the mapping; one who has one keeps it.
+        // The user name is the person's name made free (never an old account of the same name), the language is the instance's. Null while Jularr has no first owner: only the setup's start
+        // makes it (CreateFirstOwnerOfPersonAsync), never a join; the setup row stays share-locked against that start until the transaction ends.
+        public static async Task<long?> JoinPersonAsync(this LogicContext ctx, Guid baseUserId, string name, AccountRoleType role, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """SELECT "OwnerCreatedAt" IS NOT NULL FROM "InstanceSetupState" WHERE "Id" = 1 FOR SHARE;""";
+            if (await ctx.Sql.ExecuteScalarAsync(sql, ct) is not true)
+            {
+                return null;
+            }
+
+            if (await ctx.FindAccountOfPersonAsync(new PersonParameters(baseUserId), ct) is { } known)
+            {
+                return known;
+            }
+
+            var locale = (await ctx.ReadInitialInstanceSettingsAsync(ct)).UiLocaleId;
+            var username = await ctx.UniqueUsernameAsync(name, ct);
+            long? id;
+            try
+            {
+                id = await ctx.CreateAccountAsync(new AccountCreationData(username, null, username, true, null, role), locale, ct);
+            }
+            catch (SecurityException)
+            {
+                // no enabled owner account (the first owner was disabled since)
+                return null;
+            }
+
+            if (id is { } account)
+            {
+                await ctx.MapPersonAsync(new PersonAccountParameters(account, baseUserId), ct);
+            }
+
+            return id;
+        }
+
+        // Serializes the first owner's creation: true while no owner was ever made and no account exists (the setup state row stays locked to the end of the transaction).
+        private static async Task<bool> OpenFirstOwnerAsync(this LogicContext ctx, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -198,22 +351,13 @@ namespace Jularr.Backend.Logic.Account
                     FROM "Accounts"
                 );
                 """;
-            if (setup.OwnerCreatedAt is not null || (bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!)
-            {
-                throw new SecurityException("Initial Owner creation is closed.");
-            }
+            return setup.OwnerCreatedAt is null && !(bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!;
+        }
 
-            // Reuse canonical account/profile writes.
-            await ctx.EnableInitialUiLocaleAsync(uiLocaleId, ct);
-            await ctx.SetInitialInstanceLocaleAsync(uiLocaleId, ct);
-            var data = new AccountCreationData(username, null, username, true, null, AccountRoleType.Owner);
-            var id = await ctx.CreateAccountAsync(data, uiLocaleId, ct, profileName)
-                ?? throw new SecurityException("Initial Owner creation is unavailable.");
-            var account = new AccountAuthenticationData(id, 1, null, true, false);
-            await ctx.WritePasswordAsync(new AccountPasswordData(id, PasswordHasher.HashPassword(account, password)), ct);
-
-            // Close bootstrap permanently on commit.
-            sql = new SqlStatement();
+        // Closes the first owner's creation for good when the transaction commits.
+        private static async Task CloseFirstOwnerAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 UPDATE
@@ -228,8 +372,6 @@ namespace Jularr.Backend.Logic.Account
             {
                 throw new SecurityException("Initial Owner creation is closed.");
             }
-
-            return account;
         }
 
         public static async Task CreateRegistrationRequestAsync(this LogicContext ctx, AccountCreationData data, string password, long uiLocaleId, CancellationToken ct)
@@ -254,7 +396,7 @@ namespace Jularr.Backend.Logic.Account
             {
                 var candidate = number == 1 ? cleaned : cleaned + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var sql = new SqlStatement();
-                sql.Statement = """SELECT EXISTS (SELECT 1 FROM "Accounts" WHERE "Username" = @Username);""";
+                sql.Statement = """SELECT EXISTS (SELECT 1 FROM "Accounts" WHERE lower("Username"::text) = lower(@Username));""";
                 sql.Parameters.Add(new AccountUsernameParameters(candidate));
                 if (!(bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!)
                 {

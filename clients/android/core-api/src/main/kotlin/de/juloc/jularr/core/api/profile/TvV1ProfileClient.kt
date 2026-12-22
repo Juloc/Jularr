@@ -26,17 +26,22 @@ data class TvAccountSessionV1(
     val deviceName: String?,
     val devicePlatform: String?,
     val playbackQuality: Int,
+    val createdAt: String? = null,
 )
+
+/** The server's texts and the language they are in ("de", "pt-BR"; empty when it does not say). */
+data class TvTextsV1(val locale: String, val texts: Map<String, String>)
 
 interface TvV1ProfileClient {
     suspend fun profiles(): List<TvSelectableProfileV1>
-    suspend fun selectProfile(id: Long, pin: String? = null): Long
     suspend fun sessions(): List<TvAccountSessionV1>
     /** Returns true only if the server reports this was the current session. */
     suspend fun revokeSession(sessionId: UUID): Boolean
     suspend fun signOut()
+    /** The picture quality of one device's session: 1 automatic, 2 original, 3 high, 4 data saver. */
+    suspend fun setPlaybackQuality(sessionId: UUID, quality: Int): Unit = throw UnsupportedOperationException()
     /** The server's texts for the current profile's language whose keys start with [prefix]. */
-    suspend fun texts(prefix: String): Map<String, String>
+    suspend fun texts(prefix: String): TvTextsV1
 }
 
 /** Uses the same device-token object as pairing, catalog and playback. */
@@ -68,19 +73,6 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
         error("Too many selectable profiles to display safely.")
     }
 
-    override suspend fun selectProfile(id: Long, pin: String?): Long {
-        require(id > 0)
-        val response = if (pin == null) {
-            request("PUT", "/api/v1/auth/profile/$id")
-        } else {
-            require(pin.isNotBlank() && pin.length <= 20)
-            request("POST", "/api/v1/auth/profile/$id/pin", JSONObject().put("pin", pin))
-        }
-        val selectedId = JSONObject(response).getLong("profileId")
-        check(selectedId == id) { "The server selected a different profile." }
-        return selectedId
-    }
-
     override suspend fun sessions(): List<TvAccountSessionV1> {
         val result = mutableListOf<TvAccountSessionV1>()
         for (page in 1..100) {
@@ -93,6 +85,7 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
                     deviceName = item.optString("deviceName").takeUnless { item.isNull("deviceName") },
                     devicePlatform = item.optString("devicePlatform").takeUnless { item.isNull("devicePlatform") },
                     playbackQuality = item.getInt("playbackQuality"),
+                    createdAt = item.optString("createdAt").takeUnless { item.isNull("createdAt") || it.isBlank() },
                 ))
             }
             if (rows.length() < 100) return result
@@ -113,10 +106,16 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
         tokens.clear()
     }
 
-    override suspend fun texts(prefix: String): Map<String, String> {
+    override suspend fun setPlaybackQuality(sessionId: UUID, quality: Int) {
+        require(quality in 1..4)
+        request("PUT", "/api/v1/sessions/$sessionId/playback-quality", JSONObject().put("playbackQuality", quality))
+    }
+
+    override suspend fun texts(prefix: String): TvTextsV1 {
         require(prefix.matches(Regex("[a-z]+\\.")))
-        val texts = JSONObject(request("GET", "/api/v1/localization/texts/current?prefix=$prefix")).getJSONObject("texts")
-        return texts.keys().asSequence().associateWith { texts.getString(it) }
+        val answer = JSONObject(request("GET", "/api/v1/localization/texts/current?prefix=$prefix"))
+        val texts = answer.getJSONObject("texts")
+        return TvTextsV1(answer.optString("locale"), texts.keys().asSequence().associateWith { texts.getString(it) })
     }
 
     private suspend fun request(method: String, path: String, body: JSONObject? = null): String =

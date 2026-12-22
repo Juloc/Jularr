@@ -72,6 +72,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                     connection."MediaTypeIds",
                     connection."SearchesAutomatically",
                     connection."ReadsFeed",
+                    connection."UseVpn",
                     connection."SearchesInteractively",
                     connection."SearchIntervalHours",
                     connection."QueryLimit",
@@ -140,6 +141,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                     connection."MediaTypeIds",
                     connection."SearchesAutomatically",
                     connection."ReadsFeed",
+                    connection."UseVpn",
                     connection."SearchesInteractively",
                     connection."SearchIntervalHours",
                     connection."QueryLimit",
@@ -274,9 +276,11 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
     {
         private readonly AcquisitionConnectionProbe _probe;
         private readonly TorrentJob _torrents;
+        private readonly RoutedClients _routes;
 
-        internal TestAcquisitionConnectionV1(AcquisitionConnectionProbe probe, TorrentJob torrents)
+        internal TestAcquisitionConnectionV1(AcquisitionConnectionProbe probe, TorrentJob torrents, RoutedClients routes)
         {
+            _routes = routes;
             _probe = probe;
             _torrents = torrents;
         }
@@ -293,7 +297,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             // Keep remote I/O outside transactions. Jularr's own torrent engine is ready with its lock proven and a verified VPN tunnel.
             var (result, capabilities) = connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Torrent
                 ? (await TestTorrentEngineAsync(), null)
-                : await _probe.TestAsync(connection, CancellationToken);
+                : await _probe.TestAsync(await _routes.ReadScopeAsync(Context, connection.UseVpn, CancellationToken), connection, CancellationToken);
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 await ctx.SaveAcquisitionConnectionCheckAsync(new AcquisitionConnectionCheckData(connection.Id, connection.Version, capabilities, result.ErrorKey), ct);
@@ -325,10 +329,12 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         private const int Limit = 25;
         private readonly NewznabClient _newznab;
         private readonly NyaaClient _nyaa;
+        private readonly RoutedClients _routes;
         private readonly IDataProtector _protector;
 
-        internal SearchAcquisitionConnectionV1(NewznabClient newznab, NyaaClient nyaa, IDataProtectionProvider protection)
+        internal SearchAcquisitionConnectionV1(NewznabClient newznab, NyaaClient nyaa, RoutedClients routes, IDataProtectionProvider protection)
         {
+            _routes = routes;
             _newznab = newznab;
             _nyaa = nyaa;
             _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
@@ -354,8 +360,14 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 IReadOnlyList<NyaaEntry> nyaaItems;
                 try
                 {
-                    nyaaItems = await _nyaa.SearchAsync(new Uri(indexer.HttpAddress.TrimEnd('/') + "/"),
+                    using var route = await _routes.OpenAsync(Context, indexer.UseVpn, _nyaa, CancellationToken);
+                    nyaaItems = await route.Client.SearchAsync(new Uri(indexer.HttpAddress.TrimEnd('/') + "/"),
                         Data.Query, NyaaClient.LiteratureCategories, CancellationToken);
+                }
+                catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
+                {
+                    // A tunnel that is not up is no fault of the indexer: its use is not recorded.
+                    throw new ServiceUnavailableException(lost.ReasonKey);
                 }
                 catch (Exception exception) when (exception is NyaaException or HttpRequestException
                     || exception is TaskCanceledException && !CancellationToken.IsCancellationRequested)
@@ -381,8 +393,13 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             string? failure = null;
             try
             {
-                items = await _newznab.SearchAsync(new NewznabConnection(indexer.HttpAddress, AcquisitionConnectionInput.IndexerKey(_protector, indexer.ProtectedApiKey)),
+                using var route = await _routes.OpenAsync(Context, indexer.UseVpn, _newznab, CancellationToken);
+                items = await route.Client.SearchAsync(new NewznabConnection(indexer.HttpAddress, AcquisitionConnectionInput.IndexerKey(_protector, indexer.ProtectedApiKey)),
                     new NewznabQuery(NewznabSearchMode.Search, Data.Query, [], indexer.Categories, Limit), CancellationToken);
+            }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
+            {
+                throw new ServiceUnavailableException(lost.ReasonKey);
             }
             catch (NewznabException exception)
             {

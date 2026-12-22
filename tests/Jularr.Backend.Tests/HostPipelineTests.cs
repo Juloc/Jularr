@@ -57,7 +57,6 @@ namespace Jularr.Backend.Tests
             await VisitAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
             var profile = (long)(await host.ScalarAsync("SELECT min(\"ProfileId\") FROM \"AccountProfiles\" WHERE \"AccountId\" = 41"))!;
             await VisitAsync(HttpMethod.Put, "/api/v1/auth/profile/" + profile);
-            await VisitAsync(HttpMethod.Post, "/Account/Profiles?profileId=" + profile + "&returnUrl=%2F", new Dictionary<string, string>());
 
             // Every page without a required route value, as the signed-in Owner, until a hundred views.
             var pages = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()

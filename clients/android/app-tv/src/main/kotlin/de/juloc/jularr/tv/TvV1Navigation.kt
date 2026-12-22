@@ -6,8 +6,8 @@ package de.juloc.jularr.tv
  * Never conflate WorkId, WorkUnitId or MediaAssetId.
  */
 internal enum class TvV1CatalogPage {
-    Home, Search, Discover, Watchlist, Settings, Statistics, Sessions, ProfileSelect,
-    Details, Episode, Credits, Person, MovieEditions, PlaybackPending, Player,
+    Home, Search, Library, Watchlist, Settings, Statistics, Sessions,
+    Details, Person, PlaybackPending, Player,
 }
 
 internal data class TvV1NavigationEntry(
@@ -41,7 +41,8 @@ internal object TvV1Navigation {
         val destination = TvV1NavigationEntry(next, workId, personId, workUnitId)
         if (state.current == destination) return state
         // The original TV sidebar replaces roots instead of retaining other accounts' history.
-        if (next == TvV1CatalogPage.Home || next == TvV1CatalogPage.Watchlist ||
+        if (next == TvV1CatalogPage.Home || next == TvV1CatalogPage.Library ||
+            next == TvV1CatalogPage.Watchlist ||
             next == TvV1CatalogPage.Settings
         ) return TvV1NavigationState(destination)
         // A route's exact identity travels with the backstack.
@@ -57,15 +58,14 @@ internal object TvV1Navigation {
         val fallback = when (state.page) {
             TvV1CatalogPage.Home -> TvV1CatalogPage.Home
             TvV1CatalogPage.Search -> TvV1CatalogPage.Home
-            TvV1CatalogPage.Discover -> TvV1CatalogPage.Search
-            TvV1CatalogPage.MovieEditions, TvV1CatalogPage.PlaybackPending,
+            TvV1CatalogPage.PlaybackPending,
             TvV1CatalogPage.Player -> TvV1CatalogPage.Details
-            TvV1CatalogPage.Episode, TvV1CatalogPage.Credits -> TvV1CatalogPage.Details
-            TvV1CatalogPage.Person -> TvV1CatalogPage.Credits
+            TvV1CatalogPage.Person -> TvV1CatalogPage.Details
             TvV1CatalogPage.Statistics -> TvV1CatalogPage.Settings
             TvV1CatalogPage.Sessions -> TvV1CatalogPage.Settings
-            TvV1CatalogPage.Details, TvV1CatalogPage.ProfileSelect,
-            TvV1CatalogPage.Watchlist, TvV1CatalogPage.Settings -> TvV1CatalogPage.Home
+            TvV1CatalogPage.Details,
+            TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist,
+            TvV1CatalogPage.Settings -> TvV1CatalogPage.Home
         }
         return TvV1NavigationState(TvV1NavigationEntry(fallback))
     }

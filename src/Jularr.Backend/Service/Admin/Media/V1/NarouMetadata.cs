@@ -33,6 +33,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             if (cache.TryGetValue(key, out IReadOnlyList<NarouNovel>? cached)) return cached!;
             try
             {
+                // Narō as a metadata provider follows its own VPN switch; its chapters are an acquisition source with another.
+                using var route = ProviderRouteScope.Begin(Namespace);
                 var found = await narou.SearchAsync(query, ct);
                 cache.Set(key, found, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Lifetime, Size = Math.Max(1, found.Count) });
                 return found;
@@ -49,6 +51,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             if (cache.TryGetValue(key, out NarouNovel? cached)) return cached!;
             try
             {
+                using var route = ProviderRouteScope.Begin(Namespace);
                 var novel = await narou.ReadAsync(ncode, ct) ?? throw new KeyNotFoundException("Narō does not know this ncode.");
                 cache.Set(key, novel, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Lifetime, Size = 1 });
                 return novel;

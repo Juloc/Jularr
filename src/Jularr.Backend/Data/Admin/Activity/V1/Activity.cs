@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Library;
@@ -14,13 +15,21 @@ using Jularr.Backend.Logic.Acquisition;
 
 namespace Jularr.Backend.Data.Admin.Activity.V1
 {
+    public static class ActivityHistoryStatus
+    {
+        public const int Failed = 1, Importing = 2, Done = 3;
+    }
+
     public sealed class ReadActivityParametersV1 : BaseParameters
     {
         public ReadActivityParametersV1(ActivityFilterType activityFilterTypeId = ActivityFilterType.All, int page = 1, int pageSize = 25, bool torrentOnly = false, bool downloadsOnly = false,
             bool failedOnly = false, DownloadClientKind? downloadClientKindId = null, long? acquisitionConnectionId = null, MediaType? mediaTypeId = null,
             DownloadPriorityType? downloadPriorityTypeId = null, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, bool tasksOnly = false, bool queueOnly = false,
-            QueueReasonType? queueReasonTypeId = null)
+            QueueReasonType? queueReasonTypeId = null, string? search = null, long? afterId = null, int? historyStatus = null)
         {
+            Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()[..Math.Min(100, search.Trim().Length)];
+            AfterId = afterId;
+            HistoryStatus = historyStatus;
             QueueReasonTypeId = queueReasonTypeId;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
@@ -40,6 +49,18 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(OperationFields), nameof(OperationFields.ActivityFilterTypeId))]
         public ActivityFilterType ActivityFilterTypeId { get; }
+
+        // Words of the title or the work's title, in any case, anywhere in it (the whole list is searched, not the page).
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivitySearch), false)]
+        public string? Search { get; }
+
+        // Keyset cursor of a downloads list (DownloadsOnly): the id of the last row of the page before; the rows after it, in the list's own order. A page number is then 1.
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityAfterId), false)]
+        public long? AfterId { get; }
+
+        // The history of the downloads by state: <see cref="ActivityHistoryStatus"/>; none lets every entry through.
+        [DataField(typeof(OperationFields), nameof(OperationFields.ActivityHistoryStatus), false)]
+        public int? HistoryStatus { get; }
 
         [DataField(typeof(OperationFields), nameof(OperationFields.TorrentOnly))]
         public bool TorrentOnly { get; }
@@ -175,8 +196,11 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
             string? reasonKey, DateTime createdAt, DateTime? finishedAt, string? connectionName, long? sizeBytes, long? remainingBytes, int? etaSeconds, DownloadStateType? downloadStateTypeId, string? manualUrl = null, bool canPause = false, bool canRetryImport = false, bool isWaiting = false, bool canImportManually = false, string? indexerName = null, long? bytesPerSecond = null, bool canBrowseFiles = false, long? sabnzbdConnectionId = null,
             long? acquisitionConnectionId = null, DownloadClientKind? downloadClientKindId = null, MediaType? mediaTypeId = null, bool canRetry = false,
             DownloadPriorityType downloadPriorityTypeId = DownloadPriorityType.Normal, string[]? unmatchedFiles = null, string[]? unmatchedFileReasons = null,
-            string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null)
+            string? qualityKey = null, int? parentUnitNumber = null, int? unitStart = null, int? unitEnd = null, string? unitTitle = null, DateTime? waitUntil = null, DateTime? downloadCompletedAt = null, DateTime? downloadWaitUntil = null,
+            bool useVpn = false)
         {
+            UseVpn = useVpn;
+            NetworkPath = Jularr.Backend.Logic.Network.DownloadPaths.OfDownload(downloadClientKindId, useVpn);
             DownloadWaitUntil = downloadWaitUntil;
             DownloadCompletedAt = downloadCompletedAt;
             QualityKey = qualityKey;
@@ -318,6 +342,12 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         [DataField(typeof(OperationFields), nameof(OperationFields.DownloadClientKindId), false)]
         public DownloadClientKind? DownloadClientKindId { get; }
 
+        // Which network the download's traffic uses: Vpn or Direct from its connection's choice, the torrent engine always Vpn, SABnzbd and qBittorrent External; null without a client.
+        // Whether the download's connection chose the VPN (read with the row; NetworkPath is worked out from it).
+        public bool UseVpn { get; }
+
+        public NetworkPathType? NetworkPath { get; }
+
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeId), false)]
         public MediaType? MediaTypeId { get; }
 
@@ -358,6 +388,14 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
     public sealed class ReadDownloadClientsParametersV1 : BaseParameters
     {
+    }
+
+    // Whether an external qBittorrent leaves through another public address than the server's (so through its own VPN); never the addresses themselves.
+    public enum ExternalExitCheck
+    {
+        Unknown = 0,
+        OwnVpn = 1,
+        SameAsHost = 2
     }
 
     // One tab of the Downloads page: a client with its open downloads, how fast it is and how much it still has to fetch.
@@ -420,8 +458,25 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         [DataField(typeof(OperationFields), nameof(OperationFields.SpeedSamples))]
         public long[] SpeedSamples { get; }
 
+        // Which network the client's traffic uses; set after the read, not part of the SQL row.
+        public NetworkPathType NetworkPath { get; init; } = NetworkPathType.Direct;
+
+        // For a client on the VPN: the state and the measured exit country of the tunnel it uses; null for the others, or when no profile exists.
+        public VpnTunnelPhase? TunnelPhase { get; init; }
+        public string? ExitCountryCode { get; init; }
+
+        // For qBittorrent only: whether its public address differs from the server's; null for the other clients.
+        public ExternalExitCheck? ExternalExit { get; init; }
+
         public DownloadClientV1 WithSamples(long[] samples) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name, QueueCount, ActiveCount, PausedCount, WarningCount,
-            BytesPerSecond, RemainingBytes, samples, PostProcessingCount);
+            BytesPerSecond, RemainingBytes, samples, PostProcessingCount) { NetworkPath = NetworkPath, TunnelPhase = TunnelPhase, ExitCountryCode = ExitCountryCode, ExternalExit = ExternalExit };
+
+        public DownloadClientV1 WithExternalExit(ExternalExitCheck? exit) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name, QueueCount, ActiveCount, PausedCount, WarningCount,
+            BytesPerSecond, RemainingBytes, SpeedSamples, PostProcessingCount) { NetworkPath = NetworkPath, TunnelPhase = TunnelPhase, ExitCountryCode = ExitCountryCode, ExternalExit = exit };
+
+        public DownloadClientV1 WithNetworkPath(NetworkPathType path, VpnTunnelPhase? tunnelPhase, string? exitCountryCode) => new(DownloadClientKindId, AcquisitionConnectionId, SettingsConnectionId, Name,
+            QueueCount, ActiveCount, PausedCount, WarningCount, BytesPerSecond, RemainingBytes, SpeedSamples, PostProcessingCount)
+            { NetworkPath = path, TunnelPhase = tunnelPhase, ExitCountryCode = exitCountryCode };
     }
 
     // What a news server of Jularr's Usenet downloader did in its last pass: the connections it held, its pace, and its articles with the missing ones since the start.

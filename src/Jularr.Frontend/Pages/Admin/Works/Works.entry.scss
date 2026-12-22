@@ -63,13 +63,8 @@
     &__direction--down .ui-icon { transform: rotate(180deg); }
 }
 
-// A tablet: the search gives way before the page's tabs do, and a small one puts the tools on their own line, so no tab is cut off (#1842).
-@media (min-width: 781px) and (max-width: 1100px) {
-    .list-toolbar__tools { flex: 0 1000 auto; }
-    .list-toolbar__tools .search-box { flex: 1 1 235px; width: auto; min-width: 110px; }
-}
-
-@media (min-width: 641px) and (max-width: 780px) {
+// A tablet puts the tools on their own line, so none of the entry's four tabs is cut off (#1842).
+@media (min-width: 641px) and (max-width: 1100px) {
     .list-toolbar { flex-wrap: wrap; row-gap: 12px; }
     .list-toolbar .navigation-tabs,
     .list-toolbar .list-toolbar__tools { flex: 1 1 100%; }

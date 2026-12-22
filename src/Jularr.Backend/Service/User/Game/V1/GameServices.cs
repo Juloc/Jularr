@@ -1,5 +1,6 @@
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
@@ -325,18 +326,20 @@ namespace Jularr.Backend.Service.User.Game.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
+            // The current save memory or the automatic state of this asset's set, also one kept from an earlier file of the same ROM.
             var sql = new SqlStatement();
-            sql.Statement =
+            sql.Statement = GamePlayLogic.SaveOfAsset +
                 """
                 SELECT
-                    save."Data",
-                    save."UpdatedAt"
+                    entry."Data",
+                    entry."UpdatedAt",
+                    entry."Revision"
                 FROM
-                    "GameSaves" AS save
+                    fitting
+                    JOIN "GameSaveEntries" AS entry ON entry."GameSaveId" = fitting."Id"
                 WHERE
-                    save."ProfileId" = @ProfileId
-                    AND save."MediaAssetId" = @MediaAssetId
-                    AND save."GameSaveTypeId" = @GameSaveTypeId;
+                    entry."GameSaveTypeId" = @GameSaveTypeId
+                    AND (entry."IsCurrent" OR entry."IsAutomatic");
                 """;
             sql.Parameters.Add(new GameSaveLookupData(Auth.ProfileId!.Value, Parameters.MediaAssetId, Parameters.GameSaveTypeId));
             return await Context.ReadSql.ReadRequiredAsync<GameSaveV1>(sql, CancellationToken);
@@ -347,15 +350,18 @@ namespace Jularr.Backend.Service.User.Game.V1
     public sealed class UpdateGameSaveV1 : UserService<GameSaveParametersV1, UpdateGameSaveDataV1>
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
-        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<GameSaveWriteResultV1>()];
         protected override ModuleRequirement GetInstanceModules(GameSaveParametersV1 parameters) => ModuleRequirement.All("Library", "Emulation");
         protected override ServicePermission GetPermission(GameSaveParametersV1 parameters, Type resultType) => new("profile.playback");
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            await Context.SaveGameAsync(new GameSaveWriteData(Auth.ProfileId!.Value, Parameters.MediaAssetId, Parameters.GameSaveTypeId, Data.Data, GameRomMatching.EmulatedPlatforms),
-                CancellationToken);
-            return new UpdateResult(true);
+            var written = Parameters.GameSaveTypeId == GameSaveType.Memory
+                ? await Context.WriteGameSaveMemoryAsync(new GameSaveMemoryData(Auth.ProfileId!.Value, Parameters.MediaAssetId, Data.Data, Data.BasedOn,
+                    GameRomMatching.EmulatedPlatforms), CancellationToken)
+                : await Context.WriteGameSaveStateAsync(new GameSaveStateData(Auth.ProfileId!.Value, Parameters.MediaAssetId, Data.Data, null, null, true,
+                    GameRomMatching.EmulatedPlatforms), CancellationToken);
+            return new GameSaveWriteResultV1(written.IsCurrent, written.Revision, written.EntryId);
         }
     }
 

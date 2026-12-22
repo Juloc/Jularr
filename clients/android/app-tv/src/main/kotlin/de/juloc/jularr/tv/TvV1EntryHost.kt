@@ -1,9 +1,11 @@
 package de.juloc.jularr.tv
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,23 +19,30 @@ import de.juloc.jularr.core.api.TvServerDiscoveryClient
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.DiscoveredJularrServer
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.tv.account.AccountCodeScreen
+import de.juloc.jularr.tv.account.AccountPickerScreen
+import de.juloc.jularr.tv.account.pickerAccounts
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Clean-start authentication gate for the original TV app. Reuses the original setup and
- * centered-panel components. It does not enter the legacy controller after pairing: that
- * controller still requests /api/client/v1 and must only be reconnected with the v1 catalog.
+ * The sign-in gate: server choice, device pairing and the account picker.
  *
- * [onAuthenticated] renders the live V1 catalog after device authentication.
+ * [onAuthenticated] renders the app once the device is signed in.
  */
 @Composable
-fun TvV1EntryHost(
+internal fun TvV1EntryHost(
     settings: TvServerSettings,
     session: TvV1DeviceSession,
+    capabilityStore: TvCapabilitiesStore,
+    startup: TvStartup,
+    firstDraw: TvFirstDraw,
     onAuthenticated: @Composable (
-        String, InstanceCapabilities, () -> Unit, () -> Unit, () -> Unit, () -> Unit, () -> Unit
+        String, InstanceCapabilities, () -> Unit, () -> Unit, () -> Unit, () -> Unit
     ) -> Unit,
 ) {
     val storedOrigin = remember { settings.origin }
@@ -41,10 +50,15 @@ fun TvV1EntryHost(
     var phase by remember { mutableStateOf(if (storedOrigin == null) TvV1EntryPhase.Setup else TvV1EntryPhase.Restoring) }
     var pairing by remember { mutableStateOf<DevicePairingStarted?>(null) }
     var capabilities by remember { mutableStateOf<InstanceCapabilities?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Exception?>(null) }
     var discovered by remember { mutableStateOf<List<DiscoveredJularrServer>>(emptyList()) }
     var discovering by remember { mutableStateOf(false) }
     var discoveryRevision by remember { mutableStateOf(0) }
+    val refreshStored = remember { AtomicBoolean(false) }
+    suspend fun storeCapabilities(restored: InstanceCapabilities) {
+        val key = tvAccountKey(requireNotNull(origin), session.accountKey)
+        withContext(Dispatchers.IO) { capabilityStore.write(key, restored) }
+    }
 
     // LAN discovery is best-effort: manual URL setup stays available throughout.
     LaunchedEffect(phase, discoveryRevision) {
@@ -67,18 +81,30 @@ fun TvV1EntryHost(
         when (phase) {
             TvV1EntryPhase.Restoring -> {
                 try {
-                    session.selectServer(requireNotNull(origin))
+                    val start = startup.first()?.takeIf { it.origin == origin }
+                    val stored = if (start != null) start.capabilities else {
+                        session.selectServer(requireNotNull(origin))
+                        val key = tvAccountKey(requireNotNull(origin), session.accountKey)
+                        if (session.hasDeviceToken) withContext(Dispatchers.IO) { capabilityStore.read(key) } else null
+                    }
+                    if (stored != null) {
+                        capabilities = stored
+                        refreshStored.set(true)
+                        phase = TvV1EntryPhase.Authenticated
+                        return@LaunchedEffect
+                    }
                     val restored = session.restore()
                     if (restored == null) {
                         phase = TvV1EntryPhase.Pairing
                     } else {
+                        storeCapabilities(restored)
                         capabilities = restored
                         phase = TvV1EntryPhase.Authenticated
                     }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
-                    error = failure.tvV1FriendlyError()
+                    error = failure
                     phase = TvV1EntryPhase.Failed
                 }
             }
@@ -97,9 +123,9 @@ fun TvV1EntryHost(
                                 delay(5_000L)
                                 val claimed = session.claimPairing(started.pairingId)
                                 if (claimed.isPaired) {
-                                    capabilities = requireNotNull(session.restore()) {
-                                        "The paired device no longer has a valid session."
-                                    }
+                                    val paired = session.restore() ?: throw TvSignInLost()
+                                    storeCapabilities(paired)
+                                    capabilities = paired
                                     phase = TvV1EntryPhase.Authenticated
                                     return@LaunchedEffect
                                 }
@@ -114,7 +140,7 @@ fun TvV1EntryHost(
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
-                    error = failure.tvV1FriendlyError()
+                    error = failure
                     phase = TvV1EntryPhase.Failed
                 }
             }
@@ -123,16 +149,40 @@ fun TvV1EntryHost(
         }
     }
 
+    // A start from stored capabilities opens at once; the server is asked in the background afterwards.
+    LaunchedEffect(phase) {
+        if (phase != TvV1EntryPhase.Authenticated || !refreshStored.getAndSet(false)) return@LaunchedEffect
+        val current = capabilities ?: return@LaunchedEffect
+        when (val result = refreshCapabilities(current) { session.restore() }) {
+            TvCapabilitiesRefresh.Unchanged, TvCapabilitiesRefresh.Unreachable -> Unit
+            is TvCapabilitiesRefresh.Changed -> {
+                storeCapabilities(result.capabilities)
+                capabilities = result.capabilities
+            }
+            TvCapabilitiesRefresh.Expired -> {
+                capabilityStore.deleteAll()
+                pairing = null
+                capabilities = null
+                phase = TvV1EntryPhase.Pairing
+            }
+        }
+    }
+
+    // The start window stays until the first state is known: a real screen, or the home snapshot being drawn.
+    SideEffect { if (phase != TvV1EntryPhase.Restoring) firstDraw.release() }
+
     when (phase) {
         TvV1EntryPhase.Setup -> TvSetupScreen(
             initialOrigin = origin.orEmpty(),
-            error = error,
+            error = error?.let { tvV1ErrorText(it) },
             busy = false,
             discovering = discovering,
             discovered = discovered,
             onDiscoverAgain = { discoveryRevision++ },
             onConnect = { entered ->
                 // TvSetupScreen validates the address before it calls this callback.
+                capabilityStore.deleteAll()
+                startup.discard()
                 origin = TvServerOrigin.normalize(entered)
                 settings.origin = origin
                 pairing = null
@@ -142,64 +192,51 @@ fun TvV1EntryHost(
             },
         )
 
-        TvV1EntryPhase.AccountSelection -> TvCenteredPanel(
-            title = "Account auswählen",
-            description = "Jede Anmeldung besitzt einen eigenen verschlüsselten Geräte-Token.",
-        ) {
-            session.accounts().forEach { account ->
-                Button(onClick = {
-                    session.selectAccount(account.id)
-                    capabilities = null
-                    error = null
-                    phase = TvV1EntryPhase.Restoring
-                }) {
-                    Text(account.label + if (account.hasToken) "" else " · Kopplung erforderlich")
-                }
+        TvV1EntryPhase.AccountSelection -> {
+            val accounts = remember { pickerAccounts(session.accounts()) }
+            fun open(id: String) {
+                session.selectAccount(id)
+                capabilities = null
+                error = null
+                phase = TvV1EntryPhase.Restoring
             }
-            Button(onClick = {
+            // BACK returns to the account in use.
+            BackHandler(enabled = accounts.any { it.id == session.accountKey }) { phase = TvV1EntryPhase.Restoring }
+            AccountPickerScreen(accounts, session.accountKey, onChoose = ::open, onAdd = {
                 session.beginNewAccount()
                 capabilities = null
                 pairing = null
                 error = null
                 phase = TvV1EntryPhase.Pairing
-            }) { Text(tvString(R.string.tv_account_pair_another)) }
-            Button(onClick = {
-                phase = TvV1EntryPhase.Restoring
-            }) { Text(tvString(R.string.tv_action_cancel)) }
+            })
         }
 
-        TvV1EntryPhase.Restoring -> TvCenteredPanel(
-            title = "Jularr TV",
-            description = "Verbindung zur Jularr-Instanz wird geprüft.",
-        ) {
-            Text(origin.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+        TvV1EntryPhase.Restoring -> {
+            var checking by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(CHECKING_DELAY_MILLIS)
+                checking = true
+            }
+            if (checking) {
+                TvCenteredPanel(
+                    title = "Jularr TV",
+                    description = tvString(R.string.tv_setup_button_connecting),
+                ) {
+                    Text(origin.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
 
-        TvV1EntryPhase.Pairing -> TvCenteredPanel(
-            title = "Gerät verbinden",
-            description = origin.orEmpty(),
-        ) {
-            Text(
-                text = pairing?.code ?: "Pairing-Code wird angefordert …",
-                style = MaterialTheme.typography.displayMedium,
-            )
-            Text(
-                text = "Öffne Jularr auf deinem Smartphone oder Computer, gib den Code " +
-                    "unter Geräte koppeln ein und bestätige das Gerät.",
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = "Die Verbindung wird alle fünf Sekunden geprüft. " +
-                    "Ein abgelaufener Code wird automatisch erneuert.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Button(onClick = {
+        TvV1EntryPhase.Pairing -> {
+            val others = remember { pickerAccounts(session.accounts()).any { it.id != session.accountKey } }
+            // Back to the accounts when there is one to go back to, else to the choice of the server.
+            fun leave() {
                 pairing = null
                 error = null
-                phase = TvV1EntryPhase.Setup
-            }) {
-                Text(tvString(R.string.tv_login_button_change_server))
+                phase = if (others && session.leavePairing()) TvV1EntryPhase.AccountSelection else TvV1EntryPhase.Setup
             }
+            BackHandler(enabled = others, onBack = ::leave)
+            AccountCodeScreen(pairing?.code, onBack = ::leave)
         }
 
         TvV1EntryPhase.Authenticated -> onAuthenticated(
@@ -207,22 +244,21 @@ fun TvV1EntryHost(
             requireNotNull(capabilities),
             {
                 // A revoked bearer cannot reuse an authenticated catalog screen.
+                capabilityStore.deleteAll()
                 pairing = null
                 capabilities = null
                 phase = TvV1EntryPhase.Pairing
             },
             {
-                // Changing profiles rotates the device bearer; reload permissions and
-                // discard the previous profile's cached library/continue data.
-                capabilities = null
-                phase = TvV1EntryPhase.Restoring
-            },
-            {
+                // Signing out forgets this account; other accounts on this TV stay.
+                capabilityStore.deleteAll()
                 capabilities = null
                 pairing = null
-                phase = TvV1EntryPhase.Pairing
+                session.accountKey?.let(session::removeAccount)
+                phase = if (pickerAccounts(session.accounts()).isEmpty()) TvV1EntryPhase.Pairing else TvV1EntryPhase.AccountSelection
             },
             {
+                capabilityStore.deleteAll()
                 capabilities = null
                 pairing = null
                 phase = TvV1EntryPhase.Setup
@@ -236,10 +272,10 @@ fun TvV1EntryHost(
         )
 
         TvV1EntryPhase.Failed -> TvCenteredPanel(
-            title = "Verbindung fehlgeschlagen",
+            title = tvString(R.string.tv_connect_failed),
             description = origin.orEmpty(),
         ) {
-            Text(error ?: "Unbekannter Verbindungsfehler", color = MaterialTheme.colorScheme.error)
+            Text(error?.let { tvV1ErrorText(it) }.orEmpty(), color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
                     error = null
@@ -259,10 +295,17 @@ fun TvV1EntryHost(
     }
 }
 
+/** A start that has to ask the server shows nothing before this, so a quick answer never flashes a message. */
+private const val CHECKING_DELAY_MILLIS = 500L
+
 private enum class TvV1EntryPhase { Setup, Restoring, Pairing, Authenticated, AccountSelection, Failed }
 
-private fun Exception.tvV1FriendlyError(): String =
-    when (this) {
-        is AppApiException -> "Serverfehler $statusCode ($code)"
-        else -> message ?: "Verbindung zur Jularr-Instanz fehlgeschlagen."
-    }
+/** The server no longer knows the device it has just paired. */
+private class TvSignInLost : Exception()
+
+@Composable
+private fun tvV1ErrorText(failure: Exception): String = when (failure) {
+    is AppApiException -> tvString(R.string.tv_connect_server_error, failure.statusCode, failure.code)
+    is TvSignInLost -> tvString(R.string.tv_connect_signed_out)
+    else -> failure.message ?: tvString(R.string.tv_home_error_unreachable)
+}

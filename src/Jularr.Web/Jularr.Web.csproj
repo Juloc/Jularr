@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>Jularr.Web</AssemblyName>
+    <RootNamespace>Jularr.Web</RootNamespace>
+    <!-- the entry point has a name of its own, so the tests can reference this project -->
+    <StartupObject>Jularr.Web.JularrWebProgram</StartupObject>
+    <!-- the backend checks a language code against the machine's cultures, which an invariant host does not have: every language read or added would fail (the old host runs with them) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the two text files every app brings (the base reads texts/de.txt and texts/en.txt of the app's assembly; both must hold the same keys) -->
+    <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the app's own script and style files for its pages, served under /a/<build id>/ by base -->
+    <EmbeddedResource Include="Assets\*.js;Assets\*.css" LogicalName="assets/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the script of the emulator frame, served by GameFrame itself (the frame has no origin, so it cannot read the files under /a/) -->
+    <EmbeddedResource Include="Game\frame.js" LogicalName="frame/game-frame.js" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the app id and schema the old host shares (one source file, so neither host references the other) -->
+    <Compile Include="..\Shared\BaseHostIdentity.cs" Link="BaseHostIdentity.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Jularr.Backend\Jularr.Backend.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
+    <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+  </ItemGroup>
+</Project>

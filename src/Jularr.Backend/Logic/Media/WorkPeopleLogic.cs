@@ -224,12 +224,23 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     fresh;
 
-                -- The last import's rows go; people without an id that only this Work named go with them.
+                -- The last import's rows go; people without an id that only this Work named go with them. The narrators of a recording that is in the library
+                -- (an edition with an audio asset) stay: its files name them better than the catalog.
                 WITH removed AS (
                     DELETE FROM
                         "WorkPeople" AS credit
                     WHERE
                         credit."WorkId" = @Id
+                        AND NOT (credit."PersonRoleId" = 11 AND EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "WorkVersions" AS version
+                                JOIN "MediaAssets" AS asset ON asset."WorkVersionId" = version."Id"
+                            WHERE
+                                version."WorkEditionId" = credit."WorkEditionId"
+                                AND asset."MediaAssetTypeId" = 2
+                        ))
                     RETURNING
                         credit."PersonId"
                 )
@@ -254,7 +265,16 @@ namespace Jularr.Backend.Logic.Media
                             "WorkPeople" AS other
                         WHERE
                             other."PersonId" = person."Id"
-                            AND other."WorkId" <> @Id
+                            AND (other."WorkId" <> @Id OR other."PersonRoleId" = 11 AND EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    "WorkVersions" AS version
+                                    JOIN "MediaAssets" AS asset ON asset."WorkVersionId" = version."Id"
+                                WHERE
+                                    version."WorkEditionId" = other."WorkEditionId"
+                                    AND asset."MediaAssetTypeId" = 2
+                            ))
                     );
 
                 -- A unit's or an edition's people need it; people without an id are new each time.
@@ -290,6 +310,16 @@ namespace Jularr.Backend.Logic.Media
                     WHERE
                         (entry."Number" IS NULL OR unit."Id" IS NOT NULL)
                         AND (entry."EditionFormatId" IS NULL OR edition."Id" IS NOT NULL)
+                        -- Narrator rows left on an edition are its files'; the provider's are not added beside them.
+                        AND (entry."PersonRoleId" <> 11 OR NOT EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "WorkPeople" AS kept
+                            WHERE
+                                kept."WorkEditionId" = edition."Id"
+                                AND kept."PersonRoleId" = 11
+                        ))
                 ), loose AS (
                     SELECT
                         item."Row",

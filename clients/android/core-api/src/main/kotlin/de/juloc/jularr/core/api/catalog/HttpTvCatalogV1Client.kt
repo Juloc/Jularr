@@ -35,6 +35,11 @@ class HttpTvCatalogV1Client(
     ): TvPageV1<TvWorkCardV1> =
         readObject(TvCatalogV1Routes.libraryFiltered(page, pageSize, filters, query, sortTypeId)).page { workCard() }
 
+    override suspend fun libraryGenres(filters: TvCatalogV1Filters): List<String> {
+        val genres = readObject(TvCatalogV1Routes.libraryFilterOptions(filters)).getJSONArray("genres")
+        return (0 until genres.length()).map(genres::getString)
+    }
+
     override suspend fun continueWatching(): List<TvContinueItemV1> =
         readArray(TvCatalogV1Routes.Continue).objects { continueItem() }
 
@@ -46,21 +51,12 @@ class HttpTvCatalogV1Client(
     ): TvPageV1<TvWorkCardV1> =
         readObject(TvCatalogV1Routes.watchlistFiltered(page, pageSize, filters, sortTypeId)).page { workCard() }
 
-    override suspend fun watchlistCount(): Int =
-        readObject(TvCatalogV1Routes.WatchlistCount).getInt("total")
-
-    override suspend fun collections(): List<TvCollectionV1> =
-        readArray(TvCatalogV1Routes.Collections).objects { collection() }
-
-    override suspend fun collectionWorks(
-        collectionId: Long, page: Int, pageSize: Int,
-    ): TvPageV1<TvWorkCardV1> =
-        readObject(TvCatalogV1Routes.collectionWorks(collectionId, page, pageSize))
-            .page { workCard() }
-
     override suspend fun setWatchlisted(workId: Long, isWatchlisted: Boolean): Boolean =
         readObject(TvCatalogV1Routes.watchlistItem(workId), "PUT", JSONObject().put("isWatchlisted", isWatchlisted))
             .getBoolean("success")
+
+    override suspend fun hideContinue(workId: Long): Boolean =
+        readObject(TvCatalogV1Routes.continueItem(workId), "DELETE").getBoolean("success")
 
     override suspend fun homeLayout(): List<TvHomeShelfV1> =
         readArray(TvCatalogV1Routes.HomeLayout).objects { homeShelf() }
@@ -87,13 +83,6 @@ class HttpTvCatalogV1Client(
         if (missing.statusCode == 404) null else throw missing
     }
 
-    override suspend fun tvAccent(): String? = try {
-        readObject(TvCatalogV1Routes.TvLook).getString("accentHex")
-    } catch (missing: AppApiException) {
-        // An older server sends no colours: the app keeps its own.
-        if (missing.statusCode == 404) null else throw missing
-    }
-
     override suspend fun discoverScopes(): List<TvDiscoverScopeV1> =
         readArray(TvCatalogV1Routes.DiscoverScopes).objects { discoverScope() }
 
@@ -103,6 +92,16 @@ class HttpTvCatalogV1Client(
             "POST",
             JSONObject().apply { if (scopeSlug != null) put("scopeSlug", scopeSlug) },
         ).objects { discoverShelf() }
+
+    override suspend fun discoverTaste(scopeSlugs: List<String>): List<TvDiscoverTasteShelfV1> = try {
+        readArray(
+            TvCatalogV1Routes.DiscoverTaste,
+            "POST",
+            JSONObject().put("scopeSlugs", JSONArray(scopeSlugs)),
+        ).objects { discoverTasteShelf() }
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) emptyList() else throw missing
+    }
 
     override suspend fun discoverFeed(mediaTypeId: Int, feedTypeId: Int, page: Int): List<TvDiscoverItemV1> {
         require(mediaTypeId > 0 && feedTypeId > 0 && page > 0)
@@ -153,15 +152,20 @@ class HttpTvCatalogV1Client(
         ).objects { discoverCatalogItem() }
     }
 
-    override suspend fun discoverSuggestions(query: String, scopeSlug: String?): List<TvDiscoverSuggestionV1> {
-        require(query.isNotBlank())
-        return readArray(
-            TvCatalogV1Routes.DiscoverSuggestions,
-            "POST",
-            JSONObject().put("query", query).apply {
-                if (scopeSlug != null) put("scopeSlug", scopeSlug)
-            },
-        ).objects { discoverSuggestion() }
+    override suspend fun discoverFiltered(query: TvDiscoverFilterQueryV1): TvDiscoverFilteredV1 =
+        readObject(TvCatalogV1Routes.DiscoverFiltered, "POST", query.toJson()).discoverFiltered()
+
+    override suspend fun discoverFilterOptions(scopeSlug: String): TvDiscoverFilterOptionsV1? {
+        require(scopeSlug.isNotBlank())
+        return try {
+            readObject(
+                TvCatalogV1Routes.DiscoverFilterOptions,
+                "POST",
+                JSONObject().put("scopeSlug", scopeSlug).put("includesNames", false),
+            ).discoverFilterOptions()
+        } catch (missing: AppApiException) {
+            if (missing.statusCode == 404) null else throw missing
+        }
     }
 
     override suspend fun requestLocales(): List<TvRequestLocaleV1> =
@@ -181,6 +185,29 @@ class HttpTvCatalogV1Client(
         ).getLong("id")
     }
 
+    override suspend fun requestState(workId: Long): TvRequestStateV1? = try {
+        readObject(TvCatalogV1Routes.requestState(workId)).requestState()
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) null else throw missing
+    }
+
+    override suspend fun updateRequest(requestId: Long, language: String?, keepSearching: Boolean?): Boolean {
+        require(language != null || keepSearching != null)
+        val body = JSONObject()
+        language?.let { body.put("language", it) }
+        keepSearching?.let { body.put("keepSearching", it) }
+        return readObject(TvCatalogV1Routes.request(requestId), "PUT", body).getBoolean("success")
+    }
+
+    override suspend fun withdrawRequest(requestId: Long): Boolean =
+        readObject(TvCatalogV1Routes.withdrawRequest(requestId), "PUT", JSONObject()).getBoolean("success")
+
+    override suspend fun ownRequests(page: Int, pageSize: Int): List<TvOwnRequestV1> = try {
+        readObject(TvCatalogV1Routes.ownRequests(page, pageSize)).page { ownRequest() }.items
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) emptyList() else throw missing
+    }
+
     override suspend fun work(workId: Long): TvWorkDetailsV1 =
         readObject(TvCatalogV1Routes.work(workId)).workDetails()
 
@@ -189,6 +216,9 @@ class HttpTvCatalogV1Client(
 
     override suspend fun credits(workId: Long): List<TvWorkCreditV1> =
         readArray(TvCatalogV1Routes.credits(workId)).objects { workCredit() }
+
+    override suspend fun relations(workId: Long): List<TvWorkRelationV1> =
+        readArray(TvCatalogV1Routes.relations(workId)).objects { workRelation() }
 
     override suspend fun person(personId: Long): TvPersonV1 =
         readObject(TvCatalogV1Routes.person(personId)).person()

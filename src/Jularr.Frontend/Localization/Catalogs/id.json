@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "Permintaan pendaftaran Anda menunggu persetujuan administrator."
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "Pilih profil sebelum mengubah pengaturan profil."
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "Pilih profil"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "Gunakan profil: "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "Dilindungi PIN"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "PIN"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "Buka kunci"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "Simpan PIN"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "Tambah profil"
-  ],
   "request.quality": [
    "Quality",
    "Kualitas"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "Bawaan ({0})"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "Buat profil"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "Menghapus akan menghilangkan progres dan daftar profil ini serta membatalkan permintaannya yang masih terbuka. Tindakan ini tidak dapat dibatalkan."
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "Hapus permanen"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "Hapus PIN"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "Reset PIN"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "Tidak ada profil yang ditetapkan untuk akun ini."
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "Perubahan peran atau status mengakhiri sesi akun ini yang sedang berjalan. Mengaktifkan akun tidak memverifikasi alamat emailnya."
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "ID profil yang ada"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "Profil yang ditetapkan"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "Berikan akses profil"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "Cabut akses profil dan akhiri sesi terkait"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "Profil milik sendiri: tautan kepemilikannya tidak dapat dihapus di sini."
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "Bahasa antarmuka serta judul dan sinopsis jika terjemahannya tersedia."
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "Tiga sampai enam digit yang diminta saat beralih ke profil ini."
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "Pemrosesan buku dan pembaca"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "Beberapa profil per akun"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "Game retro di browser"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "Item ini masih digunakan."
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "PIN salah."
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "Anda telah mencapai batas permintaan untuk saat ini."
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "Aturan permintaan Anda tidak mengizinkan jenis media ini."
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "Satu akun dapat memiliki hingga sepuluh profil."
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "PIN harus terdiri dari tiga sampai enam digit."
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "Terlalu banyak PIN yang salah. Coba lagi dalam semenit."
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",
@@ -6224,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Satu profil menyimpan paling banyak 200 penanda per buku."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Sebuah game menyimpan paling banyak 30 save state. Hapus satu terlebih dahulu."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Unit ini sudah termasuk dalam bagian lain."

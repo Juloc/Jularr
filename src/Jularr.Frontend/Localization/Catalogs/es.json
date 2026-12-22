@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "Tu solicitud de registro está pendiente de la aprobación de un administrador."
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "Elige un perfil antes de cambiar sus ajustes."
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "Elegir un perfil"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "Usar el perfil: "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "Protegido con PIN"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "PIN"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "Desbloquear"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "Guardar PIN"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "Añadir perfil"
-  ],
   "request.quality": [
    "Quality",
    "Calidad"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "Predeterminado ({0})"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "Crear perfil"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "Al eliminarlo se borran el progreso y las listas de este perfil y se cancelan sus solicitudes abiertas. No se puede deshacer."
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "Eliminar definitivamente"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "Quitar PIN"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "Restablecer PIN"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "No hay perfiles asignados a esta cuenta."
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "Los cambios de rol o estado cierran las sesiones existentes de esta cuenta. Activar una cuenta no verifica su correo electrónico."
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "ID de un perfil existente"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "Perfiles asignados"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "Asignar acceso al perfil"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "Quitar el acceso al perfil y cerrar las sesiones afectadas"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "Perfil propio: aquí no se puede quitar su vínculo de propiedad."
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "Idioma de la interfaz y de los títulos y sinopsis cuando existe una traducción."
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "De tres a seis dígitos que se piden al cambiar a este perfil."
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "Procesamiento de libros y lector"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "Varios perfiles por cuenta"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "Juegos retro en el navegador"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "Este elemento todavía está en uso."
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "El PIN es incorrecto."
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "Has alcanzado tu límite de solicitudes por ahora."
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "Tu regla de solicitudes no permite este tipo de contenido."
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "Una cuenta puede tener hasta diez perfiles."
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "El PIN debe tener de tres a seis dígitos."
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "Demasiados PIN incorrectos. Inténtalo de nuevo en un minuto."
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",
@@ -6224,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Un perfil guarda como máximo 200 marcadores por libro."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Un juego conserva como máximo 30 estados guardados. Elimina uno primero."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Estas unidades ya pertenecen a otra sección."

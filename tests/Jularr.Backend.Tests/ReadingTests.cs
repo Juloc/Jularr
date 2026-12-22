@@ -108,14 +108,7 @@ namespace Jularr.Backend.Tests
             using var offlinePage = await host.SendAsync(HttpMethod.Get, "/Read/" + second);
             StringAssert.Contains(await offlinePage.Content.ReadAsStringAsync(), "not saved for reading while its storage is offline");
 
-            // Another profile reads the same prepared content.
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
-            var other = await OpenAsync(host, first);
-            Assert.AreEqual(document.DocumentId, other.DocumentId);
-            Assert.IsNull(other.Locator);
+            // One profile per account: the prepared content exists once.
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ReadingDocuments\""));
         }
 
@@ -144,13 +137,18 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(12, Regex.Matches(await next.Content.ReadAsStringAsync(), "class=\"reader__note\"").Count);
             Assert.AreEqual(lastRead, await host.ScalarAsync("SELECT \"LastReadAt\" FROM \"ReadingDocuments\" LIMIT 1"));
 
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode);
-            using var foreign = await host.SendAsync(HttpMethod.Get, address);
-            Assert.AreEqual(HttpStatusCode.OK, foreign.StatusCode);
-            Assert.IsFalse((await foreign.Content.ReadAsStringAsync()).Contains("Private note", StringComparison.Ordinal));
-            using var back = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
+            // Another profile's notes on the same book never show up.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") SELECT 77, "OwnerAccountId", 'Other', "UiLocaleId" FROM "Profiles" WHERE "Id" = 101;
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") SELECT "OwnerAccountId", 77 FROM "Profiles" WHERE "Id" = 77;
+                INSERT INTO "ReadingAnnotations" ("ProfileId", "MediaAssetId", "SectionIndex", "StartBlock", "StartOffset", "EndBlock", "EndOffset", "Quote", "HighlightColorTypeId")
+                VALUES (77, {{asset}}, 0, 0, 0, 0, 1, 'Foreign note', 1);
+                """.Replace("{{asset}}", asset.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            using var own = await host.SendAsync(HttpMethod.Get, address);
+            var ownHtml = await own.Content.ReadAsStringAsync();
+            Assert.AreEqual(HttpStatusCode.OK, own.StatusCode, ownHtml);
+            StringAssert.Contains(ownHtml, "Private note");
+            Assert.IsFalse(ownHtml.Contains("Foreign note", StringComparison.Ordinal));
             await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaTypeId\", \"IsBlocked\") SELECT 101, \"MediaTypeId\", TRUE FROM \"Works\" WHERE \"Id\" = (SELECT \"WorkId\" FROM \"MediaAssets\" WHERE \"Id\" = " + asset + ")");
             using var blocked = await host.SendAsync(HttpMethod.Get, address);
             Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
@@ -192,18 +190,20 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(html, "&quot;quote&quot;:&quot;Chapt&quot;");
             StringAssert.Contains(html, "href=\"?s=0&amp;b=0\"");
 
-            // Another profile neither sees nor changes it.
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
-            using var foreign = await host.SendAsync(HttpMethod.Get, route);
-            Assert.AreEqual(0, (await foreign.Content.ReadFromJsonAsync<PageResult<ReadingAnnotationV1>>())!.Items.Count);
-            using var foreignDelete = await host.SendAsync(HttpMethod.Delete, route + "/" + id);
+            // Another profile's highlight is neither listed nor changeable.
+            var foreignId = (long)(await host.ScalarAsync("""
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") SELECT 77, "OwnerAccountId", 'Other', "UiLocaleId" FROM "Profiles" WHERE "Id" = 101;
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") SELECT "OwnerAccountId", 77 FROM "Profiles" WHERE "Id" = 77;
+                INSERT INTO "ReadingAnnotations" ("ProfileId", "MediaAssetId", "SectionIndex", "StartBlock", "StartOffset", "EndBlock", "EndOffset", "Quote", "HighlightColorTypeId")
+                VALUES (77, {{asset}}, 0, 0, 0, 0, 1, 'Foreign', 1) RETURNING "Id";
+                """.Replace("{{asset}}", first.ToString(System.Globalization.CultureInfo.InvariantCulture))))!;
+            using var listed = await host.SendAsync(HttpMethod.Get, route);
+            Assert.AreEqual(1, (await listed.Content.ReadFromJsonAsync<PageResult<ReadingAnnotationV1>>())!.Items.Count);
+            using var foreignDelete = await host.SendAsync(HttpMethod.Delete, route + "/" + foreignId);
             Assert.AreEqual(HttpStatusCode.NotFound, foreignDelete.StatusCode);
-            using var back = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
             using var deleted = await host.SendAsync(HttpMethod.Delete, route + "/" + id);
             Assert.AreEqual(HttpStatusCode.OK, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"ReadingAnnotations\""));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"ReadingAnnotations\""), "only the foreign one is left");
         }
 
         [TestMethod]
@@ -237,15 +237,17 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
             StringAssert.Contains(html, "href=\"?s=1&amp;b=1\"");
 
-            // Another profile neither sees nor deletes it.
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            using var switched = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, switched.StatusCode, await switched.Content.ReadAsStringAsync());
-            using var foreign = await host.SendAsync(HttpMethod.Get, route);
-            Assert.AreEqual(0, (await foreign.Content.ReadFromJsonAsync<BaseDataList<ReadingBookmarkV1>>())!.Count);
-            using var foreignDelete = await host.SendAsync(HttpMethod.Delete, route + "/" + id);
+            // Another profile's place is neither othersList nor deletable.
+            var foreignId = (long)(await host.ScalarAsync("""
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") SELECT 77, "OwnerAccountId", 'Other', "UiLocaleId" FROM "Profiles" WHERE "Id" = 101;
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") SELECT "OwnerAccountId", 77 FROM "Profiles" WHERE "Id" = 77;
+                INSERT INTO "ReadingBookmarks" ("ProfileId", "MediaAssetId", "SectionIndex", "Block", "Progression")
+                VALUES (77, {{asset}}, 3, 0, 0.1) RETURNING "Id";
+                """.Replace("{{asset}}", first.ToString(System.Globalization.CultureInfo.InvariantCulture))))!;
+            using var othersList = await host.SendAsync(HttpMethod.Get, route);
+            Assert.AreEqual(2, (await othersList.Content.ReadFromJsonAsync<BaseDataList<ReadingBookmarkV1>>())!.Count);
+            using var foreignDelete = await host.SendAsync(HttpMethod.Delete, route + "/" + foreignId);
             Assert.AreEqual(HttpStatusCode.NotFound, foreignDelete.StatusCode);
-            using var back = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
 
             // At most 200 places per book; an existing place still updates.
             await host.Fixture.RunSqlAsync("INSERT INTO \"ReadingBookmarks\" (\"ProfileId\", \"MediaAssetId\", \"SectionIndex\", \"Block\", \"Progression\") "

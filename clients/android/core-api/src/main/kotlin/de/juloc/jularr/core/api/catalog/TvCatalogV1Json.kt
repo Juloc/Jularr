@@ -41,13 +41,25 @@ internal inline fun <T> JSONArray.objects(parse: JSONObject.() -> T): List<T> =
 internal inline fun <T> JSONObject.page(parse: JSONObject.() -> T): TvPageV1<T> =
     TvPageV1(getJSONArray("items").objects(parse), getInt("page"), getInt("pageSize"))
 
-internal fun JSONObject.collection(): TvCollectionV1 = TvCollectionV1(
+internal fun JSONObject.requestState(): TvRequestStateV1 = TvRequestStateV1(
     id = getLong("id"),
-    name = getString("name"),
-    isSmart = getBoolean("isSmart"),
-    workCount = nullableInt("workCount"),
-    posterUrls = stringArray("posterUrls"),
-    version = getLong("version"),
+    workId = getLong("workId"),
+    requestStateTypeId = getInt("requestStateTypeId"),
+    progressPercent = nullableInt("progressPercent"),
+    searchLanguage = getString("searchLanguage"),
+    foundLanguages = stringArray("foundLanguages"),
+    isKeptSearching = optBoolean("isKeptSearching"),
+)
+
+internal fun JSONObject.ownRequest(): TvOwnRequestV1 = TvOwnRequestV1(
+    id = getLong("id"),
+    workId = getLong("workId"),
+    title = getString("canonicalTitle"),
+    requestStatusTypeId = getInt("acquisitionRequestStatusTypeId"),
+    mediaTypeId = getInt("mediaTypeId"),
+    mediaSubtypeId = nullableInt("mediaSubtypeId"),
+    posterUrl = nullableString("posterUrl"),
+    changedAt = nullableString("latestStepAt") ?: getString("createdAt"),
 )
 
 internal fun JSONObject.workCard(): TvWorkCardV1 = TvWorkCardV1(
@@ -212,6 +224,13 @@ internal fun JSONObject.discoverCatalogItem(): TvDiscoverCatalogItemV1 = TvDisco
     rating = nullableDouble("rating"),
     mediaStateTypeId = nullableInt("mediaStateTypeId"),
     seasonNumber = nullableInt("seasonNumber"),
+)
+
+internal fun JSONObject.discoverTasteShelf(): TvDiscoverTasteShelfV1 = TvDiscoverTasteShelfV1(
+    genreId = nullableInt("genreId"),
+    scopeSlug = getString("scopeSlug"),
+    items = getJSONArray("items").objects { discoverItem() },
+    catalogItems = getJSONArray("catalogItems").objects { discoverCatalogItem() },
 )
 
 internal fun JSONObject.discoverShelf(): TvDiscoverShelfV1 = TvDiscoverShelfV1(

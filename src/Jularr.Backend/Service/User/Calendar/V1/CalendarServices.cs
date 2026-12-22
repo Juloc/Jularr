@@ -60,6 +60,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                         WHERE
                             asset."WorkId" = work."Id"
                             AND asset."WorkUnitId" = unit."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     ) AS "IsAvailable",
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted",
                     EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested"
@@ -113,6 +114,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     ) AS "IsAvailable",
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted",
                     EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested"

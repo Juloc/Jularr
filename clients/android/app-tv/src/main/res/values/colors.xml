@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#F4ECDF</color>
+    <!-- The launcher icon as on the web: the violet parrot on white. On the dark banner the parrot takes the web's lighter violet. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="ic_launcher_mark">#8040F7</color>
+    <color name="tv_banner_mark">#9A70FF</color>
+    <!-- Same as TvPalette.Background. -->
+    <color name="tv_background">#0A0C10</color>
 </resources>

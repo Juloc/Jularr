@@ -1,15 +1,19 @@
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Admin.Activity.V1;
+using Jularr.Backend.Data.Admin.Network.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Network;
 using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Qbittorrent;
 
 namespace Jularr.Backend.Service.Admin.Activity.V1
 {
@@ -20,6 +24,44 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         protected override ModuleRequirement GetInstanceModules(ReadActivityParametersV1 parameters) => ModuleRequirement.None;
         protected override ServicePermission GetPermission(ReadActivityParametersV1 parameters, Type resultType) => new("media.read");
         protected override PageRequest GetPageRequest(ReadActivityParametersV1 parameters) => new(parameters.Page, parameters.PageSize);
+
+        // One sort key of a downloads list: its SQL for a row of alias {0}, its direction, and where its NULLs stand.
+        private readonly record struct SortKey(string Sql, bool Descending, bool NullsFirst = false);
+
+        private static readonly SortKey[] QueueKeys =
+        [
+            new("(a.\"DownloadStateTypeId\" IN (2, 10) OR a.\"ProgressPercent\" > 0 OR a.\"RemainingBytes\" < a.\"SizeBytes\")", true),
+            new("a.\"DownloadPriorityTypeId\"", true),
+            new("a.\"QueuePosition\"", false),
+            new("a.\"Id\"", false),
+        ];
+
+        private static readonly SortKey[] HistoryKeys =
+        [
+            new("(a.\"OperationStatusTypeId\" IN (1, 2) AND a.\"DownloadStateTypeId\" IN (4, 6, 7, 8, 9) AND a.\"AttentionKey\" IS NULL)", true, true),
+            new("CASE WHEN a.\"OperationStatusTypeId\" = 4 THEN a.\"FinishedAt\" ELSE coalesce(a.\"DownloadCompletedAt\", a.\"FinishedAt\") END", true),
+            new("a.\"CreatedAt\"", true),
+            new("a.\"Id\"", true),
+        ];
+
+        // The keyset cursor (LIST-01): the sort keys of the row the person saw last (read by its id) and "the row comes after it" as a chain of comparisons in the list's own order. The keys are those of the ORDER BY below.
+        private static (string Join, string Where) Cursor(bool history)
+        {
+            var keys = history ? HistoryKeys : QueueKeys;
+            string Of(SortKey key, string alias) => key.Sql.Replace("a.", alias + ".", StringComparison.Ordinal);
+            var cursorKeys = string.Join(", ", keys.Select((key, index) => Of(key, "c") + " AS k" + index));
+            var join = $"LEFT JOIN LATERAL (SELECT {cursorKeys} FROM \"Operations\" AS c WHERE c.\"Id\" = @AfterId::bigint) AS keyset ON TRUE";
+            var after = "";
+            for (var index = keys.Length - 1; index >= 0; index--)
+            {
+                var (row, mark) = (Of(keys[index], "operation"), "keyset.k" + index);
+                var compare = keys[index].Descending ? row + " < " + mark : row + " > " + mark;
+                var later = keys[index].NullsFirst ? $"({row} IS NOT NULL AND ({mark} IS NULL OR {compare}))" : $"({mark} IS NOT NULL AND ({row} IS NULL OR {compare}))";
+                after = after.Length == 0 ? later : $"({later} OR {row} IS NOT DISTINCT FROM {mark} AND {after})";
+            }
+
+            return (join, $"AND (@AfterId::bigint IS NULL OR keyset.k{keys.Length - 1} IS NOT NULL AND {after})");
+        }
 
         protected override async Task<IServiceOutput> OnRead()
         {
@@ -60,6 +102,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (1, 2) AND operation."AttentionProposal" -> 'Source' IS NOT NULL
                         AND coalesce(work."MediaTypeId" IN (1, 2, 3), FALSE) AS "CanImportManually",
                     connection."Id" AS "AcquisitionConnectionId",
+                    coalesce(connection."UseVpn", FALSE) AS "UseVpn",
                     CASE
                         WHEN connection."AcquisitionConnectionTypeId" = 6 THEN 1
                         WHEN connection."AcquisitionConnectionTypeId" = 2 THEN 2
@@ -113,6 +156,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     JOIN "OperationQueueStates" AS state ON state."OperationId" = operation."Id"
                     LEFT JOIN "WantedItems" AS wanted ON wanted."Id" = release."WantedItemId"
                     LEFT JOIN "Works" AS work ON work."Id" = wanted."WorkId"
+                    /*CURSOR_JOIN*/
                 WHERE
                     (
                         @QueueOnly
@@ -130,6 +174,17 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                     -- The Files view includes all supported external download clients.
                     AND (NOT @TorrentOnly OR connection."AcquisitionConnectionTypeId" IN (2, 9))
                     AND (NOT @FailedOnly OR operation."OperationStatusTypeId" = 4)
+                    -- A search over the whole list: the title of the release or of the work, as a plain phrase.
+                    AND (@Search::text IS NULL OR coalesce(work."CanonicalTitle", '') ILIKE '%' || @Search || '%' OR coalesce(release."Title", '') ILIKE '%' || @Search || '%')
+                    -- The history by state: failed, still being imported, done (the three do not overlap).
+                    AND (
+                        @HistoryStatus::integer IS NULL
+                        OR @HistoryStatus = 1 AND operation."OperationStatusTypeId" = 4
+                        OR @HistoryStatus = 2 AND operation."OperationStatusTypeId" IN (1, 2) AND coalesce(operation."DownloadStateTypeId", 0) <> 5
+                        OR @HistoryStatus = 3 AND operation."OperationStatusTypeId" <> 4 AND (operation."OperationStatusTypeId" = 3 OR operation."DownloadStateTypeId" = 5)
+                    )
+                    AND (@AfterId::bigint IS NULL OR @AfterId::bigint > 0)
+                    /*CURSOR_WHERE*/
                     AND (NOT @TasksOnly OR operation."OperationTypeId" <> 2)
                     -- The Queue: what is still open, a grab its indexer limited among it (it waits for the indexer's pause).
                     AND (NOT @QueueOnly OR operation."OperationTypeId" = 2 AND operation."OperationStatusTypeId" IN (1, 2))
@@ -178,7 +233,10 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             sql.Parameters.Add(new ActivityFilterData(Parameters.ActivityFilterTypeId, Parameters.TorrentOnly, Parameters.DownloadsOnly, Parameters.FailedOnly, Parameters.DownloadClientKindId,
                 Parameters.AcquisitionConnectionId, Parameters.MediaTypeId, Parameters.DownloadPriorityTypeId, Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.TasksOnly, Parameters.QueueOnly,
-                Parameters.QueueReasonTypeId));
+                Parameters.QueueReasonTypeId, Parameters.Search, Parameters.AfterId, Parameters.HistoryStatus));
+            // The cursor only belongs to the downloads lists; elsewhere the markers are empty.
+            var cursor = Parameters is { DownloadsOnly: true, AfterId: not null } ? Cursor(Parameters.ActivityFilterTypeId == Jularr.Backend.Data.Enums.Operation.ActivityFilterType.History) : (Join: "", Where: "");
+            sql.Statement = sql.Statement.Replace("/*CURSOR_JOIN*/", cursor.Join, StringComparison.Ordinal).Replace("/*CURSOR_WHERE*/", cursor.Where, StringComparison.Ordinal);
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<ActivityItemV1>(sql, CancellationToken);
         }
@@ -268,10 +326,16 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
     public sealed class ReadDownloadClientsV1 : AdminService<ReadDownloadClientsParametersV1>
     {
         private readonly DownloadSpeeds _speeds;
+        private readonly VpnTunnels _tunnels;
+        private readonly QbittorrentClient _qbittorrent;
+        private readonly QbittorrentExitChecks _exits;
 
-        internal ReadDownloadClientsV1(DownloadSpeeds speeds)
+        internal ReadDownloadClientsV1(DownloadSpeeds speeds, VpnTunnels tunnels, QbittorrentClient qbittorrent, QbittorrentExitChecks exits)
         {
             _speeds = speeds;
+            _tunnels = tunnels;
+            _qbittorrent = qbittorrent;
+            _exits = exits;
         }
 
         // The name of a client's speed line (and of its live figures): its kind, and the connection of SABnzbd and qBittorrent.
@@ -285,30 +349,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         {
             // Every switched-on client in the order of the Downloads page's tabs, with what its open downloads add up to.
             var sql = new SqlStatement();
-            sql.Statement =
+            sql.Statement = DownloadClientSql.ClientCte +
                 """
-                WITH client AS (
-                    SELECT
-                        connection."Id",
-                        connection."Name",
-                        kind."DownloadClientKindId",
-                        CASE WHEN kind."DownloadClientKindId" IN (2, 3) THEN connection."Id" END AS "ClientConnectionId"
-                    FROM
-                        "AcquisitionConnections" AS connection
-                        CROSS JOIN LATERAL (
-                            SELECT
-                                CASE
-                                    WHEN connection."AcquisitionConnectionTypeId" = 6 THEN 1
-                                    WHEN connection."AcquisitionConnectionTypeId" = 2 THEN 2
-                                    WHEN connection."AcquisitionConnectionTypeId" = 9 THEN 3
-                                    WHEN connection."AcquisitionConnectionTypeId" = 12 THEN 4
-                                    ELSE 5
-                                END::smallint AS "DownloadClientKindId"
-                        ) AS kind
-                    WHERE
-                        connection."IsEnabled"
-                        AND connection."AcquisitionConnectionTypeId" IN (2, 3, 4, 5, 6, 9, 11, 12)
-                )
                 SELECT
                     client."DownloadClientKindId",
                     client."ClientConnectionId" AS "AcquisitionConnectionId",
@@ -343,8 +385,61 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 """;
             var clients = await Context.ReadSql.ReadListAsync<DownloadClientV1>(sql, CancellationToken);
 
+            // The Usenet client and the direct sources follow the choice of their servers and sources: all on the VPN, none, or Mixed.
+            var sourceChoices = await Context.ReadSourceVpnAsync(CancellationToken);
+            NetworkPathType PathFor(DownloadClientV1 client) => client.DownloadClientKindId switch
+            {
+                DownloadClientKind.Usenet => DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId, [.. sourceChoices.Where(choice => choice.AcquisitionConnectionTypeId == AcquisitionConnectionType.Usenet).Select(choice => choice.UseVpn)]),
+                DownloadClientKind.Direct => DownloadClientNetworkPaths.PathOf(client.DownloadClientKindId, [.. sourceChoices.Where(choice => DownloadClientKinds.Of(choice.AcquisitionConnectionTypeId) == DownloadClientKind.Direct).Select(choice => choice.UseVpn)]),
+                var kind => DownloadClientNetworkPaths.PathOf(kind)
+            };
+            var paths = clients.Select(PathFor).ToArray();
+
+            // The profile ids (never names, addresses or keys) are read only when a client goes through the VPN (wholly or in part) and the VPN module is on.
+            (VpnTunnelPhase Phase, string? ExitCountryCode)? tunnel = null;
+            if (paths.Any(path => path is NetworkPathType.Vpn or NetworkPathType.Mixed))
+            {
+                var vpnSql = new SqlStatement();
+                vpnSql.Statement =
+                    """
+                    SELECT
+                        profile."Id"
+                    FROM
+                        "VpnProfiles" AS profile
+                    WHERE
+                        EXISTS (SELECT 1 FROM "InstanceModules" AS module WHERE module."Key" = 'Vpn' AND module."IsEnabled")
+                    ORDER BY
+                        profile."Id"
+                    LIMIT 100;
+                    """;
+                var ids = (await Context.ReadSql.ReadListAsync<VpnProfileIdData>(vpnSql, CancellationToken)).Select(profile => profile.Id).ToArray();
+                tunnel = DownloadClientNetworkPaths.TunnelOf(ids, _tunnels.Read, _tunnels.Health());
+            }
+
+            // Each qBittorrent connection is checked at most once a minute: the ones without a fresh answer are read now, and qBittorrent is asked after the read gives its connection back.
+            var exits = new Dictionary<long, ExternalExitCheck>();
+            var stale = new List<(long Id, AcquisitionConnectionData Connection)>();
+            foreach (var id in clients.Where(client => client.DownloadClientKindId == DownloadClientKind.Qbittorrent && client.AcquisitionConnectionId is not null).Select(client => client.AcquisitionConnectionId!.Value))
+            {
+                if (_exits.Known(id) is { } known) exits[id] = known;
+                else stale.Add((id, await Context.ReadAcquisitionConnectionAsync(id, CancellationToken)));
+            }
+
+            if (stale.Count > 0)
+            {
+                await Context.EndReadAsync(CancellationToken);
+                foreach (var (id, connection) in stale) exits[id] = await _exits.CheckAsync(_qbittorrent, id, connection, CancellationToken);
+            }
+
             // Every read adds each client's speed to its short line in the page's header.
-            return new BaseDataList<DownloadClientV1>([.. clients.Select(client => client.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond)))]);
+            return new BaseDataList<DownloadClientV1>([.. clients.Select((client, index) =>
+            {
+                var path = paths[index];
+                var onVpn = path is NetworkPathType.Vpn or NetworkPathType.Mixed;
+                var withPath = client.WithNetworkPath(path, onVpn ? tunnel?.Phase : null, onVpn ? tunnel?.ExitCountryCode : null);
+                if (client.AcquisitionConnectionId is { } connectionId && exits.TryGetValue(connectionId, out var exit)) withPath = withPath.WithExternalExit(exit);
+                return withPath.WithSamples(_speeds.Record(Key(client.DownloadClientKindId, client.AcquisitionConnectionId), client.BytesPerSecond));
+            })]);
         }
     }
 

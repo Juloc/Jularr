@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "登録リクエストは管理者の承認待ちです。"
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "プロフィール設定を変更する前にプロフィールを選択してください。"
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "プロフィールを選択"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "使用するプロフィール： "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "PIN で保護"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "PIN"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "ロック解除"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "PIN を保存"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "プロフィールを追加"
-  ],
   "request.quality": [
    "Quality",
    "画質"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "既定（{0}）"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "プロフィールを作成"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "削除すると、このプロフィールの進捗とリストが削除され、未処理のリクエストは取り消されます。この操作は元に戻せません。"
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "完全に削除"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "PIN を削除"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "PIN をリセット"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "このアカウントに割り当てられたプロフィールはありません。"
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "ロールまたは状態を変更すると、このアカウントの既存のセッションが終了します。アカウントを有効にしても、メールアドレスは確認されません。"
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "既存のプロフィール ID"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "割り当て済みのプロフィール"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "プロフィールへのアクセスを割り当てる"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "プロフィールへのアクセスを削除し、影響するセッションを終了"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "所有しているプロフィール：所有関係はここでは削除できません。"
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "インターフェースの言語、および翻訳がある場合はタイトルとあらすじの言語です。"
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "このプロフィールに切り替えるときに求められる3～6桁の数字です。"
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "本の処理とリーダー"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "アカウントごとに複数のプロフィール"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "ブラウザーでのレトロゲーム"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "この項目はまだ使用中です。"
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "PIN が正しくありません。"
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "現在、リクエストの上限に達しています。"
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "リクエストルールでは、この種類のメディアは許可されていません。"
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "1つのアカウントで所有できるプロフィールは最大10個です。"
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "PIN は3～6桁の数字にしてください。"
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "誤った PIN の入力が多すぎます。1分後にもう一度お試しください。"
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",
@@ -6224,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "プロフィールごとに、1冊につきしおりは最大200件まで保存できます。"
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "1つのゲームに保存できるステートは30個までです。先に1つ削除してください。"
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "これらのユニットはすでに別のセクションに属しています。"

@@ -29,6 +29,9 @@ export JULARR_TEST_DB='Host=127.0.0.1;Port=15433;Username=jularr_test;Password=i
 dotnet test tests/Jularr.Backend.Tests --filter "FullyQualifiedName~StorageTests"
 ```
 
+Backend tests that render Razor pages need the built frontend assets: in a fresh worktree run `npm ci && npm run build` in `src/Jularr.Frontend` once, otherwise they fail with `storage_unavailable`.
+On the shared development machine, run tests through `devq` with `JULARR_TEST_DB` set as above; it sends them to the remote test machine, which has its own isolated test server on the same port. Storage and download test classes (`SourceTests`, `BrowserAssistanceTests`, the download and library storage tests) fail there with `storage_unavailable`, because that container has only an overlay filesystem; run those classes locally (`nice -n 15`, after building the frontend assets). The full regression runs on GitHub (PR label `ci/full`), not locally.
+
 `scripts/check.sh` runs what CI would run for the changes against `origin/main` (commits and working tree): the selected backend tests,
 the frontend check and the browser smoke, each only when its files changed; it ends with `check: green` or `check: red (...)`.
 
@@ -48,7 +51,7 @@ Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fres
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 
-CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
+CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The required checks of `dev` are `test` and `authorship`; `test` is decided by one Backend run per head commit (`backend-pr.yml`, concurrency group per PR, a newer push cancels the older run). Adding `ci/full` starts a second run, `Backend (ci/full)` (`backend-full-label.yml`), that only calls the full regression. Its concurrency group in `backend.yml` includes the name of the calling workflow, so the label run and the full-regression job inside Backend never cancel each other and `test` is never left cancelled by a label; a failing test stays red. In `backend.yml` the smoke and shard jobs have `needs: build` (no polling for the artifact): they start only when the build is done and hold no runner while it waits in the queue; the `gate` still fails when the build, smoke or a shard is not `success`. Cost: a label added at once with opening the PR can run the full regression twice. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
 ## Migrations
 
@@ -57,7 +60,11 @@ CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression
 - Never change a released migration; fix it with the next one. Test it in `DatabaseMigrationTests` (baseline, data, migration, data kept).
 - The account-only test host (`AuthenticationTests.Host` without library) applies only the migrations it names. A new column that code reads on every host (for example `InstanceSettings`, read by the worker) goes into that list, and the PR runs with label `ci/full`.
 - On start Jularr backs up the database and keys, then runs all pending migrations in one transaction. On failure nothing changes and a
-  maintenance page is shown; start the previous version.
+  maintenance page is shown (the process stays up, so a proxy shows the page and a restart policy does not loop).
+- The page's text follows the failed step and the `Code` of the `DatabaseUpgradeException` (a short safe word, never the message, which can hold paths):
+  `database_newer`, `history_mismatch` and `changed_during_backup` are refusals (nothing ran, so no "rolled back" and a to-do of their own); `install_failed` is a failed first installation (no previous version to start); `database_unreachable` is a database that stayed closed after waiting up to a minute for it (a wrong sign-in fails at once), so a database that is only late delays the start instead of ending the process. Any other exception in the update becomes `database_error` (step `database`); only the host's own cancel passes through. The update backup goes only to the default folder or to a folder the Owner chose that exists and is writable (`backup_folder_unusable`, shown as a hint); it never creates the Owner's path.
+  A new refusal gets a code and the keys `maintenance.databaseUpdate.text.<key>` and `.todo.<key>` (`UiResources.cs`, `de.json`) in
+  `DatabaseMaintenance.CodeKeys`; test it in `DatabaseMigrationTests`. The status and failure pages read the German catalog once (`DatabaseMaintenance.GermanTexts`), never per request.
 - `node scripts/freeze-baseline.mjs` is for releases only.
 
 ## Release
@@ -93,14 +100,16 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
   The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
   never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
   The TV home's rows and their order come from `/api/v1/tv/home` (`ReadTvHomeV1.DiscoverRows`); the app draws the kinds it knows and skips the rest.
-  The TV side menu comes from `/api/v1/tv/menu` (`ReadTvMenuV1`): an entry whose module is off or whose permission is missing is left out. The app always keeps home and settings.
-  The TV's accent is the profile's accent from the web (`/api/v1/tv/look`); its other colours stay in the app (`TvTheme.kt`).
+  The TV side menu comes from `/api/v1/tv/menu` (`ReadTvMenuV1`): an entry whose module is off or whose permission is missing is left out. The app always keeps home and settings. It also puts the Library before Favorites (the server names no Library entry yet) and draws the profiles entry as the account circle at the foot.
+  The TV's look (dark or light, accent, reduced motion) is chosen on the TV itself and kept there (`settings/ThemeChoice.kt`); all colours come from `TvTheme.kt`, where the accent is the scheme's inverse pair. The player is always dark. `/api/v1/tv/look` stays for older apps.
   Raise `ReadTvAppV1.MinimumVersion` when the server sends something older TV apps cannot show: they then show "update needed" on their home.
 - Covers keep only their widths (`CoverPaths.Widths`): the downloaded original leaves once every width is made, to keep the data volume small; a browser without the stored format gets a copy made from the width itself.
 - Trickplay sheets exist only for videos played within `GenerateTrickplayV1.KeepDays` (90); the job removes the others first, to keep the data volume small.
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.
+- Personal rankings such as "For you" are precomputed: a background job (`RefreshDiscoverTasteV1`, job `discoverTaste`) stores them (`ProfileTaste*`), the request only
+  reads the stored rows, and the job's own query is bounded (`ExternalWorkLogic.TasteCandidates`). Never rank or sort a catalog inside a request.
 - Speed budget: a page answers in 0.03 s server time, a part loaded afterwards in 0.1 s. A part that cannot is a `DeferredSection` (skeleton of
   fixed height, loaded right after the page); a click always answers at once, and a page slower than 0.1 s shows the wait bar and a skeleton.
 

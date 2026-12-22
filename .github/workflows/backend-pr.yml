@@ -209,6 +209,17 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
     steps:
+      # The lanes install the whole schema at the same time, each in one transaction; PostgreSQL's default room for
+      # locks (64 per connection) no longer holds that many tables ("out of shared memory").
+      - name: Give the test database room for locks
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U jularr_test -d jularr_test_admin -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "${{ job.services.postgres.id }}"
+          for _ in $(seq 1 60); do
+            if docker exec "${{ job.services.postgres.id }}" pg_isready -q -h 127.0.0.1 -U jularr_test -d jularr_test_admin; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/actions
@@ -270,9 +281,72 @@ jobs:
           if-no-files-found: ignore
           retention-days: 2
 
+  # The new base host (src/Jularr.Web, with the copy of the base in base/): built and its tests run when one of its files, the props files or this workflow changed.
+  # The tests start the host on throwaway databases of the isolated test server; xunit.v3 test projects are programs, so `dotnet run` runs them.
+  web-host:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jularr_test
+          POSTGRES_PASSWORD: isolated-test-password
+          POSTGRES_DB: jularr_test_admin
+        ports:
+          - 15433:5432
+        options: >-
+          --health-cmd "pg_isready -U jularr_test -d jularr_test_admin"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch the base and head commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags --quiet --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+      - name: Detect the files of the base host
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(base/|src/Jularr[.]Web/|tests/Jularr[.]Web[.]Tests/|Directory[.](Build|Packages)[.]props$|Jularr[.]sln$|[.]github/workflows/backend-pr[.]yml$)'; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-dotnet@v6
+        if: steps.paths.outputs.web == 'true'
+        with:
+          dotnet-version: 10.0.403
+      - uses: actions/cache@v6
+        if: steps.paths.outputs.web == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-web-host-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props') }}
+          restore-keys: |
+            nuget-web-host-${{ runner.os }}-
+      - name: Build the base host and its tests
+        if: steps.paths.outputs.web == 'true'
+        run: dotnet build tests/Jularr.Web.Tests --configuration Release
+      - name: Run the tests of the base host
+        if: steps.paths.outputs.web == 'true'
+        run: dotnet run --project tests/Jularr.Web.Tests --configuration Release --no-build
+      - name: Run the script tests of the base host
+        if: steps.paths.outputs.web == 'true'
+        run: node --test tests/Jularr.Web.Tests/*.test.mjs
+
   # The stable required check `Backend / test`: one conclusion for prepare and all shards.
   test:
-    needs: [prepare, shards, full-regression]
+    needs: [prepare, shards, full-regression, web-host]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -282,10 +356,11 @@ jobs:
           PREPARE: ${{ needs.prepare.result }}
           SHARDS: ${{ needs.shards.result }}
           FULL: ${{ needs.full-regression.result }}
+          WEB: ${{ needs.web-host.result }}
         run: |
-          echo "prepare: ${PREPARE}, shards: ${SHARDS}, full: ${FULL}"
-          if [[ "${PREPARE}" != "success" || ( "${SHARDS}" != "success" && "${SHARDS}" != "skipped" ) || ( "${FULL}" != "success" && "${FULL}" != "skipped" ) ]]; then
-            echo "::error::Backend PR check failed (prepare ${PREPARE}, shards ${SHARDS}). The failed job is named prepare, backend (shard) or full-regression."
+          echo "prepare: ${PREPARE}, shards: ${SHARDS}, full: ${FULL}, web-host: ${WEB}"
+          if [[ "${PREPARE}" != "success" || ( "${SHARDS}" != "success" && "${SHARDS}" != "skipped" ) || ( "${FULL}" != "success" && "${FULL}" != "skipped" ) || ( "${WEB}" != "success" && "${WEB}" != "skipped" ) ]]; then
+            echo "::error::Backend PR check failed (prepare ${PREPARE}, shards ${SHARDS}, web-host ${WEB}). The failed job is named prepare, backend (shard), full-regression or web-host."
             exit 1
           fi
 

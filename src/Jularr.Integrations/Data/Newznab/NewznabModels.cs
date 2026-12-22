@@ -83,6 +83,12 @@ namespace Jularr.Integrations.Data.Newznab
     // One result item as the indexer delivered it; release parsing belongs to the caller.
     internal sealed class NewznabItem
     {
+        // Category 3030 lies under audio; many indexers name the parent first.
+        public const int AudiobookCategory = 3030;
+
+        [JsonIgnore]
+        public bool IsAudiobook => Category == AudiobookCategory || Categories.Contains(AudiobookCategory);
+
         public NewznabItem(string title, string? guid, Uri? downloadUri, string? infoUrl, long? sizeBytes, DateTimeOffset? publishedAt)
         {
             Title = title;

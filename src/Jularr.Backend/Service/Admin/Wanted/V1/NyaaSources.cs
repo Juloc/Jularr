@@ -2,14 +2,17 @@ using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Data.Nyaa;
 using Jularr.Integrations.Logic.Nyaa;
 
 namespace Jularr.Backend.Service.Admin.Wanted.V1
 {
     // The torrent index offers literature as torrent files; the torrent client fetches them.
-    internal sealed class NyaaSources(NyaaClient client)
+    internal sealed class NyaaSources(NyaaClient direct, RoutedClients routes)
     {
         // The categories of the literature: English translated, the other languages and the raw text.
         private const string English = "3_1";
@@ -17,7 +20,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private const string Raw = "3_3";
 
         // The search of one title; the categories of the profile's languages are asked.
-        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct)
+        public async Task<IReadOnlyList<ReleaseOffer>?> SearchAsync(RouteScope scope, AcquisitionConnectionData source, WantedTargetData target, CancellationToken ct)
         {
             if (target.Definition is null)
             {
@@ -32,8 +35,14 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
             try
             {
-                var found = await client.SearchAsync(Site(source), target.CanonicalTitle, categories.Keys, ct);
+                // A source that chose VPN is asked through its tunnel only; without one the tunnel's failure passes to the caller, which neither counts nor backs off the source.
+                using var route = await routes.OpenAsync(scope, source.UseVpn, direct, ct);
+                var found = await route.Client.SearchAsync(Site(source), target.CanonicalTitle, categories.Keys, ct);
                 return [.. found.Where(entry => categories.ContainsKey(entry.Category)).Select(entry => Offer(source, entry, categories[entry.Category]))];
+            }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+            {
+                throw;
             }
             catch (Exception exception) when (exception is NyaaException or HttpRequestException
                 || exception is TaskCanceledException && !ct.IsCancellationRequested)
@@ -80,12 +89,17 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         }
 
         // A search that answers proves the index; null means healthy.
-        public async Task<string?> TestAsync(AcquisitionConnectionData source, CancellationToken ct)
+        public async Task<string?> TestAsync(RouteScope scope, AcquisitionConnectionData source, CancellationToken ct)
         {
             try
             {
-                await client.SearchAsync(Site(source), "Jularr", [English], ct);
+                using var route = await routes.OpenAsync(scope, source.UseVpn, direct, ct);
+                await route.Client.SearchAsync(Site(source), "Jularr", [English], ct);
                 return null;
+            }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
+            {
+                return lost.ReasonKey;
             }
             catch (Exception exception) when (exception is NyaaException or HttpRequestException
                 || exception is TaskCanceledException && !ct.IsCancellationRequested)

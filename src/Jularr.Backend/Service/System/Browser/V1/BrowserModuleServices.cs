@@ -15,10 +15,13 @@ namespace Jularr.Backend.Service.System.Browser.V1
     {
         private readonly BrowserPackages _packages;
         private readonly ISourceBrowser _browser;
+        private readonly ISourceBrowser _vpnBrowser;
         private readonly BrowserOptions _options;
 
-        internal ReconcileBrowserModuleV1(BrowserPackages packages, ISourceBrowser browser, IOptions<BrowserOptions> options)
+        internal ReconcileBrowserModuleV1(BrowserPackages packages, ISourceBrowser browser, IOptions<BrowserOptions> options,
+            [Microsoft.Extensions.DependencyInjection.FromKeyedServices(Jularr.Backend.Service.Core.BrowserRoutes.VpnBrowserKey)] ISourceBrowser vpnBrowser)
         {
+            _vpnBrowser = vpnBrowser;
             _packages = packages;
             _browser = browser;
             _options = options.Value;
@@ -40,6 +43,7 @@ namespace Jularr.Backend.Service.System.Browser.V1
                 {
                     _packages.Enabled = false;
                     await _browser.StopAsync();
+                    await _vpnBrowser.StopAsync();
                     await _packages.RemoveAsync(CancellationToken);
                 }
 

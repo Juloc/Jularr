@@ -61,6 +61,42 @@ namespace Jularr.Backend.Service.Core
         // What the profile's tunnel shows now; a profile without a running tunnel is Stopped.
         internal VpnTunnelV1 Read(long profileId) => _tunnels.TryGetValue(profileId, out var tunnel) ? tunnel.Snapshot() : VpnTunnelV1.Stopped;
 
+        private readonly Dictionary<long, (long Received, long Sent)> _lastCounters = [];
+
+        // What each running tunnel moved since the last committed look (in memory per profile); the first look at a tunnel moved nothing, a counter that went down is a restart.
+        // The baseline stays where it is until CommitTraffic: a failed save counts the same bytes again on the next pass. Called by one worker pass at a time.
+        internal VpnTrafficTake TakeTrafficDeltas()
+        {
+            lock (_lastCounters)
+            {
+                var deltas = new List<(long, long, long)>();
+                var next = new Dictionary<long, (long Received, long Sent)>();
+                foreach (var (profileId, tunnel) in _tunnels)
+                {
+                    var snapshot = tunnel.Snapshot();
+                    var known = _lastCounters.TryGetValue(profileId, out var before);
+                    var received = DownloadStatisticsMath.CounterDelta(known ? before.Received : null, snapshot.ReceivedBytes);
+                    var sent = DownloadStatisticsMath.CounterDelta(known ? before.Sent : null, snapshot.SentBytes);
+                    next[profileId] = (snapshot.ReceivedBytes, snapshot.SentBytes);
+                    if (received > 0 || sent > 0) deltas.Add((profileId, received, sent));
+                }
+
+                return new VpnTrafficTake(deltas, next);
+            }
+        }
+
+        // The new baseline once the deltas of the take are saved; tunnels that are gone leave the memory.
+        internal void CommitTraffic(VpnTrafficTake take)
+        {
+            lock (_lastCounters)
+            {
+                _lastCounters.Clear();
+                foreach (var (profileId, counters) in take.Next) _lastCounters[profileId] = counters;
+            }
+        }
+
+        internal sealed record VpnTrafficTake(IReadOnlyList<(long ProfileId, long Received, long Sent)> Deltas, IReadOnlyDictionary<long, (long Received, long Sent)> Next);
+
         // The verified tunnels as the route policy reads them: alive by its pings, its exit measured and not the host's own address.
         internal IReadOnlyList<VpnProfileHealth> Health() => [.. _tunnels.Values.Select(tunnel => tunnel.Health()).OfType<VpnProfileHealth>()];
 
@@ -106,7 +142,18 @@ namespace Jularr.Backend.Service.Core
                 var configuration = Unprotect(protectedConfiguration);
                 var tunnel = new Tunnel(this, profileId);
                 _tunnels[profileId] = tunnel;
-                await tunnel.StartAsync(configuration, ct);
+                try
+                {
+                    await tunnel.StartAsync(configuration, ct);
+                }
+                catch
+                {
+                    // A cancelled or broken start must not leave a tunnel in Connecting that every later call would return.
+                    _tunnels.TryRemove(new KeyValuePair<long, Tunnel>(profileId, tunnel));
+                    await tunnel.DisposeAsync();
+                    throw;
+                }
+
                 return tunnel;
             }
             finally
@@ -138,7 +185,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // The host's own public address, asked directly and kept for a few minutes.
-        private async Task<PublicExit?> ReadHostExitAsync(CancellationToken ct)
+        internal async Task<PublicExit?> HostExitAsync(CancellationToken ct)
         {
             var now = _time.GetUtcNow();
             if (_hostExit is { } known && now - known.At < HostExitAge) return known.Exit;
@@ -212,7 +259,7 @@ namespace Jularr.Backend.Service.Core
                     _lastUsed = owner._time.GetUtcNow();
                 }
 
-                return new VpnLease(profileId, this);
+                return new VpnLease(profileId, ConnectAsync, Release, () => Phase == VpnTunnelPhase.Connected);
             }
 
             public void Release()
@@ -231,14 +278,6 @@ namespace Jularr.Backend.Service.Core
                 _lastUsed = owner._time.GetUtcNow();
                 return await process.ConnectAsync(host, port, ct);
             }
-
-            public SocketsHttpHandler CreateHandler() => new()
-            {
-                UseProxy = false,
-                ConnectTimeout = TimeSpan.FromSeconds(20),
-                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-                ConnectCallback = async (context, ct) => new NetworkStream(await ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, ct), ownsSocket: true)
-            };
 
             public async Task VerifyAsync(bool exitNow, CancellationToken ct)
             {
@@ -269,7 +308,7 @@ namespace Jularr.Backend.Service.Core
                         return;
                     }
 
-                    var host = await owner.ReadHostExitAsync(ct);
+                    var host = await owner.HostExitAsync(ct);
                     _exit = tunnelExit;
                     _exitCheckedAt = owner._time.GetUtcNow();
                     _exitDiffers = host is not null && host.Address != tunnelExit.Address;
@@ -339,24 +378,42 @@ namespace Jularr.Backend.Service.Core
     // A client's hold on one tunnel. Its connections and HTTP handlers reach the network only through that tunnel.
     internal sealed class VpnLease : IDisposable
     {
-        private readonly VpnTunnels.Tunnel _tunnel;
+        private readonly Func<string, int, CancellationToken, Task<Socket>> _connect;
+        private readonly Action _release;
+        private readonly Func<bool> _isUp;
         private int _released;
 
-        internal VpnLease(long profileId, VpnTunnels.Tunnel tunnel)
+        internal VpnLease(long profileId, Func<string, int, CancellationToken, Task<Socket>> connect, Action release, Func<bool>? isUp = null)
         {
+            _isUp = isUp ?? (() => true);
             ProfileId = profileId;
-            _tunnel = tunnel;
+            _connect = connect;
+            _release = release;
         }
 
         public long ProfileId { get; }
 
-        public async Task<Stream> ConnectAsync(string host, int port, CancellationToken ct) => new NetworkStream(await _tunnel.ConnectAsync(host, port, ct), ownsSocket: true);
+        // The tunnel behind the lease is connected and the lease has not ended.
+        public bool IsUp => Volatile.Read(ref _released) == 0 && _isUp();
 
-        public SocketsHttpHandler CreateHandler() => _tunnel.CreateHandler();
+        // The name goes to the tunnel unresolved. A lease that ended connects nothing: there is no direct path behind it.
+        public async Task<Stream> ConnectAsync(string host, int port, CancellationToken ct)
+        {
+            if (Volatile.Read(ref _released) == 1) throw new TunnelUnavailableException("vpn_unavailable");
+            return new NetworkStream(await _connect(host, port, ct), ownsSocket: true);
+        }
+
+        public SocketsHttpHandler CreateHandler() => new()
+        {
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromSeconds(20),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectCallback = async (context, ct) => await ConnectAsync(context.DnsEndPoint.Host, context.DnsEndPoint.Port, ct)
+        };
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0) _tunnel.Release();
+            if (Interlocked.Exchange(ref _released, 1) == 0) _release();
         }
     }
 }

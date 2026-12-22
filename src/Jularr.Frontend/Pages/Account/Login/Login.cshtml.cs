@@ -132,7 +132,7 @@ namespace Jularr.Frontend.Pages.Account.Login
             await ServiceApi.ApplyAuthenticationAsync(HttpContext, result, antiforgery);
 
             // Preserve only internal destinations.
-            return result.ProfileId is null ? RedirectToPage("/Account/Profiles/Profiles", new { returnUrl = SafeReturnUrl(returnUrl) }) : LocalRedirect(SafeReturnUrl(returnUrl));
+            return LocalRedirect(SafeReturnUrl(returnUrl));
         }
 
         public async Task<IActionResult> OnPostPlexAsync()
@@ -153,7 +153,7 @@ namespace Jularr.Frontend.Pages.Account.Login
             await ServiceApi.ApplyAuthenticationAsync(HttpContext, result, antiforgery);
             if (result.IsAuthenticated)
             {
-                return result.ProfileId is null ? RedirectToPage("/Account/Profiles/Profiles", new { returnUrl = SafeReturnUrl(returnUrl) }) : LocalRedirect(SafeReturnUrl(returnUrl));
+                return LocalRedirect(SafeReturnUrl(returnUrl));
             }
 
             _requiresApproval = result.RequiresApproval;

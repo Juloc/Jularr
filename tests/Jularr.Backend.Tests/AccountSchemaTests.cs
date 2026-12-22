@@ -40,6 +40,7 @@ namespace Jularr.Backend.Tests
                 ["UiTranslationStatusTypes"] = typeof(UiTranslationStatusTypeFields),
                 ["Providers"] = typeof(ProviderFields),
                 ["AccountPasswords"] = typeof(AccountPasswordFields),
+                ["AccountBaseUsers"] = typeof(AccountBaseUserFields),
                 ["AccountPasskeys"] = typeof(AccountPasskeyFields),
                 ["AccountTotpFactors"] = typeof(AccountTotpFactorFields),
                 ["AccountRecoveryCodes"] = typeof(AccountRecoveryCodeFields),

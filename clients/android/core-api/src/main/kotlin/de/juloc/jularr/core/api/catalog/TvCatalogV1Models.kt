@@ -9,16 +9,6 @@ import java.math.BigDecimal
  */
 data class TvPageV1<T>(val items: List<T>, val page: Int, val pageSize: Int)
 
-/** Real user collection identity, not a WorkId or media asset. */
-data class TvCollectionV1(
-    val id: Long,
-    val name: String,
-    val isSmart: Boolean,
-    val workCount: Int?,
-    val posterUrls: List<String>,
-    val version: Long,
-)
-
 data class TvWorkCardV1(
     val id: Long,
     val mediaTypeId: Int,
@@ -194,6 +184,14 @@ data class TvDiscoverCatalogItemV1(
     val mediaStateTypeId: Int?,
     /** Season of the series Work a mapped anime entry is; null otherwise. */
     val seasonNumber: Int? = null,
+)
+
+/** One type's part of the profile's own rows; [genreId] null is the row "for you", else the row of that genre. */
+data class TvDiscoverTasteShelfV1(
+    val genreId: Int?,
+    val scopeSlug: String,
+    val items: List<TvDiscoverItemV1>,
+    val catalogItems: List<TvDiscoverCatalogItemV1>,
 )
 
 data class TvDiscoverShelfV1(

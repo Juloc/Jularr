@@ -48,7 +48,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public void PlanPush_SendsOnlyFurtherProgressMadeSinceSwitchedOn_AndNeverTheLastOne()
+        public void PlanPush_SendsOnlyFurtherProgressMadeSinceSwitchedOn_AndTheLastOneCompletes()
         {
             var enabled = new DateTime(2026, 10, 20, 12, 0, 0, DateTimeKind.Utc);
             var after = enabled.AddMinutes(5);
@@ -61,13 +61,20 @@ namespace Jularr.Backend.Tests
             // A planned entry starts with its first progress.
             Assert.IsTrue(AniListSyncRules.PlanPush(Entry("PLANNING", 0), finished, enabled)!.StartsTracking);
 
-            // AniList is level or ahead; the progress is older than the switch; the entry is no tracked one; the last episode closes the entry itself.
+            // AniList is level or ahead; the progress is older than the switch; the entry is no tracked one.
             Assert.IsNull(AniListSyncRules.PlanPush(Entry("CURRENT", 3), finished, enabled));
             Assert.IsNull(AniListSyncRules.PlanPush(Entry("CURRENT", 5), finished, enabled));
             Assert.IsNull(AniListSyncRules.PlanPush(Entry("CURRENT", 1), [Unit(1, true, enabled.AddDays(-1)), Unit(2, true, enabled.AddDays(-1))], enabled));
             Assert.IsNull(AniListSyncRules.PlanPush(Entry("DROPPED", 1), finished, enabled));
-            Assert.IsNull(AniListSyncRules.PlanPush(Entry("CURRENT", 1, total: 3), finished, enabled));
-            Assert.IsNotNull(AniListSyncRules.PlanPush(Entry("CURRENT", 1, total: 4), finished, enabled));
+
+            // The last episode goes too and completes the entry; more episodes here than AniList counts send its total; without a total nothing completes.
+            var last = AniListSyncRules.PlanPush(Entry("CURRENT", 1, total: 3), finished, enabled)!;
+            Assert.AreEqual((3, true), (last.Progress, last.Completes));
+            var beyond = AniListSyncRules.PlanPush(Entry("PLANNING", 0, total: 2), finished, enabled)!;
+            Assert.AreEqual((2, true, true), (beyond.Progress, beyond.Completes, beyond.StartsTracking));
+            Assert.IsNull(AniListSyncRules.PlanPush(Entry("CURRENT", 2, total: 2), finished, enabled));
+            Assert.IsFalse(AniListSyncRules.PlanPush(Entry("CURRENT", 1, total: 4), finished, enabled)!.Completes);
+            Assert.IsFalse(push.Completes);
 
             // Volumes are counted by their own progress and total.
             var volumes = AniListSyncRules.PlanPush(Entry("CURRENT", 0, manga: true, volumesProgress: 0), [Unit(1, true, after, volume: true)], enabled)!;
@@ -187,6 +194,7 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(await unlistedPage.Content.ReadAsStringAsync(), "Not on your AniList");
 
             await WatchAsync(host, 20, 24, 25);
+            await host.Fixture.RunSqlAsync("UPDATE \"AniListConnections\" SET \"PushEnabledAt\" = NULL");
             var ahead = await ReadWorkAsync(host, 20);
             Assert.AreEqual((2, 4, AniListSyncStateType.LocalAhead), (ahead.Progress, ahead.LocalProgress, ahead.SyncStateId));
 
@@ -295,11 +303,9 @@ namespace Jularr.Backend.Tests
             using var off = await host.SendAsync(HttpMethod.Get, Route);
             Assert.AreEqual(HttpStatusCode.Forbidden, off.StatusCode);
 
-            // The account part also needs the progress sync: AniList alone offers no account.
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'AniList'");
-            using var withoutSync = await host.SendAsync(HttpMethod.Get, Route);
-            Assert.AreEqual(HttpStatusCode.Forbidden, withoutSync.StatusCode);
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('ProgressSync', 'AniList', 'Library')");
+            // The AniList module with the library is enough: the progress sync of Jellyfin and Emby stays off and is not needed.
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('AniList', 'Library')");
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'ProgressSync'");
             var unset = await ReadAsync(host);
             Assert.IsFalse(unset.IsConfigured);
             Assert.IsNull(unset.AuthorizationUrl);
@@ -331,7 +337,7 @@ namespace Jularr.Backend.Tests
             using var connected = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
             Assert.AreEqual(HttpStatusCode.OK, connected.StatusCode, await connected.Content.ReadAsStringAsync());
             var account = await ReadAsync(host);
-            Assert.AreEqual((true, "Fan", false), (account.IsConnected, account.ViewerName, account.IsPushEnabled));
+            Assert.AreEqual((true, "Fan", true), (account.IsConnected, account.ViewerName, account.IsPushEnabled), "Sending is on from the connection on.");
             using var raw = await host.SendAsync(HttpMethod.Get, Route);
             var body = await raw.Content.ReadAsStringAsync();
             Assert.IsFalse(body.Contains(FakeAniList.Token, StringComparison.Ordinal) || body.Contains(FakeAniList.Secret, StringComparison.Ordinal));
@@ -407,6 +413,15 @@ namespace Jularr.Backend.Tests
                 Assert.AreEqual(6, anilist.Mutations.Last().Progress);
                 Assert.AreEqual((short)0, await host.ScalarAsync("SELECT \"AttemptCount\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"));
 
+                // The last volume goes too and completes the entry on AniList, dated today; the list here says so at once.
+                await host.Fixture.RunSqlAsync("INSERT INTO \"MediaProgress\" (\"ProfileId\", \"WorkId\", \"WorkUnitId\", \"ProgressPositionTypeId\", \"Locator\", \"Progression\", \"IsCompleted\", \"CompletedAt\") VALUES (101, 40, 43, 2, 's0/b9', 1, TRUE, now())");
+                Assert.IsTrue((await sync.ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default)).Success);
+                var closing = anilist.Mutations.Last();
+                Assert.AreEqual((903, 3), (closing.Id, closing.Progress));
+                var closed = closing.Query[(closing.Query.IndexOf("SaveMediaListEntry(", StringComparison.Ordinal))..].Split(')')[0];
+                StringAssert.Contains(closed, "progressVolumes: $progress, status: COMPLETED, completedAt: { year: $year");
+                Assert.AreEqual("COMPLETED", await host.ScalarAsync("SELECT \"Status\" FROM \"AniListEntries\" WHERE \"MediaId\" = 6001"));
+
                 // An unreachable AniList fails the pass after the other profiles were served, and says so on the profile.
                 anilist.Mode = FakeAniListMode.Down;
                 var failure = await Assert.ThrowsExactlyAsync<ServiceUnavailableException>(() => sync.ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default));
@@ -425,11 +440,11 @@ namespace Jularr.Backend.Tests
                 Assert.IsNull(reconnected.FailureCode);
                 Assert.IsTrue(reconnected.IsPushEnabled, "The same AniList user keeps its choice.");
 
-                // Another AniList user starts over without sending; the list of the first is gone.
+                // Another AniList user starts over, sending from now on; the list of the first is gone.
                 anilist.ViewerId = 77;
                 using var other = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
                 Assert.AreEqual(HttpStatusCode.OK, other.StatusCode, await other.Content.ReadAsStringAsync());
-                Assert.IsFalse((await ReadAsync(host)).IsPushEnabled);
+                Assert.IsTrue((await ReadAsync(host)).IsPushEnabled);
                 Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AniListEntries\""));
 
                 // Disconnecting removes the connection and the list; progress in Jularr stays.
@@ -565,7 +580,7 @@ namespace Jularr.Backend.Tests
                     var anime = variables.GetProperty("type").GetString() == "ANIME";
                     var entries = anime
                         ? new[] { Entry(900, 5001, "CURRENT", false, 12, null), Entry(901, 5002, "COMPLETED", false, 1, null), Entry(902, 7777, "CURRENT", false, 24, null) }
-                        : [Entry(903, 6001, "CURRENT", true, null, null)];
+                        : [Entry(903, 6001, "CURRENT", true, null, 3)];
                     if (anime && IncludePlanned) entries = [.. entries, Entry(904, 8888, "PLANNING", false, 12, null)];
                     return Json("{\"data\":{\"MediaListCollection\":{\"hasNextChunk\":false,\"lists\":[{\"entries\":[" + string.Join(',', entries) + "]},{\"entries\":[" + entries[0] + "]}]}}}");
                 }
@@ -593,7 +608,7 @@ namespace Jularr.Backend.Tests
             private string Entry(int id, int mediaId, string status, bool manga, int? episodes, int? volumes)
             {
                 var state = _state[id];
-                var total = manga ? "\"chapters\":null,\"volumes\":null" : "\"episodes\":" + episodes + ",\"chapters\":null,\"volumes\":null";
+                var total = manga ? "\"chapters\":null,\"volumes\":" + (volumes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null") : "\"episodes\":" + episodes + ",\"chapters\":null,\"volumes\":null";
                 return "{\"id\":" + id + ",\"mediaId\":" + mediaId + ",\"status\":\"" + status + "\",\"progress\":" + state.Progress + ",\"progressVolumes\":" + state.Volumes + ",\"score\":80,\"updatedAt\":" + _stamp
                     + ",\"media\":{" + total + ",\"title\":{\"romaji\":\"Title " + mediaId + "\",\"english\":null},\"coverImage\":{\"large\":\"https://s4.anilist.co/cover-" + mediaId + ".jpg\"}}}";
             }

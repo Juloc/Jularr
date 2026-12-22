@@ -3,6 +3,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Service.Core;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Integrations.Data.Newznab;
@@ -24,14 +25,16 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
 
         private readonly NewznabClient _newznab;
+        private readonly RoutedClients _routes;
         private readonly WantedAcquisition _acquisition;
         private readonly IDataProtector _protector;
         private readonly TimeProvider _time;
         private readonly ILogger<FeedSync> _logger;
 
-        public FeedSync(NewznabClient newznab, WantedAcquisition acquisition, IDataProtectionProvider protection, TimeProvider time, ILogger<FeedSync> logger)
+        public FeedSync(NewznabClient newznab, RoutedClients routes, WantedAcquisition acquisition, IDataProtectionProvider protection, TimeProvider time, ILogger<FeedSync> logger)
         {
             _newznab = newznab;
+            _routes = routes;
             _acquisition = acquisition;
             _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
             _time = time;
@@ -64,7 +67,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 targets ??= await ReadTargetsAsync(context, now, ct);
                 foreach (var item in read.Fresh.Where(item => item.DownloadUri is not null))
                 {
-                    var entry = new FeedEntry(item.Title, item.Category, item.TvdbId, item.TmdbId, item.ImdbId);
+                    var entry = new FeedEntry(item.Title, item.IsAudiobook ? NewznabItem.AudiobookCategory : item.Category, item.TvdbId, item.TmdbId, item.ImdbId);
                     foreach (var (target, viaId) in FeedMatcher.Match(entry, targets).Where(match => types.Contains(match.Target.MediaTypeId)))
                     {
                         if (!found.TryGetValue(target.WantedItemId, out var offers))
@@ -73,7 +76,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         }
 
                         offers.Add(new ReleaseOffer(item.Title, indexer.Id, indexer.Name, indexer.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt,
-                            viaId ? ["feed", "id"] : ["feed"]) { IndexerFlags = item.IndexerFlags });
+                            viaId ? ["feed", "id"] : ["feed"]) { IndexerFlags = item.IndexerFlags, IsAudiobook = item.IsAudiobook });
                     }
                 }
             }
@@ -145,11 +148,14 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var queries = 0;
             var isFirstRead = false;
             var failed = false;
+            var tunnelDown = false;
             int? retryAfterSeconds = null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(RequestTimeout);
             try
             {
+                // An indexer that chose VPN is read through its tunnel only.
+                using var route = await _routes.OpenAsync(context, indexer.UseVpn, _newznab, ct);
                 for (var page = 0; page < MaximumPages; page++)
                 {
                     if (!AcquisitionConnectionLogic.HasQueries(indexer, queries))
@@ -158,7 +164,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     }
 
                     queries++;
-                    var items = await _newznab.ReadRecentAsync(connection, categories, limit, page * limit, timeout.Token);
+                    var items = await route.Client.ReadRecentAsync(connection, categories, limit, page * limit, timeout.Token);
                     var keyed = items.Take(5 * PageLimit).GroupBy(Key).Select(group => group.First()).ToDictionary(Key);
                     var seen = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadSeenFeedReleasesAsync(new FeedSeenQueryData(indexer.Id, [.. keyed.Keys]), token), ct);
                     isFirstRead = page == 0 && !seen.HasSeen;
@@ -180,6 +186,11 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     }
                 }
             }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is not null)
+            {
+                // No tunnel is no fault of the indexer: nothing is recorded and the feed is read again at the next run.
+                tunnelDown = true;
+            }
             catch (NewznabException exception)
             {
                 failed = true;
@@ -191,11 +202,15 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
 
             // The request counts as one at the indexer: its limit, its backoff and its record of use.
-            await context.ExecuteBatchAsync(async (ctx, token) =>
+            if (!tunnelDown)
             {
-                await ctx.RecordIndexerUseAsync(new IndexerUseData(indexer.Id, queries, !failed, retryAfterSeconds > 0 ? retryAfterSeconds : null), token);
-                return true;
-            }, ct);
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    await ctx.RecordIndexerUseAsync(new IndexerUseData(indexer.Id, queries, !failed, retryAfterSeconds > 0 ? retryAfterSeconds : null), token);
+                    return true;
+                }, ct);
+            }
+
             return new FeedRead(fresh, isFirstRead);
         }
 

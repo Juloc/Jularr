@@ -303,192 +303,69 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ProfilesModule_Off_EveryAccountUsesItsMainProfileWithoutPickerOrPin()
+        public async Task OneProfilePerAccount_EveryAccountUsesItsMainProfile_WithoutPickerPinOrManagement()
         {
-            // Off by default: a second linked profile and a PIN change nothing.
+            // Even a second linked profile changes nothing: the main profile is its own first, then the oldest.
             await using var host = await Host.CreateAsync(razor: true);
-            await host.Fixture.RunSqlAsync("""
-                UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Profiles';
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 202);
-                UPDATE "Profiles" SET "PinHash" = 'selection-guard', "PinLength" = 4 WHERE "Id" = 101;
-                """);
+            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (41, 202);");
             await SignInAsync(host);
             using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             Assert.AreEqual(101L, (await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.ProfileId);
+            Assert.AreEqual(101L, await host.ScalarAsync("SELECT \"ActiveProfileId\" FROM \"AccountSessions\" WHERE \"AccountId\" = 41 ORDER BY \"Id\" DESC LIMIT 1"));
+
+            // The apps still read the list and select what they find: exactly one profile, never locked.
             using var profiles = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles");
-            var listed = (await profiles.Content.ReadFromJsonAsync<PageResult<ProfileSelectionDetailsV1>>())!.Items.Single();
+            var json = await profiles.Content.ReadAsStringAsync();
+            StringAssert.Contains(json, "\"isLocked\":false");
+            var listed = System.Text.Json.JsonSerializer.Deserialize<PageResult<ProfileSelectionDetailsV1>>(json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!.Items.Single();
             Assert.AreEqual(101L, listed.Id);
             Assert.IsFalse(listed.IsLocked);
-
-            // No other profile, no new ones, no PIN management; the pages offer none of it.
+            Assert.IsNull(listed.PinLength);
+            using var own = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
+            Assert.AreEqual(HttpStatusCode.OK, own.StatusCode, await own.Content.ReadAsStringAsync());
+            Assert.AreEqual(101L, (await own.Content.ReadFromJsonAsync<SelectProfileResultV1>())!.ProfileId);
             using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.IsFalse(foreign.IsSuccessStatusCode);
-            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profiles", new CreateProfileDataV1("Child", 1));
-            Assert.IsFalse(created.IsSuccessStatusCode);
-            using var pin = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/101/pin", new UpdateProfilePinDataV1("1234"));
-            Assert.IsFalse(pin.IsSuccessStatusCode);
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+
+            // No other profile, no new ones, no PIN, no sharing, no deleting; the services are gone.
+            foreach (var (method, address) in new[]
+            {
+                (HttpMethod.Post, "/api/v1/auth/profiles"), (HttpMethod.Post, "/api/v1/auth/profile/101/pin"), (HttpMethod.Put, "/api/v1/profiles/101/pin"),
+                (HttpMethod.Delete, "/api/v1/profiles/101/pin"), (HttpMethod.Delete, "/api/v1/profiles/101"), (HttpMethod.Put, "/api/v1/profile/pwa/main/101"),
+                (HttpMethod.Get, "/api/v1/admin/accounts/41/profiles"), (HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202"),
+                (HttpMethod.Delete, "/api/v1/admin/accounts/41/profiles/202"), (HttpMethod.Delete, "/api/v1/admin/profiles/101/pin")
+            })
+            {
+                using var gone = await host.SendAsync(method, address);
+                Assert.IsFalse(gone.IsSuccessStatusCode, method + " " + address);
+            }
+
+            // The pages are gone too, and Settings offers none of it.
+            foreach (var address in new[] { "/Account/Profiles", "/Account/Profiles/Pin?profileId=101", "/Account/Profiles/New" })
+            {
+                using var page = await host.SendAsync(HttpMethod.Get, address);
+                Assert.AreEqual(HttpStatusCode.NotFound, page.StatusCode, address);
+            }
+
             using var settings = await host.SendAsync(HttpMethod.Get, "/Settings");
             var html = await settings.Content.ReadAsStringAsync();
             Assert.AreEqual(HttpStatusCode.OK, settings.StatusCode, html);
-            Assert.IsFalse(html.Contains("Save PIN", StringComparison.Ordinal));
-            Assert.IsFalse(html.Contains("/Account/Profiles?", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("PIN", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("/Account/Profiles", StringComparison.Ordinal));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"InstanceModules\" WHERE \"Key\" = 'Profiles'"));
         }
 
         [TestMethod]
-        public async Task ProfilePin_FailuresLockAcrossErrorsAndTheOwnerResets()
-        {
-            await using var host = await Host.CreateAsync(razor: true);
-            await SignInAsync(host);
-            using var selected = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
-            Assert.AreEqual(HttpStatusCode.OK, selected.StatusCode, await selected.Content.ReadAsStringAsync());
-            using var invalid = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/101/pin", new UpdateProfilePinDataV1("12a4"));
-            Assert.AreEqual(HttpStatusCode.BadRequest, invalid.StatusCode);
-            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/101/pin", new UpdateProfilePinDataV1("1234"));
-            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
-            Assert.IsFalse(((string)(await host.ScalarAsync("SELECT \"PinHash\" FROM \"Profiles\" WHERE \"Id\" = 101"))!).Contains("1234", StringComparison.Ordinal));
-
-            // The picker announces the length; selection without the PIN stays closed.
-            using var profiles = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles");
-            var listed = (await profiles.Content.ReadFromJsonAsync<PageResult<ProfileSelectionDetailsV1>>())!.Items.Single(profile => profile.Id == 101);
-            Assert.IsTrue(listed.IsLocked);
-            Assert.AreEqual(4, listed.PinLength);
-            using var closed = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/101");
-            Assert.AreEqual(HttpStatusCode.Forbidden, closed.StatusCode);
-            using var admin = await host.SendAsync(HttpMethod.Get, "/Admin/Accounts?AccountId=41");
-            StringAssert.Contains(await admin.Content.ReadAsStringAsync(), "Reset PIN");
-            using var page = await host.SendAsync(HttpMethod.Get, "/Account/Profiles/Pin?profileId=101");
-            StringAssert.Contains(await page.Content.ReadAsStringAsync(), "data-pin-length=\"4\"");
-
-            // Failures count across error responses; the fifth locks for a minute, even the right PIN.
-            for (var attempt = 1; attempt <= 5; attempt++)
-            {
-                using var wrong = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profile/101/pin", new VerifyProfilePinDataV1("0000"));
-                Assert.AreEqual(HttpStatusCode.BadRequest, wrong.StatusCode);
-                StringAssert.Contains(await wrong.Content.ReadAsStringAsync(), "invalid_pin");
-                Assert.AreEqual(attempt % 5, await host.ScalarAsync("SELECT \"PinFailedCount\" FROM \"Profiles\" WHERE \"Id\" = 101"));
-            }
-
-            using var locked = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profile/101/pin", new VerifyProfilePinDataV1("1234"));
-            StringAssert.Contains(await locked.Content.ReadAsStringAsync(), "pin_locked");
-            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"PinLockedUntil\" = now() - interval '1 second' WHERE \"Id\" = 101");
-            using var unlocked = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profile/101/pin", new VerifyProfilePinDataV1("1234"));
-            Assert.AreEqual(HttpStatusCode.OK, unlocked.StatusCode, await unlocked.Content.ReadAsStringAsync());
-            Assert.AreEqual(0, await host.ScalarAsync("SELECT \"PinFailedCount\" FROM \"Profiles\" WHERE \"Id\" = 101"));
-            using var settings = await host.SendAsync(HttpMethod.Get, "/Settings");
-            StringAssert.Contains(await settings.Content.ReadAsStringAsync(), "Remove PIN");
-
-            // The profile removes its PIN explicitly; the Owner removes a forgotten one.
-            using var removed = await host.SendAsync(HttpMethod.Delete, "/api/v1/profiles/101/pin");
-            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
-            Assert.AreEqual(DBNull.Value, await host.ScalarAsync("SELECT \"PinLength\" FROM \"Profiles\" WHERE \"Id\" = 101"));
-            using var again = await host.SendAsync(HttpMethod.Put, "/api/v1/profiles/101/pin", new UpdateProfilePinDataV1("567890"));
-            Assert.AreEqual(HttpStatusCode.OK, again.StatusCode, await again.Content.ReadAsStringAsync());
-            using var reset = await host.SendAsync(HttpMethod.Delete, "/api/v1/admin/profiles/101/pin");
-            Assert.AreEqual(HttpStatusCode.OK, reset.StatusCode, await reset.Content.ReadAsStringAsync());
-            Assert.AreEqual(DBNull.Value, await host.ScalarAsync("SELECT \"PinHash\" FROM \"Profiles\" WHERE \"Id\" = 101"));
-        }
-
-        [TestMethod]
-        public async Task Profiles_AccountCreatesUpToTenAndDeletionCancelsItsOpenRequests()
-        {
-            await using var host = await Host.CreateAsync(razor: true);
-            await SignInAsync(host);
-            using var page = await host.SendAsync(HttpMethod.Get, "/Account/Profiles/New");
-            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
-            var locale = (long)(await host.ScalarAsync("SELECT \"UiLocaleId\" FROM \"Profiles\" WHERE \"Id\" = 101"))!;
-
-            // Ten owned profiles at most; the picker stops offering more.
-            var owned = (long)(await host.ScalarAsync("SELECT count(*) FROM \"Profiles\" WHERE \"OwnerAccountId\" = 41"))!;
-            for (var index = owned; index < 10; index++)
-            {
-                using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profiles", new CreateProfileDataV1("Child " + index, locale));
-                Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
-            }
-
-            using var limited = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/profiles", new CreateProfileDataV1("One too many", locale));
-            StringAssert.Contains(await limited.Content.ReadAsStringAsync(), "profile_limit");
-            using var picker = await host.SendAsync(HttpMethod.Get, "/Account/Profiles");
-            Assert.IsFalse((await picker.Content.ReadAsStringAsync()).Contains("Add profile", StringComparison.Ordinal));
-
-            // Deleting the active profile cancels its open requests, keeps them with the account and returns the session to the picker.
-            var child = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Profiles\" WHERE \"DisplayName\" = 'Child 9'"))!;
-            await host.Fixture.RunSqlAsync($$"""
-                WITH work AS (INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (1, 'Requested Film') RETURNING "Id")
-                INSERT INTO "AcquisitionRequests" ("WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId") SELECT "Id", {{child}}, 41, {{locale}} FROM work
-                """);
-            using var foreign = await host.SendAsync(HttpMethod.Delete, "/api/v1/profiles/" + child);
-            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode, await foreign.Content.ReadAsStringAsync());
-            using var selected = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/" + child);
-            Assert.AreEqual(HttpStatusCode.OK, selected.StatusCode, await selected.Content.ReadAsStringAsync());
-            using var deleted = await host.SendAsync(HttpMethod.Delete, "/api/v1/profiles/" + child);
-            Assert.AreEqual(HttpStatusCode.OK, deleted.StatusCode, await deleted.Content.ReadAsStringAsync());
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"Profiles\" WHERE \"Id\" = " + child));
-            Assert.AreEqual((short)9, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\" WHERE \"RequestedByProfileId\" IS NULL"));
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Works\" WHERE \"CanonicalTitle\" = 'Requested Film'"));
-            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
-            Assert.IsNull((await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.ProfileId);
-        }
-
-        [TestMethod]
-        public async Task AccountProfiles_AccessRemoval_RevokesAffectedSessionAndPreservesProfile()
-        {
-            await using var host = await Host.CreateAsync();
-            await SignInAsync(host);
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
-            using var duplicate = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.BadRequest, duplicate.StatusCode);
-            using var selected = await host.SendAsync(HttpMethod.Put, "/api/v1/auth/profile/202");
-            Assert.AreEqual(HttpStatusCode.OK, selected.StatusCode, await selected.Content.ReadAsStringAsync());
-            using var removed = await host.SendAsync(HttpMethod.Delete, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 41 AND \"ProfileId\" = 202"));
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 42 AND \"ProfileId\" = 202"));
-            Assert.AreEqual(42L, await host.ScalarAsync("SELECT \"OwnerAccountId\" FROM \"Profiles\" WHERE \"Id\" = 202"));
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"AccountId\" = 41 AND \"ActiveProfileId\" = 202"));
-            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
-            Assert.IsFalse((await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.IsAuthenticated);
-        }
-
-        [TestMethod]
-        public async Task AccountProfiles_OwnershipAndUnknownReferences_DoNotMutate()
-        {
-            await using var host = await Host.CreateAsync();
-            await SignInAsync(host);
-            using var owned = await host.SendAsync(HttpMethod.Delete, "/api/v1/admin/accounts/41/profiles/101");
-            Assert.AreEqual(HttpStatusCode.BadRequest, owned.StatusCode);
-            using var missing = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/999");
-            Assert.AreEqual(HttpStatusCode.BadRequest, missing.StatusCode);
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 41 AND \"ProfileId\" = 101"));
-            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
-            Assert.IsTrue((await state.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.IsAuthenticated);
-
-            await host.Fixture.RunSqlAsync("UPDATE \"Accounts\" SET \"AccountRoleTypeId\" = 3 WHERE \"Id\" = 41");
-            using var denied = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/accounts/41/profiles/202");
-            Assert.AreEqual(HttpStatusCode.Forbidden, denied.StatusCode);
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 41 AND \"ProfileId\" = 202"));
-        }
-
-        [TestMethod]
-        public async Task Razor_ProfileAssignments_UseServicesAndAntiforgery()
+        public async Task Razor_AdminAccounts_OffersNoProfileAssignmentOrPinReset()
         {
             await using var host = await Host.CreateAsync(razor: true);
             await SignInAsync(host);
             using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Accounts?AccountId=42");
             var html = await page.Content.ReadAsStringAsync();
-            var csrf = Regex.Match(html, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
-            using var assigned = await host.SendAsync(HttpMethod.Post, "/Admin/Accounts?AccountId=42&handler=AddProfile", new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(csrf), ["ProfileId"] = "101"
-            });
-            Assert.AreEqual(HttpStatusCode.Redirect, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 42 AND \"ProfileId\" = 101"));
-            using var removed = await host.SendAsync(HttpMethod.Post, "/Admin/Accounts?AccountId=42&handler=RemoveProfile", new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = WebUtility.HtmlDecode(csrf), ["ProfileId"] = "101"
-            });
-            Assert.AreEqual(HttpStatusCode.Redirect, removed.StatusCode, await removed.Content.ReadAsStringAsync());
-            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountProfiles\" WHERE \"AccountId\" = 42 AND \"ProfileId\" = 101"));
+            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, html);
+            Assert.IsFalse(html.Contains("handler=AddProfile", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("handler=RemoveProfile", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("handler=ResetPin", StringComparison.Ordinal));
         }
     }
 }

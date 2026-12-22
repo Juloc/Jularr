@@ -7,15 +7,23 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import java.io.File
 import androidx.annotation.OptIn
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -38,20 +46,36 @@ import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackMarker
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackPreferences
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
-import de.juloc.jularr.core.model.ClientTrickplayDescriptor
+import de.juloc.jularr.core.api.playbackextras.TvV1MarkerKinds
+import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackPreferencesUpdate
+import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
+import de.juloc.jularr.tv.player.PanelData
+import de.juloc.jularr.tv.player.PlayerFormat
+import de.juloc.jularr.tv.player.PlayerHost
+import de.juloc.jularr.tv.player.PlayerMedia
+import de.juloc.jularr.tv.player.PlayerScreen
+import de.juloc.jularr.tv.player.PlayerSync
+import de.juloc.jularr.tv.player.PlayerThumbnails
+import de.juloc.jularr.tv.player.RowAction
+import de.juloc.jularr.tv.player.SUBTITLE_ID
 import java.net.URLEncoder
 import java.math.BigDecimal
 import java.math.RoundingMode
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.core.player.JularrPlaybackMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Preserves the complete original TvPlayerScreen/Media3 UI while the clean-start server
- * decides DirectPlay, Remux or HLS Transcode and owns the progress session.
+ * Runs [PlayerScreen] on a server session: the server decides DirectPlay, Remux or HLS Transcode and owns the progress.
+ * A change of sound track, quality or audio sync starts a new session at the same second.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -69,6 +93,9 @@ internal fun TvV1PlaybackHost(
     },
 ) {
     val context = LocalContext.current
+    val failedCodecFiles = remember(context) { TvJsonFiles(File(context.filesDir, "playback")) }
+    // The time of the last update, so that every new build tries the formats again.
+    val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }
     val player = remember(context) { JularrMedia3Player(context.applicationContext) }
     val api = remember(origin, tokenStore) { createClient(origin, tokenStore) }
     val extras: TvV1PlaybackExtrasClient = remember(origin, tokenStore) {
@@ -83,21 +110,31 @@ internal fun TvV1PlaybackHost(
     val scope = rememberCoroutineScope()
     var plan by remember(mediaAssetId) { mutableStateOf<TvPlaybackV1Plan?>(null) }
     var loading by remember(mediaAssetId) { mutableStateOf(true) }
-    var error by remember(mediaAssetId) { mutableStateOf<String?>(null) }
-    var storageWakeMessage by remember(mediaAssetId) { mutableStateOf<String?>(null) }
+    /** The text of the error page. */
+    var error by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
+    /** Which try of how many, while the server wakes its storage. */
+    var storageWake by remember(mediaAssetId) { mutableStateOf<Pair<Int, Int>?>(null) }
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
+    var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
     var companionEnabled by remember(mediaAssetId) { mutableStateOf(false) }
     var companionBusy by remember(mediaAssetId) { mutableStateOf(false) }
     var companionInvitation by remember(mediaAssetId) { mutableStateOf<TvCompanionInvitationV1?>(null) }
-    var companionError by remember(mediaAssetId) { mutableStateOf<String?>(null) }
+    var companionError by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
     var markers by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackMarker>>(emptyList()) }
     var chapters by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackChapter>>(emptyList()) }
     var playbackPreferences by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackPreferences?>(null) }
-    var seekPreview by remember(mediaAssetId) { mutableStateOf<ClientTrickplayDescriptor?>(null) }
+    var thumbnails by remember(mediaAssetId) { mutableStateOf<PlayerThumbnails?>(null) }
+    var nextThumbnails by remember(mediaAssetId) { mutableStateOf<PlayerThumbnails?>(null) }
+    var currentAsset by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackAssetInfo?>(null) }
+    val sync = remember(mediaAssetId) { PlayerSync() }
+    var quality by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
+    var started by remember(mediaAssetId) { mutableStateOf(false) }
+    /** Where the video stood when the session was replaced, and whether it was running. */
+    var restartAt by remember(mediaAssetId) { mutableStateOf<Pair<Long, Boolean>?>(null) }
     // A title started from a phone arrives without its name; the asset lookup below supplies it.
     var shownTitle by remember(mediaAssetId, title) { mutableStateOf(title) }
     var previousAsset by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackAssetInfo?>(null) }
@@ -109,6 +146,9 @@ internal fun TvV1PlaybackHost(
     var selectedSubtitleConfig by remember(mediaAssetId) {
         mutableStateOf<MediaItem.SubtitleConfiguration?>(null)
     }
+    var subtitleJob by remember(mediaAssetId) { mutableStateOf<Job?>(null) }
+    // Done once the tracks and the profile's subtitle are there, or will not come.
+    val firstSubtitle = remember(mediaAssetId) { CompletableDeferred<Unit>() }
     // Keep sidecars until the Media3 player is disposed, even across autoplay-next.
     val subtitleFiles = remember(player) { mutableListOf<File>() }
 
@@ -121,36 +161,95 @@ internal fun TvV1PlaybackHost(
         }
     }
 
+    // Outlives the screen, so leaving never waits for the server.
+    fun saveInBackground(session: String, position: Long, duration: Long?, isEnded: Boolean, isCompleted: Boolean) =
+        TvPlaybackSaves.save(mediaAssetId) {
+            try {
+                api.update(session, position, duration, isEnded, isCompleted)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                // A revoked session must return to device pairing.
+                if (failure.statusCode == 401) onUnauthorized()
+            } catch (_: Exception) {
+                // The position of the last heartbeat stays.
+            }
+        }
+
+    // HOME and standby leave the app without leaving the player: nothing may play or move on unseen.
+    val owner = LocalLifecycleOwner.current
+    fun onScreen() = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val onStop by rememberUpdatedState<() -> Unit> {
+        player.player.pause()
+        val current = plan
+        if (current != null && started && !finishing) {
+            saveInBackground(
+                current.playbackSessionId,
+                player.player.currentPosition.coerceAtLeast(0L),
+                player.player.duration.takeIf { it > 0 } ?: current.durationMs,
+                isEnded = false,
+                isCompleted = false,
+            )
+        }
+    }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) onStop() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
-        storageWakeMessage = null
+        storageWake = null
         try {
             val oldPlan = plan
             if (oldPlan != null) {
                 val previousPosition = player.player.currentPosition.coerceAtLeast(0L)
                 val previousDuration = player.player.duration.takeIf { it > 0 } ?: oldPlan.durationMs
+                // A retry that interrupts another keeps where that one stood, and that it was running.
+                val (position, running) = restartAt ?: (previousPosition to player.player.playWhenReady)
+                restartAt = position to running
                 player.player.pause()
                 api.update(
                     oldPlan.playbackSessionId,
-                    previousPosition,
+                    position,
                     previousDuration,
                     isEnded = true,
                     isCompleted = false,
                 )
                 plan = null
             }
+            val audioSync = sync.request()
+            // Back to the file's own sync, or not to be remembered: the server forgets what it kept for this file.
+            if (audioSync != null && sync.shown.isNeutral) forgetSync(api, mediaAssetId)
+            // The same video may just have been left: its position must be on the server before it is read.
+            TvPlaybackSaves.await(mediaAssetId)
+            // The codec list and the failed files take a while on a slow TV.
+            val capabilities = withContext(Dispatchers.IO) {
+                TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
+                TvV1PlaybackCapabilities.read()
+            }
             val current = retryWhileStorageWaking(
-                start = { api.start(mediaAssetId, TvV1PlaybackCapabilities.read(), audioStreamIndex) },
-                onWaiting = { attempt, maximum ->
-                    storageWakeMessage = "NAS wird geweckt – Versuch $attempt von $maximum …"
+                start = {
+                    api.start(
+                        mediaAssetId,
+                        TvV1PlaybackFallback.without(capabilities, TvV1PlaybackFallback.excluded(mediaAssetId)),
+                        audioStreamIndex,
+                        audioSync,
+                        quality,
+                    )
                 },
+                onWaiting = { attempt, maximum -> storageWake = attempt to maximum },
             )
-            storageWakeMessage = null
+            storageWake = null
             // The server may rotate credentials in the session-creation response.
             val credential = checkNotNull(tokenStore.current) { "The device token is no longer valid." }
             val uri = Uri.parse(current.streamUrl)
             check(uri.scheme == "http" || uri.scheme == "https")
+            // A moment for the profile's subtitle, so the stream is not opened a second time for it. It waits before the plan
+            // is set: with a plan, a subtitle that arrives opens the stream itself.
+            if (!started) withTimeoutOrNull(1_000L) { firstSubtitle.await() }
             // Every playback session has its own invitation and command revision.
             // A retry or audio-track change must not reuse a remote from the old session.
             companionEnabled = false
@@ -158,31 +257,49 @@ internal fun TvV1PlaybackHost(
             companionInvitation = null
             companionError = null
             plan = current
-            positionMs = current.resumePositionMs
+            current.audioStreamIndex?.let { selectedAudioKey = "s$it" }
+            sync.started(current.audioOffsetMs, current.audioTempo)
+            if (audioSync != null && !sync.remember) forgetSync(api, mediaAssetId)
+            val startAt = restartAt?.first ?: current.resumePositionMs
+            positionMs = startAt
             durationMs = current.durationMs
             player.open(
                 uri = uri,
-                startPositionMs = current.resumePositionMs,
+                startPositionMs = startAt,
+                playWhenReady = onScreen() && (restartAt?.second ?: true),
                 requestHeaders = mapOf("Authorization" to "Bearer $credential"),
                 metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
                 subtitleConfigurations = selectedSubtitleConfig?.let(::listOf).orEmpty(),
             )
+            restartAt = null
+            started = true
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (failure: AppApiException) {
             when {
                 failure.statusCode == 401 -> onUnauthorized()
-                failure.code == "storage_waking" -> error =
-                    "Der Medienspeicher wird vom Server aufgeweckt. Versuche es anschließend erneut."
-                failure.code == "storage_unavailable" -> error =
-                    "Der Medienspeicher ist derzeit nicht erreichbar. NAS-Verbindung prüfen und erneut versuchen."
-                else -> error = "Jularr Playback: ${failure.code} (HTTP ${failure.statusCode})"
+                failure.code == "storage_waking" -> error = R.string.tv_playback_storage_waking
+                failure.code == "storage_unavailable" -> error = R.string.tv_playback_storage_unavailable
+                else -> {
+                    if (failure.code == "playback_conversion_unavailable") {
+                        TvV1PlaybackFallback.forget(failedCodecFiles, appVersion)
+                    }
+                    error = R.string.tv_playback_error_text
+                }
             }
+            // A sync the server cannot play with must not come back with "retry".
+            sync.discard()
         } catch (failure: Exception) {
-            error = failure.message ?: "Die Wiedergabe konnte nicht gestartet werden."
+            error = R.string.tv_playback_error_text
         } finally {
             loading = false
         }
+    }
+
+    // A held key changes the sync many times; the session is replaced once it rests.
+    LaunchedEffect(sync.chosen) {
+        delay(900L)
+        if (sync.chosen != sync.sent) retry += 1
     }
 
     // Optional real neighbour IDs are fetched and validated independently of the stream.
@@ -197,6 +314,7 @@ internal fun TvV1PlaybackHost(
         }
         try {
             val current = findAsset(mediaAssetId)
+            currentAsset = current
             if (current != null && title.isBlank()) shownTitle = tvV1PlaybackAssetTitle(current)
             if (current != null) {
                 previousAsset = try {
@@ -229,35 +347,14 @@ internal fun TvV1PlaybackHost(
         }
     }
 
-    // Optional extra endpoints are independent. Missing metadata never prevents video playback.
-    LaunchedEffect(mediaAssetId, extras) {
-        suspend fun loadedOrUnauthorized(block: suspend () -> Unit) {
-            try {
-                block()
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onUnauthorized()
-                // 403/404 are genuine unavailable feature states; no fake metadata.
-            } catch (_: Exception) {
-                // Optional UI metadata failure must not prevent the real stream.
-            }
-        }
-        loadedOrUnauthorized { playbackPreferences = extras.preferences() }
-        loadedOrUnauthorized { markers = extras.markers(mediaAssetId) }
-        loadedOrUnauthorized { chapters = extras.chapters(mediaAssetId) }
-        loadedOrUnauthorized {
-            val fetched = extras.tracks(mediaAssetId)
-            availableTracks = fetched
-            if (selectedAudioKey == null) selectedAudioKey =
-                fetched.firstOrNull { it.isAudio && it.isSelected }?.key
-            if (selectedSubtitleKey == null) selectedSubtitleKey =
-                fetched.firstOrNull { it.isSubtitle && it.isSelected }?.key
-        }
-        loadedOrUnauthorized {
-            seekPreview = TvV1PlayerUiMapping.trickplay(
-                mediaAssetId, extras.trickplay(mediaAssetId),
-            )
+    LaunchedEffect(nextAsset?.mediaAssetId) {
+        val id = nextAsset?.mediaAssetId ?: return@LaunchedEffect
+        nextThumbnails = try {
+            PlayerThumbnails(extras.trickplay(id)) { extras.trickplaySheet(id, it) }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null // The card then shows the episode without a picture.
         }
     }
 
@@ -282,6 +379,7 @@ internal fun TvV1PlaybackHost(
         while (isActive) {
             delay(10_000L)
             if (finishing) break
+            if (!onScreen()) continue
             try {
                 api.update(
                     active.playbackSessionId,
@@ -327,9 +425,9 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else companionError = "Fernbedienung: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Die Fernbedienung konnte nicht gekoppelt werden."
+                else companionError = R.string.tv_companion_pair_failed
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_pair_failed
             } finally {
                 companionBusy = false
             }
@@ -349,10 +447,9 @@ internal fun TvV1PlaybackHost(
         companionError = null
         scope.launch {
             try {
-                check(companion.revoke(active.playbackSessionId)) {
-                    "Der Server hat die Trennung nicht bestätigt."
-                }
-                if (plan?.playbackSessionId == active.playbackSessionId) {
+                if (!companion.revoke(active.playbackSessionId)) {
+                    companionError = R.string.tv_companion_disconnect_failed
+                } else if (plan?.playbackSessionId == active.playbackSessionId) {
                     companionEnabled = false
                     companionInvitation = null
                     companionVisible = false
@@ -361,9 +458,9 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else companionError = "Fernbedienung: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Die Verbindung konnte nicht getrennt werden."
+                else companionError = R.string.tv_companion_disconnect_failed
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_disconnect_failed
             } finally {
                 companionBusy = false
             }
@@ -409,7 +506,8 @@ internal fun TvV1PlaybackHost(
                 } else if (plan?.playbackSessionId == active.playbackSessionId && !finishing) {
                     val succeeded = try {
                         when (command.action) {
-                            "play" -> {
+                            // Not while the app is in the background: nobody would see it.
+                            "play" -> if (!onScreen()) false else {
                                 if (player.player.playbackState == Player.STATE_ENDED) player.player.seekTo(0)
                                 player.player.play()
                                 // Real TV decoders can buffer for seconds after play().
@@ -477,14 +575,14 @@ internal fun TvV1PlaybackHost(
                     // A revoked/ended session must not keep polling or display a stale QR.
                     companionEnabled = false
                     companionInvitation = null
-                    companionError = "Diese Fernbedienungs-Sitzung ist nicht mehr gültig. Erneut koppeln."
+                    companionError = R.string.tv_companion_ended
                     return@LaunchedEffect
                 }
                 // Revision conflicts and temporary connection problems are recoverable.
                 // Never substitute a legacy cookie-based companion endpoint.
-                companionError = "Fernbedienung nicht erreichbar (HTTP ${failure.statusCode})."
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Fernbedienung vorübergehend nicht erreichbar."
+                companionError = R.string.tv_companion_unreachable
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_unreachable
             }
             delay(2_000L)
         }
@@ -511,15 +609,18 @@ internal fun TvV1PlaybackHost(
                 it.key == requested && it.isSubtitle && it.isSupported
             } ?: return false
         }
-        scope.launch {
+        // The newest choice counts, however slowly the one before arrives.
+        subtitleJob?.cancel()
+        subtitleJob = scope.launch {
             try {
                 val configuration = if (track == null) null else {
                     val vtt = extras.subtitleVtt(mediaAssetId, track.key)
                     val file = File.createTempFile("jularr-tv-sub-$mediaAssetId-", ".vtt", context.cacheDir)
-                    file.writeText(vtt, Charsets.UTF_8)
                     subtitleFiles.add(file)
+                    withContext(Dispatchers.IO) { file.writeText(vtt, Charsets.UTF_8) }
                     MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
                         .setMimeType(MimeTypes.TEXT_VTT)
+                        .setId(SUBTITLE_ID)
                         .setLanguage(track.language)
                         .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                         .build()
@@ -528,7 +629,7 @@ internal fun TvV1PlaybackHost(
                 selectedSubtitleKey = key
                 val current = plan ?: return@launch
                 val position = player.player.currentPosition.coerceAtLeast(0L)
-                val wasPlaying = player.player.isPlaying
+                val wasPlaying = player.player.playWhenReady
                 val credential = tokenStore.current ?: return@launch
                 player.open(
                     uri = Uri.parse(current.streamUrl),
@@ -540,173 +641,300 @@ internal fun TvV1PlaybackHost(
                 )
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onUnauthorized()
-                else error = "Untertitel: ${failure.code} (HTTP ${failure.statusCode})"
             } catch (failure: Exception) {
-                error = failure.message ?: "Der Untertitel konnte nicht geladen werden."
+                if (failure is AppApiException && failure.statusCode == 401) onUnauthorized()
+                // The film goes on; the panel shows what still runs, and nothing when none does.
+                else if (selectedSubtitleConfig == null) selectedSubtitleKey = null
             }
         }
         return true
     }
 
-    fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
-        if (finishing) return
-        finishing = true
-        val current = plan
-        val finalPosition = player.player.currentPosition.coerceAtLeast(0L)
-        val finalDuration = player.player.duration.takeIf { it > 0 } ?: durationMs
-        scope.launch {
-            if (current != null) {
-                try {
-                    api.update(
-                        current.playbackSessionId,
-                        finalPosition,
-                        finalDuration,
-                        isEnded = true,
-                        isCompleted = completed,
-                    )
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: AppApiException) {
-                    // A revoked session must return to device pairing.
-                    if (failure.statusCode == 401) {
-                        onUnauthorized()
-                        return@launch
-                    }
-                    error = "Fortschritt konnte nicht beendet werden: ${failure.code}"
-                    finishing = false
-                    return@launch
-                } catch (failure: Exception) {
-                    error = failure.message ?: "Fortschritt konnte nicht beendet werden."
-                    finishing = false
-                    return@launch
-                }
+    // Optional extra endpoints are independent and load side by side. Missing metadata never prevents video playback.
+    LaunchedEffect(mediaAssetId, extras) {
+        suspend fun loadedOrUnauthorized(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) onUnauthorized()
+                // 403/404 are genuine unavailable feature states; no fake metadata.
+            } catch (_: Exception) {
+                // Optional UI metadata failure must not prevent the real stream.
             }
-            player.player.stop()
-            if (navigateTo != null) onNavigateAsset(navigateTo) else onExit()
+        }
+        launch { loadedOrUnauthorized { playbackPreferences = extras.preferences() } }
+        launch { loadedOrUnauthorized { markers = extras.markers(mediaAssetId) } }
+        launch { loadedOrUnauthorized { chapters = extras.chapters(mediaAssetId) } }
+        launch {
+            loadedOrUnauthorized {
+                val fetched = extras.tracks(mediaAssetId)
+                availableTracks = fetched
+                if (selectedAudioKey == null) selectedAudioKey =
+                    fetched.firstOrNull { it.isAudio && it.isSelected }?.key
+                if (selectedSubtitleKey == null) selectedSubtitleKey =
+                    fetched.firstOrNull { it.isSubtitle && it.isSelected }?.key
+            }
+            // The server's choice from the profile is shown from the start, as the panel says it is.
+            val key = selectedSubtitleKey
+            if (key != null && selectedSubtitleConfig == null && !selectSubtitleTrack(key)) selectedSubtitleKey = null
+            subtitleJob?.join()
+            firstSubtitle.complete(Unit)
+        }
+        launch {
+            loadedOrUnauthorized {
+                thumbnails = PlayerThumbnails(extras.trickplay(mediaAssetId)) { extras.trickplaySheet(mediaAssetId, it) }
+            }
         }
     }
 
-    when {
-        error != null -> TvCenteredPanel(
-            title = "Wiedergabefehler",
-            description = requireNotNull(error),
-        ) {
-            Button(onClick = {
-                if (plan == null) retry += 1
-                else {
-                    // Allow the server to close its old session before starting another.
-                    completePlayback(completed = false)
+    fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
+        if (finishing) return
+        finishing = true
+        subtitleJob?.cancel()
+        val current = plan
+        val finalPosition = player.player.currentPosition.coerceAtLeast(0L)
+        val finalDuration = player.player.duration.takeIf { it > 0 } ?: durationMs
+        player.player.pause()
+        player.player.stop()
+        if (current != null) {
+            saveInBackground(current.playbackSessionId, finalPosition, finalDuration, isEnded = true, isCompleted = completed)
+        }
+        if (navigateTo != null) onNavigateAsset(navigateTo) else onExit()
+    }
+
+    fun savePlaybackPreferences(change: (TvV1PlaybackPreferencesUpdate) -> TvV1PlaybackPreferencesUpdate) {
+        val current = playbackPreferences ?: return
+        scope.launch {
+            try {
+                val next = change(current.editable())
+                if (extras.savePreferences(next)) {
+                    playbackPreferences = current.copy(
+                        autoplayNext = next.autoplayNext,
+                        introSkipModeTypeId = next.introSkipModeTypeId,
+                        outroSkipModeTypeId = next.outroSkipModeTypeId,
+                    )
                 }
-            }) {
-                Text(if (plan == null) "Erneut versuchen" else "Zurück zu den Details")
-            }
-            Button(onClick = {
-                if (plan != null) completePlayback(completed = false) else onExit()
-            }) { Text(tvString(R.string.tv_action_back)) }
-            if (plan != null) {
-                Button(onClick = {
-                    // Explicit escape route when session close is blocked by a network error.
-                    // Do not mark the media completed or claim that progress was saved.
-                    player.player.stop()
-                    onExit()
-                }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) onUnauthorized()
+            } catch (_: Exception) {
+                // The row keeps the old value, so the viewer sees that it was not saved.
             }
         }
-        loading || plan == null -> TvCenteredPanel(
+    }
+
+    fun savePosition(position: Long, duration: Long) {
+        positionMs = position
+        if (duration > 0) durationMs = duration
+    }
+
+    val host = object : PlayerHost {
+        override fun exit(completed: Boolean) = completePlayback(completed = completed)
+
+        override fun previousEpisode() {
+            previousAsset?.let { completePlayback(completed = false, navigateTo = it) }
+        }
+
+        override fun nextEpisode(completed: Boolean) {
+            nextAsset?.let { completePlayback(completed = completed, navigateTo = it) }
+        }
+
+        override fun ended() {
+            // With a next episode the screen offers it first.
+            if (nextAsset == null) completePlayback(completed = true)
+        }
+
+        override fun position(positionMs: Long, durationMs: Long) {
+            savePosition(positionMs, durationMs)
+        }
+
+        override fun failed(failure: TvPlaybackFailure) {
+            val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
+            if (next is TvPlaybackFallback.RetryWithout) {
+                // The server converts what this TV cannot decode; the new session resumes at the same second.
+                TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next, mediaAssetId)
+                convertedOnce = true
+                retry += 1
+            } else {
+                // A black picture plays on by itself; behind the error page nothing should. "Retry" plays on from here.
+                if (restartAt == null) {
+                    restartAt = player.player.currentPosition.coerceAtLeast(0L) to player.player.playWhenReady
+                }
+                player.player.pause()
+                error = R.string.tv_playback_error_text
+            }
+        }
+
+        override fun speedChanged() {
+            val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble()).setScale(2, RoundingMode.HALF_UP)
+            // Without the preferences nobody knows what the viewer chose, so nothing is written over it.
+            val known = playbackPreferences ?: return
+            if (known.speed.compareTo(speed) == 0) return
+            scope.launch {
+                try {
+                    if (extras.saveSpeed(speed)) playbackPreferences = playbackPreferences?.copy(speed = speed)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: AppApiException) {
+                    if (failure.statusCode == 401) onUnauthorized()
+                } catch (_: Exception) {
+                    // The local playback speed remains effective for this session.
+                }
+            }
+        }
+
+        override fun activate(action: RowAction, positionMs: Long) {
+            when (action) {
+                is RowAction.Audio -> selectAudioTrack(action.key)
+                is RowAction.Subtitle -> selectSubtitleTrack(action.key)
+                is RowAction.Tempo -> sync.choose(sync.shown.copy(tempo = action.tempo))
+                RowAction.MarkPoint -> sync.mark(positionMs)
+                RowAction.ApplyPoints -> sync.match(positionMs)
+                RowAction.RestartPoints -> sync.restartPoints()
+                RowAction.Reset -> sync.reset()
+                RowAction.Remember -> {
+                    sync.remember = !sync.remember
+                    if (!sync.shown.isNeutral) {
+                        if (sync.remember) {
+                            // A new session with the same values is what makes the server keep them.
+                            sync.choose(sync.shown)
+                            retry += 1
+                        } else {
+                            scope.launch { forgetSync(api, mediaAssetId) }
+                        }
+                    }
+                }
+                is RowAction.Quality -> if (quality != action.id) {
+                    quality = action.id
+                    retry += 1
+                }
+                is RowAction.IntroMode -> savePlaybackPreferences { it.copy(introSkipModeTypeId = action.mode) }
+                is RowAction.CreditsMode -> savePlaybackPreferences { it.copy(outroSkipModeTypeId = action.mode) }
+                is RowAction.Autoplay -> savePlaybackPreferences { it.copy(autoplayNext = action.on) }
+                RowAction.Phone -> openCompanion()
+                else -> Unit
+            }
+        }
+
+        override fun adjust(action: RowAction, direction: Int, repeat: Int) {
+            when (action) {
+                RowAction.Offset -> sync.shiftBy(direction, repeat)
+                RowAction.CustomTempo -> sync.tempoBy(direction)
+                else -> Unit
+            }
+        }
+    }
+
+    // The loading and error pages are not the player: BACK there must never leave the app.
+    BackHandler(enabled = error != null || !started) {
+        completePlayback(completed = false)
+    }
+
+    val seasonText = tvString(R.string.tv_player_season, NUMBER)
+    val episodeText = tvString(R.string.tv_player_episode, NUMBER)
+
+    when {
+        error != null -> {
+            val firstButton = remember { FocusRequester() }
+            LaunchedEffect(Unit) { firstButton.requestFocus() }
+            TvCenteredPanel(
+                title = tvString(R.string.tv_playback_error_title),
+                description = tvString(error ?: R.string.tv_playback_error_text),
+            ) {
+                Button(
+                    onClick = { retry += 1 },
+                    modifier = Modifier.focusRequester(firstButton),
+                ) { Text(tvString(R.string.tv_action_retry)) }
+                Button(onClick = { completePlayback(completed = false) }) { Text(tvString(R.string.tv_action_back)) }
+            }
+        }
+        !started -> TvCenteredPanel(
             title = "Jularr TV",
-            description = storageWakeMessage ?: "Wiedergabesession wird vorbereitet …",
+            description = storageWake?.let { (attempt, maximum) ->
+                tvString(R.string.tv_playback_waking, attempt.toString(), maximum.toString())
+            } ?: tvString(R.string.tv_playback_preparing),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Button(onClick = { completePlayback(completed = false) }) { Text(tvString(R.string.tv_action_cancel)) }
         }
-        else -> TvPlayerScreen(
-            player = player,
-            episodeTitle = shownTitle,
-            currentCue = null,
-            skipSegments = TvV1PlayerUiMapping.skipSegments(markers, playbackPreferences),
-            chapters = chapters,
-            trickplay = seekPreview,
-            defaultPlaybackSpeed = playbackPreferences?.speed?.toFloat() ?: 1f,
-            preferredAudioLanguage = playbackPreferences?.audioLanguage,
-            preferredSubtitleLanguage = playbackPreferences?.subtitleLanguage,
-            serverOrigin = origin,
-            requestHeaders = tokenStore.current?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty(),
-            audioTracks = availableTracks.filter { it.isAudio }
-                .map(TvV1PlayerUiMapping::trackForDisplay),
-            subtitleTracks = availableTracks.filter { it.isSubtitle }
-                .map(TvV1PlayerUiMapping::trackForDisplay),
-            selectedAudioTrackId = selectedAudioKey,
-            selectedSubtitleTrackId = selectedSubtitleKey,
-            onSelectAudioTrack = ::selectAudioTrack,
-            onSelectSubtitleTrack = ::selectSubtitleTrack,
-            playbackSpeeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f),
-            onPositionChanged = { position, duration, _ ->
-                positionMs = position
-                if (duration > 0) durationMs = duration
-            },
-            onSeeked = { position, duration, _ ->
-                positionMs = position
-                if (duration > 0) durationMs = duration
-            },
-            previousEpisodeTitle = previousAsset?.let(::tvV1PlaybackAssetTitle),
-            nextEpisodeTitle = nextAsset?.let(::tvV1PlaybackAssetTitle),
-            onPreviousEpisode = {
-                previousAsset?.let { completePlayback(completed = false, navigateTo = it) }
-            },
-            onNextEpisode = {
-                nextAsset?.let { completePlayback(completed = false, navigateTo = it) }
-            },
-            onPlaybackEnded = { position, duration ->
-                positionMs = position
-                if (duration > 0) durationMs = duration
-                val autoplayTarget = if (playbackPreferences?.autoplayNext == true) nextAsset else null
-                completePlayback(completed = true, navigateTo = autoplayTarget)
-            },
-            onPlaybackFailure = { position ->
-                positionMs = position
-                error = "Media3 konnte diesen Stream nicht wiedergeben."
-            },
-            onPlaybackSpeedChanged = {
-                val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble())
-                    .setScale(2, RoundingMode.HALF_UP)
-                scope.launch {
-                    try {
-                        if (extras.saveSpeed(speed)) {
-                            playbackPreferences = playbackPreferences?.copy(speed = speed)
-                        }
-                    } catch (failure: AppApiException) {
-                        if (failure.statusCode == 401) onUnauthorized()
-                    } catch (_: Exception) {
-                        // The local playback speed remains effective for this session.
-                    }
-                }
-            },
-            onRetryPlayback = { retry += 1 },
-            onExit = { completePlayback(completed = false) },
-            onOpenCompanion = ::openCompanion,
-            companionVisible = companionVisible,
-            onCloseCompanion = { companionVisible = false },
-            companionOverlay = if (companionVisible) {{
-                TvV1CompanionOverlay(
-                    url = companionInvitation?.let { issued ->
-                        origin.trimEnd('/') + "/companion-pair.html#invite=" +
-                            URLEncoder.encode(issued.token, Charsets.UTF_8.name())
-                    },
-                    expiresAt = companionInvitation?.expiresAt ?: "",
-                    error = companionError,
-                    busy = companionBusy,
-                    onRenew = ::renewCompanion,
-                    onDisconnect = ::disconnectCompanion,
-                    onClose = { companionVisible = false },
+        else -> {
+            val creditsStart = markers.firstOrNull { it.mediaMarkerKindTypeId == TvV1MarkerKinds.CREDITS }?.startMs
+                ?.takeIf { playbackPreferences?.outroSkipModeTypeId != TvV1SkipModes.OFF }
+            val season: (TvV1PlaybackAssetInfo) -> String = { asset ->
+                PlayerFormat.unitLine(
+                    asset,
+                    season = { number -> seasonText.replace(NUMBER, number) },
+                    episode = { number -> episodeText.replace(NUMBER, number) },
                 )
-            }} else null,
-            onSetTermState = { _, _ -> },
-            onOpenOnPhone = { _, _ -> },
-        )
+            }
+            PlayerScreen(
+                player = player,
+                media = PlayerMedia(
+                    title = currentAsset?.canonicalTitle?.takeIf { it.isNotBlank() } ?: shownTitle,
+                    line = currentAsset?.let { season(it) }.orEmpty(),
+                    skipSegments = TvV1PlayerUiMapping.skipSegments(markers, playbackPreferences),
+                    creditsStartMs = creditsStart,
+                    chapters = chapters,
+                    thumbnails = thumbnails,
+                    hasPrevious = previousAsset != null,
+                    hasNext = nextAsset != null,
+                    nextLine = nextAsset?.let { next -> season(next).ifEmpty { tvV1PlaybackAssetTitle(next) } }.orEmpty(),
+                    nextThumbnails = nextThumbnails,
+                ),
+                panelData = PanelData(
+                    tracks = availableTracks,
+                    selectedAudio = selectedAudioKey,
+                    selectedSubtitle = selectedSubtitleKey,
+                    sync = sync.shown,
+                    remember = sync.remember,
+                    firstPoint = sync.firstPoint,
+                    pointProblem = sync.problem,
+                    quality = quality,
+                    introMode = playbackPreferences?.introSkipModeTypeId ?: TvV1SkipModes.BUTTON,
+                    creditsMode = playbackPreferences?.outroSkipModeTypeId ?: TvV1SkipModes.BUTTON,
+                    autoplayNext = playbackPreferences?.autoplayNext == true,
+                ),
+                subtitlesOn = selectedSubtitleConfig != null,
+                restarting = loading || plan == null,
+                speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f),
+                defaultSpeed = playbackPreferences?.speed?.toFloat(),
+                host = host,
+                companionVisible = companionVisible,
+                onCloseCompanion = { companionVisible = false },
+                companionOverlay = if (companionVisible) {{
+                    TvV1CompanionOverlay(
+                        url = companionInvitation?.let { issued ->
+                            origin.trimEnd('/') + "/companion-pair.html#invite=" +
+                                URLEncoder.encode(issued.token, Charsets.UTF_8.name())
+                        },
+                        expiresAt = companionInvitation?.expiresAt ?: "",
+                        error = companionError?.let { tvString(it) },
+                        busy = companionBusy,
+                        onRenew = ::renewCompanion,
+                        onDisconnect = ::disconnectCompanion,
+                        onClose = { companionVisible = false },
+                    )
+                }} else null,
+            )
+        }
     }
 }
+
+private suspend fun forgetSync(api: TvPlaybackV1Client, mediaAssetId: Long) {
+    try {
+        api.resetAudioSync(mediaAssetId)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        // A server without remembered sync has nothing to forget.
+    }
+}
+
+/** Stands for the number in the season and episode texts until the asset's is put in. */
+private const val NUMBER = "\u0000"
 
 /** Only actual server labels from the next/previous playback asset may be shown. */
 internal fun tvV1PlaybackAssetTitle(asset: TvV1PlaybackAssetInfo): String =

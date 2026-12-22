@@ -43,6 +43,35 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Lease_ForASourceBehindAVpn_IsOpenedAndSteeredInTheVpnBrowserOnly()
+        {
+            var direct = new Interaction();
+            var vpn = new Interaction();
+            using var assistance = new BrowserAssistance(direct, new Clock(), vpn);
+            var owner = Guid.NewGuid();
+
+            var view = await assistance.OpenAsync(owner, 7, Source, default, useVpn: true);
+            await assistance.InputAsync(owner, view.LeaseId, new("text", text: "x"), default);
+            await assistance.CloseAsync(owner, view.LeaseId, default);
+
+            Assert.AreEqual(1, vpn.Starts);
+            Assert.AreEqual(1, vpn.Inputs);
+            Assert.AreEqual(1, vpn.Ends);
+            Assert.AreEqual(0, direct.Starts + direct.Inputs + direct.Ends, "The direct browser was not touched.");
+        }
+
+        [TestMethod]
+        public async Task Lease_ForASourceBehindAVpn_WithoutAVpnBrowser_IsNeverOpenedDirectly()
+        {
+            var direct = new Interaction();
+            using var assistance = new BrowserAssistance(direct, new Clock());
+
+            await Assert.ThrowsExactlyAsync<ServiceUnavailableException>(() => assistance.OpenAsync(Guid.NewGuid(), 7, Source, default, useVpn: true));
+
+            Assert.AreEqual(0, direct.Starts);
+        }
+
+        [TestMethod]
         public async Task Lease_ExpiresAndBrowserResetInvalidatesIt()
         {
             var clock = new Clock();

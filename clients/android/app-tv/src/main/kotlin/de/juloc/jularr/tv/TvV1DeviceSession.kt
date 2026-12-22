@@ -9,14 +9,9 @@ import de.juloc.jularr.core.model.DevicePairingRequest
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.DevicePlatform
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.tv.account.accountName
 
-/**
- * Clean-start device pairing for the original TV client.
- *
- * Pairing and bearer-token lifecycle are independent of the legacy /api/client/v1 interface.
- * The existing TV UI must be switched to these methods together with the catalog adapter;
- * never treat a V1 device token as an old session cookie.
- */
+/** Device pairing and the bearer token of the chosen server and account. */
 class TvV1DeviceSession(
     private val persistence: TvDeviceTokenPersistence,
     private val apiFactory: (String, DeviceTokenStore) -> AppApiClient = { origin, tokens ->
@@ -27,6 +22,10 @@ class TvV1DeviceSession(
     private var accountSlot: String? = null
     private var tokens: DeviceTokenStore? = null
     private var api: AppApiClient? = null
+
+    /** Names the saved account in use on the selected server; null when the credential store keeps only one. */
+    val accountKey: String?
+        get() = accountSlot
 
     val hasDeviceToken: Boolean
         get() = tokens?.current != null
@@ -76,12 +75,49 @@ class TvV1DeviceSession(
         selectServer(server)
     }
 
+    /** Selects an empty, never named slot for the next pairing, reusing one a cancelled pairing left behind. */
     fun beginNewAccount() {
         val server = requireNotNull(origin)
         val vault = persistence as? TvV1AccountPersistence
             ?: error("Multiple accounts are not supported by this credential store.")
-        vault.createV1Account(server)
+        val empty = vault.listV1Accounts(server).firstOrNull { !it.hasToken && accountName(it) == null }
+        if (empty != null) vault.activateV1Account(server, empty.id) else vault.createV1Account(server)
         selectServer(server)
+    }
+
+    /** Keeps the account's name beside its token, for the account picker. */
+    fun nameAccount(name: String) {
+        val server = origin ?: return
+        val slot = accountSlot ?: return
+        val clean = name.trim()
+        if (clean.isNotEmpty()) (persistence as? TvV1AccountPersistence)?.renameV1Account(server, slot, clean)
+    }
+
+    /** Forgets an account and its token on this TV. */
+    fun removeAccount(id: String) {
+        val server = requireNotNull(origin)
+        val vault = persistence as? TvV1AccountPersistence
+            ?: error("Multiple accounts are not supported by this credential store.")
+        vault.removeV1Account(server, id)
+        // Drop the token store, so nothing of the removed account stays in use.
+        origin = null
+        accountSlot = null
+        tokens = null
+        api = null
+        selectServer(server)
+    }
+
+    /**
+     * Leaves a pairing for another account that can still sign in; an unnamed empty slot is removed. False, changing nothing,
+     * when there is no other account to go back to.
+     */
+    fun leavePairing(): Boolean {
+        val current = accounts().firstOrNull { it.id == accountSlot } ?: return false
+        if (current.hasToken) return true
+        val other = accounts().firstOrNull { it.id != current.id && it.hasToken } ?: return false
+        if (accountName(current) == null) removeAccount(current.id)
+        selectAccount(other.id)
+        return true
     }
 
     /** Verify a stored token; a revoked token is cleared by the HTTP client on 401. */
@@ -114,24 +150,6 @@ class TvV1DeviceSession(
             client().capabilities()
         }
         return claim
-    }
-
-    /** Only clear this selected server's local credentials; never touch legacy cookies. */
-    fun forgetDevice() {
-        val currentOrigin = origin ?: return
-        val vault = persistence as? TvV1AccountPersistence
-        val slot = accountSlot
-        if (vault != null && slot != null) {
-            vault.storeV1AccountToken(currentOrigin, slot, null)
-        } else {
-            persistence.storeToken(currentOrigin, null)
-        }
-        // Force a new token store, so no stale bearer is retained in memory.
-        origin = null
-        accountSlot = null
-        tokens = null
-        api = null
-        selectServer(currentOrigin)
     }
 
     private fun client(): AppApiClient =

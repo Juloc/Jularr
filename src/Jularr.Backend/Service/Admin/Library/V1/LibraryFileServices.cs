@@ -66,13 +66,16 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                     (@LibraryRootId::bigint IS NULL OR file."LibraryRootId" = @LibraryRootId)
                     AND (NOT @OnlyUnmatched OR file."MediaAssetId" IS NULL)
                     AND NOT file."IsSubtitle"
+                    AND (@Presence = 0 OR (@Presence = 1) = (file."MissingSince" IS NULL))
+                    AND (@Search::varchar IS NULL OR file."RelativePath" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        OR work."CanonicalTitle" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
                 ORDER BY
                     file."LibraryRootId",
                     file."RelativePath"
                 LIMIT @PageSize
                 OFFSET @Offset;
                 """;
-            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched));
+            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched, Parameters.Search, Parameters.Presence));
             sql.Page = Page;
             var rows = await Context.ReadSql.ReadPageAsync<LibraryFileRowData>(sql, CancellationToken);
 
@@ -303,7 +306,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            var (whole, renames, roots) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            var (whole, planned, roots) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 // The plan of all libraries is planned anew as it is kept, so it replaces the kept one once the files have moved.
                 var whole = Data.WorkId is null ? await ctx.PlanLibraryRenamesAsync(ct) : null;
@@ -319,7 +322,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
                 return (whole, plan, locations);
             }, CancellationToken);
-            if (LibraryRenameLogic.Fingerprint(renames) != Data.Fingerprint)
+            if (LibraryRenameLogic.Fingerprint(planned) != Data.Fingerprint)
             {
                 // The tab showed an older plan: it now shows this one.
                 if (whole is not null)
@@ -329,6 +332,10 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
                 throw new DataValidationException(nameof(ApplyLibraryRenamesDataV1.Fingerprint), "library_rename_changed");
             }
+
+            // The fingerprint was checked against the whole plan; the unticked files are then left out of what moves.
+            var left = Data.ExcludedStoredFileIds?.ToHashSet();
+            IReadOnlyList<LibraryRenameData> renames = left is { Count: > 0 } ? planned.Where(rename => !left.Contains(rename.StoredFileId)).ToList() : planned;
 
             var renamed = 0;
             var folders = new List<(StorageFiles Files, string Root, string Folder)>();

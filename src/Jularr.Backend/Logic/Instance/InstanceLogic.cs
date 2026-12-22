@@ -65,6 +65,21 @@ namespace Jularr.Backend.Logic.Instance
             return (await ctx.ReadSql.ReadRequiredAsync<TrustedProxiesData>(sql, ct)).TrustedProxies;
         }
 
+        public static async Task<bool> ReadBrowserUseVpnAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    settings."BrowserUseVpn"
+                FROM
+                    "InstanceSettings" AS settings
+                WHERE
+                    settings."Id" = 1;
+                """;
+            return (await ctx.ReadRequiredAsync<BrowserUseVpnData>(sql, ct)).BrowserUseVpn;
+        }
+
         // Sonarr's "Redownload failed": a finished download whose files' quality the profile does not allow fails and its target is searched again.
         public static async Task<bool> ReadRedownloadFailedAsync(this LogicContext ctx, CancellationToken ct)
         {
@@ -149,6 +164,7 @@ namespace Jularr.Backend.Logic.Instance
                     "SubtitleLanguages" = coalesce(@SubtitleLanguages::varchar(2)[], settings."SubtitleLanguages"),
                     "PublicUrl" = @PublicUrl,
                     "TrustedProxies" = coalesce(@TrustedProxies::cidr[], settings."TrustedProxies"),
+                    "BackupPath" = coalesce(@BackupFolder, settings."BackupPath"),
                     "Version" = settings."Version" + 1
                 WHERE
                     settings."Id" = 1

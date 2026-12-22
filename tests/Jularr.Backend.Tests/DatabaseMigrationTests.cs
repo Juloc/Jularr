@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -8,6 +9,7 @@ using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Tests.Infrastructure;
 using Jularr.Frontend.Framework;
@@ -635,10 +637,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES
                     (601, 3, NULL, 'German only'), (602, 3, NULL, 'Both'), (603, 3, NULL, 'Requested'), (604, 3, NULL, 'None'), (605, 3, NULL, 'Unnamed'), (606, 3, NULL, 'Taken for'), (607, 3, 2, 'Manga');
                 INSERT INTO "WantedItems" ("Id", "WorkId") SELECT 700 + "Id" - 600, "Id" FROM "Works" WHERE "Id" BETWEEN 601 AND 607;
@@ -694,10 +696,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'language_owner', 'language@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES
                     (901, 1, NULL, 'Japanese'), (902, 1, NULL, 'German'), (903, 1, NULL, 'Both'), (904, 1, NULL, 'Unnamed'), (905, 1, NULL, 'Empty');
                 INSERT INTO "WantedItems" ("Id", "WorkId") SELECT "Id" - 200, "Id" FROM "Works" WHERE "Id" BETWEEN 901 AND 905;
@@ -766,10 +768,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'due_owner', 'due@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'due_owner', 'due@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Books', 3, '/books', FALSE);
                 INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Books', 3, 1, 'books');
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") SELECT 1000 + number, 3, 'Book ' || number FROM generate_series(1, 300) AS number;
@@ -812,10 +814,10 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs,
                 """
                 INSERT INTO "UiLocales" ("Id", "Locale", "Name") VALUES (91, 'de-DE', 'Deutsch'), (92, 'id', 'Indonesia') ON CONFLICT ("Locale") DO NOTHING;
-                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'chain_owner', 'chain@example.test', 'Owner', 1);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'chain_owner', 'chain@example.test', 'Owner', 1), (42, 'second_owner', 'second@example.test', 'Second owner', 1);
                 INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES
-                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 41, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
-                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (41, 302);
+                    (301, 41, 'Deutsch', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'de-DE')), (302, 42, 'Indonesia', (SELECT "Id" FROM "UiLocales" WHERE "Locale" = 'id'));
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 301), (42, 302);
                 INSERT INTO "AcquisitionProfiles" ("Id", "Name", "Definition")
                 SELECT 20, 'Deutsch', "Definition" || '{"LanguageOrder":["de"],"LanguageFallback":"Original"}'::jsonb FROM "AcquisitionProfiles" WHERE "Id" = (SELECT "AcquisitionProfileId" FROM "AcquisitionProfileDefaults" WHERE "AcquisitionMediaKindId" = 4)
                 UNION ALL
@@ -1365,6 +1367,7 @@ namespace Jularr.Backend.Tests
             var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => edited.StartAsync(CancellationToken.None));
             Assert.AreEqual("0002_probe", failure.Migration);
             StringAssert.Contains(failure.Message, "checksum");
+            Assert.AreEqual("history_mismatch", failure.Code);
             Assert.AreEqual("Kept Film", await ScalarAsync(cs, "SELECT \"CanonicalTitle\" FROM \"Works\" WHERE \"Id\" = 501;"));
             Assert.AreEqual(1, Directory.GetDirectories(backups).Length);
         }
@@ -1514,17 +1517,177 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(await DatabaseUpgrade.RunAsync(current));
         }
 
-        // The maintenance page names the migration in German, never the reason (SQL, paths) that only the log holds.
+        // The maintenance page is self-contained (the 503 server serves no asset), names the failed step in German, never the reason (SQL, paths).
         [TestMethod]
-        public void MaintenancePage_NamesTheMigration_InGerman_WithoutTheReason()
+        public void MaintenancePage_IsSelfContained_AndNamesTheMigration_WithoutTheReason()
         {
             var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_<script>", "relation \"Works\" secret detail"));
             StringAssert.Contains(page, "Datenbank-Update fehlgeschlagen");
-            StringAssert.Contains(page, "vorherige Version kann wieder gestartet werden");
-            StringAssert.Contains(page, "0002_&lt;script&gt;");
+            StringAssert.Contains(page, "Die Datenbank-Änderung 0002_&lt;script&gt; ist fehlgeschlagen und wurde zurückgenommen.");
+            StringAssert.Contains(page, "Starte die vorherige Version wieder");
+            StringAssert.Contains(page, "data-error-code=\"503\"");
+            StringAssert.Contains(page, "<style>");
+            StringAssert.Contains(page, "<svg");
             Assert.DoesNotContain("secret detail", page);
             Assert.DoesNotContain("<script>", page);
-            Assert.DoesNotContain("style=", page);
+            Assert.DoesNotContain("<link", page);
+            Assert.DoesNotContain("src=", page);
+            Assert.DoesNotContain("http-equiv", page);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_NamesTheStep_ForBackupAndBaseline()
+        {
+            var backup = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            StringAssert.Contains(backup, "Die Sicherung vor dem Update ist fehlgeschlagen. Es wurde nichts geändert.");
+            Assert.DoesNotContain("Datenbank-Änderung", backup);
+            Assert.DoesNotContain("class=\"hint\"", backup);
+
+            var baseline = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("baseline 0001_x", "reason"));
+            StringAssert.Contains(baseline, "Die Datenbank passt nicht zu dem, was diese Version erwartet.");
+            Assert.DoesNotContain("0001_x", baseline);
+        }
+
+        [TestMethod]
+        public void MaintenancePage_ShowsTheHint_ForAKnownCode_AndNeverTheMessage()
+        {
+            var full = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "pg_dump: /var/secret/path: No space left", "backup_disk_full"));
+            StringAssert.Contains(full, "Auf dem Datenträger ist nicht genug Platz für die Sicherung.");
+            Assert.DoesNotContain("/var/secret/path", full);
+
+            var unknown = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason", "<b>unknown</b>"));
+            Assert.DoesNotContain("class=\"hint\"", unknown);
+            Assert.DoesNotContain("unknown", unknown);
+        }
+
+        // A refusal (nothing ran, nothing was rolled back) must not get the "change X failed and was rolled back" sentence or its advice.
+        [TestMethod]
+        public void MaintenancePage_ARefusalWithACode_NeverSaysAMigrationWasRolledBack()
+        {
+            foreach (var (code, text, todo) in new[]
+            {
+                ("database_newer", "gehört zu einer neueren Version", "Starte die neuere Version wieder"),
+                ("history_mismatch", "passen nicht zu dieser Version", "zuletzt aktualisiert hat"),
+                ("changed_during_backup", "während der Sicherung", "nur ein Jularr"),
+                ("database_unreachable", "Die Datenbank ist nicht erreichbar", "JULARR_DB"),
+                ("database_error", "unerwartet", "Grund aus dem Log"),
+                ("install_failed", "Die erste Einrichtung der Datenbank ist fehlgeschlagen", "Es gibt keine vorherige Version")
+            })
+            {
+                var page = DatabaseMaintenance.Page(new DatabaseUpgradeFailure("version 9", "reason", code));
+                StringAssert.Contains(page, text);
+                StringAssert.Contains(page, todo);
+                Assert.DoesNotContain("zurückgenommen", page);
+                Assert.DoesNotContain("version 9", page);
+                Assert.DoesNotContain("Starte die vorherige Version wieder", page);
+                StringAssert.Contains(page, "data-error-code=\"503\"");
+            }
+        }
+
+        // Every request to the status listener builds a page: the catalogs are parsed once, not per lookup.
+        [TestMethod]
+        public void MaintenancePage_ReadsTheCatalogsOnce()
+        {
+            var first = DatabaseMaintenance.GermanTexts;
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("0002_x", "reason"));
+            DatabaseMaintenance.Page(new DatabaseUpgradeFailure("backup", "reason"));
+            Assert.IsGreaterThan(1000, first.Count);
+            Assert.AreSame(first, DatabaseMaintenance.GermanTexts);
+        }
+
+        // Nothing listens on the port: the start waits a moment, then reports a failure the page can show, instead of an unhandled exception.
+        [TestMethod]
+        public async Task Upgrade_AnUnreachableDatabase_IsRetriedThenReportedWithItsCode()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var cs = $"Host=127.0.0.1;Port={port};Username=u;Password=p;Database=d;Timeout=2";
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromMilliseconds(300), ConnectRetryDelay = TimeSpan.FromMilliseconds(50) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.AreEqual("database", failure.Migration);
+            Assert.IsGreaterThanOrEqualTo(250, clock.ElapsedMilliseconds);
+        }
+
+        // Any other exception (not a DatabaseUpgradeException) is a failure for the page too; only the caller's own cancel passes through.
+        [TestMethod]
+        public async Task Upgrade_AnyOtherException_BecomesAFailure_AndOnlyTheCallersCancelPassesThrough()
+        {
+            using var failing = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new InvalidOperationException("secret detail"))).BuildServiceProvider();
+            var failure = await DatabaseUpgrade.RunAsync(failing);
+            Assert.AreEqual("database", failure!.Migration);
+            Assert.AreEqual("database_error", failure.Code);
+            var page = DatabaseMaintenance.Page(failure);
+            Assert.DoesNotContain("secret detail", page);
+
+            using var source = new CancellationTokenSource();
+            await source.CancelAsync();
+            using var cancelled = new ServiceCollection().AddLogging().AddSingleton<DatabaseBaseline>(new ThrowingBaseline(new OperationCanceledException(source.Token))).BuildServiceProvider();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => DatabaseUpgrade.RunAsync(cancelled, source.Token));
+        }
+
+        private sealed class ThrowingBaseline(Exception exception) : DatabaseBaseline("Host=127.0.0.1", migrations: [])
+        {
+            public override Task StartAsync(CancellationToken cancellationToken) => Task.FromException(exception);
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ARejectedSignIn_IsNotRetried()
+        {
+            var admin = TestPostgres.ResolveConnectionString(nameof(Upgrade_ARejectedSignIn_IsNotRetried));
+            var cs = new Npgsql.NpgsqlConnectionStringBuilder(admin) { Password = "not-the-password" }.ConnectionString;
+            var baseline = new DatabaseBaseline(cs, migrations: []) { ConnectRetryFor = TimeSpan.FromSeconds(30), ConnectRetryDelay = TimeSpan.FromSeconds(10) };
+            using var services = new ServiceCollection().AddLogging().AddSingleton(baseline).BuildServiceProvider();
+            var clock = Stopwatch.StartNew();
+            var failure = await DatabaseUpgrade.RunAsync(services);
+            Assert.AreEqual("database_unreachable", failure!.Code);
+            Assert.IsLessThan(8000, clock.ElapsedMilliseconds);
+        }
+
+        [TestMethod]
+        public void BackupFolder_AChosenFolderThatIsGone_IsUnusable_TheDefaultMayBeCreated()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var gone = Path.Combine(folder.Path, "unmounted");
+            var defaultFolder = Path.Combine(folder.Path, "default");
+            Assert.IsTrue(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(defaultFolder + Path.DirectorySeparatorChar, defaultFolder));
+            Directory.CreateDirectory(gone);
+            Assert.IsFalse(BackupFiles.IsUnusableChoice(gone, defaultFolder));
+            Assert.IsTrue(BackupFiles.IsUnusableChoice("relative/folder", defaultFolder));
+        }
+
+        [TestMethod]
+        public async Task Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_AChosenBackupFolderThatIsGone_StopsBeforeTheBackup_AndCreatesNothing));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), []).StartAsync(CancellationToken.None);
+            var gone = Path.Combine(folder.Path, "unmounted", "backups");
+            await ExecuteAsync(cs, "ALTER TABLE \"InstanceSettings\" ADD COLUMN \"BackupPath\" varchar(500) NULL; UPDATE \"InstanceSettings\" SET \"BackupPath\" = '" + gone + "' WHERE \"Id\" = 1;");
+
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() =>
+                new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, AddColumnAndTable)]).StartAsync(CancellationToken.None));
+            Assert.AreEqual("backup", failure.Migration);
+            Assert.AreEqual("backup_folder_unusable", failure.Code);
+            Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(gone)));
+            Assert.AreEqual(1, await ScalarAsync(cs, "SELECT max(\"Version\") FROM \"DatabaseSchemaVersions\";"));
+            StringAssert.Contains(DatabaseMaintenance.Page(new DatabaseUpgradeFailure(failure.Migration, failure.Reason, failure.Code)), "Sicherungsordner");
+        }
+
+        [TestMethod]
+        public async Task Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode()
+        {
+            var cs = TestPostgres.ResolveConnectionString(nameof(Upgrade_ADatabaseOfANewerRelease_IsRefusedWithTheNewerCode));
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, "INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (2, '0002_future', repeat('a', 64));");
+            var failure = await Assert.ThrowsExactlyAsync<DatabaseUpgradeException>(() => new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None));
+            Assert.AreEqual("database_newer", failure.Code);
         }
 
         [TestMethod]
@@ -1584,6 +1747,278 @@ namespace Jularr.Backend.Tests
         }
 
         // A migration file that is not embedded (or misnamed) would silently never run.
+        [TestMethod]
+        public async Task BaseSessionMigration_KeepsTheSessions_AndEveryRowHasExactlyOneProof()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(BaseSessionMigration_KeepsTheSessions_AndEveryRowHasExactlyOneProof));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await InsertWorkAsync(cs);
+            await ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", \"TokenHash\", \"ExpiresAt\") VALUES (41, decode(repeat('0a', 32), 'hex'), now() + interval '1 day');");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0076_account_sessions_base.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"AccountSessions\" WHERE \"TokenHash\" IS NOT NULL AND \"BaseSessionId\" IS NULL;"));
+
+            // A row with a base session id and no hash is allowed once; a second one with the same id, one with both proofs and one with none are not.
+            await ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", \"BaseSessionId\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000b', now() + interval '1 day');");
+            foreach (var (insert, constraint) in new[]
+            {
+                ("\"BaseSessionId\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000b', now() + interval '1 day'", "UX_AccountSessions_BaseSessionId"),
+                ("\"BaseSessionId\", \"TokenHash\", \"ExpiresAt\") VALUES (41, '00000000-0000-0000-0000-00000000000c', decode(repeat('0b', 32), 'hex'), now() + interval '1 day'", "CK_AccountSessions_Proof"),
+                ("\"ExpiresAt\") VALUES (41, now() + interval '1 day'", "CK_AccountSessions_Proof"),
+            })
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, "INSERT INTO \"AccountSessions\" (\"AccountId\", " + insert + ");"));
+                Assert.AreEqual(constraint, error.ConstraintName);
+            }
+        }
+
+        [TestMethod]
+        public async Task DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AsApprovals()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(DevicePairingLimitsMigration_KeepsPairingsAndAttempts_AsApprovals));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await InsertWorkAsync(cs);
+            await ExecuteAsync(cs, """
+                INSERT INTO "DevicePairings" ("Code", "DevicePlatform", "ExpiresAt") VALUES ('123456', 'AndroidTV', now() + interval '10 minutes');
+                INSERT INTO "DevicePairingAttempts" ("AccountId") VALUES (41);
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0080_device_pairing_limits.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, Convert.ToInt64(await ScalarAsync(cs, "SELECT sum(\"FailedAttempts\") FROM \"DevicePairings\" WHERE \"Code\" = '123456';")));
+            Assert.AreEqual(1L, await ScalarAsync(cs, "SELECT count(*) FROM \"DevicePairingAttempts\" WHERE \"AccountId\" = 41 AND NOT \"IsLookUp\";"));
+        }
+
+        [TestMethod]
+        public async Task VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(VpnPerSourceMigration_KeepsEverySourceDirect_AndRefusesVpnForTheLanOnlyOnes));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (7, 'Indexer', 1, 'https://indexer.example.test', decode('00', 'hex')), (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source_providers.sql"))
+                + await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0078_vpn_per_source.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" WHERE "UseVpn" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "Providers" WHERE "UseVpn" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "InstanceSettings" WHERE "BrowserUseVpn" """));
+
+            // A source may choose VPN, a LAN-only one may not (the list is NetworkSources).
+            await ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "UseVpn" = TRUE WHERE "Id" = 7""");
+            await ExecuteAsync(cs, """UPDATE "Providers" SET "UseVpn" = TRUE WHERE "Key" = 'tmdb'""");
+            foreach (var type in NetworkSources.LanOnlyConnectionTypes)
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, $"""UPDATE "AcquisitionConnections" SET "AcquisitionConnectionTypeId" = {(int)type}, "UseVpn" = TRUE WHERE "Id" = 7"""));
+                Assert.AreEqual("AcquisitionConnections_UseVpn_check", error.ConstraintName);
+            }
+
+            foreach (var key in NetworkSources.LanOnlyProviderKeys)
+            {
+                var error = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, $"""UPDATE "Providers" SET "UseVpn" = TRUE WHERE "Key" = '{key}'"""));
+                Assert.AreEqual("Providers_UseVpn_check", error.ConstraintName);
+            }
+        }
+
+        [TestMethod]
+        public async Task DownloadSpeedSamplesMigration_AddsTheTable_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(DownloadSpeedSamplesMigration_AddsTheTable_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0079_download_speed_samples.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            await ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" ("ClientKey", "BucketStart", "ByteSum", "SampleCount") VALUES ('Sabnzbd-8', now(), 100, 2)""");
+
+            // One row per client and bucket, a sum that is never negative and a sample count above zero.
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" SELECT "ClientKey", "BucketStart", 1, 1 FROM "DownloadSpeedSamples" """));
+            Assert.AreEqual("DownloadSpeedSamples_pkey", twice.ConstraintName);
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" VALUES ('Usenet', now(), -1, 1)"""));
+            Assert.AreEqual("DownloadSpeedSamples_ByteSum_check", negative.ConstraintName);
+            var empty = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "DownloadSpeedSamples" VALUES ('Usenet', now(), 1, 0)"""));
+            Assert.AreEqual("DownloadSpeedSamples_SampleCount_check", empty.ConstraintName);
+        }
+
+        [TestMethod]
+        public async Task PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0085_playback_audio_sync.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackAudioSync" """));
+        }
+
+        [TestMethod]
+        public async Task VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var profiles = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0017_vpn_profiles.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0081_vpn_traffic_samples.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, profiles), Probe(3, sql)]).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """INSERT INTO "VpnProfiles" ("Id", "Name", "ProtectedConfiguration", "EndpointHost", "EndpointPort", "TunnelAddresses", "DnsServers", "HasIpv6Route") VALUES (1, 'Example', decode('00', 'hex'), 'vpn.example.com', 51820, ARRAY['192.0.2.2'], ARRAY['192.0.2.1'], FALSE)""");
+            await ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" VALUES (1, now(), 100, 50)""");
+
+            // One row per profile and bucket, never negative bytes, and the rows go with their profile.
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" SELECT "VpnProfileId", "BucketStart", 1, 1 FROM "VpnTrafficSamples" """));
+            Assert.AreEqual("VpnTrafficSamples_pkey", twice.ConstraintName);
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "VpnTrafficSamples" VALUES (1, now() - interval '1 hour', -1, 1)"""));
+            Assert.AreEqual("VpnTrafficSamples_ReceivedBytes_check", negative.ConstraintName);
+            await ExecuteAsync(cs, """DELETE FROM "VpnProfiles" WHERE "Id" = 1""");
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "VpnTrafficSamples" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                BEGIN;
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'reader', 'reader@example.test', 'Reader', 1);
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES (101, 41, 'Reader', 1);
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 101);
+                COMMIT;
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0083_audiobooks.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkEditions" WHERE "EditionFormatId" = 3"""));
+            Assert.AreEqual("AudioPlay", await ScalarAsync(cs, """SELECT "Key" FROM "EditionFormats" WHERE "Id" = 5"""));
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name IN ('PartNumber', 'PartTitle')"""));
+
+            // One place per profile, edition and volume, also without a volume; it goes with the edition.
+            await ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 5)""");
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 6)"""));
+            Assert.AreEqual("UX_ListeningProgress_Target", twice.ConstraintName);
+            await ExecuteAsync(cs, """DELETE FROM "WorkEditions" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
+        }
+
+        [TestMethod]
+        public async Task MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 6, 'Album');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title") VALUES (1, 501, 5, 1, 'Song'), (2, 501, 5, 2, 'Other');
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0091_music_facts.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkUnits" WHERE "DurationMs" IS NULL AND "RecordingId" IS NULL"""));
+
+            // A recording lies on several songs; a length is positive and an id has a uuid's shape.
+            await ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 1000, "RecordingId" = '11111111-0000-0000-0000-000000000001'""");
+            var length = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 0"""));
+            Assert.AreEqual("WorkUnits_DurationMs_check", length.ConstraintName);
+            var shape = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "RecordingId" = 'x'"""));
+            Assert.AreEqual("WorkUnits_RecordingId_check", shape.ConstraintName);
+            await ExecuteAsync(cs, """INSERT INTO "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds") VALUES (501, 2, '{1,3}')""");
+            await ExecuteAsync(cs, """DELETE FROM "Works" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "MusicAlbums" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 90).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 501, 1);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 501, 1, 2);
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Books', 3, '/books', FALSE);
+                INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Books', 3, 1, 'books');
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (1, 'book.m4b', 1, now(), 1, now());
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (801, 501);
+                DELETE FROM "WantedStateRequests";
+                """);
+
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null)).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT "WorkListStatusId"::bigint FROM "WorkListEntries" WHERE "Id" = 501"""));
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
+        }
+
+        [TestMethod]
+        public async Task PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes") VALUES (now() - interval '1 minute', 5, 100)""");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0089_performance_samples_network.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+
+            // The sample of before stays, with no network figure; a figure is never negative.
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "PerformanceSamples" WHERE "NetworkBytesPerSecond" IS NULL"""));
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now(), 6, 200, 1500)""");
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now() + interval '1 minute', 6, 200, -1)"""));
+            Assert.AreEqual("PerformanceSamples_NetworkBytesPerSecond_check", negative.ConstraintName);
+        }
+
+        // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
+        [TestMethod]
+        public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
+        {
+            var sql = File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0077_vpn_per_source_providers.sql"))
+                + File.ReadAllText(Path.Combine(RepositoryRoot(), "database", "migrations", "0078_vpn_per_source.sql"));
+            var types = System.Text.RegularExpressions.Regex.Match(sql, @"""AcquisitionConnectionTypeId"" NOT IN \(([\d, ]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(int.Parse);
+            var keys = System.Text.RegularExpressions.Regex.Match(sql, @"""Key"" NOT IN \(([^)]+)\)").Groups[1].Value.Split(',', StringSplitOptions.TrimEntries).Select(key => key.Trim('\''));
+            CollectionAssert.AreEquivalent(NetworkSources.LanOnlyConnectionTypes.Select(type => (int)type).ToArray(), types.ToArray());
+            CollectionAssert.AreEquivalent(NetworkSources.LanOnlyProviderKeys.ToArray(), keys.ToArray());
+        }
+
         [TestMethod]
         public void Migrations_AreEmbeddedFromTheMigrationsFolder_ContiguousFromTwo()
         {

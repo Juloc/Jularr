@@ -310,7 +310,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Redirect, signedIn.StatusCode);
 
             // Folder moves preserve URLs.
-            foreach (var path in new[] { "/", "/Details/101", "/Favorites", "/Settings", "/Account/Profiles", "/Account/Sessions", "/Account/Logout" })
+            foreach (var path in new[] { "/", "/Details/101", "/Favorites", "/Settings", "/Account/Sessions", "/Account/Logout" })
             {
                 using var page = await host.SendAsync(HttpMethod.Get, path);
                 Assert.AreEqual(HttpStatusCode.OK, page.StatusCode, path);
@@ -687,41 +687,33 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Razor_ProfileSelection_RotatesSessionAndRejectsPinAndForeignProfiles()
+        public async Task Razor_SignIn_GoesStraightToTheMainProfile_AndTheProfilePagesAreGone()
         {
             await using var host = await Host.CreateAsync(razor: true);
             await host.Fixture.RunSqlAsync("INSERT INTO \"Profiles\" (\"Id\", \"OwnerAccountId\", \"DisplayName\", \"UiLocaleId\") VALUES (303, 41, 'Second profile', 2); INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (41, 303)");
             using var login = await host.SendAsync(HttpMethod.Get, "/Account/Login");
             using var signedIn = await host.SendAsync(HttpMethod.Post, "/Account/Login", Form(await login.Content.ReadAsStringAsync(), ("Username", "a@example.test"), ("Password", "test-password-123")));
             Assert.AreEqual(HttpStatusCode.Redirect, signedIn.StatusCode);
-            StringAssert.Contains(signedIn.Headers.Location!.OriginalString, "/Account/Profiles");
-            var oldCookies = new Dictionary<string, string>(host.Cookies);
+            Assert.AreEqual("/", signedIn.Headers.Location!.OriginalString);
 
-            using var picker = await host.SendAsync(HttpMethod.Get, "/Account/Profiles?returnUrl=%2FSettings");
-            var html = await picker.Content.ReadAsStringAsync();
-            Assert.AreEqual(HttpStatusCode.OK, picker.StatusCode);
-            StringAssert.Contains(html, "Second profile");
-            Assert.IsFalse(html.Contains("Profile B", StringComparison.Ordinal));
-            using var foreign = await host.SendAsync(HttpMethod.Post, "/Account/Profiles", Form(html, ("ProfileId", "202")));
-            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
-
-            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"PinHash\" = 'selection-guard', \"PinLength\" = 4 WHERE \"Id\" = 303");
-            using var locked = await host.SendAsync(HttpMethod.Post, "/Account/Profiles", Form(html, ("ProfileId", "303")));
-            Assert.AreEqual(HttpStatusCode.Forbidden, locked.StatusCode);
-            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"RotationRevision\" = 1"));
-            await host.Fixture.RunSqlAsync("UPDATE \"Profiles\" SET \"PinHash\" = NULL, \"PinLength\" = NULL WHERE \"Id\" = 303");
-
-            using var selected = await host.SendAsync(HttpMethod.Post, "/Account/Profiles?returnUrl=%2FSettings", Form(html, ("ProfileId", "303")));
-            Assert.AreEqual(HttpStatusCode.Redirect, selected.StatusCode);
-            Assert.AreEqual("/Settings", selected.Headers.Location!.OriginalString);
+            // The session carries the main profile (its own first, then the oldest), never the second one.
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"AccountId\" = 41 AND \"ActiveProfileId\" = 101"));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"ActiveProfileId\" = 303"));
             using var settings = await host.SendAsync(HttpMethod.Get, "/Settings");
-            StringAssert.Contains(await settings.Content.ReadAsStringAsync(), "Second profile");
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"ActiveProfileId\" = 303 AND \"RotationRevision\" = 2"));
+            var html = await settings.Content.ReadAsStringAsync();
+            Assert.AreEqual(HttpStatusCode.OK, settings.StatusCode, html);
+            Assert.IsFalse(html.Contains("Second profile", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("/Account/Profiles", StringComparison.Ordinal));
 
-            host.Cookies.Clear();
-            foreach (var cookie in oldCookies) host.Cookies.Add(cookie.Key, cookie.Value);
-            using var stale = await host.SendAsync(HttpMethod.Get, "/Settings");
-            Assert.AreEqual(HttpStatusCode.Redirect, stale.StatusCode);
+            // The picker, the PIN page and the profile form are gone: their addresses answer 404.
+            foreach (var address in new[] { "/Account/Profiles", "/Account/Profiles?returnUrl=%2FSettings", "/Account/Profiles/Pin?profileId=101", "/Account/Profiles/New" })
+            {
+                using var gone = await host.SendAsync(HttpMethod.Get, address);
+                Assert.AreEqual(HttpStatusCode.NotFound, gone.StatusCode, address);
+            }
+
+            using var posted = await host.SendAsync(HttpMethod.Post, "/Account/Profiles", Form(html, ("ProfileId", "303")));
+            Assert.AreEqual(HttpStatusCode.NotFound, posted.StatusCode);
         }
 
         [TestMethod]

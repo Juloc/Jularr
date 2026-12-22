@@ -1,0 +1,79 @@
+# Music
+
+Plan for issue #1022 on today's `dev` (2026-12-21). Audiobooks have their own plan ([audiobooks.md](audiobooks.md)); the player, the bar and the queue are built once for both.
+The state below was read from the code, not from running it.
+
+## What is there
+
+| Part | State |
+| --- | --- |
+| Albums | An album is a work (MusicBrainz release group), its tracks are units with disc and number. It has its kind and up to five genres, a song its length and recording id; albums imported earlier get them from the metadata job, a few at a time. Search, import, cover (Cover Art Archive, else the picture in the file), refresh and Discover work. |
+| Scan | Files whose tags name the release group find their album; AcoustID for untagged folders. Other tags are not used. |
+| Getting music | Request, search (category 3000), judging, profiles, import and the takeover from Lidarr work for albums. |
+| Playback | Direct play and conversion, next track of the album, chapters, Media Session in the old player. |
+| Missing for a listener | Player on base, queue, shuffle, repeat, artist page, playlists, liked songs, history, gapless and even loudness, background play on the phone. |
+| Missing for the admin | Assigning files to tracks, artists to follow, kind of release (album, single, live), quality read from the file. |
+
+## Traps to remove first
+
+1. One single file makes a whole album count as present, so the rest is never searched again.
+2. Search and RSS take every 3xxx category as music, audiobooks (3030) included, and `.m4b` counts as music.
+3. A half-played song lands in "Continue" and starts in the middle.
+
+## Model
+
+- **Artist:** the person that exists already (role Artist, MusicBrainz id). New table `MusicArtists`: picture, kind, whether new releases are followed and which kinds. New table `MusicArtistReleases`: the discography as MusicBrainz names it, with the work once it is imported. So the artist page shows albums we lack without importing them.
+- **Album:** the work, plus kind (album, EP, single; live, compilation, soundtrack), genres, and the edition whose tracklist is used.
+- **Song:** the unit, plus length and recording id. A file is bound by recording id, else disc and number, else title and length; what stays unclear is shown to the admin. An incomplete album plays what is there.
+- **Listening:** a song has no resume place. A play counts from half its length or four minutes (`MusicPlays`). "Recently played" shows albums, artists and playlists.
+- **Queue:** one per profile (`PlayQueues`): songs in order, place, shuffle, repeat. It is kept on the server, so the phone goes on where the PC stopped. An audiobook is a queue of its own and never mixes with songs.
+- **Playlists and liked songs:** per profile, songs across albums. A playlist can be shared with the household.
+- **Loudness:** ReplayGain from the tags, applied when played; the file is never changed.
+
+## Slices
+
+Each is a branch from `dev`, under about 500 changed lines, with tests. B = backend, A = admin and getting, W = web on base, P = phone.
+
+| | Slice | Page |
+| --- | --- | --- |
+| B1 | Binding files to songs (recording id, disc and number, title and length), incomplete and larger editions, "present" per song; `.m4b` and 3030 are no longer music | no |
+| B2 | Kind, genres, song length and recording id from MusicBrainz, filled in for albums we have | no |
+| B3 | Artists: table, picture, discography as a background job at MusicBrainz's pace; API for list, artist, albums | no |
+| B4 | Queue, shuffle, repeat, plays, recently played; a song no longer lands in "Continue" | no |
+| B5 | Playlists and liked songs with API | no |
+| A1 | Work page: assign files to songs by hand, choose the edition, see what is missing | admin |
+| A2 | Follow an artist: new releases become wanted, by kind | admin |
+| A3 | Quality from the file itself (codec, bit depth, rate) for limit and upgrade; judging by year, edition and number of songs | no |
+| W1 | Player and bar on base, shared with audiobooks: queue, shuffle, repeat, sleep timer, speed, keys, Media Session | yes |
+| W2 | Music start, albums, songs | yes |
+| W3 | Album and artist page | yes |
+| W4 | Playlists, liked songs | yes |
+| P1 | Phone: music and audiobooks with background play, lock screen, download for on the way | yes |
+| later | Gapless and crossfade, mixes, lyrics, scrobbling, TV | yes |
+
+B1, so far: a file is bound to a song by its recording id, else by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file. Category 3030 is no music in the album search, RSS and judging (a release filed there is refused), and `.m4b` is no music in import and in a music library's scan; what was taken before stays.
+
+B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
+
+B4, as built (all under `/api/v1/music`, the profile's own data):
+
+- `GET /queue`: version, current item, place, shuffle, repeat (1 none, 2 all, 3 one) and the songs in play order. A song whose file is gone stays, without `mediaAssetId`.
+- `PUT /queue` starts one from `albumWorkId` (its songs with a file) or `workUnitIds`, with `startWorkUnitId`, `shuffle`, `source`. `POST /queue/items` adds (`next` or at the end), `PUT /queue/items/{itemId}` moves before `beforeItemId`, `DELETE` takes out, `DELETE /queue` empties.
+- `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins.
+- `GET /albums/{workId}/songs`: every song, with or without a file. `GET /recent?page=&pageSize=`: albums played, latest first.
+- A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
+- A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.
+
+Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
+
+## Getting audiobooks (belongs to slice 12 of audiobooks.md)
+
+- "Request" on a book asks for what: e-book, audiobook, or both, with the language. The wish is kept per kind, so an e-book never fulfils a wish for the audiobook.
+- Search in category 3030; judged by title, author, language, unabridged or abridged, narrator, and size against length.
+- Import takes a folder with parts through the same recognition as the library scan.
+- The admin sees and corrects: book, volume, narrators, order of the parts, and files that found no book.
+
+## Decisions
+
+- 2026-12-22, the owner: the look is that of the second pictures (chapters and songs as a calm list, a sheet of buttons for the sleep timer, the page head of the details page, one bar at the bottom while something plays: joined with the menu on a phone, with the cover's ring as progress; a wide player bar on a computer). Audiobooks have a menu entry of their own between books and music, as drawn.
+- Open: whether following an artist fetches new albums at once or proposes them (proposed: propose, with a switch per artist), and whether fanart.tv is asked for artist pictures besides Wikimedia (proposed: Wikimedia only at first).

@@ -4,47 +4,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
@@ -53,7 +38,6 @@ import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
-import de.juloc.jularr.core.model.EpisodeSummary
 import java.net.URI
 
 @Composable
@@ -87,9 +71,6 @@ internal fun TvInput(
     onValueChange: (String) -> Unit,
     label: String,
     placeholder: String,
-    password: Boolean = false,
-    onFocusChanged: ((Boolean) -> Unit)? = null,
-    focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -100,11 +81,6 @@ internal fun TvInput(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            visualTransformation = if (password) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
             textStyle = TextStyle(
                 color = if (focused) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
@@ -113,11 +89,7 @@ internal fun TvInput(
             // A quiet pill that turns bright while the remote is on it, like the search field; no frame.
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .onFocusChanged {
-                    focused = it.isFocused
-                    onFocusChanged?.invoke(it.isFocused)
-                }
+                .onFocusChanged { focused = it.isFocused }
                 // A text field keeps the D-pad for its cursor; up and down must still leave it.
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -146,148 +118,6 @@ internal fun TvInput(
     }
 }
 
-@Composable
-internal fun TvFilterChipRow(
-    selected: TvContentFilter,
-    focusMemory: TvFocusMemory,
-    screenKey: String,
-    onSelect: (TvContentFilter) -> Unit,
-) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-    ) {
-        items(TvContentFilter.visible) { filter ->
-            val focusRequester = remember(filter) { FocusRequester() }
-            LaunchedEffect(filter) {
-                if (focusMemory.recall(screenKey) == "filter:${filter.name}") {
-                    runCatching { focusRequester.requestFocus() }
-                }
-            }
-            TvPillTab(
-                text = tvString(filter.labelRes),
-                selected = filter == selected,
-                onClick = { onSelect(filter) },
-                modifier = Modifier.focusRequester(focusRequester),
-                onFocused = { focusMemory.remember(screenKey, "filter:${filter.name}") },
-            )
-        }
-    }
-}
-
-/** A tab as a quiet pill: bright while focused, softly filled while selected, plain text otherwise. */
-@Composable
-internal fun TvPillTab(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onFocused: () -> Unit = {},
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .reportFocus { hasFocus ->
-                focused = hasFocus
-                if (hasFocus) onFocused()
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                when {
-                    focused -> scheme.inverseSurface
-                    selected -> scheme.surfaceVariant
-                    else -> Color.Transparent
-                },
-            )
-            .selectable(selected = selected, interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        val color = when {
-            focused -> scheme.inverseOnSurface
-            selected -> scheme.onSurface
-            else -> scheme.onSurfaceVariant
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-            Text(text = text, style = MaterialTheme.typography.labelLarge, color = color)
-        }
-    }
-}
-
-@Composable
-internal fun TvInfoPill(text: String) {
-    Box(
-        modifier = Modifier
-            .background(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.small,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
-internal fun formatEpisodePosition(valueMs: Long): String {
-    val totalSeconds = valueMs.coerceAtLeast(0) / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
-    }
-}
-
-@Composable
-internal fun EpisodeButton(
-    episode: EpisodeSummary,
-    onClick: () -> Unit,
-) {
-    Button(
-        enabled = episode.hasMedia,
-        onClick = onClick,
-        modifier = Modifier
-            .width(240.dp)
-            .height(112.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    tvString(R.string.tv_episode_number, episode.number),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                if (episode.hasJapaneseLearningSubtitle) {
-                    Text(
-                        tvString(R.string.tv_episode_japanese_label),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            Text(
-                episode.title,
-                maxLines = 2,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (!episode.hasMedia) {
-                Text(
-                    tvString(R.string.tv_episode_status_media_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
-}
-
 internal data class TvArtworkSource(
     val url: String,
     val authenticated: Boolean,
@@ -311,7 +141,9 @@ internal fun TvArtwork(
         modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
-        if (source == null) {
+        // A picture that cannot be loaded shows the first letter too, never an empty box.
+        var failed by remember(source) { mutableStateOf(false) }
+        if (source == null || failed) {
             Text(
                 text = contentDescription
                     ?.trim()
@@ -324,29 +156,28 @@ internal fun TvArtwork(
             return@Box
         }
 
-        val request = remember(source, requestHeaders) {
-            val builder = ImageRequest.Builder(context)
-                .data(source.url)
-
-            if (source.authenticated && requestHeaders.isNotEmpty()) {
-                val headers = NetworkHeaders.Builder().also { network ->
-                    requestHeaders.forEach { (name, value) ->
-                        network.set(name, value)
-                    }
-                }.build()
-                builder.httpHeaders(headers)
-            }
-
-            builder.build()
-        }
+        val request = remember(source, requestHeaders) { artworkRequest(context, source, requestHeaders) }
 
         AsyncImage(
             model = request,
             contentDescription = contentDescription,
             modifier = Modifier.fillMaxSize(),
             contentScale = contentScale,
+            onError = { failed = true },
         )
     }
+}
+
+/** The image request for [source], with the device's token where the picture is the server's own. */
+internal fun artworkRequest(context: android.content.Context, source: TvArtworkSource, requestHeaders: Map<String, String>): ImageRequest {
+    val builder = ImageRequest.Builder(context).data(source.url)
+    if (source.authenticated && requestHeaders.isNotEmpty()) {
+        val headers = NetworkHeaders.Builder().also { network ->
+            requestHeaders.forEach { (name, value) -> network.set(name, value) }
+        }.build()
+        builder.httpHeaders(headers)
+    }
+    return builder.build()
 }
 
 internal fun resolveArtworkSource(

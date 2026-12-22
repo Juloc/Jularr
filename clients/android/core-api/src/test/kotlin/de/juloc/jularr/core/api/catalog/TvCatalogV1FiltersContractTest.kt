@@ -10,16 +10,13 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicReference
 
 class TvCatalogV1FiltersContractTest {
-    @Test fun serverFilteringUsesV1QueryPropertiesAndRealWatchlistCount() {
+    @Test fun serverFilteringUsesV1QueryProperties() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val libraryUri = AtomicReference<String>()
         val watchlistUri = AtomicReference<String>()
         server.createContext("/api/v1/library") {
             libraryUri.set(it.requestURI.rawQuery)
             it.respond("""{"items":[],"page":3,"pageSize":24}""")
-        }
-        server.createContext("/api/v1/watchlist/count") {
-            it.respond("""{"total":61}""")
         }
         server.createContext("/api/v1/watchlist") {
             watchlistUri.set(it.requestURI.rawQuery)
@@ -34,7 +31,6 @@ class TvCatalogV1FiltersContractTest {
             )
             runBlocking {
                 assertEquals(3, api.libraryFiltered(page = 3, pageSize = 24, filters = filters.copy(progressStateId = null), query = "Anime").page)
-                assertEquals(61, api.watchlistCount())
                 assertTrue(api.watchlistFiltered(page = 1, pageSize = 20, filters = filters).items.isEmpty())
             }
             assertEquals(
@@ -54,7 +50,15 @@ class TvCatalogV1FiltersContractTest {
         assertTrue(runCatching { TvCatalogV1Filters(releaseYearFrom = 2027, releaseYearTo = 2020) }.isFailure)
         assertTrue(runCatching { TvCatalogV1Filters(mediaTypeIds = listOf(-2)) }.isFailure)
         assertTrue(runCatching { TvCatalogV1Filters(progressStateId = 5) }.isFailure)
-        assertTrue(runCatching { TvCatalogV1Routes.libraryFiltered(1, 25, TvCatalogV1Filters(progressStateId = 2)) }.isFailure)
+        assertEquals(
+            "/api/v1/library?page=1&pageSize=25&progressStateId=1&genres=Slice+of+Life",
+            TvCatalogV1Routes.libraryFiltered(1, 25, TvCatalogV1Filters(progressStateId = 1, genres = listOf("Slice of Life"))),
+        )
+        assertEquals(
+            "/api/v1/library/filter-options?mediaSubtypeIds=1",
+            TvCatalogV1Routes.libraryFilterOptions(TvCatalogV1Filters(mediaSubtypeIds = listOf(1))),
+        )
+        assertTrue(runCatching { TvCatalogV1Routes.watchlistFiltered(1, 25, TvCatalogV1Filters(genres = listOf("Drama"))) }.isFailure)
         assertEquals(
             "/api/v1/watchlist?page=1&pageSize=25&progressStateId=3",
             TvCatalogV1Routes.watchlistFiltered(1, 25, TvCatalogV1Filters(progressStateId = 3)),

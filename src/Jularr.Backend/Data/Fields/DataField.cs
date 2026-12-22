@@ -490,6 +490,9 @@ namespace Jularr.Backend.Data.Fields
         // "de, en" from one text field becomes ["de", "en"].
         public bool SplitsCommas { get; init; }
 
+        // Parallel lists where a part may be missing: an empty entry is then allowed.
+        public bool AllowBlankItems { get; init; }
+
         public override object? Normalize(object? value) => value is not string[] values ? value
             : SplitsCommas ? values.SelectMany<string?, string?>(item => item is null ? new string?[] { null } : item.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToArray()
             : values.Select(item => (string?)_element.Normalize(item)).ToArray();
@@ -504,6 +507,11 @@ namespace Jularr.Backend.Data.Fields
 
             foreach (var item in values)
             {
+                if (AllowBlankItems && item.Length == 0)
+                {
+                    continue;
+                }
+
                 _element.Validate(item, name);
             }
         }

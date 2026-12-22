@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Admin.Acquisition.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
@@ -45,16 +46,18 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         private static readonly TimeSpan IndexerTimeout = TimeSpan.FromSeconds(15);
         private readonly NewznabClient _newznab;
         private readonly NyaaClient _nyaa;
+        private readonly RoutedClients _routes;
         private readonly IndexerSearchOffers _offers;
         private readonly IDataProtector _protector;
         private readonly TimeProvider _time;
         private readonly ILogger<SearchIndexersV1> _logger;
 
-        internal SearchIndexersV1(NewznabClient newznab, NyaaClient nyaa, IndexerSearchOffers offers, IDataProtectionProvider protection, TimeProvider time, ILogger<SearchIndexersV1> logger)
+        internal SearchIndexersV1(NewznabClient newznab, NyaaClient nyaa, RoutedClients routes, IndexerSearchOffers offers, IDataProtectionProvider protection, TimeProvider time, ILogger<SearchIndexersV1> logger)
         {
             _logger = logger;
             _newznab = newznab;
             _nyaa = nyaa;
+            _routes = routes;
             _offers = offers;
             _time = time;
             _protector = protection.CreateProtector(AcquisitionConnectionInput.ProtectorPurpose);
@@ -71,6 +74,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             var chosen = Data.IndexerIds.ToHashSet();
             var sources = IndexerSearch.Sources(connections).Where(connection => chosen.Count == 0 || chosen.Contains(connection.Id)).ToArray();
             var query = IndexerSearchQuery.Parse(Data.IndexerSearchTypeId, Data.Query);
+            // Read once, before the indexers are asked at the same time: a context runs one batch at a time.
+            var routeScope = await _routes.ReadScopeAsync(Context, sources.Any(source => source.UseVpn), CancellationToken);
             var found = new ConcurrentBag<(ReleaseOffer Offer, NewznabItem? Item, NyaaEntry? Entry)>();
             var statuses = new ConcurrentDictionary<long, IndexerSearchStatusV1>();
             await Parallel.ForEachAsync(sources, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, sources.Length), CancellationToken = CancellationToken }, async (source, ct) =>
@@ -82,11 +87,16 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 {
                     try
                     {
-                        answer = (await AskAsync(source, query, found, timeout.Token), null);
+                        answer = (await AskAsync(routeScope, source, query, found, timeout.Token), null);
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                     {
                         answer = (null, "source_timeout");
+                    }
+                    catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
+                    {
+                        // A source that chose VPN has no tunnel: it is not asked directly, and its use is not recorded.
+                        answer = (null, lost.ReasonKey);
                     }
                     catch (NewznabException exception)
                     {
@@ -110,7 +120,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             // Every indexer asked records its use; one left out for its limit was not asked.
             await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                foreach (var status in statuses.Values.Where(status => status.ErrorKey != "acquisition_query_limit_reached" && status.ErrorKey != "category_not_offered"))
+                foreach (var status in statuses.Values.Where(status => status.ErrorKey is not ("acquisition_query_limit_reached" or "category_not_offered" or "vpn_unavailable")))
                 {
                     await ctx.RecordIndexerUseAsync(new IndexerUseData(status.Id, 1, status.ErrorKey is null), ct);
                 }
@@ -125,7 +135,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         }
 
         // One page of one indexer; the number of its releases.
-        private async Task<int> AskAsync(AcquisitionConnectionData source, IndexerSearchQuery query, ConcurrentBag<(ReleaseOffer, NewznabItem?, NyaaEntry?)> found, CancellationToken ct)
+        private async Task<int> AskAsync(RouteScope routeScope, AcquisitionConnectionData source, IndexerSearchQuery query, ConcurrentBag<(ReleaseOffer, NewznabItem?, NyaaEntry?)> found, CancellationToken ct)
         {
             if (!AcquisitionConnectionLogic.HasQueries(source, 0)) throw new IndexerSkippedException("acquisition_query_limit_reached");
             var offered = IndexerSearch.Categories(source);
@@ -135,7 +145,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             {
                 // The torrent index has no pages: its one answer is the first page.
                 if (Data.Offset > 0) return 0;
-                var entries = (await _nyaa.SearchAsync(new Uri(source.HttpAddress.TrimEnd('/') + "/"), query.Words(), ["0_0"], ct))
+                using var nyaaRoute = await _routes.OpenAsync(routeScope, source.UseVpn, _nyaa, ct);
+                var entries = (await nyaaRoute.Client.SearchAsync(new Uri(source.HttpAddress.TrimEnd('/') + "/"), query.Words(), ["0_0"], ct))
                     .Where(entry => categories.Length == 0 || categories.Any(category => category / 1000 == IndexerSearch.NyaaCategory(entry.Category) / 1000)).Take(Data.Limit).ToArray();
                 foreach (var entry in entries)
                 {
@@ -151,11 +162,12 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             var (mode, text, parameters) = query.For(capabilities);
             var limit = Math.Min(Data.Limit, capabilities?.MaximumLimit ?? Data.Limit);
             var connection = new NewznabConnection(source.HttpAddress, AcquisitionConnectionInput.IndexerKey(_protector, source.ProtectedApiKey));
-            var items = await _newznab.SearchAsync(connection, new NewznabQuery(mode, text, [.. parameters, new("extended", "1")], categories, limit, Data.Offset), ct);
+            using var route = await _routes.OpenAsync(routeScope, source.UseVpn, _newznab, ct);
+            var items = await route.Client.SearchAsync(connection, new NewznabQuery(mode, text, [.. parameters, new("extended", "1")], categories, limit, Data.Offset), ct);
             foreach (var item in items)
             {
                 found.Add((new ReleaseOffer(TextLimit.Cut(item.Title, 1000)!, source.Id, source.Name, source.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt, ["search"])
-                    { IndexerFlags = item.IndexerFlags, Transport = IndexerSearch.IsTorrent(item.DownloadUri) ? DownloadTransport.Torrent : DownloadTransport.Usenet }, item, null));
+                    { IndexerFlags = item.IndexerFlags, IsAudiobook = item.IsAudiobook, Transport = IndexerSearch.IsTorrent(item.DownloadUri) ? DownloadTransport.Torrent : DownloadTransport.Usenet }, item, null));
             }
 
             return items.Count;
@@ -175,10 +187,12 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
     public sealed class ReadIndexerReleaseFileV1 : AdminService<IndexerReleaseParametersV1, NoData>
     {
         private readonly NewznabClient _newznab;
+        private readonly RoutedClients _routes;
         private readonly IndexerSearchOffers _offers;
 
-        internal ReadIndexerReleaseFileV1(NewznabClient newznab, IndexerSearchOffers offers)
+        internal ReadIndexerReleaseFileV1(NewznabClient newznab, RoutedClients routes, IndexerSearchOffers offers)
         {
+            _routes = routes;
             _newznab = newznab;
             _offers = offers;
         }
@@ -198,10 +212,28 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
 
             // Jularr fetches the file; the indexer's link never reaches the browser.
             var torrent = offer.Transport == DownloadTransport.Torrent;
+            // The indexer that offered the release decides the route; one that chose VPN is fetched through its tunnel only.
+            // An indexer that is gone cannot say how to reach it: the release is refused, never fetched directly.
+            var useVpn = offer.ConnectionId > 0 && await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                try
+                {
+                    return (await ctx.ReadAcquisitionConnectionAsync(offer.ConnectionId, ct)).UseVpn;
+                }
+                catch (KeyNotFoundException)
+                {
+                    throw new DataValidationException(nameof(IndexerReleaseParametersV1.ReleaseId), "indexer_removed");
+                }
+            }, CancellationToken, SqlAccessMode.ReadOnly);
             try
             {
-                return new IndexerReleaseFileV1(await _newznab.ReadFileAsync(address, CancellationToken), IndexerSearch.FileName(offer.Title, torrent ? ".torrent" : ".nzb"),
+                using var route = await _routes.OpenAsync(Context, useVpn, _newznab, CancellationToken);
+                return new IndexerReleaseFileV1(await route.Client.ReadFileAsync(address, CancellationToken), IndexerSearch.FileName(offer.Title, torrent ? ".torrent" : ".nzb"),
                     torrent ? "application/x-bittorrent" : "application/x-nzb");
+            }
+            catch (Exception exception) when (RoutedClients.TunnelLost(exception) is { } lost)
+            {
+                throw new ServiceUnavailableException(lost.ReasonKey);
             }
             catch (NewznabException exception)
             {
@@ -362,7 +394,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         }
 
         // The kind a release's category names, for the quality read from its name.
-        private static AcquisitionKind? Kind(IReadOnlyList<int> categories) => categories.Count == 0 ? null : categories[0] switch
+        private static AcquisitionKind? Kind(IReadOnlyList<int> categories) => categories.Count == 0 ? null
+            : categories.Contains(NewznabItem.AudiobookCategory) ? AcquisitionKind.Audiobook : categories[0] switch
         {
             5070 => AcquisitionKind.Anime,
             >= 5000 and < 6000 => AcquisitionKind.Tv,

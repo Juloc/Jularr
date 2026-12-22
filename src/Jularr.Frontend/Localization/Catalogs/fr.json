@@ -304,38 +304,6 @@
    "Your registration request is awaiting administrator approval.",
    "Votre demande d'inscription attend l'approbation d'un administrateur."
   ],
-  "account.profile.required": [
-   "Choose a profile before changing profile settings.",
-   "Choisissez un profil avant de modifier les réglages du profil."
-  ],
-  "account.profile.title": [
-   "Choose a profile",
-   "Choisir un profil"
-  ],
-  "account.profile.choose": [
-   "Use profile: ",
-   "Utiliser le profil : "
-  ],
-  "account.profile.locked": [
-   "PIN protected",
-   "Protégé par un code PIN"
-  ],
-  "account.profile.pin": [
-   "PIN",
-   "Code PIN"
-  ],
-  "account.profile.pin.submit": [
-   "Unlock",
-   "Déverrouiller"
-  ],
-  "profile.pin.save": [
-   "Save PIN",
-   "Enregistrer le code PIN"
-  ],
-  "account.profile.add": [
-   "Add profile",
-   "Ajouter un profil"
-  ],
   "request.quality": [
    "Quality",
    "Qualité"
@@ -435,30 +403,6 @@
   "request.rule.inheritDefault": [
    "Default ({0})",
    "Par défaut ({0})"
-  ],
-  "account.profile.create": [
-   "Create profile",
-   "Créer un profil"
-  ],
-  "profile.delete.warning": [
-   "Deleting removes this profile's progress and lists and cancels its open requests. This cannot be undone.",
-   "La suppression efface la progression et les listes de ce profil et annule ses demandes en cours. Cette action est irréversible."
-  ],
-  "profile.delete.confirm": [
-   "Delete permanently",
-   "Supprimer définitivement"
-  ],
-  "profile.pin.remove": [
-   "Remove PIN",
-   "Supprimer le code PIN"
-  ],
-  "admin.accounts.profilePinReset": [
-   "Reset PIN",
-   "Réinitialiser le code PIN"
-  ],
-  "account.profile.empty": [
-   "No profiles are assigned to this account.",
-   "Aucun profil n'est attribué à ce compte."
   ],
   "session.current": [
    "Current session",
@@ -635,26 +579,6 @@
   "admin.accounts.sessionWarning": [
    "Role or status changes end this account's existing sessions. Enabling an account does not verify its email address.",
    "Un changement de rôle ou de statut met fin aux sessions existantes de ce compte. L'activation d'un compte ne vérifie pas son adresse e-mail."
-  ],
-  "admin.accounts.profileId": [
-   "Existing profile ID",
-   "ID d'un profil existant"
-  ],
-  "admin.accounts.profiles": [
-   "Assigned profiles",
-   "Profils attribués"
-  ],
-  "admin.accounts.profileAdd": [
-   "Assign profile access",
-   "Attribuer l'accès au profil"
-  ],
-  "admin.accounts.profileRemove": [
-   "Remove profile access and end affected sessions",
-   "Retirer l'accès au profil et mettre fin aux sessions concernées"
-  ],
-  "admin.accounts.profileOwned": [
-   "Owned profile: its ownership link cannot be removed here.",
-   "Profil propre : le lien de propriété ne peut pas être retiré ici."
   ],
   "admin.providers.title": [
    "Providers",
@@ -1655,10 +1579,6 @@
   "hint.ProfileFields.UiLocaleId.info": [
    "Language of the interface and of titles and summaries where a translation exists.",
    "Langue de l'interface, ainsi que des titres et résumés lorsqu'une traduction existe."
-  ],
-  "hint.ProfilePinFields.Pin.info": [
-   "Three to six digits asked when switching to this profile.",
-   "Trois à six chiffres demandés lors du passage à ce profil."
   ],
   "hint.AuthenticationFields.NewPassword.info": [
    "At least 12 characters; a passphrase of several words is easiest to remember.",
@@ -5488,10 +5408,6 @@
    "Book processing and reader",
    "Traitement des livres et lecteur"
   ],
-  "instance.module.Profiles": [
-   "Several profiles per account",
-   "Plusieurs profils par compte"
-  ],
   "instance.module.Emulation": [
    "Retro games in the browser",
    "Jeux rétro dans le navigateur"
@@ -6184,10 +6100,6 @@
    "This item is still in use.",
    "Cet élément est encore utilisé."
   ],
-  "errors.validation.invalid_pin": [
-   "The PIN is incorrect.",
-   "Le code PIN est incorrect."
-  ],
   "errors.validation.request_limit": [
    "You have reached your request limit for now.",
    "Vous avez atteint votre limite de demandes pour le moment."
@@ -6195,18 +6107,6 @@
   "errors.validation.request_media_blocked": [
    "Your request rule does not allow this kind of media.",
    "Votre règle de demande n'autorise pas ce type de média."
-  ],
-  "errors.validation.profile_limit": [
-   "An account can own up to ten profiles.",
-   "Un compte peut posséder jusqu'à dix profils."
-  ],
-  "errors.validation.invalid_pin_format": [
-   "The PIN must have three to six digits.",
-   "Le code PIN doit comporter trois à six chiffres."
-  ],
-  "errors.validation.pin_locked": [
-   "Too many incorrect PINs. Please try again in a minute.",
-   "Trop de codes PIN incorrects. Veuillez réessayer dans une minute."
   ],
   "errors.validation.duplicate_value": [
    "This value is already in use.",
@@ -6224,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Un profil conserve au plus 200 signets par livre."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Un jeu conserve au plus 30 états sauvegardés. Supprimez-en un d'abord."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Ces unités appartiennent déjà à une autre section."

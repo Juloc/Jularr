@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- the tests are short; a cancellation token on every call adds nothing -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- the backend checks a language code against the machine's cultures, which an invariant host does not have: every language read or added would fail (the old host runs with them) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <ProjectReference Include="..\..\src\Jularr.Web\Jularr.Web.csproj" />
+  </ItemGroup>
+</Project>

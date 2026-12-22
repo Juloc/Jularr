@@ -21,7 +21,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Jularr.Frontend.Pages.Admin.Jobs
 {
-    // The Schedule of the Jobs entry: every background job with its state and the Owner's controls, and below it what Jularr's own tasks did; both are lists of the shared list kit.
+    // The Schedule of the Maintenance entry: every background job with its state and the Owner's controls, and below it what Jularr's own tasks did; both are lists of the shared list kit.
     // What runs, waits or needs help now is the entry's Tasks page.
     public sealed class JobsModel(ReadWorkerJobsV1 read, ReadBookTranslationProgressV1 readTranslation, PauseWorkerJobV1 pause, RunWorkerJobV1 run, SetWorkerJobUseV1 use, ReadActivityV1 readHistory, ReadHealthV1 readHealth, FrontendAssets assets, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
@@ -63,6 +63,7 @@ namespace Jularr.Frontend.Pages.Admin.Jobs
             ["recognition"] = ("text-select", UiTone.Accent),
             ["catalog"] = ("globe", UiTone.Warning),
             ["discoverFeeds"] = ("globe", UiTone.Warning),
+            ["discoverTaste"] = ("globe", UiTone.Warning),
             ["resources"] = ("pulse", UiTone.Accent),
             ["health"] = ("status", UiTone.Success)
         };

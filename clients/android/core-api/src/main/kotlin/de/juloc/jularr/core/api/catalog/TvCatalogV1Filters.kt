@@ -12,6 +12,8 @@ data class TvCatalogV1Filters(
     val releaseYearFrom: Int? = null,
     val releaseYearTo: Int? = null,
     val progressStateId: Int? = null,
+    /** Library only: a title needs one of these genre names. */
+    val genres: List<String> = emptyList(),
 ) {
     init {
         require(mediaTypeIds.all { it > 0 } && mediaSubtypeIds.all { it > 0 }) {

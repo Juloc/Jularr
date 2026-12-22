@@ -138,12 +138,15 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private readonly MusicTagIdentification _music;
         private readonly WorkMetadata _metadata;
         private readonly ILogger<ExecuteLibraryScanV1> _logger;
-        private readonly MetadataCatalog _catalog;
+        private readonly BookWorkMatching _books;
+        private readonly AudiobookIdentification _audiobooks;
 
-        internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, MetadataCatalog catalog)
+        internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books,
+            AudiobookIdentification audiobooks)
         {
+            _audiobooks = audiobooks;
             _logger = logger;
-            _catalog = catalog;
+            _books = books;
             _storage = storage;
             _probe = probe;
             _roms = roms;
@@ -217,8 +220,17 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            await foreach (var file in storage.EnumerateFilesAsync(directory, LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId), state, CancellationToken))
+            // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
+            var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
+            var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
+            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                {
+                    continue;
+                }
+
                 if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath))
                 {
                     continue;
@@ -280,6 +292,9 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await _music.IdentifyAsync(Context, root.Id, storage, directory, CancellationToken);
             }
 
+            // Audio files of a book library are the audiobooks of its books.
+            var unfinishedAudiobooks = root.MediaTypeId == MediaType.Book && await _audiobooks.IdentifyAsync(Context, root.Id, root.MediaSubtypeId, storage, directory, CancellationToken);
+
             // Folders already identified keep growing.
             if (root.MediaTypeId is not (MediaType.Movie or MediaType.Game))
             {
@@ -294,7 +309,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
-            if (unfinished || unfinishedBooks)
+            if (unfinished || unfinishedBooks || unfinishedAudiobooks)
             {
                 // Titles still waiting for their catalog entry are taken by the next scan, which starts once this one is completed.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
@@ -305,6 +320,32 @@ namespace Jularr.Backend.Service.System.Operation.V1
             }
 
             return new UpdateResult(true);
+        }
+
+        // The root's assigned files whose names the scan would pass by.
+        private async Task<HashSet<string>> ReadHeldPathsAsync(long libraryRootId, IReadOnlySet<string> scanned)
+        {
+            var files = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        file."Id",
+                        file."RelativePath",
+                        file."SizeBytes",
+                        file."ModifiedAt",
+                        NULL::bigint AS "WorkId"
+                    FROM
+                        "StoredFiles" AS file
+                    WHERE
+                        file."LibraryRootId" = @Id
+                        AND file."MediaAssetId" IS NOT NULL;
+                    """;
+                sql.Parameters.Add(new LibraryRootIdData(libraryRootId));
+                return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+            }, CancellationToken);
+            return files.Select(file => file.RelativePath).Where(path => !scanned.Contains(LibraryFileTypes.Extension(path))).ToHashSet(StringComparer.Ordinal);
         }
 
         private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
@@ -510,6 +551,11 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     // Unclear structure stays for manual review.
                     afterId = file.Id;
+                    if (IsBookAudio(mediaType, file.RelativePath))
+                    {
+                        continue;
+                    }
+
                     var path = MediaPathParser.Parse(file.RelativePath, mediaType);
                     var hasHints = false;
                     if (mediaType == MediaType.Series)
@@ -1023,24 +1069,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
             var catalogLookups = 0;
             var catalogFailures = 0;
             var deferred = false;
-            var known = await Context.ExecuteBatchAsync((ctx, ct) =>
-            {
-                var sql = new SqlStatement();
-                sql.Statement =
-                    """
-                    SELECT work."Id", work."CanonicalTitle" AS "Title"
-                    FROM "Works" AS work
-                    WHERE work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NOT DISTINCT FROM @MediaSubtypeId
-                    UNION
-                    SELECT name."WorkId", name."Title"
-                    FROM "WorkTitles" AS name
-                    JOIN "Works" AS work ON work."Id" = name."WorkId"
-                    WHERE work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NOT DISTINCT FROM @MediaSubtypeId;
-                    """;
-                sql.Parameters.Add(new BookSubtypeData(subtype));
-                return ctx.ReadSql.ReadListAsync<BookWorkTitleData>(sql, ct);
-            }, CancellationToken);
-            var knownWords = known.Select(work => (work.Id, Words: TitleMatcher.SignificantWords(work.Title))).Where(work => work.Words.Count > 0).ToArray();
+            var knownWords = await _books.ReadKnownWordsAsync(Context, subtype, CancellationToken);
             for (var afterId = 0L; ;)
             {
                 var files = await Context.ExecuteBatchAsync((ctx, ct) =>
@@ -1072,7 +1101,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     afterId = file.Id;
                     var parsed = MediaPathParser.Parse(file.RelativePath, MediaType.Book);
-                    if (parsed.Title.Length is 0 or > 500)
+                    if (IsBookAudio(MediaType.Book, file.RelativePath) || parsed.Title.Length is 0 or > 500)
                     {
                         continue;
                     }
@@ -1081,7 +1110,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     if (!folders.TryGetValue(key, out var workId))
                     {
                         var catalogAllowed = catalogFailures < 3 && (catalogLookups == 0 || lookups.Elapsed < LookupBudget);
-                        var (found, usedCatalog, why, failed) = await FindBookWorkAsync(parsed.Title, subtype, file.RelativePath, knownWords, catalogAllowed);
+                        var (found, usedCatalog, why, failed) = await _books.FindBookWorkAsync(Context, parsed.Title, subtype, file.RelativePath, knownWords, catalogAllowed, CancellationToken);
                         workId = found;
                         if (usedCatalog)
                         {
@@ -1116,100 +1145,6 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         // A volume or chapter structure the Work does not allow stays for manual review.
                     }
                 }
-            }
-        }
-
-        private static readonly string[] ReleaseNoise =
-        [
-            "retail", "epub", "ebook", "pdf", "mobi", "azw3", "repack", "proper", "german", "english", "swedish", "danish", "french", "spanish", "italian", "dutch",
-            "manga", "digital", "vol", "volume"
-        ];
-
-        // The words of a path or title that name the book: release tags, years and a trailing "-GROUP" are noise.
-        private static HashSet<string> BookWords(string value)
-        {
-            var words = TitleMatcher.SignificantWords(global::System.Text.RegularExpressions.Regex.Replace(value, @"-[A-Za-z0-9]+$", string.Empty));
-            words.RemoveWhere(word => ReleaseNoise.Contains(word, StringComparer.OrdinalIgnoreCase) || word.Length == 4 && word.All(char.IsAsciiDigit));
-            return words;
-        }
-
-        private async Task<(long? WorkId, bool UsedCatalog, string? Why, bool Failed)> FindBookWorkAsync(string title, MediaSubtype? subtype, string relativePath,
-            IReadOnlyList<(long Id, HashSet<string> Words)> knownWords, bool catalogAllowed)
-        {
-            // A Work here: its title is exactly the folder's words, else (two words or more) lies inside the path's words, when only one Work does.
-            var dot = relativePath.LastIndexOf('.');
-            var pathWords = BookWords(dot > 0 ? relativePath[..dot] : relativePath);
-            var wanted = BookWords(title);
-            var exact = knownWords.Where(work => work.Words.SetEquals(wanted)).Select(work => work.Id).Distinct().ToArray();
-            if (exact.Length == 1)
-            {
-                return (exact[0], false, null, false);
-            }
-
-            if (exact.Length == 0)
-            {
-                var inside = knownWords.Where(work => work.Words.Count >= 2 && work.Words.IsSubsetOf(pathWords)).Select(work => work.Id).Distinct().ToArray();
-                if (inside.Length == 1)
-                {
-                    return (inside[0], false, null, false);
-                }
-            }
-            else
-            {
-                return (null, false, "several Works here have that title", false);
-            }
-
-            if (!catalogAllowed)
-            {
-                return (null, false, "the catalog is not asked now", false);
-            }
-
-            // The catalog: the folder's name, and for "Author - Title" the title part alone.
-            var query = string.Join(' ', title.Split([' ', '.', '_'], StringSplitOptions.RemoveEmptyEntries));
-            IReadOnlyList<MetadataSearchResultV1> results;
-            try
-            {
-                results = await _catalog.SearchAsync(Context, MediaType.Book, subtype, query, null, CancellationToken);
-                if (results.Count == 0 && query.Contains(" - ", StringComparison.Ordinal))
-                {
-                    results = await _catalog.SearchAsync(Context, MediaType.Book, subtype, query[(query.LastIndexOf(" - ", StringComparison.Ordinal) + 3)..], null, CancellationToken);
-                }
-            }
-            catch (ServiceUnavailableException exception)
-            {
-                return (null, true, "the catalog is unavailable: " + exception.Message, true);
-            }
-
-            // Best first: exactly the folder's words as title with its author in the path, then the first (most relevant) entry with exactly that title,
-            // then an entry whose title and author both lie inside the path's words.
-            bool AuthorInPath(MetadataSearchResultV1 result) => result.Author is { Length: > 0 } author && BookWords(author).IsSubsetOf(pathWords);
-            bool SameTitle(MetadataSearchResultV1 result) => BookWords(result.Title).SetEquals(wanted)
-                || result.OriginalTitle is { } original && BookWords(original).SetEquals(wanted);
-            bool TitleInPath(MetadataSearchResultV1 result) => BookWords(result.Title) is { Count: > 0 } words && words.IsSubsetOf(pathWords);
-            var chosen = results.FirstOrDefault(result => SameTitle(result) && AuthorInPath(result))
-                ?? results.FirstOrDefault(SameTitle)
-                ?? results.FirstOrDefault(result => TitleInPath(result) && AuthorInPath(result));
-            if (chosen is null)
-            {
-                return (null, true, results.Count + " catalog entries, none with that title", false);
-            }
-
-            if (chosen.WorkId is { } existing)
-            {
-                return (existing, true, null, false);
-            }
-
-            try
-            {
-                return (await _catalog.ImportAsync(Context, MediaType.Book, subtype, chosen.Namespace, chosen.ExternalId, CancellationToken), true, null, false);
-            }
-            catch (Exception exception) when (exception is KeyNotFoundException or DataValidationException)
-            {
-                return (null, true, "the import of " + chosen.Namespace + " " + chosen.ExternalId + " failed: " + exception.GetType().Name, false);
-            }
-            catch (ServiceUnavailableException exception)
-            {
-                return (null, true, "the catalog is unavailable: " + exception.Message, true);
             }
         }
 
@@ -1311,6 +1246,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return (null, true);
             }
         }
+
+        // The audiobook step alone assigns these.
+        private static bool IsBookAudio(MediaType mediaType, string relativePath) =>
+            mediaType == MediaType.Book && LibraryFileTypes.GetAssetType(relativePath) == MediaAssetType.Audio;
 
         private static bool IsStorablePath(string relativePath)
         {

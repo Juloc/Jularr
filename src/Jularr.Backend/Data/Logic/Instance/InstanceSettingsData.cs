@@ -7,8 +7,9 @@ namespace Jularr.Backend.Data.Logic.Instance
     {
         public InstanceSettingsUpdateData(string name, long uiLocaleId, long version, int? readingCacheMegabytes, int? readingCacheWorks, bool? usersConfirmSources, int? libraryScanIntervalHours,
             int? historyRetentionDays, int? historyMegabytes, int? collectionLimit, int? unitGroupLimit, string[]? subtitleLanguages, string? publicUrl,
-            string[]? trustedProxies, int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null)
+            string[]? trustedProxies, int? backupIntervalHours = null, int? backupKeep = null, int? providerSyncIntervalMinutes = null, int? wantedSearchIntervalMinutes = null, string? backupFolder = null)
         {
+            BackupFolder = backupFolder;
             WantedSearchIntervalMinutes = wantedSearchIntervalMinutes;
             ProviderSyncIntervalMinutes = providerSyncIntervalMinutes;
             BackupKeep = backupKeep;
@@ -52,6 +53,10 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.WantedSearchIntervalMinutes), false)]
         public int? WantedSearchIntervalMinutes { get; }
+
+        // null keeps the folder, a path sets it
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BackupPath), false)]
+        public string? BackupFolder { get; }
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.HistoryRetentionDays), false)]
         public int? HistoryRetentionDays { get; }
@@ -121,5 +126,14 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.RedownloadFailed))]
         public bool RedownloadFailed { get; }
+    }
+
+    // Whether the source browser leaves the host only through a VPN tunnel.
+    internal sealed class BrowserUseVpnData : BaseData
+    {
+        public BrowserUseVpnData(bool browserUseVpn) => BrowserUseVpn = browserUseVpn;
+
+        [DataField(typeof(InstanceSettingsFields), nameof(InstanceSettingsFields.BrowserUseVpn))]
+        public bool BrowserUseVpn { get; }
     }
 }

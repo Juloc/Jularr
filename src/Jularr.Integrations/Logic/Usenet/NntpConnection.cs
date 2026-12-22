@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
+using Jularr.Integrations.Data.Network;
 using Jularr.Integrations.Data.Usenet;
 
 namespace Jularr.Integrations.Logic.Usenet
@@ -13,7 +14,7 @@ namespace Jularr.Integrations.Logic.Usenet
     {
         private const int MaximumArticleBytes = 16 * 1024 * 1024;
         private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
-        private readonly TcpClient _client;
+        private readonly TcpClient? _client;
         private readonly Stream _stream;
         private readonly byte[] _buffer = new byte[256 * 1024];
         private int _start;
@@ -22,7 +23,7 @@ namespace Jularr.Integrations.Logic.Usenet
         // A session left mid-answer cannot be used again.
         public bool IsBroken { get; private set; }
 
-        private NntpConnection(TcpClient client, Stream stream)
+        private NntpConnection(TcpClient? client, Stream stream)
         {
             _client = client;
             _stream = stream;
@@ -30,12 +31,22 @@ namespace Jularr.Integrations.Logic.Usenet
 
         public static async Task<NntpConnection> OpenAsync(UsenetServer server, CancellationToken ct)
         {
-            var client = new TcpClient { NoDelay = true };
+            // A server with a route (a VPN lease) is only ever reached through that route's connector; the direct socket is the default for the others.
+            var client = server.Connector is null ? new TcpClient { NoDelay = true } : null;
+            Stream? stream = null;
             try
             {
                 using var timeout = Bound(ct);
-                await client.ConnectAsync(server.Host, server.Port, timeout.Token);
-                Stream stream = client.GetStream();
+                if (client is null)
+                {
+                    stream = await server.Connector!(server.Host, server.Port, timeout.Token);
+                }
+                else
+                {
+                    await client.ConnectAsync(server.Host, server.Port, timeout.Token);
+                    stream = client.GetStream();
+                }
+
                 if (server.UseTls)
                 {
                     var tls = new SslStream(stream, false);
@@ -83,14 +94,23 @@ namespace Jularr.Integrations.Logic.Usenet
 
                 return connection;
             }
+            catch (TunnelUnavailableException)
+            {
+                // A lost tunnel is not a news server fault: the caller waits for the tunnel (and the exception is an IOException, so it is named before the next filter).
+                client?.Dispose();
+                if (stream is not null) await stream.DisposeAsync();
+                throw;
+            }
             catch (Exception exception) when (exception is SocketException or IOException or AuthenticationException || exception is OperationCanceledException && !ct.IsCancellationRequested)
             {
-                client.Dispose();
+                client?.Dispose();
+                if (stream is not null) await stream.DisposeAsync();
                 throw new UsenetException(UsenetFailure.Unavailable, "The news server could not be reached.", exception);
             }
             catch
             {
-                client.Dispose();
+                client?.Dispose();
+                if (stream is not null) await stream.DisposeAsync();
                 throw;
             }
         }
@@ -261,7 +281,7 @@ namespace Jularr.Integrations.Logic.Usenet
             }
 
             await _stream.DisposeAsync();
-            _client.Dispose();
+            _client?.Dispose();
         }
 
         // At least count unread bytes wait in the buffer.

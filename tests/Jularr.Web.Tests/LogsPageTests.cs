@@ -1,0 +1,131 @@
+using System.Net;
+using Base.Service;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+
+namespace Jularr.Web.Tests;
+
+public sealed class LogsPageTests
+{
+    // one media event (a grab, level info) and one failed background job (level error) with its cause
+    private const string Seed = """
+        INSERT INTO "WorkerJobs" ("Key") VALUES ('scanLibrary');
+        INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "WorkerJobKey", "ErrorKey", "ErrorDetail", "FinishedAt") VALUES (4, 4, 'scanLibrary', 'made_up_failure', 'IOException: made-up cause', now());
+        INSERT INTO "ActivityEvents" ("ActivityEventTypeId", "WorkTitle") VALUES (1, 'A Made-Up Film');
+        """;
+
+    private static async Task<(WebApplication App, string Admin, string Member)> StartAsync(TestDatabase db)
+    {
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        return (app, admin, member);
+    }
+
+    [Fact]
+    public async Task AdminSeesBothMessagesWithTheirChipsAndAMemberIsRefused()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, member) = await StartAsync(db);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("A Made-Up Film", body);
+        Assert.Contains("made_up_failure", body);
+        // the full message and the cause stand in the row's fold
+        Assert.Contains("IOException: made-up cause", body);
+        // the level and the source as chips; Application with the Diagnostics module (on by default)
+        Assert.Contains("href=\"/maintenance/logs?level=error\"", body);
+        Assert.Contains("href=\"/maintenance/logs?source=jobs\"", body);
+        Assert.Contains("href=\"/maintenance/logs?source=application\"", body);
+        Assert.DoesNotContain("<style", body);
+
+        var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", member);
+        Assert.NotEqual(HttpStatusCode.OK, memberStatus);
+        Assert.DoesNotContain("A Made-Up Film", memberBody);
+
+        // with the Diagnostics module off there is no Application chip
+        await db.ExecAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Diagnostics'");
+        var (_, off) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
+        Assert.Contains("made_up_failure", off);
+        Assert.DoesNotContain("source=application", off);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task KeysShowAsReadableWordsInBothLanguages()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        // a failed job with a known error key and a known job, next to the seeded grab
+        await db.ExecAsync("""
+            INSERT INTO "WorkerJobs" ("Key") VALUES ('health');
+            INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "WorkerJobKey", "ErrorKey", "FinishedAt") VALUES (4, 4, 'health', 'health_degraded', now());
+            INSERT INTO "ActivityEvents" ("ActivityEventTypeId", "WorkTitle") VALUES (1, 'A Made-Up Film');
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        // the helper asks in German
+        var (_, de) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
+        Assert.Contains("Ein Dienst hat beim letzten Gesundheitscheck nicht geantwortet.", de);
+        Assert.Contains("Geholt", de);
+        Assert.DoesNotContain("health_degraded", de);
+
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/maintenance/logs");
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + admin);
+        request.Headers.Add("Accept-Language", "en");
+        var en = await (await client.SendAsync(request)).Content.ReadAsStringAsync();
+        Assert.Contains("A service did not answer the last health check.", en);
+        Assert.Contains("Health check", en);
+        Assert.Contains("Grabbed", en);
+        Assert.DoesNotContain("health_degraded", en);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheLevelChipNarrowsTheList()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+
+        var (_, errors) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=error", admin);
+        Assert.Contains("made_up_failure", errors);
+        Assert.DoesNotContain("A Made-Up Film", errors);
+
+        var (_, info) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=info", admin);
+        Assert.Contains("A Made-Up Film", info);
+        Assert.DoesNotContain("made_up_failure", info);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheSourceChipAndTheSearchNarrowTheList()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+
+        var (_, media) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?source=media", admin);
+        Assert.Contains("A Made-Up Film", media);
+        Assert.DoesNotContain("made_up_failure", media);
+
+        var (_, jobs) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?source=jobs", admin);
+        Assert.Contains("made_up_failure", jobs);
+        Assert.DoesNotContain("A Made-Up Film", jobs);
+
+        var (_, found) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?q=made-up+cause", admin);
+        Assert.Contains("made_up_failure", found);
+        Assert.DoesNotContain("A Made-Up Film", found);
+
+        // the part that loads the next rows answers the same list for the same filters
+        var (partStatus, part) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs/more?source=media", admin);
+        Assert.Equal(HttpStatusCode.OK, partStatus);
+        Assert.Contains("A Made-Up Film", part);
+        await app.StopAsync();
+    }
+}

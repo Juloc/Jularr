@@ -1,3 +1,4 @@
+using Jularr.Backend.Service.Core;
 using System.Globalization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
@@ -29,9 +30,9 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace Jularr.Frontend.Pages.User.Settings
 {
     public sealed class SettingsModel(ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, UpdateProfileV1 updateProfile, ReadProfileMediaV1 readMedia, UpdateProfileMediaV1 updateMedia,
-        UpdateProfilePinV1 updatePin, ChangeAccountPasswordV1 changePassword, RemoveProfilePinV1 removePin, DeleteProfileV1 deleteProfile, ReadUiLocalesV1 readLocales, ReadHomeLayoutV1 readLayout, SaveHomeLayoutV1 saveLayout,
+        ChangeAccountPasswordV1 changePassword, ReadUiLocalesV1 readLocales, ReadHomeLayoutV1 readLayout, SaveHomeLayoutV1 saveLayout,
         ReadSpeechPreferencesV1 readSpeech, SaveSpeechPreferencesV1 saveSpeech, ReadAvailableSpeechModelsV1 readSpeechModels, ReadPlaybackPreferencesV1 readPlayback, SavePlaybackPreferencesV1 savePlayback,
-        ReadPwaAppearanceV1 readPwaAppearance, SavePwaAccentV1 savePwaAccent,
+        SavePwaAccentV1 savePwaAccent,
         ReadAniListConnectionV1 readAniList, ConnectAniListV1 connectAniList, DisconnectAniListV1 disconnectAniList, UpdateAniListPushV1 updateAniListPush,
         IAntiforgery antiforgery, UiText texts, FrontendAssets assets) : JularrPage
     {
@@ -44,13 +45,11 @@ namespace Jularr.Frontend.Pages.User.Settings
         private IReadOnlyList<HomeShelfV1> _layout = [];
         private AuthenticationResultV1? _authentication;
         private ReadProfileResultV1? _profile;
-        private PwaAppearanceV1? _pwa;
         private SavePwaAccentDataV1? _pwaInput;
         private IReadOnlyList<UiLocaleDetailsV1> _locales = [];
         private UpdateProfileDataV1? _input;
         private IReadOnlyList<ProfileMediaV1> _media = [];
         private bool _savingMedia;
-        private bool _savingPin;
         private bool _savingPassword;
         private SpeechPreferencesV1? _speech;
         private SaveSpeechPreferencesDataV1? _speechInput;
@@ -92,7 +91,7 @@ namespace Jularr.Frontend.Pages.User.Settings
                         form.Select(x => x.SecondContentLanguage, "profile.field.secondContentLanguage", ContentLanguages(data.SecondContentLanguage));
                         form.Toggle(x => x.LanguageUsesOriginal, "profile.field.languageUsesOriginal");
                         form.Save();
-                    }, Url.Page("/User/Settings/Settings"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken, data, _savingMedia || _savingPin || _savingPassword || _savingAniList || _speechInput is not null || _playbackInput is not null ? null : FormError));
+                    }, Url.Page("/User/Settings/Settings"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken, data, _savingMedia || _savingPassword || _savingAniList || _speechInput is not null || _playbackInput is not null ? null : FormError));
 
                     // The installed app icon follows the main profile's saved accent, not this device's local theme.
                     content.Add(new Form<SavePwaAccentDataV1>(form =>
@@ -102,10 +101,6 @@ namespace Jularr.Frontend.Pages.User.Settings
                     }, Url.Page("/User/Settings/Settings", "PwaAccent"),
                         antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
                         _pwaInput ?? new SavePwaAccentDataV1(_profile.AccentHex), _pwaInput is not null ? FormError : null));
-                    if (_pwa?.MainProfileId == _profile.Id)
-                        content.Add(new P(new Text("pwa.main.current")).Attribute("role", "status"));
-                    else
-                        content.Add(new A(new Text("pwa.main.manage")).Attribute("href", "/Account/Profiles?returnUrl=%2FSettings"));
 
                     // Hidden types leave the profile's lists; they stay reachable.
                     if (_media.Count > 0)
@@ -116,34 +111,6 @@ namespace Jularr.Frontend.Pages.User.Settings
                             form.Save();
                         }, Url.Page("/User/Settings/Settings", "Media"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
                             new UpdateProfileMediaDataV1([.. _media.Where(item => item.IsHidden).Select(item => item.Key)]), _savingMedia ? FormError : null));
-                    }
-
-                    // PIN and deletion belong to the Profiles module.
-                    if (texts.CanManageProfiles())
-                    {
-                        // A PIN guards switching to this profile.
-                        content.Add(new Form<UpdateProfilePinDataV1>(form =>
-                        {
-                            form.Pin(x => x.Pin, "account.profile.pin");
-                            form.Submit("profile.pin.save");
-                        }, Url.Page("/User/Settings/Settings", "Pin"), antiforgery.GetAndStoreTokens(HttpContext).RequestToken, null, _savingPin ? FormError : null));
-                        if (_profile.HasPin)
-                        {
-                            content.Add(new Form<UpdateProfilePinDataV1>(form => form.Submit("profile.pin.remove"), Url.Page("/User/Settings/Settings", "PinRemove"),
-                                antiforgery.GetAndStoreTokens(HttpContext).RequestToken));
-                        }
-
-                        // Deleting asks once more; nothing of the profile remains.
-                        if (texts.CanDeleteProfile() && Request.Query["delete"] == "true")
-                        {
-                            content.Add(new P(new Text("profile.delete.warning")).Attribute("role", "alert"));
-                            content.Add(new Form<UpdateProfilePinDataV1>(form => form.Submit("profile.delete.confirm"), Url.Page("/User/Settings/Settings", "Delete"),
-                                antiforgery.GetAndStoreTokens(HttpContext).RequestToken));
-                        }
-                        else if (texts.CanDeleteProfile())
-                        {
-                            content.Add(new A(new Text("profile.delete")).Class("button").Attribute("href", Url.Page("/User/Settings/Settings", new { delete = true })!));
-                        }
                     }
                 }
                 else
@@ -186,8 +153,6 @@ namespace Jularr.Frontend.Pages.User.Settings
             }
             else
             {
-                page.Content.Add(new P(new Text("account.profile.required")).Attribute("role", "status"));
-                page.Content.Add(new A(new Text("account.profile.title")).Attribute("href", "/Account/Profiles?returnUrl=%2FSettings"));
                 if (FormError is not null) page.Content.Add(new P(new Text(FormError.ResourceKey)).Class("field-error").Attribute("role", "alert"));
             }
 
@@ -207,9 +172,6 @@ namespace Jularr.Frontend.Pages.User.Settings
             page.Content.Add(new UiSection("settings.account", [
                 new A(new Text("settings.sessions")).Class("button").Attribute("href", "/Account/Sessions"),
                 .. (texts.Can("profile.devices", "Devices") ? new[] { new A(new Text("devices.pair.title")).Class("button").Attribute("href", "/Devices/Pair") } : []),
-                .. (texts.CanManageProfiles()
-                    ? new[] { new A(new Text("account.profile.title")).Class("button").Attribute("href", "/Account/Profiles?returnUrl=%2FSettings") }
-                    : []),
                 new A(new Text("account.logout.title")).Class("button").Attribute("href", "/Account/Logout")
             ]));
 
@@ -426,29 +388,6 @@ namespace Jularr.Frontend.Pages.User.Settings
             return RedirectToPage("/User/Settings/Settings");
         }
 
-        public async Task<IActionResult> OnPostPinAsync(string? pin)
-        {
-            _savingPin = true;
-            await updatePin.ExecuteAsync<UpdateResult>(await ActiveProfileAsync(), new UpdateProfilePinDataV1(pin ?? ""), HttpContext.RequestAborted);
-            Hint("profile.settings.saved");
-            return RedirectToPage("/User/Settings/Settings");
-        }
-
-        public async Task<IActionResult> OnPostPinRemoveAsync()
-        {
-            _savingPin = true;
-            await removePin.ExecuteAsync<UpdateResult>(await ActiveProfileAsync(), default, HttpContext.RequestAborted);
-            Hint("profile.settings.saved");
-            return RedirectToPage("/User/Settings/Settings");
-        }
-
-        public async Task<IActionResult> OnPostDeleteAsync()
-        {
-            await deleteProfile.ExecuteAsync<UpdateResult>(await ActiveProfileAsync(), default, HttpContext.RequestAborted);
-            NoHint();
-            return Redirect("/Account/Profiles");
-        }
-
         private async Task<UpdateProfileParametersV1> ActiveProfileAsync()
         {
             _authentication = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: HttpContext.RequestAborted);
@@ -462,7 +401,6 @@ namespace Jularr.Frontend.Pages.User.Settings
             if (_authentication.ProfileId is { } profileId)
             {
                 _profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(profileId), token);
-                _pwa = await readPwaAppearance.ExecuteAsync<PwaAppearanceV1>(cancellationToken: token);
                 _speech = await readSpeech.ExecuteAsync<SpeechPreferencesV1>(new ReadProfileParametersV1(profileId), token);
                 if (texts.Can("profile.media.read", "Reading"))
                 {

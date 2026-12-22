@@ -13,7 +13,7 @@ namespace Jularr.Backend.Logic.Media
         {
             // Only unassigned media files start an asset.
             var file = await ctx.LockStoredFileAsync(data.StoredFileId, ct);
-            var assetType = LibraryFileTypes.GetAssetType(file.RelativePath);
+            var assetType = data.AssetType ?? LibraryFileTypes.GetAssetType(file.RelativePath);
             if (file.MediaAssetId is not null || assetType is null)
             {
                 throw new DataValidationException(nameof(StoredFileAssignmentData.StoredFileId), "invalid_transition");
@@ -52,8 +52,43 @@ namespace Jularr.Backend.Logic.Media
                 unitId = await ctx.EnsureWorkUnitAsync(new WorkUnitData(workId, parentId, unitType, data.UnitNumber!.Value), ct);
             }
 
-            // Duplicates of a unit become further versions.
+            var asset = await ctx.CreateMediaAssetAsync(new MediaAssetCreationData(workId, editionId, unitId, assetType.Value, data.IsProtected), ct);
+
+            // Subtitles beside the file follow it.
             sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "StoredFiles" AS file
+                SET
+                    "MediaAssetId" = @MediaAssetId,
+                    "PartNumber" = NULL,
+                    "PartTitle" = NULL
+                WHERE
+                    file."Id" = @StoredFileId
+                    OR (file."LibraryRootId" = @LibraryRootId
+                        AND file."MediaAssetId" IS NULL
+                        AND left(file."RelativePath", length(@Stem) + 1) = @Stem || '.'
+                        AND file."IsSubtitle");
+                """;
+            sql.Parameters.Add(new StoredFileLinkData(file.Id, file.LibraryRootId, Stem(file.RelativePath), asset.Id));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            if (file.MediaTypeId == MediaType.Game)
+            {
+                var folder = file.RelativePath.Split('/')[0];
+                var system = GameRomMatching.Folder(folder) ?? GameRomMatching.System(file.RelativePath);
+                await ctx.TagGameReleaseAsync(new GameReleaseData(asset.Id, data.GamePlatformId, folder, system?.IgdbId), ct);
+            }
+
+            return asset;
+        }
+
+        // A new asset of the edition and unit, in the edition's first version without one.
+        internal static Task<MediaAssetIdData> CreateMediaAssetAsync(this LogicContext ctx, MediaAssetCreationData data, CancellationToken ct)
+        {
+            // Duplicates of a unit become further versions.
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 WITH available AS (
@@ -97,33 +132,8 @@ namespace Jularr.Backend.Logic.Media
                 RETURNING
                     "Id";
                 """;
-            sql.Parameters.Add(new MediaAssetCreationData(workId, editionId, unitId, assetType.Value, data.IsProtected));
-            var asset = await ctx.ReadRequiredAsync<MediaAssetIdData>(sql, ct);
-
-            // Subtitles beside the file follow it.
-            sql = new SqlStatement();
-            sql.Statement =
-                """
-                UPDATE
-                    "StoredFiles" AS file
-                SET
-                    "MediaAssetId" = @MediaAssetId
-                WHERE
-                    file."Id" = @StoredFileId
-                    OR (file."LibraryRootId" = @LibraryRootId
-                        AND file."MediaAssetId" IS NULL
-                        AND left(file."RelativePath", length(@Stem) + 1) = @Stem || '.'
-                        AND file."IsSubtitle");
-                """;
-            sql.Parameters.Add(new StoredFileLinkData(file.Id, file.LibraryRootId, Stem(file.RelativePath), asset.Id));
-            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
-
-            if (file.MediaTypeId == MediaType.Game)
-            {
-                await ctx.TagGameReleaseAsync(new GameReleaseData(asset.Id, data.GamePlatformId, file.RelativePath.Split('/')[0]), ct);
-            }
-
-            return asset;
+            sql.Parameters.Add(data);
+            return ctx.ReadRequiredAsync<MediaAssetIdData>(sql, ct);
         }
 
         // A file that holds several episodes (S01E12-E13) belongs to the first as its primary unit and covers the others; every covered unit exists
@@ -167,7 +177,9 @@ namespace Jularr.Backend.Logic.Media
                 UPDATE
                     "StoredFiles" AS file
                 SET
-                    "MediaAssetId" = NULL
+                    "MediaAssetId" = NULL,
+                    "PartNumber" = NULL,
+                    "PartTitle" = NULL
                 WHERE
                     file."MediaAssetId" = @MediaAssetId
                     AND (file."Id" = @StoredFileId
@@ -239,6 +251,11 @@ namespace Jularr.Backend.Logic.Media
                 return (await ctx.CreateWorkAsync(new WorkCreationData(mediaType, subtype, false, title), ct)).Id;
             }
 
+            return await ctx.LockWorkAsync(new WorkLookupData(data.WorkId!.Value, mediaType), ct);
+        }
+
+        internal static async Task<long> LockWorkAsync(this LogicContext ctx, WorkLookupData data, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -251,11 +268,11 @@ namespace Jularr.Backend.Logic.Media
                     AND work."MediaTypeId" = @MediaTypeId
                 FOR SHARE;
                 """;
-            sql.Parameters.Add(new WorkLookupData(data.WorkId!.Value, mediaType));
+            sql.Parameters.Add(data);
             return (await ctx.ReadOptionalAsync<WorkIdData>(sql, ct) ?? throw new DataValidationException(nameof(StoredFileAssignmentData.WorkId), "unknown_reference")).Id;
         }
 
-        private static async Task<long> EnsureWorkUnitAsync(this LogicContext ctx, WorkUnitData data, CancellationToken ct)
+        internal static async Task<long> EnsureWorkUnitAsync(this LogicContext ctx, WorkUnitData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =

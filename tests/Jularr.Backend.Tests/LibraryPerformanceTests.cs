@@ -652,7 +652,7 @@ namespace Jularr.Backend.Tests
             var values = new Dictionary<int, object>();
             foreach (var (pattern, value) in new (string, object)[]
             {
-                (@"jsonb_to_recordset\(\$(\d+)", query.Shelves), (@"LIMIT \$(\d+)", ExternalWorkLogic.ShelfSize),
+                (@"jsonb_to_recordset\(\$(\d+)", query.Shelves), (@"LIMIT \$(\d+)", ExternalWorkLogic.ShelfSize), (@"LIMIT \$(\d+)\)\)\)", ExternalWorkLogic.TasteCandidates),
                 (@"OFFSET \$(\d+)", query.Offset), ("\"Votes\" >= \\$(\\d+)", ExternalWorkLogic.TopVotes),
                 (@"BETWEEN \$(\d+)", today.AddDays(-ExternalWorkLogic.NewWithinDays)), (@"BETWEEN \$\d+ AND \$(\d+)", today),
                 (@"<= \$(\d+)", today.AddDays(ExternalWorkLogic.UpcomingWithinDays)), ("\"ProfileId\" = \\$(\\d+)", query.ProfileId)
