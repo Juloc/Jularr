@@ -18276,8 +18276,8 @@
    "Serie"
   ],
   "tv.home_error_not_allowed": [
-   "The library is not enabled for this TV profile.",
-   "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
+   "The library is not enabled for this account.",
+   "Die Bibliothek ist für diesen Account nicht freigegeben."
   ],
   "tv.update_hint_available": [
    "Update {0} is ready. Open to install.",
@@ -19434,6 +19434,94 @@
   "tv.player_open_on_phone": [
    "Open on phone",
    "Auf dem Handy öffnen"
+  ],
+  "tv.account_who": [
+   "Who is watching?",
+   "Wer schaut?"
+  ],
+  "tv.account_add": [
+   "Add account",
+   "Account hinzufügen"
+  ],
+  "tv.account_unnamed": [
+   "Account {0}",
+   "Account {0}"
+  ],
+  "tv.account_code_hint": [
+   "Open Jularr on your phone or computer, go to Settings, Pair a device, and enter this code.",
+   "Öffne Jularr auf dem Handy oder am Computer, gehe zu Einstellungen, Gerät koppeln, und gib diesen Code ein."
+  ],
+  "tv.account_code_note": [
+   "The code is valid for 10 minutes. This TV remembers the account.",
+   "Der Code gilt 10 Minuten. Dieser Fernseher merkt sich den Account."
+  ],
+  "tv.person_in_library": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "tv.person_more": [
+   "More titles",
+   "Weitere Titel"
+  ],
+  "tv.person_title_in_library": [
+   "1 title in your library",
+   "1 Titel in deiner Bibliothek"
+  ],
+  "tv.person_titles_in_library": [
+   "{0} titles in your library",
+   "{0} Titel in deiner Bibliothek"
+  ],
+  "tv.person_unreachable": [
+   "This person cannot be loaded right now.",
+   "Diese Person kann gerade nicht geladen werden."
+  ],
+  "tv.person_role_actor": [
+   "Actor",
+   "Schauspiel"
+  ],
+  "tv.person_role_guest": [
+   "Guest star",
+   "Gastrolle"
+  ],
+  "tv.person_role_director": [
+   "Director",
+   "Regie"
+  ],
+  "tv.person_role_writer": [
+   "Writer",
+   "Drehbuch"
+  ],
+  "tv.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.person_role_idea": [
+   "Creator",
+   "Idee"
+  ],
+  "tv.person_role_author": [
+   "Author",
+   "Autor"
+  ],
+  "tv.person_role_illustrator": [
+   "Illustrator",
+   "Illustration"
+  ],
+  "tv.person_role_art": [
+   "Art",
+   "Kunst"
+  ],
+  "tv.person_role_developer": [
+   "Developer",
+   "Entwicklung"
+  ],
+  "tv.person_role_voice": [
+   "Voice",
+   "Stimme"
+  ],
+  "tv.person_role_translator": [
+   "Translator",
+   "Übersetzung"
   ]
  }
 }
