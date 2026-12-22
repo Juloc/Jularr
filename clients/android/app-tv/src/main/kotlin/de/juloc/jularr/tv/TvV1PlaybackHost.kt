@@ -64,9 +64,12 @@ import java.math.RoundingMode
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.core.player.JularrPlaybackMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs [PlayerScreen] on a server session: the server decides DirectPlay, Remux or HLS Transcode and owns the progress.
@@ -139,6 +142,9 @@ internal fun TvV1PlaybackHost(
     var selectedSubtitleConfig by remember(mediaAssetId) {
         mutableStateOf<MediaItem.SubtitleConfiguration?>(null)
     }
+    var subtitleJob by remember(mediaAssetId) { mutableStateOf<Job?>(null) }
+    // Done once the tracks and the profile's subtitle are there, or will not come.
+    val firstSubtitle = remember(mediaAssetId) { CompletableDeferred<Unit>() }
     // Keep sidecars until the Media3 player is disposed, even across autoplay-next.
     val subtitleFiles = remember(player) { mutableListOf<File>() }
 
@@ -243,6 +249,8 @@ internal fun TvV1PlaybackHost(
             current.audioStreamIndex?.let { selectedAudioKey = "s$it" }
             sync.started(current.audioOffsetMs, current.audioTempo)
             if (audioSync != null && !sync.remember) forgetSync(api, mediaAssetId)
+            // A moment for the profile's subtitle, so the stream is not opened a second time for it.
+            if (!started) withTimeoutOrNull(1_000L) { firstSubtitle.await() }
             val startAt = restartAt?.first ?: current.resumePositionMs
             positionMs = startAt
             durationMs = current.durationMs
@@ -329,36 +337,6 @@ internal fun TvV1PlaybackHost(
             if (failure.statusCode == 401) onUnauthorized()
         } catch (_: Exception) {
             // No next/previous controls when actual V1 identity cannot be verified.
-        }
-    }
-
-    // Optional extra endpoints are independent. Missing metadata never prevents video playback.
-    LaunchedEffect(mediaAssetId, extras) {
-        suspend fun loadedOrUnauthorized(block: suspend () -> Unit) {
-            try {
-                block()
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onUnauthorized()
-                // 403/404 are genuine unavailable feature states; no fake metadata.
-            } catch (_: Exception) {
-                // Optional UI metadata failure must not prevent the real stream.
-            }
-        }
-        loadedOrUnauthorized { playbackPreferences = extras.preferences() }
-        loadedOrUnauthorized { markers = extras.markers(mediaAssetId) }
-        loadedOrUnauthorized { chapters = extras.chapters(mediaAssetId) }
-        loadedOrUnauthorized {
-            val fetched = extras.tracks(mediaAssetId)
-            availableTracks = fetched
-            if (selectedAudioKey == null) selectedAudioKey =
-                fetched.firstOrNull { it.isAudio && it.isSelected }?.key
-            if (selectedSubtitleKey == null) selectedSubtitleKey =
-                fetched.firstOrNull { it.isSubtitle && it.isSelected }?.key
-        }
-        loadedOrUnauthorized {
-            thumbnails = PlayerThumbnails(extras.trickplay(mediaAssetId)) { extras.trickplaySheet(mediaAssetId, it) }
         }
     }
 
@@ -618,14 +596,16 @@ internal fun TvV1PlaybackHost(
         return true
     }
 
-    fun selectSubtitleTrack(key: String?, quietly: Boolean = false): Boolean {
+    fun selectSubtitleTrack(key: String?): Boolean {
         if (finishing) return false
         val track = key?.let { requested ->
             availableTracks.firstOrNull {
                 it.key == requested && it.isSubtitle && it.isSupported
             } ?: return false
         }
-        scope.launch {
+        // The newest choice counts, however slowly the one before arrives.
+        subtitleJob?.cancel()
+        subtitleJob = scope.launch {
             try {
                 val configuration = if (track == null) null else {
                     val vtt = extras.subtitleVtt(mediaAssetId, track.key)
@@ -655,28 +635,58 @@ internal fun TvV1PlaybackHost(
                 )
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) onUnauthorized()
-                else if (quietly) selectedSubtitleKey = null
-                else error = PLAIN_PLAYBACK_ERROR
             } catch (failure: Exception) {
-                if (quietly) selectedSubtitleKey = null else error = PLAIN_PLAYBACK_ERROR
+                if (failure is AppApiException && failure.statusCode == 401) onUnauthorized()
+                // The film goes on; the panel shows what still runs, and nothing when none does.
+                else if (selectedSubtitleConfig == null) selectedSubtitleKey = null
             }
         }
         return true
     }
 
-    // The server's choice from the profile is shown from the start, as the panel says it is.
-    LaunchedEffect(started, availableTracks) {
-        val key = selectedSubtitleKey
-        if (started && key != null && selectedSubtitleConfig == null && !selectSubtitleTrack(key, quietly = true)) {
-            selectedSubtitleKey = null
+    // Optional extra endpoints are independent and load side by side. Missing metadata never prevents video playback.
+    LaunchedEffect(mediaAssetId, extras) {
+        suspend fun loadedOrUnauthorized(block: suspend () -> Unit) {
+            try {
+                block()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                if (failure.statusCode == 401) onUnauthorized()
+                // 403/404 are genuine unavailable feature states; no fake metadata.
+            } catch (_: Exception) {
+                // Optional UI metadata failure must not prevent the real stream.
+            }
+        }
+        launch { loadedOrUnauthorized { playbackPreferences = extras.preferences() } }
+        launch { loadedOrUnauthorized { markers = extras.markers(mediaAssetId) } }
+        launch { loadedOrUnauthorized { chapters = extras.chapters(mediaAssetId) } }
+        launch {
+            loadedOrUnauthorized {
+                val fetched = extras.tracks(mediaAssetId)
+                availableTracks = fetched
+                if (selectedAudioKey == null) selectedAudioKey =
+                    fetched.firstOrNull { it.isAudio && it.isSelected }?.key
+                if (selectedSubtitleKey == null) selectedSubtitleKey =
+                    fetched.firstOrNull { it.isSubtitle && it.isSelected }?.key
+            }
+            // The server's choice from the profile is shown from the start, as the panel says it is.
+            val key = selectedSubtitleKey
+            if (key != null && selectedSubtitleConfig == null && !selectSubtitleTrack(key)) selectedSubtitleKey = null
+            subtitleJob?.join()
+            firstSubtitle.complete(Unit)
+        }
+        launch {
+            loadedOrUnauthorized {
+                thumbnails = PlayerThumbnails(extras.trickplay(mediaAssetId)) { extras.trickplaySheet(mediaAssetId, it) }
+            }
         }
     }
 
     fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
         if (finishing) return
         finishing = true
+        subtitleJob?.cancel()
         val current = plan
         val finalPosition = player.player.currentPosition.coerceAtLeast(0L)
         val finalDuration = player.player.duration.takeIf { it > 0 } ?: durationMs
