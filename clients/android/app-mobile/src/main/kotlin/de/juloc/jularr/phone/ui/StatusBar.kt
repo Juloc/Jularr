@@ -67,13 +67,14 @@ internal fun rememberScrolled(state: LazyListState): Boolean {
 /** The soft fade in the page colour behind the status bar, so scrolled content never runs through the clock. */
 @Composable
 internal fun BoxScope.StatusScrim(visible: Boolean) {
-    val alpha by animateFloatAsState(
+    // Not named "alpha": inside graphicsLayer that name is the layer's own.
+    val shown by animateFloatAsState(
         if (visible) 1f else 0f, if (PhoneSettings.lessMotion) snap() else tween(150), label = "scrim",
     )
     val page = Phone.colors.background
     val height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp
     Box(
-        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).graphicsLayer { this.alpha = alpha }
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(height).graphicsLayer { alpha = shown }
             .background(
                 Brush.verticalGradient(0f to page.copy(alpha = 0.96f), 0.65f to page.copy(alpha = 0.88f), 1f to page.copy(alpha = 0f)),
             ),
