@@ -32,3 +32,17 @@ data class TvPersonV1(
     val name: String,
     val imageUrl: String?,
 )
+
+/** A title related to a Work (sequel, side story, same series); [relatedWorkId] is a WorkId the profile may open. */
+data class TvWorkRelationV1(
+    val relatedWorkId: Long,
+    val workRelationTypeId: Int,
+    val mediaTypeId: Int,
+    val mediaSubtypeId: Int?,
+    val title: String,
+    val releaseYear: Int?,
+    val posterUrl: String?,
+    val availabilityStateId: Int?,
+    val availableUnits: Int,
+    val monitoredUnits: Int,
+)
