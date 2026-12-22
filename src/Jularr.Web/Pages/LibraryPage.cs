@@ -64,6 +64,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
             var (href, flags, heart) = (MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage), FavoriteHearts.Of(x, back));
             return (IComponent)new El(Tag.Li, query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart) : MediaCards.Card(x, texts, mixed, href, flags, heart));
         })];
+    }
 }
 
 /// <summary>

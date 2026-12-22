@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Admin.System.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Instance;
 using Jularr.Backend.Data.System.Worker.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Worker.V1;
 using Jularr.Web.Pages;
 using Microsoft.AspNetCore.Builder;
@@ -86,7 +87,7 @@ public sealed class AdminDashboardPageTests
     private static async Task WorkerAsync(WebApplication app)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<LoadWorkerJobsV1>().ExecuteAsync<UpdateResult>(new LoadWorkerJobsParametersV1(), default);
+        await scope.ServiceProvider.GetRequiredService<LoadWorkerJobsV1>().ExecuteAsync<UpdateResult>(new LoadWorkerJobsParametersV1(), default, CancellationToken.None);
     }
 
     // two jobs that failed for the same reason are one row, each name leading to its job; a job this process cannot run gets no "run again", and running it anyway is refused instead of answered with "it runs"
