@@ -470,6 +470,54 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The provider images Discover shows before anybody scrolls: the posters of the first titles of every kept list, of the catalogs held whole and of every profile's own rows, and the backdrops the banner may take.
+        // Titles whose poster is stored with their Work need nothing.
+        public static Task<IReadOnlyList<DiscoverImageData>> ReadDiscoverImagesAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH listed AS MATERIALIZED (
+                    SELECT
+                        shown."WorkId",
+                        min(shown."Place") AS "Place"
+                    FROM (
+                        SELECT item."WorkId", item."Position" AS "Place"
+                        FROM "ExternalWorkFeeds" AS feed
+                            JOIN "ExternalWorkFeedItems" AS item ON item."FeedId" = feed."Id" AND item."Position" <= 24
+                        WHERE feed."Page" = 1 AND feed."SourceValue" IS NULL
+                        UNION ALL
+                        SELECT trending."Id", trending."TrendingRank"::integer FROM "Works" AS trending WHERE trending."CatalogNamespace" IS NOT NULL AND trending."TrendingRank" <= 24
+                        UNION ALL
+                        SELECT own."WorkId", own."Place"::integer FROM "ProfileTasteTitles" AS own WHERE own."GenreRank" = 0 AND own."Place" <= 24
+                    ) AS shown
+                    GROUP BY
+                        shown."WorkId"
+                )
+                SELECT
+                    image."Url",
+                    image."Width"
+                FROM
+                    listed
+                    JOIN "Works" AS work ON work."Id" = listed."WorkId" AND NOT work."IsAdult"
+                    CROSS JOIN LATERAL (VALUES (work."ImageUrl", 500, 24), (work."BackdropUrl", 1280, 8)) AS image ("Url", "Width", "Places")
+                WHERE
+                    image."Url" LIKE 'https://%'
+                    AND length(image."Url") <= 500
+                    AND listed."Place" <= image."Places"
+                    AND NOT EXISTS (
+                        SELECT 1 FROM "WorkCovers" AS cover
+                        WHERE cover."WorkId" = work."Id" AND cover."WorkUnitId" IS NULL AND cover."CoverKindId" = CASE image."Width" WHEN 500 THEN 1 ELSE 2 END AND cover."StoredAt" IS NOT NULL
+                    )
+                ORDER BY
+                    listed."Place",
+                    work."Id",
+                    image."Width"
+                LIMIT 2000;
+                """;
+            return ctx.ReadSql.ReadListAsync<DiscoverImageData>(sql, ct);
+        }
+
         public static Task<CoverCacheSettingsData> ReadCoverCacheSettingsAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
