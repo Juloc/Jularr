@@ -17,7 +17,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the kind is the lower-case name of the
-/// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, an endless list by the base pager), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
+/// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, a link to the next ones), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
 /// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The row under the bar holds the person's collections: <c>?list=&lt;id&gt;</c> shows one (an unknown or foreign one is 404; a smart one is read-only), <c>?list=new</c> creates one and <c>&amp;rename=1</c> renames it; the page posts these forms to itself. <c>?sel=1</c> puts check boxes on the cards: the ticked titles (at most 200 ids of the form) go into a collection or are taken out of the favourites, inside a collection out of that collection.
 /// The heart of a card is the door <see cref="FavoriteHeartPage"/>. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
@@ -27,6 +27,9 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     public const string Path = "/favorites";
     public const int PageSize = 48;
     public const int MaxSelected = 200;
+
+    // the service refuses an offset above PageRequest.MaximumOffset
+    private const int LastPage = (int)(PageRequest.MaximumOffset / PageSize);
 
     private static readonly (string Slug, LibrarySortType Sort, string Key)[] Sorts =
     [
@@ -93,7 +96,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         }
         _here = c.Here;
         var number = c.QueryInt("page") ?? 1;
-        _number = number is >= 1 and <= 10000 ? number : 1;
+        _number = Math.Clamp(number, 1, LastPage);
         _sort = Sorts.FirstOrDefault(x => x.Slug == c.Query("sort")).Slug ?? "recent";
         _progress = Progresses.FirstOrDefault(x => x.Slug == c.Query("progress")).Slug ?? "";
         _list = c.Query("view") == "list";
@@ -122,7 +125,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 ? await readCollectionWorks.ExecuteAsync<PageResult<LibraryItemV1>>(new CollectionWorksParametersV1(shown.Id, _number, PageSize, types, null, null, null, state, sort, query), c.Ct)
                 : await read.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(_number, PageSize, types, null, null, null, state, sort, query), c.Ct);
             _items = result.Items;
-            _more = result.Items.Count == PageSize;
+            _more = result.Items.Count == PageSize && _number < LastPage;
         }
         catch (SecurityException) { _off = true; }
         catch (UnauthorizedAccessException) { return Error.Forbidden("no_account"); }

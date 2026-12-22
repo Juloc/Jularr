@@ -117,6 +117,8 @@ public sealed class FavoritesPagesTests
         var (_, missed) = await DownloadsPageTests.GetAsync(app, "/favorites?q=50%25_off", member);
         Assert.DoesNotContain("A Made-Up Film", missed);
         Assert.Contains("Keine Treffer", missed);
+        // a page far past the end is empty, not an error of the service
+        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/favorites?page=999999", member)).Status);
         var (_, none) = await DownloadsPageTests.GetAsync(app, "/favorites?progress=finished", member);
         Assert.Contains("Keine Treffer", none);
         Assert.Contains("Filter zurücksetzen", none);
