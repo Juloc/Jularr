@@ -390,7 +390,7 @@ internal static class ShellFrame
         return area is not null && Visible(scope, area) ? area : null;
     }
 
-    /// <summary>One area in the swapped side menu: icon, name, the line under it (<see cref="Place.SubKey"/>, up to two lines) and an arrow.</summary>
+    /// <summary>One area in the swapped side menu: icon, name, the line under it (<see cref="Place.SubKey"/>, one line) and an arrow.</summary>
     private static void AreaItem(ref Html h, Place p, bool current, MenuBadge badge)
     {
         h.Open(Tag.A); h.Class("nav-item"u8); h.Class("nav-area"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current) h.Set(Attr.AriaCurrent, "page");

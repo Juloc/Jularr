@@ -368,6 +368,11 @@ b-viewsize { display: contents; }
   .media-row.sized .media-wrap > .media-list { --card-w: calc(100cqw * max(0.21, 0.152 + var(--size) * 0.00435)); }
 }
 .media-row.sized .media-list > li { flex: 0 0 var(--card-w); }
+.media-row.sized .media-list > li > :not(.ranked) { --media-size: initial; --size: initial; --card-w: initial; }     /* the size ends at the card: nothing in it reads it, so a move of the slider does not work out the style of every node again */
+/* what is not near the window is not laid out or drawn: a sideways row as a whole (it clips anyway), a grid card by card (its shadow has room; an open menu ends it) */
+.media-row > .media-scroll { content-visibility: auto; contain-intrinsic-block-size: auto 320px; }
+@supports (overflow-clip-margin: 24px) { .media-wrap > .media-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 300px; overflow-clip-margin: 24px; } }
+.media-wrap > .media-list > li:has([open], [aria-expanded="true"]) { content-visibility: visible; }
 .media-row.sized .media-wrap > .media-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); }
 .media-row.sized .media-list:has(.ranked) { --pair: calc(var(--card-w) * 1.56); }     /* a pair of a top ten: the same card and the room of its digit */
 .media-row.sized .media-list:has(.ranked) > li { flex-basis: var(--pair); }
@@ -405,7 +410,7 @@ b-back { display: contents; }
   .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: clamp(10.5rem, 18vw, 15rem) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
   .media-hero:not(.compact).has-image > .stack { max-width: none; }
   .media-hero:not(.compact).has-image > .stack > p { max-width: 38rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
-  .media-hero:not(.compact) > .media-hero-poster { position: static; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
+  .media-hero:not(.compact) > .media-hero-poster { position: relative; inset: auto; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
 }
 .media-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin: 0; font: 550 var(--text-s)/1.35 var(--font); }     /* the facts of a details head: plain words in one line that wraps, a middle dot between them, no pills (owner, 22 Dec) */
 .media-hero.has-image .media-tags { color: var(--on-scrim); }
@@ -440,107 +445,7 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-more[open] .more, .media-more:not([open]) .less { display: none; }
 .media-hero.has-image .media-more > summary { color: var(--on-scrim); }
 
-/* the episode tile (EpisodeGrid), decision 925: large pictures on a computer (four to six to a row), 2 to a row on a phone; under the picture the bar of a started one over its whole width, then number and title in full, length and date, two lines of what it is about. In a row (pic-side) the picture is 220 px and the bar stands in the column of the words. The columns follow the room of the grid (a container), not the window */
-.episode-wrap { container-type: inline-size; }
-.episode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }     /* a phone: 2 to a row */
-.episode-grid.pic-side { grid-template-columns: minmax(0, 1fr); }     /* List: ONE column at every width */
-.episode-grid.posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }     /* covers: 3 on a phone */
-.episode-grid > li { display: grid; min-width: 0; }     /* the tiles of ONE row are equally high; one long title does not stretch the others */
-.episode-tile { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s1); padding-block-end: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); scroll-margin-top: calc(var(--head-h) + 4.5rem); }
-.episode-tile.current { box-shadow: var(--raised-current); }
-.episode-tile.missing { opacity: 0.75; }
-.episode-pic { position: relative; flex: none; }
-.episode-pic > .media-pic, .episode-pic > .media-pic::after { border-radius: var(--r-m); }
-.episode-tile.seen > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.55; }     /* seen is quiet: a dimmed picture and a small tick */
-.episode-tile.seen > .episode-text > strong { color: var(--text-2); }
-.episode-tick { position: absolute; z-index: 1; bottom: var(--s1); inset-inline-end: var(--s1); display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--surface); color: var(--ok); box-shadow: var(--raised); }
-.episode-tick .icon { width: 0.875rem; height: 0.875rem; stroke-width: 2.8; }
-.episode-bar { flex: none; }
-.episode-bar .meter-row { gap: 0; }
-.episode-bar .meter { height: 6px; margin: 0; border-radius: var(--r-full); }
-.episode-bar .mfill { border-radius: var(--r-full); }
-.episode-tile > .episode-bar { margin-block: calc(var(--s1) * -1 + 2px) 0; padding-inline: var(--s1); }
-.episode-text { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--s1); min-width: 0; padding-inline: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
-.episode-text > strong { overflow-wrap: anywhere; color: var(--text); font: 600 var(--text-s)/1.3 var(--font); }
-.episode-link { color: inherit; text-decoration: none; }
-.episode-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
-.episode-link:focus-visible { outline: none; }
-.episode-link:focus-visible::after { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.episode-facts > * { display: inline-block; }     /* a date is never broken */
-.episode-facts > :not(:first-child)::before { content: "\00b7"; margin-inline: 0.4em; color: var(--text-3); font-weight: 400; }
-.episode-here { color: var(--accent-ink); font-weight: 650; }
-.episode-about { margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.episode-more { display: none; }
-.episode-keys { position: absolute; z-index: 2; top: calc(var(--s1) * 2); inset-inline-end: calc(var(--s1) * 2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); }
-.episode-keys > form { display: contents; }
-@media (hover: hover) and (min-width: 600px) {
-  .episode-keys { opacity: 0; transition: opacity 0.15s; }     /* a computer: the labelled keys come with the pointer or the keyboard, nothing empty stands there otherwise */
-  .episode-tile:is(:hover, :focus-within) > .episode-keys, .episode-tile:is(:hover, :focus-within) > b-swap > .episode-keys { opacity: 1; }
-}
-/* the link stretched over the tile lies under the keys, and inside its row the text stays below it */
-@container (min-width: 560px) {
-  .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--s3); }     /* 250 to 330 px: four to five at 1440, five to six at 1920 */
-  .episode-grid.posters { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--s3); }
-  .episode-grid .episode-text > strong { font-size: var(--text-m); }
-  .episode-grid .episode-text { font-size: var(--text-s); }
-  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; gap: var(--s4); padding: var(--s2); }
-  .episode-grid.pic-side .episode-pic { width: 13.75rem; }
-  .episode-grid.pic-side .episode-text { padding-inline-end: 7.5rem; }     /* room at the end for the keys, so they never stand on the words */
-  .episode-grid.pic-side .episode-about { -webkit-line-clamp: 3; max-width: 60rem; }
-  .episode-grid.pic-side .episode-keys { top: 50%; inset-inline-end: var(--s3); translate: 0 -50%; align-items: stretch; }
-}
-@container (max-width: 559.9px) {
-  .episode-about, .episode-date { display: none; }     /* a phone: number, title and length; the rest stands on the episode's sheet */
-  .episode-text > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; padding-block-end: var(--s1); }
-  .episode-grid.pic-side .episode-pic { width: 7rem; }
-}
-/* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
-@media (hover: none), (max-width: 599px) {
-  .episode-tile:has(.episode-more) :is(.episode-keys) { display: none; }
-  .episode-tile:not(:has(.episode-more)) .episode-keys { position: relative; top: auto; inset-inline-end: auto; flex-flow: row wrap; align-items: center; padding-inline: var(--s1); }
-  .episode-text:has(.episode-more) { z-index: 2; padding-inline-end: var(--s6); }
-  .episode-more { position: absolute; inset: 0; display: grid; justify-content: end; align-content: start; color: var(--text-3); border-radius: var(--r-s); }
-  .episode-more .icon { width: 1.25rem; height: 1.25rem; }
-  .episode-more:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-}
-/* the head over a long list: the season at the left, the view at the right, in view while the list scrolls under it */
-.episode-head { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); z-index: 12; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s2); background: var(--bg); }
-.episode-choice { display: grid; gap: var(--s2); flex: 1 1 0; min-width: 0; }
-.episode-head > .capsule { flex: none; width: auto; min-width: 0; margin: 0; }
-@media (min-width: 900px) { .episode-head { top: 0; } }
-@media (max-width: 599px) { .episode-choice { flex-basis: 100%; } .episode-head > .capsule { width: 100%; } .episode-head > .capsule > .capsule-item { flex: 1 1 0; } }
-
-/* the list view (MediaItem, MediaItemList): every title its own plate. The cover, the words, and at the right columns that are as wide in every row (availability, flags, round keys), so the rows line up; a narrow list (a phone) puts the availability and the flags under
-   the facts and the keys one above the other. The title link is stretched over the plate, the controls stand above it. The cover and the text follow the size of the list (--size) */
-.media-items { container: media-items / inline-size; display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.media-item { --size: var(--media-size, 40); --key: 36px; --item-cover: calc(34px + var(--size) * 0.55px); position: relative; display: grid; grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "cover main acts" "cover side acts"; grid-template-rows: auto 1fr; gap: var(--s1) var(--s3); align-items: start; padding: var(--s2); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
-.sized .media-item { --size: inherit; }
-.media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "rank cover main acts" "rank cover side acts"; }
-.media-item-rank { grid-area: rank; align-self: center; min-width: 1.25em; font-size: 2.5rem; text-align: center; }
-.media-item-cover { grid-area: cover; }
-.media-item-cover > .media-pic { aspect-ratio: 2 / 3; border-radius: min(calc(var(--r-card) - var(--s2)), calc(var(--item-cover) * 0.2)); box-shadow: var(--raised); }     /* concentric with the plate; a small cover has a smaller corner */
-.media-item-cover > .media-pic::after { border-radius: inherit; }
-.media-item-main { grid-area: main; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.media-item-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 calc(var(--text-m) * (0.92 + var(--size) * 0.002))/1.3 var(--font); }
-.media-item-meta { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-items: center; margin: 0; min-width: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; white-space: nowrap; }     /* the kind, year and genre get their room first, then the rating; the other facts get what is left */
-.media-item-info { display: block; grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }     /* a block, not a flex box: only so a long genre ends in "…" (the rating beside it keeps its width) */
-.media-item-info > .media-kindic { margin-inline-end: var(--s1); vertical-align: -0.16em; }
-.media-item-info > .media-kindic .icon { width: 1.15em; height: 1.15em; }
-.media-item-rating { display: inline-flex; grid-column: 2; align-items: center; gap: 0.2em; margin-inline-start: 0.25em; }
-.media-item-rating .icon { width: 1em; height: 1em; color: var(--partly); --icon-area: currentColor; }
-.media-item-facts { display: flex; grid-column: 3; flex-wrap: wrap; min-width: 0; height: 1lh; overflow: hidden; }     /* a fact that has no room falls to the unseen second line, whole (the empty first box keeps the first line, so also the first fact can fall) */
-.media-item-facts::before { content: ""; height: 1lh; }
-.media-item-facts > span { flex: none; margin-inline-start: 0.25em; }
-.media-item-text { display: none; margin: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
-.media-item-prog { display: flex; align-items: center; gap: var(--s2); min-width: 0; margin-block-start: 4px; color: var(--text-2); font-size: var(--text-xs); line-height: 1.3; }
-.media-item-prog > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.media-item-prog > .meter-row { flex: 0 0 min(200px, 38%); }
-.media-item-prog .meter { height: 4px; margin: 0; border-radius: var(--r-full); box-shadow: none; }
-.media-item-prog .mfill { border-radius: var(--r-full); background: var(--accent); background-image: none; box-shadow: none; }
-.media-item-side { grid-area: side; display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 24px; }
-.media-item-side:empty { min-height: 0; }
-.media-item-langs { display: inline-flex; }
+/* the state as a tag, its round sign and its words (a row of the list, the facts of a details banner) */
 .media-state { --tone: transparent; --sign: var(--text-2); display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; height: 24px; padding-inline: 4px 8px; border-radius: var(--r-full); --own: var(--tone); background: var(--own); color: var(--sign); box-shadow: var(--raised-small); font: 650 var(--text-xs)/1 var(--font); white-space: nowrap; }
 .media-state:is(.busy, .searching, .asked, .askable, .gone) { padding-inline-start: 0; box-shadow: none; }     /* only what is there is a plate of colour; what is on its way or not there is quiet words with its sign */
 .media-state:is(.askable, .gone) { color: var(--text-3); }
@@ -548,32 +453,6 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-state-ic > .icon { width: 13px; height: 13px; stroke-width: 3; }
 .media-state-ic > .media-ring + .icon { width: 9px; height: 9px; }
 .media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 7; }
-.media-item-acts { grid-area: acts; position: relative; z-index: 2; display: grid; grid-auto-rows: var(--key); gap: var(--s1); align-self: center; justify-items: center; pointer-events: none; }
-.media-item-acts > * { margin: 0; pointer-events: auto; }
-.media-item-gap { display: none; }
-.media-item-acts .btn.icon-only .icon { width: 46%; height: 46%; }
-.media-item:is(:hover, :focus-within, .selecting) .media-pick > input { opacity: 1; }
-.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised-ticked); }     /* a ticked row: an accent ring, as a ticked card has */
-@container media-items (min-width: 640px) {     /* a wide list: one line of columns; the availability and the flags one above the other until there is room for both beside each other */
-  .media-item { --key: 40px; --item-cover: calc(36px + var(--size) * 0.9px); grid-template-columns: var(--item-cover) minmax(0, 1fr) 9rem auto; grid-template-areas: "cover main side acts"; grid-template-rows: auto; gap: var(--s4); padding-inline-end: var(--s4); }
-  .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) 9rem auto; grid-template-areas: "rank cover main side acts"; }
-  .media-item > :is(.media-item-main, .media-item-side) { align-self: center; }
-  .media-item-main { gap: var(--s1); }
-  .media-item-text { display: -webkit-box; }
-  .media-item-side { display: grid; grid-template-columns: 9rem; justify-items: start; gap: var(--s2); }
-  .media-state { height: 26px; }
-  .media-item-acts { grid-auto-flow: column; grid-auto-columns: var(--key); gap: var(--s2); }
-  .media-item-gap { display: block; }
-  .media-items:not(:has(.media-item-side > *)) .media-item-side, .media-items:not(:has(.media-item-acts > :not(.media-item-gap))) .media-item-acts { display: none; }
-}
-@container media-items (min-width: 900px) {
-  .media-item { grid-template-columns: var(--item-cover) minmax(0, 1fr) 14rem auto; }
-  .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) 14rem auto; }
-  .media-item-side { grid-template-columns: 9rem 4rem; align-items: center; gap: var(--s2); }
-  .media-item-side > .media-state { grid-column: 1; }
-  .media-item-side > .media-item-langs { grid-column: 2; grid-row: 1; }
-}
-@media (min-width: 1400px) { .media-item-text { -webkit-line-clamp: 2; } }     /* a wide row has room for more of the description */
 
 /* the same places on every card (MediaCard.Corners, a calendar of releases): the key of the cover (play, request) small and round in its lower corner at the start, the heart in the other one, both always there, by mouse and by touch; nothing covers the middle of the picture and nothing appears on hover */
 .media-card.corners .media-tools { inset: auto 0 0; flex-direction: column-reverse; }
@@ -593,6 +472,13 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-card.slim .media-kind > .media-yr { flex: 0 1 auto; white-space: normal; }     /* a long unit ("Kapitel 143") goes on on a second line beside a small cover */
 .media-card.slim .media-when { font-size: 13px; }
 .media-card.slim .media-mark { --mark: 20px; max-width: none; }
+@container (max-width: 119.9px) {     /* a very narrow column: cover, time, title and facts one below the other, no words beside the cover */
+  :root .media-card.slim .media-plate.card { display: flex; flex-direction: column; align-items: stretch; }
+  .media-card.slim .media-pic { width: min(100%, 72px); }
+  .media-card.slim .media-meta { display: contents; }
+  .media-card.slim .media-pill > .media-title { order: 1; -webkit-line-clamp: 4; font-size: 12px; }
+  .media-card.slim .media-kind { order: 2; font-size: 12px; }
+}
 @container (min-width: 200px) {
   :root .media-card.slim .media-plate.card { grid-template-rows: auto 1fr; }
   .media-card.slim .media-plate.card > .media-pic { grid-area: 1 / 1 / 3 / 2; align-self: start; }

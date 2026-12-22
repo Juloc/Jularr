@@ -1,6 +1,6 @@
 /* ReleaseWeek: days side by side with an hour axis, for releases (a moment, no length). One grid: a column for the hours, one for each day, and rows that all days share (subgrid): the head, the all-day line, 24 hours. An hour is as high as its fullest day; one without
-   a release on any day that is loaded is folded (--o stays 0): a thin line, so the page is never empty. Seven days from 900 px, three from 600 px; on a phone one day fills the view and scrolls by itself. */
-.rw { --rail: 54px; --days: 7; --bar: 12px; }     /* --bar: the room of the scroll bar, which the width of a container (cqw) counts in */
+   a release on any day that is loaded is folded (--o stays 0): a thin line, so the page is never empty. As many days as have 130 px each, by the room of the view (three to seven), the others scroll sideways; on a phone one day fills the view and scrolls by itself. */
+.rw { --rail: 54px; --days: 3; --bar: 12px; }     /* --bar: the room of the scroll bar, which the width of a container (cqw) counts in */
 .rw .endless-items { position: relative; display: grid; grid-auto-flow: column; grid-template-columns: var(--rail); grid-auto-columns: calc((100cqw - var(--rail) - var(--bar)) / var(--days)); width: max-content; min-width: 100%; grid-template-rows: auto auto repeat(24, auto); align-content: start; min-height: 100%; }
 .rw > .endless-view { container-type: inline-size; scroll-snap-type: x proximity; scroll-padding-inline-start: var(--rail); }     /* the days are measured by the view: the grid itself is as wide as all of them, so the hours stay at the left however far it scrolls */
 .rw .endless-items > * { grid-row: 1 / -1; display: grid; grid-template-rows: subgrid; min-width: 0; }
@@ -47,7 +47,10 @@
 .rw .endless-items:has(.rh-21.on) .rh-21 { --o: 1; }
 .rw .endless-items:has(.rh-22.on) .rh-22 { --o: 1; }
 .rw .endless-items:has(.rh-23.on) .rh-23 { --o: 1; }
-@media (min-width: 600px) and (max-width: 899px) { .rw { --days: 3; } .rw .endless-items { padding-bottom: var(--endless-foot, 0); } }
+@container (min-width: 600px) { .rw .endless-items { --days: 4; } }
+@container (min-width: 730px) { .rw .endless-items { --days: 5; } }
+@container (min-width: 1000px) { .rw .endless-items { --days: 7; } }
+@media (min-width: 600px) and (max-width: 899px) { .rw .endless-items { padding-bottom: var(--endless-foot, 0); } }
 @media (max-width: 599px) {
   .rw > .endless-view { scroll-snap-type: x mandatory; scroll-padding: 0; scrollbar-width: none; overflow-y: hidden; }
   .rw .endless-items { display: flex; width: auto; min-height: 0; height: 100%; }

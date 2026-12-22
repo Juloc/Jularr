@@ -11,7 +11,7 @@ public sealed record ReleaseDay(DateOnly Day, IReadOnlyList<Release> Releases);
 /// <summary>
 /// The days of a <see cref="Stretch"/> as columns with an hour axis, for things that come out at a moment and have no length (episodes, films, books): the columns of an <see cref="Endless"/> with <c>Sideways</c>, <c>Class = "rw"</c>, <see cref="Hours"/> as its rail and <see cref="OpenAll"/> as its lead.
 /// It has the head, the all-day line and the line of now of the <see cref="WeekGrid"/>; the all-day line shows two cards a day and "+n", which opens the whole line (a check box, no script), so the hours stay on the screen. A row is an hour and as high as its fullest day, so the cards of one hour stand one below the other in the order of their minutes and can all be read; an hour without a release
-/// on any day is folded to a thin line. From 600 px three days, from 900 px seven; on a phone one day fills the view and scrolls by itself. Server markup and style only; each day has the id <c>d-yyyy-MM-dd</c>.
+/// on any day is folded to a thin line. As many days as the room of the view gives 130 px each (three, four, five or seven), the others scroll sideways; on a phone one day fills the view and scrolls by itself. Server markup and style only; each day has the id <c>d-yyyy-MM-dd</c>.
 /// </summary>
 public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<ReleaseDay> days) : IComponent
 {

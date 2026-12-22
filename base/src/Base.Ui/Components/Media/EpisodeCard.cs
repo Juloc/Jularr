@@ -141,7 +141,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
     /// current one), what it is about, and the bar of a started one: over the whole width under the picture, or in the column of the words in a row (<paramref name="side"/>). A seen one is quiet: a dimmed picture with a small tick. The keys of <see cref="SeenPost"/> come last.</summary>
     internal void WriteTile(ref Html h, bool poster = false, bool side = false)
     {
-        MediaStyles.Use(ref h);
+        MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         var seen = State == EpisodeState.Seen;
         h.Open(Tag.Div); h.Class("episode-tile"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8);
@@ -219,7 +219,7 @@ public sealed class EpisodeHead(Chips? choice, Capsule? view) : IComponent
 
     public void Write(ref Html h)
     {
-        MediaStyles.Use(ref h);
+        MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (choice is null && view is null && Blocks is null) return;
         h.Open(Tag.Div); h.Class("episode-head"u8);
         if (choice is not null || Blocks is not null) { h.Open(Tag.Div); h.Class("episode-choice"u8); choice?.Write(ref h); Blocks?.Write(ref h); h.Close(Tag.Div); }

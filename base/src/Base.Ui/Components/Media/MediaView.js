@@ -1,16 +1,24 @@
 // <b-viewsize> stands round the size slider of the list bar's view panel and the "Apply" button under it. Without this script the button sends the bar's form and the server keeps the size in the cookie. With it the slider acts live:
-// one property on the page (--media-size) that every card and row reads, so nothing is loaded again and what is loaded later has the size too; the card or row at the top of the view stays where it is. On release the size goes into the
+// one property (--media-size) on the element that holds the rows, at most once per frame, that every card and row reads, so nothing is loaded again and what is loaded later has the size too; the card or row at the top of the view stays where it is. On release the size goes into the
 // cookie, so the server writes it into the first byte of the next page, and to the app's address when it gave one (data-action), which may keep it with the account. The address and the links then no longer need a size: one in them would
 // win over the cookie, so it is taken out.
 const YEAR = 365 * 24 * 60 * 60;
 
 // the first card or row that can be seen, and where it stands
 function topOfView() {
-  for (const el of document.querySelectorAll('.media-card, .media-item')) {
-    const r = el.getBoundingClientRect();
-    if (r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) return { el, top: r.top };
+  const seen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? r : null; };
+  for (const row of document.querySelectorAll('.media-row')) {        // the row first, then the places in it: the inside of a row that is not seen is never measured (content-visibility)
+    if (!seen(row)) continue;
+    for (const el of row.querySelectorAll('.media-list > li, .media-items > li')) { const r = seen(el); if (r) return { el, top: r.top }; }
   }
   return null;
+}
+
+// the one element that holds every row of the page: the size is set there, not on the whole document
+function commonParent(rows) {
+  let el = rows[0]?.parentElement ?? document.documentElement;
+  while (el.parentElement && !rows.every((row) => el.contains(row))) el = el.parentElement;
+  return el;
 }
 
 // what scrolls the element up and down: the nearest box of its own, else the window (a sideways row of cards is not one)
@@ -46,6 +54,8 @@ class BViewSize extends HTMLElement {
   #off = null;
   #hold = null;   // the title at the top of the view while the slider moves
   #name = '';
+  #frame = 0;
+  #parent = null;
 
   connectedCallback() {
     const input = this.querySelector('input[type="range"]');
@@ -57,11 +67,18 @@ class BViewSize extends HTMLElement {
     for (const b of this.querySelectorAll('[type="submit"]')) b.hidden = true;
 
     const resize = () => {
-      this.#hold ??= topOfView();
-      document.documentElement.style.setProperty('--media-size', input.value);
-      for (const row of document.querySelectorAll('.media-row:not(.sized)')) row.classList.add('sized');       // a row in its own columns takes the size from the first move on
-      if (!this.#hold) return;
+      if (this.#frame) cancelAnimationFrame(this.#frame);
+      this.#frame = 0;
+      if (!this.#hold) {        // the first move: what is measured is measured before anything is written
+        const rows = [...document.querySelectorAll('.media-row')], parent = commonParent(rows);
+        this.#hold = topOfView() ?? {};
+        if (this.#parent && this.#parent !== parent) this.#parent.style.removeProperty('--media-size');
+        this.#parent = parent;
+        for (const row of rows) row.classList.add('sized');       // a row in its own columns takes the size from the first move on
+      }
+      this.#parent.style.setProperty('--media-size', input.value);
       const { el, top } = this.#hold;
+      if (!el) return;
       const moved = el.getBoundingClientRect().top - top;
       if (moved) scroller(el).scrollBy({ top: moved, behavior: 'instant' });
     };
@@ -70,16 +87,22 @@ class BViewSize extends HTMLElement {
       this.#hold = null;
       document.cookie = `${this.dataset.cookie}=${input.value}; Path=/; Max-Age=${YEAR}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
       clearAddresses([this.#name, this.dataset.old]);
-      for (const img of document.querySelectorAll(':is(.media-card, .media-item) img[srcset]')) if (img.clientWidth) img.sizes = Math.ceil(img.clientWidth) + 'px';       // a larger cover takes the larger file
+      const wide = [];
+      for (const img of document.querySelectorAll(':is(.media-card, .media-item) img[srcset]')) {        // a larger cover takes the larger file; measured first, then written, and only what is drawn (a lazy picture is measured by the browser when it comes near)
+        if (img.checkVisibility?.({ contentVisibilityAuto: true }) !== false) wide.push([img, img.clientWidth]);
+      }
+      for (const [img, w] of wide) if (w) img.sizes = Math.ceil(w) + 'px';
       const { action, tokenName, token } = this.dataset;
       if (action && token) fetch(action, { method: 'POST', body: new URLSearchParams({ [tokenName]: token, [this.#name]: input.value }), redirect: 'manual', credentials: 'same-origin', keepalive: true }).catch(() => {});
     };
-    input.addEventListener('input', resize, { signal });
+    input.addEventListener('input', () => { if (!this.#frame) this.#frame = requestAnimationFrame(resize); }, { signal });
     input.addEventListener('change', release, { signal });
   }
 
   disconnectedCallback() {
     this.#off?.abort();
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
     this.#off = this.#hold = null;
     const input = this.querySelector('input[type="range"]');
     if (input && this.#name) input.name = this.#name;
