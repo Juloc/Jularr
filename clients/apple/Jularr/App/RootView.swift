@@ -68,14 +68,20 @@ private struct DemoRootView: View {
     @ViewBuilder private var content: some View {
         switch screen {
         case .downloadParts: DownloadPartsDemo()
-        case .player: player(scrubbing: false)
-        case .playerScrub: player(scrubbing: true)
+        case .player: player(.film)
+        case .playerScrub: player(.film, scrubbing: true)
+        case .playerNext: player(.nextEpisode)
+        case .playerFailed: player(.failed)
+        case .playerDisk: player(.waitingForDisk)
+        case .playerSubtitles: player(.subtitles)
         default: MainTabs()
         }
     }
 
-    @ViewBuilder private func player(scrubbing: Bool) -> some View {
-        if let title = model.title("devil") { PlayerView(title: title, scrubbing: scrubbing) }
+    @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false) -> some View {
+        if let title = model.title("devil") {
+            PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing)
+        }
     }
 }
 
@@ -100,8 +106,11 @@ struct MainTabs: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .defaultAdaptableTabBarPlacement(.sidebar)
-        .fullScreenCover(item: $model.playing) { title in
-            PlayerView(title: title, scrubbing: false)
+        .fullScreenCover(item: $model.playing) { request in
+            let model = self.model
+            PlayerView(title: request.title, assetID: request.assetID, playback: model.source.playback,
+                       onClosed: { await model.playbackClosed(request.title.id) },
+                       onUnauthorized: { model.onUnauthorized() })
         }
         .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button(Texts.ok, role: .cancel) {}

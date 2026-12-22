@@ -125,22 +125,76 @@ enum Texts {
     static var actionFailed: String {
         text("Das hat nicht geklappt. Bitte noch einmal versuchen.", "That did not work. Please try again.", key: "tv.details_request_failed")
     }
-    static var playerSoon: String { text("Abspielen kommt bald.", "Playing comes soon.") }
     static var ok: String { text("OK", "OK") }
 
     static var account: String { text("Account", "Account") }
     static var switchAccount: String { text("Account wechseln", "Switch account", key: "tv.settings_switch_account") }
     static var signOut: String { text("Abmelden", "Sign out", key: "tv.profile_sign_out") }
 
-    static var skipIntro: String { text("Intro überspringen", "Skip intro") }
-    static var nextEpisode: String { text("Nächste Folge", "Next episode") }
-    static var close: String { text("Schließen", "Close") }
-    static var chapters: String { text("Kapitel", "Chapters") }
-    static var audio: String { text("Ton", "Audio") }
-    static var subtitles: String { text("Untertitel", "Subtitles") }
-    static var speed: String { text("Tempo", "Speed") }
-    static var off: String { text("Aus", "Off") }
-    static var pause: String { text("Pause", "Pause") }
+    static func skip(_ kind: PlaybackMarker.Kind) -> String {
+        switch kind {
+        case .intro: text("Intro überspringen", "Skip intro", key: "tv.player_skip_intro")
+        case .recap: text("Rückblick überspringen", "Skip recap", key: "tv.player_skip_recap")
+        case .credits: text("Abspann überspringen", "Skip credits", key: "tv.player_skip_credits")
+        case .preview: text("Vorschau überspringen", "Skip preview", key: "tv.player_skip_preview")
+        }
+    }
+
+    static var nextEpisode: String { text("Nächste Folge", "Next episode", key: "tv.player_next") }
+    static func nextEpisodeIn(_ seconds: Int) -> String {
+        text("Nächste Folge in {0} s", "Next episode in {0} s", key: "tv.player_next_in", "\(seconds)")
+    }
+    static var close: String { text("Schließen", "Close", key: "tv.player_close") }
+    static var chapters: String { text("Kapitel", "Chapters", key: "tv.player_chapters") }
+    static func chapter(_ number: Int) -> String { text("Kapitel {0}", "Chapter {0}", key: "tv.player_chapter", "\(number)") }
+    static var audio: String { text("Ton", "Audio", key: "tv.player_audio") }
+    static var subtitles: String { text("Untertitel", "Subtitles", key: "tv.player_subtitles") }
+    static var speed: String { text("Tempo", "Speed", key: "tv.player_speed") }
+    static var off: String { text("Aus", "Off", key: "tv.player_off") }
+    static var pause: String { text("Pause", "Pause", key: "tv.player_pause") }
+
+    /// The flag and language, with the track's own name or "forced" behind it.
+    static func track(_ track: PlaybackTrack, number: Int) -> String {
+        let flag = track.language.map { Flags.text([$0]) } ?? ""
+        let name = track.language.map { languageName($0) } ?? track.title ?? text("Spur {0}", "Track {0}", "\(number)")
+        let named = flag.isEmpty ? name : "\(flag) \(name)"
+        var extra = track.language == nil ? nil : track.title
+        if track.isForced { extra = text("Nur fremde Sprache", "Foreign speech only", key: "tv.player_subtitle_forced") }
+        return extra.map { "\(named) · \($0)" } ?? named
+    }
+
+    static func episodeLine(_ item: PlaybackItem, season: Decimal, episode: Decimal) -> String {
+        [place(season: "\(season)", episode: "\(episode)"), item.unitTitle].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    static func waking(_ attempt: Int, of maximum: Int) -> String {
+        text("Medienspeicher wird geweckt, Versuch {0} von {1} …", "Waking the media storage, try {0} of {1} …",
+             key: "tv.playback_waking", "\(attempt)", "\(maximum)")
+    }
+
+    static var playbackFailed: String { text("Dieser Titel konnte nicht abgespielt werden.", "This title could not be played.") }
+
+    static func playbackError(_ error: APIError) -> String {
+        switch error {
+        case .server(_, "storage_waking"?):
+            text("Der Medienspeicher wacht noch auf.", "The media storage is still waking.", key: "tv.playback_storage_waking")
+        case .server(_, "storage_unavailable"?):
+            text("Der Medienspeicher ist nicht erreichbar.", "The media storage is not reachable.",
+                 key: "tv.playback_storage_unavailable")
+        case .server(_, "playback_capacity_exhausted"?):
+            text("Der Server ist ausgelastet.", "The server is busy.")
+        case .server(_, "playback_conversion_unavailable"?):
+            text("Der Server kann dieses Video nicht umwandeln.", "The server cannot convert this video.")
+        case .notFound:
+            text("Für diesen Titel gibt es noch keine Datei.", "There is no file for this title yet.",
+                 key: "tv.playback_missing_text")
+        case .forbidden:
+            text("Abspielen ist für diesen Account nicht freigegeben.", "Playback is not enabled for this account.",
+                 key: "tv.playback_not_allowed")
+        case .unreachable, .insecure, .noTLS: unreachable
+        default: playbackFailed
+        }
+    }
     static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
     static var forward: String { text("10 Sekunden vor", "Forward 10 seconds") }
     static var pip: String { text("Bild in Bild", "Picture in picture") }

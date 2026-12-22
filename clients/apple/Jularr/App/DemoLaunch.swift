@@ -10,7 +10,8 @@ enum DemoScreen: String, Sendable {
     case libraryNothing = "library-nothing", libraryEmpty = "library-empty"
     case watchlist, watchlistEmpty = "watchlist-empty"
     case search, searchHits = "search-hits", searchNothing = "search-nothing"
-    case player, playerScrub = "player-scrub"
+    case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
+    case playerDisk = "player-disk", playerSubtitles = "player-subtitles"
 }
 
 struct DemoLaunch: Sendable {

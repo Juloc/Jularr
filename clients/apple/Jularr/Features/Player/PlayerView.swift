@@ -3,24 +3,23 @@ import SwiftUI
 
 /// Our own controls from Apple's glass buttons, in the same places as Apple's player.
 struct PlayerView: View {
-    private let title: Title
     private let scrubbing: Bool
     @State private var model: PlayerModel
     @State private var pictureInPicture = PictureInPicture()
     @State private var controlsShown = true
+    /// Where the slider is while it is dragged; the player seeks when it is let go.
+    @State private var dragged: Double?
     @State private var dragging = false
-    @State private var audio = "Deutsch"
-    @State private var subtitle = Texts.off
-    @State private var speed = 1.0
+    /// Counts the viewer's touches, so the controls stay while they are used.
+    @State private var touches = 0
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
-    /// Demo chapters; the server delivers the real ones, like preview pictures, audio and subtitles.
-    private let chapters: [(name: String, at: Double)] = [("Vorspann", 0), ("Ankunft", 90), ("Im Restaurant", 210), ("Der Angriff", 360), ("Abspann", 540)]
-
-    init(title: Title, scrubbing: Bool) {
-        self.title = title
+    init(title: Title, assetID: Int64? = nil, playback: any PlaybackSource, scrubbing: Bool = false,
+         onClosed: @escaping @MainActor () async -> Void = {}, onUnauthorized: @escaping @MainActor () -> Void = {}) {
         self.scrubbing = scrubbing
-        _model = State(initialValue: PlayerModel())
+        _model = State(initialValue: PlayerModel(title: title, assetID: assetID, source: playback,
+                                                 onClosed: onClosed, onUnauthorized: onUnauthorized))
     }
 
     var body: some View {
@@ -29,32 +28,75 @@ struct PlayerView: View {
             VideoLayer(player: model.player, pictureInPicture: pictureInPicture)
                 .ignoresSafeArea()
                 .onTapGesture { controlsShown.toggle() }
-            if controlsShown {
-                Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false)
-                if !(scrubbing || dragging) { center }
-                VStack(spacing: 0) {
-                    top
-                    Spacer()
-                    bottom
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+            if shown { Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false) }
+            if let text = model.subtitles.text(atMs: model.positionMs) {
+                SubtitleOverlay(text: text)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, shown ? 130 : 24)
             }
+            status
+            VStack(spacing: 0) {
+                top.outOfSight(!shown)
+                Spacer()
+                bottom
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
         .foregroundStyle(.white)
         .tint(.white)
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .onAppear { model.start() }
-        .onDisappear { model.stop() }
+        .onDisappear { model.close() }
+        .onChange(of: model.isDone) { if model.isDone { dismiss() } }
+        .onChange(of: scenePhase) { if scenePhase == .background { model.leave() } }
+        // Hidden after three seconds of playing without a touch.
+        .task(id: [controlsShown ? 1 : 0, model.state == .playing ? 1 : 0, dragging ? 1 : 0, touches]) {
+            guard model.source.autoHidesControls, controlsShown, model.state == .playing, !dragging else { return }
+            do {
+                try await Task.sleep(for: .seconds(3))
+                controlsShown = false
+            } catch {}
+        }
+    }
+
+    private var isScrubbing: Bool { scrubbing || dragging }
+
+    /// Without a running video the way out stays on screen.
+    private var shown: Bool {
+        switch model.state {
+        case .playing, .paused, .buffering: controlsShown
+        default: true
+        }
+    }
+
+    private var isFailed: Bool {
+        if case .failed = model.state { true } else { false }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch model.state {
+        case .loading, .buffering:
+            ProgressView().controlSize(.large)
+        case .waiting(let attempt, let maximum):
+            VStack(spacing: 12) {
+                ProgressView().controlSize(.large)
+                Text(Texts.waking(attempt, of: maximum))
+            }
+        case .failed(let text):
+            PlayerFailure(text: text) { model.retry() }
+        case .playing, .paused:
+            if shown && !isScrubbing && !model.cardDue { center }
+        }
     }
 
     private var top: some View {
         HStack(spacing: 12) {
             round(Texts.close, "xmark") { dismiss() }
             VStack(alignment: .leading) {
-                Text(title.name).font(.headline)
-                Text(title.resume?.label ?? title.year.map(String.init) ?? "").font(.subheadline).foregroundStyle(.secondary)
+                Text(model.title.name).font(.headline)
+                Text(verbatim: line).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
             RoutePicker()
@@ -64,18 +106,35 @@ struct PlayerView: View {
         }
     }
 
+    /// The episode that plays, else where the viewer stopped, else the year.
+    private var line: String {
+        if let item = model.item, let season = item.season, let episode = item.episode {
+            return Texts.episodeLine(item, season: season, episode: episode)
+        }
+        if let label = model.title.resume?.label, !label.isEmpty { return label }
+        return model.title.year.map { String($0) } ?? ""
+    }
+
+    private var nextLine: String {
+        guard let item = model.nextItem, let season = item.season, let episode = item.episode else { return "" }
+        return Texts.episodeLine(item, season: season, episode: episode)
+    }
+
     private var center: some View {
         GlassEffectContainer(spacing: 40) {
             HStack(spacing: 48) {
                 round(Texts.back, "10.arrow.trianglehead.counterclockwise") { model.seek(to: model.position - 10) }
-                Button { model.toggle() } label: {
-                    Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                Button {
+                    touches += 1
+                    model.toggle()
+                } label: {
+                    Image(systemName: model.wantsPlay ? "pause.fill" : "play.fill")
                         .font(.largeTitle)
                         .frame(width: 56, height: 56)
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .accessibilityLabel(model.playing ? Texts.pause : Texts.play)
+                .accessibilityLabel(model.wantsPlay ? Texts.pause : Texts.play)
                 round(Texts.forward, "10.arrow.trianglehead.clockwise") { model.seek(to: model.position + 10) }
             }
         }
@@ -84,67 +143,139 @@ struct PlayerView: View {
 
     private var bottom: some View {
         VStack(spacing: 8) {
+            // The skip button and the card stay when the controls are hidden.
             HStack {
                 Spacer()
-                Button(Texts.skipIntro) { model.seek(to: model.position + 85) }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
+                if model.cardDue {
+                    NextEpisodeCard(line: nextLine, secondsLeft: model.countdown,
+                                    cancel: { model.cancelNext() }, play: { model.playNext() })
+                } else if let marker = model.shownMarker {
+                    Button(Texts.skip(marker.kind)) { model.skip(marker) }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                }
             }
-            .opacity(scrubbing || dragging ? 0 : 1)
-            Slider(value: Binding(get: { model.position }, set: { model.seek(to: $0) }), in: 0...model.duration) {
-                Text(Texts.chapters)
-            } ticks: {
-                SliderTickContentForEach(chapters.map(\.at), id: \.self) { SliderTick($0) }
-            } onEditingChanged: { dragging = $0 }
-            .overlay(alignment: .top) {
-                if scrubbing || dragging { preview.offset(y: -124) }
+            .opacity(isScrubbing ? 0 : 1)
+            VStack(spacing: 8) {
+                slider
+                HStack(spacing: 10) {
+                    Text(verbatim: "\(clock(dragged ?? model.position)) / \(clock(model.duration))")
+                        .font(.subheadline.monospacedDigit())
+                    Spacer()
+                    menus
+                }
             }
-            HStack(spacing: 10) {
-                Text(verbatim: "\(TimeText.clock(seconds: Int(model.position))) / \(TimeText.clock(seconds: Int(model.duration)))")
-                    .font(.subheadline.monospacedDigit())
-                Spacer()
-                menus
-            }
+            .outOfSight(!shown || isFailed)
         }
     }
 
+    private var slider: some View {
+        let length = max(model.duration, model.position, 1)
+        let ticks = model.chapters.map { Double($0.startMs) / 1000 }.filter { $0 <= length }
+        let value = Binding<Double>(get: { dragged ?? model.position }, set: { newValue in
+            if dragging { dragged = newValue } else { model.seek(to: newValue) }
+        })
+        return Slider(value: value, in: 0...length) {
+            Text(Texts.chapters)
+        } ticks: {
+            SliderTickContentForEach(ticks, id: \.self) { SliderTick($0) }
+        } onEditingChanged: { editing in
+            dragging = editing
+            if !editing, let target = dragged {
+                model.seek(to: target)
+                dragged = nil
+            }
+        }
+        .overlay(alignment: .top) {
+            if isScrubbing { preview(at: dragged ?? model.position).offset(y: -124) }
+        }
+    }
+
+    /// Only what the file has.
     private var menus: some View {
         HStack(spacing: 10) {
-            Menu {
-                ForEach(chapters, id: \.at) { chapter in
-                    Button("\(chapter.name) · \(TimeText.clock(seconds: Int(chapter.at)))") { model.seek(to: chapter.at) }
-                }
-            } label: { symbol(Texts.chapters, "list.bullet") }
-            Menu {
-                Picker(Texts.audio, selection: $audio) {
-                    ForEach(["Deutsch", "Japanisch", "Englisch"], id: \.self) { Text($0).tag($0) }
-                }
-            } label: { symbol(Texts.audio, "waveform") }
-            Menu {
-                Picker(Texts.subtitles, selection: $subtitle) {
-                    ForEach([Texts.off, "Deutsch", "Englisch"], id: \.self) { Text($0).tag($0) }
-                }
-            } label: { symbol(Texts.subtitles, "captions.bubble") }
-            Menu {
-                Picker(Texts.speed, selection: $speed) {
-                    ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
-                }
-            } label: { symbol(Texts.speed, "speedometer") }
+            if !model.chapters.isEmpty { chapterMenu }
+            if model.tracks.audio.count > 1 { audioMenu }
+            if !model.tracks.subtitles.isEmpty { subtitleMenu }
+            speedMenu
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .onChange(of: speed) { _, value in model.player.defaultRate = Float(value); if model.playing { model.player.rate = Float(value) } }
+        .simultaneousGesture(TapGesture().onEnded { touches += 1 })
     }
 
-    /// The preview picture while scrubbing. The demo uses the title picture instead of the server's sheet.
-    private var preview: some View {
+    private var chapterMenu: some View {
+        Menu {
+            ForEach(Array(model.chapters.enumerated()), id: \.offset) { index, chapter in
+                Button("\(chapter.name ?? Texts.chapter(index + 1)) · \(clock(Double(chapter.startMs) / 1000))") {
+                    model.seek(to: Double(chapter.startMs) / 1000)
+                }
+            }
+        } label: { symbol(Texts.chapters, "list.bullet") }
+    }
+
+    private var audioMenu: some View {
+        Menu {
+            Picker(Texts.audio, selection: Binding(get: { model.audioKey ?? "" }, set: { model.chooseAudio($0) })) {
+                ForEach(Array(model.tracks.audio.enumerated()), id: \.element.key) { index, track in
+                    Text(verbatim: Texts.track(track, number: index + 1)).tag(track.key)
+                }
+            }
+        } label: { symbol(Texts.audio, "waveform") }
+    }
+
+    private var subtitleMenu: some View {
+        Menu {
+            Picker(Texts.subtitles, selection: Binding(get: { model.subtitleKey }, set: { model.chooseSubtitle($0) })) {
+                Text(Texts.off).tag(String?.none)
+                ForEach(Array(model.tracks.subtitles.enumerated()), id: \.element.key) { index, track in
+                    Text(verbatim: Texts.track(track, number: index + 1)).tag(String?.some(track.key))
+                }
+            }
+        } label: { symbol(Texts.subtitles, "captions.bubble") }
+    }
+
+    private var speedMenu: some View {
+        let usual = [0.5, 1.0, 1.25, 1.5, 2.0]
+        let speeds = usual.contains(model.speed) ? usual : (usual + [model.speed]).sorted()
+        return Menu {
+            Picker(Texts.speed, selection: Binding(get: { model.speed }, set: { model.chooseSpeed($0) })) {
+                ForEach(speeds, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+            }
+        } label: { symbol(Texts.speed, "speedometer") }
+    }
+
+    /// The server's preview picture while scrubbing; without one only the time.
+    private func preview(at seconds: Double) -> some View {
         VStack(spacing: 4) {
-            RemoteImage(url: title.backdropURL)
-                .frame(width: 160, height: 90)
-                .clipShape(Theme.episodeShape)
-            Text(verbatim: TimeText.clock(seconds: Int(model.position))).font(.caption.monospacedDigit())
+            previewPicture(atMs: Int64(seconds * 1000))
+            Text(verbatim: clock(seconds)).font(.caption.monospacedDigit())
         }
     }
+
+    @ViewBuilder private func previewPicture(atMs position: Int64) -> some View {
+        switch model.preview {
+        case .titlePicture:
+            RemoteImage(url: model.title.backdropURL)
+                .frame(width: 160, height: 90)
+                .clipShape(Theme.episodeShape)
+        case .sheets(let info):
+            let sheet = info.tile(atMs: position)?.sheet
+            ZStack {
+                if let picture = model.sheets.picture(info, atMs: position) {
+                    Image(uiImage: picture).resizable().scaledToFit().clipShape(Theme.episodeShape)
+                }
+            }
+            .frame(width: 160, height: 90)
+            .task(id: sheet) {
+                if let sheet, let asset = model.assetID { await model.sheets.load(sheet, of: asset, from: model.source) }
+            }
+        case .none:
+            Color.clear.frame(width: 160, height: 90)
+        }
+    }
+
+    private func clock(_ seconds: Double) -> String { TimeText.clock(seconds: Int(seconds)) }
 
     private func symbol(_ label: String, _ name: String) -> some View {
         Image(systemName: name)
@@ -153,7 +284,10 @@ struct PlayerView: View {
     }
 
     private func round(_ label: String, _ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            touches += 1
+            action()
+        } label: {
             Image(systemName: name)
                 .font(.title3)
                 .frame(width: 30, height: 30)
@@ -161,5 +295,12 @@ struct PlayerView: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    /// Out of sight and out of reach, but still in its place, so an open menu stays open.
+    func outOfSight(_ isOut: Bool) -> some View {
+        opacity(isOut ? 0 : 1).allowsHitTesting(!isOut).accessibilityHidden(isOut)
     }
 }
