@@ -354,10 +354,44 @@ namespace Jularr.Backend.Tests
                 await command.ExecuteNonQueryAsync();
             }
 
+            // Dropping the schema at once locks every table and index until it ends, and the lock table is the server's: a few tests ending together
+            // filled it ("out of shared memory"). Twenty tables per transaction keep that small however many tables there are.
+            private const string DropTablesInParts =
+                """
+                DO $$
+                DECLARE
+                    part text;
+                BEGIN
+                    FOR part IN
+                        SELECT
+                            string_agg(format('"ProfileReference".%I', numbered.relname), ', ')
+                        FROM
+                            (
+                                SELECT
+                                    relname,
+                                    row_number() OVER (ORDER BY oid DESC) / 20 AS place
+                                FROM
+                                    pg_class
+                                WHERE
+                                    relnamespace = to_regnamespace('"ProfileReference"')
+                                    AND relkind = 'r'
+                            ) AS numbered
+                        GROUP BY
+                            numbered.place
+                        ORDER BY
+                            numbered.place
+                    LOOP
+                        EXECUTE 'DROP TABLE IF EXISTS ' || part || ' CASCADE';
+                        COMMIT;
+                    END LOOP;
+                END $$;
+                """;
+
             private async Task RunBootstrapAsync(string sql, NpgsqlParameter[]? parameters = null)
             {
                 await using var conn = await _setup.OpenConnectionAsync();
-                await using var command = new NpgsqlCommand(sql, conn);
+                // Creating and dropping some 190 tables is mostly waiting for the disk, which a machine full of other runs makes slow.
+                await using var command = new NpgsqlCommand(sql, conn) { CommandTimeout = 120 };
                 if (parameters is not null)
                 {
                     command.Parameters.AddRange(parameters);
@@ -374,6 +408,7 @@ namespace Jularr.Backend.Tests
                 {
                     if (_isCopy)
                     {
+                        await RunBootstrapAsync(DropTablesInParts);
                         await RunBootstrapAsync("DROP SCHEMA IF EXISTS \"ProfileReference\" CASCADE");
                     }
                 }
