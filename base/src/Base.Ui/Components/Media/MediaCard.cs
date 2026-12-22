@@ -66,6 +66,9 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>Where a tap on the cover leads (the player, a request); setting it gives the two-part form. The title keeps leading to the details (<c>href</c>).</summary>
     public string? CoverHref { get; init; }
 
+    /// <summary>A tap on the cover posts to this address (a request) instead of following a link, with these hidden fields; it replaces <see cref="CoverHref"/>.</summary>
+    public (string Action, (string Name, string Value)[] Fields)? CoverPost { get; init; }
+
     /// <summary>The text key of the cover link's name ({title} is filled in): <c>media.cover.play</c> or <c>media.cover.request</c>.</summary>
     public string CoverKey { get; init; } = "media.cover.play";
 
@@ -95,7 +98,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         MediaState.CheckCount(AvailabilityCount, nameof(AvailabilityCount));
         if (Rank is { } r && (r < 1 || r > 99)) throw new ArgumentOutOfRangeException(nameof(Rank), "A rank is 1 to 99.");
         if (Availability != MediaAvailability.None && SelectName is not null) throw new InvalidOperationException("A card with an availability mark has no check box (both stand at the top left of the cover).");
-        var split = CoverHref is not null;
+        var split = CoverHref is not null || CoverPost is not null;
         h.Open(Tag.Div); h.Class("media-card"u8); if (split) h.Class("media-split"u8); if (Rank is not null) h.Class("ranked"u8); if (Selecting) h.Class("selecting"u8);
         if (Rank is { } rank) { h.Open(Tag.Span); h.Class("media-rank"u8); if (rank > 9) h.Class("two"u8); h.Set(Attr.AriaHidden, "true"); h.Text(rank.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
         // ONE plate (the kit's card): the cover on top to its edges, under it the lower part with the title and the kind line
@@ -128,6 +131,13 @@ public sealed class MediaCard(string title, string href) : IComponent
         {
             h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, SelectName); h.Set(Attr.Value, Value ?? ""); if (Selected) h.Flag(Attr.Checked);
             h.AttrT(Attr.AriaLabel, "media.select", ("title", title));
+        }
+        if (CoverPost is { } post)
+        {
+            Form.Begin(ref h, post.Action, "media-cover-form");
+            foreach (var (name, value) in post.Fields) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, value); }
+            h.Open(Tag.Button); h.Class("media-cover"u8); h.Set(Attr.Type, "submit"); h.AttrT(Attr.AriaLabel, CoverKey, ("title", title)); h.Close(Tag.Button);
+            h.Close(Tag.Form);
         }
         if (Availability == MediaAvailability.Requestable) WritePlus(ref h);
         else if (Availability is MediaAvailability.Have or MediaAvailability.Partial && CoverHref is not null) WritePlay(ref h);

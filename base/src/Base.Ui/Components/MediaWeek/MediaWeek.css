@@ -1,0 +1,47 @@
+/* ---------- MediaWeek.css: the releases of a week as cards (MediaWeek) and the one line over them (MediaWeekBar). ---------- */
+.mweek { container-type: inline-size; }
+.mweek-days { display: grid; gap: var(--s4); }
+.mweek-day { display: grid; align-content: start; gap: var(--s2); min-width: 0; scroll-margin-top: var(--s7); }
+.mweek-head { display: flex; align-items: baseline; gap: var(--s2); margin: 0; font: 600 var(--text-m)/1.3 var(--font); }
+.mweek-date { color: var(--text-2); font-weight: 400; font-size: var(--text-s); }
+.mweek-day.today .mweek-name { color: var(--accent-ink); }
+.mweek-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.mweek-list > li { min-width: 0; }
+.mweek-none { margin: 0; color: var(--text-2); font-size: var(--text-s); }
+.mweek-day.none:not(.today) { grid-template-columns: auto 1fr; align-items: baseline; gap: var(--s3); }     /* a phone: an empty day is one line */
+@container (min-width: 520px) { .mweek-list { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); } }
+@container (min-width: 760px) {
+  .mweek-board > .mweek-days { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s2); }
+  .mweek-board .mweek-day, .mweek-board .mweek-day.none { grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--s2); padding: var(--s2); border-radius: var(--r-card); background: var(--set-in-fill); box-shadow: var(--set-in); }
+  .mweek-board .mweek-head { flex-direction: column; align-items: center; gap: 0; padding: var(--s1); border-radius: var(--r-l); }
+  .mweek-board .mweek-day.today .mweek-head { background: var(--accent); }
+  .mweek-board .mweek-day.today .mweek-head > span { color: var(--on-accent); }
+  .mweek-board .mweek-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr)); }
+  .mweek-board .mweek-none { text-align: center; }
+  .mweek-rows > .mweek-days { gap: var(--s3); }
+  .mweek-rows .mweek-day, .mweek-rows .mweek-day.none { grid-template-columns: 6rem minmax(0, 1fr); align-items: start; gap: var(--s3); padding: var(--s3); border-radius: var(--r-card); background: var(--set-in-fill); box-shadow: var(--set-in); }
+  .mweek-rows .mweek-head { flex-direction: column; align-items: flex-start; gap: 0; }
+  .mweek-rows .mweek-list { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--s3); }
+}
+.mweek-bar { display: flex; align-items: center; gap: var(--s2); min-width: 0; container-type: inline-size; }
+.mweek-bar > .step { flex: none; }
+.mweek-bar .period-name { text-decoration: none; white-space: nowrap; }
+.mweek-kinds { flex: 1 1 0; min-width: 0; }
+.mweek-kinds > .capsule { display: flex; width: max-content; min-width: 0; max-width: 100%; }
+.mweek-kinds .capsule-item { flex: none; }
+.mweek-only { flex: none; }
+.mweek-only.on { color: var(--accent-ink); }
+.mweek-only.on .icon { --icon-area: currentColor; }
+.mweek-bar > .mweek-looks { display: flex; flex: none; width: auto; min-width: 0; align-self: center; }
+.mweek-looks > .capsule-item { flex: none; width: 44px; padding: 0; }
+@container (max-width: 1040px) { .mweek-kinds .capsule-item { padding-inline: var(--s1); } }
+@media (max-width: 899px) {
+  .mweek-kinds, .mweek-bar > .mweek-looks { display: none; }
+  .mweek-bar { justify-content: space-between; }
+  .mweek-bar .period-name { min-width: 0; padding-inline: var(--s1); }
+  .mweek-bar > .mweek-only { padding-inline: var(--s3); }
+}
+/* a cover that posts (MediaCard.CoverPost): the key is the cover */
+.media-cover-form { display: contents; }
+button.media-cover { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.media-pic > .media-cover-form:has(> .media-cover:is(:hover, :focus-visible)) ~ :is(.media-play, .media-plus) > span { background: var(--accent); color: var(--on-accent); }
