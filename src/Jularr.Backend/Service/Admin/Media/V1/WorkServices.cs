@@ -40,7 +40,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         asset."WorkId",
                         count(*)::integer AS "FileCount",
                         sum(file."SizeBytes")::bigint AS "SizeBytes",
-                        (array_agg(file."LibraryRootId" ORDER BY file."Id"))[1] AS "LibraryRootId"
+                        (array_agg(file."LibraryRootId" ORDER BY file."Id"))[1] AS "LibraryRootId",
+                        bool_or(asset."MediaAssetTypeId" <> 2) AS "HasNonAudio"
                     FROM
                         "MediaAssets" AS asset
                         JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
@@ -75,6 +76,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                                 JOIN "StoredFiles" AS present ON present."MediaAssetId" = asset."Id" AND present."MissingSince" IS NULL
                             WHERE
                                 asset."WorkUnitId" IS NOT NULL
+                                AND asset."MediaAssetTypeId" <> 2
                         )
                 ), listed AS MATERIALIZED (
                     SELECT
@@ -95,7 +97,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         coalesce(files."SizeBytes", 0) AS "SizeBytes",
                         CASE
                             WHEN downloading."WorkId" IS NOT NULL THEN 3
-                            WHEN files."FileCount" > 0 AND lacking."WorkId" IS NULL THEN 1
+                            WHEN files."FileCount" > 0 AND lacking."WorkId" IS NULL AND (target."Id" IS NULL OR work."MediaTypeId" <> 3 OR files."HasNonAudio") THEN 1
                             WHEN coalesce(target."IsMonitored", FALSE) THEN 2
                             ELSE 4
                         END::smallint AS "WorkListStatusId"

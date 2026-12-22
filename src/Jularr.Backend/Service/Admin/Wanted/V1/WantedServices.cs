@@ -353,6 +353,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = wanted_page."WorkId"
+                            AND (wanted_page."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND (
                                 wanted_page."GamePlatformId" IS NULL
                                 OR EXISTS (
@@ -382,6 +383,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND asset."MediaAssetTypeId" <> 2
                             )
                     ) AS "HasMedia",
                     NULL::text AS "BookLanguage",
@@ -593,6 +595,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkUnitId" = unit."Id"
+                            AND asset."MediaAssetTypeId" <> 2
                     ) AS "HasMedia",
                     episodes."Episodes",
                     episodes."MonitoredEpisodes"

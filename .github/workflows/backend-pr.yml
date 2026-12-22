@@ -329,6 +329,9 @@ jobs:
       - name: Run the tests of the base host
         if: steps.paths.outputs.web == 'true'
         run: dotnet run --project tests/Jularr.Web.Tests --configuration Release --no-build
+      - name: Run the script tests of the base host
+        if: steps.paths.outputs.web == 'true'
+        run: node --test tests/Jularr.Web.Tests/*.test.mjs
 
   # The stable required check `Backend / test`: one conclusion for prepare and all shards.
   test:
