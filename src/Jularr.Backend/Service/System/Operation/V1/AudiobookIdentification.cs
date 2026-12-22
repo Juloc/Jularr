@@ -108,12 +108,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
                 // A volume a person chose stays.
                 var volume = files.FirstOrDefault(file => file.IsProtected && file.VolumeNumber is not null)?.VolumeNumber ?? book.VolumeNumber;
-                var narrators = book.FirstPartNarrators.Select(narrator => narrator.Name).ToArray();
-                var data = new AudiobookData(workId.Value, volume, book.IsAudioPlay ? EditionFormat.AudioPlay : EditionFormat.Audiobook, book.LanguageCode,
-                    book.IsAudioPlay ? book.Publisher : narrators.Length == 0 ? null : string.Join(", ", narrators), null, book.Publisher,
-                    book.Year is >= 1400 ? book.Year : null,
-                    [.. book.Narrators.Select(narrator => new AudiobookNarratorData(narrator.Name, narrator.Credit))],
-                    [.. book.Parts.Select(part => new AudiobookPartData(part.StoredFileId, part.PartNumber, part.PartTitle))]);
+                var data = AudiobookLogic.DataOf(book, workId.Value, volume);
                 await context.ExecuteBatchAsync((ctx, token) => ctx.SaveAudiobookAsync(data, token), ct);
             }
 

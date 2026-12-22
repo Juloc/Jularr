@@ -96,7 +96,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 throw new DataValidationException(nameof(WantedItemParameters.WantedItemId), "invalid_transition");
             }
 
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
 
             // Read once, before the sources are asked at the same time: a context runs one batch at a time.
             var routeScope = await _routes.ReadScopeAsync(context, indexers.Any(indexer => indexer.UseVpn), ct);
@@ -367,7 +367,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             if (target.IsPaused) return "paused";
             if (target.Definition is null) return "profile_missing";
             var profile = AcquisitionSelectionLogic.ReadProfile(target);
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
             if (target.MediaTypeId != MediaType.Series && target.MediaSubtypeId != MediaSubtype.Manga)
             {
                 if (target.IsDownloading) return "in_use";
@@ -427,7 +427,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
 
             var profile = AcquisitionSelectionLogic.ReadProfile(target);
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
             var grabbed = new List<string>();
             if (target.MediaTypeId == MediaType.Series || target.MediaSubtypeId == MediaSubtype.Manga)
             {
@@ -522,7 +522,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             }
 
             // The episodes or volumes the release covers, so concurrent grabs of the same ones cannot start a second download.
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
             var episodes = kind is AcquisitionKind.Tv or AcquisitionKind.Anime
                 ? EpisodeNumbering.Episodes(await context.ExecuteBatchAsync((ctx, token) => ctx.ReadUnitStatesAsync(target.WantedItemId, token), ct))
                 : [];

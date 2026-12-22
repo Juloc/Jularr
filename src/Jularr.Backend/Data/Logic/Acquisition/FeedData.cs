@@ -27,8 +27,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     // A wanted target the feed can make due: its titles and provider ids.
     internal sealed class FeedTargetData : BaseData
     {
-        public FeedTargetData(long wantedItemId, MediaType mediaTypeId, string canonicalTitle, string[] titles, string[] externalIdentities, string? author = null)
+        public FeedTargetData(long wantedItemId, MediaType mediaTypeId, string canonicalTitle, string[] titles, string[] externalIdentities, string? author = null, bool isAudiobook = false)
         {
+            IsAudiobook = isAudiobook;
             Author = author;
             WantedItemId = wantedItemId;
             MediaTypeId = mediaTypeId;
@@ -56,6 +57,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // A book's or album's author or artist, which its release names too.
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Value), false)]
         public string? Author { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
     }
 
     internal sealed class FeedTargetQueryData : BaseData

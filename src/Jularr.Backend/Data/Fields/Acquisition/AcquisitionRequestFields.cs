@@ -17,6 +17,10 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly BoolField IsGame = new();
         public static readonly BoolField IsPlatformListed = new();
         public static readonly BoolField IsOwner = new();
+        public static readonly BoolField IsEbookWanted = new();
+        public static readonly BoolField IsAudiobookWanted = new();
+        public static readonly BoolField IsPlainBook = new();
+        public static readonly EnumField BookWantTypeId = new(typeof(BookWantType)) { Required = false };
         public static readonly BoolField IsBlocked = new();
         public static readonly BoolField IsProfileAllowed = new();
         public static readonly LongField RecentCount = new() { Minimum = 0 };
@@ -33,6 +37,7 @@ namespace Jularr.Backend.Data.Fields.Acquisition
 
     public static class WantedItemFields
     {
+        public static readonly BoolField IsAudiobook = new();
         public static readonly LongField Id = new() { Minimum = 1 };
         public static readonly BoolField IsPaused = new();
         public static readonly BoolField MonitorsNewUnits = new();

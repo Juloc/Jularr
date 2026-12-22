@@ -12,6 +12,7 @@ import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
+import de.juloc.jularr.core.api.remote.HttpRemoteV1Client
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.app.details.DetailsRepository
 import de.juloc.jularr.core.app.home.HomeData
@@ -21,7 +22,9 @@ import de.juloc.jularr.core.app.media.Rights
 import de.juloc.jularr.core.app.media.Watchlist
 import de.juloc.jularr.core.app.request.RequestsStore
 import de.juloc.jularr.core.app.search.RecentSearches
+import de.juloc.jularr.core.app.search.SearchRepository
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.phone.remote.RemoteHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,12 +72,19 @@ internal class CurrentAccount(
     private val detailsRepository = DetailsRepository(catalog, { rights }, languages)
     val titles = TitleActions(Watchlist(catalog), detailsRepository, scope)
 
+    /** The account's TVs and the steering of one of them. */
+    val remote = RemoteHolder(
+        HttpRemoteV1Client(origin, tokens), catalog, playbackExtras, detailsRepository,
+        SearchRepository(catalog, { rights }, languages),
+    )
+
     val pages = Pages(
         catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey,
         playbackExtras, profile, HttpTvV1LegacyFeaturesClient(origin, tokens), recentSearches, knownHome,
     )
 
     fun close() {
+        remote.shutdown()
         pages.close()
         scope.cancel()
     }

@@ -241,6 +241,28 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside));
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 100).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Example Book'), (502, 1, 'Example Film');
+                INSERT INTO "WantedItems" ("Id", "WorkId", "IsPaused") VALUES (1, 501, TRUE), (2, 502, FALSE);
+                """);
+
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, options, tools, migrations: DatabaseBaseline.Migrations.ToArray()).StartAsync(CancellationToken.None);
+
+            Assert.AreEqual("1:501:t:f,2:502:f:f", await ScalarAsync(cs, """
+                SELECT string_agg("Id" || ':' || "WorkId" || ':' || left("IsPaused"::text, 1) || ':' || left("IsAudiobook"::text, 1), ',' ORDER BY "Id") FROM "WantedItems"
+                """));
+            await ExecuteAsync(cs, """INSERT INTO "WantedItems" ("Id", "WorkId", "IsAudiobook") VALUES (3, 501, TRUE)""");
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "WantedItems" ("Id", "WorkId", "IsAudiobook") VALUES (4, 501, TRUE)"""));
+        }
+
+        [TestMethod]
         public async Task ReleaseGroups_UpgradeAddsTheEmptyListWithOneNamePerMediaTypeInAnyCase()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
