@@ -307,7 +307,8 @@ internal fun TvV1CatalogHost(
 
     // "Play on TV" and the phone remote share one waiting call.
     if (capabilities.hasModule("Playback") && capabilities.hasPermission("profile.playback")) {
-        TvRemoteHost(serverOrigin, deviceSession, launches, onUnauthorized = expireSession, onLaunch = { launch ->
+        val toStart = { error = null; navigation = TvV1NavigationState() }
+        TvRemoteHost(serverOrigin, deviceSession, launches, onUnauthorized = expireSession, onHome = toStart, onLaunch = { launch ->
             detailedTitle = "" // The player names the title from the asset itself.
             detailWorkId = null
             playAsset(launch.mediaAssetId)

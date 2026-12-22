@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.remote
 
 import android.os.SystemClock
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,6 +24,7 @@ internal fun TvRemoteHost(
     deviceSession: TvV1DeviceSession,
     launches: TvCompanionV1Client,
     onLaunch: (TvLaunchV1) -> Unit,
+    onHome: () -> Unit,
     onUnauthorized: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -31,12 +33,14 @@ internal fun TvRemoteHost(
     val isAllowed by RemoteSwitch.allowed.collectAsState()
     val launch by rememberUpdatedState(onLaunch)
     val unauthorized by rememberUpdatedState(onUnauthorized)
+    val home by rememberUpdatedState(onHome)
+    val steer = remember(context) { RemoteSteer(RemoteKeys(context as ComponentActivity) { home() }) }
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(remote, launches, isAllowed, owner) {
+    LaunchedEffect(remote, launches, steer, isAllowed, owner) {
         val link = RemoteLink(
             remote = remote,
             oldLaunch = launches::nextLaunch,
-            onCommand = {},
+            onCommand = steer::run,
             onLaunch = { launch(it) },
             onUnauthorized = { unauthorized() },
             now = SystemClock::elapsedRealtime,
