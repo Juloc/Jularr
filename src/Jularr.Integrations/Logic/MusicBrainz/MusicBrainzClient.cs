@@ -14,6 +14,12 @@ namespace Jularr.Integrations.Logic.MusicBrainz
         public static readonly TimeSpan DefaultSpacing = TimeSpan.FromMilliseconds(1100);
         private readonly RequestPace<MusicBrainzClient> _pace = pace ?? new(DefaultSpacing);
 
+        [GeneratedRegex("^Q[1-9][0-9]{0,11}$")]
+        private static partial Regex WikidataEntity();
+
+        [GeneratedRegex("^[0-9]{4}(-[0-9]{2}){0,2}$")]
+        private static partial Regex ReleaseDate();
+
         [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
         private static partial Regex Mbid();
 
@@ -81,6 +87,47 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                 ? new MusicBrainzAlbum(id, Limit(title, 500), Limit(Text(group, "artist_name") ?? "", 500), null, "Album")
                 : null).OfType<MusicBrainzAlbum>()];
         }
+
+        public async Task<MusicBrainzArtist> ReadArtistAsync(string artistId, CancellationToken ct)
+        {
+            using var artist = await GetAsync("artist/" + Valid(artistId) + "?fmt=json&inc=url-rels", ct);
+            var wikidata = artist.RootElement.TryGetProperty("relations", out var relations) && relations.ValueKind == JsonValueKind.Array
+                ? relations.EnumerateArray()
+                    .Where(relation => Text(relation, "type") == "wikidata" && relation.TryGetProperty("url", out _))
+                    .Select(relation => Text(relation.GetProperty("url"), "resource")?.Split('/')[^1])
+                    .FirstOrDefault(id => id is not null && WikidataEntity().IsMatch(id))
+                : null;
+            return new MusicBrainzArtist(Text(artist.RootElement, "type"), wikidata);
+        }
+
+        // Every release group of an artist, a page of a hundred at a time, at most ten pages; groups that only hold bootlegs are left out.
+        public async Task<IReadOnlyList<MusicBrainzAlbum>> ReadDiscographyAsync(string artistId, CancellationToken ct)
+        {
+            var albums = new List<MusicBrainzAlbum>();
+            var offset = 0;
+            for (var page = 0; page < DiscographyPages; page++)
+            {
+                using var document = await GetAsync("release-group?fmt=json&limit=100&release-group-status=website-default&artist=" + Valid(artistId)
+                    + "&offset=" + offset.ToString(CultureInfo.InvariantCulture), ct);
+                if (!document.RootElement.TryGetProperty("release-groups", out var groups) || groups.ValueKind != JsonValueKind.Array || groups.GetArrayLength() == 0)
+                {
+                    break;
+                }
+
+                albums.AddRange(groups.EnumerateArray().Select(ReadAlbum).OfType<MusicBrainzAlbum>());
+                offset += groups.GetArrayLength();
+                if (document.RootElement.TryGetProperty("release-group-count", out var count) && count.TryGetInt32(out var total) && offset >= total)
+                {
+                    break;
+                }
+            }
+
+            return albums;
+        }
+
+        private const int DiscographyPages = 10;
+
+        private static string Valid(string id) => Mbid().IsMatch(id) ? id : throw new MusicBrainzException(MusicBrainzFailure.NotFound, "Invalid MusicBrainz id.");
 
         public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct)
         {
@@ -154,7 +201,7 @@ namespace Jularr.Integrations.Logic.MusicBrainz
             var secondary = group.TryGetProperty("secondary-types", out var types) && types.ValueKind == JsonValueKind.Array
                 ? types.EnumerateArray().Where(type => type.ValueKind == JsonValueKind.String).Select(type => type.GetString()!).ToArray()
                 : null;
-            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { People = artists, SecondaryTypes = secondary, Genres = Genres(group) };
+            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { FirstReleaseDate = date is not null && ReleaseDate().IsMatch(date) ? date : null, People = artists, SecondaryTypes = secondary, Genres = Genres(group) };
         }
 
         private static string[] Genres(JsonElement group) =>

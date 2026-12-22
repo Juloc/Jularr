@@ -39,6 +39,10 @@ namespace Jularr.Workers
             await Runner.RunWhileBusyAsync("metadataFill", async (services, token) =>
                 (await services.GetRequiredService<FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success, TimeSpan.FromSeconds(5), ct);
 
+            // Kind, discography and picture of a few artists of the library.
+            await Runner.RunAsync("musicArtists", (services, token) =>
+                services.GetRequiredService<RefreshMusicArtistsV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token), ct);
+
             // Titles with files and no target get a paused one, so every title page offers the same buttons.
             await Runner.RunWhileBusyAsync("wantedTargets", async (services, token) =>
                 (await services.GetRequiredService<EnsureWantedTargetsV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default, token)).Success, TimeSpan.FromSeconds(2), ct);

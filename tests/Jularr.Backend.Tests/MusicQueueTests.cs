@@ -222,7 +222,7 @@ namespace Jularr.Backend.Tests
         }
 
         // Album 10 with four songs (the last without a file), album 20 with one, film 40, series 50 with two episodes and book 60.
-        private static async Task<Host> CreateAsync(string storagePath)
+        internal static async Task<Host> CreateAsync(string storagePath)
         {
             var host = await LibraryTests.CreateHostAsync(storagePath);
             await host.Fixture.RunSqlAsync($"""
