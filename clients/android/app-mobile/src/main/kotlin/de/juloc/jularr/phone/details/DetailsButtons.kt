@@ -17,6 +17,7 @@ import de.juloc.jularr.core.app.details.MainAction
 import de.juloc.jularr.core.app.details.PlayChoice
 import de.juloc.jularr.core.app.details.action
 import de.juloc.jularr.phone.ui.Flag
+import de.juloc.jularr.phone.player.RoundButton
 import de.juloc.jularr.phone.ui.MainButton
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
@@ -35,9 +36,12 @@ internal fun DetailsButtons(state: DetailsState, callbacks: DetailsCallbacks) {
         val wide = Modifier.weight(1f)
         val colors = Phone.colors
         when (action) {
-            MainAction.Play, MainAction.Resume -> MainButton(
-                playLabel(state), { callbacks.onPlay(state.play?.asset) }, wide, PhoneIcons.Play,
-            )
+            MainAction.Play, MainAction.Resume -> {
+                MainButton(playLabel(state), { callbacks.onPlay(state.play?.asset) }, wide, PhoneIcons.Play)
+                val onTv = callbacks.onPlayOnTv
+                val asset = state.play?.asset
+                if (onTv != null && asset != null) TvButton { onTv(asset) }
+            }
             MainAction.Request -> {
                 MainButton(phoneString(R.string.mobile_details_load), { callbacks.onRequest(false) }, wide, PhoneIcons.Download, asked)
                 if (state.canPlay) {
@@ -96,4 +100,13 @@ private fun ProgressRing(percent: Int) {
         drawArc(color.copy(alpha = 0.25f), 0f, 360f, false, at, arc, style = stroke)
         drawArc(color, -90f, 3.6f * percent, false, at, arc, style = stroke)
     }
+}
+
+/** The round button beside the main one: play it on a TV. */
+@Composable
+private fun TvButton(onClick: () -> Unit) {
+    RoundButton(
+        PhoneIcons.Tv, phoneString(R.string.mobile_remote_play_on), onClick, size = 46.dp,
+        fill = Phone.colors.soft, tint = Phone.colors.text,
+    )
 }

@@ -31,40 +31,54 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.app.player.Chapters
 import de.juloc.jularr.core.app.player.TimeText
 import de.juloc.jularr.phone.ui.Phone
 
-/** The chapters as pictures; the running one has a ring and shows how far it is. */
+/** The player's chapters. */
 @Composable
 internal fun ChapterStrip(binding: PlayerBinding, edge: Dp, textColor: Color, onPick: () -> Unit) {
     val state = binding.state
-    val starts = remember(state.chapters) { state.chapters.map { it.startMs } }
-    val running = Chapters.at(starts, state.positionMs)
+    ChapterCards(state.chapters, state.sheets, { state.positionMs }, edge, textColor) {
+        binding.controller.seekTo(it)
+        onPick()
+    }
+}
+
+/** The chapters as pictures; the running one has a ring and shows how far it is. */
+@Composable
+internal fun ChapterCards(
+    chapters: List<TvV1PlaybackChapter>,
+    sheets: PreviewSheets?,
+    position: () -> Long,
+    edge: Dp,
+    textColor: Color,
+    onPick: (startMs: Long) -> Unit,
+) {
+    val starts = remember(chapters) { chapters.map { it.startMs } }
+    val running = Chapters.at(starts, position())
     val list = rememberLazyListState((running - 2).coerceAtLeast(0))
     LazyRow(
         state = list,
         contentPadding = PaddingValues(horizontal = edge),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        itemsIndexed(state.chapters, key = { _, chapter -> chapter.chapterIndex }) { index, chapter ->
+        itemsIndexed(chapters, key = { _, chapter -> chapter.chapterIndex }) { index, chapter ->
             Column(
-                Modifier.width(190.dp).clickable {
-                    binding.controller.seekTo(chapter.startMs)
-                    onPick()
-                },
+                Modifier.width(190.dp).clickable { onPick(chapter.startMs) },
             ) {
                 val shape = RoundedCornerShape(10.dp)
                 Box(
                     Modifier.size(190.dp, 107.dp).clip(shape)
-                        .then(if (index == running) Modifier.border(2.dp, Color.White, shape) else Modifier),
+                        .then(if (index == running) Modifier.border(2.dp, textColor, shape) else Modifier),
                 ) {
-                    PreviewPicture(state.sheets, Chapters.pictureAt(chapter), Modifier.size(190.dp, 107.dp))
+                    PreviewPicture(sheets, Chapters.pictureAt(chapter), Modifier.size(190.dp, 107.dp))
                     if (index == running) {
                         Box(
                             Modifier.align(Alignment.BottomCenter).padding(8.dp).fillMaxWidth().height(3.5.dp).clip(CircleShape)
                                 .background(PlayerShade.Track)
-                                .drawBehind { drawRect(Color.White, size = Size(size.width * Chapters.progress(chapter, state.positionMs), size.height)) },
+                                .drawBehind { drawRect(Color.White, size = Size(size.width * Chapters.progress(chapter, position()), size.height)) },
                         )
                     }
                 }

@@ -19999,6 +19999,94 @@
    "Server not reachable. Is the address right?",
    "Server nicht erreichbar. Stimmt die Adresse?"
   ],
+  "mobile.remote_close": [
+   "Close the remote",
+   "Fernbedienung schließen"
+  ],
+  "mobile.remote_control": [
+   "Control",
+   "Steuern"
+  ],
+  "mobile.remote_down": [
+   "Down",
+   "Nach unten"
+  ],
+  "mobile.remote_hits": [
+   "Results",
+   "Treffer"
+  ],
+  "mobile.remote_left": [
+   "Left",
+   "Nach links"
+  ],
+  "mobile.remote_no_answer": [
+   "The TV did not answer. Is the Jularr app open there?",
+   "Der Fernseher hat nicht geantwortet. Ist die Jularr-App dort geöffnet?"
+  ],
+  "mobile.remote_not_open": [
+   "Jularr is not open there",
+   "Jularr ist dort nicht offen"
+  ],
+  "mobile.remote_nothing": [
+   "Nothing is playing right now",
+   "Es läuft gerade nichts"
+  ],
+  "mobile.remote_open": [
+   "Open the remote",
+   "Fernbedienung öffnen"
+  ],
+  "mobile.remote_pad_hint": [
+   "Tap or swipe on the pad",
+   "Tippen oder über die Fläche wischen"
+  ],
+  "mobile.remote_play_on": [
+   "Play on",
+   "Abspielen auf"
+  ],
+  "mobile.remote_playback": [
+   "Playback",
+   "Wiedergabe"
+  ],
+  "mobile.remote_previous": [
+   "Previous episode",
+   "Vorherige Folge"
+  ],
+  "mobile.remote_ready": [
+   "Ready",
+   "Bereit"
+  ],
+  "mobile.remote_right": [
+   "Right",
+   "Nach rechts"
+  ],
+  "mobile.remote_search_on_tv": [
+   "Search on the TV",
+   "Suche auf dem Fernseher"
+  ],
+  "mobile.remote_switch": [
+   "Choose a TV",
+   "Fernseher wählen"
+  ],
+  "mobile.remote_this_phone": [
+   "This phone",
+   "Dieses Handy"
+  ],
+  "mobile.remote_turned_off": [
+   "Turned off on the TV",
+   "Am Fernseher ausgeschaltet"
+  ],
+  "mobile.remote_type": [
+   "Type",
+   "Tippen"
+  ],
+  "mobile.remote_unreachable": [
+   "TV not reachable",
+   "Fernseher nicht erreichbar"
+  ],
+  "mobile.remote_up": [
+   "Up",
+   "Nach oben"
+  ],
   "mobile.sign_in_title": [
    "Sign in",
    "Anmelden"

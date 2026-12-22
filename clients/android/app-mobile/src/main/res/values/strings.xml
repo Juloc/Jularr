@@ -330,4 +330,26 @@
     <string name="mobile_playback_double_tap">Double tap jumps</string>
     <string name="mobile_playback_swipe">Swipe for brightness and volume</string>
     <string name="mobile_playback_pip">Picture in picture when leaving</string>
+    <string name="mobile_remote_play_on">Play on</string>
+    <string name="mobile_remote_this_phone">This phone</string>
+    <string name="mobile_remote_ready">Ready</string>
+    <string name="mobile_remote_not_open">Jularr is not open there</string>
+    <string name="mobile_remote_turned_off">Turned off on the TV</string>
+    <string name="mobile_remote_no_answer">The TV did not answer. Is the Jularr app open there?</string>
+    <string name="mobile_remote_unreachable">TV not reachable</string>
+    <string name="mobile_remote_playback">Playback</string>
+    <string name="mobile_remote_control">Control</string>
+    <string name="mobile_remote_nothing">Nothing is playing right now</string>
+    <string name="mobile_remote_pad_hint">Tap or swipe on the pad</string>
+    <string name="mobile_remote_type">Type</string>
+    <string name="mobile_remote_search_on_tv">Search on the TV</string>
+    <string name="mobile_remote_hits">Results</string>
+    <string name="mobile_remote_open">Open the remote</string>
+    <string name="mobile_remote_close">Close the remote</string>
+    <string name="mobile_remote_switch">Choose a TV</string>
+    <string name="mobile_remote_up">Up</string>
+    <string name="mobile_remote_down">Down</string>
+    <string name="mobile_remote_left">Left</string>
+    <string name="mobile_remote_right">Right</string>
+    <string name="mobile_remote_previous">Previous episode</string>
 </resources>

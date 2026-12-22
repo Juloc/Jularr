@@ -25,6 +25,9 @@ internal class PlayerScreenState {
     var scrubMs by mutableStateOf<Long?>(null)
     var level by mutableStateOf<LevelSwipe?>(null)
     var skip by mutableStateOf<SkipFlash?>(null)
+    /** The account has a TV, and the list to choose one is open. */
+    var hasTv by mutableStateOf(false)
+    var tvSheet by mutableStateOf(false)
 
     fun touched() {
         touches++
@@ -42,6 +45,7 @@ internal class PlayerScreenState {
         scrubMs = null
         level = null
         skip = null
+        tvSheet = false
         touched()
     }
 }

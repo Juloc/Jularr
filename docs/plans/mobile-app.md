@@ -35,3 +35,20 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 3. Player: portrait, landscape, gestures, picture in picture, panels, next episode.
 4. Search, library, watchlist, settings.
 5. Icon, shrinking, speed, walk through every state in the emulator, test APK.
+
+## Remote for the TV
+
+The phone starts titles on a TV of the same account and steers it: "Play on" beside the main button on details and in the player's top
+bar, a bar above the tabs while a TV's player is on, and the remote page with playback, the pad and typing. A server without the
+remote (404) shows none of it. Rules without a screen are in `core-app` `remote`, the screens in `app-mobile` `phone/remote`.
+
+Decided while building:
+
+- Only one TV's state is waited for: the one on the remote page, else the one the bar stands for.
+- The last steered TV is kept in memory only, so after a restart the first playing TV is shown.
+- A tap on the pad is sent when the finger lifts, or after 70 ms of holding still, so a swipe never also presses a zone.
+- Only the arrows repeat while held; OK does not.
+- The remote page lies over the tabs instead of being a page of one tab, so it opens the same from anywhere.
+- From the player the video pauses at the tap and the player closes once the server took the request.
+- A command that did not arrive takes back what the screen showed early.
+
