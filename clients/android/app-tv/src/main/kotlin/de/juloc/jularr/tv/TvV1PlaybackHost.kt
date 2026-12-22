@@ -18,8 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
@@ -148,6 +152,34 @@ internal fun TvV1PlaybackHost(
         }
     }
 
+    // HOME and standby leave the app without leaving the player: nothing may play or move on unseen.
+    val owner = LocalLifecycleOwner.current
+    fun onScreen() = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val onStop by rememberUpdatedState<() -> Unit> {
+        player.player.pause()
+        val current = plan
+        if (current != null && started && !finishing) {
+            val position = player.player.currentPosition.coerceAtLeast(0L)
+            val duration = player.player.duration.takeIf { it > 0 } ?: current.durationMs
+            scope.launch {
+                try {
+                    api.update(current.playbackSessionId, position, duration, isEnded = false, isCompleted = false)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: AppApiException) {
+                    if (failure.statusCode == 401) onUnauthorized()
+                } catch (_: Exception) {
+                    // The next heartbeat or the way out saves again.
+                }
+            }
+        }
+    }
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) onStop() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
@@ -207,7 +239,7 @@ internal fun TvV1PlaybackHost(
             player.open(
                 uri = uri,
                 startPositionMs = startAt,
-                playWhenReady = restartAt?.second ?: true,
+                playWhenReady = onScreen() && restartAt?.second ?: true,
                 requestHeaders = mapOf("Authorization" to "Bearer $credential"),
                 metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
                 subtitleConfigurations = selectedSubtitleConfig?.let(::listOf).orEmpty(),
@@ -355,6 +387,7 @@ internal fun TvV1PlaybackHost(
         while (isActive) {
             delay(10_000L)
             if (finishing) break
+            if (!onScreen()) continue
             try {
                 api.update(
                     active.playbackSessionId,
@@ -482,7 +515,8 @@ internal fun TvV1PlaybackHost(
                 } else if (plan?.playbackSessionId == active.playbackSessionId && !finishing) {
                     val succeeded = try {
                         when (command.action) {
-                            "play" -> {
+                            // Not while the app is in the background: nobody would see it.
+                            "play" -> if (!onScreen()) false else {
                                 if (player.player.playbackState == Player.STATE_ENDED) player.player.seekTo(0)
                                 player.player.play()
                                 // Real TV decoders can buffer for seconds after play().
