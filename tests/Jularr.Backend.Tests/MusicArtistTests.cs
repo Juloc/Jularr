@@ -69,6 +69,13 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(10L, artist.Albums.Single().WorkId);
             CollectionAssert.AreEqual(new[] { Later, Single }, artist.Missing.Select(release => release.ReleaseGroupId).ToArray());
             Assert.AreEqual(AlbumSecondaryKind.Live, artist.Missing[0].SecondaryKindIds.Single());
+            // Only albums proper count: not the single, not the live record.
+            Assert.AreEqual((1, 1), (artist.OwnAlbumCount, artist.AllAlbumCount));
+            await host.Fixture.RunSqlAsync($"UPDATE \"MusicArtistReleases\" SET \"SecondaryKindIds\" = '{{}}' WHERE \"ReleaseGroupId\" = '{Later}'");
+            artist = await ReadArtistAsync(host);
+            Assert.AreEqual((1, 2), (artist.OwnAlbumCount, artist.AllAlbumCount));
+            await host.Fixture.RunSqlAsync($"UPDATE \"MusicArtistReleases\" SET \"SecondaryKindIds\" = '{{1}}' WHERE \"ReleaseGroupId\" = '{Later}'");
+            artist = await ReadArtistAsync(host);
 
             // The single arrives in the library and is no longer missing.
             await host.Fixture.RunSqlAsync($"""

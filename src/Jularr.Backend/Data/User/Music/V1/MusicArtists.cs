@@ -122,8 +122,12 @@ namespace Jularr.Backend.Data.User.Music.V1
         public string? PictureLicenseUrl { get; } = pictureLicenseUrl;
     }
 
-    public sealed class MusicArtistV1(MusicArtistHeadV1 artist, IReadOnlyList<MusicArtistAlbumV1> albums, IReadOnlyList<MusicArtistReleaseV1> missing) : BaseResponse
+    // OwnAlbumCount of AllAlbumCount: albums proper (no EP, single, live record or compilation), ours of those we have and those we lack.
+    public sealed class MusicArtistV1(MusicArtistHeadV1 artist, IReadOnlyList<MusicArtistAlbumV1> albums, IReadOnlyList<MusicArtistReleaseV1> missing, int ownAlbumCount,
+        int allAlbumCount) : BaseResponse
     {
+        public int OwnAlbumCount { get; } = ownAlbumCount;
+        public int AllAlbumCount { get; } = allAlbumCount;
         public MusicArtistHeadV1 Artist { get; } = artist;
         public IReadOnlyList<MusicArtistAlbumV1> Albums { get; } = albums;
         public IReadOnlyList<MusicArtistReleaseV1> Missing { get; } = missing;

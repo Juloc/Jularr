@@ -3,7 +3,9 @@ using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Music.V1;
@@ -217,9 +219,11 @@ namespace Jularr.Backend.Service.User.Music.V1
                 LIMIT 1000;
                 """, sql => Context.ReadSql.ReadListAsync<MusicArtistReleaseV1>(sql, CancellationToken));
 
+            var own = albums.Count(album => album.AlbumKindId == AlbumKind.Album && album.SecondaryKindIds.Length == 0);
+            var all = own + missing.Count(release => release.AlbumKindId == AlbumKind.Album && release.SecondaryKindIds.Length == 0);
             return new MusicArtistV1(head, [.. albums.Select(album => album.PosterUrl is { } url && CoverClient.IsProviderAddress(url)
                 ? new MusicArtistAlbumV1(album.WorkId, album.Title, album.Year, album.AlbumKindId, album.SecondaryKindIds, CoverPaths.External(url, CoverPaths.ExternalWidths[0]))
-                : album)], missing);
+                : album)], missing, own, all);
         }
 
         private Task<T> ReadAsync<T>(string statement, Func<SqlStatement, Task<T>> read)
