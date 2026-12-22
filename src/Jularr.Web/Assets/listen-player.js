@@ -318,7 +318,8 @@ function start(root) {
         set('remaining', `−${clock(span - into)}`);
         set('to-go', word('to-go', { time: length(Math.max(0, now.totalMs - state.place)) }));
         for (const img of all('img[data-f="cover"], #listen-backdrop > img')) {
-            if (img.getAttribute('src') !== now.cover) { img.src = now.cover; img.hidden = false; img.addEventListener('error', () => { img.hidden = true; }, { once: true }); }
+            // a book without a picture keeps the empty plate in its place: the address is remembered, so it is asked for once
+            if (img.dataset.from !== now.cover) { img.dataset.from = now.cover; img.hidden = false; img.addEventListener('error', () => img.removeAttribute('src'), { once: true }); img.src = now.cover; }
         }
         root.querySelector('.listen-ring').style.setProperty('--p', `${now.totalMs ? Math.min(100, state.place / now.totalMs * 100) : 0}%`);
         const value = Math.round(into / span * 1000);

@@ -106,7 +106,7 @@ public sealed class AudiobookPage(BaseSessionBridge bridge, ReadAudiobookV1 read
         var actions = new List<IComponent> { play };
         if (_readAsset is { } asset) actions.Add(new LinkButton("/Read/" + asset.ToString(CultureInfo.InvariantCulture), "listen.read", ButtonKind.Neutral) { IconName = Ic.Book, Size = ButtonSize.Large, Rel = "external" });
 
-        new CoverHead(Cover(book.CoverUrl), book.Title) { BackHref = "/", Sub = string.Join(" · ", sub), Tags = tags, Text = _work?.Overview, Actions = actions }.Write(ref h);
+        new CoverHead(Cover(book.CoverUrl), book.Title) { BackHref = "/calendar", Sub = string.Join(" · ", sub), Tags = tags, Text = _work?.Overview, Actions = actions }.Write(ref h);
     });
 
     // ---- the chapters ----
