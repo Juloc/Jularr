@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.player
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -136,6 +137,16 @@ internal fun PlayerScreen(
             positionMs = player.player.currentPosition.coerceAtLeast(0)
             durationMs = player.player.duration.takeIf { it > 0 } ?: durationMs
         }
+        var refused: Uri? = null
+        // A picture no decoder takes (Dolby Vision profile 5) raises no error: the sound would run over a black screen.
+        fun checkPicture(tracks: Tracks) {
+            if (!tracks.containsType(C.TRACK_TYPE_VIDEO) || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return
+            val stream = player.player.currentMediaItem?.localConfiguration?.uri ?: return
+            if (stream == refused) return
+            refused = stream
+            val format = tracks.groups.first { it.type == C.TRACK_TYPE_VIDEO }.getTrackFormat(0)
+            currentHost.failed(TvPlaybackFailure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, format.sampleMimeType))
+        }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(value: Boolean) {
                 isPlaying = value
@@ -168,7 +179,10 @@ internal fun PlayerScreen(
                 currentHost.position(positionMs, durationMs)
             }
 
-            override fun onTracksChanged(tracks: Tracks) = selectAudio(player.player, audio.first, audio.second)
+            override fun onTracksChanged(tracks: Tracks) {
+                selectAudio(player.player, audio.first, audio.second)
+                checkPicture(tracks)
+            }
 
             override fun onPlayerError(error: PlaybackException) {
                 val format = (error as? ExoPlaybackException)?.rendererFormat
@@ -176,6 +190,7 @@ internal fun PlayerScreen(
             }
         }
         player.player.addListener(listener)
+        checkPicture(player.player.currentTracks)
         onDispose { player.player.removeListener(listener) }
     }
 

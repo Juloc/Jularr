@@ -753,6 +753,8 @@ internal fun TvV1PlaybackHost(
                 convertedOnce = true
                 retry += 1
             } else {
+                // A black picture plays on by itself; behind the error page nothing should.
+                player.player.pause()
                 error = PLAIN_PLAYBACK_ERROR
             }
         }
