@@ -63,6 +63,9 @@ import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
 import de.juloc.jularr.tv.search.SearchRoute
 import de.juloc.jularr.tv.search.rememberSearchViewModel
+import de.juloc.jularr.tv.settings.TvSessionsScreen
+import de.juloc.jularr.tv.settings.TvSettingsScreen
+import de.juloc.jularr.tv.settings.TvStatisticsScreen
 import kotlinx.coroutines.launch
 
 /**
@@ -464,13 +467,18 @@ internal fun TvV1CatalogHost(
             }
         }
         TvV1CatalogPage.Settings -> WithSidebar(TvRoute.Settings) {
-            TvV1SettingsHost(
+            TvSettingsScreen(
                 serverOrigin = serverOrigin,
                 error = error,
+                accountName = accountName,
+                accountCount = remember(page) { deviceSession.accounts().size },
+                focusMemory = focusMemory,
                 playbackExtras = playbackExtras,
+                profileApi = profileApi,
+                canReadSessions = capabilities.hasPermission("session.self.read"),
+                canManageSessions = capabilities.hasPermission("session.self.manage"),
                 onUnauthorized = expireSession,
-                onSwitchProfile = { openPage(TvV1CatalogPage.ProfileSelect) },
-                onSwitchAccount = onSwitchAccount,
+                onSwitchAccount = { openPage(TvV1CatalogPage.ProfileSelect) },
                 onOpenStatistics = if (capabilities.hasModule("Statistics") &&
                     capabilities.hasPermission("profile.media.read")
                 ) {{ openPage(TvV1CatalogPage.Statistics) }} else null,
@@ -487,18 +495,23 @@ internal fun TvV1CatalogHost(
                 checkOnOpen = checkUpdateOnOpen,
             )
         }
-        TvV1CatalogPage.Sessions -> TvV1SessionsScreen(
-            api = profileApi,
-            canManageSessions = capabilities.hasPermission("session.self.manage"),
-            onUnauthorized = expireSession,
-            onBack = ::back,
-        )
-        TvV1CatalogPage.Statistics -> TvV1StatisticsScreen(
-            api = legacy,
-            onOpenWork = { id -> openWork(id.toString()) },
-            onUnauthorized = expireSession,
-            onBack = ::back,
-        )
+        TvV1CatalogPage.Sessions -> WithSidebar(TvRoute.Settings) {
+            TvSessionsScreen(
+                api = profileApi,
+                canManageSessions = capabilities.hasPermission("session.self.manage"),
+                onUnauthorized = expireSession,
+            )
+        }
+        TvV1CatalogPage.Statistics -> WithSidebar(TvRoute.Settings) {
+            TvStatisticsScreen(
+                api = legacy,
+                catalog = catalog,
+                serverOrigin = serverOrigin,
+                requestHeaders = authorization,
+                onOpenWork = { id -> openWork(id.toString()) },
+                onUnauthorized = expireSession,
+            )
+        }
         TvV1CatalogPage.ProfileSelect -> TvV1ProfilesScreen(
             api = profileApi,
             onSwitched = { home.forget(); onProfileChanged() },

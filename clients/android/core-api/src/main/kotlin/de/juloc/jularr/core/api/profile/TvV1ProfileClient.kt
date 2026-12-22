@@ -26,6 +26,7 @@ data class TvAccountSessionV1(
     val deviceName: String?,
     val devicePlatform: String?,
     val playbackQuality: Int,
+    val createdAt: String? = null,
 )
 
 interface TvV1ProfileClient {
@@ -35,6 +36,8 @@ interface TvV1ProfileClient {
     /** Returns true only if the server reports this was the current session. */
     suspend fun revokeSession(sessionId: UUID): Boolean
     suspend fun signOut()
+    /** The picture quality of one device's session: 1 automatic, 2 original, 3 high, 4 data saver. */
+    suspend fun setPlaybackQuality(sessionId: UUID, quality: Int): Unit = throw UnsupportedOperationException()
     /** The server's texts for the current profile's language whose keys start with [prefix]. */
     suspend fun texts(prefix: String): Map<String, String>
 }
@@ -93,6 +96,7 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
                     deviceName = item.optString("deviceName").takeUnless { item.isNull("deviceName") },
                     devicePlatform = item.optString("devicePlatform").takeUnless { item.isNull("devicePlatform") },
                     playbackQuality = item.getInt("playbackQuality"),
+                    createdAt = item.optString("createdAt").takeUnless { item.isNull("createdAt") || it.isBlank() },
                 ))
             }
             if (rows.length() < 100) return result
@@ -111,6 +115,11 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
         val response = JSONObject(request("DELETE", "/api/v1/auth/session"))
         check(response.getBoolean("endsCurrentSession")) { "Server did not close the session." }
         tokens.clear()
+    }
+
+    override suspend fun setPlaybackQuality(sessionId: UUID, quality: Int) {
+        require(quality in 1..4)
+        request("PUT", "/api/v1/sessions/$sessionId/playback-quality", JSONObject().put("playbackQuality", quality))
     }
 
     override suspend fun texts(prefix: String): Map<String, String> {

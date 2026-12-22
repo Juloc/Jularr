@@ -18453,6 +18453,306 @@
    "Scenes · press Down to select a timestamp",
    "Szenen · drücke Runter, um eine Stelle zu wählen"
   ],
+  "tv.settings_appearance": [
+   "Appearance",
+   "Darstellung"
+  ],
+  "tv.settings_languages": [
+   "Languages and subtitles",
+   "Sprachen und Untertitel"
+  ],
+  "tv.settings_account": [
+   "Account",
+   "Account"
+  ],
+  "tv.settings_updates": [
+   "Updates and info",
+   "Updates und Info"
+  ],
+  "tv.settings_phone": [
+   "Phone as remote",
+   "Handy als Fernbedienung"
+  ],
+  "tv.settings_phone_soon": [
+   "Coming soon.",
+   "Kommt bald."
+  ],
+  "tv.settings_mode": [
+   "Mode",
+   "Modus"
+  ],
+  "tv.settings_mode_description": [
+   "Dark is the default; light for bright rooms.",
+   "Dunkel ist Standard; hell für helle Räume."
+  ],
+  "tv.settings_mode_dark": [
+   "Dark",
+   "Dunkel"
+  ],
+  "tv.settings_mode_light": [
+   "Light",
+   "Hell"
+  ],
+  "tv.settings_accent": [
+   "Accent colour",
+   "Akzentfarbe"
+  ],
+  "tv.settings_accent_description": [
+   "For the main button, progress and focus.",
+   "Für Hauptknopf, Fortschritt und Fokus."
+  ],
+  "tv.settings_motion": [
+   "Reduce motion",
+   "Weniger Bewegung"
+  ],
+  "tv.settings_motion_description": [
+   "For slow TVs: calmer transitions.",
+   "Für langsame Fernseher: ruhigere Übergänge."
+  ],
+  "tv.settings_autoplay_next": [
+   "Play next episode automatically",
+   "Nächste Folge automatisch"
+  ],
+  "tv.settings_skip": [
+   "Intro and credits",
+   "Intro und Abspann"
+  ],
+  "tv.settings_skip_button": [
+   "Show button",
+   "Knopf zeigen"
+  ],
+  "tv.settings_skip_automatic": [
+   "Skip automatically",
+   "Automatisch überspringen"
+  ],
+  "tv.settings_skip_mixed": [
+   "Set differently",
+   "Unterschiedlich"
+  ],
+  "tv.settings_playback_speed": [
+   "Speed",
+   "Geschwindigkeit"
+  ],
+  "tv.settings_quality": [
+   "Picture quality",
+   "Bildqualität"
+  ],
+  "tv.settings_quality_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.settings_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "tv.settings_quality_high": [
+   "High",
+   "Hoch"
+  ],
+  "tv.settings_quality_saver": [
+   "Data saver",
+   "Datensparen"
+  ],
+  "tv.settings_audio_group": [
+   "Audio",
+   "Ton"
+  ],
+  "tv.settings_subtitle_group": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "tv.settings_language": [
+   "Language",
+   "Sprache"
+  ],
+  "tv.settings_original_audio": [
+   "Original audio",
+   "Originalton"
+  ],
+  "tv.settings_subtitle_when": [
+   "When",
+   "Wann"
+  ],
+  "tv.settings_subtitle_forced": [
+   "Forced only",
+   "Nur erzwungene"
+  ],
+  "tv.settings_subtitle_foreign": [
+   "Only for foreign audio",
+   "Nur bei fremder Sprache"
+  ],
+  "tv.settings_subtitle_always": [
+   "Always",
+   "Immer"
+  ],
+  "tv.settings_switch_account": [
+   "Switch account",
+   "Account wechseln"
+  ],
+  "tv.settings_accounts_here": [
+   "{0} on this TV",
+   "{0} auf diesem Fernseher"
+  ],
+  "tv.settings_sessions": [
+   "Devices and sessions",
+   "Geräte und Sitzungen"
+  ],
+  "tv.settings_sessions_active": [
+   "{0} active",
+   "{0} aktiv"
+  ],
+  "tv.settings_sessions_this_tv": [
+   "This TV",
+   "Dieser Fernseher"
+  ],
+  "tv.settings_sessions_browser": [
+   "Browser",
+   "Browser"
+  ],
+  "tv.settings_sessions_since": [
+   "Signed in since {0}.",
+   "Angemeldet seit {0}."
+  ],
+  "tv.settings_sessions_current_hint": [
+   "You can sign out other devices here.",
+   "Andere Geräte kannst du hier abmelden."
+  ],
+  "tv.settings_sessions_end_hint": [
+   "Press OK to sign this device out.",
+   "Mit OK meldest du dieses Gerät ab."
+  ],
+  "tv.settings_sessions_failed": [
+   "The sessions could not be loaded.",
+   "Die Sitzungen konnten nicht geladen werden."
+  ],
+  "tv.settings_statistics": [
+   "Statistics",
+   "Statistik"
+  ],
+  "tv.settings_statistics_failed": [
+   "The statistics could not be loaded.",
+   "Die Statistik konnte nicht geladen werden."
+  ],
+  "tv.settings_stats_week": [
+   "This week",
+   "Diese Woche"
+  ],
+  "tv.settings_stats_month": [
+   "This month",
+   "Dieser Monat"
+  ],
+  "tv.settings_stats_year": [
+   "This year",
+   "Dieses Jahr"
+  ],
+  "tv.settings_stats_hours": [
+   "{0} h",
+   "{0} h"
+  ],
+  "tv.settings_stats_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "tv.settings_stats_watched": [
+   "watched",
+   "geschaut"
+  ],
+  "tv.settings_stats_episodes": [
+   "episodes finished",
+   "Folgen fertig"
+  ],
+  "tv.settings_stats_films": [
+   "films finished",
+   "Filme fertig"
+  ],
+  "tv.settings_sign_out_question": [
+   "Sign out on this TV?",
+   "Auf diesem Fernseher abmelden?"
+  ],
+  "tv.settings_server_question": [
+   "Connect to another server?",
+   "Mit einem anderen Server verbinden?"
+  ],
+  "tv.settings_check_now": [
+   "Check now",
+   "Jetzt prüfen"
+  ],
+  "tv.settings_checked_now": [
+   "Checked just now",
+   "Gerade geprüft"
+  ],
+  "tv.settings_checked_minutes": [
+   "Checked {0} min ago",
+   "Zuletzt vor {0} Min."
+  ],
+  "tv.settings_checked_hours": [
+   "Checked {0} h ago",
+   "Zuletzt vor {0} Std."
+  ],
+  "tv.settings_checked_days": [
+   "Checked {0} days ago",
+   "Zuletzt vor {0} Tagen"
+  ],
+  "tv.settings_server": [
+   "Server",
+   "Server"
+  ],
+  "tv.settings_app_version": [
+   "Version",
+   "Version"
+  ],
+  "tv.settings_licences": [
+   "Licences",
+   "Lizenzen"
+  ],
+  "tv.settings_megabytes": [
+   "{0} MB",
+   "{0} MB"
+  ],
+  "tv.settings_update_you_have": [
+   "You have {0}",
+   "Du hast {0}"
+  ],
+  "tv.settings_update_loading": [
+   "Downloading update",
+   "Update wird geladen"
+  ],
+  "tv.settings_update_progress": [
+   "{0} · {1} of {2} MB",
+   "{0} · {1} von {2} MB"
+  ],
+  "tv.settings_update_ready": [
+   "Ready to install",
+   "Bereit zum Installieren"
+  ],
+  "tv.settings_update_permission": [
+   "Android asks once whether Jularr may install apps.",
+   "Android fragt einmal, ob Jularr Apps installieren darf."
+  ],
+  "tv.settings_update_failed": [
+   "Update failed",
+   "Update fehlgeschlagen"
+  ],
+  "tv.settings_update_check_failed": [
+   "Could not check for updates.",
+   "Die Suche nach Updates ist fehlgeschlagen."
+  ],
+  "tv.settings_update_download_failed": [
+   "The download failed.",
+   "Der Download ist fehlgeschlagen."
+  ],
+  "tv.settings_update_rejected": [
+   "Update refused: package or signature does not match this app.",
+   "Update abgelehnt: Paket oder Signatur passen nicht zu dieser App."
+  ],
+  "tv.settings_unreachable": [
+   "Settings could not be loaded.",
+   "Die Einstellungen konnten nicht geladen werden."
+  ],
+  "tv.settings_save_failed": [
+   "The setting could not be saved.",
+   "Die Einstellung konnte nicht gespeichert werden."
+  ],
   "tv.search_placeholder": [
    "Search titles",
    "Titel suchen"
@@ -18529,22 +18829,6 @@
    "Last played {0}",
    "Zuletzt abgespielt {0}"
   ],
-  "tv.profile_title": [
-   "Profile",
-   "Profil"
-  ],
-  "tv.profile_role_owner": [
-   "Owner",
-   "Besitzer"
-  ],
-  "tv.profile_role_user": [
-   "User",
-   "Benutzer"
-  ],
-  "tv.profile_server_label": [
-   "Server",
-   "Server"
-  ],
   "tv.profile_sign_out": [
    "Sign out",
    "Abmelden"
@@ -18552,22 +18836,6 @@
   "tv.profile_change_server": [
    "Change server",
    "Server wechseln"
-  ],
-  "tv.profile_switch_account": [
-   "Switch Account",
-   "Account wechseln"
-  ],
-  "tv.profile_select_title": [
-   "Who is watching?",
-   "Wer schaut?"
-  ],
-  "tv.profile_switch_profile": [
-   "Switch profile",
-   "Profil wechseln"
-  ],
-  "tv.profile_select_unavailable": [
-   "This Jularr server does not yet provide an authorized profile list and profile switching. You can change accounts or return to your current profile.",
-   "Dieser Jularr-Server bietet noch keine Profilliste und keinen Profilwechsel. Du kannst den Account wechseln oder zu deinem Profil zurückkehren."
   ],
   "tv.account_select_title": [
    "Select account",
@@ -18625,21 +18893,9 @@
    "Could not load this episode.",
    "Diese Folge konnte nicht geladen werden."
   ],
-  "tv.update_section_title": [
-   "Updates",
-   "Aktualisierungen"
-  ],
-  "tv.update_current_version": [
-   "Current version: {0}",
-   "Aktuelle Version: {0}"
-  ],
   "tv.update_toggle_automatic_checks": [
    "Automatically check for updates",
    "Automatisch nach Aktualisierungen suchen"
-  ],
-  "tv.update_action_check_now": [
-   "Check for updates",
-   "Nach Aktualisierungen suchen"
   ],
   "tv.update_status_checking": [
    "Checking for updates…",
@@ -18649,17 +18905,9 @@
    "Jularr is up to date.",
    "Jularr ist aktuell."
   ],
-  "tv.update_status_error": [
-   "Could not check for updates: {0}",
-   "Suche nach Aktualisierungen fehlgeschlagen: {0}"
-  ],
   "tv.update_available_title": [
    "Update available: v{0}",
    "Aktualisierung verfügbar: v{0}"
-  ],
-  "tv.update_available_size": [
-   "{0} download",
-   "{0} zum Herunterladen"
   ],
   "tv.update_action_update_now": [
    "Update now",
@@ -18669,29 +18917,9 @@
    "Later",
    "Später"
   ],
-  "tv.update_downloading": [
-   "Downloading update… {0}%",
-   "Aktualisierung wird geladen … {0}%"
-  ],
-  "tv.update_downloading_indeterminate": [
-   "Downloading update…",
-   "Aktualisierung wird geladen …"
-  ],
-  "tv.update_ready_title": [
-   "Update ready to install",
-   "Aktualisierung bereit zur Installation"
-  ],
-  "tv.update_ready_body": [
-   "Jularr v{0} has been downloaded and verified.",
-   "Jularr v{0} wurde geladen und geprüft."
-  ],
   "tv.update_action_install": [
    "Install",
    "Installieren"
-  ],
-  "tv.update_permission_required": [
-   "Allow Jularr TV to install updates in the system settings that just opened, then select Install again.",
-   "Erlaube Jularr TV in den gerade geöffneten Systemeinstellungen, Aktualisierungen zu installieren, und wähle dann erneut Installieren."
   ],
   "tv.update_failed_checksum": [
    "The downloaded update failed verification. Please retry.",
@@ -18833,53 +19061,13 @@
    "Search",
    "Suche"
   ],
-  "tv.settings_description": [
-   "Adjust your TV experience.",
-   "Passe Jularr auf dem Fernseher an."
-  ],
-  "tv.settings_section_account": [
-   "Server & Account",
-   "Server & Account"
-  ],
-  "tv.settings_section_info": [
-   "Information",
-   "Informationen"
-  ],
   "tv.settings_playback": [
    "Playback",
    "Wiedergabe"
   ],
-  "tv.settings_autoplay": [
-   "Autoplay next episode",
-   "Nächste Folge automatisch abspielen"
-  ],
-  "tv.settings_on": [
-   "On",
-   "An"
-  ],
   "tv.settings_off": [
    "Off",
    "Aus"
-  ],
-  "tv.settings_subtitles": [
-   "Preferred subtitle language",
-   "Bevorzugte Untertitelsprache"
-  ],
-  "tv.settings_audio": [
-   "Preferred audio language",
-   "Bevorzugte Tonsprache"
-  ],
-  "tv.settings_speed": [
-   "Default playback speed",
-   "Standardgeschwindigkeit"
-  ],
-  "tv.settings_saving": [
-   "Saving…",
-   "Wird gespeichert …"
-  ],
-  "tv.settings_playback_unavailable": [
-   "This server did not provide playback preferences.",
-   "Dieser Server liefert keine Wiedergabe-Einstellungen."
   ],
   "tv.search_heading": [
    "Search",
@@ -19313,21 +19501,9 @@
    "No films or series of this person in the library.",
    "Keine Filme oder Serien dieser Person in der Bibliothek."
   ],
-  "tv.sessions_loading": [
-   "Loading sessions…",
-   "Sitzungen werden geladen …"
-  ],
-  "tv.sessions_empty": [
-   "No active sessions.",
-   "Keine aktiven Sitzungen."
-  ],
   "tv.sessions_end_confirm": [
    "End this session?",
    "Diese Sitzung wirklich beenden?"
-  ],
-  "tv.sessions_end_yes": [
-   "Yes, end session",
-   "Ja, Sitzung beenden"
   ],
   "tv.sessions_end": [
    "End session",
@@ -19336,10 +19512,6 @@
   "tv.action_refresh": [
    "Refresh",
    "Aktualisieren"
-  ],
-  "tv.settings_back": [
-   "Back to settings",
-   "Zurück zu Einstellungen"
   ],
   "tv.player_phone": [
    "Phone",
@@ -19404,26 +19576,6 @@
   "tv.request_no_locales": [
    "No request language available.",
    "Keine Anfragesprache verfügbar."
-  ],
-  "tv.stats_loading": [
-   "Loading statistics…",
-   "Statistik wird geladen …"
-  ],
-  "tv.stats_watch_time": [
-   "Watch time: {0}",
-   "Sehzeit: {0}"
-  ],
-  "tv.stats_sessions": [
-   "Playback sessions: {0}",
-   "Wiedergabe-Sessions: {0}"
-  ],
-  "tv.stats_game_time": [
-   "Play time: {0}",
-   "Spielzeit: {0}"
-  ],
-  "tv.stats_completed": [
-   "Finished media (type {0}): {1}",
-   "Abgeschlossene Medien (Typ {0}): {1}"
   ],
   "tv.stats_most_watched": [
    "Most watched",

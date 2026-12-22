@@ -1,4 +1,5 @@
 [
+ "Account",
  "AcoustID",
  "Action",
  "Action & Adventure",
@@ -223,7 +224,8 @@
  "Manhwa",
  "Top 10 {0}",
  "Light Novel",
- "Server & Account",
  "Specials / OVA",
- "https://jularr.example"
+ "https://jularr.example",
+ "{0} MB",
+ "{0} h"
 ]
