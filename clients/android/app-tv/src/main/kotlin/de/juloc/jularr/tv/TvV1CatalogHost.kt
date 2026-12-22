@@ -479,7 +479,12 @@ internal fun TvV1CatalogHost(
                         onLoad = { workId, andPlay -> loadWork(workId, andPlay, requestFailedText) },
                     )
                     TvV1CatalogPage.Library -> LibraryRoute(library, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession)
-                    else -> FavoritesRoute(favorites, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession)
+                    else -> FavoritesRoute(
+                        favorites, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession,
+                        requests = requests,
+                        canRequest = capabilities.hasModule("Requests") && capabilities.hasPermission("profile.requests.update"),
+                        onLoad = { workId, andPlay -> loadWork(workId, andPlay, requestFailedText) },
+                    )
                 }
             }
         }

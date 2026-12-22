@@ -19017,6 +19017,10 @@
    "Nothing in this view.",
    "In dieser Ansicht ist nichts."
   ],
+  "tv.favorites_requested_empty": [
+   "Nothing requested.",
+   "Nichts angefragt."
+  ],
   "tv.favorites_unreachable": [
    "Favorites are not reachable right now.",
    "Die Favoriten sind gerade nicht erreichbar."

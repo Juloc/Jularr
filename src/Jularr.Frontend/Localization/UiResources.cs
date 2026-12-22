@@ -5195,6 +5195,7 @@ namespace Jularr.Frontend.Localization
             new("tv.favorites_missing", "Still missing"),
             new("tv.favorites_empty", "Nothing remembered yet."),
             new("tv.favorites_filter_empty", "Nothing in this view."),
+            new("tv.favorites_requested_empty", "Nothing requested."),
             new("tv.favorites_unreachable", "Favorites are not reachable right now."),
             new("tv.favorites_remove", "Remove"),
             new("tv.favorites_title", "Favorites"),
