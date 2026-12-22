@@ -32,7 +32,7 @@ internal fun HomeSkeleton() {
         Box(Modifier.fillMaxWidth().height(492.dp).background(Brush.verticalGradient(listOf(colors.high, colors.background))))
         Block(130.dp, 16.dp, Modifier.padding(start = 16.dp, top = 22.dp, bottom = 11.dp), 8.dp)
         Blocks(2, CardDimens.Wide.width, CardDimens.Wide.height)
-        Block(100.dp, 16.dp, Modifier.padding(start = 16.dp, top = 58.dp, bottom = 11.dp), 8.dp)
+        Block(100.dp, 16.dp, Modifier.padding(start = 16.dp, top = 65.dp, bottom = 11.dp), 8.dp)
         Blocks(4, CardDimens.Poster.width, CardDimens.Poster.height)
     }
 }

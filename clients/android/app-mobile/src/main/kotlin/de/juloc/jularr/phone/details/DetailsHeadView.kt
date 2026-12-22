@@ -39,7 +39,6 @@ import de.juloc.jularr.core.app.details.regularSeasons
 import de.juloc.jularr.core.app.details.requestLocale
 import de.juloc.jularr.core.app.media.LanguageCode
 import de.juloc.jularr.phone.ui.Artwork
-import de.juloc.jularr.phone.ui.BackButton
 import de.juloc.jularr.phone.ui.CardMarkPill
 import de.juloc.jularr.phone.ui.Chip
 import de.juloc.jularr.phone.ui.Phone
@@ -69,7 +68,6 @@ internal fun DetailsHeadView(
                     ),
                 ),
             )
-            BackButton(callbacks.onBack, onPicture = true)
         }
         Column(Modifier.padding(top = 266.dp)) {
             Column(Modifier.padding(horizontal = 16.dp)) {

@@ -39,7 +39,7 @@ import de.juloc.jularr.phone.ui.resumeText
 internal fun HomeRowView(row: HomeRow, callbacks: HomeCallbacks) {
     Column {
         Text(
-            rowTitle(row.title), fontSize = 18.sp, fontWeight = FontWeight.Medium,
+            rowTitle(row.title), fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 11.dp),
         )
         val ranked = row.style == HomeRowStyle.TOP_TEN

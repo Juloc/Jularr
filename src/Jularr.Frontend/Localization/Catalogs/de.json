@@ -21034,8 +21034,8 @@
    "Folgen"
   ],
   "mobile.statistics_hours": [
-   "{0} h {1}",
-   "{0} Std. {1}"
+   "{0} h {1} min",
+   "{0} Std. {1} Min."
   ],
   "mobile.statistics_minutes": [
    "{0} min",

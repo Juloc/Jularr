@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import de.juloc.jularr.R
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.api.tvlegacy.TvV1PlaybackAssetInfo
+import de.juloc.jularr.core.app.media.EpisodeTitle
 import de.juloc.jularr.core.app.player.Chapters
 import de.juloc.jularr.core.app.player.TimeText
 import de.juloc.jularr.core.app.texts.Texts
@@ -25,14 +26,16 @@ internal fun unitLine(asset: TvV1PlaybackAssetInfo?, name: Boolean): String {
     if (asset == null) return ""
     val season = asset.parentUnitNumber?.let { phoneString(R.string.mobile_player_season, TimeText.number(it)) }
     val episode = asset.unitNumber?.let { phoneString(R.string.mobile_player_episode, TimeText.number(it)) }
-    val title = asset.unitTitle?.takeIf { name && it.isNotBlank() && it != asset.canonicalTitle }
+    val title = EpisodeTitle.own(asset.unitTitle, asset.unitNumber)?.takeIf { name && it != asset.canonicalTitle }
     return listOfNotNull(season, episode, title).joinToString(" · ")
 }
 
-/** "7. Wie im Märchen", or the title where the file has no number or name. */
+/** "7. Wie im Märchen", "Folge 7" where it has no name of its own, or the title where the file has no number. */
+@Composable
 internal fun episodeName(asset: TvV1PlaybackAssetInfo): String {
-    val title = asset.unitTitle?.takeIf { it.isNotBlank() } ?: asset.canonicalTitle
-    return asset.unitNumber?.let { TimeText.number(it) + ". " + title } ?: title
+    val own = EpisodeTitle.own(asset.unitTitle, asset.unitNumber)
+    val number = asset.unitNumber?.let { TimeText.number(it) } ?: return own ?: asset.canonicalTitle
+    return own?.let { "$number. $it" } ?: phoneString(R.string.mobile_player_episode, number)
 }
 
 @Composable

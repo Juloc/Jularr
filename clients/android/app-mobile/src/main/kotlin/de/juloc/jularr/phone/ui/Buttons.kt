@@ -15,9 +15,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -81,9 +81,12 @@ private fun FilledButton(
     leading: (@Composable () -> Unit)?,
 ) {
     Row(
-        modifier.minimumInteractiveComponentSize().height(46.dp).clip(CircleShape).background(fill)
+        modifier.minimumInteractiveComponentSize().height(46.dp)
+            // Always a layer: Modifier.alpha(1f) adds nothing, so the chain would change its shape when enabled flips and
+            // the fill could be lost.
+            .graphicsLayer { alpha = if (enabled) 1f else 0.6f }
+            .clip(CircleShape).background(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.6f)
             .padding(horizontal = if (leading == null) 26.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

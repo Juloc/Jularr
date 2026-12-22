@@ -264,7 +264,7 @@
     <string name="mobile_state_not_allowed">Dieses Konto darf das nicht sehen</string>
     <string name="mobile_statistics_empty">In dieser Zeit nichts geschaut</string>
     <string name="mobile_statistics_episodes">Folgen</string>
-    <string name="mobile_statistics_hours">%1$d Std. %2$d</string>
+    <string name="mobile_statistics_hours">%1$d Std. %2$d Min.</string>
     <string name="mobile_statistics_minutes">%1$d Min.</string>
     <string name="mobile_statistics_month">Monat</string>
     <string name="mobile_statistics_top">Am meisten geschaut</string>

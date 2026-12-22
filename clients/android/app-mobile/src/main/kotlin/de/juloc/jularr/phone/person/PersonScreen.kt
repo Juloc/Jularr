@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -16,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +35,11 @@ import de.juloc.jularr.phone.ui.MessageState
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.PosterCard
+import de.juloc.jularr.phone.ui.StatusScrim
+import de.juloc.jularr.phone.ui.bottomBarHeight
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.rememberScrolled
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 internal class PersonCallbacks(
     val onBack: () -> Unit,
@@ -50,6 +54,7 @@ private const val COLUMNS = 3
 @Composable
 internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: PersonCallbacks) {
     val data = state.data
+    val list = rememberLazyListState()
     Box(Modifier.fillMaxSize().background(Phone.colors.background)) {
         if (data == null && state.failed) {
             MessageState(
@@ -57,7 +62,10 @@ internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: Pers
                 action = phoneString(R.string.mobile_state_retry), onAction = callbacks.onRetry,
             )
         } else {
-            LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize().sideBarsPadding(), list,
+                contentPadding = PaddingValues(bottom = 24.dp + bottomBarHeight()),
+            ) {
                 item(key = "person") {
                     Column(
                         Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp, start = 16.dp, end = 16.dp),
@@ -89,6 +97,7 @@ internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: Pers
                 }
             }
         }
+        StatusScrim(rememberScrolled(list))
         BackButton(callbacks.onBack)
     }
 }
@@ -130,7 +139,7 @@ private fun Poster(title: PersonTitle, callbacks: PersonCallbacks, modifier: Mod
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 11.dp))
+    Text(text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 11.dp))
 }
 
 @Composable
