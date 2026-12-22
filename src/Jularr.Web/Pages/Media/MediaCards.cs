@@ -66,7 +66,7 @@ public static class MediaCards
     /// <summary>The line over a started title: "S1 · F5 · noch 11 Min." (an episode), "noch 44 Min." (a film or audio), "Band 16" or "57 %" (reading); null when nothing is known.</summary>
     public static string? ContinueText(ContinueItemV1 item, TextSet texts)
     {
-        string Fill(string key, params object[] args) => Fill(texts, key, args);
+        string Fill(string key, params object[] args) => MediaCards.Fill(texts, key, args);
         string? unit = null, left = null;
         if (item.MediaAssetTypeId != MediaAssetType.Audio && item.WorkUnitTypeId is { } type && item.UnitNumber is { } number)
         {
