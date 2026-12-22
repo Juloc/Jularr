@@ -13,7 +13,6 @@ using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Service.User.Profile.V1;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
 
@@ -57,11 +56,11 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    public IComponent[] Entries(TextSet texts, MediaListQuery query, TimeZoneInfo zone) => [.. Items.Select(x =>
+    public IComponent[] Entries(TextSet texts, MediaListQuery query) => [.. Items.Select(x =>
     {
         var flags = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
         IComponent part = query.List
-            ? MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), flags, zone: zone)
+            ? MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), flags)
             : MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), flags);
         return (IComponent)new El(Tag.Li, part);
     })];
@@ -72,7 +71,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 /// the titles come in pages of <see cref="MediaListQuery.PageSize"/>, the next ones added in place by base's <see cref="Pager"/> (<see cref="LibraryRows"/>). The grid and the list are written here with base's classes,
 /// not as <see cref="MediaRow"/> and <see cref="MediaItemList"/>, because those give their list no id for the pager to add to.
 /// </summary>
-public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog, IServiceProvider services) : Page
+public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog) : Page
 {
     private const string SheetId = "filter";
 
@@ -80,14 +79,12 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private LibraryTitles? _titles;
     private TextSet _texts = TextSet.Empty;
     private int _year;
-    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
-        _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted ? continueReader : null, options);
@@ -136,7 +133,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         if (started)
             page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId)))]) { TitleKey = "mylibrary.continue", Size = _query.Size });
 
-        var list = new El(Tag.Ul, titles.Entries(_texts, _query, _zone)).Class(_query.List ? "media-items" : "media-list").Set(Attr.Id, LibraryRows.ListId);
+        var list = new El(Tag.Ul, titles.Entries(_texts, _query)).Class(_query.List ? "media-items" : "media-list").Set(Attr.Id, LibraryRows.ListId);
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
         if (_query.List) section.Class("media-item-list");
         else if (_query.Size is { } size) section.Class("sized").Class("media-size-" + size.ToString(CultureInfo.InvariantCulture));
@@ -151,8 +148,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 // the account, who it is, its profile, the titles, the choices of the filter and what is started
 [Budget(Calls = 5, Trips = 15)]
 [Page(Path, Base.Service.Permissions.Session)]
-public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog, IServiceProvider services)
-    : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog, services)
+public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog)
+    : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog)
 {
     public const string Path = "/library";
 
@@ -161,8 +158,8 @@ public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1
 
 [Budget(Calls = 5, Trips = 15)]
 [Page(MyLibraryPage.Path + "/{kind}", Base.Service.Permissions.Session)]
-public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog, IServiceProvider services)
-    : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog, services)
+public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog)
+    : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog)
 {
     public override ValueTask Load(PageContext c)
     {
@@ -175,7 +172,7 @@ public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticati
 /// <summary>The next titles of the library for base's Pager: one list with the entries and, while more may come, the next pager.</summary>
 [Budget(Calls = 4, Trips = 12)]
 [Part(Route, Base.Service.Permissions.Session)]
-public sealed class LibraryRows(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, TextCatalog catalog, IServiceProvider services) : Part
+public sealed class LibraryRows(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, TextCatalog catalog) : Part
 {
     public const string Route = "/library-rows";
     public const string ListId = "library-titles";
@@ -183,16 +180,14 @@ public sealed class LibraryRows(BaseSessionBridge bridge, ReadAuthenticationV1 a
     private MediaListQuery _query = null!;
     private LibraryTitles? _titles;
     private TextSet _texts = TextSet.Empty;
-    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
 
     public override async ValueTask Load(PageContext c)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaFilterParts.All, hereIsDefault: true);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read);
     }
 
     public override IComponent Define() =>
-        new El(Tag.Ul, [.. _titles!.Entries(_texts, _query, _zone), _query.Next(_titles.Items.Count, Route, ListId)]).Class(_query.List ? "media-items" : "media-list");
+        new El(Tag.Ul, [.. _titles!.Entries(_texts, _query), _query.Next(_titles.Items.Count, Route, ListId)]).Class(_query.List ? "media-items" : "media-list");
 }

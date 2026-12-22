@@ -19,21 +19,25 @@ public sealed class MediaCardsTests
     [Fact]
     public void ARowShowsWhatIsKnownAndTheKeyThatGoesOn()
     {
-        var film = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted, "About it", ["Drama", "Crime"], 101, asset: 9, assetType: MediaAssetType.Video), De, false, "/Details/7", null);
+        var film = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted, "About it", ["Drama", "Crime", "Thriller"], 101, asset: 9, assetType: MediaAssetType.Video), De, false, "/Details/7", null);
         Assert.Equal(("About it", "Drama, Krimi"), (film.Text, film.Genre));
         Assert.Equal(["1 Std. 41 Min."], film.Facts);
         Assert.NotNull(film.Primary);
+        // the day it came helps nobody to choose: it is an order, not a fact
         var dated = Title(MediaType.Movie, ProgressStateType.NotStarted, added: new DateTime(2026, 12, 12, 10, 0, 0, DateTimeKind.Utc));
-        Assert.Equal(["Bei uns seit 12.12.2026"], MediaCards.Item(dated, De, false, "/Details/7", null).Facts);
+        Assert.Empty(MediaCards.Item(dated, De, false, "/Details/7", null).Facts);
 
         var series = MediaCards.Item(Title(MediaType.Series, ProgressStateType.InProgress, runtime: 24, seasons: 1, units: 24, asset: 9, assetType: MediaAssetType.Video, position: 780_000, duration: 1_440_000), De, false, "/Details/7", null);
-        Assert.Equal(["24 Min.", "1 Staffel", "24 Folgen"], series.Facts);
+        Assert.Equal(["24 Folgen"], series.Facts);
         Assert.Equal("S1 · F5 · noch 11 Min.", series.ProgressText);
         Assert.NotNull(series.Primary);
 
         var book = MediaCards.Item(Title(MediaType.Book, ProgressStateType.NotStarted, units: 8, asset: 9, assetType: MediaAssetType.Ebook), De, false, "/Details/7", null);
         Assert.Equal(["8 Bände"], book.Facts);
         Assert.NotNull(book.Primary);
+
+        // an audio book of one volume: its length
+        Assert.Equal(["40 Min."], MediaCards.Item(Title(MediaType.Book, ProgressStateType.NotStarted, runtime: 40, units: 1), De, false, "/Details/7", null).Facts);
 
         // nothing known: no description, no genre, no fact and no key
         var bare = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted), De, false, "/Details/7", null);

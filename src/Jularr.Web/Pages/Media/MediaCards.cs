@@ -29,6 +29,9 @@ public static class MediaCards
     // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
     private const int PosterWidth = 500;
 
+    /// <summary>How many genres a row or the banner names.</summary>
+    internal const int MostGenres = 2;
+
     /// <summary>The tag of a title: the state of the data as the base's availability, with the share (Partial) and the count (more than one unit monitored). A missing title the person has not requested can be requested.</summary>
     public static (MediaAvailability Availability, int? Percent, (int Have, int Of)? Count) Availability(MediaAvailabilityState state, MediaStateType? requestState, int available, int monitored)
     {
@@ -124,31 +127,18 @@ public static class MediaCards
         _ => type switch { MediaType.Series => Ic.Monitor, MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video },
     };
 
-    // "12 Folgen", "8 Bände", "10 Titel": the monitored units in their plural; a film (no units, no length in the data) has no fact
+    private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
+
+    // "12 Folgen", "8 Bände", "10 Titel": the units in their plural; a film and a single unit have no such fact
     internal static string[] UnitFact(TextSet texts, MediaType type, int units) => units > 1 && type switch { MediaType.Series => "episodes", MediaType.Book => "volumes", MediaType.Music => "tracks", _ => null } is { } word
         ? [Fill(texts, "card.fact." + word, units)] : [];
 
-    private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
-
-    // the facts of a row: its length, how much there is of it and since when it is here; without the details only the monitored units
-    private static string[] Facts(LibraryItemV1 x, TextSet texts, TimeZoneInfo zone)
+    // the one fact of a row that helps to choose: how much there is of it ("24 Folgen", "8 Bände", "10 Titel"), else how long it is ("1 Std. 41 Min."); none when neither is known
+    private static string[] Facts(LibraryItemV1 x, TextSet texts)
     {
-        var facts = new List<string>(4);
-        if (x.RuntimeMinutes is { } minutes)
-            facts.Add(minutes < 60 ? Fill(texts, "card.fact.minutes", minutes) : minutes % 60 == 0 ? Fill(texts, "card.fact.hours", minutes / 60) : Fill(texts, "card.fact.hours_minutes", minutes / 60, minutes % 60));
-        void Count(int? count, string one) { if (count is { } n) facts.Add(Fill(texts, "card.fact." + one + (n == 1 ? "" : "s"), n)); }
-        Count(x.SeasonCount, "season");
-        Count(x.UnitCount, x.MediaTypeId switch { MediaType.Book => "volume", MediaType.Music => "track", _ => "episode" });
-        if (x.SeasonCount is null && x.UnitCount is null) facts.AddRange(UnitFact(texts, x.MediaTypeId, x.MonitoredUnits));
-        if (x.AddedAt is { } added) facts.Add(Fill(texts, "card.fact.since", Day(texts, added, zone)));
-        return [.. facts];
-    }
-
-    // base's own formats: the app has no culture data
-    private static string Day(TextSet texts, DateTime utc, TimeZoneInfo zone)
-    {
-        Span<char> buffer = stackalloc char[Format.BufferSize];
-        return new string(buffer[..Format.Date(buffer, new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), zone, texts.Format)]);
+        if (UnitFact(texts, x.MediaTypeId, x.UnitCount ?? x.MonitoredUnits) is [{ } size]) return [size];
+        if (x.RuntimeMinutes is not (> 0 and { } minutes)) return [];
+        return [minutes < 60 ? Fill(texts, "card.fact.minutes", minutes) : minutes % 60 == 0 ? Fill(texts, "card.fact.hours", minutes / 60) : Fill(texts, "card.fact.hours_minutes", minutes / 60, minutes % 60)];
     }
 
     internal static string OneDecimal(TextSet texts, decimal number)
@@ -193,9 +183,9 @@ public static class MediaCards
         };
     }
 
-    /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), genres, description, facts, how far the person is and the key that goes on.
-    /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units; <paramref name="zone"/> is the person's, for the day it came.</summary>
-    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, TimeZoneInfo? zone = null, int? rank = null, string[]? genres = null)
+    /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), at most two genres, description, its length or how much there is of it, how far the person is and the key that goes on.
+    /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units.</summary>
+    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         var started = x.ProgressStateId == ProgressStateType.InProgress;
@@ -203,8 +193,8 @@ public static class MediaCards
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null,
-            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(3)) is { Length: > 0 } named ? named : null, Text = x.Overview,
-            Facts = Facts(x, texts, zone ?? TimeZoneInfo.Utc), Primary = Primary(x),
+            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = x.Overview,
+            Facts = Facts(x, texts), Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
