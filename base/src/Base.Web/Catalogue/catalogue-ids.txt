@@ -46,6 +46,7 @@ colour-choice
 confirm
 confirm-dialog
 context-menu
+continue-reading
 copy-text
 country-list
 date--month-and-time-fields--and-a-choice-of-three
@@ -62,6 +63,8 @@ difference-of-two-texts
 dropdown-with-search
 el--text--t--say-and-sayat
 empty-state
+episode-card
+episode-grid
 error-card
 explorer-table
 explorer-table-that-keeps-its-title
@@ -71,6 +74,7 @@ file-drop
 file-rows-and-file-tiles
 filter-bar
 filter-chips-with-counts
+filter-dialog
 filter-sheet
 flag
 flash
@@ -83,6 +87,7 @@ grouped-list
 head-field
 head-with-a-cover
 hero-card-with-a-number-trio
+hero-carousel
 hint
 hub-sign-in-in-a-frame-of-another-site
 hub-sign-in-in-its-own-window
@@ -108,6 +113,14 @@ main-and-side-column
 mark-choice
 mark-of-an-app
 marked-field
+media-card
+media-card-with-availability
+media-hero
+media-item
+media-kind-bar
+media-list-bar
+media-preview
+media-row
 menu
 menu-badge
 meter-with-a-threshold-mark
@@ -126,6 +139,7 @@ pager-that-loads-in-place
 part-that-arrives-later
 passkey-button
 period-stepper
+phone-top-bar-switch
 pill
 post-and-swap
 post-button
@@ -135,6 +149,7 @@ profile
 progress-and-numbers
 push-switch
 qr-code-and-steps
+queue
 quiet-link
 range-with-two-ends
 result-box
@@ -193,6 +208,8 @@ title--back-link-and-big-head
 toast-with-undo
 toggle-chip
 toolbar
+top-ten-list
+top-ten-row
 tracks-and-chapters
 twelve-months
 two-fields--password-eye-and-a-wide-button

@@ -157,7 +157,7 @@ body:has(.action-bar:not(.sel-only, .actions-dock), .selection-bar) .shell-main 
     position: sticky; top: 0; height: 100dvh; width: var(--side-w); flex: none; display: flex; flex-direction: column; gap: var(--s3);
     padding: var(--s4) var(--s3); background: var(--glass-strong); backdrop-filter: var(--blur-bar); -webkit-backdrop-filter: var(--blur-bar); border-right: 1px solid var(--glass-edge); overflow-y: auto;
   }
-  .side .nav { flex: 1 1 auto; }
+  .side .nav:not(.nav-foot) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }     /* the side list is as high as the window: the places in the middle scroll, the brand above and the foot (settings, person) below stay in view */
   .side .nav-foot { flex: none; }
   .page-back { display: block; }
   body:has(.action-bar:not(.sel-only), .selection-bar) .shell-main { padding-bottom: calc(var(--s7) + 72px); }

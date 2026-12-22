@@ -2,7 +2,8 @@
 // submit buttons the page answers. With it:
 //  1. a row is dragged by its grip (pointer: mouse, touch, pen) and put where it is let go; the arrow keys on the grip move it too;
 //  2. the buttons move the row in place (no post, no scroll lost), keeping the focus on the button that was pressed;
-//  3. the numbers and the end buttons are renewed, and a status line says where the row went (data-moved, with {n}).
+//  3. the numbers and the end buttons are renewed, and a status line says where the row went (data-moved, with {n});
+//  4. a script-filled list (QueueList) is told with a "sorted" event: detail.key now stands before detail.before (null: at the end). Its rows need no numbers and no buttons.
 // The order the form posts is always the order of the rows in the page, so saving needs no more than the normal submit.
 class BSortable extends HTMLElement {
   #drag = null;
@@ -27,7 +28,7 @@ class BSortable extends HTMLElement {
     const grip = e.target.closest?.('.sort-grip');
     if (!grip || e.button) return;
     const row = grip.closest('.sort-row');
-    this.#drag = { row, id: e.pointerId };
+    this.#drag = { row, id: e.pointerId, next: row.nextElementSibling };
     grip.setPointerCapture(e.pointerId);
     row.classList.add('dragging');
     e.preventDefault();
@@ -43,10 +44,11 @@ class BSortable extends HTMLElement {
   };
   #onUp = (e) => {
     if (!this.#drag || e.pointerId !== this.#drag.id) return;
-    const { row } = this.#drag;
+    const { row, next } = this.#drag;
     this.#drag = null;
     row.classList.remove('dragging');
     this.#renew(row, true);
+    if (row.nextElementSibling !== next) this.#tell(row);
   };
 
   connectedCallback() {
@@ -79,13 +81,19 @@ class BSortable extends HTMLElement {
     if (!other) return;
     if (by < 0) other.before(row); else other.after(row);
     this.#renew(row, true);
+    this.#tell(row);
+  }
+
+  #tell(row) {
+    this.dispatchEvent(new CustomEvent('sorted', { bubbles: true, detail: { key: row.dataset.key, before: row.nextElementSibling?.dataset.key ?? null } }));
   }
 
   // the numbers, the ends and, after a move, the words for a screen reader
   #renew(row, say) {
     const rows = [...this.querySelectorAll('.sort-row')];
     rows.forEach((r, i) => {
-      r.querySelector('.sort-n').textContent = String(i + 1);
+      const n = r.querySelector('.sort-n');
+      if (n) n.textContent = String(i + 1);
       const up = r.querySelector('button[value$=":up"]'), down = r.querySelector('button[value$=":down"]');
       if (up) up.disabled = i === 0;
       if (down) down.disabled = i === rows.length - 1;

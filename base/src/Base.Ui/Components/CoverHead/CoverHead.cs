@@ -15,8 +15,14 @@ public sealed class CoverHead(string? picture, string title) : IComponent
     /// <summary>The second line (authors, readers), plain text.</summary>
     public string? Sub { get; init; }
 
+    /// <summary>More of the second line that only a wide screen has room for (a phone shows <see cref="Sub"/> alone), plain text with its own separator.</summary>
+    public string? SubWide { get; init; }
+
     /// <summary>Short words about the thing (kind, year, language, length), plain text.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>Those of <see cref="Tags"/> that only a wide screen shows (a phone keeps its one line of tags short).</summary>
+    public IReadOnlyList<string> WideTags { get; init; } = [];
 
     /// <summary>A few lines of text, shown from 900 px only (a phone shows it in a section of its own).</summary>
     public string? Text { get; init; }
@@ -35,12 +41,17 @@ public sealed class CoverHead(string? picture, string title) : IComponent
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("cover-head-names"u8);
         h.Open(Tag.H1); h.Class("cover-head-title"u8); h.Text(title); h.Close(Tag.H1);
-        if (Sub is { Length: > 0 }) { h.Open(Tag.P); h.Class("cover-head-sub"u8); h.Text(Sub); h.Close(Tag.P); }
+        if (Sub is { Length: > 0 } || SubWide is { Length: > 0 })
+        {
+            h.Open(Tag.P); h.Class("cover-head-sub"u8); h.Text(Sub ?? "");
+            if (SubWide is { Length: > 0 }) { h.Open(Tag.Span); h.Class("cover-head-wide"u8); h.Text(SubWide); h.Close(Tag.Span); }
+            h.Close(Tag.P);
+        }
         h.Close(Tag.Div);
         if (Tags.Count > 0)
         {
             h.Open(Tag.Ul); h.Class("cover-head-tags"u8);
-            foreach (var tag in Tags) { h.Open(Tag.Li); h.Text(tag); h.Close(Tag.Li); }
+            foreach (var tag in Tags) { h.Open(Tag.Li); if (WideTags.Contains(tag)) h.Class("cover-head-wide"u8); h.Text(tag); h.Close(Tag.Li); }
             h.Close(Tag.Ul);
         }
         if (Text is { Length: > 0 }) { h.Open(Tag.P); h.Class("cover-head-text"u8); h.Text(Text); h.Close(Tag.P); }

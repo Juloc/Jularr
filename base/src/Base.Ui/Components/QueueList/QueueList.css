@@ -1,0 +1,20 @@
+/* QueueList: the songs of a queue in a sheet or beside a player. Tokens only; the grip and the drag come from SortableList. */
+.sortable.queue { list-style: none; margin: 0; padding: 0; }
+.queue .sort-row > .row { gap: var(--s1); min-height: 62px; border-radius: var(--r-l); padding: 0 var(--s1) 0 var(--s2); }
+.queue-song { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s1) 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-row); }
+.queue-song:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
+.queue-art { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: var(--r-row); background: var(--surface-3); }
+.queue-art > * { grid-area: 1 / 1; }
+.queue-art > .icon { width: 22px; height: 22px; color: var(--text-2); }
+.queue-art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.queue-art > img[hidden] { display: none; }
+.queue-names { display: grid; min-width: 0; line-height: 1.3; }
+.queue-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-names > b { font-weight: 600; }
+.queue-names > span { color: var(--text-2); font-size: var(--text-s); }
+.queue-now { display: none; flex: none; color: var(--accent-ink); }
+.queue .current > .row { background: var(--accent-soft); }
+.queue .current .queue-names > b { color: var(--accent-ink); }
+.queue .current .queue-now { display: inline-flex; }
+.queue .dragging > .row { background: var(--surface-3); }
+.queue-remove { flex: none; }

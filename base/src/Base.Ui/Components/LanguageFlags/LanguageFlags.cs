@@ -30,9 +30,7 @@ public sealed class LanguageFlags(params LanguageFlag[] items) : IComponent
     /// <summary>The country of a language code, or null when the list has none (a code of two letters that is no language of the list, or no code at all). The region only matters for en, pt, es and zh.</summary>
     public static string? CountryOf(string? language, string? region = null)
     {
-        var code = (language ?? "").Trim().ToLowerInvariant();
-        var at = code.IndexOfAny(['-', '_']);
-        if (at > 0) code = code[..at];                      // "pt-BR" is Portuguese
+        var code = Primary(language);
         var area = (region ?? "").Trim().ToLowerInvariant();
         return code switch
         {
@@ -44,13 +42,21 @@ public sealed class LanguageFlags(params LanguageFlag[] items) : IComponent
         };
     }
 
+    /// <summary>The language of a tag in lower case, the part before a region or script ("pt-BR" and "pt_br" give "pt"); the flag and the name are looked up by it.</summary>
+    internal static string Primary(string? language)
+    {
+        var code = (language ?? "").Trim().ToLowerInvariant();
+        var at = code.IndexOfAny(['-', '_']);
+        return at > 0 ? code[..at] : code;
+    }
+
     public void Write(ref Html h)
     {
         if (items.Length == 0) return;
         h.Open(Tag.Span); h.Class("lang-flags"u8);
         foreach (var item in items)
         {
-            var code = (item.Language ?? "").Trim().ToLowerInvariant();
+            var code = Primary(item.Language);
             if (code.Length == 0) continue;
             var key = "langname." + code;
             var name = h.Texts.Has(key) ? h.Plain(key) : code.ToUpperInvariant();
