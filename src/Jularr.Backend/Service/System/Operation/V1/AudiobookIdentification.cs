@@ -38,9 +38,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 audio.AddRange(files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio));
             }
 
-            // A folder is read whole as soon as one of its files is new, changed or not yet part of an audiobook.
+            // A folder is read whole as soon as one of its files is new, changed or not yet part of an audiobook. What no scan has looked for yet comes first.
             var folders = audio.GroupBy(file => AudiobookFiles.FolderKey(file.RelativePath))
                 .Where(folder => folder.Any(file => file.WorkId is null || file.EditionFormatId is not (EditionFormat.Audiobook or EditionFormat.AudioPlay) || !file.IsTagsChecked))
+                .OrderByDescending(folder => folder.Any(file => !file.IsTagsChecked))
                 .Select(folder => folder.ToArray()).ToArray();
             var search = new Search(subtype);
             foreach (var folder in folders)
@@ -66,7 +67,8 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            return search.Deferred && search.Lookups > 0;
+            // Each further scan must have answered something new, else a catalog that is down would start one after the other.
+            return search.Deferred && search.Answered;
         }
 
         // Returns why recordings of this folder found no book.
@@ -84,13 +86,23 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             var byId = folder.ToDictionary(file => file.Id);
             var reasons = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var book in AudiobookFiles.Group(sources))
+            foreach (var (book, files, isNew) in AudiobookFiles.Group(sources)
+                .Select(book => (Book: book, Files: book.Parts.Select(part => byId[part.StoredFileId]).ToArray()))
+                .Select(found => (found.Book, found.Files, IsNew: found.Files.Any(file => !file.IsTagsChecked)))
+                .OrderByDescending(found => found.IsNew))
             {
-                var files = book.Parts.Select(part => byId[part.StoredFileId]).ToArray();
+                search.IsOpen = false;
                 var (workId, why) = await FindWorkAsync(context, book, files, search, ct);
+                search.Deferred |= isNew && search.IsOpen;
+                search.Answered |= isNew && !search.IsOpen;
                 if (workId is null)
                 {
                     reasons.Add(why!);
+                    if (isNew && !search.IsOpen)
+                    {
+                        await context.ExecuteBatchAsync((ctx, token) => MarkCheckedAsync(ctx, new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
+                    }
+
                     continue;
                 }
 
@@ -139,6 +151,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             var path = files[0].RelativePath;
             var why = "no title";
+            var inTime = search.Lookups == 0 || search.Elapsed.Elapsed < ExecuteLibraryScanV1.LookupBudget;
             foreach (var title in new[] { book.SearchTitle, MediaPathParser.Parse(path, MediaType.Book).Title }.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (title.Length is 0 or > 500)
@@ -149,7 +162,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 if (!search.Found.TryGetValue((title, book.Author), out var found))
                 {
                     search.KnownWords ??= await books.ReadKnownWordsAsync(context, search.Subtype, ct);
-                    var catalogAllowed = search.Failures < 3 && (search.Lookups == 0 || search.Elapsed.Elapsed < ExecuteLibraryScanV1.LookupBudget);
+                    var catalogAllowed = search.Failures < 3 && inTime;
                     // The author stands in the path, so that an entry by that author wins.
                     var (workId, usedCatalog, reason, failed) = await books.FindBookWorkAsync(context, title, search.Subtype, book.Author is null ? path : book.Author + "/" + path,
                         search.KnownWords, catalogAllowed, ct);
@@ -162,12 +175,14 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         await Task.Delay(TimeSpan.FromSeconds(1), ct);
                     }
 
-                    search.Deferred |= workId is null && (failed || !catalogAllowed);
-                    search.Found[(title, book.Author)] = found = (workId, reason);
+                    search.Found[(title, book.Author)] = found = (workId, reason, workId is null && (failed || !catalogAllowed));
                 }
+
+                search.IsOpen |= found.IsOpen;
 
                 if (found.WorkId is { } id)
                 {
+                    search.IsOpen = false;
                     return await CheckAuthorAsync(context, id, book, ct);
                 }
 
@@ -249,6 +264,23 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return ctx.ReadSql.ReadListAsync<AudiobookScanFileData>(sql, ct);
         }
 
+        private static Task<int> MarkCheckedAsync(LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "StoredFiles"
+                SET
+                    "TagsCheckedAt" = now()
+                WHERE
+                    "Id" = ANY(@Ids)
+                    AND "TagsCheckedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         private static Task<IReadOnlyList<WorkIdData>> ReadIdentifiedWorksAsync(LogicContext ctx, AudiobookIdentityData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -303,11 +335,17 @@ namespace Jularr.Backend.Service.System.Operation.V1
         {
             public MediaSubtype? Subtype => subtype;
             public IReadOnlyList<(long Id, HashSet<string> Words)>? KnownWords { get; set; }
-            public Dictionary<(string Title, string? Author), (long? WorkId, string? Why)> Found { get; } = [];
+            public Dictionary<(string Title, string? Author), (long? WorkId, string? Why, bool IsOpen)> Found { get; } = [];
             public Stopwatch Elapsed { get; } = Stopwatch.StartNew();
             public int Lookups { get; set; }
             public int Failures { get; set; }
+
+            // The recording in hand could not be asked for to the end.
+            public bool IsOpen { get; set; }
+
+            // Of the recordings no scan has looked for before: one was left open, one was answered.
             public bool Deferred { get; set; }
+            public bool Answered { get; set; }
         }
     }
 }

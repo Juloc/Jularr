@@ -10,6 +10,9 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.System.Operation.V1;
+using Jularr.Integrations.Logic.Hardcover;
+using Jularr.Integrations.Logic.OpenLibrary;
+using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 using TemporaryDirectory = Jularr.Backend.Tests.LibraryTests.TemporaryDirectory;
 
@@ -109,6 +112,36 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task UnknownTitles_BeyondTheLookupBudget_AreTakenByFurtherScans_WhichEnd()
+        {
+            using var library = await Library.CreateAsync();
+            library.Tagged("One/1.mp3", "Nowhere Known");
+            library.Tagged("Two/1.mp3", "Never Heard");
+            library.Tagged("Three/1.mp3", "Not Listed");
+            const string queued = """SELECT count(*) FROM "Operations" WHERE "OperationTypeId" = 1 AND "OperationStatusTypeId" = 1 """;
+            const string open = """SELECT count(*) FROM "StoredFiles" WHERE "TagsCheckedAt" IS NULL""";
+            var budget = ExecuteLibraryScanV1.LookupBudget;
+            ExecuteLibraryScanV1.LookupBudget = TimeSpan.Zero;
+            try
+            {
+                // One title a scan; the scan that asks the last one starts no other.
+                for (var left = 2L; left >= 0; left--)
+                {
+                    await library.ScanAsync();
+                    Assert.AreEqual(left, await library.Host.ScalarAsync(open));
+                    Assert.AreEqual(left > 0 ? 1L : 0L, await library.Host.ScalarAsync(queued));
+                }
+
+                await library.ScanAsync();
+                Assert.AreEqual(0L, await library.Host.ScalarAsync(queued));
+            }
+            finally
+            {
+                ExecuteLibraryScanV1.LookupBudget = budget;
+            }
+        }
+
+        [TestMethod]
         public async Task ChangedNarrator_MovesThePlace_KeepsTheNewerOne_AndRemovesTheEmptyEdition()
         {
             using var library = await Library.CreateAsync((10, "Night Train", null));
@@ -179,7 +212,11 @@ namespace Jularr.Backend.Tests
             public static async Task<Library> CreateAsync(params (long Id, string Title, string? Author)[] works)
             {
                 var library = new Library();
-                library.Host = await LibraryTests.CreateHostAsync(library._storage.Path);
+                library.Host = await LibraryTests.CreateHostAsync(library._storage.Path, services: services =>
+                {
+                    services.AddHttpClient<OpenLibraryClient>().ConfigurePrimaryHttpMessageHandler(() => new BookTests.FakeBookSources());
+                    services.AddHttpClient<HardcoverClient>().ConfigurePrimaryHttpMessageHandler(() => new BookTests.FakeBookSources());
+                });
                 library.MountId = await LibraryTests.CreateMountAsync(library.Host);
                 Directory.CreateDirectory(library.Folder("Books"));
                 library._rootId = await LibraryTests.CreateRootAsync(library.Host, library.MountId, "Books", MediaType.Book);
