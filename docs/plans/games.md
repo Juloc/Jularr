@@ -121,5 +121,7 @@ P4 as built: `/play/{mediaAssetId}` in `Jularr.Web` (`Pages/GamePlayPage.cs`, `P
 
 ## Open (the owner's choice)
 
+- Known and accepted: signing out clears a save the browser still keeps unsent (the sign-out clears the site's storage).
+- Known and accepted: the old player cannot load packed states; nothing leads to the new page until the old one goes.
 - The look of the games start and the details page of a game (pictures first).
 - After them: PlayStation 1 with BIOS files, or something else.
