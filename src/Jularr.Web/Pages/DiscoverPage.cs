@@ -267,7 +267,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var card = Card(t, false);
         return new MediaHero(item.Title, "")
         {
-            Compact = true, Image = MediaCards.Image(item.BackdropUrl), Poster = card.Image,
+            Compact = true, Image = MediaCards.Image(item.BackdropUrl, 1280), Poster = card.Image,
             Rating = item.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
             Facts = [.. new[] { card.Kind, card.Year }.OfType<string>()],
             Primary = new LinkButton(MediaCards.DetailsHref(t.WorkId), "explore.details", true),

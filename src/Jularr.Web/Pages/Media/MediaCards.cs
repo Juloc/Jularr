@@ -178,7 +178,7 @@ public static class MediaCards
     /// <summary>A started title as a list item, with the same line and share as its card.</summary>
     public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref) => new(x.Title, detailsHref)
     {
-        Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+        Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
         Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts),
     };
 
@@ -188,7 +188,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(state?.AvailabilityStateId ?? MediaAvailabilityState.Missing, requestState, state?.AvailableUnits ?? 0, state?.MonitoredUnits ?? 0);
         return new MediaCard(title, detailsHref)
         {
-            Image = Image(poster), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
+            Image = Image(poster, PosterWidth), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count,
         };
     }
@@ -199,7 +199,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(state?.AvailabilityStateId ?? MediaAvailabilityState.Missing, requestState, state?.AvailableUnits ?? 0, state?.MonitoredUnits ?? 0);
         return new MediaItem(title, detailsHref)
         {
-            Image = Image(poster), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
+            Image = Image(poster, PosterWidth), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
             Rating = rating is > 0 and { } value ? value.ToString("0.0", CultureInfo.InvariantCulture) : null,
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count,
         };
