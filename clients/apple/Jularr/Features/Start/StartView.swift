@@ -23,6 +23,7 @@ struct StartView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
+        .overHeroBar(heroHeight: heroHeight)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -35,11 +36,14 @@ struct StartView: View {
                 } label: {
                     Label(Texts.filter, systemImage: "line.3.horizontal.decrease")
                 }
+                .tint(.primary)
             }
         }
     }
 
     private var wide: Bool { sizeClass == .regular }
+
+    private var heroHeight: CGFloat { wide ? 540 : 500 }
 
     private func filtered(_ ids: [String]) -> [Title] {
         model.titles(ids).filter { kind == nil || $0.kind == kind }
@@ -47,7 +51,7 @@ struct StartView: View {
 
     private var hero: some View {
         let title = model.title(model.catalog.hero)
-        return HeroPicture(url: title.backdropURL, height: wide ? 540 : 500) {
+        return HeroPicture(url: title.backdropURL, height: heroHeight) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { model.tap(.text, on: title) } label: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -70,6 +74,7 @@ struct StartView: View {
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glass)
+                    .tint(.primary)
                 }
                 .controlSize(.large)
             }

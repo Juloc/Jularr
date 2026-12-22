@@ -48,6 +48,9 @@ final class PictureTests: XCTestCase {
         picture("start-unten-dark")
         open("start", appearance: "light")
         picture("start-light")
+        app.swipeUp()
+        waitUntilLoaded()
+        picture("start-unten-light")
     }
 
     func testContextMenu() {
@@ -67,6 +70,9 @@ final class PictureTests: XCTestCase {
         picture("film-light")
         open("series")
         picture("serie-dark")
+        open("series", appearance: "light")
+        picture("serie-light")
+        open("series")
         app.swipeUp()
         waitUntilLoaded()
         picture("serie-unten-dark")

@@ -10,7 +10,7 @@ struct DetailsView: View {
         let title = model.title(id)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HeroPicture(url: title.backdropURL, height: wide ? 520 : 390) {
+                HeroPicture(url: title.backdropURL, height: heroHeight) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
                         Text(title.factsLine).font(.subheadline).foregroundStyle(.primary.opacity(0.85))
@@ -38,17 +38,21 @@ struct DetailsView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
+        .overHeroBar(heroHeight: heroHeight)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(Texts.remember, systemImage: model.watchlist.contains(id) ? "bookmark.fill" : "bookmark") {
                     model.toggleWatchlist(title)
                 }
+                .tint(.primary)
             }
         }
     }
 
     private var wide: Bool { sizeClass == .regular }
+
+    private var heroHeight: CGFloat { wide ? 520 : 390 }
 
     private func episodes(of title: Title) -> some View {
         let seasons = Set(title.episodes.map(\.season)).sorted()
