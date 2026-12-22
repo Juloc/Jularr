@@ -98,7 +98,7 @@ public sealed class ListenPlayer : IComponent
 
         h.Open(Tag.Div); h.Class("listen-stage"u8);
         h.Open(Tag.Div); h.Class("listen-now"u8);
-        h.Open(Tag.Img); h.Class("listen-picture"u8); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img);
+        h.Open(Tag.Span); h.Class("listen-picture"u8); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);    // the plate stays when a book has no picture
         h.Open(Tag.H2); h.Class("listen-chapter"u8); h.Set(Attr.Data("f"), "chapter"); h.Close(Tag.H2);
         h.Open(Tag.P); h.Class("listen-of"u8); h.Set(Attr.Data("f"), "title"); h.Close(Tag.P);
         Seek(ref h);
