@@ -299,7 +299,7 @@ automatisch erweitert; die lokale Vorschau bleibt separat.
 letzten aktiven Owners. Rollen-/Statusänderungen widerrufen alte Sessions; Freigabe
 verifiziert keine E-Mail. Parallele Account-Mutationen laufen serialisierbar und
 melden einen bereinigten `concurrent_change`-Konflikt statt Daten zu überschreiben.
-API: `GET /api/v1/admin/accounts`, `GET|PUT /api/v1/admin/accounts/{accountId:long}`.
+API: `GET /api/v1/admin/accounts`, `GET|PUT /api/v1/admin/accounts/{accountId:long}`, `PUT /api/v1/admin/accounts/{accountId:long}/flags` (only the two switches).
 `ReadAccountSessionsV1` und `RevokeAccountSessionV1` verwenden die bestehende Session-
 Logic für `GET .../{accountId}/sessions` und `DELETE .../{accountId}/sessions/{sessionPublicId}`.
 Auch der Owner erhält nur öffentliche Session-UUIDs, niemals Secrets oder interne IDs.

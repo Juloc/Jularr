@@ -76,7 +76,7 @@ public sealed class WorkPageTests
         Assert.Contains("/works/501/search/9001", body);
         Assert.Contains("/works/501/monitor/" + episode, body);
         Assert.Contains("/works/501/search/" + episode, body);
-        Assert.Contains("/Admin/Wanted/601/Search?parentUnitNumber=1&amp;unitNumber=1", body);
+        Assert.Contains("/admin/wanted/601/search?parentUnitNumber=1&amp;unitNumber=1", body);
 
         // without the form's token nothing changes
         using (var client = app.GetTestClient())

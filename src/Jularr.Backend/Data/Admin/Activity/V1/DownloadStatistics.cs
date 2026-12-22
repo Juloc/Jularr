@@ -63,7 +63,8 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
     }
 
     // A VPN profile's tunnel as it runs now; never the keys or addresses.
-    public sealed class DownloadTunnelV1(long vpnProfileId, string name, VpnTunnelPhase phase, DateTime? startedAt, long? uptimeSeconds, long receivedBytes, long sentBytes) : BaseResponse
+    public sealed class DownloadTunnelV1(long vpnProfileId, string name, VpnTunnelPhase phase, DateTime? startedAt, long? uptimeSeconds, long receivedBytes, long sentBytes,
+        string? exitCountryCode, DownloadTrafficV1 traffic) : BaseResponse
     {
         public long VpnProfileId { get; } = vpnProfileId;
         public string Name { get; } = name;
@@ -74,5 +75,18 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
         public long? UptimeSeconds { get; } = uptimeSeconds;
         public long ReceivedBytes { get; } = receivedBytes;
         public long SentBytes { get; } = sentBytes;
+
+        // The country of the tunnel's exit in upper case (for example DE); null while unknown.
+        public string? ExitCountryCode { get; } = exitCountryCode;
+
+        // What moved through the tunnel in the last 24 hours, per bucket as the speed series.
+        public DownloadTrafficV1 Traffic { get; } = traffic;
+    }
+
+    // Bytes that moved through a tunnel in each bucket (not per second), oldest first, aligned with SpeedStart and BucketMinutes; 0 for a bucket without traffic.
+    public sealed class DownloadTrafficV1(long[] receivedBytes, long[] sentBytes) : BaseResponse
+    {
+        public long[] ReceivedBytes { get; } = receivedBytes;
+        public long[] SentBytes { get; } = sentBytes;
     }
 }

@@ -306,7 +306,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
         protected override async Task<IServiceOutput> OnExecute()
         {
-            var (whole, renames, roots) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            var (whole, planned, roots) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 // The plan of all libraries is planned anew as it is kept, so it replaces the kept one once the files have moved.
                 var whole = Data.WorkId is null ? await ctx.PlanLibraryRenamesAsync(ct) : null;
@@ -322,7 +322,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
                 return (whole, plan, locations);
             }, CancellationToken);
-            if (LibraryRenameLogic.Fingerprint(renames) != Data.Fingerprint)
+            if (LibraryRenameLogic.Fingerprint(planned) != Data.Fingerprint)
             {
                 // The tab showed an older plan: it now shows this one.
                 if (whole is not null)
@@ -332,6 +332,10 @@ namespace Jularr.Backend.Service.Admin.Library.V1
 
                 throw new DataValidationException(nameof(ApplyLibraryRenamesDataV1.Fingerprint), "library_rename_changed");
             }
+
+            // The fingerprint was checked against the whole plan; the unticked files are then left out of what moves.
+            var left = Data.ExcludedStoredFileIds?.ToHashSet();
+            IReadOnlyList<LibraryRenameData> renames = left is { Count: > 0 } ? planned.Where(rename => !left.Contains(rename.StoredFileId)).ToList() : planned;
 
             var renamed = 0;
             var folders = new List<(StorageFiles Files, string Root, string Folder)>();
