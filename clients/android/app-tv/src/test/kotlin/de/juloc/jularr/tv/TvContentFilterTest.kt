@@ -8,6 +8,9 @@ class TvContentFilterTest {
     @Test
     fun tabsOnlyExposeMediaWithTheMatchingServerFormat() {
         assertTrue(TvContentFilter.ALL.includes("MOVIE"))
+        assertFalse(TvContentFilter.ANIME.includes("SERIES"))
+        assertTrue(TvContentFilter.ANIME.includes("ANIME"))
+        assertTrue(TvContentFilter.MOVIES.includes("ANIME_MOVIE"))
         assertTrue(TvContentFilter.ANIME.includes("TV"))
         assertTrue(TvContentFilter.SERIES.includes("TV"))
         assertTrue(TvContentFilter.SERIES.includes("OVA"))

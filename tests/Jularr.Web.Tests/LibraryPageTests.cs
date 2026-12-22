@@ -1,0 +1,99 @@
+using System.Net;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+
+namespace Jularr.Web.Tests;
+
+public sealed class LibraryPageTests
+{
+    // a made-up film with a stored poster address and a made-up series, each with one present file
+    private const string Seed = """
+        INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (801, 1, 'A Made-Up Film'), (802, 2, 'A Made-Up Series');
+        INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES
+            (801, 'Poster', '/api/v1/covers/801/poster?v=ab12cd', TRUE), (802, 'Poster', '/api/v1/covers/802/poster?v=ab12cd', TRUE);
+        INSERT INTO "WorkEditions" ("WorkId") SELECT "Id" FROM "Works";
+        INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT "WorkId", "WorkId", "Id" FROM "WorkEditions";
+        INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT "Id", "Id", "Id", 1 FROM "Works";
+        INSERT INTO "StorageMounts" ("Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") VALUES ('Made-Up Mount', 3, '/srv/made-up', FALSE);
+        INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") SELECT 1, 'Made-Up Films', 1, "Id", 'films' FROM "StorageMounts";
+        INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 1, "Id" || '.mkv', 100, now(), now(), "Id" FROM "MediaAssets";
+        """;
+
+    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db)
+    {
+        await JularrSchema.InstallAsync(db);
+        var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync(Seed);
+        return (app, member);
+    }
+
+    [Fact]
+    public async Task APersonSeesTheTitlesOfTheLibraryWithTheirCovers()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("A Made-Up Film", body);
+        Assert.Contains("A Made-Up Series", body);
+        Assert.Contains("/api/v1/covers/801/poster?v=ab12cd", body);
+        Assert.Contains("/api/v1/covers/802/poster?v=ab12cd", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AMediumShowsOnlyItsTitles()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library/filme", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("A Made-Up Film", body);
+        Assert.DoesNotContain("A Made-Up Series", body);
+        var (unknown, _) = await DownloadsPageTests.GetAsync(app, "/library/nothing", member);
+        Assert.Equal(HttpStatusCode.NotFound, unknown);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheListViewShowsRows()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library?view=liste", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("class=\"media-items\"", body);
+        Assert.Contains("media-item", body);
+        Assert.DoesNotContain("class=\"media-wrap\"", body);
+        Assert.Contains("A Made-Up Series", body);
+        // the part the pager asks: the same entries as one list, without a next pager on the last page
+        var (rowsStatus, rows) = await DownloadsPageTests.GetAsync(app, "/library-rows?kind=serien&view=liste", member);
+        Assert.Equal(HttpStatusCode.OK, rowsStatus);
+        Assert.Contains("A Made-Up Series", rows);
+        Assert.DoesNotContain("A Made-Up Film", rows);
+        Assert.DoesNotContain("b-pager", rows);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnAnonymousPersonSeesNoTitle()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, _) = await StartAsync(db);
+        await using var owner = app;
+
+        using var client = app.GetTestClient();
+        using var response = await client.GetAsync("/library");
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("Made-Up", await response.Content.ReadAsStringAsync());
+        await app.StopAsync();
+    }
+}
