@@ -166,10 +166,11 @@ namespace Jularr.Backend.Data.User.Playback.V1
     // A font the played file carries.
     public sealed class PlaybackFontV1 : BaseResponse
     {
-        public PlaybackFontV1(int key, string name)
+        public PlaybackFontV1(int key, string name, long sizeBytes)
         {
             Key = key;
             Name = name;
+            SizeBytes = sizeBytes;
         }
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontKey))]
@@ -177,6 +178,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontName))]
         public string Name { get; }
+
+        // The same number as the key.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontKey))]
+        public int Index => Key;
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.FontSizeBytes))]
+        public long SizeBytes { get; }
     }
 
     public sealed class PlaybackFontParametersV1 : BaseParameters

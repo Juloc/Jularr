@@ -939,6 +939,7 @@ namespace Jularr.Backend.Tests
             var fonts = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!;
             Assert.AreEqual(1, fonts.Count);
             Assert.AreEqual("Lettering.ttf", fonts[0].Name);
+            Assert.AreEqual((fonts[0].Key, (long)fontBytes.Length), (fonts[0].Index, fonts[0].SizeBytes));
             using var bytes = await host.SendAsync(HttpMethod.Get, route + "/" + fonts[0].Key);
             Assert.AreEqual(HttpStatusCode.OK, bytes.StatusCode);
             CollectionAssert.AreEqual(fontBytes, await bytes.Content.ReadAsByteArrayAsync());

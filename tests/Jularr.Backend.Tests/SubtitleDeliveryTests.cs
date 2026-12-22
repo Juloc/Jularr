@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Logic.Playback;
+using Jularr.Backend.Service.User.Playback.V1;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -59,6 +60,31 @@ namespace Jularr.Backend.Tests
             using var delete = await host.SendAsync(HttpMethod.Delete, asset + "/subtitles/s4/sync");
             Assert.AreEqual(HttpStatusCode.NotFound, delete.StatusCode);
             Assert.AreEqual(-600_000, await host.ScalarAsync("SELECT \"OffsetMs\" FROM \"PlaybackSubtitleSync\""));
+        }
+
+        [TestMethod]
+        public void Fonts_AreKeptUpToTheSizeCaps()
+        {
+            Assert.IsTrue(PlaybackFonts.Fits(PlaybackFonts.MaximumFontBytes, 0));
+            Assert.IsFalse(PlaybackFonts.Fits(PlaybackFonts.MaximumFontBytes + 1, 0));
+            Assert.IsFalse(PlaybackFonts.Fits(0, 0));
+            Assert.IsTrue(PlaybackFonts.Fits(1, PlaybackFonts.MaximumTotalFontBytes - 1));
+            Assert.IsFalse(PlaybackFonts.Fits(2, PlaybackFonts.MaximumTotalFontBytes - 1));
+        }
+
+        [TestMethod]
+        public async Task Fonts_OfAFileTheAccountMayNotOpen_AreRefused()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, tools.Path);
+            var asset = "/api/v1/playback/assets/" + await CreateFilmAsync(host, storage.Path);
+            await RemoveAccessAsync(host, 41);
+
+            using var list = await host.SendAsync(HttpMethod.Get, asset + "/fonts");
+            Assert.AreEqual(HttpStatusCode.NotFound, list.StatusCode);
+            using var font = await host.SendAsync(HttpMethod.Get, asset + "/fonts/8");
+            Assert.AreEqual(HttpStatusCode.NotFound, font.StatusCode);
         }
 
         [TestMethod]

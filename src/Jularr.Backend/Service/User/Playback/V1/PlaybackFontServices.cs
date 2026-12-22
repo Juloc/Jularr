@@ -72,8 +72,11 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var mount = await Context.ReadStorageMountAsync(source.StorageMountId, CancellationToken);
             await Context.EndReadAsync(CancellationToken);
             var files = _storage.Open(mount);
-            var names = await _fonts.ListAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), PlaybackFontSources.CacheKey(source), CancellationToken);
-            return new BaseDataList<PlaybackFontV1>([.. names.OrderBy(item => item.Key).Select(item => new PlaybackFontV1(item.Key, item.Value))]);
+            var cacheKey = PlaybackFontSources.CacheKey(source);
+            var names = await _fonts.ListAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), cacheKey, CancellationToken);
+            var folder = _fonts.FolderOf(cacheKey);
+            return new BaseDataList<PlaybackFontV1>([.. names.OrderBy(item => item.Key).Select(item => new PlaybackFontV1(item.Key, item.Value,
+                new FileInfo(Path.Combine(folder, item.Key.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ".font")).Length))]);
         }
     }
 

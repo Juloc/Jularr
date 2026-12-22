@@ -12,6 +12,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     {
         public const int MaximumFonts = 40;
         public const long MaximumFontBytes = 16 * 1024 * 1024;
+        public const long MaximumTotalFontBytes = 40 * 1024 * 1024;
 
         private static readonly string[] Extensions = [".ttf", ".otf", ".ttc", ".woff", ".woff2"];
         private static readonly SemaphoreSlim Extractions = new(1, 1);
@@ -21,6 +22,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
         public static bool IsFont(MediaAttachment attachment) =>
             attachment.FileName is { } name && Extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
             || attachment.MimeType is { } type && (type.Contains("font", StringComparison.OrdinalIgnoreCase) || type.Contains("truetype", StringComparison.OrdinalIgnoreCase) || type.Contains("opentype", StringComparison.OrdinalIgnoreCase));
+
+        // Whether a font of this size is kept beside the ones already taken out.
+        public static bool Fits(long size, long total) => size is > 0 and <= MaximumFontBytes && total + size <= MaximumTotalFontBytes;
 
         public string FolderOf(string cacheKey) => Path.Combine(options.Value.TranscodeCachePath, "fonts", cacheKey);
 
@@ -51,12 +55,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 var fonts = (await probe.AttachmentsAsync(input.Location, ct)).Where(IsFont).Take(MaximumFonts).ToList();
                 Directory.CreateDirectory(folder);
                 var found = new Dictionary<int, string>();
+                var total = 0L;
                 foreach (var font in fonts)
                 {
                     var target = Path.Combine(folder, font.Index.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ".font");
                     await transcoder.DumpAttachmentAsync(input.Location, font.Index, target, ct);
-                    if (File.Exists(target) && new FileInfo(target).Length is > 0 and <= MaximumFontBytes)
+                    if (File.Exists(target) && new FileInfo(target).Length is var size && Fits(size, total))
                     {
+                        total += size;
                         found[font.Index] = Path.GetFileName(font.FileName ?? "font") ?? "font";
                     }
                     else
