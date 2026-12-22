@@ -42,7 +42,7 @@ public sealed class CoverEndpointsTests : IDisposable
     }
 
     // the header's directives in a fixed order: the client lists them in its own
-    private static string[] Directives(HttpResponseMessage response) => [.. response.Headers.CacheControl!.ToString().Split(', ').Order(StringComparer.Ordinal)];
+    private static string[] Directives(HttpResponseMessage response) => [.. response.Headers.CacheControl!.ToString().Split(", ").Order(StringComparer.Ordinal)];
 
     [Fact]
     public async Task AnonymousIsRefusedOnBothCoverAddresses()
