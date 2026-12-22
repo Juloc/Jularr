@@ -209,7 +209,7 @@ public sealed class CalendarBoard
             When = Clock(e.ReleasedAt), Year = release.Unit(Texts), Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second), Availability = state,
             CoverHref = e.MediaAssetId is { } file ? (reads ? "/Read/" : "/Player/") + file.ToString(CultureInfo.InvariantCulture) : asks && !posts ? details : null, OverlayIcon = reads ? Ic.Book : "play",
             CoverPost = posts ? new MediaPost(TitleRequest.Door(e.WorkId), TitleRequest.Fields(back)) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
-            Heart = new MediaHeart(FavoriteHeartPage.Door(e.WorkId), e.IsWatchlisted, ("back", back)),
+            Heart = FavoriteHearts.Of(e.WorkId, e.IsWatchlisted, back),
         };
     }
 
@@ -289,10 +289,10 @@ public sealed class CalendarBoard
         return new MediaCard(t.Title, MediaCards.DetailsHref(t.WorkId))
         {
             Id = "t-" + t.WorkId.ToString(CultureInfo.InvariantCulture), Corners = true, Image = MediaCards.Image(t.PosterUrl, 500), Kind = MediaCards.KindWord(Texts, MediaType.Series, t.MediaSubtypeId), KindIcon = MediaCards.KindIcon(MediaType.Series, t.MediaSubtypeId), KindAsIcon = true,
-            When = Clock(t.ReleasedAt), Year = t.Releases switch { 0 => null, 1 => MediaCards.Fill(Texts, "card.fact.episode", 1), var n => MediaCards.Fill(Texts, "card.fact.episodes", n) }, Availability = state,
+            When = Clock(t.ReleasedAt), Year = t.Releases switch { 0 => null, 1 => MediaCards.Fill(Texts, "calendar.episode", 1), var n => MediaCards.Fill(Texts, "card.fact.episodes", n) }, Availability = state,
             AvailabilityCount = state == MediaAvailability.Partial ? (t.AvailableReleases, t.Releases) : null,
             CoverPost = asks ? new MediaPost(TitleRequest.Door(t.WorkId), TitleRequest.Fields(back)) : null, CoverKey = "media.cover.request",
-            Heart = new MediaHeart(FavoriteHeartPage.Door(t.WorkId), t.IsWatchlisted, ("back", back)),
+            Heart = FavoriteHearts.Of(t.WorkId, t.IsWatchlisted, back),
         };
     }
 
@@ -303,7 +303,7 @@ public sealed class CalendarBoard
 /// <summary>
 /// The calendar of releases, like a calendar app: a week with an hour axis (the default), a month, a season of the year or a list, <c>?view=</c>; <c>?day=</c> is a day of the stretch it shows. The person's own titles (on the watchlist or requested), or with <c>?list=all</c> everything;
 /// all media or some (<c>?kind=anime,serien</c>). Week, month and list go on without an end in both directions (base's <see cref="Endless"/> with <see cref="CalendarStretch"/>). A release has a time only where a source names one (AniList's schedule for anime), shown in the person's zone; the others
-/// stand in the all-day line. A cover plays or reads what is here and requests what is missing (<see cref="TitleRequest"/>), the title leads to the details, the heart is <see cref="FavoriteHeartPage"/>.
+/// stand in the all-day line. A cover plays or reads what is here and requests what is missing (<see cref="TitleRequest"/>), the title leads to the details, the heart is the one of every page (<see cref="FavoriteHearts"/>).
 /// </summary>
 // the account, who it is, its profile (the languages) and the releases of the stretch
 [Page(Path, Base.Service.Permissions.Session), Budget(Calls = 4, Trips = 12)]
@@ -321,7 +321,7 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
 
     public override void Define(PageBody page)
     {
-        page.Title("calendar.title");
+        page.Title("calendar.title").Add(FavoriteHearts.Script);
         var query = _board.Query;
         MenuItem[] kinds = [MenuItem.Link("calendar.kinds.all", (query with { Kinds = [] }).Href, Ic.Grid, current: query.Kinds.Count == 0),
             .. LibraryKind.All.Select(k => MenuItem.Link(k.TextKey, query.Flip(k).Href, MediaCards.KindIcon(k.Type, k.Subtype), current: query.Kinds.Contains(k)))];

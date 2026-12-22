@@ -18,7 +18,6 @@ using Jularr.Backend.Service.User.Discover.V1;
 using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Service.User.Media.V1;
 using Jularr.Backend.Service.User.Profile.V1;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
 
@@ -113,11 +112,12 @@ public static class DiscoverEntries
     public const string Id = "discover-titles";
     public const string Route = "/discover-rows";
 
-    public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second, TimeZoneInfo zone) => [.. items.Select(x =>
+    public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
     {
         var flags = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second);
         var (mixed, href) = (query.Query.Kind is null, MediaCards.DetailsHref(x.Id));
-        IComponent part = query.Query.List ? MediaCards.Item(x, texts, mixed, href, flags, zone: zone, genres: GenreWords.Of(x.GenreIds)) : MediaCards.Card(x, texts, mixed, href, flags);
+        var heart = FavoriteHearts.Of(x, query.Query.Here);
+        IComponent part = query.Query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart, genres: GenreWords.Of(x.GenreIds)) : MediaCards.Card(x, texts, mixed, href, flags, heart);
         return (IComponent)new El(Tag.Li, part);
     })];
 
@@ -131,7 +131,7 @@ public static class DiscoverEntries
 /// It reads only what is stored and never asks a provider while the page loads. With <c>?view=liste</c> every row is its first four as list items.
 /// </summary>
 public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog, IServiceProvider services) : Page
+    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
 {
     public const string Route = DiscoverQuery.Route;
     private const int Heroes = 4, Top = 10, RowLength = 20;
@@ -139,7 +139,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private DiscoverQuery _query = null!;
     private TextSet _texts = TextSet.Empty;
-    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private int _year;
     private IReadOnlyList<DiscoverStoredItemV1> _hero = [], _titles = [];
     private int _read;
@@ -151,8 +150,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = DiscoverQuery.Read(c, kind);
+        if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         _year = DateTime.UtcNow.Year;
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
@@ -239,6 +238,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         if (_query.IsGrid) AddGrid(page);
         else AddStart(page);
+        page.Add(FavoriteHearts.Script);
     }
 
     private void AddBar(PageBody page)
@@ -256,7 +256,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new FilterSheet(SheetId, "mediafilter.title", query.Path)
         {
             Keep = query.SheetKeep, ResetHref = query.FilterHref(query.Filter.Cleared),
-            Sections = query.Filter.Sections(_genres, _sound, _subtitles, [_first, _second], _year),
+            Sections = query.Filter.Sections(_genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref),
         });
         var chips = query.Filter.Chips(_texts, query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));
@@ -274,7 +274,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        var list = new El(Tag.Ul, DiscoverEntries.Of(_titles, _query, _texts, _first, _second, _zone)).Class(query.List ? "media-items" : "media-list").Set(Attr.Id, DiscoverEntries.Id);
+        var list = new El(Tag.Ul, DiscoverEntries.Of(_titles, _query, _texts, _first, _second)).Class(query.List ? "media-items" : "media-list").Set(Attr.Id, DiscoverEntries.Id);
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
         if (query.List) section.Class("media-item-list");
         else if (query.Size is { } size) section.Class("sized").Class("media-size-" + size.ToString(CultureInfo.InvariantCulture));
@@ -293,11 +293,11 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(Hero)]) { Seconds = 8 });
+        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id)))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
-        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)),
-            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)));
+        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
+            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         Row(page, "explore.recent", kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + kind.Key, _recent, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -313,31 +313,18 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
 
-    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), rank: rank);
+    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank);
 
-    private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), zone: _zone, rank: rank,
+    private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank,
         genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null);
-
-    private MediaHero Hero(DiscoverStoredItemV1 x)
-    {
-        var card = Card(x, false);
-        var genres = x.Genres ?? GenreWords.Of(x.GenreIds);
-        return new MediaHero(x.Title, "")
-        {
-            Compact = true, Image = MediaCards.Image(x.BackdropUrl, 1280), Poster = card.Image,
-            Rating = x.Rating is > 0 and { } rating ? MediaCards.OneDecimal(_texts, rating) : null,
-            Facts = [.. new[] { card.Kind, card.Year }.OfType<string>(), .. GenreWords.Shown(_texts, genres).Take(3)],
-            Primary = MediaCards.Primary(x) ?? new LinkButton(MediaCards.DetailsHref(x.Id), "explore.details", true),
-        };
-    }
 }
 
 // the account, who it is, its profile; on the start page the trending titles, the taste, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages
 [Budget(Calls = 10, Trips = 40, Kb = 400)]
 [Page(Route, Base.Service.Permissions.Session)]
 public sealed class DiscoverPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog, IServiceProvider services)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog, services)
+    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
 {
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
@@ -345,8 +332,8 @@ public sealed class DiscoverPage(BaseSessionBridge bridge, ReadAuthenticationV1 
 [Budget(Calls = 10, Trips = 40, Kb = 400)]
 [Page(DiscoverBase.Route + "/{kind}", Base.Service.Permissions.Session)]
 public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, ReadDiscoverStoredOptionsV1 readGenres,
-    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog, IServiceProvider services)
-    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog, services)
+    ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readStored, readGenres, readTaste, readContinue, readWatchlist, readLibrary, readLanguages, catalog)
 {
     public override ValueTask Load(PageContext c)
     {
@@ -359,12 +346,11 @@ public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticatio
 /// <summary>The next titles of Discover's grid or list for base's Pager: one list with the entries and, while more may come, the next pager.</summary>
 [Budget(Calls = 4, Trips = 12, Kb = 200)]
 [Part(DiscoverEntries.Route, Base.Service.Permissions.Session)]
-public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, TextCatalog catalog, IServiceProvider services) : Part
+public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverStoredV1 readStored, TextCatalog catalog) : Part
 {
     private DiscoverQuery _query = null!;
     private IReadOnlyList<DiscoverStoredItemV1> _titles = [];
     private TextSet _texts = TextSet.Empty;
-    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private string? _first, _second;
     private int _read;
 
@@ -372,7 +358,6 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
     {
         _query = DiscoverQuery.Read(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")));
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
@@ -398,5 +383,5 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
     }
 
     public override IComponent Define() =>
-        new El(Tag.Ul, [.. DiscoverEntries.Of(_titles, _query, _texts, _first, _second, _zone), DiscoverEntries.Next(_query, _read)]).Class(_query.Query.List ? "media-items" : "media-list");
+        new El(Tag.Ul, [.. DiscoverEntries.Of(_titles, _query, _texts, _first, _second), DiscoverEntries.Next(_query, _read)]).Class(_query.Query.List ? "media-items" : "media-list");
 }

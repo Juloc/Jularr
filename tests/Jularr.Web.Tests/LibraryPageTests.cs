@@ -115,6 +115,26 @@ public sealed class LibraryPageTests
         await app.StopAsync();
     }
 
+    // the filter sheet: the genres stand in the order of the person's language, and a quick pick of years keeps what is chosen
+    [Fact]
+    public async Task TheFilterOrdersTheGenresByTheirNamesAndItsQuickPicksKeepTheRest()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (801, 'Genres', 'Comedy, Crime, Drama', TRUE), (802, 'Genres', 'Drama', TRUE);""");
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library?genre=Drama&view=liste", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        var sheet = body[body.IndexOf("id=\"filter\"", StringComparison.Ordinal)..];
+        int At(string word) => sheet.IndexOf(word, StringComparison.Ordinal);
+        Assert.True(At("Drama") >= 0 && At("Drama") < At("Komödie") && At("Komödie") < At("Krimi"));
+        Assert.Contains("href=\"/library?view=liste&amp;genre=Drama&amp;yfrom=2020\"", sheet);
+        Assert.Contains("2020er", sheet);
+        Assert.Contains("Ab 8", sheet);
+        await app.StopAsync();
+    }
+
     [Fact]
     public async Task AnAnonymousPersonSeesNoTitle()
     {

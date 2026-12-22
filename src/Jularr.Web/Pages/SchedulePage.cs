@@ -22,6 +22,11 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
 {
     public const string Path = SystemViews.Schedule;
 
+    /// <summary>The address of one job's row.</summary>
+    internal static string Address(string key) => Path + "#" + Anchor(key);
+
+    private static string Anchor(string key) => "job-" + key.ToLowerInvariant();
+
     private IReadOnlyList<WorkerJobV1> _jobs = [];
 
     public override async ValueTask Load(PageContext c)
@@ -94,25 +99,27 @@ public sealed class SchedulePage(BaseSessionBridge bridge, ReadWorkerJobsV1 read
             if (job.NextRunAt is { } next) h.Ago(Stamp(next)); else h.Text("–");
             if (job.LastErrorKey is { } error && h.Texts.Has("errors." + error)) { h.Text(" · "); h.T("errors." + error); }
         });
-        var name = new T("activity.job." + job.Key.ToLowerInvariant());
+        // the row's place in the address (Address): the dashboard leads to one job
+        var name = new El(Tag.Span, new T("activity.job." + job.Key.ToLowerInvariant())).Set(Attr.Id, Anchor(job.Key));
         var about = new T("schedule.about." + job.Key.ToLowerInvariant());
 
         // pause is ONE control per row (resume when paused); base has no switch for a row of a list yet, so it is a text button
         var pausing = new PostButton(Path, job.IsPaused ? "schedule.resume" : "schedule.pause") { IconName = job.IsPaused ? Ic.Right : Ic.Pause, Fields = [("do", job.IsPaused ? "resume" : "pause"), ("key", job.Key)] };
-        var end = new List<IComponent> { StateOf(job), pausing };
+        // a job that never ran has no state to tell: the line says "last –"
+        List<IComponent> end = job.WorkerJobStateTypeId == WorkerJobStateType.Pending ? [pausing] : [StateOf(job), pausing];
         if (job.CanRunNow && !job.IsPaused && job.WorkerJobStateTypeId != WorkerJobStateType.Running)
         {
             end.Add(new PostButton(Path, "schedule.run") { IconName = Ic.Refresh, Fields = [("do", "run"), ("key", job.Key)] });
         }
 
-        return new ListRow(new Lead(Ic.Clock, job.WorkerJobStateTypeId == WorkerJobStateType.Failed ? "d" : null), name, about, [.. end]) { Danger = job.WorkerJobStateTypeId == WorkerJobStateType.Failed, Extra = [facts] };
+        return new ListRow(new Lead(Ic.Clock, job.WorkerJobStateTypeId == WorkerJobStateType.Failed ? "d" : null), name, about, new El(Tag.Div, [.. end]).Class("row-end")) { Danger = job.WorkerJobStateTypeId == WorkerJobStateType.Failed, Extra = [facts] };
     }
 
     private static StateChip StateOf(WorkerJobV1 job) => job.WorkerJobStateTypeId switch
     {
         WorkerJobStateType.Idle => new("schedule.state.idle", "ok"),
         WorkerJobStateType.Running => new("schedule.state.running"),
-        WorkerJobStateType.Pending or WorkerJobStateType.WaitingForUse => new("schedule.state.waiting"),
+        WorkerJobStateType.WaitingForUse => new("schedule.state.waiting"),
         WorkerJobStateType.Paused => new("schedule.state.paused", "paused"),
         WorkerJobStateType.Failed => new("schedule.state.failed", "fail"),
         _ => new("schedule.state.off", "paused"),
