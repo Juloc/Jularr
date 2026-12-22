@@ -71,12 +71,14 @@ Codec: AAC-LC in M4B, which every browser, Android and the TV play without conve
 
 ## API
 
-All under the modules `Library` and `Playback`, for the signed-in account.
+All under the modules `Library` and `Playback`, for the signed-in profile, with the visibility check of playback. Only audio files of books that are present count; anything else is 404 (the list of a book is then empty). Reading and changing need `profile.media.read`; playing needs `profile.playback`.
 
-- `GET /api/v1/works/{workId}/audiobooks`: the audiobooks of a book: asset, format, language, narrators, publisher, volume, length, parts, chapters, own progress.
-- `GET /api/v1/audiobooks/{mediaAssetId}`: one of them with its parts, its chapters over the whole length, the cast and the place to go on.
-- `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=`: its cover.
-- `GET /api/v1/listening/continue`: the started ones, latest first.
+- `GET /api/v1/works/{workId}/audiobooks`: the recordings of a book: `mediaAssetId`, `format`, `title` (the recording's, else the book's), `editionName`, `languageCode`, `narrators` (name, figure), `publisher`, `releaseYear`, `volumeNumber`, `totalDurationMs` (null when a part's length is unknown), `partCount`, the own place (`positionMs`, `isCompleted`, `updatedAt`) and `coverUrl`. The started ones first, latest first, then by volume, language and name.
+- `GET /api/v1/audiobooks/{mediaAssetId}`: `audiobook` (as above), `book` (id, title, authors, series), `parts` (number, title, offset, length), `chapters` over the whole length (number, title or null, start, length, part number; a part without chapters is one chapter with its title; at most 1000 parts and 5000 chapters) and `resume` (part number, position in it).
+- `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=250|500|1280`: the picture inside the first part, kept in the cache of covers that are not of Works; without one the book's poster. A file without a readable picture is remembered until the file changes. `v` in `coverUrl` names the file, so browsers keep the picture.
+- `GET /api/v1/listening/continue?page=&pageSize=`: started and not completed (or grown since), latest first: asset, book, volume, edition name, current chapter, place, length, cover.
+- `DELETE /api/v1/listening/continue/{mediaAssetId}`: takes it off until it is played again.
+- `PUT /api/v1/audiobooks/{mediaAssetId}/progress` with `isCompleted`: true is heard, false starts over.
 - `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change. Another part than the one the account is in starts at its beginning; the answer also names the part, the part count, the part's start and the whole length. Tracks, chapters, markers and fonts of the playback API are still those of the first part.
 
 ## Slices
