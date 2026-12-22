@@ -18,6 +18,11 @@ struct StartRequest: Sendable, Equatable, Encodable {
     var audioStreamIndex: Int?
     /// Nil means stereo.
     var maxAudioChannels: Int?
+    /// Nil follows the device's setting on the server.
+    var quality: Int?
+    /// Nil keeps what the server remembered for the file.
+    var audioOffsetMs: Int?
+    var audioTempo: Double?
 
     static func channels(output: Int) -> Int? { output > 2 ? min(output, 8) : nil }
 }
@@ -29,6 +34,9 @@ struct PlaybackPlan: Sendable, Equatable {
     var resumeMs: Int64
     var durationMs: Int64?
     var audioStreamIndex: Int?
+    /// The sound's shift and tempo this session applies.
+    var audioOffsetMs = 0
+    var audioTempo = 1.0
 }
 
 struct PlaybackProgress: Sendable, Equatable, Encodable {
@@ -62,6 +70,9 @@ struct PlaybackTrack: Sendable, Equatable, Identifiable {
     var tempo = 1.0
 
     var id: String { key }
+
+    /// Where the track is at a place of the video.
+    func time(atVideoMs position: Int64) -> Int64 { max(0, Int64(Double(position - offsetMs) * tempo)) }
 }
 
 struct PlaybackTracks: Sendable, Equatable {
@@ -83,13 +94,6 @@ struct PlaybackChapter: Sendable, Equatable {
 }
 
 enum SkipMode: Int, Sendable { case off = 1, button, automatic }
-
-struct PlaybackPreferences: Sendable, Equatable {
-    var speed = 1.0
-    var autoplayNext = false
-    var introSkip = SkipMode.button
-    var outroSkip = SkipMode.button
-}
 
 /// The sheets of small pictures shown while scrubbing.
 struct Trickplay: Sendable, Equatable {

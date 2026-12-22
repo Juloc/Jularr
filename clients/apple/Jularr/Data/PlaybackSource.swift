@@ -30,6 +30,15 @@ protocol PlaybackSource: Sendable {
     /// Nil is off.
     func chooseSubtitle(_ asset: Int64, key: String?, second: String?) async throws
     func preferences() async throws -> PlaybackPreferences
+    /// Replaces all of the profile's playback choices.
+    func savePreferences(_ preferences: PlaybackPreferences) async throws
+    func saveSpeed(_ speed: Double) async throws
+    /// What the session is made of.
+    func facts(_ session: String) async throws -> PlaybackFacts
+    /// Forgets the sound shift the server remembered for the file.
+    func resetAudioSync(_ asset: Int64) async throws
+    func saveSubtitleSync(_ asset: Int64, key: String, offsetMs: Int64, tempo: Double) async throws
+    func resetSubtitleSync(_ asset: Int64, key: String) async throws
 }
 
 extension PlaybackSource {

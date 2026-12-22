@@ -6,6 +6,8 @@ enum PlaybackRules {
     static let autoplaySeconds = 10.0
     static let storageAttempts = 9
     static let storageWait = Duration.seconds(8)
+    /// How long after the last touch a changed sound or subtitle timing is sent.
+    static let settleDelay = Duration.milliseconds(800)
 
     /// As the TV app counts it: the video ended, or the viewer took the next episode from the end card.
     static func isCompleted(ended: Bool, nextFromCard: Bool) -> Bool { ended || nextFromCard }

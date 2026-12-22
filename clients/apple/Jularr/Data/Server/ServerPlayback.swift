@@ -41,7 +41,8 @@ struct ServerPlayback: PlaybackSource {
         guard UUID(uuidString: plan.playbackSessionId) != nil else { throw APIError.invalidResponse }
         return PlaybackPlan(sessionID: plan.playbackSessionId, isDirect: plan.playbackModeTypeId == Self.directMode,
                             resumeMs: max(0, plan.resumePositionMs), durationMs: plan.durationMs.flatMap { $0 > 0 ? $0 : nil },
-                            audioStreamIndex: plan.audioStreamIndex)
+                            audioStreamIndex: plan.audioStreamIndex, audioOffsetMs: plan.audioOffsetMs ?? 0,
+                            audioTempo: plan.audioTempo ?? 1)
     }
 
     /// The signed address the server makes for players that send no header. An older server makes none for a
@@ -55,7 +56,7 @@ struct ServerPlayback: PlaybackSource {
 
     func report(_ session: String, _ progress: PlaybackProgress) async throws {
         let answer = try await send("/api/v1/playback/sessions/\(session)", method: "PUT", progress)
-        if try !client.decode(DTO.Success.self, from: answer).success { throw APIError.invalidResponse }
+        try confirm(answer)
     }
 
     func tracks(_ asset: Int64) async throws -> PlaybackTracks {
@@ -97,9 +98,7 @@ struct ServerPlayback: PlaybackSource {
     }
 
     func subtitle(_ asset: Int64, key: String, atMs position: Int64) async throws -> SubtitleText {
-        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
-        let name = key.addingPercentEncoding(withAllowedCharacters: plain) ?? key
-        let answer = try await client.send("/api/v1/playback/assets/\(asset)/subtitles/\(name)?positionMs=\(max(0, position))",
+        let answer = try await client.send("/api/v1/playback/assets/\(asset)/subtitles/\(encoded(key))?positionMs=\(max(0, position))",
                                            accept: "text/vtt")
         return SubtitleText(vtt: String(decoding: answer.data, as: UTF8.self),
                             untilMs: answer.response.value(forHTTPHeaderField: "Jularr-Subtitle-Until").flatMap { Int64($0) })
@@ -122,14 +121,51 @@ struct ServerPlayback: PlaybackSource {
     func chooseSubtitle(_ asset: Int64, key: String?, second: String?) async throws {
         let answer = try await send("/api/v1/playback/assets/\(asset)/subtitle-choice", method: "PUT",
                                     SubtitleChoice(key: key, secondKey: key == nil ? nil : second))
-        if try !client.decode(DTO.Success.self, from: answer).success { throw APIError.invalidResponse }
+        try confirm(answer)
     }
 
     func preferences() async throws -> PlaybackPreferences {
-        let answer = try await client.get(DTO.PlaybackPreferences.self, "/api/v1/playback/preferences")
-        return PlaybackPreferences(speed: answer.speed > 0 ? answer.speed : 1, autoplayNext: answer.autoplayNext,
-                                   introSkip: SkipMode(rawValue: answer.introSkipModeTypeId) ?? .button,
-                                   outroSkip: SkipMode(rawValue: answer.outroSkipModeTypeId) ?? .button)
+        try await client.get(PlaybackPreferences.self, "/api/v1/playback/preferences")
+    }
+
+    func savePreferences(_ preferences: PlaybackPreferences) async throws {
+        try confirm(try await send("/api/v1/playback/preferences", method: "PUT", preferences))
+    }
+
+    func saveSpeed(_ speed: Double) async throws {
+        try confirm(try await send("/api/v1/playback/preferences/speed", method: "PUT", ["speed": speed]))
+    }
+
+    func facts(_ session: String) async throws -> PlaybackFacts {
+        try await client.get(PlaybackFacts.self, "/api/v1/playback/sessions/\(session)/facts")
+    }
+
+    func resetAudioSync(_ asset: Int64) async throws {
+        try confirm(try await client.send("/api/v1/playback/assets/\(asset)/audio-sync", method: "DELETE").data)
+    }
+
+    private struct SubtitleTiming: Encodable {
+        let offsetMs: Int64
+        let tempo: Double
+    }
+
+    func saveSubtitleSync(_ asset: Int64, key: String, offsetMs: Int64, tempo: Double) async throws {
+        try confirm(try await send("/api/v1/playback/assets/\(asset)/subtitles/\(encoded(key))/sync", method: "PUT",
+                                   SubtitleTiming(offsetMs: offsetMs, tempo: tempo)))
+    }
+
+    func resetSubtitleSync(_ asset: Int64, key: String) async throws {
+        try confirm(try await client.send("/api/v1/playback/assets/\(asset)/subtitles/\(encoded(key))/sync", method: "DELETE").data)
+    }
+
+    /// A track key as one part of a path.
+    private func encoded(_ key: String) -> String {
+        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+        return key.addingPercentEncoding(withAllowedCharacters: plain) ?? key
+    }
+
+    private func confirm(_ answer: Data) throws {
+        if try !client.decode(DTO.Success.self, from: answer).success { throw APIError.invalidResponse }
     }
 
     private func send(_ path: String, method: String, _ body: some Encodable) async throws -> Data {

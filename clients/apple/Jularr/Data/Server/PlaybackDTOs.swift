@@ -15,6 +15,8 @@ extension DTO {
         let resumePositionMs: Int64
         let durationMs: Int64?
         let audioStreamIndex: Int?
+        let audioOffsetMs: Int?
+        let audioTempo: Double?
     }
 
     struct Address: Decodable { let url: String }
@@ -52,12 +54,5 @@ extension DTO {
         let rows: Int
         let tileWidth: Int
         let tileHeight: Int
-    }
-
-    struct PlaybackPreferences: Decodable {
-        let speed: Double
-        let autoplayNext: Bool
-        let introSkipModeTypeId: Int
-        let outroSkipModeTypeId: Int
     }
 }

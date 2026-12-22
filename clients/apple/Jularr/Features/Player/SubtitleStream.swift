@@ -5,7 +5,8 @@ import Observation
 @MainActor @Observable
 final class SubtitleStream {
     private(set) var cues: [SubtitleCue] = []
-    @ObservationIgnored private var track: PlaybackTrack?
+    /// Observed, so a changed timing shows at once.
+    private var track: PlaybackTrack?
     @ObservationIgnored private var asset: Int64 = 0
     @ObservationIgnored private var source: (any PlaybackSource)?
     @ObservationIgnored private var window: SubtitleWindow?
@@ -32,10 +33,13 @@ final class SubtitleStream {
 
     func text(atMs position: Int64) -> String? { WebVTT.text(in: cues, atMs: trackTime(position)) }
 
-    private func trackTime(_ position: Int64) -> Int64 {
-        guard let track else { return position }
-        return max(0, Int64(Double(position - track.offsetMs) * track.tempo))
+    /// The viewer shifted the track; its lines stay.
+    func retime(offsetMs: Int64, tempo: Double) {
+        track?.offsetMs = offsetMs
+        track?.tempo = tempo
     }
+
+    private func trackTime(_ position: Int64) -> Int64 { track?.time(atVideoMs: position) ?? position }
 
     private func load(atMs position: Int64) {
         guard let track, let source else { return }
