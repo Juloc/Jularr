@@ -37,9 +37,10 @@ on:
 permissions:
   contents: read
 
+# Only a newer push of the same PR cancels a run; every other run (dev, main, manual) has a group of its own.
 concurrency:
-  group: android-mobile-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: android-mobile-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
