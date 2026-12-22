@@ -75,9 +75,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             var album = details.Album;
             var facts = new[]
             {
-                new { Key = "Poster", Value = MusicBrainzClient.CoverUrl(album.Id), Localized = false }
+                new { Key = "Poster", Value = MusicBrainzClient.CoverUrl(album.Id), Localized = false },
+                // Genre names as MusicBrainz writes them, in no instance language.
+                new { Key = "Genres", Value = string.Join(", ", album.Genres), Localized = false }
             }.Where(fact => !string.IsNullOrWhiteSpace(fact.Value));
-            var tracks = details.Tracks.Select(track => new { Track = track.Number, track.Title, Disc = track.Disc });
+            var tracks = details.Tracks.Select(track => new { Track = track.Number, track.Title, Disc = track.Disc, track.DurationMs, track.RecordingId });
             var data = new WorkMetadataData(MediaType.Music, null, Namespace, album.Id, album.Title, null, album.Year is >= 1800 and <= 2200 ? album.Year : null, "[]", JsonSerializer.Serialize(tracks),
                 JsonSerializer.Serialize(facts), Namespace, null);
 
@@ -88,6 +90,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             {
                 var workId = await ctx.SaveWorkMetadataAsync(data, token);
                 await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, Namespace, people), token);
+                await ctx.SaveMusicAlbumAsync(new MusicAlbumFactsData(workId, Kind(album.PrimaryType), album.SecondaryTypes?.Select(SecondaryKind).Distinct().ToArray()), token);
                 return workId;
             }, ct);
 
@@ -95,6 +98,25 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             await covers.StoreAsync(context, saved, ct);
             return saved;
         }
+
+        private static AlbumKind? Kind(string? primaryType) => primaryType switch
+        {
+            null => null,
+            "Album" => AlbumKind.Album,
+            "EP" => AlbumKind.Ep,
+            "Single" => AlbumKind.Single,
+            "Broadcast" => AlbumKind.Broadcast,
+            _ => AlbumKind.Other
+        };
+
+        private static AlbumSecondaryKind SecondaryKind(string type) => type switch
+        {
+            "Live" => AlbumSecondaryKind.Live,
+            "Compilation" => AlbumSecondaryKind.Compilation,
+            "Soundtrack" => AlbumSecondaryKind.Soundtrack,
+            "Remix" => AlbumSecondaryKind.Remix,
+            _ => AlbumSecondaryKind.Other
+        };
 
         private static Exception Translate(MusicBrainzException exception) => exception.Failure switch
         {

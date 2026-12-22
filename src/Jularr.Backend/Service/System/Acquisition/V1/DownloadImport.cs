@@ -82,7 +82,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             // An album's songs, each with its disc as its ParentNumber, for its files to be matched with.
             IReadOnlyList<TargetUnit> songs = mediaType != MediaType.Music ? []
                 : [.. (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicSongsAsync(new WorkIdData(download.WorkId), token), ct))
-                    .Select(song => new TargetUnit(0, song.Disc, song.Number, false, title: song.Title))];
+                    .Select(song => new TargetUnit(0, song.Disc, song.Number, false, title: song.Title, recordingId: song.RecordingId, durationMs: song.DurationMs))];
 
             var facts = ReleaseFacts.OfRelease(download.Title, download.MediaTypeId == MediaType.Movie, download.QualityKey);
 
