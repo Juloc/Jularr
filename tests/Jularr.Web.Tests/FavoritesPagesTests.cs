@@ -40,7 +40,7 @@ public sealed class FavoritesPagesTests
     [Fact]
     public void ALocalBackIsKept() => Assert.Equal("/favorites/movie?sort=title", FavoriteHeartPage.Back("/favorites/movie?sort=title"));
 
-    private static async Task<(HttpStatusCode Status, string? Location, string Cookies)> PostAsync(WebApplication app, string path, string session, params (string Name, string Value)[] fields)
+    internal static async Task<(HttpStatusCode Status, string? Location, string Cookies, string Body)> PostAsync(WebApplication app, string path, string session, params (string Name, string Value)[] fields)
     {
         using var client = app.GetTestClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, path);
@@ -48,9 +48,10 @@ public sealed class FavoritesPagesTests
         request.Headers.Add("Origin", "http://localhost");
         request.Headers.Host = "localhost";
         request.Headers.Add(RequestChecks.Header, "1");
+        request.Headers.Add("Accept-Language", "de");
         request.Content = new FormUrlEncodedContent(fields.Select(f => new KeyValuePair<string, string>(f.Name, f.Value)));
         using var response = await client.SendAsync(request);
-        return (response.StatusCode, response.Headers.Location?.ToString(), Uri.UnescapeDataString(string.Join("; ", response.Headers.TryGetValues("Set-Cookie", out var set) ? set : [])));
+        return (response.StatusCode, response.Headers.Location?.ToString(), Uri.UnescapeDataString(string.Join("; ", response.Headers.TryGetValues("Set-Cookie", out var set) ? set : [])), await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

@@ -18,13 +18,15 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the kind is the lower-case name of the
 /// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, an endless list by the base pager), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
-/// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The row under the bar holds the person's collections: <c>?list=&lt;id&gt;</c> shows one (an unknown or foreign one is 404; a smart one is read-only), <c>?list=new</c> creates one and <c>&amp;rename=1</c> renames it; the page posts these forms to itself.
+/// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The row under the bar holds the person's collections: <c>?list=&lt;id&gt;</c> shows one (an unknown or foreign one is 404; a smart one is read-only), <c>?list=new</c> creates one and <c>&amp;rename=1</c> renames it; the page posts these forms to itself. <c>?sel=1</c> puts check boxes on the cards: the ticked titles (at most 200 ids of the form) go into a collection or are taken out of the favourites, inside a collection out of that collection.
 /// The heart of a card is the door <see cref="FavoriteHeartPage"/>. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
-public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 readCollections, ReadCollectionWorksV1 readCollectionWorks, CreateCollectionV1 create, UpdateCollectionV1 update) : Page
+public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 readCollections, ReadCollectionWorksV1 readCollectionWorks, CreateCollectionV1 create, UpdateCollectionV1 update,
+    AddCollectionWorkV1 addWork, RemoveCollectionWorkV1 removeWork, UpdateWatchlistV1 watchlist) : Page
 {
     public const string Path = "/favorites";
     public const int PageSize = 48;
+    public const int MaxSelected = 200;
 
     private static readonly (string Slug, LibrarySortType Sort, string Key)[] Sorts =
     [
@@ -46,7 +48,8 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     private IReadOnlyList<LibraryItemV1> _items = [];
     private IReadOnlyList<CollectionV1>? _collections;     // null: the module Collections is off
     private CollectionV1? _collection;
-    private bool _creating, _renaming;
+    private bool _creating, _renaming, _selecting;
+    private long[]? _choosing;     // the ticked titles while the person picks the collection
 
     /// <summary>The kind as it stands in the address: the lower-case name of the medium.</summary>
     public static string Slug(MediaType type) => type.ToString().ToLowerInvariant();
@@ -60,7 +63,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     }
 
     /// <summary>The address of the list: the kind's path and only what differs from the defaults.</summary>
-    public static string Address(MediaType? kind, string sort = "recent", string progress = "", bool list = false, int? size = null, int page = 1, string q = "", long? collection = null)
+    public static string Address(MediaType? kind, string sort = "recent", string progress = "", bool list = false, int? size = null, int page = 1, string q = "", long? collection = null, bool select = false)
     {
         var path = kind is { } type ? Path + "/" + Slug(type) : Path;
         var query = new List<string>();
@@ -70,6 +73,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         if (progress.Length > 0) query.Add("progress=" + progress);
         if (list) query.Add("view=list");
         if (size is { } step) query.Add("size=" + step.ToString(CultureInfo.InvariantCulture));
+        if (select) query.Add("sel=1");
         if (page > 1) query.Add("page=" + page.ToString(CultureInfo.InvariantCulture));
         return query.Count == 0 ? path : path + "?" + string.Join('&', query);
     }
@@ -109,6 +113,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 if (_collection is null) return Error.NotFound("collection_not_found", "No such collection.");
                 _renaming = !_collection.IsSmart && c.Query("rename") == "1";
             }
+            _selecting = _collection is not { IsSmart: true } && c.Query("sel") == "1";
             var sort = Sorts.First(x => x.Slug == _sort).Sort;
             ProgressStateType? state = _progress.Length == 0 ? null : Progresses.First(x => x.Slug == _progress).State;
             MediaType[]? types = _kind is { } type ? [type] : null;
@@ -127,13 +132,41 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (await Read(c) is { } failed) return PageResult.Fail(failed);
-        if (_off || _collections is null) return PageResult.Fail(Error.Forbidden("module_off", "Collections are off."));
+        if (_off) return PageResult.Fail(Error.Forbidden("module_off", "The library is off."));
+        long[] ids = [];
+        if (form.Get("do") is "set" or "add" or "remove")
+        {
+            if (_collection is { IsSmart: true }) return PageResult.Fail(Error.Forbidden("read_only", "A smart collection is read-only."));
+            var sent = form.GetAll("id");
+            if (sent.Count > MaxSelected) return PageResult.Again(new Error(ErrorKind.Invalid, "too_many", "Too many titles.", TextKey: "favorites.err.too_many"));
+            ids = [.. sent.Select(x => long.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0).Distinct()];
+            if (ids.Any(x => x <= 0)) return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
+        }
+        // where a step on the ticked titles goes back to
+        var back = Address(_kind, _sort, _progress, _list, _step, q: _q, collection: _collection?.Id);
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try
         {
             switch (form.Get("do"))
             {
+                case "set" or "add" or "remove" when ids.Length == 0:
+                    return PageResult.Redirect(back);
+                case "set" when _collections is not null:
+                    _choosing = ids;
+                    return PageResult.Render();
+                case "add":
+                    var target = _collections?.FirstOrDefault(x => !x.IsSmart && x.Id.ToString(CultureInfo.InvariantCulture) == form.Get("collection"));
+                    if (target is null) return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection."));
+                    foreach (var id in ids) await addWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(target.Id, id), default(NoData), c.Ct);
+                    return PageResult.Redirect(back, "favorites.collection.added");
+                case "remove":
+                    foreach (var id in ids)
+                    {
+                        if (_collection is { } from) await removeWork.ExecuteAsync<UpdateResult>(new CollectionWorkParametersV1(from.Id, id), default(NoData), c.Ct);
+                        else await watchlist.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(false), c.Ct);
+                    }
+                    return PageResult.Redirect(back, _collection is null ? "favorites.removed" : "favorites.collection.removed");
                 case "create" when _creating:
                     var made = await create.ExecuteAsync<CreateCollectionResultV1>(new CollectionsParametersV1(), new CreateCollectionDataV1(form.Get("name"), false), c.Ct);
                     return PageResult.Redirect(Address(_kind, collection: made.Id), "favorites.collection.created");
@@ -152,7 +185,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         }
         catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "Collections are off.")); }
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("collection_not_found", "No such collection.")); }
+        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("not_found", "No such title or collection.")); }
         return PageResult.Fail(Error.Invalid("invalid", "The form could not be read."));
     }
 
@@ -177,13 +210,35 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 .. collections.Select(x => new Chip(Address(kind, _sort, _progress, _list, _step, q: _q, collection: x.Id), null, x.Id == list, Text: x.Name)),
                 new Chip(Address(kind) + "?list=new", "favorites.collection.new", _creating, IconName: Ic.Plus, Add: true)]));
         if (_creating) { page.Add(NameForm("create", Address(kind) + "?list=new", "favorites.collection.create", "", Address(kind))); return; }
-        if (_collection is { IsSmart: false } own)
+        var own = _collection is { IsSmart: false } mine ? mine : null;
+        if (own is not null && _renaming) { page.Add(NameForm("rename", Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.save", own.Name, Address(kind, collection: own.Id), ("version", own.Version.ToString(CultureInfo.InvariantCulture)))); return; }
+        var here = Address(kind, _sort, _progress, _list, _step, q: _q, collection: list);
+        var selection = Address(kind, _sort, _progress, _list, _step, q: _q, collection: list, select: true);
+        CollectionV1[] targets = [.. (_collections ?? []).Where(x => !x.IsSmart)];
+        if (_choosing is { } chosen)
         {
-            if (_renaming) { page.Add(NameForm("rename", Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.save", own.Name, Address(kind, collection: own.Id), ("version", own.Version.ToString(CultureInfo.InvariantCulture)))); return; }
-            page.Add(new ActionBar(null, null,
-                new LinkButton(Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.rename", ButtonKind.Quiet) { IconName = Ic.Edit },
-                new LinkButton(FavoriteCollectionDeletePage.Door(own.Id), "favorites.collection.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }) { Pill = true });
+            page.Add(new Base.Ui.Form(selection, [.. chosen.Select(x => (IComponent)new HiddenField("id", x.ToString(CultureInfo.InvariantCulture))),
+                new FormSelect("collection", "favorites.collection.pick", Form, [.. targets.Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name))]),
+                new Button("favorites.collection.add", ButtonKind.Primary) { Name = "do", Value = "add" }, new LinkButton(selection, "common.cancel", ButtonKind.Quiet)]));
+            return;
         }
+
+        // the page's actions stand in the top bar, never loose in the content; while selecting the pill counts the ticked cards
+        var actions = new List<IComponent>();
+        if (_selecting) actions.Add(new LinkButton(here, "favorites.select.done", ButtonKind.Quiet));
+        else
+        {
+            if (_items.Count > 0 && _collection is not { IsSmart: true }) actions.Add(new LinkButton(selection, "favorites.select", ButtonKind.Quiet) { IconName = Ic.Check });
+            if (own is not null) actions.AddRange([
+                new LinkButton(Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.rename", ButtonKind.Quiet) { IconName = Ic.Edit },
+                new LinkButton(FavoriteCollectionDeletePage.Door(own.Id), "favorites.collection.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash }]);
+        }
+        if (actions.Count > 0)
+            page.Add(new ActionBar(null, null, [.. actions])
+            {
+                Pill = true, SelectionForm = _selecting ? "fav-sel" : null,
+                SelectionActions = _selecting ? [.. Steps(targets.Length > 0, "fav-sel")] : null,
+            });
 
         var action = Address(kind);
         var keep = new List<(string, string)>();
@@ -224,8 +279,18 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 : new EmptyState("heart", "favorites.empty", "favorites.empty_text", "/discover", "favorites.discover", Ic.Search));
             return;
         }
-        page.Add(new Grid(_items, kind is null, _list, _step, _here));
-        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q, list) : null));
+        if (_selecting)
+            // without a script there is no selection bar: then the form has the buttons itself
+            page.Add(new Base.Ui.Form(selection, new Grid(_items, kind is null, false, _step, _here, true), new El(Tag.Noscript, [.. Steps(targets.Length > 0, null)])) { Id = "fav-sel", Layout = "" });
+        else page.Add(new Grid(_items, kind is null, _list, _step, _here));
+        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q, list, _selecting) : null));
+    }
+
+    // the steps on the ticked titles
+    private static IEnumerable<IComponent> Steps(bool toCollection, string? form)
+    {
+        if (toCollection) yield return new Button("favorites.select.to_collection", ButtonKind.Tonal) { IconName = Ic.Folder, FormId = form, Name = "do", Value = "set" };
+        yield return new Button("favorites.select.remove", ButtonKind.Danger) { IconName = "heart", FormId = form, Name = "do", Value = "remove" };
     }
 
     private Base.Ui.Form NameForm(string step, string action, string button, string start, string cancel, params (string Name, string Value)[] fields) =>
@@ -234,7 +299,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             new Button(button, ButtonKind.Primary), new LinkButton(cancel, "common.cancel", ButtonKind.Quiet)]) { Id = "fav-name" };
 
     // the cards need the texts, which exist only while writing
-    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int? size, string here) : IComponent
+    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int? size, string here, bool selecting = false) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -245,20 +310,20 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, Heart(x)))]).Write(ref h);
                 return;
             }
-            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, Heart(x)))]) { Wrap = true, Size = size }.Write(ref h);
+            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, selecting ? null : Heart(x), selecting))]) { Wrap = true, Size = size }.Write(ref h);
         }
     }
 }
 
 /// <summary>The favourites of every medium in one mixed grid.</summary>
-[Page(Path, Permissions.Session), Budget(Trips = 5)]
-public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update)
-    : FavoritesPageBase(bridge, read, collections, works, create, update);
+[Page(Path, Permissions.Session, MaxBody = 16384), Budget(Trips = 5)]
+public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update,
+    AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist) : FavoritesPageBase(bridge, read, collections, works, create, update, add, remove, watchlist);
 
 /// <summary>The favourites of one medium (<c>/favorites/movie</c>, <c>series</c>, <c>book</c>, <c>music</c>, <c>game</c>).</summary>
-[Page(Path + "/{kind}", Permissions.Session), Budget(Trips = 5)]
-public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update)
-    : FavoritesPageBase(bridge, read, collections, works, create, update);
+[Page(Path + "/{kind}", Permissions.Session, MaxBody = 16384), Budget(Trips = 5)]
+public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update,
+    AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist) : FavoritesPageBase(bridge, read, collections, works, create, update, add, remove, watchlist);
 
 /// <summary>
 /// The post door of the heart: puts a title into the person's favourites or takes it out (<c>liked</c> of the form, else of the query, which is how the undo of the toast posts), then back to the page it came from (<c>back</c>, a path of this server, else

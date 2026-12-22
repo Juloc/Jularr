@@ -113,15 +113,16 @@ public static class MediaCards
 
     private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.</summary>
-    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null)
+    /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon; <paramref name="selecting"/> gives the card a check box that posts the title's id as <c>id</c> (then without an availability mark, which stands at the same corner).</summary>
+    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool selecting = false)
     {
-        var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
+        var (availability, percent, count) = selecting ? (MediaAvailability.None, null, null) : Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         return new MediaCard(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
+            SelectName = selecting ? "id" : null, Value = selecting ? x.Id.ToString(CultureInfo.InvariantCulture) : null, Selecting = selecting,
         };
     }
 
