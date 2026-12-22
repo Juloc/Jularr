@@ -206,7 +206,7 @@ private fun LoadMoreNearEnd(state: LazyListState, count: Int, onLoadMore: (() ->
 /** Keeps the focused card at the same place near the start of its row, like streaming apps. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun rememberPinToStart(lead: Dp): BringIntoViewSpec {
+internal fun rememberPinToStart(lead: Dp): BringIntoViewSpec {
     val px = with(LocalDensity.current) { lead.toPx() }
     return remember(px) {
         object : BringIntoViewSpec {

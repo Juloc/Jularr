@@ -3,6 +3,7 @@ package de.juloc.jularr.tv
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,6 +72,10 @@ internal fun TvPill(
     selected: Boolean = false,
     icon: ImageVector? = null,
     onFocused: () -> Unit = {},
+    /** A mark after the text (a chevron, a check); in a line that fills its width it sits on the right edge. */
+    trailingIcon: ImageVector? = null,
+    /** Something small before the text, such as a flag. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -99,8 +104,13 @@ internal fun TvPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(TvPillSize.Gap),
     ) {
+        leading?.invoke()
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))
         Text(text, style = tvCenteredStyle(TvPillSize.TextSize), color = content, maxLines = 1)
+        if (trailingIcon != null) {
+            if (kind == TvPillKind.MenuLine) Spacer(Modifier.weight(1f))
+            Icon(trailingIcon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))
+        }
     }
 }
 
@@ -113,6 +123,7 @@ internal fun TvPillTab(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {},
     icon: ImageVector? = null,
-) = TvPill(text, onClick, modifier, TvPillKind.Filter, selected, icon, onFocused)
+    trailingIcon: ImageVector? = null,
+) = TvPill(text, onClick, modifier, TvPillKind.Filter, selected, icon, onFocused, trailingIcon)
 
 private const val SOFT_FILL = 0.12f

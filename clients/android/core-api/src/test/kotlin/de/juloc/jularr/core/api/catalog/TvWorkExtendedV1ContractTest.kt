@@ -78,6 +78,34 @@ class TvWorkExtendedV1ContractTest {
         assertTrue(runCatching { JSONObject("{}").workEdition() }.isFailure)
     }
 
+    @Test fun readsRelatedWorksOfAWork() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/works/741/relations") {
+            it.respond("""[
+                {"workRelationId":9,"workRelationTypeId":2,"sourceKey":"anilist","relatedWorkId":742,
+                 "mediaTypeId":2,"mediaSubtypeId":null,"title":"Sequel","releaseYear":2024,
+                 "posterUrl":"/p/742.jpg","availabilityStateId":1,"availableUnits":3,"monitoredUnits":3},
+                {"workRelationId":null,"workRelationTypeId":9,"sourceKey":"manual","relatedWorkId":743,
+                 "mediaTypeId":1,"mediaSubtypeId":null,"title":"Film","releaseYear":null,
+                 "posterUrl":null,"availabilityStateId":null,"availableUnits":0,"monitoredUnits":0}
+            ]""")
+        }
+        server.start()
+        try {
+            val client = HttpTvCatalogV1Client("http://127.0.0.1:${server.address.port}", DeviceTokenStore("paired"))
+            val related = runBlocking { client.relations(741) }
+            assertEquals(listOf(742L, 743L), related.map { it.relatedWorkId })
+            assertEquals("Sequel", related[0].title)
+            assertEquals(1, related[0].availabilityStateId)
+            assertNull(related[1].availabilityStateId)
+            assertNull(related[1].posterUrl)
+        } finally {
+            server.stop(0)
+        }
+        assertEquals("/api/v1/works/741/relations", TvCatalogV1Routes.relations(741))
+        assertTrue(runCatching { TvCatalogV1Routes.relations(0) }.isFailure)
+    }
+
     private fun HttpExchange.respond(json: String) {
         val bytes = json.toByteArray(Charsets.UTF_8)
         responseHeaders.add("Content-Type", "application/json")
