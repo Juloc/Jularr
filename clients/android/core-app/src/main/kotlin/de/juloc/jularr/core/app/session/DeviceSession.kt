@@ -86,6 +86,10 @@ class DeviceSession(
         if (clean.isNotEmpty()) persistence.renameAccount(server, slot, clean)
     }
 
+    /** Keeps who the account is, and drops other slots of this server for the same user. Returns the dropped ids. */
+    fun identifyAccount(slot: String, userId: Long): List<String> =
+        origin?.let { persistence.identifyAccount(it, slot, userId) }.orEmpty()
+
     /** Forgets an account and its token on this phone. */
     fun removeAccount(id: String) {
         val server = requireNotNull(origin)

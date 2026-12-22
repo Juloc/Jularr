@@ -17,4 +17,10 @@ interface AccountPersistence {
     fun removeAccount(serverOrigin: String, id: String)
     fun loadToken(serverOrigin: String, id: String): String?
     fun storeToken(serverOrigin: String, id: String, token: String?)
+
+    /**
+     * Records which user slot [id] is signed in as. Another slot of this server with the same user is the same account
+     * paired twice: [id], with its token, takes the older place and the others are dropped. Returns the dropped ids.
+     */
+    fun identifyAccount(serverOrigin: String, id: String, userId: Long): List<String>
 }

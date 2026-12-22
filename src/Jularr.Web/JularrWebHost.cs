@@ -51,13 +51,14 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.DiscoverBase.Route, "explore.title", Base.Ui.Ic.Spark, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.MyLibraryPage.Path, "mylibrary.title", Base.Ui.Ic.Archive, Base.Service.Permissions.Session),
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.FavoritesPageBase.Path, "favorites.title", "heart", Base.Service.Permissions.Session, [Pages.FavoritesKindPage.Path]),
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.AdminDashboardPage.Path, "dashboard.title", Base.Ui.Ic.Grid, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.ActivityPage.Path, "activity.title", Base.Ui.Ic.Activity, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.WorksPage.Path, "works.title", Base.Ui.Ic.Book, Pages.WorkPage.Permission, [Pages.WorkPage.Path, Pages.UnidentifiedPage.Path, Pages.MatchesPage.Path, Pages.ImportListPage.Path]) { NavGroup = "nav.media" },
             new Base.Ui.Place(Pages.LibraryPage.Path, "library.title", Base.Ui.Ic.Folder, Pages.DownloadsPage.Permission, [Pages.LibraryFilesPage.Path, Pages.RenamePage.Path]) { NavGroup = "nav.media" },
-            new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Down, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
+            new Base.Ui.Place(Pages.DownloadViews.Overview, "downloads.title", Base.Ui.Ic.Download, Pages.DownloadsPage.Permission) { NavGroup = "nav.acquisition" },
             new Base.Ui.Place(Pages.WantedPage.Path, "wanted.title", Base.Ui.Ic.Star, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.SearchPage.Path, "search.page_title", Base.Ui.Ic.Search, Pages.DownloadsPage.Permission),
             new Base.Ui.Place(Pages.SourcesPage.Path, "sources.title", Base.Ui.Ic.Globe, Pages.DownloadsPage.Permission, [Pages.SourcesAddPage.Path, Pages.TakeoverPage.Path, Pages.BrowserPage.Path]),
@@ -82,28 +83,69 @@ public static class JularrWebHost
     public static string? ResolveConnection(Func<string, string?> setting) =>
         setting("BASE_DB") is { Length: > 0 } given ? given : setting("JULARR_DB") is { Length: > 0 } jularr ? jularr : null;
 
-    /// <summary>Makes the app. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
+    /// <summary>Base's data folder inside Jularr's own (DataPath), when <c>BASE_DATA</c> is not set.</summary>
+    public const string BaseDataFolder = "base";
+
+    /// <summary>Makes the app of this program: <see cref="Add"/>, then <see cref="Map"/>. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
+        Add(builder, hostHasJularrServices: false);
+        var app = builder.Build();
+        Map(app);
+        return app;
+    }
+
+    /// <summary>
+    /// Step 1 of 3 for a host (this program, or another one that serves these pages in its own process): base and what the pages need. It takes the builder because base's own call does.
+    /// Base's data folder is <c>BASE_DATA</c>, else the folder "base" under Jularr's DataPath (never a folder relative to the program, which the image does not let it write).
+    /// <paramref name="hostHasJularrServices"/>: true when the host has called <c>AddJularrServices</c>, which brings the backend's services and the data protection; they are then not added again.
+    /// </summary>
+    public static void Add(WebApplicationBuilder builder, bool hostHasJularrServices)
+    {
+        var configuration = builder.Configuration;
+        if (ResolveConnection(key => configuration[key]) is { } connection) configuration["BASE_DB"] = connection;
+        if (string.IsNullOrEmpty(configuration["BASE_DATA"])) configuration["BASE_DATA"] = Path.Combine(ServiceApi.DataFolder(configuration), BaseDataFolder);
         builder.AddBase(Options);
-        // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
-        if (builder.Configuration["BASE_DB"] is { Length: > 0 } db) builder.Configuration["JULARR_DB"] = db;
-        builder.Services.AddJularrBackendServices(builder.Configuration);
-        // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
-        builder.Services.AddJularrDataProtection(builder.Configuration);
-        AddPersonChanged(builder.Services, builder.Configuration);
+        if (!hostHasJularrServices)
+        {
+            // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
+            if (configuration["BASE_DB"] is { Length: > 0 } db) configuration["JULARR_DB"] = db;
+            builder.Services.AddJularrBackendServices(configuration);
+            // The same key ring and application name as the old host (one shared call), so secrets protected there are read here.
+            builder.Services.AddJularrDataProtection(configuration);
+        }
+
+        AddPersonChanged(builder.Services, configuration);
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
-        var app = builder.Build();
+    }
+
+    /// <summary>
+    /// Step 2 of 3: base's middleware and pages, then Jularr's doors. It takes the application because base's calls do. The middleware (security headers, error page, compression)
+    /// applies to every request that passes it, the host's own included, so a host calls this before its own endpoints' middleware is added.
+    /// </summary>
+    public static void Map(WebApplication app)
+    {
         app.UseBase();
         app.MapBase();
         app.MapCovers();
         app.MapGameFrame();       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         app.MapGamePlay();        // what the play page reads and writes
-        return app;
+    }
+
+    /// <summary>Step 3 of 3, before the host starts to answer: brings base's tables up to date (in the schema "base"), stores the registration mode once and, when switched on, imports the people.</summary>
+    public static async Task PrepareAsync(WebApplication app, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
+            throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
+        ct.ThrowIfCancellationRequested();
+        await app.StartBaseAsync();
+        ct.ThrowIfCancellationRequested();
+        await StoreRegistrationModeAsync(app, ct);
+        await ImportPeopleIfOnAsync(app, ct);
     }
 
     /// <summary>Stage 1.3b: base's person changes reach Jularr's own accounts (one hook; the connection is BASE_DB, read when the hook is first used).</summary>
@@ -114,11 +156,11 @@ public static class JularrWebHost
     }
 
     /// <summary>The start step of stage 1.2: only when <c>JULARR_IMPORT_PEOPLE</c> is true (off by default), the accounts of the old host become base people, once.</summary>
-    private static async Task ImportPeopleIfOnAsync(WebApplication app)
+    private static async Task ImportPeopleIfOnAsync(WebApplication app, CancellationToken ct)
     {
         if (!AccountImport.IsOn(app.Configuration[AccountImport.SwitchName])) return;
         var import = new AccountImport(new AccountImportData(app.Configuration["BASE_DB"]!), app.Services.GetRequiredService<PeopleImport>(), app.Services.GetRequiredService<SettingsStore>(), app.Services.GetRequiredService<SettingRules>(), app.Services.GetRequiredService<ILogger<AccountImport>>());
-        await import.RunAsync();
+        await import.RunAsync(ct);
     }
 
     /// <summary>
@@ -126,24 +168,20 @@ public static class JularrWebHost
     /// 2026-12-14, "approval" (a stranger asks, the owner approves). An installation that ran before keeps what it had: "approval" when its own module Registration was on, else "invite" (nobody comes in alone),
     /// so an upgrade never opens the registration by itself. Without Jularr's tables (a host started on an empty database) nothing is stored.
     /// </summary>
-    private static async Task StoreRegistrationModeAsync(WebApplication app)
+    private static async Task StoreRegistrationModeAsync(WebApplication app, CancellationToken ct)
     {
         var store = app.Services.GetRequiredService<SettingsStore>();
         if ((await store.GetInstanceAsync()).ContainsKey(RegistrationPolicy.SettingKey)) return;
-        if (await RegistrationModeData.ModeAsync(app.Configuration["BASE_DB"]!) is not { } mode) return;
+        if (await RegistrationModeData.ModeAsync(app.Configuration["BASE_DB"]!, ct) is not { } mode) return;
         var json = System.Text.Json.JsonSerializer.Serialize(mode);
         await store.SetInstanceAsync(RegistrationPolicy.SettingKey, json);
         app.Services.GetRequiredService<RegistrationPolicy>().Apply(json);
     }
 
-    /// <summary>Brings base's tables up to date (in the schema "base") and starts.</summary>
+    /// <summary>The start of this program: <see cref="PrepareAsync"/>, then the server.</summary>
     public static async Task StartAsync(WebApplication app)
     {
-        if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
-            throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
-        await app.StartBaseAsync();
-        await StoreRegistrationModeAsync(app);
-        await ImportPeopleIfOnAsync(app);
+        await PrepareAsync(app);
         await app.StartAsync();
     }
 }

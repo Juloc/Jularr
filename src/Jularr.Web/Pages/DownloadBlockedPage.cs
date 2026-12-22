@@ -60,8 +60,7 @@ public sealed class DownloadBlockedPage(BaseSessionBridge bridge, ReadBlockedRel
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(DownloadViews.Blocked));
+        DownloadViews.Head(page, DownloadViews.Blocked);
 
         var here = _here;
         var selection = new TableSelection<BlockedReleaseV1>(DownloadViews.Blocked, "id", static (ref Html h, BlockedReleaseV1 r) => h.Set(Attr.Value, KeyOf(r)),

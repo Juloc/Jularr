@@ -159,6 +159,74 @@ class SessionTest {
         assertEquals(0, api!!.started)
     }
 
+    private fun AccountSlots.pair(server: String, token: String): String {
+        val id = createAccount(server)
+        storeToken(server, id, token)
+        return id
+    }
+
+    /** A server with one account only, so the first slot is used. */
+    private fun AccountSlots.first(server: String, token: String): String =
+        ensureAccount(server).also { storeToken(server, it, token) }
+
+    @Test
+    fun theSameUserPairedAgainKeepsOneSlotInTheOlderPlaceWithTheNewToken() {
+        val slots = AccountSlots(secret)
+        val old = slots.first(SERVER, "old")
+        slots.renameAccount(SERVER, old, "Mia")
+        slots.identifyAccount(SERVER, old, 7)
+        val other = slots.pair(SERVER, "other")
+        val again = slots.pair(SERVER, "new")
+
+        assertEquals(listOf(old), slots.identifyAccount(SERVER, again, 7))
+
+        assertEquals(listOf(again, other), slots.listAccounts(SERVER).map { it.id })
+        assertEquals("Mia", slots.listAccounts(SERVER).first().label)
+        assertEquals("new", slots.loadToken(SERVER, again))
+        assertEquals(again, slots.ensureAccount(SERVER))
+        assertFalse(secret.text!!.contains("\"old\""))
+    }
+
+    @Test
+    fun anotherUserKeepsBothSlots() {
+        val slots = AccountSlots(secret)
+        val first = slots.first(SERVER, "a")
+        slots.identifyAccount(SERVER, first, 7)
+        val second = slots.pair(SERVER, "b")
+
+        assertEquals(emptyList<String>(), slots.identifyAccount(SERVER, second, 8))
+        assertEquals(listOf(first, second), slots.listAccounts(SERVER).map { it.id })
+    }
+
+    @Test
+    fun theSameUserNumberOnAnotherServerIsSomeoneElse() {
+        val elsewhere = "https://other.example.com"
+        val slots = AccountSlots(secret)
+        val here = slots.first(SERVER, "a")
+        slots.identifyAccount(SERVER, here, 7)
+        val there = slots.first(elsewhere, "b")
+
+        assertEquals(emptyList<String>(), slots.identifyAccount(elsewhere, there, 7))
+        assertEquals("a", slots.loadToken(SERVER, here))
+    }
+
+    @Test
+    fun aSlotWithoutUserIdIsUnknownUntilItIsLoaded() {
+        val slots = AccountSlots(secret)
+        val old = slots.first(SERVER, "a")
+        slots.renameAccount(SERVER, old, "Mia")
+        val again = slots.pair(SERVER, "b")
+        slots.renameAccount(SERVER, again, "Mia")
+
+        // The same name says nothing.
+        assertEquals(emptyList<String>(), slots.identifyAccount(SERVER, again, 7))
+        assertEquals(2, slots.listAccounts(SERVER).size)
+
+        assertEquals(listOf(again), slots.identifyAccount(SERVER, old, 7))
+        assertEquals(listOf(old), slots.listAccounts(SERVER).map { it.id })
+        assertEquals("a", slots.loadToken(SERVER, old))
+    }
+
     @Test
     fun theNextActiveAccountPrefersOneThatCanSignIn() {
         assertEquals("c", nextActiveAccount(listOf("a" to true, "b" to false, "c" to true), "a", "a"))
