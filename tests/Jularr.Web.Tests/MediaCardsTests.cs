@@ -67,7 +67,7 @@ public sealed class MediaCardsTests
     [Fact]
     public void ACoverHasItsSmallCopiesAndAMissingTitleTheKeyThatRequestsIt()
     {
-        Assert.Equal([250, 500], MediaCards.Sources("https://images.example.com/7.jpg", 500).Select(s => s.Width));
+        Assert.Equal([250, 500], MediaCards.Sources("https://image.tmdb.org/t/p/original/7.jpg", 500).Select(s => s.Width));
         Assert.Empty(MediaCards.Sources(null, 500));
         DiscoverStoredItemV1 missing = new(7, MediaType.Movie, null, "Made Up", 2020, null, null, MediaStateType.NotRequested, false, MediaAvailabilityState.Missing, 0, 1, [], [], ProgressStateType.NotStarted, 0,
             null, null, 101, null, null, null, null, null, null, null, null, null, null, null, null, []);

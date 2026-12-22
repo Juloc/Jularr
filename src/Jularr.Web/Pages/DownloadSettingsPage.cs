@@ -22,8 +22,8 @@ public sealed class DownloadSettingsPage : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(DownloadViews.Tabs(DownloadViews.Settings));
-        page.Add(new Card("downloads.settings.title", new RowList([.. Entries.Select(e => (IComponent)new ListRow(new Lead(e.Icon, "accent"), new T(e.TitleKey), new T(e.SubKey)) { Href = e.Href })])));
+        DownloadViews.Head(page, DownloadViews.Settings);
+        // tiles, not one long list: a computer uses its width (the owner, 22 Dec)
+        page.Add(new RowList([.. Entries.Select(e => (IComponent)new ListRow(new Lead(e.Icon, "accent"), new T(e.TitleKey), new T(e.SubKey)) { Href = e.Href })]) { Variant = ListVariant.Tiles });
     }
 }

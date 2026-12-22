@@ -170,7 +170,7 @@ public sealed class WorkPageTests
         var (_, page) = await DownloadsPageTests.GetAsync(app, "/works/501", admin);
         Assert.Contains("href=\"/works/501/delete/9001?open=9001\"", page);
         Assert.Contains("href=\"/works/501/delete/" + episode + "?open=9001\"", page);
-        Assert.Equal(2, Occurrences(page, "menu-item danger"));
+        Assert.Equal(2, Occurrences(page, "menu-item danger\" href"));      // the sign-out of the profile is a button
         await app.StopAsync();
     }
 }
