@@ -193,6 +193,13 @@ public static class MediaCards
         };
     }
 
+    /// <summary>A card of a title its catalog recommends: whether it is here, asked for or can be requested.</summary>
+    public static MediaCard Card(DiscoverItemV1 x, TextSet texts) => new(x.Title, DetailsHref(x.WorkId))
+    {
+        Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, null), KindIcon = KindIcon(x.MediaTypeId), Year = Year(x.ReleaseYear),
+        Availability = x.MediaStateTypeId switch { MediaStateType.Available => MediaAvailability.Have, MediaStateType.Requested => MediaAvailability.Requested, _ => MediaAvailability.Requestable },
+    };
+
     /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), genres, description, facts, how far the person is and the key that goes on.
     /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units; <paramref name="zone"/> is the person's, for the day it came.</summary>
     public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, TimeZoneInfo? zone = null, int? rank = null, string[]? genres = null)

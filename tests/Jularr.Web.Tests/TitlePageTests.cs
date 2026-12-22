@@ -1,6 +1,8 @@
 using System.Net;
 using Base.Accounts;
 using Base.Service;
+using Jularr.Web.Pages;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Tests;
@@ -50,7 +52,23 @@ public sealed class TitlePageTests
         Assert.Contains("1 von 3 Folgen gesehen", body);
         Assert.Contains("noch 15 Min.", body);
         Assert.Contains("href=\"/library\"", body);
-        Assert.Contains("href=\"/Details/501\"", body);
+        // the episodes of the season stand under it: the finished one quiet, the started one marked with what is left, the third not here
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(body, "class=\"episode-tile").Count);
+        Assert.Contains("class=\"episode-tile seen\" id=\"u9011\"", body);
+        Assert.Contains("class=\"episode-tile current\" id=\"u9012\"", body);
+        Assert.Contains("<b class=\"episode-here\">Noch 15 Min.</b>", body);
+        Assert.Contains("class=\"episode-tile missing\" id=\"u9013\"", body);
+        Assert.Contains("nicht verfügbar", WebUtility.HtmlDecode(body));
+        Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
+        Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
+        Assert.DoesNotContain("href=\"/Details/501\"", body);
+        // the same as a list, and the overview with the facts; no tab asks for what is not open
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?view=list", member);
+        Assert.Contains("episode-grid pic-side", list);
+        var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=over", member);
+        Assert.DoesNotContain("episode-tile", over);
+        Assert.Contains("Erschienen", over);
+        Assert.Contains("/title-similar/501", over);
         Assert.DoesNotContain("<style", body);
 
         // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back
@@ -64,10 +82,13 @@ public sealed class TitlePageTests
         var (_, film) = await DownloadsPageTests.GetAsync(app, "/title/502", member);
         Assert.Contains("1 Std. 41 Min.", film);
         Assert.Contains("href=\"/Player/73\"", film);
+        Assert.DoesNotContain("episode-", film);
+        Assert.DoesNotContain("tab=", film);          // one file: the overview alone, no row of tabs
         // one that is not here has nothing to play
         var (missingStatus, missing) = await DownloadsPageTests.GetAsync(app, "/title/503", member);
         Assert.Equal(HttpStatusCode.OK, missingStatus);
         Assert.DoesNotContain("/Player/", missing);
+        Assert.Contains("action=\"/title/503/request\"", missing);
         await app.StopAsync();
     }
 
@@ -99,6 +120,138 @@ public sealed class TitlePageTests
         var (strangerStatus, strangerBody) = await DownloadsPageTests.GetAsync(app, "/title/501", token);
         Assert.NotEqual(HttpStatusCode.OK, strangerStatus);
         Assert.DoesNotContain("A Made-Up Series", strangerBody);
+        await app.StopAsync();
+    }
+
+    private static Task<List<string>> DoneAsync(TestDatabase db) =>
+        db.ColumnAsync("SELECT \"WorkUnitId\" || ':' || CASE WHEN \"IsCompleted\" THEN 'done' ELSE \"PositionMs\"::text END FROM \"MediaProgress\" WHERE \"WorkId\" = 501 ORDER BY \"WorkUnitId\"");
+
+    [Fact]
+    public async Task AnEpisodeIsMarkedAloneOrWithAllBeforeItAndTheUndoReturnsThePlace()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync("""
+            INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted")
+            SELECT profile."ProfileId", 501, 9012, 1, 540000, 1440000, FALSE FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" AND account."Username" = 'ulrich'
+            """);
+        const string back = "/title/501#u9012";
+        var fields = TitleMarkPage.Fields(back, 9012, Base.Ui.EpisodeWord.Seen).ToArray();
+        var door = TitleMarkPage.Door(501);
+
+        // up to here: the first, never begun, and the second; the third stays
+        var (status, _, location) = await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("seen", "upto")]);
+        Assert.Equal((HttpStatusCode.SeeOther, back), (status, location));
+        Assert.Equal(["9011:done", "9012:done"], await DoneAsync(db));
+
+        // the undo of the hint: only what this mark finished, and the place in the second is back
+        var marked = Assert.Single(await db.ColumnAsync("SELECT DISTINCT (extract(epoch FROM \"CompletedAt\") * 1000000)::bigint::text FROM \"MediaProgress\" WHERE \"IsCompleted\""));
+        var ticks = DateTime.UnixEpoch.Ticks + long.Parse(marked, System.Globalization.CultureInfo.InvariantCulture) * 10;
+        (status, _, location) = await DownloadsPageTests.PostAsync(app, door + "?undo=" + ticks + "&had=1&unit=9012&at=540000&back=%2Ftitle%2F501", member);
+        Assert.Equal((HttpStatusCode.SeeOther, "/title/501"), (status, location));
+        Assert.Equal(["9012:540000"], await DoneAsync(db));
+
+        // one alone, not seen again, and from the start of the file
+        await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("seen", "true")]);
+        Assert.Equal(["9012:done"], await DoneAsync(db));
+        await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("seen", "false")]);
+        Assert.Empty(await DoneAsync(db));
+        (_, _, location) = await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("restart", "/Player/72")]);
+        Assert.Equal("/Player/72", location);
+
+        // a unit of another title, no mark at all, an address that is no player, another host
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(502), member, [.. fields, ("seen", "true")]);
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, door, member, fields);
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, door, member, [.. fields, ("restart", "/sign-out")]);
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        (_, _, location) = await DownloadsPageTests.PostAsync(app, door, member, ("seen", "true"), ("back", "https://other.example.com/"));
+        Assert.Equal("/title/501", location);
+        Assert.Equal(["9011:done", "9012:done", "9013:done"], await DoneAsync(db));        // the whole title: all that has aired
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AMarkNeedsTheFormsTokenAndASession()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        using var client = app.GetTestClient();
+        foreach (var signedIn in new[] { true, false })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, TitleMarkPage.Door(501)) { Content = new FormUrlEncodedContent([new("seen", "true")]) };
+            if (signedIn) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + member);
+            using var response = await client.SendAsync(request);
+            Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+        Assert.Empty(await DoneAsync(db));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task VolumesTracksABookAndAGameEachHaveTheirPageAndAVolumeIsRead()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed + """
+            INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (601, 3, 2, 'A Made-Up Manga'), (602, 6, NULL, 'A Made-Up Album'), (603, 3, NULL, 'A Made-Up Book'), (604, 7, NULL, 'A Made-Up Game');
+            INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DurationMs") VALUES (6011, 601, 3, 1, NULL, NULL), (6012, 601, 3, 2, 'Made-Up Kite', NULL), (6013, 601, 3, 3, NULL, NULL),
+                (6019, 601, 4, 140, NULL, NULL), (6021, 602, 5, 1, 'Made-Up Song', 221000), (6022, 602, 5, 2, 'Made-Up Reprise', 65000);
+            INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (11, 601), (12, 602), (13, 603), (14, 604);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (11, 601, 11), (12, 602, 12), (13, 603, 13), (14, 604, 14);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (81, 601, 11, 6011, 4), (82, 601, 11, 6012, 4), (83, 602, 12, 6021, 2), (84, 603, 13, NULL, 3);
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (1, 'm1.cbz', 4, now(), 81, now()), (1, 'm2.cbz', 4, now(), 82, now()), (1, 't.flac', 4, now(), 83, now()), (1, 'b.epub', 4, now(), 84, now());
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        async Task<string> Page(string path)
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(app, path, member);
+            Assert.Equal(HttpStatusCode.OK, status);
+            return WebUtility.HtmlDecode(body);
+        }
+
+        // volumes as covers with a switch to the chapters, no switch of the view
+        var manga = await Page("/title/601");
+        Assert.Contains("episode-grid posters", manga);
+        Assert.Contains("Band 2 · Made-Up Kite", manga);
+        Assert.Contains("href=\"/Read/81\"", manga);
+        Assert.Contains("kind=chapter", manga);
+        Assert.DoesNotContain("view=list", manga);
+        Assert.Contains("Kapitel 140", await Page("/title/601?kind=chapter"));
+        await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(601), member, [.. TitleMarkPage.Fields("/title/601", 6012, Base.Ui.EpisodeWord.Read), ("seen", "upto")]);
+        Assert.Equal(["6011", "6012"], await db.ColumnAsync("SELECT \"WorkUnitId\"::text FROM \"MediaProgress\" WHERE \"WorkId\" = 601 AND \"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 ORDER BY 1"));
+
+        var album = await Page("/title/602");
+        Assert.Contains("1 · Made-Up Song", album);
+        Assert.Contains("3:41", album);
+        // a file without volumes: read it, no tabs, nothing empty
+        var book = await Page("/title/603");
+        Assert.Contains("href=\"/Read/84\"", book);
+        Assert.DoesNotContain("episode-", book);
+        Assert.DoesNotContain("tab=", book);
+        // a game that is not here is asked for in its dialog and has no marks
+        var game = await Page("/title/604");
+        Assert.Contains("href=\"/title/604/platform\"", game);
+        Assert.DoesNotContain("/title/604/mark", game);
+
+        // the sheet of one volume and of one episode; a unit of another title is not there
+        var sheet = await Page("/title/601/unit/6012?back=%2Ftitle%2F601");
+        Assert.Contains("Band 2 · Made-Up Kite", sheet);
+        Assert.Contains("Nicht gelesen", sheet);
+        Assert.Contains("Bis hier", await Page("/title/501/unit/9012?season=1&back=%2Ftitle%2F501"));
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/title/601/unit/9012", member)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/title-similar/601", member)).Status);
         await app.StopAsync();
     }
 }
