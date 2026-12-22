@@ -83,6 +83,10 @@ final class PictureTests: XCTestCase {
             open("film-\(state)")
             picture("film-\(state)")
         }
+        for state in ["missing", "loading"] {
+            open("film-\(state)", appearance: "light")
+            picture("film-\(state)-light")
+        }
         open("requested")
         picture("angefragt")
     }
@@ -97,21 +101,10 @@ final class PictureTests: XCTestCase {
         }
     }
 
-    /// The system's controls hide and show with a tap, so two pictures a tap apart hold one with them and one without.
-    func testPlayerApple() {
-        open("player-a", landscape: true)
-        Thread.sleep(forTimeInterval: 6)
-        for name in ["player-a", "player-a-getippt"] {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-            Thread.sleep(forTimeInterval: 1.5)
-            picture(name)
-        }
-    }
-
-    func testPlayerOwn() {
-        open("player-b", landscape: true)
-        picture("player-b")
-        open("player-b-scrub", landscape: true)
-        picture("player-b-spulen")
+    func testPlayer() {
+        open("player", landscape: true)
+        picture("player")
+        open("player-scrub", landscape: true)
+        picture("player-spulen")
     }
 }

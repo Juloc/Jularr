@@ -1,8 +1,8 @@
 import AVKit
 import SwiftUI
 
-/// Variant B: our own controls from Apple's glass buttons, in the same places as Apple's player.
-struct PlayerBView: View {
+/// Our own controls from Apple's glass buttons, in the same places as Apple's player.
+struct PlayerView: View {
     private let title: Title
     private let scrubbing: Bool
     @State private var model: PlayerModel
@@ -20,7 +20,7 @@ struct PlayerBView: View {
     init(title: Title, scrubbing: Bool) {
         self.title = title
         self.scrubbing = scrubbing
-        _model = State(initialValue: PlayerModel(title: title))
+        _model = State(initialValue: PlayerModel())
     }
 
     var body: some View {
