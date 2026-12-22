@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Integrations.Data.AniList;
+using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Service.Admin.Media.V1
 {
@@ -68,7 +69,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
                 var proposed = JsonSerializer.Serialize(found.Select(candidate => new
                 {
-                    candidate.Id, Title = AniListMetadata.Title(candidate), Native = candidate.NativeTitle, Author = candidate.NativeAuthors.FirstOrDefault(), candidate.Year, candidate.Format
+                    candidate.Id, Title = AniListMetadata.Title(candidate), Native = candidate.NativeTitle, Author = candidate.NativeAuthors.FirstOrDefault(), candidate.Year, candidate.Format, Cover = CoverAddress(candidate)
                 }));
                 var status = link is not null ? IdentityMatchStatusType.Matched : found.Count == 0 ? IdentityMatchStatusType.NoMatch : IdentityMatchStatusType.Review;
                 return new IdentityMatchResultData(target.WorkId, AniListMetadata.Namespace, status, proposed, null, "[]", chosenId is not null)
@@ -154,7 +155,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         }
 
         private static string Candidates(IEnumerable<AniListMedia> candidates) =>
-            JsonSerializer.Serialize(candidates.Select(candidate => new { candidate.Id, Title = AniListMetadata.Title(candidate), candidate.Year, candidate.Format }));
+            JsonSerializer.Serialize(candidates.Select(candidate => new { candidate.Id, Title = AniListMetadata.Title(candidate), candidate.Year, candidate.Format, Cover = CoverAddress(candidate) }));
+
+        // The candidate's picture as an address of this host's cover cache (the browser never asks AniList); none when AniList gave none.
+        private static string? CoverAddress(AniListMedia candidate) =>
+            candidate.CoverUrl is { } url && CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[0]) : null;
 
         // New Works first, then automatic series for further seasons and earlier misses, and automatic series the AniBridge mappings name again since their
         // last pass (a newly loaded release); one Work only while it waits for a person.
