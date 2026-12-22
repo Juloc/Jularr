@@ -57,7 +57,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
             var sourceCacheKey = source.StoredFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-" + (streamIndex is { } stream ? PlaybackTracks.StreamKey(stream) : "file") + "-"
                 + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
-            var vtt = await _subtitles.ReadAsync(files, path, null, streamIndex, sourceCacheKey, false, CancellationToken);
+            var (vtt, _) = await _subtitles.ReadAsync(files, path, null, streamIndex, sourceCacheKey, false, null, CancellationToken);
             var started = _translations.Start(cacheKey, vtt, sourceLanguage, language, machine);
             return new SubtitleTranslationV1(key, started.State, started.Done, started.Total);
         }

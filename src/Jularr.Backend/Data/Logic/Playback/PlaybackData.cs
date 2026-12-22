@@ -425,14 +425,18 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackSubtitleStreamData : BaseData
     {
-        public PlaybackSubtitleStreamData(int streamIndex, string? codec)
+        public PlaybackSubtitleStreamData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec)
         {
             StreamIndex = streamIndex;
+            MediaTrackTypeId = mediaTrackTypeId;
             Codec = codec;
         }
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex))]
         public int StreamIndex { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.MediaTrackTypeId))]
+        public MediaTrackType MediaTrackTypeId { get; }
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
         public string? Codec { get; }

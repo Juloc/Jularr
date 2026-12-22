@@ -13,7 +13,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
         public bool CanConvert => transcoder.IsAvailable;
 
-        public async Task<string> ReadAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, bool styled, CancellationToken ct)
+        public async Task<(string Text, long? UntilMs)> ReadAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, bool styled, long? positionMs,
+            CancellationToken ct)
         {
             var extension = Path.GetExtension(path).ToLowerInvariant();
             if (streamIndex is null && (await files.GetAsync(path, ct))?.Length > PlaybackTracks.MaximumSubtitleBytes)
@@ -26,7 +27,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 await using var stream = await files.OpenReadAsync(path, ct);
                 using var bytes = new MemoryStream();
                 await stream.CopyToAsync(bytes, ct);
-                return PlaybackTracks.Decode(bytes.ToArray());
+                return (PlaybackTracks.Decode(bytes.ToArray()), null);
             }
 
             if (streamIndex is null && extension is ".srt" or ".vtt")
@@ -35,7 +36,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 using var bytes = new MemoryStream();
                 await stream.CopyToAsync(bytes, ct);
                 var text = PlaybackTracks.Decode(bytes.ToArray());
-                return extension == ".vtt" ? text : PlaybackTracks.SrtToVtt(text);
+                return (extension == ".vtt" ? text : PlaybackTracks.SrtToVtt(text), null);
             }
 
             if (!transcoder.IsAvailable)
@@ -43,8 +44,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 throw new ServiceUnavailableException("playback_conversion_unavailable");
             }
 
-            var cached = await CacheAsync(files, path, media, streamIndex, cacheKey, styled ? ".ass" : ".vtt", styled ? "ass" : "webvtt", ct);
-            return await File.ReadAllTextAsync(cached, ct);
+            var (answer, untilMs) = await CacheAsync(files, path, media, streamIndex, cacheKey, styled ? ".ass" : ".vtt", styled ? "ass" : "webvtt", positionMs, ct);
+            return (await File.ReadAllTextAsync(answer, ct), untilMs);
         }
 
         // What the cache keeps of one embedded track: ASS and SSA both as they are and as WebVTT, other text as WebVTT, pictures as their own Matroska.
@@ -68,27 +69,55 @@ namespace Jularr.Backend.Service.User.Playback.V1
         }
 
         // One picture subtitle stream of the media file alone in Matroska, copied as it is.
-        public async Task<string> CachePicturesAsync(StorageFiles files, string path, SubtitleMedia media, int streamIndex, string cacheKey, CancellationToken ct) =>
+        public async Task<(string Path, long? UntilMs)> CachePicturesAsync(StorageFiles files, string path, SubtitleMedia media, int streamIndex, string cacheKey, long? positionMs,
+            CancellationToken ct) =>
             transcoder.IsAvailable
-                ? await CacheAsync(files, path, media, streamIndex, cacheKey, PicturesExtension, "matroska", ct)
+                ? await CacheAsync(files, path, media, streamIndex, cacheKey, PicturesExtension, "matroska", positionMs, ct)
                 : throw new ServiceUnavailableException("playback_conversion_unavailable");
 
-        // The conversion's file in the playback cache, made once by a job that outlives the request.
-        private async Task<string> CacheAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, string extension, string format, CancellationToken ct)
+        // The conversion's file in the playback cache, made once by a job that outlives the request. A player that names its position does not wait for it:
+        // it gets a window around that position, and how far the window reaches.
+        private async Task<(string Path, long? UntilMs)> CacheAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, string extension,
+            string format, long? positionMs, CancellationToken ct)
         {
             var cached = extractions.Cached(cacheKey + extension);
+            if (File.Exists(cached))
+            {
+                return (cached, null);
+            }
+
+            var whole = WholeAsync();
+            if (positionMs is { } position && media?.Outputs.FirstOrDefault(x => x.Path == cached) is { } output)
+            {
+                _ = whole.ContinueWith(failed => _ = failed.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                try
+                {
+                    // Copied where the track already has the wanted format, so no cue waits for an encoder.
+                    var window = await extractions.WindowAsync(files, path, output, format != "webvtt", media.HasVideo, position, ct);
+                    return (window.Path, (long)window.Until.TotalMilliseconds);
+                }
+                catch (ServiceUnavailableException)
+                {
+                    // Without a window the player waits for the whole track.
+                }
+            }
+
+            await whole.WaitAsync(ct);
+            return (cached, null);
+
             // Embedded tracks come all at once; the asked one alone if that did not work out.
-            if (!File.Exists(cached) && media is not null)
+            async Task WholeAsync()
             {
-                await extractions.ExtractAsync(files, path, media).WaitAsync(ct);
-            }
+                if (media is not null)
+                {
+                    await extractions.ExtractAsync(files, path, media);
+                }
 
-            if (!File.Exists(cached))
-            {
-                await extractions.ConvertAsync(files, path, streamIndex, cached, format).WaitAsync(ct);
+                if (!File.Exists(cached))
+                {
+                    await extractions.ConvertAsync(files, path, streamIndex, cached, format);
+                }
             }
-
-            return cached;
         }
     }
 }

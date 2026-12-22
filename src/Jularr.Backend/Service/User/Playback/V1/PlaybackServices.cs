@@ -325,7 +325,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 return File.Exists(translated) ? new PlaybackSubtitleV1(await File.ReadAllTextAsync(translated, CancellationToken)) : throw new KeyNotFoundException("The subtitle was not found.");
             }
 
-            return new PlaybackSubtitleV1(await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled, CancellationToken), Parameters.Styled);
+            var (text, untilMs) = await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled,
+                Parameters.PositionMs, CancellationToken);
+            return new PlaybackSubtitleV1(text, Parameters.Styled, untilMs);
         }
     }
 

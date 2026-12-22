@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
@@ -10,12 +11,19 @@ using Microsoft.Extensions.Options;
 namespace Jularr.Backend.Service.User.Playback.V1
 {
     // What one media file holds for the player: every subtitle output it can give, each with its place in the cache.
-    internal sealed record SubtitleMedia(string FileKey, IReadOnlyList<SubtitleOutput> Outputs);
+    internal sealed record SubtitleMedia(string FileKey, IReadOnlyList<SubtitleOutput> Outputs, bool HasVideo);
 
     // The subtitle conversions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
     // and finds their files the next time; only the server's own shutdown stops them.
     internal sealed class SubtitleExtractions(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options, IHostApplicationLifetime lifetime)
     {
+        // A window answers a waiting player: after this long it ends where it is, as long as the next half minute is in it.
+        private static readonly TimeSpan WindowBudget = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan WindowKept = TimeSpan.FromMinutes(5);
+
+        // Windows never wait behind the conversions of whole files.
+        private readonly SemaphoreSlim _windows = new(4, 4);
+        private readonly ConcurrentDictionary<string, TimeSpan> _kept = new(StringComparer.Ordinal);
         // Embedded subtitles read the whole media file; few conversions run at once, others wait in line.
         private readonly SemaphoreSlim _conversions = new(2, 2);
         private readonly ConcurrentDictionary<string, Lazy<Task>> _running = new(StringComparer.Ordinal);
@@ -84,6 +92,64 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 }
             });
 
+        // The part of one embedded track around a position: from 30 s before to 5 min after, the same for every position of one minute.
+        public async Task<(string Path, TimeSpan Until)> WindowAsync(StorageFiles files, string path, SubtitleOutput whole, bool copy, bool hasVideo, long positionMs, CancellationToken ct)
+        {
+            var position = TimeSpan.FromMilliseconds(positionMs);
+            var minute = TimeSpan.FromMinutes(Math.Floor(position.TotalMinutes));
+            var from = minute > TimeSpan.Zero ? minute - TimeSpan.FromSeconds(30) : TimeSpan.Zero;
+            var end = minute + TimeSpan.FromMinutes(6);
+            var needed = position + TimeSpan.FromSeconds(30);
+            var window = Path.GetFullPath(Cached(Path.Combine("windows", ((long)from.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "-" + Path.GetFileName(whole.Path))));
+            Forget();
+            if (!_kept.TryGetValue(window, out var kept) || kept < needed || !File.Exists(window))
+            {
+                await Share("window:" + window, _windows, async stop =>
+                {
+                    var pending = Pending(window);
+                    try
+                    {
+                        using var input = storage.Input(files, path);
+                        var until = await transcoder.ExtractSubtitleWindowAsync(input.Location, whole with { Path = pending }, copy, hasVideo, from, end - from, needed, WindowBudget, stop)
+                            ?? throw new ServiceUnavailableException("playback_subtitle_unavailable");
+                        File.Move(pending, window, true);
+                        File.SetLastWriteTimeUtc(window, DateTime.UtcNow);
+                        _kept[window] = until;
+                    }
+                    finally
+                    {
+                        File.Delete(pending);
+                    }
+                }).WaitAsync(ct);
+                kept = _kept[window];
+            }
+
+            return (window, kept);
+        }
+
+        // Windows are only kept a few minutes, those left by an earlier run of the server included.
+        private void Forget()
+        {
+            var folder = new DirectoryInfo(Cached("windows"));
+            foreach (var file in folder.Exists ? folder.GetFiles() : [])
+            {
+                if (DateTime.UtcNow - file.LastWriteTimeUtc <= WindowKept)
+                {
+                    continue;
+                }
+
+                _kept.TryRemove(file.FullName, out _);
+                try
+                {
+                    file.Delete();
+                }
+                catch (IOException)
+                {
+                    // Still being sent; a later window removes it.
+                }
+            }
+        }
+
         private static string Pending(string cached)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
@@ -92,7 +158,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
         // One run per key at a time; everyone who asks meanwhile gets the same task.
         private Task Share(string key, SemaphoreSlim slots, Func<CancellationToken, Task> work) =>
-            _running.GetOrAdd(key, _ => new Lazy<Task>(() =>
+            _running.GetOrAdd(key, name => new Lazy<Task>(() =>
             {
                 var stop = lifetime.ApplicationStopping;
 
@@ -114,7 +180,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     }
                     finally
                     {
-                        _running.TryRemove(key, out var _);
+                        _running.TryRemove(name, out var _);
                     }
                 });
 

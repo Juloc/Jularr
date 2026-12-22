@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Playback;
@@ -19,7 +20,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
 
         // The subtitle as WebVTT, or as ASS from a track that is ASS or SSA and asked for as it is. Ends the caller's read before the storage and FFmpeg.
-        public static async Task<string> ReadAsync(LogicContext context, StorageAccess storage, PlaybackSubtitles subtitles, long mediaAssetId, long profileId, string key, bool styled, CancellationToken ct)
+        public static async Task<(string Text, long? UntilMs)> ReadAsync(LogicContext context, StorageAccess storage, PlaybackSubtitles subtitles, long mediaAssetId, long profileId, string key,
+            bool styled, long? positionMs, CancellationToken ct)
         {
             var (source, streamIndex) = await FindAsync(sql => context.ReadSql.ReadOptionalAsync<PlaybackSubtitleSourceData>(sql, ct), mediaAssetId, profileId, key);
             if (styled && !(streamIndex is not null ? PlaybackTracks.IsStyled(source.Codec) : PlaybackTracks.IsStyledFile(source.RelativePath)))
@@ -32,7 +34,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             await context.EndReadAsync(ct);
             var files = storage.Open(mount);
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
-            return await subtitles.ReadAsync(files, path, media, streamIndex, ConversionKey(source, streamIndex), styled, ct);
+            return await subtitles.ReadAsync(files, path, media, streamIndex, ConversionKey(source, streamIndex), styled, positionMs, ct);
         }
 
         // Every subtitle the file holds, as the cache would keep it.
@@ -43,12 +45,13 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 """
                 SELECT
                     track."StreamIndex",
+                    track."MediaTrackTypeId",
                     track."Codec"
                 FROM
                     "MediaTracks" AS track
                 WHERE
                     track."StoredFileId" = @StoredFileId
-                    AND track."MediaTrackTypeId" = 3
+                    AND track."MediaTrackTypeId" IN (1, 3)
                 ORDER BY
                     track."StreamIndex";
                 """;
@@ -56,7 +59,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var tracks = await context.ReadSql.ReadListAsync<PlaybackSubtitleStreamData>(sql, ct);
             var file = source.StoredFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-"
                 + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
-            return new SubtitleMedia(file, [.. tracks.SelectMany(x => subtitles.Outputs(x.StreamIndex, x.Codec, ConversionKey(source, x.StreamIndex)))]);
+            var outputs = tracks.Where(x => x.MediaTrackTypeId == MediaTrackType.Subtitle).SelectMany(x => subtitles.Outputs(x.StreamIndex, x.Codec, ConversionKey(source, x.StreamIndex)));
+            return new SubtitleMedia(file, [.. outputs], tracks.Any(x => x.MediaTrackTypeId == MediaTrackType.Video));
         }
 
         public static async Task<(PlaybackSubtitleSourceData Source, int? StreamIndex)> FindAsync(Func<SqlStatement, Task<PlaybackSubtitleSourceData?>> read, long mediaAssetId, long profileId, string key,

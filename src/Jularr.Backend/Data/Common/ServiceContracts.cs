@@ -16,6 +16,12 @@ namespace Jularr.Backend.Data.Common
         string ContentType { get; }
     }
 
+    // An answer that holds only the beginning of its content up to a moment of the film; without it the content is whole.
+    public interface IWindowOutput
+    {
+        long? UntilMs { get; }
+    }
+
     // Authorized bytes from the database, such as cached book resources.
     // A file named by its content; browsers keep it for good.
     public interface IImmutableFileOutput : IFileOutput;

@@ -792,6 +792,11 @@ namespace Jularr.Backend.Service.Core
                     http.Response.Headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges";
                 }
 
+                if (result is IWindowOutput { UntilMs: { } until })
+                {
+                    http.Response.Headers["Jularr-Subtitle-Until"] = until.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+                }
+
                 // Authorized files stream after the service committed.
                 if (result is ICacheableFileOutput stored)
                 {

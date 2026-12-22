@@ -205,12 +205,17 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
     public sealed class PlaybackSubtitleParametersV1 : BaseParameters
     {
-        public PlaybackSubtitleParametersV1(long mediaAssetId, string key, bool styled = false)
+        public PlaybackSubtitleParametersV1(long mediaAssetId, string key, bool styled = false, long? positionMs = null)
         {
+            PositionMs = positionMs;
             MediaAssetId = mediaAssetId;
             Key = key;
             Styled = styled;
         }
+
+        // Where the player is: an embedded track that is not read yet answers with a window around it.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PositionMs { get; }
 
         // The subtitle as ASS text, for the tracks that are ASS or SSA.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.Styled))]
@@ -324,10 +329,11 @@ namespace Jularr.Backend.Data.User.Playback.V1
         public bool IsNew { get; }
     }
 
-    public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput
+    public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput, IWindowOutput
     {
-        public PlaybackSubtitleV1(string text, bool styled = false)
+        public PlaybackSubtitleV1(string text, bool styled = false, long? untilMs = null)
         {
+            UntilMs = untilMs;
             Text = text;
             ContentType = styled ? "text/x-ssa; charset=utf-8" : "text/vtt; charset=utf-8";
         }
@@ -337,6 +343,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [JsonIgnore]
         public string ContentType { get; }
+
+        [JsonIgnore]
+        public long? UntilMs { get; }
     }
 
     public sealed class PlaybackPlaylistV1 : BaseResponse, ITextOutput
@@ -757,10 +766,11 @@ namespace Jularr.Backend.Data.User.Playback.V1
         }
     }
 
-    public sealed class PlaybackStreamV1 : BaseResponse, IFileOutput
+    public sealed class PlaybackStreamV1 : BaseResponse, IFileOutput, IWindowOutput
     {
-        public PlaybackStreamV1(Stream content, string contentType)
+        public PlaybackStreamV1(Stream content, string contentType, long? untilMs = null)
         {
+            UntilMs = untilMs;
             Content = content;
             ContentType = contentType;
         }
@@ -770,6 +780,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [JsonIgnore]
         public string ContentType { get; }
+
+        [JsonIgnore]
+        public long? UntilMs { get; }
     }
 
     // Seek thumbnails: one tile per interval, row by row on sheets of columns times rows.

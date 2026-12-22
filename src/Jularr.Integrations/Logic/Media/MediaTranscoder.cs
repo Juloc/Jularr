@@ -213,6 +213,77 @@ namespace Jularr.Integrations.Logic.Media
             return await RunSubtitlesAsync(start, ct);
         }
 
+        // One subtitle stream from a place in the film, the times staying the film's own: input seeking, and the offset back. FFmpeg would read on to the next cue
+        // behind the window, so the video is read along unwritten and its progress says when to stop: past the end, or past what is needed once the budget is spent.
+        // Returns how far the window reaches, null when the run failed.
+        public async Task<TimeSpan?> ExtractSubtitleWindowAsync(string inputPath, SubtitleOutput output, bool copy, bool hasVideo, TimeSpan from, TimeSpan length, TimeSpan needed,
+            TimeSpan budget, CancellationToken ct)
+        {
+            // Cues this close behind the video's progress may not be written yet.
+            var margin = TimeSpan.FromSeconds(5);
+            var start = SubtitleStart(inputPath);
+            start.RedirectStandardInput = true;
+            var seek = from.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            foreach (var argument in (string[])["-progress", "pipe:1", "-stats_period", "0.5", "-ss", seek, "-i", inputPath, "-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                .. copy ? (string[])["-c", "copy"] : [], "-t", length.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-output_ts_offset", seek, "-f", output.Format, output.Path,
+                .. hasVideo ? (string[])["-map", "0:V:0", "-c", "copy", "-output_ts_offset", seek, "-f", "null", "-"] : []])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                var clock = Stopwatch.StartNew();
+                TimeSpan? stopped = null;
+                try
+                {
+                    while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+                    {
+                        const string Progress = "out_time_us=";
+                        if (stopped is not null || !line.StartsWith(Progress, StringComparison.Ordinal)
+                            || !long.TryParse(line.AsSpan(Progress.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
+                        {
+                            continue;
+                        }
+
+                        var reached = TimeSpan.FromMicroseconds(microseconds);
+                        stopped = reached > from + length + margin ? from + length : clock.Elapsed > budget && reached > needed + margin ? reached - margin : null;
+                        if (stopped is not null)
+                        {
+                            try
+                            {
+                                await process.StandardInput.WriteAsync('q');
+                                await process.StandardInput.FlushAsync(timeout.Token);
+                            }
+                            catch (IOException)
+                            {
+                                // It ended on its own meanwhile.
+                            }
+                        }
+                    }
+
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return null;
+                }
+
+                return process.ExitCode == 0 && File.Exists(output.Path) ? stopped ?? from + length : null;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+        }
+
         // Only local files.
         private ProcessStartInfo SubtitleStart(string inputPath)
         {
