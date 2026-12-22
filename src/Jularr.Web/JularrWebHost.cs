@@ -45,6 +45,7 @@ public static class JularrWebHost
         // (docs/plans/admin-menu.md, "On base"): Dashboard and Activity with no heading, then the groups. A place the person may not open is not shown, so a member sees only the first three.
         // Not yet on base and so not listed: the other acquisition and connection pages.
         // Maintenance opens its first tab, Server; its other pages (Logs included) light it up through Also.
+        FrameBar = () => new Components.ListenPlayer(),
         Places =
         [
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
