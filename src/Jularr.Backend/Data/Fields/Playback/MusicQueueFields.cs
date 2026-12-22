@@ -13,6 +13,7 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly IntArrayField Orders = new() { Minimum = 0 };
         public static readonly BoolField Flag = new();
         public static readonly BoolField IsShuffled = new() { Required = false };
+        public static readonly BoolField TakeOver = new() { Required = false };
         public static readonly EnumField RepeatModeId = new(typeof(RepeatMode)) { Required = false };
         public static readonly EnumField SourceId = new(typeof(MusicPlaySource)) { Required = false };
     }

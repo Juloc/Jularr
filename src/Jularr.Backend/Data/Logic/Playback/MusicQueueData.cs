@@ -82,6 +82,15 @@ namespace Jularr.Backend.Data.Logic.Playback
         public MusicPlaySource? SourceId { get; }
     }
 
+    internal sealed class ArtistSongLookupData(long profileId, long personId) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id))]
+        public long PersonId { get; } = personId;
+    }
+
     internal sealed class SongLookupData : BaseData
     {
         public SongLookupData(long profileId, long? albumWorkId = null, long[]? workUnitIds = null)

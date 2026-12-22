@@ -62,6 +62,54 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Queue_StartsAnArtist_ByTheAlbumsYear_AndAHiddenOrMissingArtistIsNone()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "Works" SET "ReleaseYear" = 2010 WHERE "Id" = 10;
+                UPDATE "Works" SET "ReleaseYear" = 2001 WHERE "Id" = 20;
+                INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position") VALUES (20, 1, 9, 1);
+                """);
+
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(artistId: 1));
+            var queue = await QueueAsync(host);
+            // The older album first; the song without a file is not queued.
+            Assert.AreEqual("201 101 102 103", Songs(queue));
+            Assert.AreEqual("2", await host.ScalarAsync("SELECT max(\"SourceId\")::text FROM \"PlayQueueItems\""));
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(artistId: 1, startWorkUnitId: 102, shuffle: true));
+            queue = await QueueAsync(host);
+            Assert.AreEqual(102L, queue.Items[0].Song.WorkUnitId);
+            CollectionAssert.AreEquivalent(new[] { 101L, 102L, 103L, 201L }, queue.Items.Select(item => item.Song.WorkUnitId).ToArray());
+
+            using var both = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(10, artistId: 1));
+            Assert.AreEqual(HttpStatusCode.BadRequest, both.StatusCode);
+            using var unknown = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(artistId: 99));
+            Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+            await host.Fixture.RunSqlAsync("""INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked") SELECT "Id", 6, TRUE FROM "Profiles" """);
+            using var blocked = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(artistId: 1));
+            Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Song_OfAnAlbumWithOnlyAProviderCover_AnswersAnAddressOfJularrsOwn()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("""UPDATE "Works" SET "ImageUrl" = 'https://coverartarchive.org/release-group/x/front-500' WHERE "Id" = 10""");
+
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(10));
+            StringAssert.StartsWith((await QueueAsync(host)).Items[0].Song.CoverUrl, "/api/v1/covers/external?");
+
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/music/playlists", new CreatePlaylistDataV1("Mine"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var id = (await created.Content.ReadFromJsonAsync<CreatePlaylistResultV1>())!.PlaylistId;
+            await SendAsync(host, HttpMethod.Post, $"/playlists/{id}/songs", new AddPlaylistSongsDataV1(10));
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/music/playlists");
+            StringAssert.StartsWith((await listed.Content.ReadFromJsonAsync<PageResult<PlaylistV1>>())!.Items.Single().CoverUrls.Single(), "/api/v1/covers/external?");
+        }
+
+        [TestMethod]
         public async Task CurrentSong_OfADeletedAlbum_IsNone_AndTheNextAddedOneTakesItsPlace()
         {
             using var storage = new TemporaryDirectory();
@@ -124,6 +172,29 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, (await QueueAsync(host)).Items.Count);
             using var foreign = await host.SendAsync(HttpMethod.Delete, "/api/v1/music/queue/items/" + replaced.CurrentItemId);
             Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task State_TakenOverByADevice_OutdatesTheOthersUntilTheyReadTheQueueAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(10));
+            var first = await QueueAsync(host);
+            var current = first.CurrentItemId;
+
+            await SendAsync(host, HttpMethod.Put, "/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 20_000, takeOver: true));
+            using var other = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 90_000));
+            Assert.AreEqual(HttpStatusCode.BadRequest, other.StatusCode);
+            StringAssert.Contains(await other.Content.ReadAsStringAsync(), "outdated_version");
+            using var takenBack = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 90_000, takeOver: true));
+            Assert.AreEqual(HttpStatusCode.BadRequest, takenBack.StatusCode);
+            var taken = await QueueAsync(host);
+            Assert.AreEqual(20_000L, taken.PositionMs);
+
+            // Having read the queue again it saves and may take over in turn.
+            await SendAsync(host, HttpMethod.Put, "/queue/state", new SavePlayQueueStateDataV1(taken.Version, current, 25_000, takeOver: true));
+            Assert.AreEqual(25_000L, (await QueueAsync(host)).PositionMs);
         }
 
         [TestMethod]
