@@ -92,8 +92,15 @@
   .listen-side-head { display: flex; align-items: center; gap: var(--s2); }
   .listen-side-head > h2 { flex: 1; margin: 0; font-size: 16px; }
   .listen-side-head > .btn { --own: var(--picture-key); }
-  .listen-side > .track-list { overflow: auto; max-height: calc(100dvh - 160px); }
 }
+
+/* what only one kind has; a part is music's once the bar says so */
+.listen:not([data-kind="music"]) [data-only="music"], .listen[data-kind="music"] [data-only="audiobook"] { display: none !important; }
+.listen[data-kind="music"] .listen-bar .listen-keys [data-act="next"] { display: inline-grid; }
+.listen .btn[data-act="shuffle"][aria-pressed="true"], .listen .btn[data-act="repeat"][aria-pressed="true"] { --btn-ink: var(--accent-ink); }
+.listen-repeat .icon + .icon, .listen-repeat[data-repeat="3"] .icon { display: none; }
+.listen-repeat[data-repeat="3"] .icon + .icon { display: inline-block; }
+.listen-side-body { overflow: auto; max-height: calc(100dvh - 160px); }
 
 /* ---- the sheets ---- */
 .listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }

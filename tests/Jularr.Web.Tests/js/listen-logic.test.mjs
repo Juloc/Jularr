@@ -69,3 +69,34 @@ test('the place to start at: the young note of this tab, else the server', () =>
     assert.equal(logic.resumePlace(null, '7', 20000, 1030000, 200000), 20000);
     assert.equal(logic.resumePlace({ ...note, place: 199500 }, '7', 0, 1030000, 200000), 0);
 });
+
+const songs = [1, 2, 3].map(itemId => ({ itemId }));
+const { REPEAT } = logic;
+
+test('the end of the queue follows the repeat rule', () => {
+    assert.equal(logic.nextIndex(songs, 0, REPEAT.none, false), 1);
+    assert.equal(logic.nextIndex(songs, 2, REPEAT.none, false), null);
+    assert.equal(logic.nextIndex(songs, 2, REPEAT.all, false), 0);
+    assert.equal(logic.nextIndex(songs, 1, REPEAT.one, false), 1);
+    assert.equal(logic.nextIndex(songs, 1, REPEAT.one, true), 2);
+    assert.equal(logic.nextIndex(songs, 2, REPEAT.one, true), 0);
+});
+
+test('songs that cannot play are passed over and the queue still ends', () => {
+    assert.equal(logic.nextIndex(songs, 0, REPEAT.all, true, new Set([2])), 2);
+    assert.equal(logic.nextIndex(songs, 0, REPEAT.all, true, new Set([1, 2, 3])), null);
+    assert.equal(logic.nextIndex(songs, 1, REPEAT.one, false, new Set([2])), 2);
+});
+
+test('previous goes to the start of the song after three seconds', () => {
+    assert.equal(logic.previousIndex(songs, 1, REPEAT.none, 4000), 1);
+    assert.equal(logic.previousIndex(songs, 1, REPEAT.none, 1000), 0);
+    assert.equal(logic.previousIndex(songs, 0, REPEAT.none, 1000), 0);
+    assert.equal(logic.previousIndex(songs, 0, REPEAT.all, 1000), 2);
+});
+
+test('a song takes its pictures from this host only', () => {
+    assert.equal(logic.pictureOf('https://example.com/a.jpg', 500), '/api/v1/covers/external?u=https%3A%2F%2Fexample.com%2Fa.jpg&w=500');
+    assert.equal(logic.pictureOf('/api/v1/covers/work/1?v=2', 500), '/api/v1/covers/work/1?v=2&w=500');
+    assert.equal(logic.pictureOf(null, 500), '');
+});

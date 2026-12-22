@@ -1,7 +1,7 @@
 // The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player and its sheets. The calls are those of the old player:
 // a playback session per part, its stream, the place every 15 s, on pause, when the page hides and on the way out. What differs between audiobooks and music stands in listen-logic.js.
 import { onPage } from './c/dom.js';
-import { chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextPart, partAt, queueOf, resumePlace, sleepLeft, sleepOf, wholeAt } from './listen-logic.js';
+import { PREPARE_MS, REPEAT, SKIPS_IN_A_ROW, chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextIndex, nextPart, nextRepeat, partAt, previousIndex, queueOf, resumePlace, sleepLeft, sleepOf, songItem, wholeAt } from './listen-logic.js';
 
 const root = document.querySelector('[data-listen-root]');
 if (root) start(root);
@@ -14,7 +14,9 @@ function start(root) {
     audio.preload = 'auto';
     root.append(audio);
 
-    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false };
+    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null };
+    const isMusic = () => item()?.kind === 'music';
+    const queueLine = root.querySelector('#listen-queue-line');
     const item = () => current(state.queue);
     const word = (name, values = {}) => Object.entries(values).reduce((text, [key, value]) => text.replace(`{${key}}`, value), root.getAttribute(`data-t-${name}`) || '');
     const all = selector => root.querySelectorAll(selector);
@@ -30,7 +32,10 @@ function start(root) {
         if (response.type === 'opaqueredirect' || response.status === 401) throw new Failure('signed_out');
         state.token = response.headers.get('RequestVerificationToken') || state.token;
         if (!response.ok) {
-            const problem = await response.json().catch(() => null);
+            const text = await response.text().catch(() => '');
+            if (text.includes('outdated_version')) throw new Failure('outdated');
+            let problem = null;
+            try { problem = JSON.parse(text); } catch { /* no problem body */ }
             // a write from a tab that is signed out meanwhile is refused for its token first: a read tells which it is, and brings a new token
             if (problem?.code === 'invalid_antiforgery_token' && !again && item()) {
                 await api(`/api/v1/audiobooks/${item().assetId}`);
@@ -62,10 +67,11 @@ function start(root) {
 
     function report(ended = false, completed = false, keepalive = false) {
         const session = state.session;
-        if (!session || state.loading || audio.readyState === 0 || session.done) return;
+        if (!session || state.loading || audio.readyState === 0 || session.done) { if (isMusic()) saveQueue(keepalive); return; }
         if (ended) session.done = true;
         const duration = Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : null;
         const position = completed && duration ? duration : Math.max(0, Math.round(audio.currentTime * 1000));
+        if (isMusic()) saveQueue(keepalive);
         const save = { id: session.id, body: { positionMs: position, durationMs: duration, isEnded: ended, isCompleted: completed } };
         if (keepalive) { api(`/api/v1/playback/sessions/${save.id}`, { method: 'PUT', body: save.body, keepalive: true }).catch(() => {}); return; }
         if (pending && pending.id === save.id) { Object.assign(pending, save); return; }
@@ -77,7 +83,9 @@ function start(root) {
             for (let attempt = 0; attempt < 3; attempt++) {
                 try { await api(`/api/v1/playback/sessions/${next.id}`, { method: 'PUT', body: next.body }); return; }
                 catch (error) {
-                    if (error.key === 'signed_out' || error.key === 'gone') { fail(error.key); return; }
+                    // a save that belongs to a session already left behind is not worth a word
+                    if (error.key === 'signed_out' || (error.key === 'gone' && next.id === state.session?.id)) { fail(error.key); return; }
+                    if (error.key === 'gone') return;
                     await new Promise(done => setTimeout(done, 2000 * (attempt + 1)));
                 }
             }
@@ -103,6 +111,8 @@ function start(root) {
             return;
         }
         report(true);
+        const ready = state.prepared?.item === now && target === 0 ? state.prepared.plan : null;
+        state.prepared = null;
         const generation = ++state.generation;
         state.session = null;
         state.loading = true;
@@ -111,15 +121,17 @@ function start(root) {
         render();
         try {
             if (!state.prefs) await preferences();
-            const plan = await api(`/api/v1/playback/assets/${now.assetId}/sessions`, { method: 'POST', body: { ...capabilities(), partNumber: part.number } });
+            if (!now.assetId) throw new Failure('gone');
+            const plan = ready ?? await api(`/api/v1/playback/assets/${now.assetId}/sessions`, { method: 'POST', body: { ...capabilities(), ...(now.kind === 'music' ? { positionMs: Math.round(target) } : { partNumber: part.number }) } });
             if (generation !== state.generation) return;
             state.session = { id: plan.playbackSessionId, part: plan.partNumber ?? part.number, offset: plan.partOffsetMs ?? wholeAt(now.parts, part.number, 0), done: false };
             audio.src = plan.streamUrl;
             audio.addEventListener('loadedmetadata', () => {
                 if (generation !== state.generation) return;
                 audio.currentTime = part.positionMs / 1000;
-                audio.playbackRate = state.rate;
+                audio.playbackRate = rate();
                 state.loading = false;
+                state.skips = 0;
                 state.retried = false;
                 if (state.wanted) resume();
                 render();
@@ -136,7 +148,7 @@ function start(root) {
 
     function resume() {
         state.wanted = true;
-        audio.playbackRate = state.rate;
+        audio.playbackRate = rate();
         audio.play().catch(error => { if (error.name === 'NotAllowedError') { state.wanted = false; render(); } });
     }
 
@@ -147,21 +159,32 @@ function start(root) {
         if (audio.paused) resume(); else { state.wanted = false; audio.pause(); }
     }
 
+    const rate = () => kindOf(item()).speed ? state.rate : 1;
+
     const jump = seconds => goTo(state.place + seconds * 1000, state.wanted);
-    const chapterStep = step => { const now = item(); const to = now && chapterTarget(now.chapters, state.place, step); if (to !== null && to !== undefined) goTo(to, state.wanted); };
 
     // ---- errors ----
 
     function fail(key) {
+        const now = item();
+        // a song that cannot play is passed over once, with its name said; never round in a circle
+        if (now?.kind === 'music' && (key === 'failed' || key === 'gone')) {
+            state.failed.add(now.itemId);
+            const next = ++state.skips <= SKIPS_IN_A_ROW && state.wanted ? nextIndex(state.queue.items, state.queue.index, state.music.repeat, true, state.failed) : null;
+            if (next !== null) { playSong(next, true); say(word('skipped', { title: now.title })); setTimeout(hideError, 6000); return; }
+        }
         state.wanted = false;
         audio.pause();
-        const text = word(key.replace('_', '-'));
-        set('error', text);
-        for (const line of all('.listen-error')) line.hidden = false;
-        show();
+        say(word(key.replace('_', '-')));
         render();
         // sleeping storage wakes by itself: one quiet try after ten seconds
         if (key === 'waking' && !state.retried) { state.retried = true; const generation = state.generation; setTimeout(() => { if (generation === state.generation) goTo(state.place, true); }, 10000); }
+    }
+
+    function say(text) {
+        set('error', text);
+        for (const line of all('.listen-error')) line.hidden = false;
+        show();
     }
 
     function hideError() { for (const line of all('.listen-error')) line.hidden = true; }
@@ -198,24 +221,16 @@ function start(root) {
             chapters: detail.chapters.map(chapter => ({ ...chapter, title: chapter.title || word('chapter', { n: chapter.number }) }))
         };
         const resumed = wholeAt(detail.parts, detail.resume.partNumber, detail.resume.positionMs);
-        report(true);
-        state.generation++;
-        state.session = null;
-        audio.pause();
-        audio.removeAttribute('src');
-        state.queue = queueOf([next]);
-        state.place = at ?? resumePlace(note(), next.assetId, book.isCompleted ? 0 : resumed, Date.now(), next.totalMs);
-        state.chapter = -2;
+        take(queueOf([next]), at ?? resumePlace(note(), noteId(next), book.isCompleted ? 0 : resumed, Date.now(), next.totalMs));
         sessionStorage.setItem('jularr.listen', next.assetId);
         buildLists();
-        show();
-        media();
         render();
         if (play) await goTo(state.place, true);
         else if (!state.prefs) await preferences().catch(() => {});
     }
 
     const NOTE = 'jularr.listen.left';
+    const noteId = entry => entry.kind === 'music' ? `m${entry.itemId}` : entry.assetId;
     function note() { try { return JSON.parse(sessionStorage.getItem(NOTE)); } catch { return null; } }
 
     function show() {
@@ -228,7 +243,7 @@ function start(root) {
         const speed = Number(settings?.speed);
         if (speed > 0) state.rate = speed;
         state.prefs = true;
-        audio.playbackRate = state.rate;
+        audio.playbackRate = rate();
         render();
     }
 
@@ -237,6 +252,229 @@ function start(root) {
         audio.playbackRate = value;
         render();
         api('/api/v1/playback/preferences/speed', { method: 'PUT', body: { speed: value } }).catch(() => {});
+    }
+
+    // ---- music: the queue is the profile's, on the server ----
+
+    let savingQueue = Promise.resolve(), pendingQueue = null;
+
+    /** Saves the place of the queue: one save in flight, the latest waiting. A queue started elsewhere meanwhile wins and is taken over, without a word. */
+    function saveQueue(keepalive = false, extra = null) {
+        const now = item();
+        if (now?.kind !== 'music') return savingQueue;
+        const body = { version: state.music.version, currentItemId: now.itemId, positionMs: Math.max(0, Math.round(state.place)), ...extra };
+        if (keepalive) { api('/api/v1/music/queue/state', { method: 'PUT', body, keepalive: true }).catch(() => {}); return savingQueue; }
+        const waiting = pendingQueue;
+        pendingQueue = { ...waiting, ...body };
+        if (waiting) return savingQueue;
+        savingQueue = savingQueue.then(async () => {
+            const next = pendingQueue;
+            pendingQueue = null;
+            try { state.music.version = (await api('/api/v1/music/queue/state', { method: 'PUT', body: next })).version; }
+            catch (error) {
+                if (error.key === 'outdated') await loadQueue({});
+                else if (error.key === 'signed_out') fail(error.key);
+            }
+        });
+        return savingQueue;
+    }
+
+    async function readQueue() {
+        const queue = await api('/api/v1/music/queue');
+        return { ...queue, items: queue.items.map(entry => songItem(entry, word('song'))) };
+    }
+
+    /** Takes over the queue of the server, paused at its place unless it is to play. False when there is none. */
+    async function loadQueue({ play = false }) {
+        let queue;
+        try { queue = await readQueue(); }
+        catch (error) {
+            if (play) fail(error.key || 'failed');
+            return false;
+        }
+        if (!queue.items.length) { if (sessionStorage.getItem('jularr.listen') === 'music') sessionStorage.removeItem('jularr.listen'); if (isMusic()) clearPlayer(); return false; }
+        const found = queue.items.findIndex(entry => entry.itemId === queue.currentItemId);
+        const index = Math.max(0, found);
+        const next = queue.items[index];
+        const place = found < 0 ? 0 : queue.positionMs;
+        take(queueOf(queue.items, index), play ? place : resumePlace(note(), noteId(next), place, Date.now(), next.totalMs));
+        state.music = { version: queue.version, shuffled: queue.isShuffled, repeat: queue.repeat };
+        sessionStorage.setItem('jularr.listen', 'music');
+        render();
+        if (play) await goTo(state.place, true);
+        else if (!state.prefs) await preferences().catch(() => {});
+        return true;
+    }
+
+    /** Leaves what plays (its place is saved first) and puts another queue into the player. */
+    function take(queue, place) {
+        report(true);
+        state.generation++;
+        state.session = null;
+        state.loading = false;
+        state.prepared = null;
+        state.failed.clear();
+        state.skips = 0;
+        state.wanted = false;
+        audio.pause();
+        audio.removeAttribute('src');
+        sleep('off');
+        state.queue = queue;
+        state.place = place;
+        state.chapter = -2;
+        hideError();
+        show();
+        media();
+    }
+
+    function clearPlayer() {
+        state.generation++;
+        state.session = null;
+        state.wanted = false;
+        audio.pause();
+        audio.removeAttribute('src');
+        state.queue = queueOf([]);
+        if (big.open) closeBig();
+        for (const dialog of all('dialog.sheet[open]')) dialog.close();
+        bar.hidden = true;
+        bar.removeAttribute('data-keep-on');
+    }
+
+    /** A new queue from a page: an album (all of it, or from one song, or shuffled), a playlist or the liked songs. */
+    async function startMusic(body) {
+        report(true);
+        try { await api('/api/v1/music/queue', { method: 'PUT', body }); }
+        catch (error) { show(); fail(error.key || 'failed'); return; }
+        await loadQueue({ play: true });
+    }
+
+    /** The song at a place of the queue, from its start. */
+    function playSong(index, play) {
+        report(true);
+        state.session = null;
+        state.queue = queueOf(state.queue.items, index);
+        state.place = 0;
+        state.chapter = -2;
+        media();
+        return goTo(0, play);
+    }
+
+    function step(by) {
+        const now = item();
+        if (!now) return;
+        if (now.kind !== 'music') {
+            const to = chapterTarget(now.chapters, state.place, by);
+            if (to !== null && to !== undefined) goTo(to, state.wanted);
+            return;
+        }
+        state.failed.clear();
+        state.skips = 0;
+        const at = by > 0 ? nextIndex(state.queue.items, state.queue.index, state.music.repeat, true) : previousIndex(state.queue.items, state.queue.index, state.music.repeat, state.place);
+        if (at === null) return;
+        if (at === state.queue.index) goTo(0, state.wanted); else playSong(at, state.wanted);
+    }
+
+    function songEnded() {
+        const at = nextIndex(state.queue.items, state.queue.index, state.music.repeat, false, state.failed);
+        if (at !== null) {
+            if (at === state.queue.index) { state.session = null; goTo(0, state.wanted); } else playSong(at, state.wanted);
+            return;
+        }
+        // the end of the queue: back to its start, silent
+        state.session = null;
+        state.wanted = false;
+        state.prepared = null;
+        state.queue = queueOf(state.queue.items, 0);
+        state.place = 0;
+        audio.removeAttribute('src');
+        media();
+        saveQueue();
+        render();
+    }
+
+    function prepare(now) {
+        if (state.prepared || state.loading || state.music.repeat === REPEAT.one || now.totalMs - state.place > PREPARE_MS) return;
+        const at = nextIndex(state.queue.items, state.queue.index, state.music.repeat, false, state.failed);
+        const next = at === null ? null : state.queue.items[at];
+        if (!next?.assetId || next === now) return;
+        const prepared = state.prepared = { item: next, plan: null };
+        api(`/api/v1/playback/assets/${next.assetId}/sessions`, { method: 'POST', body: { ...capabilities(), positionMs: 0 } }).then(plan => { prepared.plan = plan; }).catch(() => {});
+    }
+
+    /** The order or the set of the queue was changed here: the server is told, and the list is what the server keeps. */
+    async function changeQueue(path, options) {
+        try { state.music.version = (await api(path, options)).version; }
+        catch (error) { if (error.key === 'signed_out') fail(error.key); }
+        await refreshQueue();
+    }
+
+    /** Reads the queue again while the song keeps playing (after shuffle, a move or a removal). */
+    async function refreshQueue() {
+        const now = item();
+        if (now?.kind !== 'music') return;
+        let queue;
+        try { queue = await readQueue(); } catch { return; }
+        if (item() !== now) return;
+        const index = queue.items.findIndex(entry => entry.itemId === now.itemId);
+        state.music = { version: queue.version, shuffled: queue.isShuffled, repeat: queue.repeat };
+        state.prepared = null;
+        if (index < 0) { if (queue.items.length) await loadQueue({ play: state.wanted }); else clearPlayer(); return; }
+        queue.items[index] = now;
+        state.queue = queueOf(queue.items, index);
+        render();
+    }
+
+    function removeSong(id) {
+        const index = state.queue.items.findIndex(entry => entry.itemId === id);
+        if (index < 0) return;
+        const items = state.queue.items.filter(entry => entry.itemId !== id);
+        const wasCurrent = index === state.queue.index;
+        const play = state.wanted;
+        if (wasCurrent) {
+            report(true);
+            state.session = null;
+            audio.pause();
+            audio.removeAttribute('src');
+        }
+        if (!items.length) { api(`/api/v1/music/queue/items/${id}`, { method: 'DELETE' }).catch(() => {}); clearPlayer(); return; }
+        state.queue = queueOf(items, wasCurrent ? index : items.indexOf(item()));
+        if (wasCurrent) { state.place = 0; media(); if (play) goTo(0, true); }
+        render();
+        changeQueue(`/api/v1/music/queue/items/${id}`, { method: 'DELETE' });
+    }
+
+    function moveSong(id, before) {
+        const now = item();
+        const moved = state.queue.items.find(entry => entry.itemId === id);
+        if (!moved) return;
+        const items = state.queue.items.filter(entry => entry !== moved);
+        const at = before === null ? -1 : items.findIndex(entry => entry.itemId === before);
+        items.splice(at < 0 ? items.length : at, 0, moved);
+        state.queue = queueOf(items, items.indexOf(now));
+        render();
+        changeQueue(`/api/v1/music/queue/items/${id}`, { method: 'PUT', body: { beforeItemId: before } });
+    }
+
+    /** "Up next": the song that plays and those after it. Built again only when the order or the set changed. */
+    function queueLists() {
+        const coming = isMusic() ? state.queue.items.slice(state.queue.index) : [];
+        const key = coming.map(entry => entry.itemId).join();
+        for (const list of all('#listen-queue-list, #listen-side-queue')) {
+            if (list.dataset.queue === key) continue;
+            list.dataset.queue = key;
+            const held = list.contains(document.activeElement) ? document.activeElement.closest('.sort-row')?.dataset.key : null;
+            list.replaceChildren(...coming.map((entry, index) => {
+                const line = queueLine.content.firstElementChild.cloneNode(true);
+                line.dataset.key = entry.itemId;
+                line.classList.toggle('current', index === 0);
+                line.querySelector('b').textContent = entry.title;
+                line.querySelector('.queue-names > span').textContent = entry.authors;
+                const img = line.querySelector('img');
+                if (entry.cover) { img.src = entry.cover; img.hidden = false; img.addEventListener('error', () => { img.hidden = true; }, { once: true }); }
+                return line;
+            }));
+            if (held) list.querySelector(`[data-key="${held}"] .sort-grip`)?.focus();
+        }
     }
 
     // ---- the sleep timer ----
@@ -314,19 +552,23 @@ function start(root) {
         for (const key of all('[data-act="sleep"]')) key.classList.toggle('on', !!state.sleep);
         if (!now) return;
 
+        const music = now.kind === 'music';
+        root.setAttribute('data-kind', now.kind);
         const at = chapterAt(now.chapters, state.place);
         const chapter = now.chapters[at];
         const from = chapter ? chapter.startMs : 0, to = chapter ? chapterEnd(now.chapters, at, now.totalMs) : now.totalMs;
         const span = Math.max(1, to - from), into = Math.min(span, Math.max(0, state.place - from));
-        set('title', now.title);
+        set('title', music ? now.authors : now.title);
         set('sub', chapter ? now.title : now.authors);
+        set('label', music ? now.album : word('book'));
         set('chapter', chapter ? chapter.title : now.title);
         set('elapsed', clock(into));
         set('length', clock(span));
         set('remaining', `−${clock(span - into)}`);
-        set('to-go', word('to-go', { time: length(Math.max(0, now.totalMs - state.place)) }));
+        set('to-go', music ? '' : word('to-go', { time: length(Math.max(0, now.totalMs - state.place)) }));
         for (const img of all('img[data-f="cover"], #listen-backdrop > img')) {
-            if (img.getAttribute('src') !== now.cover) { img.src = now.cover; img.hidden = false; img.addEventListener('error', () => { img.hidden = true; }, { once: true }); }
+            if (!now.cover) { img.removeAttribute('src'); img.hidden = true; }
+            else if (img.getAttribute('src') !== now.cover) { img.src = now.cover; img.hidden = false; img.addEventListener('error', () => { img.hidden = true; }, { once: true }); }
         }
         root.querySelector('.listen-ring').style.setProperty('--p', `${now.totalMs ? Math.min(100, state.place / now.totalMs * 100) : 0}%`);
         const value = Math.round(into / span * 1000);
@@ -336,32 +578,65 @@ function start(root) {
             range.style.setProperty('--p', `${value / 10}%`);
             range.setAttribute('aria-valuetext', `${clock(into)} / ${clock(span)}`);
         }
-        for (const link of all('[data-act="book"]')) link.setAttribute('href', now.href);
+        for (const link of all('[data-act="book"]')) {
+            link.setAttribute('href', now.href);
+            const name = word(music ? 'to-album' : 'to-book');
+            link.setAttribute('aria-label', name);
+            const text = link.querySelector('span');
+            if (text.textContent !== name) text.textContent = name;
+        }
         const offers = kindOf(now);
         for (const key of all('[data-act="speed"]')) key.hidden = !offers.speed;
         for (const key of all('[data-act="sleep"]')) key.hidden = !offers.sleep;
-        for (const key of all('[data-act="chapters"], .listen-side')) key.hidden = !offers.chapters || !now.chapters.length;
+        for (const key of all('[data-act="chapters"]')) key.hidden = !offers.chapters || !now.chapters.length;
+        for (const side of all('.listen-side')) side.hidden = !music && !now.chapters.length;
+        for (const [act, audiobookWord, musicWord] of [['prev', 'chapter-back', 'previous'], ['next', 'chapter-next', 'next']]) {
+            for (const key of all(`[data-act="${act}"]`)) { const name = word(music ? musicWord : audiobookWord); key.setAttribute('aria-label', name); key.title = name; }
+        }
+        if (music) {
+            for (const key of all('[data-act="shuffle"]')) key.setAttribute('aria-pressed', String(state.music.shuffled));
+            const repeat = ['repeat-off', 'repeat-all', 'repeat-one'][state.music.repeat - 1];
+            for (const key of all('[data-act="repeat"]')) {
+                const name = word(repeat);
+                key.setAttribute('aria-pressed', String(state.music.repeat !== REPEAT.none));
+                key.setAttribute('aria-label', name);
+                key.title = name;
+                key.dataset.repeat = state.music.repeat;
+            }
+        }
+        queueLists();
+        markSongs(now, playing);
         markLists(now, at);
-        if (navigator.mediaSession && !state.loading && Number.isFinite(audio.duration) && chapter !== undefined) {
+        if (navigator.mediaSession && !state.loading && Number.isFinite(audio.duration)) {
             try { navigator.mediaSession.setPositionState({ duration: span / 1000, position: into / 1000, playbackRate: state.rate }); } catch { /* a browser that refuses it keeps the keys */ }
         }
         if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
-        if (navigator.mediaSession && root.dataset.said !== `${now.assetId}:${at}`) { root.dataset.said = `${now.assetId}:${at}`; media(); }
+        if (navigator.mediaSession && root.dataset.said !== `${noteId(now)}:${at}`) { root.dataset.said = `${noteId(now)}:${at}`; media(); }
+    }
+
+    /** The songs of the page that shows the one in play are marked. */
+    function markSongs(now, playing) {
+        for (const line of document.querySelectorAll('[data-song]')) {
+            const on = now?.kind === 'music' && Number(line.dataset.song) === now.workUnitId;
+            line.classList.toggle('current', on);
+            if (on) line.setAttribute('aria-current', 'true'); else line.removeAttribute('aria-current');
+        }
     }
 
     function media() {
         const now = item();
         if (!now || !navigator.mediaSession) return;
         const chapter = now.chapters[chapterAt(now.chapters, state.place)];
-        navigator.mediaSession.metadata = new MediaMetadata({ title: chapter?.title || now.title, artist: now.authors, album: now.title, artwork: [{ src: new URL(now.cover, location.href).href, sizes: '500x500' }] });
         const offers = kindOf(now);
+        const music = now.kind === 'music';
+        navigator.mediaSession.metadata = new MediaMetadata({ title: chapter?.title || now.title, artist: now.authors, album: music ? now.album : now.title, artwork: now.cover ? [{ src: new URL(now.cover, location.href).href, sizes: '500x500' }] : [] });
         const handlers = {
             play: () => { if (audio.paused) toggle(); },
             pause: () => { state.wanted = false; audio.pause(); render(); },
-            seekbackward: () => jump(-offers.back),
-            seekforward: () => jump(offers.forward),
-            previoustrack: () => chapterStep(-1),
-            nexttrack: () => chapterStep(1),
+            seekbackward: offers.back ? () => jump(-offers.back) : null,
+            seekforward: offers.forward ? () => jump(offers.forward) : null,
+            previoustrack: () => step(-1),
+            nexttrack: () => step(1),
             seekto: details => { const at = now.chapters[chapterAt(now.chapters, state.place)]; goTo((at?.startMs || 0) + details.seekTime * 1000, state.wanted); }
         };
         for (const [name, handler] of Object.entries(handlers)) {
@@ -400,6 +675,17 @@ function start(root) {
         const target = event.target instanceof Element ? event.target : null;
         const dialog = target?.closest('dialog');
         if (dialog && target === dialog && dialog !== big) { dialog.close(); return; }
+        const line = target?.closest('.queue .sort-row');
+        if (line) {
+            const id = Number(line.dataset.key);
+            if (target.closest('.queue-remove')) removeSong(id);
+            else if (target.closest('.queue-song')) {
+                const index = state.queue.items.findIndex(entry => entry.itemId === id);
+                state.failed.clear();
+                if (index === state.queue.index) { if (audio.paused) toggle(); } else if (index >= 0) playSong(index, true);
+            }
+            return;
+        }
         const chapter = target?.closest('[data-chapter]');
         if (chapter) { if (dialog !== big) dialog.close(); goTo(Number(chapter.dataset.chapter), true); return; }
         const choice = target?.closest('[data-speed], [data-sleep]');
@@ -411,15 +697,18 @@ function start(root) {
             case 'toggle': toggle(); break;
             case 'back': jump(-offers.back); break;
             case 'forward': jump(offers.forward); break;
-            case 'prev': chapterStep(-1); break;
-            case 'next': chapterStep(1); break;
+            case 'prev': step(-1); break;
+            case 'next': step(1); break;
+            case 'shuffle': saveQueue(false, { isShuffled: !state.music.shuffled }).then(refreshQueue); break;
+            case 'repeat': state.music.repeat = nextRepeat(state.music.repeat); state.prepared = null; saveQueue(false, { repeat: state.music.repeat }); render(); break;
+            case 'queue': sheet('listen-queue'); break;
             case 'open': open(); break;
             case 'close': closeBig(); break;
             case 'close-sheet': dialog.close(); break;
             case 'chapters': sheet('listen-chapters'); break;
             case 'sleep': sheet('listen-sleep'); break;
             case 'speed': sheet('listen-speed'); break;
-            case 'retry': state.retried = false; goTo(state.place, true); break;
+            case 'retry': state.retried = false; state.failed.clear(); state.skips = 0; goTo(state.place, true); break;
             case 'book':
                 // the big player's own history entry goes first, then the page of the book is opened like any link
                 if (history.state?.listen) { event.preventDefault(); afterBack = control.getAttribute('href'); history.back(); }
@@ -427,6 +716,7 @@ function start(root) {
         }
     });
 
+    root.addEventListener('sorted', event => moveSong(Number(event.detail.key), event.detail.before === null ? null : Number(event.detail.before)));
     root.addEventListener('pointerdown', event => { if (event.target.matches?.('input[data-act="seek"]')) event.target.dataset.held = '1'; });
     root.addEventListener('input', event => {
         const input = event.target;
@@ -448,6 +738,7 @@ function start(root) {
         state.place = state.session.offset + audio.currentTime * 1000;
         if (!audio.paused && Date.now() - saved >= 15000) { saved = Date.now(); report(); }
         if (state.sleep?.choice === 'chapter') tick();
+        if (isMusic()) prepare(item());
         render();
     });
     audio.addEventListener('play', () => { saved = Date.now(); state.wanted = true; render(); });
@@ -456,6 +747,7 @@ function start(root) {
         const now = item(), session = state.session;
         if (!now || !session) return;
         report(true, true);
+        if (now.kind === 'music') { songEnded(); return; }
         const next = nextPart(now.parts, session.part);
         if (next) goTo(next.offsetMs, state.wanted);
         else { state.wanted = false; state.place = now.totalMs; render(); }
@@ -466,29 +758,39 @@ function start(root) {
     addEventListener('pagehide', () => {
         // the report below may arrive after the next page has asked for the place: the tab keeps its own note for that moment
         const now = item();
-        if (now) sessionStorage.setItem(NOTE, JSON.stringify({ id: now.assetId, place: Math.round(state.place), time: Date.now() }));
+        if (now) sessionStorage.setItem(NOTE, JSON.stringify({ id: noteId(now), place: Math.round(state.place), time: Date.now() }));
         report(false, false, true);
     });
 
     // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
 
     document.addEventListener('click', event => {
+        const album = event.target instanceof Element ? event.target.closest('[data-listen-album]') : null;
+        if (album && !root.contains(album)) {
+            event.preventDefault();
+            const start = Number(album.dataset.song) || null;
+            if (start && isMusic() && item().workUnitId === start) toggle();
+            else startMusic({ albumWorkId: Number(album.dataset.listenAlbum), startWorkUnitId: start, shuffle: album.dataset.shuffle !== undefined });
+            return;
+        }
         const key = event.target instanceof Element ? event.target.closest('[data-listen]') : null;
         if (!key || root.contains(key)) return;
         event.preventDefault();
         const id = key.dataset.listen, at = key.dataset.at === undefined ? undefined : Number(key.dataset.at);
-        if (item()?.assetId !== id) load(id, true, at);
+        if (item()?.kind !== 'audiobook' || item().assetId !== id) load(id, true, at);
         else if (at !== undefined) goTo(at, true);
         else if (audio.paused) toggle();
     }, true);
 
     onPage(() => {
         document.documentElement.setAttribute('data-listening', '');
-        for (const line of document.querySelectorAll('.track[data-listen]')) line.disabled = false;
+        for (const line of document.querySelectorAll('.track[data-listen], .track[data-listen-album]')) line.disabled = false;
         show();
         if (!item()) bar.hidden = true;
+        else markSongs(item());
     });
 
     const last = sessionStorage.getItem('jularr.listen');
     if (last && /^\d+$/.test(last)) load(last, false);
+    else loadQueue({});
 }

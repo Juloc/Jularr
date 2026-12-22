@@ -87,3 +87,56 @@ export function hoursMinutes(ms) {
     const minutes = Math.max(ms > 0 ? 1 : 0, Math.floor(ms / 60000));
     return { h: Math.floor(minutes / 60), m: minutes % 60 };
 }
+
+// ---- music: the queue ----
+
+export const REPEAT = { none: 1, all: 2, one: 3 };
+export const nextRepeat = repeat => repeat === REPEAT.none ? REPEAT.all : repeat === REPEAT.all ? REPEAT.one : REPEAT.none;
+
+/** Shortly before a song ends the next one's session is asked for. */
+export const PREPARE_MS = 12000;
+
+/** After so many songs in a row that cannot play, nothing more is skipped. */
+export const SKIPS_IN_A_ROW = 3;
+
+/**
+ * The index of the song after this one, or null at the end. "One" repeats the song when it ends by itself; a press on "next" goes on and, like "all", starts over after the last.
+ * Songs that could not play (failed, by item id) are passed over, so a queue of them ends instead of turning round for ever.
+ */
+export function nextIndex(items, index, repeat, pressed, failed = new Set()) {
+    const playable = i => !failed.has(items[i].itemId);
+    if (!pressed && repeat === REPEAT.one && items[index] && playable(index)) return index;
+    for (let step = 1; step <= items.length; step++) {
+        let at = index + step;
+        if (at >= items.length) {
+            if (repeat === REPEAT.none || (repeat === REPEAT.one && !pressed)) return null;
+            at %= items.length;
+        }
+        if (playable(at)) return at;
+    }
+    return null;
+}
+
+/** "Previous": after three seconds the start of this song, before that the song before; the first song starts over, or goes to the last when all repeat. */
+export function previousIndex(items, index, repeat, placeMs) {
+    if (placeMs > 3000) return index;
+    if (index > 0) return index - 1;
+    return repeat === REPEAT.all ? items.length - 1 : index;
+}
+
+/** A picture only through this host (the page's images are 'self' only): a provider's address goes through the cover proxy. */
+export function pictureOf(url, width) {
+    if (!url) return '';
+    const own = /^https?:/i.test(url) ? `/api/v1/covers/external?u=${encodeURIComponent(url)}` : url;
+    return `${own}${own.includes('?') ? '&' : '?'}w=${width}`;
+}
+
+/** A queue entry of the server ({ itemId, song }) as an item of the player. */
+export function songItem({ itemId, song }, fallbackTitle) {
+    return {
+        kind: 'music', itemId, workUnitId: song.workUnitId, assetId: song.mediaAssetId ? String(song.mediaAssetId) : null,
+        title: song.title || fallbackTitle, authors: (song.artists || []).join(', '), album: song.albumTitle || '', liked: !!song.isLiked,
+        cover: pictureOf(song.coverUrl, 500), href: `/music/albums/${song.albumWorkId}`,
+        parts: [{ number: 1, offsetMs: 0, durationMs: song.durationMs || 0 }], totalMs: song.durationMs || 0, chapters: []
+    };
+}

@@ -68,6 +68,8 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
+The player (new host, the same one as for audiobooks, a queue item of kind "music"): shuffle, previous, next and repeat stand where audiobooks have 15/30, speed, sleep and chapters. "Up next" (sheet on a phone, side column on a computer) lists the song that plays and those after it, reordered by dragging or with the arrow keys on the grip. The place is saved every 15 s, on pause, at a song change and when the page hides; a queue changed elsewhere is taken over without a message. "Previous" goes to the song's start after 3 s. A song that cannot play is skipped once with a short message, at most three in a row. The next song's session is asked for 12 s before the end (no gapless playback yet). Audiobook and music share one sound element, so starting one pauses the other and keeps its place.
+
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
 
 - "Request" on a book asks for what: e-book, audiobook, or both, with the language. The wish is kept per kind, so an e-book never fulfils a wish for the audiobook.

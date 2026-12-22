@@ -16,7 +16,8 @@ public sealed class ListenPlayer : IComponent
         h.Use("listen-player.js");
         h.Open(Tag.Div); h.Class("listen"u8); h.Set(Attr.Data("listen-root"), "");
         // the words the script puts together with the data
-        foreach (var name in (ReadOnlySpan<string>)["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end"])
+        foreach (var name in (ReadOnlySpan<string>)["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
+            "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "repeat_off", "repeat_all", "repeat_one"])
             h.Set(Attr.Data("t-" + name.Replace('_', '-')), h.Plain("listen.js." + name));
 
         Bar(ref h);
@@ -42,7 +43,12 @@ public sealed class ListenPlayer : IComponent
             }
             w.Close(Tag.Div);
         });
+        Sheet(ref h, "listen-queue", "listen.queue", static (ref Html w) =>
+        {
+            new QueueList("listen.queue") { Id = "listen-queue-list" }.Write(ref w);
+        });
         TrackList.Template(ChapterTemplate).Write(ref h);
+        QueueList.Template("listen-queue-line").Write(ref h);
         h.Close(Tag.Div);
     }
 
@@ -59,11 +65,13 @@ public sealed class ListenPlayer : IComponent
 
         h.Open(Tag.Div); h.Class("listen-middle"u8);
         h.Open(Tag.Div); h.Class("listen-keys"u8);
+        Key(ref h, "shuffle", "listen.shuffle", Ic.Shuffle, "wide-only", "music");
         Key(ref h, "prev", "listen.chapter_back", Ic.SkipBack, "wide-only");
-        Key(ref h, "back", "listen.back15", Ic.Rewind15);
+        Key(ref h, "back", "listen.back15", Ic.Rewind15, null, "audiobook");
         PlayKey(ref h);
-        Key(ref h, "forward", "listen.forward30", Ic.Forward30, "wide-only");
+        Key(ref h, "forward", "listen.forward30", Ic.Forward30, "wide-only", "audiobook");
         Key(ref h, "next", "listen.chapter_next", Ic.SkipForward, "wide-only");
+        RepeatKey(ref h, "wide-only");
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("listen-line"u8);
         Field(ref h, Tag.Span, "elapsed");
@@ -76,6 +84,7 @@ public sealed class ListenPlayer : IComponent
         SpeedKey(ref h);
         Key(ref h, "sleep", "listen.sleep", Ic.Moon);
         Key(ref h, "chapters", "listen.tab.chapters", Ic.List);
+        Key(ref h, "queue", "listen.queue", Ic.Queue, null, "music");
         h.Open(Tag.Span); h.Class("listen-volume"u8);
         Icon.Write(ref h, Ic.Volume);
         h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "100"); h.Set(Attr.Value, "100"); h.Set(Attr.Data("act"), "volume"); h.AttrT(Attr.AriaLabel, "listen.volume"); h.Close(Tag.Input);
@@ -91,7 +100,7 @@ public sealed class ListenPlayer : IComponent
         new CoverBackdrop(null, "listen-backdrop").Write(ref h);
         h.Open(Tag.Div); h.Class("listen-top"u8);
         Key(ref h, "close", "listen.close", Ic.Down);
-        h.Open(Tag.Span); h.Class("listen-label"u8); h.T("listen.kind.book"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("listen-label"u8); h.Set(Attr.Data("f"), "label"); h.T("listen.kind.book"); h.Close(Tag.Span);
         h.Open(Tag.A); h.Class("btn bare listen-book"u8); h.Set(Attr.Href, "/"); h.Set(Attr.Data("act"), "book"); h.AttrT(Attr.AriaLabel, "listen.to_book"); Icon.Write(ref h, Ic.Book); h.Open(Tag.Span); h.T("listen.to_book"); h.Close(Tag.Span); h.Close(Tag.A);
         h.Close(Tag.Div);
 
@@ -103,27 +112,36 @@ public sealed class ListenPlayer : IComponent
         Seek(ref h);
         h.Open(Tag.P); h.Class("listen-times"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("listen-keys"u8);
+        Key(ref h, "shuffle", "listen.shuffle", Ic.Shuffle, null, "music");
         Key(ref h, "prev", "listen.chapter_back", Ic.SkipBack);
-        Key(ref h, "back", "listen.back15", Ic.Rewind15);
+        Key(ref h, "back", "listen.back15", Ic.Rewind15, null, "audiobook");
         PlayKey(ref h);
-        Key(ref h, "forward", "listen.forward30", Ic.Forward30);
+        Key(ref h, "forward", "listen.forward30", Ic.Forward30, null, "audiobook");
         Key(ref h, "next", "listen.chapter_next", Ic.SkipForward);
+        RepeatKey(ref h);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("listen-pill"u8);
         SpeedKey(ref h);
         Key(ref h, "sleep", "listen.sleep", Ic.Moon);
         Key(ref h, "chapters", "listen.tab.chapters", Ic.List);
+        Key(ref h, "queue", "listen.queue", Ic.Queue, null, "music");
         h.Close(Tag.Div);
         ErrorLine(ref h);
         h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("listen-side"u8);
         h.Open(Tag.Div); h.Class("listen-side-head"u8);
-        h.Open(Tag.H2); h.T("listen.tab.chapters"); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Set(Attr.Data("only"), "audiobook"); h.T("listen.tab.chapters"); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Set(Attr.Data("only"), "music"); h.T("listen.queue"); h.Close(Tag.H2);
         SpeedKey(ref h);
         h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare sm"u8); h.Set(Attr.Data("act"), "sleep"); Icon.Write(ref h, Ic.Moon); h.Open(Tag.Span); h.Set(Attr.Data("f"), "sleep"); h.T("listen.sleep"); h.Close(Tag.Span); h.Close(Tag.Button);
         h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("listen-side-body"u8); h.Set(Attr.Data("only"), "audiobook");
         new TrackList("listen.tab.chapters", []) { Id = "listen-side-list" }.Write(ref h);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("listen-side-body"u8); h.Set(Attr.Data("only"), "music");
+        new QueueList("listen.queue") { Id = "listen-side-queue" }.Write(ref h);
+        h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Dialog);
@@ -139,9 +157,15 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Input); h.Class("rng"u8); h.Set(Attr.Type, "range"); h.Set(Attr.Min, "0"); h.Set(Attr.Max, "1000"); h.Set(Attr.Value, "0"); h.Set(Attr.Data("act"), "seek"); h.AttrT(Attr.AriaLabel, "listen.seek"); h.Close(Tag.Input);
     }
 
-    private static void Key(ref Html h, string act, string labelKey, string icon, string? extra = null)
+    private static void RepeatKey(ref Html h, string? extra = null)
     {
-        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare icon-only"u8); if (extra is not null) h.Class(extra);
+        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare icon-only listen-repeat"u8); if (extra is not null) h.Class(extra);
+        h.Set(Attr.Data("act"), "repeat"); h.Set(Attr.Data("only"), "music"); h.AttrT(Attr.AriaLabel, "listen.js.repeat_off"); Icon.Write(ref h, Ic.Repeat); Icon.Write(ref h, Ic.RepeatOne); h.Close(Tag.Button);
+    }
+
+    private static void Key(ref Html h, string act, string labelKey, string icon, string? extra = null, string? only = null)
+    {
+        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare icon-only"u8); if (extra is not null) h.Class(extra); if (only is not null) h.Set(Attr.Data("only"), only);
         h.Set(Attr.Data("act"), act); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); Icon.Write(ref h, icon); h.Close(Tag.Button);
     }
 
