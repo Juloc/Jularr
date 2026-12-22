@@ -201,7 +201,7 @@ namespace Jularr.Backend.Tests
                 COMMIT;
                 """);
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0089_game_saves_survive_file.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0092_game_saves_survive_file.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, DatabaseMigrationTests.FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
 
             Assert.AreEqual("1:1:11:501::eq.sfc:01,1:2:11:501::eq.sfc:02,2:1:12:501:" + sha + ":eq.gba:03", await ScalarAsync(cs, """
