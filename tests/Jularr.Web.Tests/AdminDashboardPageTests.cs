@@ -183,7 +183,7 @@ public sealed class AdminDashboardPageTests
         Assert.Contains("href=\"/admin/system\"", over);
 
         await db.ExecAsync("""
-            INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") VALUES (5, 'Made-Up NAS', 3, '/srv/made-up', FALSE);
+            INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (5, 'Made-Up NAS', 3, '/srv/made-up', FALSE);
             INSERT INTO "StorageMountStates" ("StorageMountId", "StorageAvailabilityTypeId", "DiagnosticCode", "CheckedAt") VALUES (5, 2, 'probe_timeout', now());
             INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "Host", "UseSsl", "CheckedAt", "LastErrorKey")
                 VALUES (7, 'Made-Up News', 6, 'news.example.com', TRUE, now(), 'acquisition_authentication_failed');
