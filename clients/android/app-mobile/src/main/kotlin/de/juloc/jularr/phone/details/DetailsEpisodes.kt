@@ -21,9 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +71,7 @@ private fun EpisodeRow(episode: DetailsEpisode, onPlay: () -> Unit) {
     val line = episode.minutesLeft?.let { phoneString(R.string.mobile_minutes_left, it) }
         ?: episode.runtimeMinutes?.let { phoneString(R.string.mobile_minutes, it) }
     Row(
-        Modifier.fillMaxWidth().alpha(if (episode.available) 1f else 0.5f)
+        Modifier.fillMaxWidth().graphicsLayer { alpha = if (episode.available) 1f else 0.5f }
             .clickable(enabled = episode.available, onClick = onPlay).padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
