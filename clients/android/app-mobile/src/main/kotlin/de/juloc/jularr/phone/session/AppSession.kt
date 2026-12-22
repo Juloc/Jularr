@@ -119,12 +119,13 @@ internal class AppSession(private val context: Context, private val scope: Corou
         quietly {
             val profile = account.profile.profiles().firstOrNull() ?: return@quietly
             account.name = profile.displayName
-            withContext(Dispatchers.IO) {
+            val saved = withContext(Dispatchers.IO) {
                 device.nameAccount(account.accountKey, profile.displayName)
                 // The account's own profile says who it is: pairing the same person again leaves one entry.
                 if (profile.isOwned) keepOneSlot(account, profile.id)
+                accounts()
             }
-            account.colorIndex = accounts().indexOfFirst { it.id == account.accountKey }.coerceAtLeast(0)
+            account.colorIndex = saved.indexOfFirst { it.id == account.accountKey }.coerceAtLeast(0)
         }
         quietly {
             val texts = account.profile.texts(Texts.PREFIX)
