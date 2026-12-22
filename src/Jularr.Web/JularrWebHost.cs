@@ -34,6 +34,7 @@ public static class JularrWebHost
         Schema = Schema,
         Embeddable = true,
         ActionsDock = true,
+        AppIcon = AppIdValue,
         Registration = new RegistrationOptions { Role = "member" },
         // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
         Setup = JularrSetup.Steps,

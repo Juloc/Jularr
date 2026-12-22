@@ -39,26 +39,27 @@ internal static class JularrMenu
     // every page of an entry is under its path or in Also, so the administration's menu stays while one works in it
     private static IEnumerable<Place> Administration =>
     [
-        Admin(AdminDashboardPage.Path, "dashboard.title", Ic.Grid, "dashboard.sub"),
-        Admin(ActivityPage.Path, "activity.title", Ic.Activity, "activity.sub"),
-        Admin(WorksPage.Path, "works.title", Ic.Book, "works.sub"),
-        Admin(LibraryPage.Path, "library.title", Ic.Folder, "library.sub"),
-        Admin(DownloadViews.Overview, "downloads.title", Ic.Download, "downloads.sub"),
-        Admin(WantedPage.Path, "wanted.title", Ic.Star, "wanted.sub"),
-        Admin(SearchPage.Path, "search.page_title", Ic.Search, "search.sub"),
-        Admin(SourcesPage.Path, "sources.title", Ic.Globe, "sources.sub"),
-        Admin(ProfilesPage.Path, "profiles.title", Ic.List, "profiles.sub"),
-        Admin(ProvidersPage.Path, "integrations.title", Ic.Link, "integrations.sub"),
-        Admin(StoragePage.Path, "storage.title", Ic.Disk, "storage.sub"),
-        Admin(AiAdminPage.Path, "aiuse.title", Ic.Spark, "aiuse.sub"),
-        Admin(RequestReviewPage.Path, "nav.users", Ic.User, "users.sub"),
-        Admin(InstancePage.Path, "nav.settings", Ic.Sliders, "instance.sub"),
-        Admin(LanguagesPage.Path, "nav.languages", Ic.Globe, "uilanguages.sub"),
-        Admin(ServerPage.Path, "nav.maintenance", Ic.Cpu, "maintenance.sub", LogsPage.Path),
+        Admin(AdminDashboardPage.Path, "dashboard.title", Ic.Grid),
+        Admin(ActivityPage.Path, "activity.title", Ic.Activity),
+        Admin(WorksPage.Path, "works.title", Ic.Book),
+        Admin(LibraryPage.Path, "library.title", Ic.Folder),
+        Admin(DownloadViews.Overview, "downloads.title", Ic.Download),
+        Admin(WantedPage.Path, "wanted.title", Ic.Star),
+        Admin(SearchPage.Path, "search.page_title", Ic.Search),
+        Admin(SourcesPage.Path, "sources.title", Ic.Globe),
+        Admin(ProfilesPage.Path, "profiles.title", Ic.List),
+        Admin(ProvidersPage.Path, "integrations.title", Ic.Link),
+        Admin(StoragePage.Path, "storage.title", Ic.Disk),
+        Admin(AiAdminPage.Path, "aiuse.title", Ic.Spark),
+        Admin(RequestReviewPage.Path, "nav.users", Ic.User),
+        Admin(InstancePage.Path, "nav.settings", Ic.Sliders),
+        Admin(LanguagesPage.Path, "nav.languages", Ic.Globe),
+        Admin(ServerPage.Path, "nav.maintenance", Ic.Cpu, LogsPage.Path),
     ];
 
-    private static Place Admin(string path, string textKey, string icon, string subKey, params string[] also) =>
-        new(path, textKey, icon, DownloadsPage.Permission, also, SettingsGroup: Place.AdminGroup, SubKey: subKey);
+    // no description line: sixteen places have to fit, and their names say it
+    private static Place Admin(string path, string textKey, string icon, params string[] also) =>
+        new(path, textKey, icon, DownloadsPage.Permission, also, SettingsGroup: Place.AdminGroup);
 
     private static Place Area(string path, string textKey, string icon, string subKey) => new(path, textKey, icon, Permissions.Session, SettingsGroup: "settings.group.media", SubKey: subKey);
 }
