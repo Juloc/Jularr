@@ -192,7 +192,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     {
         var kind = _query.Query.Kind;
         var genres = await readGenres.ExecuteAsync<DiscoverStoredOptionsV1>(new ReadDiscoverStoredOptionsDataV1(_query.ScopesOf(false)), ct);
-        _genres = [.. GenreWords.Of(genres.GenreIds).Order(StringComparer.CurrentCulture)];
+        _genres = GenreWords.Order(_texts, GenreWords.Of(genres.GenreIds));
         var languages = await readLanguages.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(kind?.Type is { } type ? [type] : null,
             mediaSubtypeIds: kind?.Subtype is { } subtype ? [subtype] : null), ct);
         (_sound, _subtitles) = (languages.AudioLanguages, languages.SubtitleLanguages);
@@ -325,8 +325,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         return new MediaHero(x.Title, "")
         {
             Compact = true, Image = MediaCards.Image(x.BackdropUrl, 1280), Poster = card.Image,
-            Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
-            Facts = [.. new[] { card.Kind, card.Year }.OfType<string>(), .. genres.Take(3)],
+            Rating = x.Rating is > 0 and { } rating ? MediaCards.OneDecimal(_texts, rating) : null,
+            Facts = [.. new[] { card.Kind, card.Year }.OfType<string>(), .. GenreWords.Shown(_texts, genres).Take(3)],
             Primary = MediaCards.Primary(x) ?? new LinkButton(MediaCards.DetailsHref(x.Id), "explore.details", true),
         };
     }

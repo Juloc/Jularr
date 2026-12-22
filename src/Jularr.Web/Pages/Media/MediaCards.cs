@@ -146,7 +146,7 @@ public static class MediaCards
         return new string(buffer[..Format.Date(buffer, new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), zone, texts.Format)]);
     }
 
-    private static string OneDecimal(TextSet texts, decimal number)
+    internal static string OneDecimal(TextSet texts, decimal number)
     {
         Span<char> buffer = stackalloc char[Format.BufferSize];
         return new string(buffer[..Format.Number(buffer, (double)number, 1, texts.Format)]);
@@ -198,7 +198,7 @@ public static class MediaCards
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null,
-            Rank = rank, Genre = (x.Genres ?? genres) is { Length: > 0 } named ? string.Join(", ", named.Take(3)) : null, Text = x.Overview,
+            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(3)) is { Length: > 0 } named ? named : null, Text = x.Overview,
             Facts = Facts(x, texts, zone ?? TimeZoneInfo.Utc), Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,

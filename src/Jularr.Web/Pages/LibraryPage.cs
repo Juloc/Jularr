@@ -118,7 +118,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         page.Add(new FilterSheet(SheetId, "mediafilter.title", _query.Path)
         {
             Keep = _query.SheetKeep, ResetHref = _query.FilterHref(_query.Filter.Cleared),
-            Sections = _query.Filter.Sections(titles.Choices.Genres, titles.Choices.AudioLanguages, titles.Choices.SubtitleLanguages, [titles.FirstLanguage, titles.SecondLanguage], _year),
+            Sections = _query.Filter.Sections(GenreWords.Order(_texts, titles.Choices.Genres), titles.Choices.AudioLanguages, titles.Choices.SubtitleLanguages, [titles.FirstLanguage, titles.SecondLanguage], _year),
         });
         var chips = _query.Filter.Chips(_texts, _query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));

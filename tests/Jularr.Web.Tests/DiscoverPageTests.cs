@@ -173,7 +173,9 @@ public sealed class DiscoverPageTests
         Assert.Contains("Ranked 1<", comedies);
         Assert.DoesNotContain("Ranked 3<", comedies);
         Assert.Contains("A made-up description.", comedies);
-        Assert.Contains("Comedy", comedies);
+        // shown in the person's language; the address keeps the stored word
+        Assert.Contains("Komödie", comedies);
+        Assert.Contains("genre=Comedy", comedies);
         Assert.DoesNotContain("hero-carousel", comedies);
 
         var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=top", member);
@@ -191,6 +193,20 @@ public sealed class DiscoverPageTests
         var (_, byName) = await DownloadsPageTests.GetAsync(app, "/discover/filme?sort=name", member);
         Assert.Contains("A Plain Trending Film", byName);
         Assert.Contains("class=\"media-wrap\"", byName);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AGenreForAdultsIsNeitherOfferedNorShown()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // Hentai is the genre with the id 7
+        var (app, member) = await StartAsync(db, Trending, "UPDATE \"Works\" SET \"GenreIds\" = '{7,1}' WHERE \"Id\" = 901");
+        await using var owner = app;
+
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&genre=Hentai", member);
+        Assert.Contains("A Trending Film", list);
+        Assert.DoesNotContain("Hentai", list);
         await app.StopAsync();
     }
 

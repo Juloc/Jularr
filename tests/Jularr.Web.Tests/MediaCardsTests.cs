@@ -20,7 +20,7 @@ public sealed class MediaCardsTests
     public void ARowShowsWhatIsKnownAndTheKeyThatGoesOn()
     {
         var film = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted, "About it", ["Drama", "Crime"], 101, asset: 9, assetType: MediaAssetType.Video), De, false, "/Details/7", null);
-        Assert.Equal(("About it", "Drama, Crime"), (film.Text, film.Genre));
+        Assert.Equal(("About it", "Drama, Krimi"), (film.Text, film.Genre));
         Assert.Equal(["1 Std. 41 Min."], film.Facts);
         Assert.NotNull(film.Primary);
         var dated = Title(MediaType.Movie, ProgressStateType.NotStarted, added: new DateTime(2026, 12, 12, 10, 0, 0, DateTimeKind.Utc));
