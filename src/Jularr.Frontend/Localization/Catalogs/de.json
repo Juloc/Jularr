@@ -19489,6 +19489,22 @@
    "Disconnect remote",
    "Fernbedienung trennen"
   ],
+  "tv.companion_pair_failed": [
+   "The phone could not be connected.",
+   "Das Handy konnte nicht verbunden werden."
+  ],
+  "tv.companion_disconnect_failed": [
+   "The phone could not be disconnected.",
+   "Das Handy konnte nicht getrennt werden."
+  ],
+  "tv.companion_ended": [
+   "The connection to the phone has ended. Connect it again.",
+   "Die Verbindung zum Handy ist beendet. Verbinde es neu."
+  ],
+  "tv.companion_unreachable": [
+   "The phone remote is not reachable right now.",
+   "Die Fernbedienung ist gerade nicht erreichbar."
+  ],
   "tv.account_pair_another": [
    "Pair another account",
    "Weiteren Account koppeln"
@@ -19561,10 +19577,6 @@
    "Load more versions",
    "Weitere Filmversionen laden"
   ],
-  "tv.playback_exit_unsaved": [
-   "Stop without saving",
-   "Ohne Speicherung beenden"
-  ],
   "tv.playback_error_title": [
    "Playback failed",
    "Wiedergabe fehlgeschlagen"
@@ -19572,6 +19584,22 @@
   "tv.playback_error_text": [
    "This title could not be played on this TV. Try again or go back.",
    "Dieser Titel lässt sich auf diesem Fernseher nicht abspielen. Versuche es erneut oder gehe zurück."
+  ],
+  "tv.playback_preparing": [
+   "Preparing playback…",
+   "Wiedergabe wird vorbereitet …"
+  ],
+  "tv.playback_waking": [
+   "Waking the media storage, try {0} of {1}…",
+   "Medienspeicher wird geweckt, Versuch {0} von {1} …"
+  ],
+  "tv.playback_storage_waking": [
+   "The server is still waking the media storage. Try again in a moment.",
+   "Der Server weckt den Medienspeicher noch. Versuche es gleich noch einmal."
+  ],
+  "tv.playback_storage_unavailable": [
+   "The media storage is not reachable. Check it and try again.",
+   "Der Medienspeicher ist nicht erreichbar. Prüfe ihn und versuche es erneut."
   ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",
@@ -19936,6 +19964,50 @@
   "tv.person_role_translator": [
    "Translator",
    "Übersetzung"
+  ],
+  "tv.playback_not_allowed": [
+   "Playback is not enabled for this account.",
+   "Die Wiedergabe ist für diesen Account nicht freigegeben."
+  ],
+  "tv.playback_missing_title": [
+   "Nothing to play",
+   "Nichts abzuspielen"
+  ],
+  "tv.playback_missing_text": [
+   "There is no file for this title yet.",
+   "Für diesen Titel gibt es noch keine Datei."
+  ],
+  "tv.sign_out_not_allowed": [
+   "Signing out is not enabled for this session.",
+   "Das Abmelden ist für diese Sitzung nicht freigegeben."
+  ],
+  "tv.connect_failed": [
+   "Connection failed",
+   "Verbindung fehlgeschlagen"
+  ],
+  "tv.connect_server_error": [
+   "Server error {0} ({1})",
+   "Serverfehler {0} ({1})"
+  ],
+  "tv.connect_signed_out": [
+   "This TV is no longer signed in.",
+   "Dieser Fernseher ist nicht mehr angemeldet."
+  ],
+  "tv.setup_address_scheme": [
+   "The address must start with http:// or https://.",
+   "Die Adresse muss mit http:// oder https:// beginnen."
+  ],
+  "tv.setup_address_host": [
+   "The address needs a server name.",
+   "In der Adresse fehlt der Servername."
+  ],
+  "tv.setup_address_extra": [
+   "The address must not contain a password, ? or #.",
+   "Die Adresse darf kein Passwort, ? oder # enthalten."
+  ],
+  "tv.setup_address_path": [
+   "Enter the address without a path.",
+   "Gib die Adresse ohne Pfad ein."
   ]
  }
 }

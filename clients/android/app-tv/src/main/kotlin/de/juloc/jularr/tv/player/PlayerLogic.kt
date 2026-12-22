@@ -24,6 +24,16 @@ object PlayerLogic {
 
     private val COUNTED_CHAPTER = Regex("""(?:chapter|kapitel|chapitre|cap[ií]tulo|capitolo)?\s*\d+""", RegexOption.IGNORE_CASE)
 
+    /**
+     * Which of the player's [groups] audio groups carries the server's chosen track: the one at the same place, when both
+     * sides count as many tracks. Null leaves the player's own choice (one track, or lists that do not match).
+     */
+    fun audioGroup(serverKeys: List<String>, chosen: String?, groups: Int): Int? {
+        if (groups < 2 || groups != serverKeys.size) return null
+        // Server keys are "s<stream index>", and the file's groups come in stream order.
+        return serverKeys.sortedBy { it.drop(1).toIntOrNull() }.indexOf(chosen).takeIf { it >= 0 }
+    }
+
     fun activeSkipSegment(segments: List<ClientMediaSegment>, positionMs: Long): ClientMediaSegment? =
         segments.firstOrNull { it.canSkip && positionMs >= it.startMs && positionMs < it.endMs }
 

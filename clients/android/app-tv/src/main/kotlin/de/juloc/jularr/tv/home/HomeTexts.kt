@@ -47,10 +47,3 @@ internal fun homeFormatText(format: HomeFormat): String = tvString(
         HomeFormat.ANIME, HomeFormat.ANIME_MOVIE -> R.string.tv_home_filter_anime
     },
 )
-
-@Composable
-internal fun homeErrorText(error: HomeError): String = when (error) {
-    HomeError.Unauthorized -> ""
-    HomeError.NotAllowed -> tvString(R.string.tv_home_error_not_allowed)
-    HomeError.Unreachable -> tvString(R.string.tv_home_error_unreachable_stale)
-}
