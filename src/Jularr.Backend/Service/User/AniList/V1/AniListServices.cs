@@ -265,7 +265,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkAniListV1>()];
-        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.self.update");
 
         protected override async Task<IServiceOutput> OnExecute()
