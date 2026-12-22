@@ -167,6 +167,25 @@ private fun animationsOn(): Boolean {
     return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
 
+/** The backdrop fades into the page towards the text on its left and towards the rows below it. */
+internal fun Modifier.heroBackdropShade(page: Color): Modifier = drawWithCache {
+    val side = Brush.horizontalGradient(
+        0f to page,
+        BACKDROP_SHADE_START to page.copy(alpha = BACKDROP_SHADE_ALPHA),
+        BACKDROP_SHADE_END to Color.Transparent,
+    )
+    val floor = Brush.verticalGradient(
+        0f to Color.Transparent,
+        1f - BACKDROP_FLOOR_END to Color.Transparent,
+        1f - BACKDROP_FLOOR_START to page,
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(side)
+        drawRect(floor)
+    }
+}
+
 @Composable
 private fun HeroBackdrop(heroes: List<HomeCard>, state: HomeHeroState, serverOrigin: String, requestHeaders: Map<String, String>, modifier: Modifier) {
     val page = MaterialTheme.colorScheme.background
@@ -175,23 +194,7 @@ private fun HeroBackdrop(heroes: List<HomeCard>, state: HomeHeroState, serverOri
             .width(HomeDimens.HeroBackdropWidth)
             .requiredHeight(HomeDimens.HeroBackdropHeight)
             .offset(y = -HomeDimens.EdgeTop)
-            .drawWithCache {
-                val side = Brush.horizontalGradient(
-                    0f to page,
-                    BACKDROP_SHADE_START to page.copy(alpha = BACKDROP_SHADE_ALPHA),
-                    BACKDROP_SHADE_END to Color.Transparent,
-                )
-                val floor = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    1f - BACKDROP_FLOOR_END to Color.Transparent,
-                    1f - BACKDROP_FLOOR_START to page,
-                )
-                onDrawWithContent {
-                    drawContent()
-                    drawRect(side)
-                    drawRect(floor)
-                }
-            },
+            .heroBackdropShade(page),
     ) {
         val from = heroes.getOrNull(state.backdropFrom)?.backdropUrl
         val to = heroes.getOrNull(state.backdropTo)?.backdropUrl

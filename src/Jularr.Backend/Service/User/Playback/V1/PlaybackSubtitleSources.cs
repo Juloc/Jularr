@@ -68,6 +68,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                                 AND media."MissingSince" IS NULL
                                 AND NOT media."IsSubtitle"
                             ORDER BY
+                                media."PartNumber" NULLS LAST,
                                 media."Id"
                             LIMIT 1
                         ));

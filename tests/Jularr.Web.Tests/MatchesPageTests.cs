@@ -51,6 +51,9 @@ public sealed class MatchesPageTests
         Assert.Contains("Diesen Eintrag nehmen", body);
         Assert.Contains("Andere AniList-Nummer", body);
         Assert.Contains("/works/matches/none/9101", body);
+        // the actions sit in a ⋮ per row, the other number in a small dialog
+        Assert.Contains("Weitere Aktionen für diese Zeile", body);
+        Assert.Contains("/works/matches/other/9101", body);
         Assert.DoesNotContain("Decided Made-Up Show", body);
         Assert.DoesNotContain("<style", body);
 
@@ -102,6 +105,22 @@ public sealed class MatchesPageTests
         Assert.NotEqual(HttpStatusCode.SeeOther, bad);
         Assert.Null(badBack);
         Assert.Equal(["1"], await db.ColumnAsync(Waiting));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task OtherNumberIsASmallDialogThatPostsToTheUseDoor()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, member) = await StartAsync(db, true);
+        await using var owner = app;
+
+        var (status, dialog) = await DownloadsPageTests.GetAsync(app, "/works/matches/other/9101", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Andere AniList-Nummer", dialog);
+        Assert.Contains("action=\"/works/matches/use/9101\"", dialog);
+        var (memberStatus, _) = await DownloadsPageTests.GetAsync(app, "/works/matches/other/9101", member);
+        Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         await app.StopAsync();
     }
 
