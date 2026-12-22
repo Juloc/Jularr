@@ -38,7 +38,9 @@ public sealed class LibraryPagesTests
         Assert.Contains("Made-Up Films", body);
         Assert.Contains("Made-Up Mount / films", body);
         Assert.Contains("href=\"/admin/libraries/files?root=1\"", body);
-        Assert.Contains("/admin/libraries/scan/1", body);
+        // Scan is a button of the row, not an entry of a menu
+        Assert.Contains("action=\"/admin/libraries/scan/1\"", body);
+        Assert.DoesNotContain("Weitere Aktionen für diese Zeile", body);
         Assert.Contains("href=\"/Admin/Library\"", body);
         Assert.Contains("Bibliotheken", body);
         Assert.DoesNotContain("<style", body);
