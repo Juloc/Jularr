@@ -350,6 +350,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                 ORDER BY
                     parent."Number" NULLS FIRST,
                     unit."Number" NULLS FIRST,
+                    -- A book's e-book before its audiobook, so that reading is what the page opens first.
+                    asset."MediaAssetTypeId" = 2,
                     asset."WorkVersionId",
                     asset."Id"
                 LIMIT @PageSize
