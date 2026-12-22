@@ -66,6 +66,11 @@ internal class StyledLayer private constructor(
     // Only the worker touches these.
     private var renderedAt = 0L
 
+    override fun takeOver(previous: SubtitleLayer) {
+        // Until this one has drawn, the frame of the one before stays.
+        latest = (previous as? StyledLayer)?.frame
+    }
+
     fun resize(area: IntSize, video: IntSize) {
         val next = styledFrameSize(area, lowMemory)
         if (closed || next == IntSize.Zero || next == size) return
@@ -136,18 +141,20 @@ internal class StyledLayer private constructor(
             private set
         private val folder = cacheFolder
 
-        fun load(text: ByteArray, fonts: List<Pair<String, ByteArray>>, cacheMb: Int): CueTimeline<Unit> {
+        fun load(text: ByteArray, fonts: List<Pair<String, ByteArray>>, cacheMb: Int, isPart: Boolean): CueTimeline<Unit> {
             // Where fontconfig keeps its index of the system fonts, the fallback for names the file does not bring.
             Os.setenv("XDG_CACHE_HOME", folder, true)
             val library = Ass().also { ass = it }
             fonts.forEach { (name, bytes) -> library.addFont(name, bytes) }
             val script = library.createTrack().also { track = it }
             script.readBuffer(text)
-            val events = checkNotNull(script.getEvents()) { "The styled subtitle has no lines." }
+            val events = script.getEvents()
+            // A part of a track may well have no lines; a whole track without any is no styled subtitle.
+            check(isPart || events != null) { "The styled subtitle has no lines." }
             val renderer = library.createRender().also { render = it }
             renderer.setTrack(script)
             renderer.setCacheLimit(GLYPHS, cacheMb)
-            return CueTimeline(events.map { TimedCue(it.start, it.start + it.duration, Unit) })
+            return CueTimeline(events?.map { TimedCue(it.start, it.start + it.duration, Unit) }.orEmpty())
         }
 
         fun run(action: Native.() -> Unit) {
@@ -174,6 +181,7 @@ internal class StyledLayer private constructor(
             text: ByteArray,
             fonts: List<Pair<String, ByteArray>>,
             timing: SubtitleTiming,
+            isPart: Boolean,
             onResized: () -> Unit,
             onFailure: () -> Unit,
         ): StyledLayer {
@@ -183,7 +191,7 @@ internal class StyledLayer private constructor(
             var loaded = false
             try {
                 val timeline = withContext(native.worker.asCoroutineDispatcher()) {
-                    native.load(text, fonts, if (lowMemory) 16 else 48)
+                    native.load(text, fonts, if (lowMemory) 16 else 48, isPart)
                 }
                 loaded = true
                 return StyledLayer(native, timeline, timing, lowMemory, onResized, onFailure)

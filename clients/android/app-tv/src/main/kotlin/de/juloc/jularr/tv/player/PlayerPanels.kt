@@ -66,6 +66,8 @@ data class PanelRow(
     val stepper: Boolean = false,
     /** A quiet line above this row. */
     val heading: PlayerText? = null,
+    /** What this row chose is still on its way. */
+    val isBusy: Boolean = false,
 )
 
 enum class VideoFormat { FIT, ZOOM, STRETCH }

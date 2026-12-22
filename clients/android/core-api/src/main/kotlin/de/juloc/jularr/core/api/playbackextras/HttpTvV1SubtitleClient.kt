@@ -9,24 +9,36 @@ import java.io.InputStream
 class HttpTvV1SubtitleClient(origin: String, tokens: DeviceTokenStore) : TvV1SubtitleClient {
     private val http = PlaybackHttp(origin, tokens)
 
-    override suspend fun styledText(mediaAssetId: Long, key: String): ByteArray {
-        val answer = http.read(
-            "GET",
-            TvV1PlaybackExtrasRoutes.styledSubtitle(mediaAssetId, key),
-            limit = TEXT_LIMIT,
-            accept = "text/x-ssa",
-        )
-        require(answer.mediaType == "text/x-ssa") { "Unexpected subtitle content type." }
-        return answer.body
+    override suspend fun text(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<String> {
+        val answer = read(TvV1PlaybackExtrasRoutes.subtitle(mediaAssetId, key), positionMs, "text/vtt")
+        return TvV1SubtitlePart(answer.text(), answer.untilMs)
     }
 
-    override suspend fun <T> pictures(mediaAssetId: Long, key: String, consume: (InputStream) -> T): T = http.stream(
-        TvV1PlaybackExtrasRoutes.subtitlePictures(mediaAssetId, key),
+    override suspend fun styledText(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<ByteArray> {
+        val answer = read(TvV1PlaybackExtrasRoutes.styledSubtitle(mediaAssetId, key), positionMs, "text/x-ssa")
+        return TvV1SubtitlePart(answer.body, answer.untilMs)
+    }
+
+    override suspend fun <T> pictures(
+        mediaAssetId: Long,
+        key: String,
+        positionMs: Long,
+        consume: (InputStream) -> T,
+    ): TvV1SubtitlePart<T> = http.stream(
+        at(TvV1PlaybackExtrasRoutes.subtitlePictures(mediaAssetId, key), positionMs),
         accept = "video/x-matroska",
-        // The first request waits while the server takes the track out of the whole film.
+        // An older server first takes the track out of the whole film.
         readTimeoutMs = PICTURES_TIMEOUT_MS,
-        consume = consume,
-    )
+    ) { stream, untilMs -> TvV1SubtitlePart(consume(stream), untilMs) }
+
+    private suspend fun read(path: String, positionMs: Long, type: String): PlaybackAnswer {
+        val answer = http.read("GET", at(path, positionMs), limit = TEXT_LIMIT, accept = type, readTimeoutMs = TEXT_TIMEOUT_MS)
+        require(answer.mediaType == type) { "Unexpected subtitle content type." }
+        return answer
+    }
+
+    private fun at(path: String, positionMs: Long): String =
+        path + (if ('?' in path) "&" else "?") + "positionMs=" + positionMs.coerceAtLeast(0)
 
     override suspend fun fonts(mediaAssetId: Long): List<TvV1SubtitleFont> =
         JSONArray(http.read("GET", TvV1PlaybackExtrasRoutes.fonts(mediaAssetId)).text()).toSubtitleFonts()
@@ -57,6 +69,7 @@ class HttpTvV1SubtitleClient(origin: String, tokens: DeviceTokenStore) : TvV1Sub
     private companion object {
         const val TEXT_LIMIT = 12 * 1024 * 1024
         const val FONT_LIMIT = 40 * 1024 * 1024
+        const val TEXT_TIMEOUT_MS = 120_000
         const val PICTURES_TIMEOUT_MS = 300_000
     }
 }

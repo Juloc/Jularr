@@ -20,6 +20,9 @@ internal sealed interface SubtitleLayer : SubtitleSource, Closeable {
 
     /** When the track has its lines, for "line starts now". */
     val timeline: CueTimeline<*>
+
+    /** A newer part of the same track takes the place of [previous]: what is on screen stays until this one draws. */
+    fun takeOver(previous: SubtitleLayer) = Unit
 }
 
 internal class TextLayer(cues: CueTimeline<String>, timing: SubtitleTiming) : SubtitleLayer {
@@ -46,6 +49,12 @@ internal class PictureLayer(private val track: PictureTrack, override var timing
 
     override val timeline get() = track.timeline
 
+    override fun takeOver(previous: SubtitleLayer) {
+        cues = (previous as? PictureLayer)?.cues ?: return
+        // No picture of this track: the first look replaces or removes what was taken over.
+        shown = NONE_SHOWN
+    }
+
     override fun show(videoMs: Long): Long? {
         val time = timing.trackTime(videoMs)
         val sample = track.timeline.activeAt(time).lastOrNull()?.value
@@ -64,6 +73,10 @@ internal class PictureLayer(private val track: PictureTrack, override var timing
             }
         }
         return track.timeline.nextChangeAfter(time)?.let(timing::videoTime)
+    }
+
+    private companion object {
+        const val NONE_SHOWN = -1
     }
 
     override fun close() {

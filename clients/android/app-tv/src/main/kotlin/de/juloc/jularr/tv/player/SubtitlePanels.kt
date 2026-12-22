@@ -26,6 +26,8 @@ data class SubtitlePanelData(
     val appearance: SubtitleAppearance = SubtitleAppearance(),
     val server: SubtitleServer = SubtitleServer(),
     val search: SubtitleSearch = SubtitleSearch(),
+    /** The chosen tracks that are still on their way. */
+    val loading: Set<String> = emptySet(),
 )
 
 /** The rows of the subtitle panels. */
@@ -41,6 +43,7 @@ internal object SubtitlePanels {
                 plain(PlayerPanels.languageName(it, locale)),
                 note(it, data.appearance.keepOriginalStyle),
                 checked = it.key == data.first,
+                isBusy = it.key in data.loading,
             )
         }
         val more = buildList {
@@ -76,6 +79,7 @@ internal object SubtitlePanels {
                 plain(PlayerPanels.languageName(it, locale)),
                 note(it, original = false),
                 checked = it.key == data.second,
+                isBusy = it.key in data.loading,
             )
         }
         val look = data.appearance

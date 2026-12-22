@@ -30,6 +30,7 @@ import androidx.media3.common.text.Cue
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.player.PlayerColors
 import de.juloc.jularr.tv.player.PlayerDimens
+import de.juloc.jularr.tv.tvString
 
 /** Pictures and styled frames are laid on the picture itself: this fills the picture area. */
 @Composable
@@ -81,7 +82,8 @@ private fun Cue.place(width: Float, height: Float, into: RectF): Boolean {
 @Composable
 internal fun SubtitleLines(subtitles: TvSubtitles, floor: Dp, end: Dp) {
     val look = subtitles.appearance
-    val first = (subtitles.first as? TextLayer)?.lines.orEmpty()
+    val notice = subtitles.notice?.let { tvString(it) }
+    val first = (subtitles.first as? TextLayer)?.lines.orEmpty().takeUnless { subtitles.isFirstLoading }.orEmpty()
     val second = (subtitles.second as? TextLayer)?.lines.orEmpty()
     val height = when (look.position) {
         SubtitlePosition.BOTTOM -> PlayerDimens.SubtitleBottom
@@ -99,6 +101,7 @@ internal fun SubtitleLines(subtitles: TvSubtitles, floor: Dp, end: Dp) {
                 Line(second, look.secondSize, look.secondColor, look)
             }
             if (first.isNotEmpty()) Line(first, look.size, look.color, look)
+            if (notice != null) Line(notice, look.size, look.color, look)
         }
         if (look.secondPlace == SecondPlace.TOP && second.isNotEmpty()) {
             Box(Modifier.align(Alignment.TopCenter).padding(top = PlayerDimens.TopEdge)) {

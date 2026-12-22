@@ -18,15 +18,24 @@ data class TvV1SubtitleOffer(
 )
 
 /**
+ * A subtitle track, or while the server is still taking it out of the film only the part around the asked position:
+ * [untilMs] is where that part ends, null for the whole track.
+ */
+class TvV1SubtitlePart<T>(val value: T, val untilMs: Long?)
+
+/**
  * What the subtitle player needs from the server beyond the track list. A server older than these calls answers 404;
  * the app then leaves that one function out.
  */
 interface TvV1SubtitleClient {
+    /** The text of a track as WebVTT, around [positionMs] of the track's own time while the whole is not ready. */
+    suspend fun text(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<String>
+
     /** The text of a styled track as the file has it (ASS or SSA). */
-    suspend fun styledText(mediaAssetId: Long, key: String): ByteArray
+    suspend fun styledText(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<ByteArray>
 
     /** A picture track (PGS, VobSub) alone as Matroska, handed to [consume] while it arrives. */
-    suspend fun <T> pictures(mediaAssetId: Long, key: String, consume: (InputStream) -> T): T
+    suspend fun <T> pictures(mediaAssetId: Long, key: String, positionMs: Long, consume: (InputStream) -> T): TvV1SubtitlePart<T>
 
     suspend fun fonts(mediaAssetId: Long): List<TvV1SubtitleFont>
     suspend fun font(mediaAssetId: Long, index: Int): ByteArray

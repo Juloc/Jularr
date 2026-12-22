@@ -10,6 +10,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
@@ -42,8 +43,8 @@ class HttpTvV1SubtitleClientTest {
         served({ exchange, request ->
             bodies[request] = exchange.requestBody.bufferedReader().readText()
             when (request) {
-                "GET subtitles/s3?styled=true" -> exchange.answer(200, "[Script Info]".toByteArray(), "text/x-ssa; charset=utf-8")
-                "GET subtitles/s4/pictures" -> exchange.answer(200, byteArrayOf(1, 2, 3), "video/x-matroska")
+                "GET subtitles/s3?styled=true&positionMs=1500" -> exchange.answer(200, "[Script Info]".toByteArray(), "text/x-ssa; charset=utf-8")
+                "GET subtitles/s4/pictures?positionMs=0" -> exchange.answer(200, byteArrayOf(1, 2, 3), "video/x-matroska")
                 "GET fonts" -> exchange.answer(200, """[{"index":0,"name":"Sign.ttf","sizeBytes":4}]""")
                 "GET fonts/0" -> exchange.answer(200, byteArrayOf(9, 9, 9, 9), "font/ttf")
                 "PUT subtitles/s3/sync", "DELETE subtitles/s3/sync", "PUT subtitle-choice" -> exchange.answer(204, ByteArray(0))
@@ -55,8 +56,10 @@ class HttpTvV1SubtitleClientTest {
                 else -> exchange.answer(404, """{"code":"missing"}""")
             }
         }) { api ->
-            assertEquals("[Script Info]", api.styledText(7, "s3").toString(Charsets.UTF_8))
-            assertArrayEquals(byteArrayOf(1, 2, 3), api.pictures(7, "s4") { it.readBytes() })
+            val styled = api.styledText(7, "s3", 1500)
+            assertEquals("[Script Info]", styled.value.toString(Charsets.UTF_8))
+            assertNull(styled.untilMs)
+            assertArrayEquals(byteArrayOf(1, 2, 3), api.pictures(7, "s4", -5) { it.readBytes() }.value)
             assertEquals("Sign.ttf", api.fonts(7).single().name)
             assertEquals(4, api.font(7, 0).size)
             api.saveTiming(7, "s3", -250, 1.04)
@@ -68,6 +71,19 @@ class HttpTvV1SubtitleClientTest {
         assertEquals(-250, JSONObject(bodies.getValue("PUT subtitles/s3/sync")).getInt("offsetMs"))
         assertTrue(JSONObject(bodies.getValue("PUT subtitle-choice")).isNull("secondKey"))
         assertEquals("o1", JSONObject(bodies.getValue("POST subtitle-downloads")).getString("offerId"))
+    }
+
+    @Test fun aPartOfATrackSaysWhereItEnds() {
+        served({ exchange, request ->
+            exchange.responseHeaders.add("Jularr-Subtitle-Until", "300000")
+            val type = if (request.startsWith("GET subtitles/s3?positionMs=60000")) "text/vtt" else "video/x-matroska"
+            exchange.answer(200, "WEBVTT".toByteArray(), type)
+        }) { api ->
+            val text = api.text(7, "s3", 60_000)
+            assertEquals("WEBVTT", text.value)
+            assertEquals(300_000L, text.untilMs)
+            assertEquals(300_000L, api.pictures(7, "s4", 0) { it.readBytes() }.untilMs)
+        }
     }
 
     @Test fun anOlderServerAnswers404AndItsTracksSayNothingAboutTheNewFields() {

@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.subtitles
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +16,7 @@ import de.juloc.jularr.core.api.playbackextras.TvV1SubtitleClient
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.core.player.subtitles.SubtitleClock
 import de.juloc.jularr.core.player.subtitles.SubtitleTiming
+import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.player.RowAction
 import de.juloc.jularr.tv.player.SubtitlePanelData
 import kotlinx.coroutines.CancellationException
@@ -25,10 +27,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A held key changes the timing many times; the server hears of it once it rests. */
 private const val TIMING_REST_MS = 900L
+private const val FAILED_SHOWN_MS = 4_000L
 
 /**
  * The subtitles of one video: which tracks show, their timing, their look and the search. The film is never reopened
@@ -50,7 +56,7 @@ internal class TvSubtitles(
     private val clock = SubtitleClock(player.player)
     private val prefs = SubtitlePrefs(context)
     private val loader = SubtitleLoader(
-        context, mediaAssetId, extras, server,
+        context, mediaAssetId, server,
         onStyledResized = { clock.refresh() },
         onStyledFailure = { key -> showPlain(key) },
     )
@@ -83,7 +89,23 @@ internal class TvSubtitles(
         var key by mutableStateOf<String?>(null)
         var layer by mutableStateOf<SubtitleLayer?>(null)
         var job: Job? = null
+        /** The chosen track takes long to come. */
+        var isLoading by mutableStateOf(false)
     }
+
+    /** One call at a time for each track, also when it is chosen again while the old call still waits. */
+    private val calls = mutableMapOf<String, Mutex>()
+    private var hasFailed by mutableStateOf(false)
+    private var failedJob: Job? = null
+
+    /** The line at the subtitle's place while the first track is loading, or after one could not be loaded. */
+    val notice: Int?
+        get() = when {
+            hasFailed -> R.string.tv_player_subtitle_failed
+            slots[0].isLoading -> R.string.tv_player_subtitle_loading
+            else -> null
+        }
+    val isFirstLoading: Boolean get() = slots[0].isLoading
 
     val first: SubtitleLayer? get() = slots[0].layer
     val second: SubtitleLayer? get() = slots[1].layer
@@ -114,6 +136,7 @@ internal class TvSubtitles(
         appearance = appearance,
         server = features,
         search = search,
+        loading = slots.filter { it.isLoading }.mapNotNull { it.key }.toSet(),
     )
 
     /** True when the action was one of the subtitles'. */
@@ -186,6 +209,7 @@ internal class TvSubtitles(
     private fun show(index: Int, key: String?, shown: () -> Unit = {}) {
         val slot = slots[index]
         slot.job?.cancel()
+        slot.isLoading = false
         val before = slot.layer?.let { slot.key }
         val track = key?.let { wanted -> tracks.firstOrNull { it.key == wanted } }
         slot.key = track?.key
@@ -199,24 +223,35 @@ internal class TvSubtitles(
             return
         }
         slot.job = scope.launch {
+            var isShown = false
+            val refresh = SubtitleRefresh<SubtitleLayer>(
+                load = { at ->
+                    calls.getOrPut(track.key) { Mutex() }.withLock {
+                        val styled = index == 0 && appearance.keepOriginalStyle && track.key !in plain
+                        loader.load(track, styled, timings[track.key] ?: SubtitleTiming(), at)
+                    }
+                },
+                discard = SubtitleLayer::close,
+                position = { (timings[track.key] ?: SubtitleTiming()).trackTime(player.player.currentPosition.coerceAtLeast(0)) },
+                now = SystemClock::elapsedRealtime,
+            )
             try {
-                val styled = index == 0 && appearance.keepOriginalStyle && track.key !in plain
-                val layer = loader.load(track, styled, timings[track.key] ?: SubtitleTiming())
-                try {
-                    ensureActive()
-                } catch (cancel: CancellationException) {
-                    layer.close()
-                    throw cancel
+                refresh.run(onSlow = { if (isActive) slot.isLoading = it }) { layer ->
+                    // The timing may have been moved while the track was loading.
+                    layer.timing = timings[track.key] ?: SubtitleTiming()
+                    if (isShown) slot.layer?.let(layer::takeOver)
+                    layer.show(player.player.currentPosition.coerceAtLeast(0))
+                    replace(slot, layer)
+                    if (!isShown) shown()
+                    isShown = true
                 }
-                // The timing may have been moved while the track was loading.
-                layer.timing = timings[track.key] ?: SubtitleTiming()
-                replace(slot, layer)
-                shown()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
                 // The film goes on; the panel shows what still runs.
-                if (failure is AppApiException && failure.statusCode == 401) onUnauthorized()
+                ensureActive()
+                if (failure is AppApiException && failure.statusCode == 401) onUnauthorized() else showFailed()
+                if (isShown) return@launch
                 slot.key = before
                 if (before == null) {
                     replace(slot, null)
@@ -226,6 +261,15 @@ internal class TvSubtitles(
                     clock.refresh()
                 }
             }
+        }
+    }
+
+    private fun showFailed() {
+        failedJob?.cancel()
+        failedJob = scope.launch {
+            hasFailed = true
+            delay(FAILED_SHOWN_MS)
+            hasFailed = false
         }
     }
 

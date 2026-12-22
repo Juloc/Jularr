@@ -18491,6 +18491,14 @@
    "Search subtitles",
    "Untertitel suchen"
   ],
+  "tv.player_subtitle_loading": [
+   "Loading subtitles …",
+   "Untertitel werden geladen …"
+  ],
+  "tv.player_subtitle_failed": [
+   "The subtitles could not be loaded.",
+   "Untertitel konnten nicht geladen werden."
+  ],
   "tv.player_subtitle_original": [
    "Original style",
    "Original-Stil"

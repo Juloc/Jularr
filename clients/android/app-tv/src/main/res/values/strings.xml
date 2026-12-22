@@ -169,6 +169,8 @@
     <string name="tv_player_subtitle_sync_title">Synchronise subtitles</string>
     <string name="tv_player_appearance">Appearance</string>
     <string name="tv_player_subtitle_search">Search subtitles</string>
+    <string name="tv_player_subtitle_loading">Loading subtitles …</string>
+    <string name="tv_player_subtitle_failed">The subtitles could not be loaded.</string>
     <string name="tv_player_subtitle_original">Original style</string>
     <string name="tv_player_subtitle_display">Display</string>
     <string name="tv_player_subtitle_place">Place</string>

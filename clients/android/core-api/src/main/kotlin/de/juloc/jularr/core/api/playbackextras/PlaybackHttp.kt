@@ -12,7 +12,12 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URI
 
-internal class PlaybackAnswer(val body: ByteArray, val mediaType: String?) {
+/** Present while an answer holds only a part of a subtitle track: up to where it reaches. */
+private const val SUBTITLE_UNTIL_HEADER = "Jularr-Subtitle-Until"
+
+private fun HttpURLConnection.subtitleUntilMs(): Long? = getHeaderField(SUBTITLE_UNTIL_HEADER)?.toLongOrNull()
+
+internal class PlaybackAnswer(val body: ByteArray, val mediaType: String?, val untilMs: Long? = null) {
     fun text(): String = body.toString(Charsets.UTF_8)
 }
 
@@ -36,13 +41,18 @@ internal class PlaybackHttp(origin: String, private val tokens: DeviceTokenStore
         json: JSONObject? = null,
         limit: Int = 4 * 1024 * 1024,
         accept: String = "application/json, text/vtt",
-    ): PlaybackAnswer = call(method, path, json, accept, READ_TIMEOUT_MS) { connection, body ->
-        PlaybackAnswer(body.readBounded(limit), connection.contentType?.substringBefore(';')?.trim()?.lowercase())
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): PlaybackAnswer = call(method, path, json, accept, readTimeoutMs) { connection, body ->
+        PlaybackAnswer(
+            body.readBounded(limit),
+            connection.contentType?.substringBefore(';')?.trim()?.lowercase(),
+            connection.subtitleUntilMs(),
+        )
     }
 
     /** Hands the answer's body to [consume] while it arrives. */
-    suspend fun <T> stream(path: String, accept: String, readTimeoutMs: Int, consume: (InputStream) -> T): T =
-        call("GET", path, null, accept, readTimeoutMs) { _, body -> consume(body) }
+    suspend fun <T> stream(path: String, accept: String, readTimeoutMs: Int, consume: (InputStream, untilMs: Long?) -> T): T =
+        call("GET", path, null, accept, readTimeoutMs) { connection, body -> consume(body, connection.subtitleUntilMs()) }
 
     private suspend fun <T> call(
         method: String,
