@@ -69,6 +69,23 @@ await app.StartAsync();
 
 The roles and their permissions are the one table of SEC-03: a person has one role, a page and a service name a permission, `admin` holds all of them.
 
+## Base beside pages of the host's own (decision 911)
+
+A host that serves base next to pages it already has (one process, until the old pages are gone) runs base's middleware for base's requests only:
+
+```csharp
+builder.AddBase(MyAppHost.Options with { DataFolder = "/var/lib/myapp", PoolSize = 20 });
+var app = builder.Build();
+app.UseWhen(BaseApp.IsBaseRequest, branch => branch.UseBase());   // the old pages get none of base's headers or error pages
+app.MapRazorPages();                                              // the host's own
+app.MapBase();
+await app.StartBaseAsync();
+```
+
+`IsBaseRequest` is true for an endpoint base mapped (`BaseEndpoint.Is`) and under an own door of `BaseAppOptions.Doors`. It asks after routing: a `WebApplication` routes first by itself, a host that calls `UseRouting` calls it before the branch. Put nothing before the branch that reads or rewrites the forwarded headers. The branch does nothing for the host's requests: no header, no error boundary, no page for an unknown address, and the files of `wwwroot` (an own `icon.svg` or `sw.js` among them) are the host's to serve (`app.UseStaticFiles()`). Without the branch, base's endpoints answer 500. A path that both map is the host's to sort out.
+
+`DataFolder` is the data folder while `BASE_DATA` is not set. `PoolSize` caps each of base's two database pools (writes, reads), so base takes at most twice that; a `Maximum Pool Size` in `BASE_DB` wins.
+
 ## Parts in other assemblies (decision 791)
 
 An app that takes parts from a library of its own names the assemblies in `BaseAppOptions.PartAssemblies` (default empty: nothing changes). The base then finds the part's services (and tools), pages and small parts, texts (`texts/de.txt`, `texts/en.txt` embedded, a further language's file is optional in a part) and embedded files (`assets/...`, the `p/<Class>.css` beside a page too) exactly as in the app's own assembly. The order is the base, then the parts in list order, then the app.
