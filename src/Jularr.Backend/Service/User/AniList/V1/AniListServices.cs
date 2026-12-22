@@ -252,8 +252,8 @@ namespace Jularr.Backend.Service.User.AniList.V1
     }
 
     // A person sets "seen up to episode or volume N" for a title: AniList takes it first and at once, then Jularr follows in one batch (units up to N watched, later ones unwatched).
-    // A refusal by AniList leaves Jularr as it was.
-    [ServiceEndpoint("PUT", "/api/v1/works/{workId:long}/anilist")]
+    // A refusal by AniList leaves Jularr as it was; no transaction is held open while AniList answers.
+    [ServiceEndpoint("POST", "/api/v1/works/{workId:long}/anilist/progress")]
     public sealed class SetWorkAniListProgressV1 : UserService<WorkParametersV1, SetWorkAniListProgressDataV1>
     {
         private readonly AniListAccounts _accounts;
@@ -263,12 +263,12 @@ namespace Jularr.Backend.Service.User.AniList.V1
             _accounts = accounts;
         }
 
-        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkAniListV1>()];
         protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.self.update");
 
-        protected override async Task<IServiceOutput> OnUpdate()
+        protected override async Task<IServiceOutput> OnExecute()
         {
             var profileId = Auth.ProfileId!.Value;
             await Context.RequireAniListWorkAsync(new ProfileParameters(profileId), Parameters.WorkId, CancellationToken);

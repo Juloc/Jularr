@@ -496,7 +496,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, anilist.Mutations.Count);
 
             async Task<long> DoneAsync() => (long)(await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkId\" = 20 AND \"IsCompleted\""))!;
-            async Task<HttpResponseMessage> SetAsync(long workId, int progress) => await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + workId + "/anilist", new SetWorkAniListProgressDataV1(progress));
+            async Task<HttpResponseMessage> SetAsync(long workId, int progress) => await host.SendAsync(HttpMethod.Post, "/api/v1/works/" + workId + "/anilist/progress", new SetWorkAniListProgressDataV1(progress));
 
             // Set to 3: AniList gets 3 at once, episodes 1 to 3 are watched here and the rest stays as it was; the answer is the page's new state.
             using var three = await SetAsync(20, 3);
