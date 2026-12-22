@@ -15,7 +15,8 @@ internal static class MusicTracks
     {
         h.Use("listen-player.css");
         h.Use("music.css");
-        h.Open(Tag.Ol); h.Class("track-list music-tracks"u8); if (keys is not null) h.Class("with-keys"u8); h.Set(Attr.Id, "songs"); h.AttrT(Attr.AriaLabel, "music.songs");
+        // a list over several albums (it numbers by place) shows each song's cover, and a wide screen its album
+        h.Open(Tag.Ol); h.Class("track-list music-tracks"u8); if (numberByPlace) h.Class("with-covers"u8); if (keys is not null) h.Class("with-keys"u8); h.Set(Attr.Id, "songs"); h.AttrT(Attr.AriaLabel, "music.songs");
         var disc = 0;
         for (var i = 0; i < songs.Count; i++)
         {
@@ -33,15 +34,22 @@ internal static class MusicTracks
             if (song.IsPlayable && source is var (name, value)) h.Set(Attr.Data(name), value);
             h.Flag(Attr.Disabled);
             h.Open(Tag.Span); h.Class("track-number"u8);
-            h.Open(Tag.Span); h.Class("track-index"u8); h.Text(numberByPlace ? (i + 1).ToString(CultureInfo.InvariantCulture) : song.Number.ToString("0.##", CultureInfo.InvariantCulture)); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("track-index"u8);
+            if (!numberByPlace) h.Text(song.Number.ToString("0.##", CultureInfo.InvariantCulture));
+            else if (AudiobookPage.Cover(song.CoverUrl) is { } cover) { h.Open(Tag.Img); h.Set(Attr.Src, cover); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Close(Tag.Img); }
+            else Icon.Write(ref h, Ic.Music);
+            h.Close(Tag.Span);
             Icon.Write(ref h, Ic.Playing);
             h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("track-title"u8); h.Text(title);
             // outside an album a line says whose song it is
             if (numberByPlace && song.Artists.Count > 0) { h.Open(Tag.Span); h.Class("music-by"u8); h.Text(string.Join(", ", song.Artists)); h.Close(Tag.Span); }
             h.Close(Tag.Span);
+            if (numberByPlace) { h.Open(Tag.Span); h.Class("track-album"u8); h.Close(Tag.Span); }
             h.Open(Tag.Span); h.Class("track-time"u8); h.Text(!song.IsPlayable ? h.Plain("music.missing") : song.DurationMs is { } length ? AudiobookPage.Clock(length) : ""); h.Close(Tag.Span);
             h.Close(Tag.Button);
+            // a link cannot stand in the line's button: it lies over the empty column (music.css)
+            if (numberByPlace && keys is null) { h.Open(Tag.A); h.Class("music-album-link"u8); h.Set(Attr.Href, MusicAlbumPage.Path + song.AlbumWorkId.ToString(CultureInfo.InvariantCulture)); h.Set(Attr.Title, song.AlbumTitle); h.Text(song.AlbumTitle); h.Close(Tag.A); }
             if (keys is not null) { h.Open(Tag.Span); h.Class("music-keys"u8); keys(ref h, i); h.Close(Tag.Span); }
             else
             {

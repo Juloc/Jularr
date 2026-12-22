@@ -120,9 +120,12 @@ public sealed class MusicPlaylistPage(BaseSessionBridge bridge, ReadPlaylistV1 r
         if (playlist.IsOwn)
         {
             var self = MusicPlaylists.Of(playlist.Id);
-            actions.Add(new LinkButton(_edit ? self : self + "?edit=1", _edit ? "music.done" : "music.order", ButtonKind.Neutral) { IconName = _edit ? Ic.Check : Ic.Sort, Data = [("data-owner", "")], Size = ButtonSize.Large });
-            actions.Add(new LinkButton(self + "/edit", "music.rename", ButtonKind.Neutral) { IconName = Ic.Edit, Data = [("data-owner", "")], Size = ButtonSize.Large });
-            actions.Add(new LinkButton(self + "/delete", "music.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, Data = [("data-owner", "")], Size = ButtonSize.Large });
+            // in order mode the way out stands alone; everything else of the owner's is behind "More"
+            actions.Add(_edit ? new LinkButton(self, "music.done", ButtonKind.Neutral) { IconName = Ic.Check, Size = ButtonSize.Large }
+                : new Menu("music.more",
+                    MenuItem.Link("music.order", self + "?edit=1", Ic.Sort),
+                    MenuItem.Link("music.rename", self + "/edit", Ic.Edit),
+                    MenuItem.Link("music.delete", self + "/delete", Ic.Trash, danger: true)) { Kind = ButtonKind.Neutral });
         }
         h.Use("music.css");
         new CoverHead(AudiobookPage.Cover(playlist.CoverUrls.FirstOrDefault()), playlist.Name) { BackHref = MusicPlaylists.List, Sub = playlist.IsOwn ? null : playlist.OwnerName, Tags = tags, Actions = actions }.Write(ref h);

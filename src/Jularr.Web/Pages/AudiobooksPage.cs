@@ -30,6 +30,11 @@ public sealed class AudiobooksPage(BaseSessionBridge bridge, ReadAudiobookListV1
     private long? _series, _narrator;
     private int _number = 1;
     private bool _off;
+    private string _query = "", _sort = "";
+
+    // the order's address word, its text and its value; the first is the default
+    private static readonly (string Word, string Key, AudiobookListSort Order)[] Orders =
+        [("title", "music.sort.title", AudiobookListSort.Title), ("newest", "music.sort.newest", AudiobookListSort.Added), ("author", "audiobooks.sort.author", AudiobookListSort.Author)];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -37,13 +42,19 @@ public sealed class AudiobooksPage(BaseSessionBridge bridge, ReadAudiobookListV1
         _series = Id(c.Query("series"));
         _narrator = Id(c.Query("narrator"));
         _number = int.TryParse(c.Query("p"), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? Math.Clamp(number, 1, 100000) : 1;
+        _query = c.Query("q")?.Trim() is { Length: <= 100 } typed ? typed : "";
+        // a search from a view without one of its own is over the audiobooks
+        if (_query.Length > 0 && _tab is not ("books" or "plays") && _series is null && _narrator is null) _tab = "books";
+        _sort = Orders.FirstOrDefault(order => order.Word == c.Query("sort")).Word ?? Orders[0].Word;
+        var sort = Orders.First(order => order.Word == _sort).Order;
+        var search = _query.Length > 0 ? _query : null;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
         {
-            if (_series is not null || _narrator is not null) _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, narratorId: _narrator, seriesId: _series, sort: AudiobookListSort.Title), c.Ct);
-            else if (_tab == "books") _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, EditionFormat.Audiobook), c.Ct);
-            else if (_tab == "plays") _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, EditionFormat.AudioPlay), c.Ct);
+            if (_series is not null || _narrator is not null) _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, query: search, narratorId: _narrator, seriesId: _series, sort: sort), c.Ct);
+            else if (_tab == "books") _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, EditionFormat.Audiobook, search, sort: sort), c.Ct);
+            else if (_tab == "plays") _list = await ListAsync(new ReadAudiobookListParametersV1(_number, PageSize, EditionFormat.AudioPlay, search, sort: sort), c.Ct);
             else if (_tab == "series") _groups = (await readSeries.ExecuteAsync<PageResult<AudiobookGroupV1>>(new ReadAudiobookGroupsParametersV1(_number, PageSize), c.Ct)).Items;
             else if (_tab == "narrators") _groups = (await readNarrators.ExecuteAsync<PageResult<AudiobookGroupV1>>(new ReadAudiobookGroupsParametersV1(_number, PageSize), c.Ct)).Items;
             else
@@ -67,12 +78,20 @@ public sealed class AudiobooksPage(BaseSessionBridge bridge, ReadAudiobookListV1
         page.Title("audiobooks.title");
         if (_off) { page.Add(new EmptyState(Ic.Alert, "listen.off", "listen.off_text")); return; }
         var group = _series is not null || _narrator is not null;
-        page.Add(new Tabs("music.tabs",
+        var ordered = _tab is "books" or "plays" || group;
+        page.Add(new MediaListBar(Path, "music.tabs",
             new NavLink(Path, "music.tab.foryou", _tab.Length == 0 && !group),
             new NavLink(Path + "?tab=books", "audiobooks.title", _tab == "books"),
             new NavLink(Path + "?tab=plays", "audiobooks.plays", _tab == "plays"),
             new NavLink(Path + "?tab=series", "audiobooks.series", _tab == "series" || _series is not null),
-            new NavLink(Path + "?tab=narrators", "audiobooks.narrators", _tab == "narrators" || _narrator is not null)));
+            new NavLink(Path + "?tab=narrators", "audiobooks.narrators", _tab == "narrators" || _narrator is not null))
+        {
+            Query = _query,
+            Keep = _series is { } series ? [("series", series.ToString(CultureInfo.InvariantCulture))] : _narrator is { } narrator ? [("narrator", narrator.ToString(CultureInfo.InvariantCulture))]
+                : [("tab", _tab == "plays" ? "plays" : "books")],
+            TopBarSearch = true,
+            SortFields = ordered ? [.. Orders.Select(x => new MediaSortField(x.Key, Self() + "&sort=" + x.Word, x.Word == _sort))] : [],
+        });
         page.Add(new Compose((ref Html h) => { h.Use("music.css"); h.Open(Tag.Div); h.Class("music-start"u8); h.Close(Tag.Div); }));
         if (_tab is "series" or "narrators" && !group)
         {
@@ -104,13 +123,14 @@ public sealed class AudiobooksPage(BaseSessionBridge bridge, ReadAudiobookListV1
 
     private IComponent Nothing() => _number > 1
         ? new EmptyState(Ic.Headphones, "music.no_more", null, Self(), "music.first_page", Ic.Left)
+        : _query.Length > 0 ? new EmptyState(Ic.Headphones, "music.no_match", "music.no_match_text", Path + "?tab=" + _tab, "music.reset", Ic.Refresh)
         : new EmptyState(Ic.Headphones, "audiobooks.none", "audiobooks.none_text");
 
     private string Self() => _series is { } series ? Path + "?series=" + series.ToString(CultureInfo.InvariantCulture)
         : _narrator is { } narrator ? Path + "?narrator=" + narrator.ToString(CultureInfo.InvariantCulture)
         : Path + "?tab=" + _tab;
 
-    private string Next() => Self() + "&p=" + (_number + 1).ToString(CultureInfo.InvariantCulture);
+    private string Next() => Self() + "&sort=" + _sort + (_query.Length > 0 ? "&q=" + Uri.EscapeDataString(_query) : "") + "&p=" + (_number + 1).ToString(CultureInfo.InvariantCulture);
 
     // the name of the series or the narrator that is shown, taken from its recordings
     private IComponent GroupName() => new Compose((ref Html h) =>
@@ -136,15 +156,19 @@ public sealed class AudiobooksPage(BaseSessionBridge bridge, ReadAudiobookListV1
         h.Close(Tag.Div);
     });
 
+    // series as square cards, narrators round like the artists; each says how many it holds
     private IComponent Groups() => new Compose((ref Html h) =>
     {
         h.Use("music.css");
-        var word = _tab == "series" ? "?series=" : "?narrator=";
-        h.Open(Tag.Div); h.Class("music-albums"u8);
+        var narrators = _tab == "narrators";
+        var word = narrators ? "?narrator=" : "?series=";
+        var one = h.Plain("audiobooks.count_one");
+        var many = h.Plain("audiobooks.count");
+        h.Open(Tag.Div); h.Class(narrators ? "music-faces music-albums" : "music-albums");
         new MediaRow([.. _groups.Select(group => new MediaCard(group.Name, Path + word + group.Id.ToString(CultureInfo.InvariantCulture))
         {
             Image = AudiobookPage.Cover(group.CoverUrl),
-            Kind = group.Number.ToString(CultureInfo.InvariantCulture),
+            Kind = group.Number == 1 ? one : many.Replace("{n}", group.Number.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
             KindIcon = Ic.Headphones,
         })])
         { Wrap = true }.Write(ref h);

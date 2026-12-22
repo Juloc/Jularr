@@ -21,9 +21,10 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // recently played, the albums of the library and the artists
 [Budget(Calls = 3, Trips = 14)]
-[Page(Path, Permissions.Session)]
+[Page(Path, Permissions.Session, MaxBody = 2048)]
 public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRecent, ReadMusicAlbumsV1 readAlbums, ReadMusicGenresV1 readGenres, ReadMusicSongsV1 readSongs,
-    ReadMusicArtistsV1 readArtists, ReadPlaylistsV1 readPlaylists) : Page
+    ReadMusicArtistsV1 readArtists, ReadPlaylistsV1 readPlaylists,
+    ReadLikedSongsV1 readLiked, CreatePlaylistV1 create) : Page
 {
     public const string Path = "/music";
 
@@ -45,7 +46,7 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     private IReadOnlyList<MusicArtistItemV1> _artists = [];
     private IReadOnlyList<PlaylistV1> _playlists = [];
     private string _tab = "", _query = "", _genre = "", _sort = "";
-    private int _number = 1;
+    private int _number = 1, _liked;
     private bool _off;
 
     public override async ValueTask Load(PageContext c)
@@ -66,6 +67,7 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
             {
                 case "playlists":
                     _playlists = (await readPlaylists.ExecuteAsync<PageResult<PlaylistV1>>(new ReadPlaylistsParametersV1(_number, PageSize), c.Ct)).Items;
+                    if (_number == 1) _liked = (await readLiked.ExecuteAsync<PageResult<SongV1>>(new ReadLikedSongsParametersV1(1, SongPageSize), c.Ct)).Items.Count;
                     break;
                 case "albums":
                     var order = AlbumOrders.First(x => x.Word == _sort).Order;
@@ -91,6 +93,18 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         catch (SecurityException) { _off = true; }
     }
 
+    // "New playlist" of the playlists tab
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var name = form.Get("name").Trim();
+        if (name.Length is 0 or > 100) return PageResult.Redirect(Address("playlists"));
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
+        try { return PageResult.Redirect(MusicPlaylists.Of((await create.ExecuteAsync<CreatePlaylistResultV1>(new MusicParametersV1(), new CreatePlaylistDataV1(name), c.Ct)).PlaylistId)); }
+        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_access")); }
+        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("no_access")); }
+    }
+
     public override void Define(PageBody page)
     {
         page.Title("music.title");
@@ -102,7 +116,18 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         switch (_tab)
         {
             case "playlists":
+                page.Add(new Compose((ref Html h) =>
+                {
+                    h.Open(Tag.Div); h.Class("music-new"u8);
+                    new LinkButton(BottomSheet.Opener("new-playlist"), "music.playlist_new", ButtonKind.Primary) { IconName = Ic.Plus }.Write(ref h);
+                    h.Close(Tag.Div);
+                }));
                 page.Add(Playlists());
+                page.Add(new BottomSheet("new-playlist", "music.playlist_new", new Form(Path,
+                [
+                    new FormControl("name", "music.f.name", Form, ControlKind.Text, 100).Required(),
+                    new Compose((ref Html h) => { h.Open(Tag.Div); h.Class("sheet-foot"u8); new Button("music.create", ButtonKind.Primary).Write(ref h); h.Close(Tag.Div); }),
+                ])));
                 if (_playlists.Count == 0 && _number == 1) page.Add(new EmptyState(Ic.Music, "music.no_playlists", "music.no_playlists_text"));
                 page.Add(new Pager(_playlists.Count == PageSize ? Next() : null));
                 break;
@@ -245,26 +270,46 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         h.Close(Tag.Div);
     });
 
-    // the liked songs first, then the own playlists and the shared ones of others
+    // the liked songs first, then the own playlists and the shared ones of others; a playlist shows up to four covers
+    // (stopgap: base MediaCard with a picture of four)
     private IComponent Playlists() => new Compose((ref Html h) =>
     {
-        var cards = new List<MediaCard>();
-        if (_number == 1) cards.Add(new MediaCard(h.Plain("music.liked"), MusicLikedPage.Path) { KindIcon = "heart" });
+        h.Open(Tag.Ul); h.Class("music-lists"u8);
+        if (_number == 1)
+        {
+            var liked = h.Plain("music.songs_count").Replace("{n}", _liked < SongPageSize ? _liked.ToString(CultureInfo.InvariantCulture) : SongPageSize.ToString(CultureInfo.InvariantCulture) + "+", StringComparison.Ordinal);
+            ListCard(ref h, MusicLikedPage.Path, h.Plain("music.liked"), liked, null);
+        }
         foreach (var playlist in _playlists)
         {
             var count = h.Plain("music.songs_count").Replace("{n}", playlist.SongCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-            cards.Add(new MediaCard(playlist.Name, MusicPlaylists.Of(playlist.Id))
-            {
-                Image = AudiobookPage.Cover(playlist.CoverUrls.FirstOrDefault()),
-                Kind = playlist.IsOwn ? count : playlist.OwnerName + " · " + count,
-                KindIcon = Ic.Music,
-            });
+            ListCard(ref h, MusicPlaylists.Of(playlist.Id), playlist.Name, playlist.IsOwn ? count : playlist.OwnerName + " · " + count, playlist.CoverUrls);
         }
-        if (cards.Count == 0) return;
-        h.Open(Tag.Div); h.Class("music-albums"u8);
-        new MediaRow([.. cards]) { Wrap = true }.Write(ref h);
-        h.Close(Tag.Div);
+        h.Close(Tag.Ul);
     });
+
+    // without covers it is the liked songs: a filled heart on the accent colour
+    private static void ListCard(ref Html h, string href, string name, string line, IReadOnlyList<string>? covers)
+    {
+        h.Open(Tag.Li); h.Open(Tag.A); h.Class("card"u8); h.Set(Attr.Href, href);
+        h.Open(Tag.Span); h.Class("music-mosaic"u8);
+        if (covers is null) { h.Class("music-heart"u8); Icon.Write(ref h, "heart"); }
+        else if (covers.Count == 0) Icon.Write(ref h, Ic.Music);
+        else
+        {
+            if (covers.Count >= 4) h.Class("four"u8);
+            foreach (var cover in covers.Take(covers.Count >= 4 ? 4 : 1))
+            {
+                h.Open(Tag.Img); h.Set(Attr.Src, AudiobookPage.Cover(cover) ?? ""); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Close(Tag.Img);
+            }
+        }
+        h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("music-names"u8);
+        h.Open(Tag.B); h.Set(Attr.Title, name); h.Text(name); h.Close(Tag.B);
+        h.Open(Tag.Span); h.Text(line); h.Close(Tag.Span);
+        h.Close(Tag.Span);
+        h.Close(Tag.A); h.Close(Tag.Li);
+    }
 
     private static string ArtistAddress(long id) => MusicArtistPage.Path + id.ToString(CultureInfo.InvariantCulture);
 

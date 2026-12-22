@@ -78,14 +78,39 @@ public sealed class BookWishPage(BaseSessionBridge bridge, ReadWorkV1 read, Read
             {
                 h.Use("wish.css");
                 h.Open(Tag.P); h.Class("wish-book"u8); h.Text(work.CanonicalTitle); h.Close(Tag.P);
-                h.Open(Tag.Div); h.Class("wish-cards"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "wish.title");
-                Card(ref h, "ebook", Ic.Book, "wish.ebook", "wish.ebook_sub", true);
-                Card(ref h, "audio", Ic.Headphones, "wish.audio", "wish.audio_sub", false);
-                h.Close(Tag.Div);
+                Cards(ref h);
             }),
             new ActionBar(null, null, [new LinkButton(back, "common.cancel", ButtonKind.Quiet), new Button("wish.send", ButtonKind.Primary)]),
         ]));
     }
+
+    private static void Cards(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("wish-cards"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "wish.title");
+        Card(ref h, "ebook", Ic.Book, "wish.ebook", "wish.ebook_sub", true);
+        Card(ref h, "audio", Ic.Headphones, "wish.audio", "wish.audio_sub", false);
+        h.Close(Tag.Div);
+    }
+
+    /// <summary>The same choice as a dialog over the book's page (base's sheet: it opens by <c>#wish</c>, also without script); it posts to this page.</summary>
+    internal static IComponent Dialog(long workId, string title, string authors, string? cover) => new BottomSheet(Sheet, "wish.title", new Form(Of(workId),
+    [
+        new Compose((ref Html h) =>
+        {
+            h.Use("wish.css");
+            h.Open(Tag.Div); h.Class("wish-head"u8);
+            if (cover is not null) { h.Open(Tag.Img); h.Set(Attr.Src, cover); h.Set(Attr.Alt, ""); h.Close(Tag.Img); }
+            h.Open(Tag.Div); h.Open(Tag.B); h.Text(title); h.Close(Tag.B); h.Open(Tag.Span); h.Text(authors); h.Close(Tag.Span); h.Close(Tag.Div);
+            h.Close(Tag.Div);
+            Cards(ref h);
+            h.Open(Tag.Div); h.Class("sheet-foot"u8); h.Class("wish-foot"u8);
+            new LinkButton("#", "common.cancel", ButtonKind.Neutral).Write(ref h);
+            new Button("wish.send", ButtonKind.Primary).Write(ref h);
+            h.Close(Tag.Div);
+        }),
+    ]));
+
+    internal const string Sheet = "wish";
 
     private static void Card(ref Html h, string value, string icon, string key, string subKey, bool on)
     {

@@ -77,11 +77,38 @@ html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-li
 .music-tracks.with-keys .track-time { display: none; }
 .music-keys { display: flex; flex: none; gap: var(--s1); }
 .music-keys form { margin: 0; }
-/* a phone keeps the owner's keys of a playlist small and round */
-@media (max-width: 899px) {
-  .cover-head-actions:has([data-owner]) { flex-wrap: nowrap; gap: .375rem; }
-  .cover-head-actions:has([data-owner]) > [data-listen-playlist]:not([data-shuffle]) { flex: 1 1 auto; min-width: 0; padding-inline: .5rem; justify-content: center; }
-  .cover-head-actions > [data-owner], .cover-head-actions:has([data-owner]) > [data-shuffle] { flex: none; width: var(--control-h); padding: 0; justify-content: center; font-size: 0; }
-}
 /* an album the library lacks stands pale behind its plus */
 .music-albums .media-card:has(.media-plus) .media-pic img { opacity: .4; }
+/* the marker of these pages takes no room of its own */
+.music-start { display: none; }
+/* a list over several albums: a small cover in place of the number, on a wide screen the album in its own column */
+.music-tracks.with-covers .track { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.music-tracks.with-covers .track-album { display: none; }
+.with-covers .track-number { position: relative; width: 40px; height: 40px; }
+.with-covers .track-index { display: grid !important; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: var(--r-row); background: var(--surface-2); }
+.with-covers .track-index img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.with-covers .track.current .track-number > .icon { position: absolute; inset: 0; margin: auto; padding: 4px; border-radius: 50%; background: var(--surface-1); color: var(--accent-ink); }
+.music-album-link { display: none; }
+@media (min-width: 900px) {
+  .music-tracks.with-covers:not(.with-keys) .track { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 116px; }
+  .music-tracks.with-covers:not(.with-keys) .track-album { display: block; }
+  .music-tracks.with-covers:not(.with-keys) .track-title { padding-inline-end: 0; }
+  /* over the empty column: padding, cover and gap before the two equal columns */
+  .music-album-link { display: block; position: absolute; inset-inline-start: calc(50% - 31px); width: calc(50% - 111px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--text-s); text-decoration: none; }
+  .music-album-link:hover, .music-album-link:focus-visible { color: var(--accent-ink); text-decoration: underline; }
+}
+/* playlists: square pictures of up to four covers, the liked songs a filled heart on the accent colour */
+.music-new { display: flex; justify-content: flex-end; }
+.music-lists { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.music-lists a { display: grid; gap: var(--s2); height: 100%; margin: 0; padding: var(--s2); align-content: start; color: var(--text); text-decoration: none; }
+.music-mosaic { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-row); background: var(--surface-2); }
+.music-mosaic.four { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
+.music-mosaic img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.music-mosaic > .icon { width: 35%; height: 35%; color: var(--text-2); }
+.music-heart { background: var(--accent-fill); }
+.music-heart > .icon { color: var(--on-accent); fill: currentColor; }
+.music-lists .music-names > span { display: block; }
+@media (min-width: 900px) { .music-lists { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+.music-head-link { color: inherit; font-weight: 600; }
+.cover-head-actions > form { margin: 0; }
+.cover-head-actions > form > .btn { width: 100%; justify-content: center; }

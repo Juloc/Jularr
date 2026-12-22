@@ -7,3 +7,9 @@
 .wish-card span { color: var(--text-2); }
 .wish-card:has(input:checked) { border-color: var(--accent); }
 .wish-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* in the dialog: the book on top, the keys right under the cards */
+.wish-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
+.wish-head img { width: 56px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--r-row); }
+.wish-head > div { display: grid; min-width: 0; }
+.wish-head span { color: var(--text-2); font-size: var(--text-s); }
+.wish-foot { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }

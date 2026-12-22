@@ -18,8 +18,9 @@ namespace Jularr.Web.Pages;
 /// Open to every signed-in role: the backend checks its own right (<c>profile.media.read</c>) for the mapped account and shows a title only to a profile that may see it.
 /// </summary>
 // the mapped account, the title, its seasons and one season's episodes (or its files), the mark that it was opened; a catalog title opened for the first time takes its details once and is read again
-[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Trips = 10)]
-public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkAvailabilityV1 readFiles) : Page
+[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 2, Trips = 14)]
+public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkAvailabilityV1 readFiles,
+    ReadWorkCreditsV1 readCredits) : Page
 {
     public const string Path = "/title/";
 
@@ -28,6 +29,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     private WorkDetailsV1? _work;
     private IReadOnlyList<WorkSeasonV1> _seasons = [];
     private TitleNext? _next;
+    private string _authors = "";
     private string _back = DefaultBack;
 
     public override async ValueTask Load(PageContext c)
@@ -51,6 +53,9 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
                     _next = TitleHead.NextEpisode(await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(id, season), c.Ct));
             }
             else _next = TitleHead.NextFile((await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items);
+            // the request dialog of a book names who wrote it
+            if (work.MediaTypeId == MediaType.Book && work.IsRequestable)
+                _authors = string.Join(", ", (await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct)).Where(person => person.PersonRoleId == PersonRole.Author).Select(person => person.Name));
             _work = work;
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
@@ -66,18 +71,24 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         page.TitleOf(work.CanonicalTitle);
         page.WithoutHead();     // the banner is the head: the name stands once
         page.Add(new Compose((ref Html h) => Hero(work, h.Texts).Write(ref h)));
+        if (work.MediaTypeId == MediaType.Book && work.IsRequestable) page.Add(BookWishPage.Dialog(work.Id, work.CanonicalTitle, _authors, MediaCards.Image(work.PosterUrl)));
     }
 
     private MediaHero Hero(WorkDetailsV1 work, TextSet texts)
     {
         var old = "/Details/" + work.Id.ToString(CultureInfo.InvariantCulture);
         var plex = _next is null && Uri.TryCreate(work.PlexUrl, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps ? work.PlexUrl : null;
-        var main = _next is { } next ? TitleHead.Main(work, next, texts)
+        var book = work.MediaTypeId == MediaType.Book;
+        var ask = book ? BottomSheet.Opener(BookWishPage.Sheet) : old;
+        // a book's audiobook opens the new page and is "Hören"
+        var main = _next is { } heard && book && heard.Asset == MediaAssetType.Audio
+            ? new LinkButton(AudiobooksPage.Path + "/" + heard.AssetId.ToString(CultureInfo.InvariantCulture), heard.Started ? "title.listen_on_plain" : "title.hear", true) { IconName = Ic.Headphones }
+            : _next is { } next ? TitleHead.Main(work, next, texts)
             : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true }
-            : work.IsRequestable ? new LinkButton(work.MediaTypeId == MediaType.Book ? BookWishPage.Of(work.Id) : old, "title.request", true) { IconName = Ic.Plus } : null;
+            : work.IsRequestable ? new LinkButton(ask, "title.request", true) { IconName = Ic.Plus } : null;
         var more = new List<LinkButton>();
         if (work.TrailerKey is { Length: > 0 } trailer) more.Add(new LinkButton("https://www.youtube.com/watch?v=" + Uri.EscapeDataString(trailer), "title.trailer", ButtonKind.Neutral) { IconName = Ic.Video, NewTab = true });
-        if (work.IsRequestable && (_next is not null || plex is not null)) more.Add(new LinkButton(old, "title.request_missing", ButtonKind.Neutral) { IconName = Ic.Plus });
+        if (work.IsRequestable && (_next is not null || plex is not null)) more.Add(new LinkButton(ask, "title.request_missing", ButtonKind.Neutral) { IconName = Ic.Plus });
         more.Add(new LinkButton(old, "title.all", ButtonKind.Neutral) { IconName = Ic.List });
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {

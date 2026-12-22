@@ -4,6 +4,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
@@ -24,6 +25,7 @@ public sealed class MusicMissingAlbumPage(BaseSessionBridge bridge, ReadMusicArt
     private long _artist;
     private MusicArtistReleaseV1? _release;
     private bool _off;
+    private string _name = "";
 
     public static string Of(long artistId, string releaseGroupId) =>
         MusicArtistPage.Path + artistId.ToString(CultureInfo.InvariantCulture) + "/missing/" + Uri.EscapeDataString(releaseGroupId);
@@ -36,6 +38,7 @@ public sealed class MusicMissingAlbumPage(BaseSessionBridge bridge, ReadMusicArt
         try
         {
             var artist = await readArtist.ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(_artist), c.Ct);
+            _name = artist.Artist.Name;
             _release = artist.Missing.FirstOrDefault(release => release.ReleaseGroupId == c.Route("release"));
             if (_release is null) c.Fail(NotFound());
         }
@@ -72,14 +75,30 @@ public sealed class MusicMissingAlbumPage(BaseSessionBridge bridge, ReadMusicArt
         page.Add(new Compose((ref Html h) =>
         {
             h.Use("music.css");
-            var action = Of(_artist, release.ReleaseGroupId);
-            IComponent ask = new Compose((ref Html w) => PostButton.Write(ref w, action, "music.request", ButtonKind.Primary, Ic.Plus, false, TitleRequest.Fields(back)));
-            new CoverHead(MusicPage.Art(release.CoverUrl), release.Title)
-            {
-                BackHref = back,
-                Tags = release.FirstReleaseDate is { Length: >= 4 } date ? [date[..4]] : [],
-                Actions = [ask],
-            }.Write(ref h);
+            // the base's cover head with a link as its second line (stopgap: base CoverHead with a linked Sub)
+            var cover = MusicPage.Art(release.CoverUrl);
+            h.Open(Tag.Div); h.Class("cover-head"u8);
+            new CoverBackdrop(cover).Write(ref h);
+            h.Open(Tag.Div); h.Class("cover-head-back"u8); new BackLink(back).Write(ref h); h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("cover-head-picture"u8);
+            if (cover is not null) { h.Open(Tag.Img); h.Set(Attr.Src, cover); h.Set(Attr.Alt, ""); h.Close(Tag.Img); }
+            h.Close(Tag.Div);
+            h.Open(Tag.Div); h.Class("cover-head-names"u8);
+            h.Open(Tag.H1); h.Class("cover-head-title"u8); h.Text(release.Title); h.Close(Tag.H1);
+            h.Open(Tag.P); h.Class("cover-head-sub"u8); h.Open(Tag.A); h.Class("music-head-link"u8); h.Set(Attr.Href, back); h.Text(_name); h.Close(Tag.A); h.Close(Tag.P);
+            h.Close(Tag.Div);
+            h.Open(Tag.Ul); h.Class("cover-head-tags"u8);
+            h.Open(Tag.Li); h.T("music.kind." + (release.AlbumKindId ?? AlbumKind.Album).ToString().ToLowerInvariant()); h.Close(Tag.Li);
+            if (release.FirstReleaseDate is { Length: >= 4 } date) { h.Open(Tag.Li); h.Text(date[..4]); h.Close(Tag.Li); }
+            h.Close(Tag.Ul);
+            h.Open(Tag.Div); h.Class("cover-head-actions"u8);
+            new Form(Of(_artist, release.ReleaseGroupId),
+            [
+                .. TitleRequest.Fields(back).Select(field => new HiddenField(field.Name, field.Value)),
+                new Button("music.request", ButtonKind.Primary) { IconName = Ic.Plus, Size = ButtonSize.Large },
+            ]).Write(ref h);
+            h.Close(Tag.Div);
+            h.Close(Tag.Div);
         }));
     }
 }
