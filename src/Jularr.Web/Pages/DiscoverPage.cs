@@ -293,7 +293,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(Hero)]) { Seconds = 8 });
+        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id)))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
@@ -317,19 +317,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank,
         genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null);
-
-    private MediaHero Hero(DiscoverStoredItemV1 x)
-    {
-        var card = Card(x, false);
-        var genres = x.Genres ?? GenreWords.Of(x.GenreIds);
-        return new MediaHero(x.Title, "")
-        {
-            Compact = true, Image = MediaCards.Image(x.BackdropUrl, 1280), Poster = card.Image,
-            Rating = x.Rating is > 0 and { } rating ? MediaCards.OneDecimal(_texts, rating) : null,
-            Facts = [.. new[] { card.Kind, card.Year }.OfType<string>(), .. GenreWords.Shown(_texts, genres).Take(MediaCards.MostGenres)],
-            Primary = MediaCards.Primary(x) ?? new LinkButton(MediaCards.DetailsHref(x.Id), "explore.details", true),
-        };
-    }
 }
 
 // the account, who it is, its profile; on the start page the trending titles, the taste, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages

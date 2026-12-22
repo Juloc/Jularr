@@ -47,6 +47,29 @@ public sealed class MediaCardsTests
     }
 
     [Fact]
+    public void TheBannerTellsWhatItIsAndHasTheKeyThatFitsBesideDetails()
+    {
+        DiscoverStoredItemV1 Trend(MediaAvailabilityState state, MediaStateType request, long? asset) => new(7, MediaType.Movie, null, "Made Up", 2020, null, 7.84m, request, false, state, 0, 1, [], [], ProgressStateType.NotStarted, 0,
+            "A made-up story. (Source: Somewhere)", null, 101, null, null, null, asset, asset is null ? null : MediaAssetType.Video, null, null, null, null, null, null, null, [Genre.Drama, Genre.Crime, Genre.Thriller]);
+        var here = MediaCards.Hero(Trend(MediaAvailabilityState.Available, MediaStateType.Available, 9), De, "/Details/7");
+        Assert.Equal(["Film", "2020", "Drama", "Krimi"], here.Facts);
+        Assert.Equal("7,8", here.Rating);
+        Assert.NotNull(here.Secondary);
+        // requested already: nothing to do but look, so "Details" is the one key
+        Assert.Null(MediaCards.Hero(Trend(MediaAvailabilityState.Requested, MediaStateType.Requested, null), De, "/Details/7").Secondary);
+        Assert.NotNull(MediaCards.Hero(Trend(MediaAvailabilityState.Missing, MediaStateType.NotRequested, null), De, "/Details/7").Secondary);
+    }
+
+    [Fact]
+    public void ALongDescriptionEndsAtASentenceOrAWholeWord()
+    {
+        Assert.Equal("One two.", MediaCards.Short(" One\ntwo. ", 20));
+        Assert.Equal("The first sentence is here.", MediaCards.Short("The first sentence is here. The second one goes on and on.", 40));
+        Assert.Equal("Words without an end that go…", MediaCards.Short("Words without an end that go, on and on", 31));
+        Assert.Equal("A version 2.5 of the thing with…", MediaCards.Short("A version 2.5 of the thing with more words", 34));
+    }
+
+    [Fact]
     public void ASelectedCardHasItsBoxAndNoAvailabilityTag()
     {
         var card = MediaCards.Card(Title(MediaType.Movie, ProgressStateType.NotStarted), De, false, "/Details/7", null, selected: true);

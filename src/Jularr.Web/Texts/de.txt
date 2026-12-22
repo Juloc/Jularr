@@ -420,6 +420,7 @@ card.action.play = Abspielen
 card.action.continue_reading = Weiterlesen
 card.action.read = Lesen
 card.action.listen = Hören
+card.action.request = Anfragen
 calendar.state.library = In der Bibliothek
 calendar.state.requested = Angefragt
 calendar.state.watchlist = Auf der Merkliste

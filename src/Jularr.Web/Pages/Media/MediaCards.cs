@@ -192,8 +192,8 @@ public static class MediaCards
         return new MediaItem(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
-            Rating = x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null,
-            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = x.Overview,
+            Rating = Rating(x, texts),
+            Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
             Facts = Facts(x, texts), Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
@@ -201,6 +201,38 @@ public static class MediaCards
             Heart = heart,
         };
     }
+
+    // two to three lines on a wide screen, three to four on a phone
+    private const int BannerText = 170;
+
+    /// <summary>The banner of a title: rating, kind, year, at most two genres, the start of its description, the key that fits (play, read or listen to what is here; request what is not) and "Details".
+    /// The request key opens the details, where the request is made: base's banner has links only.</summary>
+    public static MediaHero Hero(DiscoverStoredItemV1 x, TextSet texts, string detailsHref)
+    {
+        var main = Primary(x) ?? (Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits).Availability == MediaAvailability.Requestable
+            ? new LinkButton(detailsHref, "card.action.request", ButtonKind.Primary) { IconName = Ic.Plus } : null);
+        return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
+        {
+            Compact = true, Image = Image(x.BackdropUrl, 1280), Poster = Image(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
+            Primary = main ?? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary), Secondary = main is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
+        };
+    }
+
+    /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than half of it, else cut with "…".</summary>
+    internal static string Short(string text, int longest)
+    {
+        text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length <= longest) return text;
+        var cut = text[..(longest + 1)];
+        var end = cut.LastIndexOfAny(['.', '!', '?']);
+        while (end > 0 && end + 1 < cut.Length && cut[end + 1] != ' ') end = cut.LastIndexOfAny(['.', '!', '?'], end - 1);
+        if (end > longest / 2 && end < longest) return cut[..(end + 1)];
+        var word = cut.LastIndexOf(' ');
+        return cut[..(word > 0 ? word : longest)].TrimEnd(' ', ',', ';', ':', '-', '–') + "…";
+    }
+
+    private static string? Rating(LibraryItemV1 x, TextSet texts) => x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null;
 
     /// <summary>A started title as a list item, with the same line and share as its card.</summary>
     public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null) => new(x.Title, detailsHref)

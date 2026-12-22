@@ -420,6 +420,7 @@ card.action.play = Play
 card.action.continue_reading = Continue reading
 card.action.read = Read
 card.action.listen = Listen
+card.action.request = Request
 calendar.state.library = In the library
 calendar.state.requested = Requested
 calendar.state.watchlist = On the watchlist
