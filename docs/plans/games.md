@@ -20,7 +20,7 @@ The state below was read from the code, not from running it.
 ## Traps to repair first
 
 1. **Saves mix between people.** Every person in one browser shares EmulatorJS's save folder. A person who starts a game for the first time goes on with the save of whoever played before, and it is stored as their own.
-2. **Saves vanish with the file.** A save hangs on the file's asset. Taking a file off its game to correct a match, deleting a missing file, or removing and adding the library again deletes every person's saves of it. A file renamed outside Jularr leaves its saves behind.
+2. **Saves vanish with the file.** Repaired (B2): a save is kept when its file, asset, game or library folder goes, and is found again when the same ROM comes back (see Model).
 3. **The last save wins.** An older save sent by a second device overwrites a newer one, and there is no earlier version to go back to.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
 5. **A game download that needs a person cannot be settled.** The import by hand accepts only videos and books, so a game always ends in an error. A PC game made of `setup.exe` and `.bin`, or a loose Mega Drive `.md`, is not placed by itself either.
@@ -33,7 +33,7 @@ The state below was read from the code, not from running it.
 
 - **Game:** the work, as today. **Release:** the work's version with its platform; new: region and revision, read from the verified name, else from the file name, so two files of one game can be told apart.
 - **File set:** a release has one or more files in order (disc 1, disc 2; `.cue` with its `.bin`). It is started, moved, renamed and deleted as one.
-- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again. The last versions are kept, and a save names the version it was made from: two devices that both went on leave both versions, and the person chooses.
+- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again: the save linked to the asset, else one of the same platform and hash, else one of the same platform and file name where a hash is unknown and the game is the same or gone. The last versions are kept, and a save names the version it was made from: two devices that both went on leave both versions, and the person chooses.
 - **Play session:** person, release, start and length. "Continue", "recently played" and the statistics per period come from it. Finished is set by the person.
 - **System:** the one list `GameRomMatching.Systems` says name, file types, emulator and, later, needed BIOS files. No separate runtime registry (#800): there is one runtime, and a second one would be the time to add it.
 - **BIOS files:** given by the admin, checked by hash, kept outside the libraries. Jularr never searches or downloads them.
@@ -45,7 +45,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | | Slice | Page |
 | --- | --- | --- |
 | B1 | Saves per person in a shared browser (trap 1) | no |
-| B2 | Saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
+| B2 | Built: saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
 | B3 | Earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
 | B4 | The platform follows the file; region and revision per release; a renamed ROM is known again by its hash (trap 4) | no |
 | A1 | Import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5) | no |
@@ -94,7 +94,7 @@ What the frame needs:
 
 | | Slice | Page |
 | --- | --- | --- |
-| P1 | Saves hang on person, game, platform and ROM (B2) | no |
+| P1 | Built: saves hang on person, game, platform and ROM (B2) | no |
 | P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
 | P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
 | P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |

@@ -325,18 +325,16 @@ namespace Jularr.Backend.Service.User.Game.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
+            // The save that belongs to this asset, also one kept from an earlier file of the same ROM.
             var sql = new SqlStatement();
-            sql.Statement =
+            sql.Statement = GamePlayLogic.SaveOfAsset +
                 """
                 SELECT
                     save."Data",
                     save."UpdatedAt"
                 FROM
-                    "GameSaves" AS save
-                WHERE
-                    save."ProfileId" = @ProfileId
-                    AND save."MediaAssetId" = @MediaAssetId
-                    AND save."GameSaveTypeId" = @GameSaveTypeId;
+                    fitting
+                    JOIN "GameSaves" AS save ON save."Id" = fitting."Id";
                 """;
             sql.Parameters.Add(new GameSaveLookupData(Auth.ProfileId!.Value, Parameters.MediaAssetId, Parameters.GameSaveTypeId));
             return await Context.ReadSql.ReadRequiredAsync<GameSaveV1>(sql, CancellationToken);

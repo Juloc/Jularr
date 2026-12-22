@@ -177,7 +177,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "GameReleases" ("WorkVersionId", "GamePlatformId") VALUES (1, 11);
                 INSERT INTO "GameRomCatalogs" ("Id", "Name", "GamePlatformId", "ImportedAt") VALUES (1, 'Example', 12, now());
                 INSERT INTO "GameRoms" ("Sha1", "GameRomCatalogId", "Name") VALUES ('{sha}', 1, 'Example Quest');
-                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") VALUES (1, 'media', 3, '/media', FALSE);
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'media', 3, '/media', FALSE);
                 INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Games', 7, 1, 'Games');
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "Sha1")
                 VALUES (1, 'Retro/eq.sfc', 1, now(), 1, now(), NULL), (1, 'eq.gba', 1, now(), 2, now(), '{sha}'), (1, 'Retro/bare.bin', 1, now(), 3, now(), NULL);
