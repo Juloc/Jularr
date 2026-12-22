@@ -29,7 +29,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Head with a cover", "CoverHead: the head of a page about one thing with a picture (an album, an audiobook). The picture blurred and dimmed is the ground; the way back, the picture, the name, a second line, tags, on a wide screen a few lines of text and the actions stand on it. On a phone the actions stand under the ground. CoverBackdrop alone is the same ground for a full-screen player.", typeof(CoverHead), typeof(CoverBackdrop))]
+    [Example("Frame", "Head with a cover", "CoverHead: the head of a page about one thing with a picture (an album, an audiobook). The picture blurred and dimmed is the ground; the way back, the picture, the name, a second line, tags, on a wide screen a few lines of text and the actions stand on it. On a phone the actions stand under the ground. CoverBackdrop alone is the same ground for a full-screen player.", typeof(CoverHead), typeof(CoverBackdrop))]
     private static IComponent CoverHeadExample()
     {
         // show
@@ -42,7 +42,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Tracks and chapters", "TrackList: flat lines of number, name and time. The one that plays has a soft plate and a bar mark in place of its number, the heard ones are quieter. A line is a button that is off until the app's script turns it on, so it looks the same and does nothing without script. TrackList.Template writes one empty line in a template for a script that fills a list.", typeof(TrackList), typeof(Track))]
+    [Example("Forms", "Tracks and chapters", "TrackList: flat lines of number, name and time. The one that plays has a soft plate and a bar mark in place of its number, the heard ones are quieter. A line is a button that is off until the app's script turns it on, so it looks the same and does nothing without script. TrackList.Template writes one empty line in a template for a script that fills a list.", typeof(TrackList), typeof(Track))]
     private static IComponent TrackListExample()
     {
         // show
@@ -52,6 +52,20 @@ internal static partial class CatalogueExamples
             new Track(2, "A window disappears", "noch 17:22") { State = TrackState.Current },
             new Track(3, "A chapter with a very long name that is cut at the end of its line on a phone", "25:08"),
         ]);
+        // end
+    }
+
+    [Example("Building blocks", "Inline change", "The new text with only the part that changed marked: the start and the end both texts share stay plain, the differing middle is in a mark (a rename marks only \" [1080p]\"). ShowOld writes the old text and marks what was taken out; equal texts are plain; text is always encoded.", typeof(InlineChange))]
+    private static IComponent InlineChangeExample()
+    {
+        // show
+        const string before = "Film (2020).mkv";
+        const string after = "Film (2020) [1080p].mkv";
+        return new El(Tag.Div,
+            new El(Tag.P, new InlineChange(before, after)),
+            new El(Tag.P, new InlineChange("Film [720p].mkv", "Film [1080p].mkv") { ShowOld = true }),
+            new El(Tag.P, new InlineChange(before, before)),
+            new El(Tag.P, new InlineChange("a < b", "a <b> & c"))).Class("stack");
         // end
     }
 

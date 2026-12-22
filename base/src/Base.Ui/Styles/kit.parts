@@ -76,3 +76,4 @@ Components/TickCell/TickCell.css
 Components/MainSide/MainSide.css
 Components/Flag/Flag.css
 Components/LanguageFlags/LanguageFlags.css
+Components/InlineChange/InlineChange.css

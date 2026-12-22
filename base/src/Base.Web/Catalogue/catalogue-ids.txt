@@ -88,6 +88,7 @@ hub-sign-in-in-a-frame-of-another-site
 hub-sign-in-in-its-own-window
 icons
 icons-of-the-machine-and-the-day
+inline-change
 item-bar-over-the-pages-of-one-thing
 item-page
 job-panel
