@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Library;
@@ -22,7 +23,8 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         public ReadDiscoverStoredDataV1(string[]? scopeSlugs = null, DiscoverFeedType? discoverFeedTypeId = null, Genre[]? genreIds = null, Genre[]? excludedGenreIds = null,
             int? releaseYearFrom = null, int? releaseYearTo = null, decimal? minimumRating = null, DiscoverAvailabilityType[]? discoverAvailabilityTypeIds = null, string? query = null,
-            string[]? audioLanguages = null, string[]? subtitleLanguages = null, ProgressStateType? progressStateId = null, DiscoverSort? discoverSortId = null, bool isReversed = false, int page = 1)
+            string[]? audioLanguages = null, string[]? subtitleLanguages = null, ProgressStateType? progressStateId = null, DiscoverSort? discoverSortId = null, bool isReversed = false, int page = 1,
+            bool includeDetails = false, long[]? workIds = null)
         {
             ScopeSlugs = scopeSlugs ?? [];
             DiscoverFeedTypeId = discoverFeedTypeId;
@@ -39,6 +41,8 @@ namespace Jularr.Backend.Data.User.Discover.V1
             DiscoverSortId = discoverSortId;
             IsReversed = isReversed;
             Page = page;
+            IncludeDetails = includeDetails;
+            WorkIds = workIds ?? [];
         }
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.ScopeSlugs))]
@@ -83,6 +87,13 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.Page))]
         public int Page { get; }
+
+        // Also what a row says about a title (the library's details).
+        public bool IncludeDetails { get; }
+
+        // Only these titles of the stored ones; empty for all.
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
+        public long[] WorkIds { get; }
     }
 
     // A title with everything its card shows: the library's card of it and, on top, the backdrop and the genres.
@@ -93,6 +104,19 @@ namespace Jularr.Backend.Data.User.Discover.V1
             int progressPercent, string? backdropUrl, Genre[] genreIds)
             : base(id, mediaTypeId, mediaSubtypeId, title, releaseYear, posterUrl, rating, mediaStateTypeId, isWatchlisted, availabilityStateId, availableUnits, monitoredUnits, audioLanguages,
                 subtitleLanguages, progressStateId, progressPercent)
+        {
+            BackdropUrl = backdropUrl;
+            GenreIds = genreIds;
+        }
+
+        [JsonConstructor]
+        public DiscoverStoredItemV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, int? releaseYear, string? posterUrl, decimal? rating, MediaStateType mediaStateTypeId,
+            bool isWatchlisted, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, string[] audioLanguages, string[] subtitleLanguages, ProgressStateType progressStateId,
+            int progressPercent, string? overview, string[]? genres, int? runtimeMinutes, int? seasonCount, int? unitCount, DateTime? addedAt, long? playAssetId, MediaAssetType? playAssetTypeId,
+            WorkUnitType? playUnitTypeId, decimal? playUnitNumber, decimal? playParentUnitNumber, long? positionMs, long? durationMs, decimal? progression, string? backdropUrl, Genre[] genreIds)
+            : base(id, mediaTypeId, mediaSubtypeId, title, releaseYear, posterUrl, rating, mediaStateTypeId, isWatchlisted, availabilityStateId, availableUnits, monitoredUnits, audioLanguages,
+                subtitleLanguages, progressStateId, progressPercent, overview, genres, runtimeMinutes, seasonCount, unitCount, addedAt, playAssetId, playAssetTypeId, playUnitTypeId, playUnitNumber,
+                playParentUnitNumber, positionMs, durationMs, progression)
         {
             BackdropUrl = backdropUrl;
             GenreIds = genreIds;

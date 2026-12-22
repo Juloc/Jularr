@@ -5,15 +5,16 @@ namespace Jularr.Backend.Service.User.Library.V1
     {
         public const string Columns =
             $$"""
-            (
+            coalesce((
                 SELECT fact."Value" FROM "WorkMetadataFacts" AS fact
                 WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Overview'
                 ORDER BY fact."IsManual" DESC LIMIT 1
-            ) AS "Overview",
+            ), work."Overview") AS "Overview",
             nullif(ARRAY({{WorkCardFilters.Genres}}), '{}') AS "Genres",
             CASE WHEN work."MediaTypeId" IN (1, 2) THEN coalesce(
                 play."UnitRuntimeMinutes",
                 work."RuntimeMinutes",
+                work."DurationMinutes",
                 (
                     SELECT episode."RuntimeMinutes" FROM "WorkUnits" AS episode
                     WHERE episode."WorkId" = work."Id" AND episode."WorkUnitTypeId" = 2 AND episode."RuntimeMinutes" IS NOT NULL
@@ -22,7 +23,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                 CASE WHEN play."FileDurationMs" >= 60000 THEN least(1440, round(play."FileDurationMs" / 60000.0)) END
             )::integer END AS "RuntimeMinutes",
             unitTotals."SeasonCount",
-            unitTotals."UnitCount",
+            -- a title whose units Jularr does not hold has the count its catalog knows
+            coalesce(unitTotals."UnitCount", CASE work."MediaTypeId" WHEN 2 THEN work."Episodes" WHEN 3 THEN work."Volumes" END) AS "UnitCount",
             (
                 SELECT min(added."CreatedAt")
                 FROM "MediaAssets" AS asset

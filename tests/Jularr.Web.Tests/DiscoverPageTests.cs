@@ -153,6 +153,47 @@ public sealed class DiscoverPageTests
         await app.StopAsync();
     }
 
+    // 130 more films kept whole, every one well rated: the first two are comedies with a description
+    private const string Many = """
+        INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl", "Rating", "Votes", "GenreIds", "Overview")
+            SELECT 1000 + n, 1, 'Ranked ' || n, 'tmdb_movie', 'https://images.example.com/' || n || '.jpg', 9.0 - n * 0.01, 1000,
+                CASE WHEN n <= 2 THEN '{3}'::smallint[] ELSE '{1}'::smallint[] END, CASE WHEN n <= 2 THEN 'A made-up description.' END
+            FROM generate_series(1, 130) AS n;
+        INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'tmdb_movie', "Id"::text FROM "Works" WHERE "Id" > 1000;
+        """;
+
+    [Fact]
+    public async Task AFilterOrderOrListIsOnePagedGridAndTopEndsAtAHundred()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending, Many);
+        await using var owner = app;
+
+        var (_, comedies) = await DownloadsPageTests.GetAsync(app, "/discover/filme?genre=Comedy&view=liste", member);
+        Assert.Contains("Ranked 1<", comedies);
+        Assert.DoesNotContain("Ranked 3<", comedies);
+        Assert.Contains("A made-up description.", comedies);
+        Assert.Contains("Comedy", comedies);
+        Assert.DoesNotContain("hero-carousel", comedies);
+
+        var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=top", member);
+        Assert.Contains("Ranked 48<", top);
+        Assert.DoesNotContain("Ranked 49<", top);
+        Assert.Contains("/discover-rows?kind=filme&amp;list=top&amp;p=2", top);
+
+        // the third page holds the hundredth title and no pager after it
+        var (status, last) = await DownloadsPageTests.GetAsync(app, "/discover-rows?kind=filme&list=top&p=3", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Ranked 100<", last);
+        Assert.DoesNotContain("Ranked 101<", last);
+        Assert.DoesNotContain("p=4", last);
+
+        var (_, byName) = await DownloadsPageTests.GetAsync(app, "/discover/filme?sort=name", member);
+        Assert.Contains("A Plain Trending Film", byName);
+        Assert.Contains("class=\"media-wrap\"", byName);
+        await app.StopAsync();
+    }
+
     [Fact]
     public async Task AnAnonymousPersonSeesNoTitle()
     {

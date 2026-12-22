@@ -13,7 +13,7 @@ namespace Jularr.Backend.Data.Logic.Media
     internal sealed class DiscoverStoredQueryData : BaseData
     {
         public DiscoverStoredQueryData(string shelves, Genre[] genreIds, Genre[] excludedGenreIds, int? releaseYearFrom, int? releaseYearTo, string? searchTerms,
-            ProgressStateType? progressStateId, int topVotes, DateOnly newSince, DateOnly day)
+            ProgressStateType? progressStateId, int topVotes, DateOnly newSince, DateOnly day, long[]? workIds = null)
         {
             Shelves = shelves;
             GenreIds = genreIds;
@@ -25,7 +25,11 @@ namespace Jularr.Backend.Data.Logic.Media
             TopVotes = topVotes;
             NewSince = newSince;
             Day = day;
+            WorkIds = workIds ?? [];
         }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.WorkIds))]
+        public long[] WorkIds { get; }
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Shelves))]
         public string Shelves { get; }

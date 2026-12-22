@@ -43,7 +43,7 @@ namespace Jularr.Backend.Logic.Media
 
             var sql = new SqlStatement { DisableJit = true, Page = page };
             sql.Statement = WorkCardProjection.Page(Candidates(data), """EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId)""",
-                extraColumns:
+                data.IncludeDetails,
                 """
                 coalesce((
                     SELECT fact."Value" FROM "WorkMetadataFacts" AS fact
@@ -53,7 +53,7 @@ namespace Jularr.Backend.Logic.Media
                 work."GenreIds"
                 """);
             sql.Parameters.Add(new DiscoverStoredQueryData(JsonSerializer.Serialize(shelves), data.GenreIds, data.ExcludedGenreIds, data.ReleaseYearFrom, data.ReleaseYearTo, terms,
-                data.ProgressStateId, ExternalWorkLogic.TopVotes, today.AddDays(-ExternalWorkLogic.NewWithinDays), today));
+                data.ProgressStateId, ExternalWorkLogic.TopVotes, today.AddDays(-ExternalWorkLogic.NewWithinDays), today, data.WorkIds));
             sql.Parameters.Add(new WorkFactFilterData([], [], data.AudioLanguages, data.SubtitleLanguages, data.MinimumRating));
             sql.Parameters.Add(new ProfileParameters(profileId));
             sql.Parameters.Add(LanguageCodes.Aliases);
@@ -223,6 +223,8 @@ namespace Jularr.Backend.Logic.Media
             if (data.ReleaseYearFrom is not null) conditions.Add("""AND work."ReleaseYear" >= @ReleaseYearFrom""");
             if (data.ReleaseYearTo is not null) conditions.Add("""AND work."ReleaseYear" <= @ReleaseYearTo""");
             if (data.Query is not null) conditions.Add("""AND work."SearchText" @@ to_tsquery('simple', @SearchTerms)""");
+
+            if (data.WorkIds.Length > 0) conditions.Add("""AND work."Id" = ANY(@WorkIds)""");
 
             var wanted = data.DiscoverAvailabilityTypeIds.Distinct().ToArray();
             if (wanted.Length > 0)
