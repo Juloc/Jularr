@@ -50,7 +50,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
                 if (TitleHead.CurrentSeason(_seasons) is { } season)
                     _next = TitleHead.NextEpisode(await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(id, season), c.Ct));
             }
-            else _next = TitleHead.NextFile((await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: PageRequest.MaximumPageSize), c.Ct)).Items);
+            else _next = TitleHead.NextFile((await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: Jularr.Backend.Data.PageRequest.MaximumPageSize), c.Ct)).Items);
             _work = work;
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
