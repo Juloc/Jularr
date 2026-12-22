@@ -56,7 +56,7 @@ namespace Jularr.Backend.Logic.Playback
                 if (split < 1 || !int.TryParse(entry.AsSpan(0, split), NumberStyles.None, CultureInfo.InvariantCulture, out var button)
                     || !Buttons.Contains(button) || !seen.Add(button) || !names.Contains(entry[(split + 1)..]))
                 {
-                    throw new DataValidationException(field, "invalid_format");
+                    throw new DataValidationException(field, "invalid_value");
                 }
             }
         }
