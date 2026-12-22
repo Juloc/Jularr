@@ -220,9 +220,9 @@ namespace Jularr.Backend.Data.User.Request.V1
     }
 
     // Options of a running request; what is left out stays.
-    public sealed class UpdateRequestDataV1 : BaseData
+    public sealed class UpdateOwnRequestDataV1 : BaseData
     {
-        public UpdateRequestDataV1(string language)
+        public UpdateOwnRequestDataV1(string language)
         {
             Language = language;
         }

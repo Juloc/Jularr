@@ -303,7 +303,7 @@ namespace Jularr.Backend.Service.User.Request.V1
     }
 
     [ServiceEndpoint("PUT", "/api/v1/requests/{acquisitionRequestId:long}")]
-    public sealed class UpdateOwnRequestV1 : UserService<RequestParametersV1, UpdateRequestDataV1>
+    public sealed class UpdateOwnRequestV1 : UserService<RequestParametersV1, UpdateOwnRequestDataV1>
     {
         private readonly AcquisitionSearchSignal _searchSignal;
         private bool _searchesNow;

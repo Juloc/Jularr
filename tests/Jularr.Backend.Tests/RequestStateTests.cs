@@ -91,20 +91,20 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 1, 'Movie');
                 INSERT INTO "AcquisitionRequests" ("Id", "WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId") VALUES (900, 10, 202, 42, 1);
                 """);
-            using var anonymous = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/900", new UpdateRequestDataV1("ja"));
+            using var anonymous = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/900", new UpdateOwnRequestDataV1("ja"));
             Assert.AreNotEqual(HttpStatusCode.OK, anonymous.StatusCode);
 
             using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
             using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
             Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
 
-            using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/900", new UpdateRequestDataV1("ja"));
+            using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/900", new UpdateOwnRequestDataV1("ja"));
             Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\" WHERE \"ContentLanguage\" IS NOT NULL"));
 
             using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/works/10/requests", new CreateRequestDataV1(1));
             var request = (await created.Content.ReadFromJsonAsync<CreateRequestResultV1>())!;
-            using var changed = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/" + request.Id, new UpdateRequestDataV1("jpn"));
+            using var changed = await host.SendAsync(HttpMethod.Put, "/api/v1/requests/" + request.Id, new UpdateOwnRequestDataV1("jpn"));
             Assert.AreEqual(HttpStatusCode.OK, changed.StatusCode, await changed.Content.ReadAsStringAsync());
             using var own = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
             Assert.AreEqual("ja", (await own.Content.ReadFromJsonAsync<RequestStateV1>())!.SearchLanguage);
