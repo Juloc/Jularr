@@ -20089,6 +20089,242 @@
    "More actions",
    "Weitere Aktionen"
   ],
+  "mobile.play": [
+   "Play",
+   "Abspielen"
+  ],
+  "mobile.remember": [
+   "Remember",
+   "Merken"
+  ],
+  "mobile.remembered": [
+   "Remembered",
+   "Gemerkt"
+  ],
+  "mobile.resume": [
+   "Continue watching",
+   "Weiterschauen"
+  ],
+  "mobile.details": [
+   "Details",
+   "Details"
+  ],
+  "mobile.menu_remove": [
+   "Remove from this row",
+   "Aus der Reihe entfernen"
+  ],
+  "mobile.action_failed": [
+   "That did not work.",
+   "Das hat nicht geklappt."
+  ],
+  "mobile.home_retry": [
+   "Retry",
+   "Erneut"
+  ],
+  "mobile.home_empty_title": [
+   "Nothing in your library yet",
+   "Noch nichts in der Bibliothek"
+  ],
+  "mobile.home_empty_text": [
+   "Search for a title and load it. It then shows up here.",
+   "Such einen Titel und lade ihn. Er erscheint dann hier."
+  ],
+  "mobile.home_empty_action": [
+   "Search titles",
+   "Titel suchen"
+  ],
+  "mobile.row_continue": [
+   "Continue watching",
+   "Weiterschauen"
+  ],
+  "mobile.row_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "mobile.row_top_ten": [
+   "Top 10 today",
+   "Top 10 heute"
+  ],
+  "mobile.row_for_you": [
+   "For you",
+   "Für dich"
+  ],
+  "mobile.row_recent": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
+  "mobile.format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "mobile.format_series": [
+   "Series",
+   "Serie"
+  ],
+  "mobile.resume_place": [
+   "S{0} E{1}",
+   "S{0} F{1}"
+  ],
+  "mobile.minutes_left": [
+   "{0} min left",
+   "Noch {0} Min."
+  ],
+  "mobile.minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "mobile.details_resume": [
+   "Resume",
+   "Weiter"
+  ],
+  "mobile.details_resume_place": [
+   "Resume · S{0} E{1}",
+   "Weiter · S{0} F{1}"
+  ],
+  "mobile.details_resume_left": [
+   "Resume · {0} min left",
+   "Weiter · noch {0} Min."
+  ],
+  "mobile.details_load": [
+   "Load",
+   "Laden"
+  ],
+  "mobile.details_load_play": [
+   "Load and play",
+   "Laden und abspielen"
+  ],
+  "mobile.details_downloading": [
+   "Loading · {0} %",
+   "Lädt · {0} %"
+  ],
+  "mobile.details_close_app": [
+   "You can close the app.",
+   "Du kannst die App schließen."
+  ],
+  "mobile.details_cancel": [
+   "Cancel",
+   "Abbrechen"
+  ],
+  "mobile.details_load_language": [
+   "Load {0}",
+   "{0} laden"
+  ],
+  "mobile.details_language_missing": [
+   "Nothing was found in {0}.",
+   "Auf {0} wurde nichts gefunden."
+  ],
+  "mobile.details_notify": [
+   "Notify me",
+   "Benachrichtigen"
+  ],
+  "mobile.details_nowhere": [
+   "Found nowhere. Jularr keeps searching and tells you.",
+   "Nirgends gefunden. Jularr sucht weiter und sagt dir Bescheid."
+  ],
+  "mobile.details_versions": [
+   "Versions",
+   "Versionen"
+  ],
+  "mobile.details_season": [
+   "Season",
+   "Staffel"
+  ],
+  "mobile.details_season_number": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "mobile.details_specials": [
+   "Specials",
+   "Specials"
+  ],
+  "mobile.details_seasons_count": [
+   "{0} seasons",
+   "{0} Staffeln"
+  ],
+  "mobile.details_episode_count": [
+   "{0} episodes",
+   "{0} Folgen"
+  ],
+  "mobile.details_episode_missing": [
+   "{0} episodes · missing",
+   "{0} Folgen · fehlt"
+  ],
+  "mobile.details_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "mobile.details_watched": [
+   "Watched",
+   "Gesehen"
+  ],
+  "mobile.details_cast": [
+   "Cast and crew",
+   "Mitwirkende"
+  ],
+  "mobile.details_related": [
+   "Similar titles",
+   "Ähnliche Titel"
+  ],
+  "mobile.details_error": [
+   "This title could not be loaded",
+   "Dieser Titel konnte nicht geladen werden"
+  ],
+  "mobile.person_in_library": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "mobile.person_more": [
+   "More titles",
+   "Weitere Titel"
+  ],
+  "mobile.person_role_actor": [
+   "Actor",
+   "Schauspiel"
+  ],
+  "mobile.person_role_guest": [
+   "Guest star",
+   "Gastrolle"
+  ],
+  "mobile.person_role_director": [
+   "Director",
+   "Regie"
+  ],
+  "mobile.person_role_writer": [
+   "Writer",
+   "Drehbuch"
+  ],
+  "mobile.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "mobile.person_role_idea": [
+   "Creator",
+   "Idee"
+  ],
+  "mobile.person_role_author": [
+   "Author",
+   "Autor"
+  ],
+  "mobile.person_role_illustrator": [
+   "Illustrator",
+   "Illustration"
+  ],
+  "mobile.person_role_art": [
+   "Art",
+   "Kunst"
+  ],
+  "mobile.person_role_developer": [
+   "Developer",
+   "Entwicklung"
+  ],
+  "mobile.person_role_voice": [
+   "Voice",
+   "Stimme"
+  ],
+  "mobile.person_role_translator": [
+   "Translator",
+   "Übersetzung"
+  ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
    "Die Wiedergabe ist für diesen Account nicht freigegeben."

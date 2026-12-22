@@ -10,10 +10,25 @@ internal sealed interface Route {
         override fun encode() = "settings"
     }
 
+    data class Details(val workId: Long) : Route {
+        override fun encode() = "details:$workId"
+    }
+
+    /** [roleId] is the role the person was chosen in, shown under the name; 0 when not known. */
+    data class Person(val personId: Long, val roleId: Int = 0) : Route {
+        override fun encode() = "person:$personId:$roleId"
+    }
+
     companion object {
-        fun decode(text: String): Route? = when (text) {
-            "settings" -> Settings
-            else -> null
+        fun decode(text: String): Route? {
+            val parts = text.split(':')
+            val id = parts.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 }
+            return when (parts[0]) {
+                "settings" -> Settings.takeIf { parts.size == 1 }
+                "details" -> id?.takeIf { parts.size == 2 }?.let(::Details)
+                "person" -> id?.takeIf { parts.size == 3 }?.let { Person(it, parts[2].toIntOrNull() ?: 0) }
+                else -> null
+            }
         }
     }
 }
