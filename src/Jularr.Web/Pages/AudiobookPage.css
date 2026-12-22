@@ -10,7 +10,8 @@ html:not([data-listening]) .cover-head-actions [data-listen] { display: none; }
 .listen-beside .ct { margin: 0; }
 .cover-head-actions [data-listen] .icon { --icon-area: currentColor; }
 /* the edition that is open stands on a soft plate */
-.listen-editions .row:has(.sr-only) { background: var(--accent-soft); border-radius: var(--r-l); }
+.listen-editions .row { margin-inline: 0; padding-inline: var(--s2); border-radius: var(--r-l); }
+.listen-editions .row:has(.sr-only) { background: var(--accent-soft); }
 /* a book without a picture: the headphones in the middle of the empty tile (the page's script takes the broken image away) */
 .cover-head-picture { display: grid; place-items: center; }
 .cover-head-picture > .icon { width: 40%; height: 40%; color: var(--picture-ink-2); }

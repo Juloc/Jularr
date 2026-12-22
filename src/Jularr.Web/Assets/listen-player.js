@@ -22,7 +22,7 @@ function start(root) {
 
     // ---- the server ----
 
-    async function api(path, { method = 'GET', body, keepalive = false } = {}) {
+    async function api(path, { method = 'GET', body, keepalive = false, again = false } = {}) {
         const headers = { Accept: 'application/json' };
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         if (method !== 'GET') headers.RequestVerificationToken = state.token;
@@ -31,6 +31,11 @@ function start(root) {
         state.token = response.headers.get('RequestVerificationToken') || state.token;
         if (!response.ok) {
             const problem = await response.json().catch(() => null);
+            // a write from a tab that is signed out meanwhile is refused for its token first: a read tells which it is, and brings a new token
+            if (problem?.code === 'invalid_antiforgery_token' && !again && item()) {
+                await api(`/api/v1/audiobooks/${item().assetId}`);
+                return api(path, { method, body, keepalive, again: true });
+            }
             throw new Failure(problem?.code === 'storage_waking' ? 'waking' : response.status === 404 || problem?.code === 'unknown_reference' ? 'gone' : 'failed');
         }
         return (response.headers.get('Content-Type') || '').includes('json') ? response.json() : null;

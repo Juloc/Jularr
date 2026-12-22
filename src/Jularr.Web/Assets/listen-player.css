@@ -81,7 +81,9 @@
   /* cover, seek bar and keys share one width: the picture's, which a low window makes narrower */
   .listen-stage { grid-template-columns: minmax(0, min(430px, 46dvh)) minmax(0, 520px); justify-content: center; align-content: start; justify-items: stretch; column-gap: 72px; padding: var(--s4) var(--s6); min-height: 0; }
   .listen-now { padding: 0; }
-  .listen-picture { max-width: 100%; }
+  .listen-picture { max-width: 100%; background: var(--picture-key); }
+  .listen-picture > .icon { color: var(--picture-ink); }
+  .listen-side .track.heard { opacity: .6; }
   .listen-now > .listen-keys { margin: 0; }
   .listen-now .listen-keys .listen-play { --own: var(--picture-ink); --btn-ink: var(--screen-bg); width: 60px; height: 60px; }
   .listen-pill { display: none; }
@@ -96,9 +98,9 @@
 /* ---- the sheets ---- */
 .listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }
 .listen-sheet .sheet-head .sheet-title { margin: 0; flex: 1 0 auto; }
-.listen-titles { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s3); }
+.listen-titles { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--s3); }
 .listen-titles > .muted { margin: 0; }
-.listen-sheet .sheet-body { max-height: 65dvh; overflow: auto; padding-bottom: var(--s5); }
+.listen-sheet .sheet-body { max-height: 65dvh; overflow: auto; margin-top: var(--s3); padding-bottom: var(--s5); }
 .listen-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .listen-grid > .btn { min-width: 0; white-space: normal; }
 .listen-grid > .wide { grid-column: span 2; }

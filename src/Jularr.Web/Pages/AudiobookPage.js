@@ -2,9 +2,10 @@
 import { onPage } from '../c/dom.js';
 
 onPage(() => {
-    for (const img of document.querySelectorAll('.cover-head img, .avatar.av-image > img')) {
+    for (const img of document.querySelectorAll('.cover-head-picture > img, .avatar.av-image > img, .cover-backdrop > img')) {
         const mark = document.querySelector('#listen-mark');
-        const drop = () => mark ? img.replaceWith(mark.content.firstElementChild.cloneNode(true)) : img.remove();
+        // the blurred ground behind the head just goes; only the tiles get the headphones
+        const drop = () => mark && !img.parentElement.matches('.cover-backdrop') ? img.replaceWith(mark.content.firstElementChild.cloneNode(true)) : img.remove();
         if (img.complete && !img.naturalWidth) drop();
         else img.addEventListener('error', drop, { once: true });
     }
