@@ -18,6 +18,7 @@ import de.juloc.jularr.core.app.storage.JsonFiles
 import de.juloc.jularr.core.app.storage.accountFileKey
 import de.juloc.jularr.core.app.texts.Texts
 import de.juloc.jularr.core.model.DevicePlatform
+import de.juloc.jularr.phone.player.PlayerAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,7 @@ internal class AppSession(private val context: Context, private val scope: Corou
         account.name = saved.firstOrNull { it.id == slot }?.let(::accountName).orEmpty()
         account.colorIndex = saved.indexOfFirst { it.id == slot }.coerceAtLeast(0)
         current = account
+        PlayerAccount.current.value = account
         refresh = scope.launch { load(account) }
         return account
     }
@@ -59,6 +61,7 @@ internal class AppSession(private val context: Context, private val scope: Corou
         refresh?.cancel()
         current?.close()
         current = null
+        PlayerAccount.current.value = null
     }
 
     fun forgetCapabilities() = capabilityStore.deleteAll()
