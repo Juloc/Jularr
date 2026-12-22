@@ -176,7 +176,7 @@ namespace Jularr.Backend.Logic.Playback
             return version;
         }
 
-        // The place a device reached. The last report of the same queue wins; one of a queue replaced meanwhile changes nothing.
+        // The place a device reached. The last report of the same queue wins; one of a queue replaced or taken over meanwhile changes nothing.
         public static async Task<long> SaveQueueStateAsync(this LogicContext ctx, long profileId, SavePlayQueueStateDataV1 data, CancellationToken ct)
         {
             var queue = await ctx.LockQueueAsync(profileId, ct);
@@ -213,7 +213,7 @@ namespace Jularr.Backend.Logic.Playback
             }
 
             var version = queue.Version + 1;
-            await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, data.CurrentItemId, data.PositionMs, shuffled, data.Repeat ?? queue.RepeatModeId, version, queue.ReplacedVersion), ct);
+            await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, data.CurrentItemId, data.PositionMs, shuffled, data.Repeat ?? queue.RepeatModeId, version, data.TakeOver ? version : queue.ReplacedVersion), ct);
             return version;
         }
 

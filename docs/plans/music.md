@@ -61,7 +61,7 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 
 - `GET /queue`: version, current item, place, shuffle, repeat (1 none, 2 all, 3 one) and the songs in play order. A song whose file is gone stays, without `mediaAssetId`.
 - `PUT /queue` starts one from `albumWorkId` (its songs with a file) or `workUnitIds`, with `startWorkUnitId`, `shuffle`, `source`. `POST /queue/items` adds (`next` or at the end), `PUT /queue/items/{itemId}` moves before `beforeItemId`, `DELETE` takes out, `DELETE /queue` empties.
-- `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins.
+- `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins. With `takeOver: true` the device that starts to play takes the queue over: every version read before counts as old from then on, so another device that goes on playing is told at its next save.
 - `GET /albums/{workId}/songs`: every song, with or without a file. `GET /recent?page=&pageSize=`: albums played, latest first.
 - A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
 - A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.

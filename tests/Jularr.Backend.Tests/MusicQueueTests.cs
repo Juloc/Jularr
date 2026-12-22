@@ -127,6 +127,29 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task State_TakenOverByADevice_OutdatesTheOthersUntilTheyReadTheQueueAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(10));
+            var first = await QueueAsync(host);
+            var current = first.CurrentItemId;
+
+            await SendAsync(host, HttpMethod.Put, "/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 20_000, takeOver: true));
+            using var other = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 90_000));
+            Assert.AreEqual(HttpStatusCode.BadRequest, other.StatusCode);
+            StringAssert.Contains(await other.Content.ReadAsStringAsync(), "outdated_version");
+            using var takenBack = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue/state", new SavePlayQueueStateDataV1(first.Version, current, 90_000, takeOver: true));
+            Assert.AreEqual(HttpStatusCode.BadRequest, takenBack.StatusCode);
+            var taken = await QueueAsync(host);
+            Assert.AreEqual(20_000L, taken.PositionMs);
+
+            // Having read the queue again it saves and may take over in turn.
+            await SendAsync(host, HttpMethod.Put, "/queue/state", new SavePlayQueueStateDataV1(taken.Version, current, 25_000, takeOver: true));
+            Assert.AreEqual(25_000L, (await QueueAsync(host)).PositionMs);
+        }
+
+        [TestMethod]
         public async Task Play_CountsOncePerSessionFromWhatWasHeard_AndShowsTheAlbumAsRecentlyPlayed()
         {
             using var storage = new TemporaryDirectory();
