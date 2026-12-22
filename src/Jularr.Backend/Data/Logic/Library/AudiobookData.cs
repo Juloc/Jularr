@@ -14,6 +14,101 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed record AudiobookPartData(long StoredFileId, int PartNumber, string? PartTitle);
 
+    // A present file of a book library, as the scan sorts it into audiobooks.
+    internal sealed class AudiobookScanFileData : BaseData
+    {
+        public AudiobookScanFileData(long id, string relativePath, long? workId, decimal? volumeNumber, EditionFormat? editionFormatId, bool isProtected, bool isTagsChecked, string? language)
+        {
+            Id = id;
+            RelativePath = relativePath;
+            WorkId = workId;
+            VolumeNumber = volumeNumber;
+            EditionFormatId = editionFormatId;
+            IsProtected = isProtected;
+            IsTagsChecked = isTagsChecked;
+            Language = language;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]
+        public long? WorkId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? VolumeNumber { get; }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.EditionFormatId), false)]
+        public EditionFormat? EditionFormatId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsProtected))]
+        public bool IsProtected { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.IsTagsChecked))]
+        public bool IsTagsChecked { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language), false)]
+        public string? Language { get; }
+    }
+
+    // The ids an audiobook's tags carry.
+    internal sealed class AudiobookIdentityData : BaseData
+    {
+        public AudiobookIdentityData(string? isbn, string? aniListId)
+        {
+            Isbn = isbn;
+            AniListId = aniListId;
+        }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.Isbn), false)]
+        public string? Isbn { get; }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.Isbn), false)]
+        public string? AniListId { get; }
+    }
+
+    internal sealed class AudiobookAuthorData : BaseData
+    {
+        public AudiobookAuthorData(string? creator)
+        {
+            Creator = creator;
+        }
+
+        [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Creator), false)]
+        public string? Creator { get; }
+    }
+
+    // A recording that went from one edition and volume to another.
+    internal sealed class AudiobookMoveData : BaseData
+    {
+        public AudiobookMoveData(long earlierWorkEditionId, long? earlierWorkUnitId, long workId, long workEditionId, long? workUnitId)
+        {
+            EarlierWorkEditionId = earlierWorkEditionId;
+            EarlierWorkUnitId = earlierWorkUnitId;
+            WorkId = workId;
+            WorkEditionId = workEditionId;
+            WorkUnitId = workUnitId;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkEditionId))]
+        public long EarlierWorkEditionId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitId), false)]
+        public long? EarlierWorkUnitId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkEditionId))]
+        public long WorkEditionId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitId), false)]
+        public long? WorkUnitId { get; }
+    }
+
     internal sealed class AudiobookIdsData : BaseData
     {
         public AudiobookIdsData(long[] ids)

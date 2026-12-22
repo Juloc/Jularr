@@ -177,7 +177,8 @@ namespace Jularr.Backend.Logic.Library
                 SET
                     "MediaAssetId" = @MediaAssetId,
                     "PartNumber" = part."PartNumber",
-                    "PartTitle" = part."PartTitle"
+                    "PartTitle" = part."PartTitle",
+                    "TagsCheckedAt" = COALESCE(file."TagsCheckedAt", now())
                 FROM
                     part
                 WHERE
