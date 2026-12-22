@@ -58,6 +58,17 @@ public sealed class MusicPagesTests
         Assert.Contains("Die Beispielband", artists);
         // a person without an album is no artist of this library
         Assert.DoesNotContain("Zweite Person", artists);
+        // the artist stands under an album; search, order and all songs
+        Assert.Contains("Die Beispielband", albums);
+        var (_, searched) = await DownloadsPageTests.GetAsync(app, "/music?tab=albums&q=Erstes&sort=title", member);
+        Assert.Contains("href=\"/music/albums/20\"", searched);
+        Assert.DoesNotContain("href=\"/music/albums/21\"", searched);
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/music?tab=albums&q=nichts", member);
+        Assert.Contains("Keine Treffer", none);
+        var (_, songs) = await DownloadsPageTests.GetAsync(app, "/music?tab=songs", member);
+        Assert.Contains("data-listen-songs", songs);
+        Assert.Contains("data-song=\"211\"", songs);
+        Assert.DoesNotContain("data-song=\"202\"", songs);
         var (_, past) = await DownloadsPageTests.GetAsync(app, "/music?tab=albums&p=9", member);
         Assert.Contains("Hier ist nichts mehr", past);
         await app.StopAsync();
@@ -70,13 +81,16 @@ public sealed class MusicPagesTests
         var (app, member) = await StartAsync(db);
         await using var _ = app;
 
+        // the head counts albums proper: one of ours is known as one, the other as none
+        await db.ExecAsync("INSERT INTO \"MusicAlbums\" (\"WorkId\", \"AlbumKindId\", \"SecondaryKindIds\") VALUES (20, 1, '{}')");
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/music/artists/900", member);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains("2 von 4 Alben bei uns", body);
+        Assert.Contains("1 von 2 Alben bei uns", body);
         Assert.Contains("?tab=singles", body);
         Assert.DoesNotContain("?tab=live", body);
         Assert.Contains("Fehlt uns", body);
-        Assert.Contains("/?type=music&amp;q=Fehlt%20uns", body);
+        Assert.Contains("href=\"/music/artists/900/missing/11111111-1111-1111-1111-111111111111\"", body);
+        Assert.Contains("data-listen-artist=\"900\"", body);
         Assert.DoesNotContain("Eine Single", body);
         Assert.Contains("Alex Beispiel", body);
         Assert.Contains("CC BY 4.0", body);
@@ -84,6 +98,11 @@ public sealed class MusicPagesTests
         Assert.Contains("Eine Single", singles);
         Assert.DoesNotContain("Fehlt uns", singles);
 
+        var (_, ask) = await DownloadsPageTests.GetAsync(app, "/music/artists/900/missing/11111111-1111-1111-1111-111111111111", member);
+        Assert.Contains("Wünschen", ask);
+        await DownloadsPageTests.PostAsync(app, "/music/artists/900/missing/11111111-1111-1111-1111-111111111111", member, ("back", "/music/artists/900"));
+        Assert.Equal("Fehlt uns", (await db.ColumnAsync("SELECT work.\"CanonicalTitle\" FROM \"Requests\" request JOIN \"Works\" work ON work.\"Id\" = request.\"WorkId\"")).Single());
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/900/missing/33333333-3333-3333-3333-333333333333", member)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/901", member)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/nonsense", member)).Status);
         await app.StopAsync();

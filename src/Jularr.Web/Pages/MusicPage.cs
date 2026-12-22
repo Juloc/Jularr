@@ -15,53 +15,76 @@ using Jularr.Backend.Service.User.Music.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The music of the library (<c>/music</c>): "For you" (albums played last, the newest albums, artists), all albums (<c>?tab=albums</c>), all artists (<c>?tab=artists</c>) and the liked songs with the playlists (<c>?tab=playlists</c>), a page at a time (<c>&amp;p=2</c>).
+/// The music of the library (<c>/music</c>): "For you" (albums played last, the newest albums, artists), all albums (<c>?tab=albums</c>, with genre and order), all artists (<c>?tab=artists</c>), the liked songs with the playlists (<c>?tab=playlists</c>) and all songs (<c>?tab=songs</c>), a page at a time (<c>&amp;p=2</c>).
+/// Search (<c>&amp;q=</c>) is over the albums, on the artists and songs tabs over those.
 /// Everything is read by the backend services as the account the base person maps to; the page works without script.
 /// </summary>
 // recently played, the albums of the library and the artists
-[Budget(Calls = 3, Trips = 12)]
+[Budget(Calls = 3, Trips = 14)]
 [Page(Path, Permissions.Session)]
-public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRecent, ReadLibraryV1 readLibrary, ReadMusicArtistsV1 readArtists, ReadPlaylistsV1 readPlaylists) : Page
+public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRecent, ReadMusicAlbumsV1 readAlbums, ReadMusicGenresV1 readGenres, ReadMusicSongsV1 readSongs,
+    ReadMusicArtistsV1 readArtists, ReadPlaylistsV1 readPlaylists) : Page
 {
     public const string Path = "/music";
 
-    private const int Recent = 8, Newest = 14, FirstArtists = 12, PageSize = 48;
+    private const int Recent = 8, Newest = 14, FirstArtists = 12, PageSize = 48, SongPageSize = 100;
+
+    private const string Sheet = "music-filter";
+
+    // the order's address word, its text and its value; the first is the default of its tab
+    private static readonly (string Word, string Key, MusicAlbumOrder Order)[] AlbumOrders =
+        [("newest", "music.sort.newest", MusicAlbumOrder.Newest), ("title", "music.sort.title", MusicAlbumOrder.Title), ("artist", "music.sort.artist", MusicAlbumOrder.Artist), ("year", "music.sort.year", MusicAlbumOrder.Year)];
+
+    private static readonly (string Word, string Key, MusicSongOrder Order)[] SongOrders =
+        [("title", "music.sort.title", MusicSongOrder.Title), ("artist", "music.sort.artist", MusicSongOrder.Artist), ("album", "music.sort.album", MusicSongOrder.Album), ("newest", "music.sort.newest", MusicSongOrder.Newest)];
 
     private IReadOnlyList<RecentAlbumV1> _recent = [];
-    private IReadOnlyList<LibraryItemV1> _albums = [];
+    private IReadOnlyList<MusicAlbumItemV1> _albums = [];
+    private IReadOnlyList<MusicGenreV1> _genres = [];
+    private IReadOnlyList<SongV1> _songs = [];
     private IReadOnlyList<MusicArtistItemV1> _artists = [];
-    private string _tab = "";
-    private int _number = 1;
     private IReadOnlyList<PlaylistV1> _playlists = [];
+    private string _tab = "", _query = "", _genre = "", _sort = "";
+    private int _number = 1;
     private bool _off;
 
     public override async ValueTask Load(PageContext c)
     {
-        _tab = c.Query("tab") is "albums" or "artists" or "playlists" ? c.Query("tab")! : "";
+        _tab = c.Query("tab") is "albums" or "artists" or "playlists" or "songs" ? c.Query("tab")! : "";
         _number = int.TryParse(c.Query("p"), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? Math.Clamp(number, 1, 100000) : 1;
+        _query = c.Query("q")?.Trim() is { Length: <= 100 } typed ? typed : "";
+        _genre = _tab == "albums" && c.Query("genre") is { Length: <= 100 } genre ? genre : "";
+        var sort = c.Query("sort") ?? "";
+        _sort = _tab == "albums" ? AlbumOrders.FirstOrDefault(order => order.Word == sort).Word ?? AlbumOrders[0].Word
+            : _tab == "songs" ? SongOrders.FirstOrDefault(order => order.Word == sort).Word ?? SongOrders[0].Word : "";
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
         {
-            if (_tab == "playlists")
+            var search = _query.Length > 0 ? _query : null;
+            switch (_tab)
             {
-                _playlists = (await readPlaylists.ExecuteAsync<PageResult<PlaylistV1>>(new ReadPlaylistsParametersV1(_number, PageSize), c.Ct)).Items;
-                return;
-            }
-            if (_tab != "artists")
-            {
-                var size = _tab == "albums" ? PageSize : Newest;
-                _albums = (await readLibrary.ExecuteAsync<PageResult<LibraryItemV1>>(new ReadLibraryParametersV1([MediaType.Music], page: _tab == "albums" ? _number : 1, pageSize: size), c.Ct)).Items;
-            }
-            if (_tab != "albums")
-            {
-                _artists = (await readArtists.ExecuteAsync<PageResult<MusicArtistItemV1>>(new ReadMusicArtistsParametersV1(_tab == "artists" ? _number : 1, _tab == "artists" ? PageSize : FirstArtists), c.Ct)).Items;
-            }
-            if (_tab.Length == 0)
-            {
-                // without playback there is nothing played to show; the rest of the page stays
-                try { _recent = (await readRecent.ExecuteAsync<PageResult<RecentAlbumV1>>(new ReadRecentMusicParametersV1(1, Recent), c.Ct)).Items; }
-                catch (SecurityException) { }
+                case "playlists":
+                    _playlists = (await readPlaylists.ExecuteAsync<PageResult<PlaylistV1>>(new ReadPlaylistsParametersV1(_number, PageSize), c.Ct)).Items;
+                    break;
+                case "albums":
+                    var order = AlbumOrders.First(x => x.Word == _sort).Order;
+                    _albums = (await readAlbums.ExecuteAsync<PageResult<MusicAlbumItemV1>>(new ReadMusicAlbumsParametersV1(_number, PageSize, search, _genre.Length > 0 ? _genre : null, order), c.Ct)).Items;
+                    _genres = await readGenres.ExecuteAsync<BaseDataList<MusicGenreV1>>(new MusicParametersV1(), c.Ct);
+                    break;
+                case "songs":
+                    _songs = (await readSongs.ExecuteAsync<PageResult<SongV1>>(new ReadMusicSongsParametersV1(_number, SongPageSize, search, SongOrders.First(x => x.Word == _sort).Order), c.Ct)).Items;
+                    break;
+                case "artists":
+                    _artists = (await readArtists.ExecuteAsync<PageResult<MusicArtistItemV1>>(new ReadMusicArtistsParametersV1(_number, PageSize, query: search), c.Ct)).Items;
+                    break;
+                default:
+                    _albums = (await readAlbums.ExecuteAsync<PageResult<MusicAlbumItemV1>>(new ReadMusicAlbumsParametersV1(1, Newest), c.Ct)).Items;
+                    _artists = (await readArtists.ExecuteAsync<PageResult<MusicArtistItemV1>>(new ReadMusicArtistsParametersV1(1, FirstArtists), c.Ct)).Items;
+                    // without playback there is nothing played to show; the rest of the page stays
+                    try { _recent = (await readRecent.ExecuteAsync<PageResult<RecentAlbumV1>>(new ReadRecentMusicParametersV1(1, Recent), c.Ct)).Items; }
+                    catch (SecurityException) { }
+                    break;
             }
         }
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_access")); }
@@ -72,12 +95,9 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     {
         page.Title("music.title");
         if (_off) { page.Add(new EmptyState(Ic.Alert, "music.off", "music.off_text")); return; }
-        page.Add(new Tabs("music.tabs",
-            new NavLink(Path, "music.tab.foryou", _tab.Length == 0),
-            new NavLink(Path + "?tab=albums", "music.tab.albums", _tab == "albums"),
-            new NavLink(Path + "?tab=artists", "music.tab.artists", _tab == "artists"),
-            new NavLink(Path + "?tab=playlists", "music.tab.playlists", _tab == "playlists")));
-        // the marker of the start: a wide screen shows no heading over the tabs (MusicPage.css)
+        page.Add(Bar());
+        if (_tab == "albums" && _genres.Count > 0) page.Add(Filter());
+        // the marker of the start: a wide screen shows no heading over the tabs (music.css)
         page.Add(new Compose((ref Html h) => { h.Use("music.css"); h.Open(Tag.Div); h.Class("music-start"u8); h.Close(Tag.Div); }));
         switch (_tab)
         {
@@ -92,6 +112,14 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
                 {
                     page.Add(new Compose((ref Html h) => AlbumCards(ref h, null)));
                     page.Add(new Pager(_albums.Count == PageSize ? Next() : null));
+                }
+                break;
+            case "songs":
+                if (_songs.Count == 0) page.Add(Nothing());
+                else
+                {
+                    page.Add(new Compose((ref Html h) => MusicTracks.Write(ref h, _songs, ("listen-songs", "1"), numberByPlace: true)));
+                    page.Add(new Pager(_songs.Count == SongPageSize ? Next() : null));
                 }
                 break;
             case "artists":
@@ -111,14 +139,69 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         }
     }
 
+    // the address of a tab with its search, order and genre
+    private static string Address(string tab, string query = "", string sort = "", string genre = "", int number = 1)
+    {
+        var parts = new List<string>();
+        if (tab.Length > 0) parts.Add("tab=" + tab);
+        if (query.Length > 0) parts.Add("q=" + Uri.EscapeDataString(query));
+        if (sort.Length > 0) parts.Add("sort=" + sort);
+        if (genre.Length > 0) parts.Add("genre=" + Uri.EscapeDataString(genre));
+        if (number > 1) parts.Add("p=" + number.ToString(CultureInfo.InvariantCulture));
+        return parts.Count == 0 ? Path : Path + "?" + string.Join('&', parts);
+    }
+
+    // one line on a wide screen: search, the tabs, filter and order
+    private IComponent Bar()
+    {
+        // the search of a tab that has none of its own is the albums'
+        var searched = _tab is "artists" or "songs" ? _tab : "albums";
+        var keep = new List<(string, string)> { ("tab", searched) };
+        if (_sort.Length > 0) keep.Add(("sort", _sort));
+        if (_genre.Length > 0) keep.Add(("genre", _genre));
+        MediaSortField[] sorts = _tab == "albums" ? [.. AlbumOrders.Select(x => new MediaSortField(x.Key, Address(_tab, _query, x.Word, _genre), x.Word == _sort))]
+            : _tab == "songs" ? [.. SongOrders.Select(x => new MediaSortField(x.Key, Address(_tab, _query, x.Word), x.Word == _sort))] : [];
+        return new MediaListBar(Path, "music.tabs",
+            new NavLink(Path, "music.tab.foryou", _tab.Length == 0),
+            new NavLink(Address("albums"), "music.tab.albums", _tab == "albums"),
+            new NavLink(Address("artists"), "music.tab.artists", _tab == "artists"),
+            new NavLink(Address("playlists"), "music.tab.playlists", _tab == "playlists"),
+            new NavLink(Address("songs"), "music.songs", _tab == "songs"))
+        {
+            Query = _query,
+            Keep = keep,
+            TopBarSearch = true,
+            SortFields = sorts,
+            FilterHref = _tab == "albums" && _genres.Count > 0 ? FilterSheet.Opener(Sheet) : null,
+            FilterCount = _genre.Length > 0 ? 1 : 0,
+        };
+    }
+
+    private IComponent Filter()
+    {
+        var keep = new List<(string, string)> { ("tab", "albums"), ("sort", _sort) };
+        if (_query.Length > 0) keep.Add(("q", _query));
+        return new FilterSheet(Sheet, "music.filter.title", Path,
+            new FilterGroup("genre", "music.filter.genre", [.. _genres.Select(x => new FilterOption(x.Genre, null, x.Genre == _genre, x.Genre, x.Count))], AnyKey: "music.filter.any"))
+        {
+            Keep = keep,
+            ResetHref = Address("albums", _query, _sort),
+        };
+    }
+
     // a page past the end is as empty as a library without music; its way back is the first tab
     private IComponent Nothing() => _number > 1
-        ? new EmptyState(Ic.Music, "music.no_more", null, Path + "?tab=" + _tab, "music.first_page", Ic.Left)
-        : new EmptyState(Ic.Music, "music.none", "music.none_text");
+        ? new EmptyState(Ic.Music, "music.no_more", null, Address(_tab, _query), "music.first_page", Ic.Left)
+        : _query.Length > 0 || _genre.Length > 0
+            ? new EmptyState(Ic.Music, "music.no_match", "music.no_match_text", Address(_tab), "music.reset", Ic.Refresh)
+            : new EmptyState(Ic.Music, "music.none", "music.none_text");
 
-    private string Next() => Path + "?tab=" + _tab + "&p=" + (_number + 1).ToString(CultureInfo.InvariantCulture);
+    private string Next() => Address(_tab, _query, _sort, _genre, _number + 1);
 
     private static string Album(long workId) => MusicAlbumPage.Path + workId.ToString(CultureInfo.InvariantCulture);
+
+    // a cover of Jularr's own address at the size of a card
+    internal static string? Art(string? url) => AudiobookPage.Cover(url) ?? MediaCards.Image(url, 500);
 
     private IComponent Tiles() => new Compose((ref Html h) =>
     {
@@ -140,13 +223,13 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     private void AlbumCards(ref Html h, string? titleKey)
     {
         h.Open(Tag.Div); h.Class("music-albums"u8);
-        var cards = _albums.Select(album => new MediaCard(album.Title, Album(album.Id))
+        var cards = _albums.Select(album => new MediaCard(album.Title, Album(album.WorkId))
         {
-            Image = MediaCards.Image(album.PosterUrl, 500),
-            Year = album.ReleaseYear?.ToString(CultureInfo.InvariantCulture),
+            Image = Art(album.CoverUrl),
+            Kind = string.Join(", ", album.Artists.Select(artist => artist.Name)),
             KindIcon = Ic.Music,
         }).ToArray();
-        new MediaRow(cards) { TitleKey = titleKey, Wrap = titleKey is null, AllHref = titleKey is null ? null : Path + "?tab=albums" }.Write(ref h);
+        new MediaRow(cards) { TitleKey = titleKey, Wrap = titleKey is null, AllHref = titleKey is null ? null : Address("albums") }.Write(ref h);
         h.Close(Tag.Div);
     }
 

@@ -44,7 +44,7 @@ html:not([data-listening]) .go-play { display: none; }
 @media (min-width: 900px) { .music-tiles.listen-go-on { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* The album page: what is its own on top of the base's parts. */
 /* without the bar's script there is nothing to start: these keys show once the script says it is there */
-html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-listen-playlist], [data-listen-liked], [data-playlist-album]) { display: none; }
+html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-playlist-album]) { display: none; }
 .cover-head-actions .icon { --icon-area: currentColor; }
 /* a phone keeps the key for a playlist small and round */
 @media (max-width: 899px) {
@@ -83,3 +83,5 @@ html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-li
   .cover-head-actions:has([data-owner]) > [data-listen-playlist]:not([data-shuffle]) { flex: 1 1 auto; min-width: 0; padding-inline: .5rem; justify-content: center; }
   .cover-head-actions > [data-owner], .cover-head-actions:has([data-owner]) > [data-shuffle] { flex: none; width: var(--control-h); padding: 0; justify-content: center; font-size: 0; }
 }
+/* an album the library lacks stands pale behind its plus */
+.music-albums .media-card:has(.media-plus) .media-pic img { opacity: .4; }

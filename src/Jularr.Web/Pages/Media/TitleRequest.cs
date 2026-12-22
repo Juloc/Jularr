@@ -34,6 +34,13 @@ public sealed class TitleRequest(BaseSessionBridge bridge, ReadAuthenticationV1 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
+        return await RunAsync(c, form, id, bridge, authentication, create, withdraw);
+    }
+
+    /// <summary>The request of a title, or its undo, for a page that only now knows which title it is.</summary>
+    internal static async ValueTask<PageResult> RunAsync(PageContext c, FormData form, long id, BaseSessionBridge bridge, ReadAuthenticationV1 authentication, CreateRequestV1 create,
+        WithdrawRequestV1 withdraw)
+    {
         // the undo of the hint posts no fields: then the address has them
         var sent = form.Get("back") is { Length: > 0 } field ? field : c.Query("back");
         var back = RequestChecks.LocalOrNull(sent) is { Length: <= MaxBack } local ? local : MediaCards.DetailsHref(id);

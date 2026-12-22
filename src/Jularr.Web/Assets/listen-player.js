@@ -859,12 +859,15 @@ function start(root) {
         if (heart && !root.contains(heart)) { like(Number(heart.dataset.like), heart); return; }
         const playlist = event.target instanceof Element ? event.target.closest('[data-playlist-album]') : null;
         if (playlist && !root.contains(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }); return; }
-        // an album, a playlist or the liked songs: all of it, shuffled, or from one song
-        const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked]') : null;
+        // an album, a playlist, the liked songs, an artist or the songs of the page: all of it, shuffled, or from one song
+        const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked], [data-listen-artist], [data-listen-songs]') : null;
         if (music && !root.contains(music)) {
             event.preventDefault();
             const start = Number(music.dataset.song) || null;
-            const source = music.dataset.listenAlbum ? { albumWorkId: Number(music.dataset.listenAlbum) } : music.dataset.listenPlaylist ? { playlistId: Number(music.dataset.listenPlaylist) } : { liked: true };
+            const data = music.dataset;
+            // the list of all songs has no source of its own: the songs the page shows are queued
+            const source = data.listenAlbum ? { albumWorkId: Number(data.listenAlbum) } : data.listenPlaylist ? { playlistId: Number(data.listenPlaylist) } : data.listenArtist ? { artistId: Number(data.listenArtist) }
+                : data.listenSongs ? { workUnitIds: [...document.querySelectorAll('[data-listen-songs][data-song]')].map(line => Number(line.dataset.song)) } : { liked: true };
             if (start && isMusic() && item().workUnitId === start) toggle();
             else startMusic({ ...source, startWorkUnitId: start, shuffle: music.dataset.shuffle !== undefined });
             return;

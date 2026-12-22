@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// One artist (<c>/music/artists/{id}</c>): the head with the picture, tabs by kind of release (only those that have something), the albums of the library and, paler with a plus, those MusicBrainz names that the library lacks.
-/// A missing release has no Work yet, so its plus leads to the search of Discover for its title, where it is requested as any other title is. Under the page stand author and licence of a Wikimedia picture.
+/// "Play" and "Shuffle" take the artist's songs. A missing release stands pale with a plus, which leads to <see cref="MusicMissingAlbumPage"/> to request it. Under the page stand author and licence of a Wikimedia picture.
 /// </summary>
 [Budget(Calls = 1, Trips = 8)]
 [Page(Path + "{id}", Permissions.Session)]
@@ -70,12 +70,14 @@ public sealed class MusicArtistPage(BaseSessionBridge bridge, ReadMusicArtistV1 
     {
         var head = artist.Artist;
         var tags = new List<string> { h.Plain(head.ArtistKindId == ArtistKind.Group ? "music.band" : "music.artist") };
-        var ours = artist.Albums.Count;
-        var all = ours + artist.Missing.Count;
-        tags.Add(h.Plain(artist.Missing.Count > 0 ? "music.have_of" : "music.albums_count")
-            .Replace("{n}", ours.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{of}", all.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        // albums proper, ours of all there are
+        if (artist.AllAlbumCount > 0)
+            tags.Add(h.Plain(artist.AllAlbumCount > artist.OwnAlbumCount ? "music.have_of" : "music.albums_count")
+                .Replace("{n}", artist.OwnAlbumCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{of}", artist.AllAlbumCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
+        h.Use("music.css");
         h.Open(Tag.Div); h.Class("artist-head"u8);
-        new CoverHead(AudiobookPage.Cover(head.PictureUrl), head.Name) { BackHref = MusicPage.Path + "?tab=artists", Tags = tags }.Write(ref h);
+        var actions = artist.Albums.Count > 0 ? MusicTracks.PlayKeys("listen-artist", head.Id.ToString(CultureInfo.InvariantCulture)) : [];
+        new CoverHead(AudiobookPage.Cover(head.PictureUrl), head.Name) { BackHref = MusicPage.Path + "?tab=artists", Tags = tags, Actions = actions }.Write(ref h);
         h.Close(Tag.Div);
     });
 
@@ -86,7 +88,7 @@ public sealed class MusicArtistPage(BaseSessionBridge bridge, ReadMusicArtistV1 
         {
             cards.Add(new MediaCard(album.Title, MusicAlbumPage.Path + album.WorkId.ToString(CultureInfo.InvariantCulture))
             {
-                Image = AudiobookPage.Cover(album.PosterUrl) ?? MediaCards.Image(album.PosterUrl, 500),
+                Image = MusicPage.Art(album.PosterUrl),
                 Year = album.Year?.ToString(CultureInfo.InvariantCulture),
                 KindIcon = Ic.Music,
             });
@@ -94,13 +96,14 @@ public sealed class MusicArtistPage(BaseSessionBridge bridge, ReadMusicArtistV1 
         var number = 0;
         foreach (var release in artist.Missing.Where(release => Kind(release.AlbumKindId, release.SecondaryKindIds) == tab))
         {
-            var search = "/?type=music&q=" + Uri.EscapeDataString(release.Title);
-            cards.Add(new MediaCard(release.Title, search)
+            var ask = MusicMissingAlbumPage.Of(artist.Artist.Id, release.ReleaseGroupId);
+            cards.Add(new MediaCard(release.Title, release.WorkId is { } work ? MediaCards.DetailsHref(work) : ask)
             {
+                Image = MusicPage.Art(release.CoverUrl),
                 Year = release.FirstReleaseDate is { Length: >= 4 } date ? date[..4] : null,
                 KindIcon = Ic.Music,
                 Availability = MediaAvailability.Requestable,
-                CoverHref = search,
+                CoverHref = ask,
                 CoverKey = "media.cover.request",
                 Id = "missing-" + (++number).ToString(CultureInfo.InvariantCulture),
             });
