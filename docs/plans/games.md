@@ -124,12 +124,14 @@ The look is the one of the approved pictures (outside the repository, notes fold
 
 | | Slice | State |
 | --- | --- | --- |
-| G1 | The title page of a game: play time and last played; "Weiterspielen" (starts with the automatic state), "Von vorne" (starts the game without a state, its save memory stays), "Durchgespielt", "Merken"; the save states with picture and "Laden"; the releases ("Fassungen": region, system, languages, "Spielen"); details | next |
+| G1 | The title page of a game: play time and last played; "Weiterspielen" (starts with the automatic state), "Von vorne" (starts the game without a state, its save memory stays), "Durchgespielt", "Merken"; the save states with picture and "Laden"; the releases ("Fassungen": region, system, languages, "Spielen"); details | Built (below) |
 | G2 | The library of games: the row "Weiterspielen" with the picture of the last state, chips to filter by system with their counts, system and year on each card | after the shared media filter of the library is in `dev` |
 
 - `/play/{id}?state={entry}` starts the game and loads that state of the person; an unknown one starts the game as usual.
 - Region and languages are read from the name of the verified dump, else of the file ("(USA)", "(Europe) (En,De)"); nothing is stored for it. A file that names none shows its file name.
 - Finished is the title's progress mark, as for films. A finished game leaves "Weiterspielen"; playing it again does not take the mark away.
+
+G1 built: `/title/{id}` of a game (`Pages/TitlePage.cs`, `GameTitle.cs`, `GameTitleView.cs`, `GameTitlePages.cs`, `Assets/game-title.css`). The service `ReadGameVersionsV1` (`/api/v1/games/works/{workId}/versions`) gives the present files with their save set, play time and last play; the states come from the play page's list. "Weiterspielen" takes the version whose saves were written last. The list shows the newest 6 states. "Durchgespielt" and "Merken" are posts (`/title/{id}/finished`, `/title/{id}/watchlist`). A game the browser cannot play keeps "Anfragen" and "Alles zum Titel"; where the person may not play at all, the plain title page shows.
 
 ## Decisions
 

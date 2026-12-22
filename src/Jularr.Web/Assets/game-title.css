@@ -1,0 +1,32 @@
+/* The title page of a game (docs/plans/games.md, G1): only the layout around the kit's parts. Colours, radii and shadows are base's. */
+.game-title { display: flex; flex-direction: column; gap: var(--s5); }
+
+/* the posts stand among the banner's buttons: the form is no box of its own, and its button looks like the others on the picture */
+.game-title .media-actions > form { display: contents; }
+.game-title .media-hero.has-image .media-actions > form > .btn { background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(14px); }
+
+.game-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
+.game-column { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
+.game-panel { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); background: var(--plate-fill); box-shadow: var(--plate); }
+.game-panel h2 { margin: 0; font: 650 var(--text-m)/1.3 var(--font-head); }
+
+.game-slot { display: flex; align-items: center; gap: var(--s3); }
+.game-slot > .btn { flex: none; }
+.game-thumb { display: grid; place-items: center; flex: none; width: 84px; height: 56px; object-fit: cover; image-rendering: pixelated; border-radius: var(--r-s); background: #000; color: #fff; box-shadow: var(--raised); }
+.game-slot-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.game-slot-text b { font-size: var(--text-s); }
+.game-slot-text span { color: var(--text-2); font-size: var(--text-xs); }
+
+.game-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s5); margin: 0; font-size: var(--text-s); }
+.game-facts dt { color: var(--text-2); }
+.game-facts dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+
+@media (min-width: 600px) {
+  .game-thumb { width: 108px; height: 72px; }
+  .game-title .media-hero { min-height: 380px; }
+}
+
+@media (min-width: 900px) {
+  .game-columns { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .game-columns.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
