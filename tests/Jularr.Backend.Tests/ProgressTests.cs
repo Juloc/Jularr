@@ -176,7 +176,7 @@ namespace Jularr.Backend.Tests
             await FinishAsync(host, show, unit["1x3"], 1);
             using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/continue");
             var shelf = (await response.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!;
-            Assert.AreEqual(new[] { (show, unit["2x1"], 1m, 2m), (other, otherUnit["1x2"], 2m, 1m) },
+            CollectionAssert.AreEqual(new[] { (show, unit["2x1"], 1m, 2m), (other, otherUnit["1x2"], 2m, 1m) },
                 shelf.Select(item => (item.WorkId, item.WorkUnitId!.Value, item.UnitNumber!.Value, item.ParentUnitNumber!.Value)).ToArray());
         }
 
