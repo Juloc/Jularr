@@ -372,8 +372,8 @@ d794dfb71d94ef283d9f4226ff54eef8d83e4b06b73fb8ffc9c297ff59c40eaf  src/Base.Ui/Co
 8c538277eaeec33daa3ee322be1902956dfe2a5f208af10463d6da120e455db8  src/Base.Ui/Components/Notify/Notify.cs
 51db42c1adf8913c0db03b97ba7134e04b534ed72ccddb0857fa5e20b47d8a43  src/Base.Ui/Components/Notify/Notify.css
 3d848352911a024e3b8637ee8d08ea3d90d6479adca96f807cc671050a22b54f  src/Base.Ui/Components/Notify/Notify.js
-11fca23c6106320a4aa50be9729a9dc5ed5413e78ec1faa8a40be41406cdc91c  src/Base.Ui/Components/NumberBox/NumberBox.cs
-ed20a42974556175b51f859370fa8614e2339ce344451d543423ccde3aecc376  src/Base.Ui/Components/NumberBox/NumberBox.css
+25304f57aa09fb8af4333c6b2233dfbd97522fc35f2cee2ea93552675693b026  src/Base.Ui/Components/NumberBox/NumberBox.cs
+703cbd81ec4facee15ad927686edcd4d57fa378597c9b4a1f171bfac357d7345  src/Base.Ui/Components/NumberBox/NumberBox.css
 95e1b1dcb301c305d1e63258d938b504074c540cb7a86ca57324e0c6df7a4a92  src/Base.Ui/Components/Pager/Pager.css
 1dcf83488c715ca2a0feac84ed4a3d2ffa700f7ba1a0a31391c8a396bf91653d  src/Base.Ui/Components/Pager/Pager.js
 7f53ba479bb6c566137c8c6cdaf8e90958e92d1490343cdbe8b98ffeaf6734a3  src/Base.Ui/Components/PartWords/PartWords.cs
@@ -464,7 +464,7 @@ aec2f61790f9ae73e3bb5271e4375ffce45d80426055c01b0e1e64ff5802ad89  src/Base.Ui/Fo
 18cb9a69bd91eed1e85e73e9091b3d1e6efc0404862772467e87a90a26a3cf04  src/Base.Ui/HintCookie.cs
 6b727d26af2889e90f49f1095e2bae5a0cd3f8739297be6355b47b88931d28c9  src/Base.Ui/HintNames.cs
 2e7f4a3468dcbfc5d4f2ed1ff4bac8b34752393ffb07f74ec8e3efd791a5f511  src/Base.Ui/Html.cs
-e5e0f41ab4ad73b9335c0a93d72aff0d77fa48d454e38e68f61fc9b97516b563  src/Base.Ui/Icons.cs
+a42253ad3cd00ee82960a6b933ba2a9f441e247743c140d1a3493940d3718c0e  src/Base.Ui/Icons.cs
 d57ee2271b8be61958f9026ac65a3ea3ba51f658282b28e161d161812d039bc3  src/Base.Ui/Kit/VERSION
 c4fa34bdaae94fb32191fabc17ba0af0aa5e99c82167fcda4116256176f5725e  src/Base.Ui/Kit/dock.js
 8f1195d55a2fd315a07d812328470ca9ba2abb78c8d317ff19619d5125e00cea  src/Base.Ui/Kit/flags/LICENSE-flag-icons.txt
