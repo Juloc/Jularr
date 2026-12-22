@@ -100,6 +100,39 @@ internal static partial class CatalogueExamples
             }).Class("stack");
         // end
     }
+
+    [Example("Dialogs", "Filter dialog", "The filter of a media list as ONE wide dialog (a full-height sheet on a phone), titled with words of the data (TitleText, \"Filter · Anime\"). Sections: at the left the list of the groups (with script a tap scrolls to the group and the one in view is marked; without script it is not shown), at the right ALL groups one under the other in one scrolling column. Each FilterSection has its heading, its quick picks as chips first (links with a preset), then its exact controls: a FormSegmented for one of a few, a FilterRow of multi-choice FormSelects with Dropdown side by side, a FilterGroup with Tri (a tap turns a chip from off to with, again to without; the legend \"with / without\"; without script a small box beside it says without), a FormRange or FilterRange with From and To fields. The foot has \"Reset\" and \"Show n results\" (Count). One text style in the whole dialog and a chip changes only its fill when chosen. It is a GET form, so it works without script. The groups, Ranges and Quick of the constructor are for the older sheet and are not written when Sections is set.", typeof(FilterSection), typeof(FilterRow), typeof(FilterRange))]
+    private static IComponent FilterDialogExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new LinkButton(FilterSheet.Opener("catalog-filter-dialog"), "catalog.general.filter.open", ButtonKind.Tonal) { IconName = Ic.Filter },
+            new FilterSheet("catalog-filter-dialog", "catalog.general.filter.title", Here)
+            {
+                TitleText = "Filter \u00b7 Anime",
+                Keep = [("sort", "new")],
+                ResetHref = Here,
+                Count = 34,
+                Sections =
+                [
+                    new FilterSection("often", "catalog.general.filter.status") { Text = "Often searched", Quick = [new Chip(Here, null, Text: "Only available"), new Chip(Here, null, Text: "In German"), new Chip(Here, null, Text: "Rated 8 and up")] },
+                    new FilterSection("status", "catalog.general.filter.status",
+                        new FormSegmented("avail", "catalog.general.filter.status", FormState.Empty, [new("", "catalog.general.filter.all"), new("have", "", Text: "Available"), new("ask", "", Text: "Requestable"), new("mine", "", Text: "Asked by me")])) { Text = "Availability" },
+                    new FilterSection("lang", "catalog.general.filter.lang",
+                        new FilterRow(
+                            new FormSelect("snd", "catalog.general.filter.lang", FormState.Empty, [new("de", "", Text: "German"), new("ja", "", Text: "Japanese"), new("en", "", Text: "English")]) { Multiple = true, Dropdown = true, Id = "fd-snd" },
+                            new FormSelect("sub", "catalog.general.filter.lang", FormState.Empty, [new("de", "", Text: "German"), new("en", "", Text: "English")]) { Multiple = true, Dropdown = true, Id = "fd-sub" })) { Text = "Language" },
+                    new FilterSection("genres", "catalog.general.filter.tags",
+                        new FilterGroup("genre", "catalog.general.filter.tags", [new("action", null, true, "Action"), new("drama", null, false, "Drama", Not: true), new("scifi", null, false, "Sci-Fi"), new("slice", null, false, "Slice of life")], Multi: true, Tri: true),
+                        new FormSegmented("genre_mode", "catalog.general.filter.tags", FormState.Empty, [new("any", "", Text: "At least one"), new("all", "", Text: "All chosen")], "any")) { Text = "Genres" },
+                    new FilterSection("period", "catalog.general.filter.year",
+                        new FormRange("year_from", "year_to", "catalog.general.filter.year", FormState.Empty, 1960, 2026, 1960, 2026)) { Text = "Period", Quick = [new Chip(Here, null, Text: "This year"), new Chip(Here, null, Text: "2020s"), new Chip(Here, null, Text: "Before 1990")] },
+                    new FilterSection("rating", "catalog.general.filter.rating",
+                        new FormRange("rate_from", "rate_to", "catalog.general.filter.rating", FormState.Empty, 0, 10, 0, 10)) { Text = "Rating", Quick = [new Chip(Here, null, Text: "From 7"), new Chip(Here, null, Text: "From 8"), new Chip(Here, null, Text: "From 9")] },
+                ],
+            }).Class("stack");
+        // end
+    }
 }
 
 /// <summary>The next rows of the catalogue's pager: a part like any other, answered as one ul with the items; the last page, so no further pager.</summary>
