@@ -570,6 +570,8 @@ namespace Jularr.Backend.Tests
             await host.Fixture.RunSqlAsync("UPDATE \"StoredFiles\" SET \"ProbedAt\" = now(), \"DurationMs\" = 13500; "
                 + "INSERT INTO \"MediaTracks\" (\"StoredFileId\", \"StreamIndex\", \"MediaTrackTypeId\", \"Codec\", \"IsDefault\", \"IsForced\") "
                 + "SELECT \"Id\", 0, 1, 'h264', TRUE, FALSE FROM \"StoredFiles\" UNION ALL SELECT \"Id\", 1, 2, 'aac', TRUE, FALSE FROM \"StoredFiles\"");
+            // The second account of the host signs in with the same test password.
+            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountPasswords\" (\"AccountId\", \"PasswordHash\") SELECT 42, \"PasswordHash\" FROM \"AccountPasswords\" WHERE \"AccountId\" = 41");
             var address = "/api/v1/playback/assets/" + assetId;
 
             async Task<PlaybackPlanV1> PlayAsync(StartPlaybackDataV1 data)
