@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -34,19 +35,22 @@ import de.juloc.jularr.tv.player.PlayerColors
 import de.juloc.jularr.tv.player.PlayerDimens
 import de.juloc.jularr.tv.tvString
 
-/** Pictures and styled frames are laid on the picture itself: this fills the picture area. */
+/**
+ * Pictures and styled frames are laid on the picture itself: this fills the picture area. An open panel of width [end]
+ * moves the drawing, unscaled, into the middle of what stays visible.
+ */
 @Composable
-internal fun SubtitlePictures(subtitles: TvSubtitles) {
+internal fun SubtitlePictures(subtitles: TvSubtitles, end: Dp) {
     val first = subtitles.first
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val target = remember { RectF() }
     when (first) {
-        is PictureLayer -> Canvas(Modifier.fillMaxSize()) {
+        is PictureLayer -> Canvas(Modifier.fillMaxSize().offset(x = -end / 2)) {
             drawIntoCanvas { canvas ->
                 first.cues.forEach { cue -> if (cue.place(size.width, size.height, target)) canvas.nativeCanvas.drawBitmap(cue.bitmap!!, null, target, paint) }
             }
         }
-        is StyledLayer -> Canvas(Modifier.fillMaxSize()) {
+        is StyledLayer -> Canvas(Modifier.fillMaxSize().offset(x = -end / 2)) {
             val frame = first.frame ?: return@Canvas
             val across = size.width / frame.size.width
             val down = size.height / frame.size.height

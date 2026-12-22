@@ -77,7 +77,7 @@ internal fun PlayerVideo(
             else -> maxHeight * ratio to maxHeight
         }
         AndroidView(factory = { surfaceView }, modifier = Modifier.requiredSize(width, height))
-        Box(Modifier.requiredSize(width, height).onSizeChanged { area = it }) { SubtitlePictures(subtitles) }
+        Box(Modifier.requiredSize(width, height).onSizeChanged { area = it }) { SubtitlePictures(subtitles, subtitleEnd) }
     }
 
     SubtitleLines(subtitles, area, subtitleFloor, subtitleEnd)
