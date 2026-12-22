@@ -14,7 +14,7 @@ function start(root) {
     audio.preload = 'auto';
     root.append(audio);
 
-    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null };
+    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null, turn: 0, starting: false };
     const isMusic = () => item()?.kind === 'music';
     const queueLine = root.querySelector('#listen-queue-line');
     const item = () => current(state.queue);
@@ -204,6 +204,7 @@ function start(root) {
     // ---- the item ----
 
     async function load(assetId, play, at) {
+        const turn = ++state.turn;
         show();
         let detail;
         try { detail = await api(`/api/v1/audiobooks/${assetId}`); }
@@ -213,6 +214,7 @@ function start(root) {
             if (play) fail(error.key || 'failed'); else bar.hidden = true;
             return;
         }
+        if (turn !== state.turn) return;
         const book = detail.audiobook;
         const next = {
             kind: 'audiobook', assetId: String(book.mediaAssetId), title: book.title, authors: (detail.book.authors || []).join(', '),
@@ -272,7 +274,8 @@ function start(root) {
             pendingQueue = null;
             try { state.music.version = (await api('/api/v1/music/queue/state', { method: 'PUT', body: next })).version; }
             catch (error) {
-                if (error.key === 'outdated') await loadQueue({});
+                // a save of the queue this tab has itself just replaced is nothing to act on
+                if (error.key === 'outdated') { if (!state.starting && next.version === state.music.version && item()?.kind === 'music') await loadQueue({}); }
                 else if (error.key === 'signed_out') fail(error.key);
             }
         });
@@ -286,12 +289,15 @@ function start(root) {
 
     /** Takes over the queue of the server, paused at its place unless it is to play. False when there is none. */
     async function loadQueue({ play = false }) {
+        // what is asked for later wins: a slow answer never replaces what the person has started meanwhile
+        const turn = ++state.turn;
         let queue;
         try { queue = await readQueue(); }
         catch (error) {
             if (play) fail(error.key || 'failed');
             return false;
         }
+        if (turn !== state.turn) return false;
         if (!queue.items.length) { if (sessionStorage.getItem('jularr.listen') === 'music') sessionStorage.removeItem('jularr.listen'); if (isMusic()) clearPlayer(); return false; }
         const found = queue.items.findIndex(entry => entry.itemId === queue.currentItemId);
         const index = Math.max(0, found);
@@ -322,6 +328,8 @@ function start(root) {
         state.queue = queue;
         state.place = place;
         state.chapter = -2;
+        // the chapter lines of a book never stay under a song
+        for (const list of all('#listen-chapter-list, #listen-side-list')) list.replaceChildren();
         hideError();
         show();
         media();
@@ -342,10 +350,16 @@ function start(root) {
 
     /** A new queue from a page: an album (all of it, or from one song, or shuffled), a playlist or the liked songs. */
     async function startMusic(body) {
+        const turn = ++state.turn;
         report(true);
-        try { await api('/api/v1/music/queue', { method: 'PUT', body }); }
-        catch (error) { show(); fail(error.key || 'failed'); return; }
-        await loadQueue({ play: true });
+        state.starting = true;
+        try {
+            await savingQueue;
+            await api('/api/v1/music/queue', { method: 'PUT', body });
+            if (turn === state.turn) await loadQueue({ play: true });
+        }
+        catch (error) { show(); fail(error.key || 'failed'); }
+        finally { state.starting = false; }
     }
 
     /** The song at a place of the queue, from its start. */
@@ -477,6 +491,70 @@ function start(root) {
         }
     }
 
+    // ---- hearts and playlists ----
+
+    async function like(unit, button) {
+        const liked = button.getAttribute('aria-pressed') !== 'true';
+        const mark = on => {
+            for (const key of document.querySelectorAll(`[data-like="${unit}"]`)) key.setAttribute('aria-pressed', String(on));
+            for (const entry of state.queue.items) if (entry.kind === 'music' && entry.workUnitId === unit) entry.liked = on;
+            const now = item();
+            if (now?.kind === 'music' && now.workUnitId === unit) for (const key of all('[data-act="like"]')) key.setAttribute('aria-pressed', String(on));
+        };
+        mark(liked);
+        try { await api(`/api/v1/music/songs/${unit}/like`, { method: liked ? 'PUT' : 'DELETE' }); }
+        catch (error) { mark(!liked); if (error.key === 'signed_out') fail(error.key); }
+    }
+
+    let adding = null;
+
+    /** The sheet "add to playlist" for an album or a list of songs: the own playlists, and a new one by name. */
+    async function addTo(what) {
+        adding = what;
+        const dialog = root.querySelector('#listen-playlists');
+        const list = dialog.querySelector('#listen-playlist-list');
+        const line = root.querySelector('#listen-playlist-line');
+        list.replaceChildren();
+        set('added', '');
+        dialog.querySelector('form').reset();
+        // a closed bar hides everything in it, its sheets too
+        if (bar.hidden) { bar.hidden = false; dialog.addEventListener('close', () => { if (!item()) bar.hidden = true; }, { once: true }); }
+        if (!dialog.open) dialog.showModal();
+        try {
+            const found = await api('/api/v1/music/playlists?page=1&pageSize=100');
+            if (adding !== what) return;
+            list.replaceChildren(...found.items.filter(entry => entry.isOwn).map(entry => {
+                const button = line.content.firstElementChild.cloneNode(true);
+                button.dataset.playlist = entry.id;
+                button.querySelector('span').textContent = entry.name;
+                return button;
+            }));
+        }
+        catch { set('added', word('not-added')); }
+    }
+
+    async function addSongs(playlist, name) {
+        try {
+            await api(`/api/v1/music/playlists/${playlist}/songs`, { method: 'POST', body: adding });
+            set('added', word('added', { name }));
+        }
+        catch (error) { if (error.key === 'signed_out') fail(error.key); set('added', word('not-added')); }
+    }
+
+    root.querySelector('#listen-playlist-new').addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.target;
+        const name = new FormData(form).get('name').trim();
+        if (!name) return;
+        try {
+            const made = await api('/api/v1/music/playlists', { method: 'POST', body: { name, isShared: false } });
+            form.reset();
+            await addTo(adding);
+            await addSongs(made.playlistId, name);
+        }
+        catch { set('added', word('not-added')); }
+    });
+
     // ---- the sleep timer ----
 
     function sleep(choice) {
@@ -605,6 +683,7 @@ function start(root) {
             }
         }
         queueLists();
+        for (const key of all('[data-act="like"]')) key.setAttribute('aria-pressed', String(!!now.liked));
         markSongs(now, playing);
         markLists(now, at);
         if (navigator.mediaSession && !state.loading && Number.isFinite(audio.duration)) {
@@ -675,6 +754,8 @@ function start(root) {
         const target = event.target instanceof Element ? event.target : null;
         const dialog = target?.closest('dialog');
         if (dialog && target === dialog && dialog !== big) { dialog.close(); return; }
+        const list = target?.closest('[data-playlist]');
+        if (list) { addSongs(Number(list.dataset.playlist), list.querySelector('span').textContent); return; }
         const line = target?.closest('.queue .sort-row');
         if (line) {
             const id = Number(line.dataset.key);
@@ -702,6 +783,9 @@ function start(root) {
             case 'shuffle': saveQueue(false, { isShuffled: !state.music.shuffled }).then(refreshQueue); break;
             case 'repeat': state.music.repeat = nextRepeat(state.music.repeat); state.prepared = null; saveQueue(false, { repeat: state.music.repeat }); render(); break;
             case 'queue': sheet('listen-queue'); break;
+            case 'like': if (isMusic()) like(item().workUnitId, control); break;
+            case 'add': if (isMusic()) addTo({ workUnitIds: [item().workUnitId] }); break;
+            case 'add-queue': if (isMusic()) addTo({ workUnitIds: state.queue.items.map(entry => entry.workUnitId) }); break;
             case 'open': open(); break;
             case 'close': closeBig(); break;
             case 'close-sheet': dialog.close(); break;
@@ -765,6 +849,10 @@ function start(root) {
     // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
 
     document.addEventListener('click', event => {
+        const heart = event.target instanceof Element ? event.target.closest('[data-like]') : null;
+        if (heart && !root.contains(heart)) { like(Number(heart.dataset.like), heart); return; }
+        const playlist = event.target instanceof Element ? event.target.closest('[data-playlist-album]') : null;
+        if (playlist && !root.contains(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }); return; }
         const album = event.target instanceof Element ? event.target.closest('[data-listen-album]') : null;
         if (album && !root.contains(album)) {
             event.preventDefault();
@@ -784,7 +872,7 @@ function start(root) {
 
     onPage(() => {
         document.documentElement.setAttribute('data-listening', '');
-        for (const line of document.querySelectorAll('.track[data-listen], .track[data-listen-album]')) line.disabled = false;
+        for (const line of document.querySelectorAll('.track[data-listen], .track[data-listen-album], [data-like]')) line.disabled = false;
         show();
         if (!item()) bar.hidden = true;
         else markSongs(item());

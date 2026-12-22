@@ -7,6 +7,7 @@
 
 /* ---- the small bar ---- */
 .listen-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
+.listen-what { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .listen-open { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: var(--s3); min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-l); }
 .listen-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .listen-ring { box-sizing: border-box; width: 50px; height: 50px; padding: 3px; border-radius: 50%; background: radial-gradient(closest-side, var(--surface-2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(var(--accent-fill) var(--p, 0%), var(--track) 0); }
@@ -100,7 +101,19 @@
 .listen .btn[data-act="shuffle"][aria-pressed="true"], .listen .btn[data-act="repeat"][aria-pressed="true"] { --btn-ink: var(--accent-ink); }
 .listen-repeat .icon + .icon, .listen-repeat[data-repeat="3"] .icon { display: none; }
 .listen-repeat[data-repeat="3"] .icon + .icon { display: inline-block; }
-.listen-side-body { overflow: auto; max-height: calc(100dvh - 160px); }
+.listen-side-body { overflow: hidden auto; max-height: calc(100dvh - 160px); }
+
+/* a heart: filled once the song is liked */
+.like-key[aria-pressed="true"] .icon { --icon-area: currentColor; }
+.listen .btn.like-key[aria-pressed="true"] { --btn-ink: var(--accent-ink); }
+@media (max-width: 899px) { .listen-bar .listen-like.wide-only { display: none; } }
+.listen-lists { display: grid; gap: var(--s2); }
+.listen-lists > .btn { justify-content: flex-start; }
+.listen-new { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.listen-new > .input { flex: 1; min-width: 0; }
+#listen-queue .sheet-body > [data-act="add-queue"] { display: flex; width: max-content; margin-inline-start: auto; }
+.listen-now .listen-like-big { align-self: flex-end; margin-top: -48px; }
+.listen-now .listen-of { padding-inline-end: 48px; }
 
 /* ---- the sheets ---- */
 .listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }

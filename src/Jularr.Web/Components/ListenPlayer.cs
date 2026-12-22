@@ -17,7 +17,7 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Div); h.Class("listen"u8); h.Set(Attr.Data("listen-root"), "");
         // the words the script puts together with the data
         foreach (var name in (ReadOnlySpan<string>)["left", "decimal", "chapter", "minutes", "hours", "to_go", "signed_out", "gone", "waking", "failed", "play", "pause", "chapters_of", "sleep_end", "sleep_left", "chapter_end",
-            "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "repeat_off", "repeat_all", "repeat_one"])
+            "book", "song", "skipped", "to_album", "to_book", "chapter_back", "chapter_next", "previous", "next", "repeat_off", "repeat_all", "repeat_one", "added", "not_added"])
             h.Set(Attr.Data("t-" + name.Replace('_', '-')), h.Plain("listen.js." + name));
 
         Bar(ref h);
@@ -45,8 +45,21 @@ public sealed class ListenPlayer : IComponent
         });
         Sheet(ref h, "listen-queue", "listen.queue", static (ref Html w) =>
         {
+            AddQueueKey(ref w);
             new QueueList("listen.queue") { Id = "listen-queue-list" }.Write(ref w);
         });
+        Sheet(ref h, "listen-playlists", "listen.add", static (ref Html w) =>
+        {
+            w.Open(Tag.Div); w.Class("listen-lists"u8); w.Set(Attr.Id, "listen-playlist-list"); w.Close(Tag.Div);
+            w.Open(Tag.Form); w.Class("listen-new"u8); w.Set(Attr.Id, "listen-playlist-new");
+            w.Open(Tag.Input); w.Set(Attr.Type, "text"); w.Class("input"u8); w.Set(Attr.Of("name"), "name"); w.Set(Attr.Of("maxlength"), "100"); w.Flag(Attr.Required); w.AttrT(Attr.AriaLabel, "listen.playlist_new"); w.AttrT(Attr.Of("placeholder"), "listen.playlist_new"); w.Close(Tag.Input);
+            w.Open(Tag.Button); w.Set(Attr.Type, "submit"); w.Class("btn neutral"u8); w.T("listen.playlist_create"); w.Close(Tag.Button);
+            w.Close(Tag.Form);
+            w.Open(Tag.P); w.Class("muted"u8); w.Set(Attr.Role, "status"); w.Set(Attr.Data("f"), "added"); w.Close(Tag.P);
+        });
+        h.Open(Tag.Template); h.Set(Attr.Id, "listen-playlist-line");
+        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn neutral listen-list"u8); Icon.Write(ref h, Ic.Music); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Button);
+        h.Close(Tag.Template);
         TrackList.Template(ChapterTemplate).Write(ref h);
         QueueList.Template("listen-queue-line").Write(ref h);
         h.Close(Tag.Div);
@@ -55,6 +68,7 @@ public sealed class ListenPlayer : IComponent
     private static void Bar(ref Html h)
     {
         h.Open(Tag.Div); h.Class("listen-bar"u8);
+        h.Open(Tag.Div); h.Class("listen-what"u8);
         h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("listen-open"u8); h.Set(Attr.Data("act"), "open"); h.AttrT(Attr.AriaLabel, "listen.open");
         h.Open(Tag.Span); h.Class("listen-ring"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("listen-names"u8);
@@ -62,6 +76,8 @@ public sealed class ListenPlayer : IComponent
         Field(ref h, Tag.Span, "sub");
         h.Close(Tag.Span);
         h.Close(Tag.Button);
+        LikeKey(ref h, "wide-only");
+        h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("listen-middle"u8);
         h.Open(Tag.Div); h.Class("listen-keys"u8);
@@ -109,6 +125,7 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Span); h.Class("listen-picture"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);    // without a picture the plate and its headphones stay
         h.Open(Tag.H2); h.Class("listen-chapter"u8); h.Set(Attr.Data("f"), "chapter"); h.Close(Tag.H2);
         h.Open(Tag.P); h.Class("listen-of"u8); h.Set(Attr.Data("f"), "title"); h.Close(Tag.P);
+        LikeKey(ref h, "listen-like-big");
         Seek(ref h);
         h.Open(Tag.P); h.Class("listen-times"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("listen-keys"u8);
@@ -125,6 +142,7 @@ public sealed class ListenPlayer : IComponent
         Key(ref h, "sleep", "listen.sleep", Ic.Moon);
         Key(ref h, "chapters", "listen.tab.chapters", Ic.List);
         Key(ref h, "queue", "listen.queue", Ic.Queue, null, "music");
+        Key(ref h, "add", "listen.add", Ic.Plus, null, "music");
         h.Close(Tag.Div);
         ErrorLine(ref h);
         h.Close(Tag.Div);
@@ -133,6 +151,7 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Div); h.Class("listen-side-head"u8);
         h.Open(Tag.H2); h.Set(Attr.Data("only"), "audiobook"); h.T("listen.tab.chapters"); h.Close(Tag.H2);
         h.Open(Tag.H2); h.Set(Attr.Data("only"), "music"); h.T("listen.queue"); h.Close(Tag.H2);
+        AddQueueKey(ref h);
         SpeedKey(ref h);
         h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare sm"u8); h.Set(Attr.Data("act"), "sleep"); Icon.Write(ref h, Ic.Moon); h.Open(Tag.Span); h.Set(Attr.Data("f"), "sleep"); h.T("listen.sleep"); h.Close(Tag.Span); h.Close(Tag.Button);
         h.Close(Tag.Div);
@@ -145,6 +164,20 @@ public sealed class ListenPlayer : IComponent
         h.Close(Tag.Div);
         h.Close(Tag.Div);
         h.Close(Tag.Dialog);
+    }
+
+    private static void LikeKey(ref Html h, string extra)
+    {
+        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare icon-only like-key listen-like"u8); h.Class(extra); h.Set(Attr.Data("act"), "like"); h.Set(Attr.Data("only"), "music");
+        h.Set(Attr.Of("aria-pressed"), "false"); h.AttrT(Attr.AriaLabel, "listen.like"); h.AttrT(Attr.Title, "listen.like");
+        Icon.Write(ref h, "heart");
+        h.Close(Tag.Button);
+    }
+
+    private static void AddQueueKey(ref Html h)
+    {
+        h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn neutral sm listen-add-queue"u8); h.Set(Attr.Data("act"), "add-queue"); h.Set(Attr.Data("only"), "music");
+        Icon.Write(ref h, Ic.Plus); h.Open(Tag.Span); h.T("listen.playlists"); h.Close(Tag.Span); h.Close(Tag.Button);
     }
 
     private static void Field(ref Html h, Tag tag, string name)
