@@ -132,14 +132,14 @@ namespace Jularr.Backend.Service.User.Library.V1
 
         // One ordered page. The unit progress counts of every started Work are read only when the candidates sort or filter by progress
         // (PageProgressJoin); the cards count their own Work alone, like the availability, which runs for the selected Works alone.
-        public static string Page(string candidates, string isWatchlisted, bool includeDetails = false) =>
+        public static string Page(string candidates, string isWatchlisted, bool includeDetails = false, string? extraColumns = null) =>
             $$"""
             WITH "UnitProgressCounts" AS MATERIALIZED (
                 {{ProgressCounts}}
             )
             SELECT
                 {{Columns}},
-                {{isWatchlisted}} AS "IsWatchlisted"{{(includeDetails ? ",\n" + WorkCardDetails.Columns : "")}}
+                {{isWatchlisted}} AS "IsWatchlisted"{{(includeDetails ? ",\n" + WorkCardDetails.Columns : "")}}{{(extraColumns is null ? "" : ",\n" + extraColumns)}}
             FROM
                 unnest(ARRAY({{candidates}})) WITH ORDINALITY AS picked ("Id", "Place")
                 JOIN "Works" AS work ON work."Id" = picked."Id"

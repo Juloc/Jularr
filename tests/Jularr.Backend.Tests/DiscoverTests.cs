@@ -36,7 +36,7 @@ using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 namespace Jularr.Backend.Tests
 {
     [TestClass]
-    public sealed class DiscoverTests
+    public sealed partial class DiscoverTests
     {
         private const string Token = "eyJ-discover-token";
         public TestContext TestContext { get; set; } = null!;
