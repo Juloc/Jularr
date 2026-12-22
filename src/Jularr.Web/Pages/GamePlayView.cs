@@ -15,7 +15,8 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
     private static readonly Attr Asset = Attr.Data("asset"), Person = Attr.Data("person"), Token = Attr.Data("token"), Core = Attr.Data("core"), File = Attr.Data("file"),
         Ratio = Attr.Data("ratio"), Root = Attr.Data("game-play"), Stage = Attr.Data("stage"), Screen = Attr.Data("screen"), Status = Attr.Data("status"),
         Act = Attr.Data("act"), Entry = Attr.Data("entry"), Notice = Attr.Data("notice"), Saves = Attr.Data("saves"), Pad = Attr.Data("pad"), Connected = Attr.Data("connected"),
-        SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume");
+        SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume"),
+        Touch = Attr.Data("touch");
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -66,6 +67,9 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         h.Open(Tag.Div); h.Class("play-screen"u8); h.Flag(Screen); h.Close(Tag.Div);
         h.Open(Tag.P); h.Class("play-status"u8); h.Flag(Status); h.Set(Attr.Role, "status"); h.T("game.play.loading"); h.Close(Tag.P);
         h.Close(Tag.Div);
+
+        // the touch buttons of a phone; the script fills it
+        h.Open(Tag.Div); h.Class("play-touch"u8); h.Flag(Touch); h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("play-bar"u8);
         Control(ref h, "pause", "game.play.pause", Ic.Pause, ButtonKind.Primary);

@@ -3,6 +3,7 @@
 
 import { createGameFrame } from "./game-frame-host.js";
 import { createMemoryKeeper, createPlayClock, isGzip, keptKey, maxPictureBytes, maxStateBytes, shouldKeepAutomaticState } from "./game-play-logic.js";
+import { createTouchPad } from "./game-touch.js";
 
 const root = document.querySelector("[data-game-play]");
 if (root) start(root);
@@ -23,6 +24,10 @@ function start(root) {
     let leaving = false;
     let wantedState = null;
     let asking = Promise.resolve();
+
+    // a phone or a tablet: the fingers are the gamepad
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    let touch = null;
 
     // ---- the doors ----
 
@@ -265,9 +270,11 @@ function start(root) {
         state: (data, picture) => wantedState?.({ data, picture }),
         paused(isPaused) {
             paused = isPaused;
+            if (isPaused) touch?.releaseAll();
             report(1);
             show();
         },
+        input: by => by === "key" ? putAway() : bringBack(),
         error(code) {
             if (code === "state") wantedState?.(null);
             else if (code === "load-state") toast("load-failed");
@@ -276,6 +283,29 @@ function start(root) {
         }
     });
     frame.element.title = one("h1").textContent;
+
+    // ---- the touch buttons ----
+
+    const bringBack = () => root.classList.remove("no-pad");
+
+    function putAway() {
+        if (!touch || root.querySelector("dialog[open]")) return;
+        touch.releaseAll();
+        root.classList.add("no-pad");
+    }
+
+    if (coarse) {
+        touch = createTouchPad(one("[data-touch]"), core, {
+            send: (pressed, down) => { if (started) down ? frame.buttonDown(pressed) : frame.buttonUp(pressed); },
+            hidden: () => root.classList.contains("no-pad"),
+            show: bringBack
+        });
+        // a connected gamepad or the first key put the buttons away, a finger brings them back
+        document.addEventListener("keydown", putAway);
+        window.addEventListener("gamepadconnected", () => { putAway(); showPad(); });
+        window.addEventListener("gamepaddisconnected", () => showPad());
+        document.addEventListener("pointerdown", event => { if (event.pointerType === "touch") bringBack(); });
+    }
 
     function failed() {
         status.hidden = true;

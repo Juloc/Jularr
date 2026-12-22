@@ -108,6 +108,10 @@
         emulator.setVolume(value);
     }
 
+    // the page puts its touch buttons away for a keyboard and brings them back for a finger; here it hears neither, so the frame says it
+    addEventListener("keydown", event => { if (!event.repeat) send("input", { by: "key" }); }, true);
+    addEventListener("touchstart", () => send("input", { by: "touch" }), { capture: true, passive: true });
+
     // EmulatorJS hears keys on its own element, not on the document: whenever the frame gets the keyboard, it goes there
     const takeKeys = () => emulator?.elements?.parent?.focus({ preventScroll: true });
     addEventListener("focus", takeKeys);
