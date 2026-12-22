@@ -13,7 +13,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     // What one media file holds for the player: every subtitle output it can give, each with its place in the cache.
     internal sealed record SubtitleMedia(string FileKey, IReadOnlyList<SubtitleOutput> Outputs, bool HasVideo);
 
-    // The subtitle conversions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
+    // The subtitle conversions and font extractions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
     // and finds their files the next time; only the server's own shutdown stops them.
     internal sealed class SubtitleExtractions(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options, IHostApplicationLifetime lifetime)
     {
@@ -24,6 +24,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
         // Windows never wait behind the conversions of whole files.
         private readonly SemaphoreSlim _windows = new(4, 4);
         private readonly ConcurrentDictionary<string, TimeSpan> _kept = new(StringComparer.Ordinal);
+        // Nor do the fonts, which sit in the header of a file.
+        private readonly SemaphoreSlim _fonts = new(2, 2);
         // Embedded subtitles read the whole media file; few conversions run at once, others wait in line.
         private readonly SemaphoreSlim _conversions = new(2, 2);
         private readonly ConcurrentDictionary<string, Lazy<Task>> _running = new(StringComparer.Ordinal);
@@ -31,6 +33,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly ConcurrentDictionary<string, bool> _broken = new(StringComparer.Ordinal);
 
         public string Cached(string name) => Path.Combine(options.Value.TranscodeCachePath, "subtitles", name);
+
+        // Taking the fonts of one file out: a job of the server like the conversions, one per file.
+        public Task FontsAsync(string fileKey, Func<CancellationToken, Task> work) => Share("fonts:" + fileKey, _fonts, work);
 
         // Every track of the file in one read of it. A file that failed as a whole is not read this way again: each track is then asked for alone.
         public Task ExtractAsync(StorageFiles files, string path, SubtitleMedia media) =>

@@ -76,6 +76,63 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Fonts_ComeFromOneRunThatOutlivesTheAsk_AndAFailedRunIsNotCached()
+        {
+            if (!OperatingSystem.IsLinux())
+            {
+                Assert.Inconclusive("The fake tools are shell scripts.");
+                return;
+            }
+
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            // The fake FFmpeg waits for "go", then writes what it was asked to dump; with "short" only the first of it.
+            var ffmpeg = WriteTool(tools.Path, "ffmpeg", """
+                dir=$(dirname "$0")
+                echo dump >> "$dir/log"
+                while [ ! -e "$dir/go" ]; do sleep 0.02; done
+                previous=""
+                for argument in "$@"; do
+                  case "$previous" in -dump_attachment:*) printf '%s' "${previous#*:}" > "$argument"; if [ -e "$dir/short" ]; then exit 1; fi ;; esac
+                  previous="$argument"
+                done
+                exit 1
+                """);
+            var ffprobe = WriteTool(tools.Path, "ffprobe", """
+                echo '{"streams":[{"index":3,"codec_type":"attachment","tags":{"filename":"a.ttf"}},{"index":4,"codec_type":"attachment","tags":{"filename":"b.otf"}}]}'
+                """);
+            var cache = Path.Combine(tools.Path, "cache");
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = ffmpeg,
+                ["Media:FfprobePath"] = ffprobe,
+                ["Media:TranscodeCachePath"] = cache
+            });
+            var fonts = host.Services.GetRequiredService<PlaybackFonts>();
+            var files = new LocalStorageFiles(tools.Path);
+            File.WriteAllText(Path.Combine(tools.Path, "clip.mkv"), "clip");
+
+            File.WriteAllText(Path.Combine(tools.Path, "short"), "");
+            var failing = fonts.ListAsync(files, "clip.mkv", "short", CancellationToken.None);
+            File.WriteAllText(Path.Combine(tools.Path, "go"), "");
+            await Assert.ThrowsExactlyAsync<ServiceUnavailableException>(() => failing);
+            Assert.IsFalse(File.Exists(Path.Combine(fonts.FolderOf("short"), "names.json")));
+            File.Delete(Path.Combine(tools.Path, "short"));
+            Assert.AreEqual(2, (await fonts.ListAsync(files, "clip.mkv", "short", CancellationToken.None)).Count);
+
+            // The first ask gives up while the run is under way; the next one finds its fonts.
+            File.Delete(Path.Combine(tools.Path, "go"));
+            File.Delete(Path.Combine(tools.Path, "log"));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => fonts.ListAsync(files, "clip.mkv", "key", new CancellationToken(true)));
+            var next = fonts.ListAsync(files, "clip.mkv", "key", CancellationToken.None);
+            File.WriteAllText(Path.Combine(tools.Path, "go"), "");
+            var names = await next;
+            CollectionAssert.AreEquivalent(new[] { "a.ttf", "b.otf" }, names.Values.ToArray());
+            Assert.AreEqual("4", await File.ReadAllTextAsync(Path.Combine(fonts.FolderOf("key"), "4.font")));
+            CollectionAssert.AreEqual(new[] { "dump" }, File.ReadAllLines(Path.Combine(tools.Path, "log")));
+        }
+
+        [TestMethod]
         public async Task Fonts_OfAFileTheAccountMayNotOpen_AreRefused()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
@@ -324,6 +381,18 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(facts, "codec_name=hdmv_pgs_subtitle");
             StringAssert.Contains(facts, "pts_time=2.0");
             StringAssert.Contains(facts, "pts_time=3.0");
+        }
+
+        private static string WriteTool(string folder, string name, string script)
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllText(path, "#!/bin/sh\n" + script.ReplaceLineEndings("\n") + "\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            return path;
         }
 
         private static async Task<string> RunAsync(string tool, params string[] arguments)
