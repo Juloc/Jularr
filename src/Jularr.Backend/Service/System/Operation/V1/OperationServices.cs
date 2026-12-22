@@ -516,6 +516,11 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     // Unclear structure stays for manual review.
                     afterId = file.Id;
+                    if (IsBookAudio(mediaType, file.RelativePath))
+                    {
+                        continue;
+                    }
+
                     var path = MediaPathParser.Parse(file.RelativePath, mediaType);
                     var hasHints = false;
                     if (mediaType == MediaType.Series)
@@ -1061,7 +1066,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     afterId = file.Id;
                     var parsed = MediaPathParser.Parse(file.RelativePath, MediaType.Book);
-                    if (parsed.Title.Length is 0 or > 500)
+                    if (IsBookAudio(MediaType.Book, file.RelativePath) || parsed.Title.Length is 0 or > 500)
                     {
                         continue;
                     }
@@ -1206,6 +1211,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return (null, true);
             }
         }
+
+        // The audiobook step alone assigns these.
+        private static bool IsBookAudio(MediaType mediaType, string relativePath) =>
+            mediaType == MediaType.Book && LibraryFileTypes.GetAssetType(relativePath) == MediaAssetType.Audio;
 
         private static bool IsStorablePath(string relativePath)
         {
