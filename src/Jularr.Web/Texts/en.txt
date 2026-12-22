@@ -2381,3 +2381,6 @@ explore.empty = Nothing to show yet
 explore.empty_text = The lists are being fetched. Titles show here as soon as they are there.
 explore.none = No titles in this list
 explore.none_text = Jularr has stored no titles for this list.
+explore.nohit = No matches
+explore.nohit_text = No stored title matches this search.
+explore.reset = Reset filters

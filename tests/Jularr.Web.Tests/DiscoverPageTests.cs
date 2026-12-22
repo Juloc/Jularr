@@ -126,6 +126,34 @@ public sealed class DiscoverPageTests
     }
 
     [Fact]
+    public async Task ASearchShowsItsStoredHitsAndTheViewKeepsTheList()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover?q=another", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Another Trending Film", body);
+        Assert.DoesNotContain("A Plain Trending Film", body);
+        Assert.DoesNotContain("hero-carousel", body);
+
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/discover?q=zzzz", member);
+        Assert.Contains("Filter zurücksetzen", none);
+
+        // one letter is no search yet
+        var (_, start) = await DownloadsPageTests.GetAsync(app, "/discover?q=a", member);
+        Assert.Contains("hero-carousel", start);
+
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&size=5", member);
+        Assert.Contains("class=\"media-items\"", list);
+        Assert.Contains("href=\"/discover/filme?list=trend&amp;size=5\"", list);
+        Assert.Contains("name=\"list\" value=\"trend\"", list);
+        Assert.Contains("name=\"view\" value=\"liste\"", list);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AnAnonymousPersonSeesNoTitle()
     {
         await using var db = await TestDatabase.CreateAsync();
