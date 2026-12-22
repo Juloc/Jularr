@@ -202,15 +202,15 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             page.Add(new Chips("favorites.lists", [new Chip(Address(kind, _sort, _progress, _list, _step, q: _q), "favorites.all", list is null),
                 .. collections.Select(x => new Chip(Address(kind, _sort, _progress, _list, _step, q: _q, collection: x.Id), null, x.Id == list, Text: x.Name)),
                 new Chip(Address(kind) + "?list=new", "favorites.collection.new", _creating, IconName: Ic.Plus, Add: true)]));
-        if (_creating) { page.Add(NameForm("create", Address(kind) + "?list=new", "favorites.collection.create", "", Address(kind))); return; }
+        if (_creating) { page.Layout("narrow stack").Add(NameForm("create", Address(kind) + "?list=new", "favorites.collection.create", "", Address(kind))); return; }
         var own = _collection is { IsSmart: false } mine ? mine : null;
-        if (own is not null && _renaming) { page.Add(NameForm("rename", Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.save", own.Name, Address(kind, collection: own.Id), ("version", own.Version.ToString(CultureInfo.InvariantCulture)))); return; }
+        if (own is not null && _renaming) { page.Layout("narrow stack").Add(NameForm("rename", Address(kind, collection: own.Id) + "&rename=1", "favorites.collection.save", own.Name, Address(kind, collection: own.Id), ("version", own.Version.ToString(CultureInfo.InvariantCulture)))); return; }
         var here = Address(kind, _sort, _progress, _list, _step, q: _q, collection: list);
         var selection = Address(kind, _sort, _progress, _list, _step, q: _q, collection: list, select: true);
         CollectionV1[] targets = [.. (_collections ?? []).Where(x => !x.IsSmart)];
         if (_choosing is { } chosen)
         {
-            page.Add(new Base.Ui.Form(selection, [.. chosen.Select(x => (IComponent)new HiddenField("id", x.ToString(CultureInfo.InvariantCulture))),
+            page.Layout("narrow stack").Add(new Base.Ui.Form(selection, [.. chosen.Select(x => (IComponent)new HiddenField("id", x.ToString(CultureInfo.InvariantCulture))),
                 new FormSelect("collection", "favorites.collection.pick", Form, [.. targets.Select(x => new Choice(x.Id.ToString(CultureInfo.InvariantCulture), "", Text: x.Name))]),
                 new Button("favorites.collection.add", ButtonKind.Primary) { Name = "do", Value = "add" }, new LinkButton(selection, "common.cancel", ButtonKind.Quiet)]));
             return;
@@ -230,7 +230,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             page.Add(new ActionBar(null, null, [.. actions])
             {
                 Pill = true, SelectionForm = _selecting ? "fav-sel" : null,
-                SelectionActions = _selecting ? [.. Steps(targets.Length > 0, "fav-sel")] : null,
+                SelectionActions = _selecting ? [.. Steps(targets.Length > 0, "fav-sel", list is not null)] : null,
             });
 
         var action = Address(kind);
@@ -274,16 +274,16 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         }
         if (_selecting)
             // without a script there is no selection bar: then the form has the buttons itself
-            page.Add(new Base.Ui.Form(selection, new Grid(_items, kind is null, false, _step, _here, true), new El(Tag.Noscript, [.. Steps(targets.Length > 0, null)])) { Id = "fav-sel", Layout = "" });
+            page.Add(new Base.Ui.Form(selection, new Grid(_items, kind is null, false, _step, _here, true), new El(Tag.Noscript, [.. Steps(targets.Length > 0, null, list is not null)])) { Id = "fav-sel", Layout = "" });
         else page.Add(new Grid(_items, kind is null, _list, _step, _here));
         page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q, list, _selecting) : null));
     }
 
-    // the steps on the ticked titles
-    private static IEnumerable<IComponent> Steps(bool toCollection, string? form)
+    // the steps on the ticked titles; in a collection the title only leaves the collection and stays a favourite, so no heart there
+    private static IEnumerable<IComponent> Steps(bool toCollection, string? form, bool inCollection)
     {
         if (toCollection) yield return new Button("favorites.select.to_collection", ButtonKind.Tonal) { IconName = Ic.Folder, FormId = form, Name = "do", Value = "set" };
-        yield return new Button("favorites.select.remove", ButtonKind.Danger) { IconName = "heart", FormId = form, Name = "do", Value = "remove" };
+        yield return new Button("favorites.select.remove", ButtonKind.Danger) { IconName = inCollection ? Ic.Minus : "heart", FormId = form, Name = "do", Value = "remove" };
     }
 
     private Base.Ui.Form NameForm(string step, string action, string button, string start, string cancel, params (string Name, string Value)[] fields) =>
