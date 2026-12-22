@@ -321,8 +321,7 @@ namespace Jularr.Backend.Service.User.Request.V1
         protected override async Task<IServiceOutput> OnUpdate()
         {
             var language = LanguageCodes.ToTwoLetter(Data.Language) ?? throw new DataValidationException(nameof(Data.Language), "invalid_value");
-            _searchesNow = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), ct),
-                CancellationToken);
+            _searchesNow = await Context.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), CancellationToken);
             return new UpdateResult(true);
         }
 
