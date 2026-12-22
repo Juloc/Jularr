@@ -1,6 +1,7 @@
 package de.juloc.jularr.phone.player
 
 import android.view.SurfaceView
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,9 +27,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.util.UnstableApi
 import de.juloc.jularr.core.player.JularrMedia3Player
 
 /** The picture, whole or filling the space. */
+@OptIn(UnstableApi::class)
 @Composable
 internal fun VideoSurface(player: JularrMedia3Player, ratio: Float, fill: Boolean) {
     val context = LocalContext.current
