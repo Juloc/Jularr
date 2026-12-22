@@ -57,6 +57,7 @@ import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.TvUpdateHint
 import de.juloc.jularr.tv.artworkRequest
 import de.juloc.jularr.tv.resolveArtworkSource
+import de.juloc.jularr.tv.settings.ThemeChoice
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.flow.collectLatest
 
@@ -160,11 +161,11 @@ private fun HeroPreload(heroes: List<HomeCard>, shown: Int, serverOrigin: String
     }
 }
 
-/** Whether the system plays animations at all; with them off the hero stays on its title. */
+/** Whether anything may move by itself (the system's switch and the app's "Reduce motion"); without it the hero stays on its title. */
 @Composable
 private fun animationsOn(): Boolean {
     val resolver = LocalContext.current.contentResolver
-    return remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+    return !ThemeChoice.theme.reducedMotion && remember { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
 
 /** The backdrop fades into the page towards the text on its left and towards the rows below it. */

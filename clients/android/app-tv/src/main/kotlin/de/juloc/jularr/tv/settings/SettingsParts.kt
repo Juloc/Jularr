@@ -90,11 +90,15 @@ internal fun SettingsRow(
 private fun SettingsSwitch(on: Boolean, onFocusedRow: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val track = when {
+        onFocusedRow -> scheme.inverseOnSurface.copy(alpha = if (on) 1f else 0.35f)
         !on -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
-        onFocusedRow -> scheme.inverseSurface
         else -> scheme.onSurface
     }
-    val knob = if (on) scheme.background else scheme.onSurface.copy(alpha = 0.8f)
+    val knob = when {
+        onFocusedRow -> if (on) scheme.inverseSurface else scheme.inverseOnSurface
+        on -> scheme.background
+        else -> scheme.onSurface.copy(alpha = 0.8f)
+    }
     Box(
         Modifier.width(38.dp).height(21.dp).clip(CircleShape).background(track).padding(2.5.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,

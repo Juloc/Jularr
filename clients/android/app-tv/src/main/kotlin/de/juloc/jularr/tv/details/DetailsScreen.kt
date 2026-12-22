@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.details
 
 import de.juloc.jularr.tv.tryFocus
+import de.juloc.jularr.tv.tvScrollTo
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -122,7 +123,7 @@ private fun DetailsScreen(
     LaunchedEffect(listState) {
         snapshotFlow { focusedSection.value }.drop(1).collectLatest { section ->
             val at = currentSections.indexOf(section).coerceAtLeast(0)
-            listState.animateScrollToItem(at, if (at > 0) -sectionTop else 0)
+            listState.tvScrollTo(at, if (at > 0) -sectionTop else 0)
         }
     }
     val onFocused = remember(focusMemory) {
@@ -185,7 +186,7 @@ private fun DetailsScreen(
         onRemember = model::toggleRemembered,
         onCast = {
             scope.launch {
-                listState.animateScrollToItem(currentSections.indexOf(PEOPLE).coerceAtLeast(0), -sectionTop)
+                listState.tvScrollTo(currentSections.indexOf(PEOPLE).coerceAtLeast(0), -sectionTop)
                 repeat(FOCUS_FRAMES) {
                     withFrameNanos { }
                     if (castFirst.tryFocus()) return@launch

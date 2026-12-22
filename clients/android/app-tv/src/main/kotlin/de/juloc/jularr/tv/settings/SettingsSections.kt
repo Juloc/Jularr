@@ -44,7 +44,6 @@ import de.juloc.jularr.tv.tvString
 @Composable
 internal fun AppearanceSection() {
     val context = LocalContext.current
-    remember { ThemeChoice.restore(context) }
     val theme = ThemeChoice.theme
     fun save(next: Theme) = ThemeChoice.save(context, next)
     SettingsHeading(tvString(R.string.tv_settings_mode), tvString(R.string.tv_settings_mode_description))

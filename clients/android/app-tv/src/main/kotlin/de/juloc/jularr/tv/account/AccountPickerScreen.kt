@@ -77,7 +77,7 @@ internal fun AccountPickerScreen(
             }
             item(key = "add") {
                 Avatar(tvString(R.string.tv_account_add), MaterialTheme.colorScheme.surfaceVariant, if (accounts.isEmpty()) start else null, onAdd) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = TvPalette.OnSurface, modifier = Modifier.size(AccountDimens.PlusSize))
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(AccountDimens.PlusSize))
                 }
             }
         }

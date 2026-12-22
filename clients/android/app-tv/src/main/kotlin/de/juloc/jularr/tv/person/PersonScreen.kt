@@ -46,6 +46,7 @@ import de.juloc.jularr.tv.details.DetailsPosterRow
 import de.juloc.jularr.tv.home.HomeDimens
 import de.juloc.jularr.tv.home.NoAutomaticScroll
 import de.juloc.jularr.tv.tryFocus
+import de.juloc.jularr.tv.tvScrollTo
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -148,8 +149,8 @@ private fun PersonScreen(
                                     focusMemory.remember(memory, key)
                                     // The first row keeps the head above it; a lower one comes to the top.
                                     scope.launch {
-                                        if (index == 0) listState.animateScrollToItem(0)
-                                        else listState.animateScrollToItem(index + 1, -sectionTop)
+                                        if (index == 0) listState.tvScrollTo(0)
+                                        else listState.tvScrollTo(index + 1, -sectionTop)
                                     }
                                 },
                                 onOpen = { key -> onOpenWork(key.removePrefix("work:").toLong()) },

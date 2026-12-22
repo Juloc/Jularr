@@ -3,6 +3,7 @@ package de.juloc.jularr.tv
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -113,7 +114,7 @@ fun TvSidebar(
     var expanded by remember { mutableStateOf(false) }
     // Entering the rail lands on the current page (then on whatever was last focused in it), not the nearest icon.
     val current = remember { FocusRequester() }
-    val width by animateDpAsState(if (expanded) TvRailExpandedWidth else TvRailWidth, label = "rail")
+    val width by animateDpAsState(if (expanded) TvRailExpandedWidth else TvRailWidth, tvMotion(spring()), label = "rail")
     val background = MaterialTheme.colorScheme.background
     Box(
         modifier = Modifier
@@ -123,7 +124,7 @@ fun TvSidebar(
             .zIndex(1f),
     ) {
         // While open, the rail dims the page behind it with a soft fade instead of a hard panel edge.
-        val scrim by animateFloatAsState(if (expanded) 1f else 0f, label = "rail-scrim")
+        val scrim by animateFloatAsState(if (expanded) 1f else 0f, tvMotion(spring()), label = "rail-scrim")
         Box(
             Modifier.fillMaxHeight().width(TvRailExpandedWidth * 2.2f).graphicsLayer { alpha = scrim }
                 .background(Brush.horizontalGradient(0f to background, 0.45f to background, 0.75f to background.copy(alpha = 0.8f), 1f to Color.Transparent)),
@@ -202,7 +203,7 @@ private fun TvSidebarLink(
                 }
             }
         }
-        AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = expanded, enter = fadeIn(tvMotion(spring())), exit = fadeOut(tvMotion(spring()))) {
             Text(tvString(item.labelRes), color = content, style = tvCenteredStyle(TvPillSize.TextSize), maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 16.dp))
         }
     }

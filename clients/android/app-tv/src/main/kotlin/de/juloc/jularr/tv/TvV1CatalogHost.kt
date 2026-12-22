@@ -171,15 +171,6 @@ internal fun TvV1CatalogHost(
         } catch (_: Exception) {
         }
     }
-    // The profile's accent, as chosen on the web. Offline the last one stays.
-    LaunchedEffect(catalog, capabilities) {
-        try {
-            TvLook.replace(textContext, catalog.tvAccent())
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Exception) {
-        }
-    }
     val scope = rememberCoroutineScope()
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
@@ -536,31 +527,33 @@ internal fun TvV1CatalogHost(
                 )
             }
         }
-        TvV1CatalogPage.Player -> TvV1PlaybackHost(
-            origin = serverOrigin,
-            tokenStore = deviceSession.authenticatedTokenStore(),
-            mediaAssetId = requireNotNull(selectedAssetId),
-            title = detailedTitle,
-            onExit = {
-                back()
-                reload += 1
-            },
-            onNavigateAsset = { asset ->
-                // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
-                // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
-                selectedAssetId = asset.mediaAssetId
-                launchId = null
-                detailWorkId = asset.workId
-                selectedWorkUnitId = null
-                selectedEpisodeId = null
-                detailedTitle = tvV1PlaybackAssetTitle(asset)
-                navigation = TvV1AppController.verifiedNeighbour(
-                    navigation, asset.mediaAssetId, asset,
-                )
-            },
-            onUnauthorized = expireSession,
-            launchId = launchId,
-        )
+        TvV1CatalogPage.Player -> JularrTvTheme(alwaysDark = true) {
+            TvV1PlaybackHost(
+                origin = serverOrigin,
+                tokenStore = deviceSession.authenticatedTokenStore(),
+                mediaAssetId = requireNotNull(selectedAssetId),
+                title = detailedTitle,
+                onExit = {
+                    back()
+                    reload += 1
+                },
+                onNavigateAsset = { asset ->
+                    // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
+                    // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
+                    selectedAssetId = asset.mediaAssetId
+                    launchId = null
+                    detailWorkId = asset.workId
+                    selectedWorkUnitId = null
+                    selectedEpisodeId = null
+                    detailedTitle = tvV1PlaybackAssetTitle(asset)
+                    navigation = TvV1AppController.verifiedNeighbour(
+                        navigation, asset.mediaAssetId, asset,
+                    )
+                },
+                onUnauthorized = expireSession,
+                launchId = launchId,
+            )
+        }
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
             "Kein abspielbares Medium",
             "Für diese Episode (WorkUnit ${selectedEpisodeId.orEmpty()}) meldet Jularr noch kein abspielbares MediaAsset.",

@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** How this TV wants to look. Only stored so far: the other screens read it in a later step. */
+/** How this TV wants to look. */
 internal data class Theme(val light: Boolean = false, val accent: String = Accents.first(), val reducedMotion: Boolean = false)
 
 /** The six accent colours the Appearance section offers, the default first. */

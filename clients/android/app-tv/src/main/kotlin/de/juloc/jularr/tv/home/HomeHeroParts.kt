@@ -21,6 +21,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvCardMarkPill
+import de.juloc.jularr.tv.TvPalette
 import de.juloc.jularr.tv.tvCenteredStyle
 
 private const val DOT_ALPHA = 0.35f
@@ -56,7 +57,7 @@ internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMar
 /** One dot per title; the current one is a longer pill that fills while the hero waits. Both are drawn from state read at draw time. */
 @Composable
 internal fun HeroDots(state: HomeHeroState, count: Int, modifier: Modifier) {
-    val color = MaterialTheme.colorScheme.onSurface
+    val color = TvPalette.OnSurface // They lie on the picture, which is dark in both modes.
     val dot = HomeDimens.HeroDot
     val gap = HomeDimens.HeroDotGap
     val current = HomeDimens.HeroDotCurrent

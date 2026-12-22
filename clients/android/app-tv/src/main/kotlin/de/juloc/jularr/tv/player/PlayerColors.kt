@@ -2,25 +2,27 @@ package de.juloc.jularr.tv.player
 
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import de.juloc.jularr.tv.TvAccent
+import de.juloc.jularr.tv.settings.ThemeChoice
 
-/** Every colour of the player in one place, so a light look or an accent can come later. */
+/** Every colour of the player in one place. It is always dark; only the accent follows the choice made on this TV. */
 internal object PlayerColors {
     val Text = Color(0xFFECECF0)
     val TextSoft = Color(0xFFD3D4DA)
     val TextMuted = Color(0xFFA5A6AE)
     val TextQuiet = Color(0xFF8D8E96)
 
-    /** A focused button or row: light with dark content. */
-    val Focus = Color(0xFFF1F1F4)
-    val OnFocus = Color(0xFF17181C)
-    val OnFocusSoft = Color(0xFF45464D)
+    /** A focused button or row: the accent with content that reads on it. */
+    val Focus: Color get() = TvAccent.of(ThemeChoice.theme.accent, light = false)
+    val OnFocus: Color get() = TvAccent.contentOn(Focus)
+    val OnFocusSoft: Color get() = OnFocus.copy(alpha = 0.75f)
 
     val Button = Color(0x24FFFFFF)
     val Panel = Color(0xFF1B1C21)
     val Dim = Color(0xA60F1013)
     val Placeholder = Color(0xFF24262C)
 
-    val Played = Focus
+    val Played: Color get() = Focus
     val Track = Color(0x4DFFFFFF)
     val Knob = Color.White
 

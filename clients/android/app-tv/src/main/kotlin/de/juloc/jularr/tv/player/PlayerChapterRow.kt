@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.tvScrollTo
 import de.juloc.jularr.tv.tvString
 
 @Composable
@@ -43,7 +44,7 @@ internal fun PlayerChapterRow(
     modifier: Modifier = Modifier,
 ) {
     val list = rememberLazyListState((focused - 2).coerceAtLeast(0))
-    LaunchedEffect(focused) { list.animateScrollToItem((focused - 2).coerceAtLeast(0)) }
+    LaunchedEffect(focused) { list.tvScrollTo((focused - 2).coerceAtLeast(0)) }
     val running = PlayerLogic.chapterAt(chapters.map { it.startMs }, positionMs)
     Column(modifier.fillMaxWidth()) {
         Text(

@@ -35,8 +35,6 @@ interface TvCatalogV1Client {
     suspend fun tvMinimumVersion(): String? = null
     /** The TV side menu as the server describes it; null when this server has no such list (it is older). */
     suspend fun tvMenu(): List<TvMenuEntryV1>? = null
-    /** The profile's accent as `#rrggbb`; null when this server is older and does not say. */
-    suspend fun tvAccent(): String? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
     /** The profile's own rows for these scopes; empty when this server is older and has none. */

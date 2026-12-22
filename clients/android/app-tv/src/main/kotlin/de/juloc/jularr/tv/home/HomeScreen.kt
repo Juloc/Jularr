@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.home
 
 import de.juloc.jularr.tv.tryFocus
+import de.juloc.jularr.tv.tvScrollTo
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -155,7 +156,7 @@ internal fun HomeScreen(
     LaunchedEffect(listState) {
         // The latest focus wins, and a scroll another one interrupts ends alone instead of ending the collection.
         snapshotFlow { focusedItem.intValue }.drop(1).collectLatest { item ->
-            if (focus.userMoved) listState.animateScrollToItem(if (item <= FIRST_ROW_ITEM) 0 else item)
+            if (focus.userMoved) listState.tvScrollTo(if (item <= FIRST_ROW_ITEM) 0 else item)
         }
     }
     // The hero turns only while it is on screen and the app is in front.

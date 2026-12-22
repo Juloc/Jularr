@@ -90,7 +90,7 @@ private fun TvMediaCard(
     var focused by remember { mutableStateOf(false) }
     // A card whose menu is open keeps its look while the remote is in the menu.
     val lit = focused || held
-    val scale = animateFloatAsState(if (lit) TvCardFocus.Scale else 1f, tween(TvCardSize.FocusScaleMillis), label = "card-scale")
+    val scale = animateFloatAsState(if (lit) TvCardFocus.Scale else 1f, tvMotion(tween(TvCardSize.FocusScaleMillis)), label = "card-scale")
     val own = remember { FocusRequester() }
     val requester = focusRequester ?: own
     val press = remember { LongPress() }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.lifecycleScope
 import de.juloc.jularr.tv.home.HOME_SNAPSHOT_FOLDER
 import de.juloc.jularr.tv.home.HomeSnapshotStore
+import de.juloc.jularr.tv.settings.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 
@@ -29,7 +30,7 @@ class TvMainActivity : ComponentActivity() {
         val firstDraw = TvFirstDraw(findViewById(android.R.id.content))
         TvTexts.restore(applicationContext)
         TvMenu.restore(applicationContext)
-        TvLook.restore(applicationContext)
+        ThemeChoice.restore(applicationContext)
 
         setContent {
             JularrTvTheme {
