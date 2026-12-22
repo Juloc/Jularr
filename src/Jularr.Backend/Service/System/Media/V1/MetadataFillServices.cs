@@ -81,6 +81,24 @@ namespace Jularr.Backend.Service.System.Media.V1
                                                 AND fact."FactKey" IN ('Overview', 'Poster')
                                         ))
                                     UNION
+                                    -- Albums imported before Jularr stored their kind and their songs' lengths are read once more, a few per pass.
+                                    SELECT
+                                        work."Id",
+                                        work."MediaTypeId"
+                                    FROM
+                                        "Works" AS work
+                                    WHERE
+                                        work."DetailedAt" IS NOT NULL
+                                        AND work."MediaTypeId" = 6
+                                        AND NOT EXISTS (
+                                            SELECT
+                                                1
+                                            FROM
+                                                "MusicAlbums" AS album
+                                            WHERE
+                                                album."WorkId" = work."Id"
+                                        )
+                                    UNION
                                     SELECT
                                         work."Id",
                                         work."MediaTypeId"
