@@ -19,11 +19,11 @@ struct ConnectRootView: View {
         .environment(model)
         .onChange(of: scenePhase) { model.isForeground = scenePhase != .background }
         .task { model.resume() }
-        .alert(model.texts.signOutQuestion(device: model.deviceName), isPresented: isAsking(\.askSignOut), presenting: model.askSignOut) { account in
+        .alert(model.texts.signOutQuestion(device: model.deviceName), isPresented: asksToSignOut, presenting: model.askSignOut) { account in
             Button(model.texts.signOut, role: .destructive) { model.signOut(account) }
             Button(model.texts.cancel, role: .cancel) {}
         }
-        .alert(model.texts.isSignedOut(model.signedOutNotice?.name ?? ""), isPresented: isAsking(\.signedOutNotice), presenting: model.signedOutNotice) { account in
+        .alert(model.texts.isSignedOut(model.signedOutNotice?.name ?? ""), isPresented: noticesSignedOut, presenting: model.signedOutNotice) { account in
             Button(model.texts.pair) { model.pair(with: account.server) }
             Button(model.texts.cancel, role: .cancel) {}
         } message: { _ in
@@ -41,8 +41,12 @@ struct ConnectRootView: View {
         }
     }
 
-    private func isAsking(_ account: ReferenceWritableKeyPath<ConnectModel, Account?>) -> Binding<Bool> {
-        Binding(get: { model[keyPath: account] != nil }, set: { if !$0 { model[keyPath: account] = nil } })
+    private var asksToSignOut: Binding<Bool> {
+        Binding(get: { model.askSignOut != nil }, set: { if !$0 { model.askSignOut = nil } })
+    }
+
+    private var noticesSignedOut: Binding<Bool> {
+        Binding(get: { model.signedOutNotice != nil }, set: { if !$0 { model.signedOutNotice = nil } })
     }
 }
 
