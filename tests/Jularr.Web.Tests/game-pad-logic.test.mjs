@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buttonsAt, createPadState, padOf } from "../../src/Jularr.Web/Assets/game-pad-logic.js";
+import { buttonsAt, createPadState, padOf, sizeKey, sizeOf } from "../../src/Jularr.Web/Assets/game-pad-logic.js";
 
 const all = pad => [...pad.shoulders.left, ...pad.face, ...pad.shoulders.right, ...pad.menu].map(key => key.label).join(" ");
 
@@ -59,4 +59,9 @@ test("two fingers hold together, sliding changes what is pressed, and everything
     sent.length = 0;
     state.lift(1);
     assert.deepEqual(sent, []);
+});
+
+test("the size of the buttons belongs to one person and is the middle one until chosen", () => {
+    assert.deepEqual(["small", "large", "huge", null, undefined].map(sizeOf), ["small", "large", "medium", "medium", "medium"]);
+    assert.notEqual(sizeKey("a"), sizeKey("b"));
 });
