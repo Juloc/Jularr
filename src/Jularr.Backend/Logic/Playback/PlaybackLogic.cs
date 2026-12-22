@@ -99,6 +99,42 @@ namespace Jularr.Backend.Logic.Playback
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The timing a viewer set for one subtitle track of one file; one row per profile, file and track.
+        public static async Task SaveSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleSync" ("ProfileId", "StoredFileId", "TrackKey", "OffsetMs", "Tempo")
+                VALUES
+                    (@ProfileId, @StoredFileId, @TrackKey, @OffsetMs, @Tempo)
+                ON CONFLICT ("ProfileId", "StoredFileId", "TrackKey") DO UPDATE
+                SET
+                    "OffsetMs" = EXCLUDED."OffsetMs",
+                    "Tempo" = EXCLUDED."Tempo",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task DeleteSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "PlaybackSubtitleSync"
+                WHERE
+                    "ProfileId" = @ProfileId
+                    AND "StoredFileId" = @StoredFileId
+                    AND "TrackKey" = @TrackKey;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)
         {
             var sql = new SqlStatement();

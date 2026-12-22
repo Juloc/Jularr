@@ -101,6 +101,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
         // The track the profile's preferences pick; one audio and at most one subtitle track.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSelected))]
         public bool IsSelected { get; }
+
+        // The remembered timing of a subtitle: a cue of the track's own time t is due at video time t / tempo + offset.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; init; } = 1m;
     }
 
     // The track to translate, in which language it is written and which language is wanted.
@@ -197,6 +204,21 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey))]
         public string Key { get; }
+    }
+
+    public sealed class SubtitleSyncDataV1 : BaseData
+    {
+        public SubtitleSyncDataV1(int offsetMs, decimal tempo)
+        {
+            OffsetMs = offsetMs;
+            Tempo = tempo;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; }
     }
 
     public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput

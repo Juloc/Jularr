@@ -328,8 +328,10 @@ namespace Jularr.Backend.Data.Logic.Playback
     internal sealed class PlaybackTrackRowData : BaseData
     {
         public PlaybackTrackRowData(int? streamIndex, long? storedFileId, string? relativePath, MediaTrackType mediaTrackTypeId, string? codec, string? language, string? title, int? channels,
-            bool isDefault, bool isForced)
+            bool isDefault, bool isForced, int? offsetMs, decimal? tempo)
         {
+            OffsetMs = offsetMs;
+            Tempo = tempo;
             StreamIndex = streamIndex;
             StoredFileId = storedFileId;
             RelativePath = relativePath;
@@ -371,6 +373,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
         public bool IsForced { get; }
+
+        // The profile's remembered subtitle timing, none without one.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs), false)]
+        public int? OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo), false)]
+        public decimal? Tempo { get; }
     }
 
     // Where a subtitle comes from: a subtitle file, or a text stream of the media file.
@@ -454,6 +463,33 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id), false)]
         public long? StoredFileId { get; }
+    }
+
+    internal sealed class PlaybackSubtitleSyncData : BaseData
+    {
+        public PlaybackSubtitleSyncData(long profileId, long storedFileId, string trackKey, int offsetMs, decimal tempo)
+        {
+            ProfileId = profileId;
+            StoredFileId = storedFileId;
+            TrackKey = trackKey;
+            OffsetMs = offsetMs;
+            Tempo = tempo;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey))]
+        public string TrackKey { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; }
     }
 
     internal sealed class TrickplayFileData : BaseData

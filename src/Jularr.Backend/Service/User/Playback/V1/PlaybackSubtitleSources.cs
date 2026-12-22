@@ -33,9 +33,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
             return await subtitles.ReadAsync(files, path, streamIndex, cacheKey, styled, ct);
         }
 
-        public static async Task<(PlaybackSubtitleSourceData Source, int? StreamIndex)> FindAsync(Func<SqlStatement, Task<PlaybackSubtitleSourceData?>> read, long mediaAssetId, long profileId, string key)
+        public static async Task<(PlaybackSubtitleSourceData Source, int? StreamIndex)> FindAsync(Func<SqlStatement, Task<PlaybackSubtitleSourceData?>> read, long mediaAssetId, long profileId, string key,
+            Func<string?, bool>? accepts = null)
         {
-            // A subtitle file of the asset, or a text stream of its played file.
+            // A subtitle file of the asset, or a stream of its played file whose codec the caller takes (text ones by default).
             var (streamIndex, fileId) = PlaybackTracks.ParseKey(key);
             var sql = new SqlStatement();
             sql.Statement =
@@ -75,7 +76,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 """;
             sql.Parameters.Add(new PlaybackSubtitleLookupData(mediaAssetId, profileId, streamIndex, fileId));
             var source = await read(sql) ?? throw new KeyNotFoundException("The subtitle was not found.");
-            if (streamIndex is not null && !PlaybackTracks.IsText(source.Codec))
+            if (streamIndex is not null && !(accepts ?? PlaybackTracks.IsText)(source.Codec))
             {
                 throw new KeyNotFoundException("The subtitle was not found.");
             }

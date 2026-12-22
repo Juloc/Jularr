@@ -38,6 +38,9 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly IntField AudioOffsetMs = new() { Minimum = -10_000, Maximum = 10_000 };
         // The audio plays this many times as fast as the file says: it runs a little faster or slower than the picture, such as a PAL track (25 fps) on a 23.976 fps video.
         public static readonly DecimalField AudioTempo = new() { Minimum = 0.90m, Maximum = 1.10m, Scale = 6 };
+        // A subtitle shows later (positive) or earlier (negative) by this many milliseconds, and at this many times its own speed; see the sync endpoint.
+        public static readonly IntField SubtitleOffsetMs = new() { Minimum = -600_000, Maximum = 600_000 };
+        public static readonly DecimalField SubtitleTempo = new() { Minimum = 0.90m, Maximum = 1.10m, Scale = 6 };
         // The Info pane: what a conversion does with the video and the audio.
         public static readonly BoolField CopyVideo = new() { Required = false };
         public static readonly BoolField CopyAudio = new() { Required = false };

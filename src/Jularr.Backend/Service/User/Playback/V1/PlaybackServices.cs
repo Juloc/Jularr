@@ -176,10 +176,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     track."Title",
                     track."Channels",
                     track."IsDefault",
-                    track."IsForced"
+                    track."IsForced",
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "MediaTracks" AS track ON track."StoredFileId" = media."Id"
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = media."Id"
+                        AND track."MediaTrackTypeId" = 3 AND sync."TrackKey" = 's' || track."StreamIndex"
                 WHERE
                     track."MediaTrackTypeId" IN (2, 3)
                 UNION ALL
@@ -193,10 +197,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     NULL,
                     NULL,
                     FALSE,
-                    FALSE
+                    FALSE,
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "StoredFiles" AS sidecar ON sidecar."MediaAssetId" = @MediaAssetId
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = sidecar."Id"
+                        AND sync."TrackKey" = 'f' || sidecar."Id"
                 WHERE
                     sidecar."MissingSince" IS NULL
                     AND sidecar."IsSubtitle"
@@ -215,13 +223,15 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     // An ASS file is drawn by the player as it is, so it needs no conversion.
                     var supported = PlaybackTracks.IsTextFile(row.RelativePath!) && (_subtitles.CanConvert || row.RelativePath!.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)
                         || row.RelativePath!.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase) || PlaybackTracks.IsStyledFile(row.RelativePath!));
-                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language));
+                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language))
+                    { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
                 }
 
                 // Another audio track and embedded text subtitles need FFmpeg.
                 var playable = row.MediaTrackTypeId == MediaTrackType.Audio ? row.IsDefault || _subtitles.CanConvert : PlaybackTracks.IsText(row.Codec) && _subtitles.CanConvert;
                 return new PlaybackTrackV1(PlaybackTracks.StreamKey(row.StreamIndex!.Value), row.MediaTrackTypeId, row.Language, row.Title, row.Channels, row.IsDefault, row.IsForced, playable, false,
-                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language));
+                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language))
+                { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
             }).ToList();
 
             // The profile's preferences pick one audio and at most one subtitle track among the playable ones.
@@ -250,7 +260,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var audio = PlaybackTracks.ChooseAudio(choices, preference.AudioLanguage);
             var subtitle = PlaybackTracks.ChooseSubtitle(choices, preference, audio);
             return new BaseDataList<PlaybackTrackV1>([.. described.Select(track => new PlaybackTrackV1(track.Key, track.MediaTrackTypeId, track.Language, track.Title, track.Channels,
-                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode))]);
+                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode)
+            { OffsetMs = track.OffsetMs, Tempo = track.Tempo })]);
         }
     }
 

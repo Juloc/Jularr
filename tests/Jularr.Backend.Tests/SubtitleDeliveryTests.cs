@@ -1,0 +1,126 @@
+using System.Net;
+using System.Net.Http.Json;
+using Jularr.Backend.Data.Admin.Library.V1;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Data.User.Playback.V1;
+using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
+
+namespace Jularr.Backend.Tests
+{
+    [TestClass]
+    public sealed class SubtitleDeliveryTests
+    {
+        [TestMethod]
+        public async Task Timing_IsSavedPerTrack_ReadBack_Reset_AndBounded()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, tools.Path);
+            var asset = "/api/v1/playback/assets/" + await CreateFilmAsync(host, storage.Path);
+            var sidecar = (await TracksAsync(host, asset)).Single(track => track.Key.StartsWith('f')).Key;
+
+            foreach (var (key, offset, tempo) in new[] { (sidecar, 600_000, 1.1m), ("s4", -600_000, 0.9m) })
+            {
+                using var saved = await host.SendAsync(HttpMethod.Put, asset + "/subtitles/" + key + "/sync", new SubtitleSyncDataV1(offset, tempo));
+                Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+            }
+
+            var tracks = await TracksAsync(host, asset);
+            Assert.AreEqual((600_000, 1.1m), Timing(tracks, sidecar));
+            Assert.AreEqual((-600_000, 0.9m), Timing(tracks, "s4"));
+            Assert.AreEqual((0, 1m), Timing(tracks, "s3"));
+            Assert.AreEqual((0, 1m), Timing(tracks, "s1"));
+
+            foreach (var data in new[] { new SubtitleSyncDataV1(600_001, 1m), new SubtitleSyncDataV1(-600_001, 1m), new SubtitleSyncDataV1(0, 1.11m), new SubtitleSyncDataV1(0, 0.89m) })
+            {
+                using var refused = await host.SendAsync(HttpMethod.Put, asset + "/subtitles/" + sidecar + "/sync", data);
+                Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode);
+            }
+
+            using var audio = await host.SendAsync(HttpMethod.Put, asset + "/subtitles/s1/sync", new SubtitleSyncDataV1(1, 1m));
+            Assert.AreEqual(HttpStatusCode.NotFound, audio.StatusCode);
+
+            using var reset = await host.SendAsync(HttpMethod.Delete, asset + "/subtitles/" + sidecar + "/sync");
+            Assert.AreEqual(HttpStatusCode.OK, reset.StatusCode, await reset.Content.ReadAsStringAsync());
+            tracks = await TracksAsync(host, asset);
+            Assert.AreEqual((0, 1m), Timing(tracks, sidecar));
+            Assert.AreEqual((-600_000, 0.9m), Timing(tracks, "s4"));
+
+            // Another account neither sees the timing nor, without access to the film, changes it.
+            await SignInAsync(host, "b@example.test");
+            Assert.AreEqual((0, 1m), Timing(await TracksAsync(host, asset), "s4"));
+            await RemoveAccessAsync(host, 42);
+            using var put = await host.SendAsync(HttpMethod.Put, asset + "/subtitles/s4/sync", new SubtitleSyncDataV1(1, 1m));
+            Assert.AreEqual(HttpStatusCode.NotFound, put.StatusCode);
+            using var delete = await host.SendAsync(HttpMethod.Delete, asset + "/subtitles/s4/sync");
+            Assert.AreEqual(HttpStatusCode.NotFound, delete.StatusCode);
+            Assert.AreEqual(-600_000, await host.ScalarAsync("SELECT \"OffsetMs\" FROM \"PlaybackSubtitleSync\""));
+        }
+
+        private static (int, decimal) Timing(IEnumerable<PlaybackTrackV1> tracks, string key)
+        {
+            var track = tracks.Single(item => item.Key == key);
+            return (track.OffsetMs, track.Tempo);
+        }
+
+        // An ffmpeg that exists as a file makes embedded tracks playable; nothing here runs it.
+        private static async Task<Host> CreateHostAsync(string storagePath, string toolPath)
+        {
+            var ffmpeg = Path.Combine(toolPath, "ffmpeg");
+            File.WriteAllText(ffmpeg, "");
+            var host = await LibraryTests.CreateHostAsync(storagePath, razor: true, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = ffmpeg,
+                ["Media:FfprobePath"] = "",
+                ["Media:TranscodeCachePath"] = Path.Combine(toolPath, "cache")
+            });
+            // The second account of the host signs in with the same test password.
+            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountPasswords\" (\"AccountId\", \"PasswordHash\") SELECT 42, \"PasswordHash\" FROM \"AccountPasswords\" WHERE \"AccountId\" = 41");
+            return host;
+        }
+
+        // A film with English audio, an embedded English text track (s3), German picture track (s4) and a German subtitle file beside it.
+        private static async Task<long> CreateFilmAsync(Host host, string storagePath)
+        {
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            var folder = Path.Combine(storagePath, mountId.ToString(global::System.Globalization.CultureInfo.InvariantCulture), "Movies", "Film (2001)");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Film.mp4"), "jklmnopq");
+            File.WriteAllText(Path.Combine(folder, "Film.de.srt"), "1\r\n00:00:01,000 --> 00:00:02,000\r\nHallo\r\n");
+            var rootId = await LibraryTests.CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            await LibraryTests.ScanAsync(host, rootId);
+            var fileId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\" WHERE \"RelativePath\" LIKE '%.mp4'"))!;
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + fileId + "/assignment", new AssignLibraryFileDataV1(null, "Film", null, null, null));
+            var assetId = (await assigned.Content.ReadFromJsonAsync<AssignLibraryFileResultV1>())!.MediaAssetId;
+            await host.Fixture.RunSqlAsync($$"""
+                UPDATE "StoredFiles" SET "ProbedAt" = now(), "DurationMs" = 13500 WHERE "Id" = {{fileId}};
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced") VALUES
+                    ({{fileId}}, 1, 2, 'aac', 'eng', TRUE, FALSE),
+                    ({{fileId}}, 3, 3, 'subrip', 'eng', FALSE, FALSE),
+                    ({{fileId}}, 4, 3, 'hdmv_pgs_subtitle', 'ger', FALSE, FALSE);
+                """);
+            return assetId;
+        }
+
+        private static async Task<BaseDataList<PlaybackTrackV1>> TracksAsync(Host host, string asset)
+        {
+            using var listed = await host.SendAsync(HttpMethod.Get, asset + "/tracks");
+            Assert.AreEqual(HttpStatusCode.OK, listed.StatusCode, await listed.Content.ReadAsStringAsync());
+            return (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackTrackV1>>())!;
+        }
+
+        private static async Task SignInAsync(Host host, string email)
+        {
+            host.Cookies.Clear();
+            using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1(email, "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+        }
+
+        private static Task RemoveAccessAsync(Host host, long accountId) => host.Fixture.RunSqlAsync(
+            "DELETE FROM \"ProfileMediaCategories\" WHERE \"ProfileId\" IN (SELECT \"Id\" FROM \"Profiles\" WHERE \"OwnerAccountId\" = "
+            + accountId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ")");
+    }
+}
