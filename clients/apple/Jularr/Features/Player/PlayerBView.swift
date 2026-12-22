@@ -31,10 +31,9 @@ struct PlayerBView: View {
                 .onTapGesture { controlsShown.toggle() }
             if controlsShown {
                 Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false)
+                if !(scrubbing || dragging) { center }
                 VStack(spacing: 0) {
                     top
-                    Spacer()
-                    center
                     Spacer()
                     bottom
                 }
@@ -91,12 +90,15 @@ struct PlayerBView: View {
                     .buttonStyle(.glass)
                     .controlSize(.large)
             }
-            if scrubbing || dragging { preview }
+            .opacity(scrubbing || dragging ? 0 : 1)
             Slider(value: Binding(get: { model.position }, set: { model.seek(to: $0) }), in: 0...model.duration) {
                 Text(Texts.chapters)
             } ticks: {
                 SliderTickContentForEach(chapters.map(\.at), id: \.self) { SliderTick($0) }
             } onEditingChanged: { dragging = $0 }
+            .overlay(alignment: .top) {
+                if scrubbing || dragging { preview.offset(y: -124) }
+            }
             HStack(spacing: 10) {
                 Text(verbatim: "\(TimeText.clock(seconds: Int(model.position))) / \(TimeText.clock(seconds: Int(model.duration)))")
                     .font(.subheadline.monospacedDigit())
@@ -136,15 +138,11 @@ struct PlayerBView: View {
 
     /// The preview picture while scrubbing. The demo uses the title picture instead of the server's sheet.
     private var preview: some View {
-        HStack(spacing: 0) {
-            Spacer().frame(maxWidth: .infinity)
-            VStack(spacing: 4) {
-                RemoteImage(url: title.backdropURL)
-                    .frame(width: 160, height: 90)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Text(verbatim: TimeText.clock(seconds: Int(model.position))).font(.caption.monospacedDigit())
-            }
-            Spacer().frame(maxWidth: .infinity)
+        VStack(spacing: 4) {
+            RemoteImage(url: title.backdropURL)
+                .frame(width: 160, height: 90)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Text(verbatim: TimeText.clock(seconds: Int(model.position))).font(.caption.monospacedDigit())
         }
     }
 
