@@ -70,6 +70,9 @@ internal data class PlayerMedia(
     /** "Folge 5 · name" of the next episode. */
     val nextLine: String = "",
     val nextThumbnails: PlayerThumbnails? = null,
+    /** What runs, for the phone remote. */
+    val mediaAssetId: Long? = null,
+    val workId: Long? = null,
 )
 
 /** What the screen asks of the host; everything that needs the server happens there. */
@@ -312,7 +315,7 @@ internal fun PlayerScreen(
         if (subtitles.downloaded > downloadedBefore) ui = ui.copy(panels = emptyList())
     }
     LaunchedEffect(companionVisible) { if (!companionVisible) runCatching { root.requestFocus() } }
-    RemotePlayerPage(data, onEffect = { apply(PlayerStep(ui, listOf(it))) }, onLeave = { currentHost.exit(completed = false) })
+    RemotePlayerPage(media, data, isPlaying, durationMs, onEffect = { apply(PlayerStep(ui, listOf(it))) }, onLeave = { currentHost.exit(completed = false) })
 
     BackHandler {
         when {

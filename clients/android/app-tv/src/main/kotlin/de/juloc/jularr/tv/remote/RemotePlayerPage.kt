@@ -6,9 +6,17 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import de.juloc.jularr.core.api.playback.TvRemoteChapterV1
+import de.juloc.jularr.core.api.playback.TvRemoteStateV1
+import de.juloc.jularr.core.api.playback.TvRemoteTrackV1
 import de.juloc.jularr.tv.player.PanelData
+import de.juloc.jularr.tv.player.PanelId
 import de.juloc.jularr.tv.player.PlayerEffect
+import de.juloc.jularr.tv.player.PlayerLogic
+import de.juloc.jularr.tv.player.PlayerMedia
+import de.juloc.jularr.tv.player.PlayerPanels
 import de.juloc.jularr.tv.player.RowAction
+import de.juloc.jularr.tv.player.resolve
 
 /** The same steps the player's own panels and keys take, so choices are saved the same way. */
 internal fun playerEffect(action: RemoteAction.Player, subtitleKeys: List<String>): PlayerEffect? = when (action) {
@@ -24,7 +32,14 @@ internal fun playerEffect(action: RemoteAction.Player, subtitleKeys: List<String
 
 /** What the running player offers to a phone. */
 @Composable
-internal fun RemotePlayerPage(data: PanelData, onEffect: (PlayerEffect) -> Unit, onLeave: () -> Unit) {
+internal fun RemotePlayerPage(
+    media: PlayerMedia,
+    data: PanelData,
+    isPlaying: Boolean,
+    durationMs: Long,
+    onEffect: (PlayerEffect) -> Unit,
+    onLeave: () -> Unit,
+) {
     val keys by rememberUpdatedState(data.subtitles.tracks.map { it.key })
     val effect by rememberUpdatedState(onEffect)
     val leave by rememberUpdatedState(onLeave)
@@ -37,6 +52,38 @@ internal fun RemotePlayerPage(data: PanelData, onEffect: (PlayerEffect) -> Unit,
             override fun leave() = leave.invoke()
         }
     }
-    SideEffect { tvRemoteBoard.showPlayer(port) }
+    val state = playerState(media, data, isPlaying, durationMs)
+    SideEffect { tvRemoteBoard.showPlayer(port, state) }
     DisposableEffect(port) { onDispose { tvRemoteBoard.leavePlayer(port) } }
+}
+
+/** Tracks carry the names the panels show. */
+@Composable
+private fun playerState(media: PlayerMedia, data: PanelData, isPlaying: Boolean, durationMs: Long): TvRemoteStateV1 {
+    val languages = (data.tracks + data.subtitles.tracks).associate { it.key to it.language }
+
+    @Composable
+    fun tracks(panel: PanelId, keyOf: (RowAction) -> String?): List<TvRemoteTrackV1> =
+        PlayerPanels.rows(panel, data).mapNotNull { row ->
+            val key = keyOf(row.action) ?: return@mapNotNull null
+            val name = listOfNotNull(row.label.resolve(), row.value?.resolve()).joinToString(" · ")
+            TvRemoteTrackV1(key, name, twoLetterLanguage(languages[key]), row.checked)
+        }
+
+    return TvRemoteStateV1(
+        screen = TvRemoteStateV1.SCREEN_PLAYER,
+        title = media.title.ifBlank { null },
+        subtitle = media.line.ifBlank { null },
+        workId = media.workId,
+        mediaAssetId = media.mediaAssetId,
+        isPlaying = isPlaying,
+        positionMs = data.positionMs,
+        durationMs = durationMs.takeIf { it > 0 },
+        speed = data.speed,
+        hasPrevious = media.hasPrevious,
+        hasNext = media.hasNext,
+        audioTracks = tracks(PanelId.AUDIO) { (it as? RowAction.Audio)?.key },
+        subtitleTracks = tracks(PanelId.SUBTITLES) { (it as? RowAction.Subtitle)?.key },
+        chapters = media.chapters.map { TvRemoteChapterV1(it.startMs, PlayerLogic.ownChapterTitle(it.title)) },
+    )
 }

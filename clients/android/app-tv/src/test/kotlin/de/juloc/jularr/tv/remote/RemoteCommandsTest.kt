@@ -2,6 +2,7 @@ package de.juloc.jularr.tv.remote
 
 import android.view.KeyEvent
 import de.juloc.jularr.core.api.playback.TvRemoteCommandV1
+import de.juloc.jularr.core.api.playback.TvRemoteStateV1
 import de.juloc.jularr.tv.player.PlayerEffect
 import de.juloc.jularr.tv.player.RowAction
 import org.junit.Assert.assertEquals
@@ -43,10 +44,11 @@ class RemoteCommandsTest {
     @Test fun playerCommandsGoToThePlayerAndHomeLeavesItFirst() {
         val tv = Tv()
         val board = RemoteBoard()
-        board.showPlayer(object : RemotePlayerPort {
+        val port = object : RemotePlayerPort {
             override fun run(action: RemoteAction.Player) { tv.done += action.toString() }
             override fun leave() { tv.done += "leave" }
-        })
+        }
+        board.showPlayer(port, TvRemoteStateV1())
         val steer = RemoteSteer(tv, board)
         listOf(command("pause"), command("audio", trackKey = "s1"), command("key", "home")).forEach(steer::run)
         assertEquals(listOf("Pause", "Audio(key=s1)", "leave", "home"), tv.done)

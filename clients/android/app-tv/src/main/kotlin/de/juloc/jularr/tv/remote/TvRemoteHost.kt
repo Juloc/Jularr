@@ -45,6 +45,7 @@ internal fun TvRemoteHost(
             onUnauthorized = { unauthorized() },
             now = SystemClock::elapsedRealtime,
         )
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { link.run(isAllowed) }
+        val reporter = RemoteReporter(remote::report, onUnauthorized = { unauthorized() }, now = SystemClock::elapsedRealtime)
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { runRemote(isAllowed, link, reporter, tvRemoteBoard.state) }
     }
 }

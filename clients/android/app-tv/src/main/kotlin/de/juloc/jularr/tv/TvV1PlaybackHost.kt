@@ -849,6 +849,8 @@ internal fun TvV1PlaybackHost(
                     hasNext = nextAsset != null,
                     nextLine = nextAsset?.let { next -> season(next).ifEmpty { tvV1PlaybackAssetTitle(next) } }.orEmpty(),
                     nextThumbnails = nextThumbnails,
+                    mediaAssetId = mediaAssetId,
+                    workId = currentAsset?.workId,
                 ),
                 panelData = PanelData(
                     tracks = availableTracks,
