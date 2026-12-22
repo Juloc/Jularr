@@ -477,8 +477,6 @@ internal fun TvV1CatalogHost(
                 onUnauthorized = expireSession,
             )
         }
-        // Catalog results now live in Search, which also suggests popular titles while the query is empty.
-        TvV1CatalogPage.Discover -> LaunchedEffect(Unit) { openPage(TvV1CatalogPage.Search) }
         TvV1CatalogPage.Details -> {
             val workId = navigation.current.workId
             if (workId == null) LaunchedEffect(Unit) { back() } else {
@@ -509,8 +507,6 @@ internal fun TvV1CatalogHost(
                 )
             }
         }
-        // The details page has no separate episode or versions pages any more: it plays and chooses in place.
-        TvV1CatalogPage.Episode, TvV1CatalogPage.MovieEditions -> LaunchedEffect(Unit) { back() }
         TvV1CatalogPage.Person -> {
             val personId = navigation.current.personId
             if (personId == null) LaunchedEffect(Unit) { back() } else WithSidebar(null) {
