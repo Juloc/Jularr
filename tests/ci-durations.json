@@ -2077,7 +2077,7 @@
     "UncataloguedBook_ListDetailsAreExplicitAndRepeatOffersTheExistingBook": 12.55
    },
    "Jularr.E2E.Tests.MusicPathTests": {
-    "Album_FromMetadataToRequestDownloadImportPlayAndResume": 22.5
+    "Album_FromMetadataToRequestDownloadImportAndPlay_AndASongStartsAtItsBeginning": 22.5
    },
    "Jularr.E2E.Tests.NamingSettingsTests": {
     "AllMediaNames_IdsDailyAndMultiEpisodeSettings_PreviewAndPersist": 17.91,
