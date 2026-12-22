@@ -5,6 +5,9 @@
 .game-title .media-actions > form { display: contents; }
 .game-title .media-hero.has-image .media-actions > form > .btn { background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(14px); }
 
+/* base draws the banner for a picture: without one its pills and the back key would be white on white, so they take the text colour (a stopgap until base does this) */
+.game-title .media-hero:not(.has-image) { --on-scrim: var(--text); }
+
 .game-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; }
 .game-column { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
 .game-panel { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); background: var(--plate-fill); box-shadow: var(--plate); }
@@ -23,7 +26,7 @@
 
 @media (min-width: 600px) {
   .game-thumb { width: 108px; height: 72px; }
-  .game-title .media-hero { min-height: 380px; }
+  .game-title .media-hero.has-image { min-height: 380px; }
 }
 
 @media (min-width: 900px) {
