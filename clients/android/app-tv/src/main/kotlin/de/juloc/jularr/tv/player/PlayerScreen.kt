@@ -306,7 +306,7 @@ internal fun PlayerScreen(
         }
     }
     // A downloaded track is on screen: the search has done its work.
-    val downloadedBefore = remember { subtitles.downloaded }
+    val downloadedBefore = remember(subtitles) { subtitles.downloaded }
     LaunchedEffect(subtitles.downloaded) {
         if (subtitles.downloaded > downloadedBefore) ui = ui.copy(panels = emptyList())
     }
