@@ -144,6 +144,16 @@ class PlayerLogicTest {
         assertFalse(due(ended = true, position = 1000, next = false))
     }
 
+    @Test fun theServersSoundTrackIsTheAudioGroupAtTheSamePlace() {
+        val keys = listOf("s1", "s2", "s10")
+        assertEquals(1, PlayerLogic.audioGroup(keys, "s2", 3))
+        assertEquals(2, PlayerLogic.audioGroup(listOf("s10", "s1", "s2"), "s10", 3))
+        assertNull(PlayerLogic.audioGroup(keys, "s2", 1))
+        assertNull(PlayerLogic.audioGroup(keys, "s2", 2))
+        assertNull(PlayerLogic.audioGroup(keys, "s7", 3))
+        assertNull(PlayerLogic.audioGroup(keys, null, 3))
+    }
+
     @Test fun skipSegmentsFollowTheirWindowsAndLabels() {
         val windows = listOf(
             ClientMediaSegment("intro", 0, 90_000, canSkip = true),

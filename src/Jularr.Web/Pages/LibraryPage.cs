@@ -69,6 +69,9 @@ public sealed record LibraryQuery(LibraryKind? Kind, string Search, LibrarySortT
 
     public string Href => Join(Path, Pairs(search: true, size: true));
 
+    /// <summary>The same list without the search.</summary>
+    public string ResetHref => (this with { Search = "" }).Href;
+
     public string SortHref(LibrarySortType sort) => (this with { Sort = sort }).Href;
 
     public string ViewHref(bool list) => (this with { List = list }).Href;
@@ -171,7 +174,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         if (titles.Items.Count == 0 && _query.Number == 1)
         {
             page.Add(_query.Search.Length > 0
-                ? new EmptyState(Ic.Search, "mylibrary.none", "mylibrary.none_text")
+                ? new EmptyState(Ic.Search, "mylibrary.none", "mylibrary.none_text", _query.ResetHref, "mylibrary.reset", Ic.X)
                 : new EmptyState(Ic.Archive, "mylibrary.empty", "mylibrary.empty_text"));
             return;
         }
@@ -184,7 +187,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
         if (_query.List) section.Class("media-item-list");
         else if (_query.Size is { } size) section.Class("sized").Class("media-size-" + size.ToString(CultureInfo.InvariantCulture));
-        if (started) section.Add(new El(Tag.H2, new Compose((ref Html h) => h.T("mylibrary.all"))).Class("ct"));
+        // the head of the grid like the head of a row above it (base's MediaRow writes the same)
+        if (started) section.Add(new El(Tag.Div, new El(Tag.H2, new Compose((ref Html h) => h.T("mylibrary.all"))).Class("ct")).Class("cluster").Class("between"));
         section.Add(_query.List ? list : new El(Tag.Div, list).Class("media-wrap"));
         page.Add(section);
         page.Add(_query.Next(titles.Items.Count));
