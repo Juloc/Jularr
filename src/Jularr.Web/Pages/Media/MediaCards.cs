@@ -114,7 +114,12 @@ public static class MediaCards
     internal static string KindWord(TextSet texts, MediaType type, MediaSubtype? subtype) =>
         Plain(texts, subtype is { } sub ? "works.kind." + sub.ToString().ToLowerInvariant() : WorkPage.KindKey(type));
 
-    private static string KindIcon(MediaType type) => type switch { MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video };
+    /// <summary>The icon of a kind: anime, manga and light novels have their own.</summary>
+    public static string KindIcon(MediaType? type, MediaSubtype? subtype = null) => subtype switch
+    {
+        MediaSubtype.Anime => Ic.Spark, MediaSubtype.Manga => Ic.Manga, MediaSubtype.LightNovel => Ic.Novel,
+        _ => type switch { MediaType.Series => Ic.Monitor, MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video },
+    };
 
     // "12 Folgen", "8 Bände", "10 Titel": the monitored units in their plural; a film (no units, no length in the data) has no fact
     internal static string[] UnitFact(TextSet texts, MediaType type, int units) => units > 1 && type switch { MediaType.Series => "episodes", MediaType.Book => "volumes", MediaType.Music => "tracks", _ => null } is { } word
@@ -128,7 +133,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
         };
@@ -140,7 +145,7 @@ public static class MediaCards
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
             Progress = ContinuePercent(x), Overlay = ContinueText(x, texts), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
@@ -152,7 +157,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         return new MediaItem(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
             Facts = UnitFact(texts, x.MediaTypeId, x.MonitoredUnits),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,

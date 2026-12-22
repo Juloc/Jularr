@@ -185,15 +185,15 @@ namespace Jularr.Backend.Service.User.Discover.V1
                         AND NOT visible."IsHidden"
                         AND (@MediaTypeId::smallint IS NULL OR visible."MediaTypeId" = @MediaTypeId AND visible."MediaSubtypeId" IS NULL)
                         AND (work."DetailedAt" IS NOT NULL OR EXISTS (SELECT 1 FROM "WorkLibraryRelations" AS library WHERE library."WorkId" = work."Id"))
-                        AND EXISTS (
+                        -- The few titles that match come first, and on the view itself: matching each work of a catalog of a million takes twenty seconds.
+                        AND visible."WorkId" = ANY(ARRAY(
                             SELECT
-                                1
+                                title."WorkId"
                             FROM
                                 "WorkTitles" AS title
                             WHERE
-                                title."WorkId" = work."Id"
-                                AND title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
-                        )
+                                title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                        ))
                     ORDER BY
                         visible."Title",
                         work."Id"

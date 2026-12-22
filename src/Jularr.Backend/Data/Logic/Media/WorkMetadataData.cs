@@ -499,9 +499,11 @@ namespace Jularr.Backend.Data.Logic.Media
     // What a profile's personal list is narrowed to and how it is ordered; no scope lists every type.
     internal sealed class WorkListFilterData : BaseData
     {
-        public WorkListFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, int? releaseYearFrom, int? releaseYearTo, ProgressStateType? progressStateId, LibrarySortType? librarySortTypeId)
+        public WorkListFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, int? releaseYearFrom, int? releaseYearTo, ProgressStateType? progressStateId, LibrarySortType? librarySortTypeId,
+            string? query = null)
         {
             ProgressStateId = progressStateId;
+            Query = query;
             MediaTypeIds = mediaTypeIds;
             MediaSubtypeIds = mediaSubtypeIds;
             ReleaseYearFrom = releaseYearFrom;
@@ -526,6 +528,9 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId), false)]
         public LibrarySortType? LibrarySortTypeId { get; }
+
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
     }
 
     // The provider's series of a Work and the Work's place in it, or none.

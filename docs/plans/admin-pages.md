@@ -13,7 +13,7 @@ Surveyed from the code on `origin/dev` on 2026-12-20; the live walk with the own
   Download storage), and switches that post at once beside fields that wait for the save (Providers, Modules).
 - **Actions stay in the floating dock** (the rule in `docs/DEVELOPMENT.md`, confirmed by the owner on 2026-12-20): on a wide screen page and bulk
   actions are in the floating bar at the bottom; on a phone they follow base (the bar on top), to be settled with the base chief for every app.
-- **Row actions are in a ⋮ per row (owner, ENTSCHEIDUNGEN 21.12.):** no action buttons in list rows; a row's actions are one `Menu` ("⋮"), a page's actions are in the page action area (the pill on a wide screen, the bar on a phone), never a loose button in the content. A switch (monitored) is a state and stays a switch.
+- **The main row action stands in the row, the rest in a ⋮ (owner 22.12., changes 21.12.):** the one main action of a row is visible in it, every other row action is in the row's one `Menu` ("⋮"), and an empty menu is left out; a page's actions are in the page action area (the pill on a wide screen, the bar on a phone), never a loose button in the content. A switch (monitored) is a state and stays a switch.
 - **The same thing in several places.** History (Activity and the work page), search results (Search and the manual search of a wanted title),
   speed limit (Downloads and Speed), find a title at a provider (Works add, work metadata, Unidentified, Import),
   failed jobs (Tasks, Schedule, Logs), accounts (Accounts and Request users).
