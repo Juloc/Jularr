@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// The one place for the accent; colours, type and materials are otherwise the system's.
+/// The one place for the accent and the corners; colours, type and materials are otherwise the system's.
 enum Theme {
-    static let accent = Color(red: 0x4C / 255, green: 0x8D / 255, blue: 0xFF / 255)
+    /// Neutral: white in dark, black in light.
+    static let accent = Color.primary
+    /// Text and symbols on the one button filled with the accent.
+    static let onAccent = Color(.systemBackground)
     static let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 }
 

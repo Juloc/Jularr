@@ -36,7 +36,6 @@ struct StartView: View {
                 } label: {
                     Label(Texts.filter, systemImage: "line.3.horizontal.decrease")
                 }
-                .tint(.primary)
             }
         }
     }
@@ -66,7 +65,9 @@ struct StartView: View {
                 .buttonStyle(.plain)
                 HStack(spacing: 10) {
                     Button { model.playing = title } label: {
-                        Label(Texts.play, systemImage: "play.fill").frame(maxWidth: wide ? nil : .infinity)
+                        Label(Texts.play, systemImage: "play.fill")
+                            .foregroundStyle(Theme.onAccent)
+                            .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glassProminent)
                     Button { model.toggleWatchlist(title) } label: {
@@ -74,7 +75,6 @@ struct StartView: View {
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glass)
-                    .tint(.primary)
                 }
                 .controlSize(.large)
             }

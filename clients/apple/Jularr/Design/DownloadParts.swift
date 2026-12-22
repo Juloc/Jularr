@@ -118,7 +118,7 @@ struct MainAction: View {
 
     private func prominent(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(text, systemImage: symbol).frame(maxWidth: .infinity)
+            Label(text, systemImage: symbol).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
         .controlSize(.large)

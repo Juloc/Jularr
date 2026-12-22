@@ -45,7 +45,6 @@ struct DetailsView: View {
                 Button(Texts.remember, systemImage: model.watchlist.contains(id) ? "bookmark.fill" : "bookmark") {
                     model.toggleWatchlist(title)
                 }
-                .tint(.primary)
             }
         }
     }
