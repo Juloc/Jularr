@@ -140,9 +140,12 @@ namespace Jularr.Backend.Data.User.Media.V1
         public WorkDetailsV1(long id, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, bool isWatchlisted, int? releaseYear, string? overview, string? posterUrl, string? backdropUrl,
             string? plexUrl, string[] platforms, long? franchiseId, string? franchiseName, bool isRequestable, long? requestId, AcquisitionRequestStatusType? requestStatusTypeId,
             int? runtimeMinutes, string? genres, string? trailerKey, string? studio, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, ProgressStateType progressStateId,
-            int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false)
+            int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false,
+            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null)
         {
             HasGermanDub = hasGermanDub;
+            AlbumKindId = albumKindId;
+            AlbumSecondaryKindIds = albumSecondaryKindIds ?? [];
             AvailabilityStateId = availabilityStateId;
             AvailableUnits = availableUnits;
             MonitoredUnits = monitoredUnits;
@@ -295,6 +298,13 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.OriginalLanguage))]
         public string? OriginalLanguage { get; }
+
+        // An album's kind, none until MusicBrainz named it; other titles have neither.
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumKindId), false)]
+        public AlbumKind? AlbumKindId { get; }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumSecondaryKindIds))]
+        public AlbumSecondaryKind[] AlbumSecondaryKindIds { get; }
     }
 
     // A person the provider names for a Work: who wrote or made it, the cast with their character, the crew with their job.
@@ -485,8 +495,9 @@ namespace Jularr.Backend.Data.User.Media.V1
     // A track of an album that has no file here: its place on the disc and its name, from the album's metadata.
     public sealed class WorkMissingTrackV1 : BaseResponse
     {
-        public WorkMissingTrackV1(long workUnitId, decimal number, int? discNumber, string? title)
+        public WorkMissingTrackV1(long workUnitId, decimal number, int? discNumber, string? title, long? durationMs = null)
         {
+            DurationMs = durationMs;
             WorkUnitId = workUnitId;
             Number = number;
             DiscNumber = discNumber;
@@ -504,6 +515,10 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitTitle))]
         public string? Title { get; }
+
+        // The song's length as MusicBrainz knows it.
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.DurationMs), false)]
+        public long? DurationMs { get; }
     }
 
     // An edition of a title: a cut or release name, or a book's language and format, with how much of it is here.

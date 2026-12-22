@@ -91,17 +91,19 @@ namespace Jularr.Backend.Service.User.Listening.V1
         }
     }
 
-    // The picture inside the first part, kept in the cover cache; a file without one is answered with the book's poster.
+    // The picture inside the first part, else the one beside the parts, kept in the cover cache; with neither the book's poster.
     [ServiceEndpoint("GET", "/api/v1/audiobooks/{mediaAssetId:long}/cover")]
     public sealed class ReadAudiobookCoverV1 : UserService<AudiobookCoverParametersV1>
     {
         private readonly CoverStore _covers;
         private readonly StorageAccess _storage;
         private readonly IHttpContextAccessor _http;
+        private readonly BesideCoverLooks _besides;
 
-        internal ReadAudiobookCoverV1(CoverStore covers, StorageAccess storage, IHttpContextAccessor http)
+        internal ReadAudiobookCoverV1(CoverStore covers, StorageAccess storage, IHttpContextAccessor http, BesideCoverLooks besides)
         {
             _covers = covers;
+            _besides = besides;
             _storage = storage;
             _http = http;
         }
@@ -125,22 +127,6 @@ namespace Jularr.Backend.Service.User.Listening.V1
             sql.Statement =
                 """
                 SELECT
-                    root."StorageMountId",
-                    root."RelativePath" AS "RootRelativePath",
-                    file."RelativePath"
-                FROM
-                    "StoredFiles" AS file
-                    JOIN "LibraryRoots" AS root ON root."Id" = file."LibraryRootId"
-                WHERE
-                    file."Id" = @Id;
-                """;
-            sql.Parameters.Add(new StoredFileIdData(row.FirstFileId));
-            var file = await Context.ReadSql.ReadRequiredAsync<AudiobookFileRowData>(sql, CancellationToken);
-
-            sql = new SqlStatement();
-            sql.Statement =
-                """
-                SELECT
                     (SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1) AS "PosterUrl",
                     cover."ContentType",
                     cover."Version"
@@ -152,7 +138,7 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 """;
             sql.Parameters.Add(new AudiobookQueryData(profileId, workId: row.WorkId));
             var poster = await Context.ReadSql.ReadRequiredAsync<AudiobookPosterRowData>(sql, CancellationToken);
-            var mount = await Context.ReadStorageMountAsync(file.StorageMountId, CancellationToken);
+            var mount = await Context.ReadStorageMountAsync(row.StorageMountId, CancellationToken);
             var settings = await Context.ReadCoverCacheSettingsAsync(CancellationToken);
             // The storage and the image server are asked after the read gives its connection back.
             await Context.EndReadAsync(CancellationToken);
@@ -160,20 +146,24 @@ namespace Jularr.Backend.Service.User.Listening.V1
             var accepts = CoverPaths.Accepts(_http.HttpContext?.Request.Headers.Accept.ToString());
             var keeps = settings.MaximumMegabytes > 0;
             var key = AudiobookReadLogic.CoverKey(row);
-            var path = StoragePath.Combine(file.RootRelativePath, file.RelativePath);
+            var path = StoragePath.Combine(row.RootRelativePath, row.FirstRelativePath);
             ExternalCoverFile? found = null;
+            var isCurrent = false;
             try
             {
+                // The picture inside the first part; only a file without one is asked for a picture beside it. Only the former is kept by browsers: the other can change.
                 found = await _covers.ReadCachedAsync(key, token => ReadPictureAsync(mount, path, token), Parameters.W, accepts, settings.FormatId, keeps, CancellationToken);
+                isCurrent = found is not null && Parameters.V == key[..12];
+                found ??= await _besides.ReadAsync(key, () => _storage.Open(mount), row.RootRelativePath, row.FirstRelativePath, Parameters.W, accepts, settings.FormatId, keeps, CancellationToken);
             }
-            catch (Exception exception) when (exception is NasMountException or ServiceUnavailableException)
+            catch (Exception exception) when (exception is NasMountException or ServiceUnavailableException or IOException)
             {
                 // Storage out of reach says nothing about the file: it is asked again.
             }
 
             if (found is not null)
             {
-                return Answer(found.Path, found.Bytes, found.ContentType, found.ETag, found.LastModified, Parameters.V == key[..12]);
+                return Answer(found.Path, found.Bytes, found.ContentType, found.ETag, found.LastModified, isCurrent);
             }
 
             // The poster can change while the file does not, so the browser asks again each time.

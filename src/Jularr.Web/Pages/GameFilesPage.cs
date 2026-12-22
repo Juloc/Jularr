@@ -12,7 +12,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Game files (stage 2, user page): every file of the games libraries with its system and size, 100 to a page (<c>?page=</c>), read-only. Each file names its game where it has one;
-/// "Spielen" starts the emulator of the old host (<c>/Game/{asset}</c>, or <c>/Game/Files/{file}</c> for a file without its game yet) until the game page moves; a file the browser cannot play says why.
+/// "Spielen" opens the play page (<see cref="GamePlayPage"/>) for the file of a game; a file without its game yet still starts the emulator of the old host (<c>/Game/Files/{file}</c>). A file the browser cannot play says why.
 /// Every signed-in role may open it (<see cref="Permissions.Session"/>); the backend checks <c>profile.playback</c> and the modules Library and Emulation for the mapped account, a person with no mapped account gets "no account",
 /// and with a module off the page says so. Data: <see cref="ReadGameFilesV1"/> inside <see cref="BaseSessionBridge"/>.
 /// </summary>
@@ -27,9 +27,9 @@ public sealed class GameFilesPage(BaseSessionBridge bridge, ReadGameFilesV1 read
     private bool _off, _more;
     private IReadOnlyList<GameLibraryFileV1> _files = [];
 
-    /// <summary>Where "Spielen" leads: the game of the file, else the file itself; null when the browser cannot play it.</summary>
+    /// <summary>Where "Spielen" leads: the play page of the file's game, else the old host's player for the file itself; null when the browser cannot play it.</summary>
     public static string? PlayHref(GameLibraryFileV1 file) => file.Emulator is null ? null
-        : file.MediaAssetId is { } asset ? "/Game/" + asset.ToString(CultureInfo.InvariantCulture) : "/Game/Files/" + file.StoredFileId.ToString(CultureInfo.InvariantCulture);
+        : file.MediaAssetId is { } asset ? "/play/" + asset.ToString(CultureInfo.InvariantCulture) : "/Game/Files/" + file.StoredFileId.ToString(CultureInfo.InvariantCulture);
 
     public override async ValueTask Load(PageContext c)
     {

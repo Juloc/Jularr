@@ -106,10 +106,12 @@ data class TvV1PlaybackPreferences(
     val autoplayPreviews: Boolean,
     val profileLanguage: String,
     val deviceQuality: Int,
+    val keepScreenOn: Boolean = true,
+    val secondSubtitleLanguage: String? = null,
 ) {
     fun editable(): TvV1PlaybackPreferencesUpdate = TvV1PlaybackPreferencesUpdate(
         audioLanguage, subtitleLanguage, subtitleModeTypeId, speed,
-        autoplayNext, introSkipModeTypeId, outroSkipModeTypeId, autoplayPreviews,
+        autoplayNext, introSkipModeTypeId, outroSkipModeTypeId, autoplayPreviews, keepScreenOn, secondSubtitleLanguage,
     )
 }
 
@@ -122,6 +124,9 @@ data class TvV1PlaybackPreferencesUpdate(
     val introSkipModeTypeId: Int,
     val outroSkipModeTypeId: Int,
     val autoplayPreviews: Boolean,
+    /** Not offered on the TV; sent back unchanged so a save does not reset what the web set. */
+    val keepScreenOn: Boolean = true,
+    val secondSubtitleLanguage: String? = null,
 ) {
     init {
         require(subtitleModeTypeId in 1..4)

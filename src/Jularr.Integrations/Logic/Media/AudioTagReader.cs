@@ -25,14 +25,17 @@ namespace Jularr.Integrations.Logic.Media
         {
             try
             {
-                using var file = TagLib.File.Create(new StreamFile(name, stream), TagLib.ReadStyle.None);
+                using var file = TagLib.File.Create(new StreamFile(name, stream), TagLib.ReadStyle.Average);
                 var tag = file.Tag;
+                var recording = tag.MusicBrainzTrackId?.Trim().ToLowerInvariant() is { } track && Mbid().IsMatch(track) ? track : null;
+                var length = (long?)file.Properties?.Duration.TotalMilliseconds is { } milliseconds and > 0 ? milliseconds : (long?)null;
                 var title = tag.Title?.Trim() is { Length: > 0 and <= 500 } value ? value : null;
                 var releaseGroup = tag.MusicBrainzReleaseGroupId?.Trim().ToLowerInvariant() is { } id && Mbid().IsMatch(id) ? id : null;
-                return title is null && tag.Track == 0 && releaseGroup is null ? null
-                    : new AudioTags(title, tag.Disc is > 0 and < 100 ? (int)tag.Disc : null, tag.Track is > 0 and < 1000 ? (int)tag.Track : null, releaseGroup);
+                return title is null && tag.Track == 0 && releaseGroup is null && recording is null && length is null ? null
+                    : new AudioTags(title, tag.Disc is > 0 and < 100 ? (int)tag.Disc : null, tag.Track is > 0 and < 1000 ? (int)tag.Track : null, releaseGroup, recording, length);
             }
-            catch (Exception exception) when (exception is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException)
+            catch (Exception exception) when (exception is TagLib.CorruptFileException or TagLib.UnsupportedFormatException or IOException or UnauthorizedAccessException
+                or ArgumentException or OverflowException)
             {
                 return null;
             }

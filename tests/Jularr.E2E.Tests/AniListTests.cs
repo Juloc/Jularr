@@ -76,10 +76,9 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "favorites-anilist-card-375");
                 await page.SetViewportSizeAsync(1280, 720);
 
-                // Sending is the profile's choice. Episode 2 finished afterwards goes out, nothing else does.
+                // Sending is on from the connection on. Episode 2 finished afterwards goes out, nothing else does.
                 await page.GotoAsync("/Settings");
-                await page.GetByRole(AriaRole.Switch, new() { Name = "Send my progress to AniList" }).CheckAsync(new() { Force = true });
-                await Steps.SaveAsync(page);
+                await Assertions.Expect(page.GetByRole(AriaRole.Switch, new() { Name = "Send my progress to AniList" })).ToBeCheckedAsync();
                 await jularr.RunSqlAsync($"""
                     INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
                     SELECT profile."Id", {Work}, unit."Id", 1, 0, TRUE, now()
@@ -112,7 +111,7 @@ namespace Jularr.E2E.Tests
                 await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Connect AniList" })).ToBeVisibleAsync();
                 await WaitForWatchedAsync(page, expectedEpisodes: 2);
 
-                // AniList is a module of its own that needs the library (the account also needs the progress sync); off, a profile has nothing to connect.
+                // AniList is a module of its own that needs the library; off, a profile has nothing to connect.
                 await page.GotoAsync("/Admin/Instance/Modules");
                 var module = page.Locator(".setting-card[data-module=AniList]");
                 await Assertions.Expect(module.Locator("[data-needs]")).ToHaveCountAsync(1);

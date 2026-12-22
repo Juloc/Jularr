@@ -101,11 +101,12 @@ namespace Jularr.Backend.Data.Admin.System.V1
 
     public sealed class ResourceSampleV1 : BaseResponse
     {
-        public ResourceSampleV1(DateTime at, decimal processorPercent, long memoryBytes)
+        public ResourceSampleV1(DateTime at, decimal processorPercent, long memoryBytes, long? networkBytesPerSecond = null)
         {
             At = at;
             ProcessorPercent = processorPercent;
             MemoryBytes = memoryBytes;
+            NetworkBytesPerSecond = networkBytesPerSecond;
         }
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.At))]
@@ -116,6 +117,10 @@ namespace Jularr.Backend.Data.Admin.System.V1
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.MemoryBytes))]
         public long MemoryBytes { get; }
+
+        // What the host moved over its network per second since the sample before; null where it does not tell.
+        [DataField(typeof(PerformanceFields), nameof(PerformanceFields.BytesPerSecond))]
+        public long? NetworkBytesPerSecond { get; }
     }
 
     // The last 24 hours of the process's load, and the memory it may use at most.

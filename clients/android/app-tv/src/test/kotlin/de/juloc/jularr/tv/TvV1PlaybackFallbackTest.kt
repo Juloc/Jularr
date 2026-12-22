@@ -63,4 +63,28 @@ class TvV1PlaybackFallbackTest {
         assertEquals(listOf("aac"), result.audioCodecs)
         assertEquals(listOf("mp4"), result.containers)
     }
+
+    @Test
+    fun formatsTheServerConvertsToAreNeverLeftOut() {
+        assertEquals(TvPlaybackFallback.ShowError, decide(PlaybackException.ERROR_CODE_DECODING_FAILED, "video/avc"))
+        assertEquals(TvPlaybackFallback.ShowError, decide(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, "audio/mp4a-latm"))
+        assertEquals(mapOf("hevc" to setOf(1L)), TvV1PlaybackFallback.parse("7\nh264 1\naac 1\nhevc 1", 7))
+    }
+
+    @Test
+    fun aCodecIsLeftOutForTheFailedFileAndForAllOnlyAfterThreeFiles() {
+        val two = mapOf("hevc" to setOf(1L, 2L))
+        assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(two, 1))
+        assertEquals(emptySet<String>(), TvV1PlaybackFallback.excluded(two, 9))
+        assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(mapOf("hevc" to setOf(1L, 2L, 3L)), 9))
+    }
+
+    @Test
+    fun failedFilesAreReadBackUntilTheAppIsUpdated() {
+        val failed = mapOf("hevc" to setOf(1L, 2L), "eac3" to setOf(2L))
+        assertEquals(failed, TvV1PlaybackFallback.parse(TvV1PlaybackFallback.format(failed, 7), 7))
+        assertEquals(emptyMap<String, Set<Long>>(), TvV1PlaybackFallback.parse(TvV1PlaybackFallback.format(failed, 7), 8))
+        assertEquals(emptyMap<String, Set<Long>>(), TvV1PlaybackFallback.parse(null, 7))
+        assertEquals(emptyMap<String, Set<Long>>(), TvV1PlaybackFallback.parse("7\nrm -rf\nhevc x", 7))
+    }
 }

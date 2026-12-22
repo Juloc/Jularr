@@ -20,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.unit.Dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvCardMark
@@ -56,20 +57,22 @@ internal fun DetailsPosterRow(
     onRestored: () -> Unit,
     onFocused: (String) -> Unit,
     onOpen: (String) -> Unit,
+    /** The page's content edge, on which the title and the first card stand. */
+    start: Dp = DetailsDimens.Start,
 ) {
     val state = rememberLazyListState()
     val first = remember(firstCard) { firstCard ?: FocusRequester() }
     val restoreIndex = entries.indexOfFirst { it.key == restoreKey }
     val restoreRequester = remember(restoreIndex) { if (restoreIndex > 0) FocusRequester() else first }
     RestoreOnce(restoreIndex, state, restoreRequester, onRestored)
-    RowTitle(title)
-    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(DetailsDimens.Start)) {
+    RowTitle(title, start)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides rememberPinToStart(start)) {
         LazyRow(
             state = state,
             // Entering the row goes to the card being brought back, if any; a fallback to the first card would win over it.
             modifier = Modifier.focusRestorer(restoreRequester),
             horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
-            contentPadding = PaddingValues(start = DetailsDimens.Start, end = DetailsDimens.End, top = HomeDimens.RowTitleGap),
+            contentPadding = PaddingValues(start = start, end = DetailsDimens.End, top = HomeDimens.RowTitleGap),
         ) {
             itemsIndexed(entries, key = { _, entry -> entry.key }, contentType = { _, _ -> "poster" }) { index, entry ->
                 TvPosterCard(
@@ -94,13 +97,13 @@ internal fun DetailsPosterRow(
 }
 
 @Composable
-internal fun RowTitle(text: String) {
+internal fun RowTitle(text: String, start: Dp = DetailsDimens.Start) {
     Text(
         text,
         style = MaterialTheme.typography.titleMedium,
         fontSize = HomeDimens.RowTitleSize,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(start = DetailsDimens.Start),
+        modifier = Modifier.padding(start = start),
     )
 }
 

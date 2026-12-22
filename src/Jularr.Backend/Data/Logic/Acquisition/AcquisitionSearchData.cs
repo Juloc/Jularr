@@ -135,6 +135,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public IReadOnlyList<string> IndexerFlags { get; init; } = [];
         public DownloadTransport Transport { get; init; } = DownloadTransport.Usenet;
 
+        // The indexer files it as an audiobook.
+        public bool IsAudiobook { get; init; }
+
         // The file is one part of a work; the rest of it is elsewhere.
         public bool IsPart { get; init; }
 
@@ -181,8 +184,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     // One canonical unit a search targets: an episode in its season or a volume; movies and books have none.
     internal sealed class TargetUnit
     {
-        public TargetUnit(long id, int? parentNumber, int number, bool hasFile, int? absolute = null, DateOnly? releasedOn = null, string? title = null)
+        public TargetUnit(long id, int? parentNumber, int number, bool hasFile, int? absolute = null, DateOnly? releasedOn = null, string? title = null, string? recordingId = null, long? durationMs = null)
         {
+            RecordingId = recordingId;
+            DurationMs = durationMs;
             Title = title;
             Absolute = absolute;
             ReleasedOn = releasedOn;
@@ -199,6 +204,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public int? Absolute { get; }
         public DateOnly? ReleasedOn { get; }
         public bool HasFile { get; }
+
+        // A song's MusicBrainz recording and length, for its files to be matched with.
+        public string? RecordingId { get; }
+        public long? DurationMs { get; }
     }
 
     // The units of a Work a search is for.

@@ -121,7 +121,7 @@ namespace Jularr.E2E.Tests
         }
 
         // Starts the emulator as a person does and gives the place of its picture.
-        private static async Task<LocatorBoundingBoxResult> StartAsync(IPage page, bool tap)
+        internal static async Task<LocatorBoundingBoxResult> StartAsync(IPage page, bool tap)
         {
             var start = page.Locator(".ejs_start_button");
             if (tap) await start.TapAsync(new LocatorTapOptions { Timeout = 60_000 });

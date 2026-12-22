@@ -79,6 +79,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND (
                                 wanted."GamePlatformId" IS NULL
                                 OR EXISTS (
@@ -108,6 +109,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             )
                     ) AS "HasMedia",
                     EXISTS (
@@ -149,6 +151,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             creator."WorkId" = work."Id"
                     ) AS "Author",
                     platform."Abbreviation" AS "PlatformAbbreviation",
+                    platform."Name" AS "PlatformName",
                     platform."IgdbId" AS "PlatformIgdbId",
                     coalesce((
                         SELECT
@@ -161,6 +164,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             evidence."WorkId" = work."Id"
                             AND evidence."QualityKey" IS NOT NULL
+                            AND NOT (work."MediaTypeId" = 3 AND EXISTS (SELECT 1 FROM "MediaAssets" AS heard WHERE heard."Id" = installed."MediaAssetId" AND heard."MediaAssetTypeId" = 2))
                     ), '[]')::text AS "InstalledFiles",
                     ARRAY(
                         SELECT DISTINCT
@@ -227,6 +231,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
+                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
                             AND edition."IsMonitored"
                     ) AS "MonitoredEditionLanguages",
                     ARRAY(
@@ -237,6 +242,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
+                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
                             AND NOT edition."IsMonitored"
                     ) AS "UnmonitoredEditionLanguages",
                     work."OriginalLanguage",
@@ -392,6 +398,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                 "MediaAssets" AS asset
                             WHERE
                                 asset."WorkId" = work."Id"
+                                AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                                 AND EXISTS (
                                     SELECT
                                         1
@@ -478,6 +485,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     WHERE
                                         asset."WorkId" = unit."WorkId"
                                         AND asset."WorkUnitId" = unit."Id"
+                                        AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                                         AND EXISTS (
                                             SELECT
                                                 1
@@ -810,6 +818,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             coverage."WorkId" = unit."WorkId"
                             AND coverage."WorkUnitId" = unit."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND EXISTS (
                                 SELECT
                                     1
@@ -888,6 +897,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id"
                         WHERE
                             asset."WorkUnitId" = unit."Id"
+                            AND asset."MediaAssetTypeId" <> 2
                             AND available."MissingSince" IS NULL
                     ) AS "HasMedia",
                     FALSE AS "IsCovered",
@@ -1950,6 +1960,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     )
                     AND NOT EXISTS (
                         SELECT
@@ -1968,6 +1979,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             )
                     );
                 """;

@@ -36,7 +36,10 @@ namespace Jularr.Backend.Logic.Library
                     first."ModifiedAt" AS "FirstModifiedAt",
                     place."PositionMs",
                     COALESCE(place."IsCompleted", FALSE) AS "IsCompleted",
-                    place."UpdatedAt"
+                    place."UpdatedAt",
+                    root."StorageMountId",
+                    root."RelativePath" AS "RootRelativePath",
+                    first."RelativePath" AS "FirstRelativePath"
                 FROM
                     "MediaAssets" AS asset
                     JOIN "Works" AS work ON work."Id" = asset."WorkId" AND work."MediaTypeId" = 3
@@ -58,6 +61,7 @@ namespace Jularr.Backend.Logic.Library
                             file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
                     ) AS parts ON parts."PartCount" > 0
                     JOIN "StoredFiles" AS first ON first."Id" = parts."FirstFileId"
+                    JOIN "LibraryRoots" AS root ON root."Id" = first."LibraryRootId"
                     LEFT JOIN "ListeningProgress" AS place ON place."ProfileId" = @ProfileId
                         AND place."WorkId" = asset."WorkId"
                         AND place."WorkEditionId" = version."WorkEditionId"

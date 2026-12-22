@@ -125,6 +125,26 @@ namespace Jularr.Backend.Data.Logic.Media
         public int? RuntimeMinutes { get; }
     }
 
+    // An album's kind as MusicBrainz names it; what it does not say keeps the stored value.
+    internal sealed class MusicAlbumFactsData : BaseData
+    {
+        public MusicAlbumFactsData(long id, AlbumKind? albumKindId, AlbumSecondaryKind[]? secondaryKindIds)
+        {
+            Id = id;
+            AlbumKindId = albumKindId;
+            SecondaryKindIds = secondaryKindIds;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumKindId))]
+        public AlbumKind? AlbumKindId { get; }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumSecondaryKindIds))]
+        public AlbumSecondaryKind[]? SecondaryKindIds { get; }
+    }
+
     // A rating on a scale of ten and its number of votes; a catalog that gives none now keeps the stored one.
     internal sealed class WorkRatingData : BaseData
     {

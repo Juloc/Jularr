@@ -89,7 +89,7 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                 throw new MusicBrainzException(MusicBrainzFailure.NotFound, "Invalid MusicBrainz id.");
             }
 
-            using var group = await GetAsync("release-group/" + releaseGroupId + "?fmt=json&inc=artist-credits", ct);
+            using var group = await GetAsync("release-group/" + releaseGroupId + "?fmt=json&inc=artist-credits+genres", ct);
             var album = ReadAlbum(group.RootElement) ?? throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned an album without a title.");
 
             // The earliest official edition names the tracks; equal dates fall back to the id.
@@ -124,9 +124,12 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                     foreach (var track in entries.EnumerateArray().Take(500 - tracks.Count))
                     {
                         var artists = Artists(track);
+                        var recording = track.TryGetProperty("recording", out var entry) && entry.ValueKind == JsonValueKind.Object ? entry : default;
                         tracks.Add(new MusicBrainzTrack(tracks.Count + 1, Limit(Text(track, "title") ?? "Track " + (tracks.Count + 1).ToString(CultureInfo.InvariantCulture), 500))
                         {
                             Disc = disc,
+                            RecordingId = Text(recording, "id") is { } recordingId && Mbid().IsMatch(recordingId) ? recordingId : null,
+                            DurationMs = Milliseconds(track) ?? Milliseconds(recording),
                             People = artists.Select(artist => artist.Id).SequenceEqual(album.People.Select(artist => artist.Id)) ? [] : artists
                         });
                     }
@@ -148,8 +151,25 @@ namespace Jularr.Integrations.Logic.MusicBrainz
             var artist = artists.FirstOrDefault()?.Name ?? "";
             var date = Text(group, "first-release-date");
             var year = date is { Length: >= 4 } && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : (int?)null;
-            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { People = artists };
+            var secondary = group.TryGetProperty("secondary-types", out var types) && types.ValueKind == JsonValueKind.Array
+                ? types.EnumerateArray().Where(type => type.ValueKind == JsonValueKind.String).Select(type => type.GetString()!).ToArray()
+                : null;
+            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { People = artists, SecondaryTypes = secondary, Genres = Genres(group) };
         }
+
+        private static string[] Genres(JsonElement group) =>
+            group.TryGetProperty("genres", out var genres) && genres.ValueKind == JsonValueKind.Array
+                ? [.. genres.EnumerateArray()
+                    .Select(genre => (Name: Text(genre, "name"), Votes: genre.ValueKind == JsonValueKind.Object && genre.TryGetProperty("count", out var count) && count.TryGetInt32(out var votes) ? votes : 0))
+                    .Where(genre => genre.Name is not null)
+                    .OrderByDescending(genre => genre.Votes).ThenBy(genre => genre.Name, StringComparer.Ordinal)
+                    .Take(5).Select(genre => Limit(genre.Name!, 100))]
+                : [];
+
+        private static long? Milliseconds(JsonElement entry) =>
+            entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("length", out var length) && length.ValueKind == JsonValueKind.Number && length.TryGetInt64(out var value) && value > 0
+                ? value
+                : null;
 
         // Credited artists with their MusicBrainz ids, as credited.
         private static ProviderPerson[] Artists(JsonElement entry) =>

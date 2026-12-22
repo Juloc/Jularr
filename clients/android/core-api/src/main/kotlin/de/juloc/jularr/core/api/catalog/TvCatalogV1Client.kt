@@ -6,6 +6,33 @@ package de.juloc.jularr.core.api.catalog
  */
 data class TvRequestLocaleV1(val id: Long, val locale: String, val name: String)
 
+/** What a viewer is told about their request for a title. */
+data class TvRequestStateV1(
+    val id: Long,
+    val workId: Long,
+    /** 1 approval, 2 searching, 3 downloading, 4 done, 5 not found, 6 rejected. */
+    val requestStateTypeId: Int,
+    val progressPercent: Int?,
+    val searchLanguage: String,
+    /** Only when nothing was found in the searched language: the languages the title is there in. */
+    val foundLanguages: List<String>,
+    val isKeptSearching: Boolean,
+)
+
+/** One of the profile's own requests, as the request list has it. */
+data class TvOwnRequestV1(
+    val id: Long,
+    val workId: Long,
+    val title: String,
+    /** AcquisitionRequestStatusType: 1 open, 2 to 5 running, 6 completed, 7 rejected, 8 failed, 9 cancelled. */
+    val requestStatusTypeId: Int,
+    val mediaTypeId: Int,
+    val mediaSubtypeId: Int?,
+    val posterUrl: String?,
+    /** ISO time of the last step, else of the request. */
+    val changedAt: String,
+)
+
 interface TvCatalogV1Client {
     suspend fun library(page: Int = 1, pageSize: Int = 48, query: String? = null, sortTypeId: Int? = null): TvPageV1<TvWorkCardV1>
     suspend fun libraryFiltered(
@@ -35,8 +62,6 @@ interface TvCatalogV1Client {
     suspend fun tvMinimumVersion(): String? = null
     /** The TV side menu as the server describes it; null when this server has no such list (it is older). */
     suspend fun tvMenu(): List<TvMenuEntryV1>? = null
-    /** The profile's accent as `#rrggbb`; null when this server is older and does not say. */
-    suspend fun tvAccent(): String? = null
     suspend fun discoverScopes(): List<TvDiscoverScopeV1>
     suspend fun discoverShelves(scopeSlug: String? = null): List<TvDiscoverShelfV1>
     /** The profile's own rows for these scopes; empty when this server is older and has none. */
@@ -54,6 +79,14 @@ interface TvCatalogV1Client {
     /** Imports the Work's details on first open; true when they are unavailable. */
     suspend fun openWork(workId: Long): Boolean
     suspend fun requestWork(workId: Long, localeId: Long): Long
+    /** The profile's request for this title; null when there is none, or the server is older. */
+    suspend fun requestState(workId: Long): TvRequestStateV1? = null
+    /** Asks again in another [language], or keeps searching and tells the viewer ([keepSearching]). */
+    suspend fun updateRequest(requestId: Long, language: String? = null, keepSearching: Boolean? = null): Boolean = false
+    /** Takes an own request back. */
+    suspend fun withdrawRequest(requestId: Long): Boolean = false
+    /** The profile's requests, newest first; empty when the server has no list. */
+    suspend fun ownRequests(page: Int = 1, pageSize: Int = 25): List<TvOwnRequestV1> = emptyList()
     suspend fun work(workId: Long): TvWorkDetailsV1
     suspend fun editions(workId: Long): List<TvWorkEditionV1>
     suspend fun credits(workId: Long): List<TvWorkCreditV1>

@@ -1,6 +1,14 @@
 package de.juloc.jularr.tv
 
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
@@ -38,12 +46,51 @@ private val FlagWidth = 16.dp
 private val FlagHeight = 12.dp
 private val FlagCorner = 2.dp
 private const val MARK_SHADE = 0.85f
+private const val DIM = 0.35f
+private const val RING_TRACK = 0.2f
+private val SearchDisc = 42.dp
+private val RingDisc = 65.dp
+private val SearchIcon = 18.dp
+private val RingStroke = 4.dp
+private val RingText = 17.sp
 
 /** The dark pill in the top left corner of a poster. */
 @Composable
 internal fun BoxScope.TvCardMarkView(mark: TvCardMark) {
     if (mark == TvCardMark.None) return
+    if (mark == TvCardMark.Searching || mark is TvCardMark.Downloading) {
+        ProgressMark(mark)
+        return
+    }
     TvCardMarkPill(mark, MaterialTheme.colorScheme.background.copy(alpha = MARK_SHADE), Modifier.align(Alignment.TopStart).padding(MarkInset))
+}
+
+/** A light darkening with a magnifier while searching, a ring with the percent while loading. */
+@Composable
+private fun BoxScope.ProgressMark(mark: TvCardMark) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.matchParentSize().background(scheme.background.copy(alpha = DIM)))
+    val percent = (mark as? TvCardMark.Downloading)?.percent
+    val description = if (percent == null) tvString(R.string.tv_mark_searching) else tvString(R.string.tv_mark_downloading, percent)
+    Box(
+        Modifier.align(Alignment.Center).size(if (percent == null) SearchDisc else RingDisc)
+            .clip(CircleShape).background(scheme.background.copy(alpha = MARK_SHADE))
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (percent == null) {
+            Icon(Icons.Outlined.Search, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(SearchIcon))
+        } else {
+            Canvas(Modifier.matchParentSize()) {
+                val stroke = RingStroke.toPx()
+                val arc = Size(size.width - stroke, size.height - stroke)
+                val at = Offset(stroke / 2, stroke / 2)
+                drawArc(scheme.onSurface.copy(alpha = RING_TRACK), 0f, 360f, false, at, arc, style = Stroke(stroke))
+                drawArc(scheme.onSurface, -90f, 3.6f * percent, false, at, arc, style = Stroke(stroke))
+            }
+            Text("$percent %", style = tvCenteredStyle(RingText), color = scheme.onSurface)
+        }
+    }
 }
 
 /** The mark as a small pill on [fill]: icon and flag share one centre line. */
@@ -52,7 +99,10 @@ internal fun TvCardMarkPill(mark: TvCardMark, fill: Color, modifier: Modifier = 
     if (mark == TvCardMark.None) return
     val scheme = MaterialTheme.colorScheme
     val icon = when (mark) {
-        TvCardMark.Download -> Icons.Outlined.Download
+        TvCardMark.Download, TvCardMark.Requested, is TvCardMark.Downloading -> Icons.Outlined.Download
+        TvCardMark.Searching -> Icons.Outlined.Search
+        TvCardMark.Ready -> Icons.Filled.PlayArrow
+        is TvCardMark.Missing -> Icons.Outlined.Close
         is TvCardMark.Audio -> Icons.Filled.VolumeUp
         else -> Icons.Filled.Subtitles
     }
@@ -61,10 +111,20 @@ internal fun TvCardMarkPill(mark: TvCardMark, fill: Color, modifier: Modifier = 
         is TvCardMark.Subtitles -> mark.language
         else -> null
     }
+    val text = when (mark) {
+        is TvCardMark.Missing -> mark.language.uppercase()
+        is TvCardMark.Downloading -> "${mark.percent} %"
+        else -> null
+    }
     val description = when (mark) {
         TvCardMark.Download -> tvString(R.string.tv_mark_download)
         is TvCardMark.Audio -> tvString(R.string.tv_mark_audio, languageName(mark.language))
         is TvCardMark.Subtitles -> tvString(R.string.tv_mark_subtitles, languageName(mark.language))
+        TvCardMark.Requested -> tvString(R.string.tv_details_requested)
+        TvCardMark.Searching -> tvString(R.string.tv_mark_searching)
+        is TvCardMark.Downloading -> tvString(R.string.tv_mark_downloading, mark.percent)
+        TvCardMark.Ready -> tvString(R.string.tv_mark_ready)
+        is TvCardMark.Missing -> tvString(R.string.tv_details_not_in_language, languageName(mark.language))
         TvCardMark.None -> ""
     }
     Row(
@@ -74,8 +134,9 @@ internal fun TvCardMarkPill(mark: TvCardMark, fill: Color, modifier: Modifier = 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarkGap),
     ) {
-        Icon(icon, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(MarkIcon))
+        Icon(icon, contentDescription = null, tint = if (mark is TvCardMark.Missing) scheme.error else scheme.onSurface, modifier = Modifier.size(MarkIcon))
         if (language != null) TvFlag(language)
+        if (text != null) Text(text, style = tvCenteredStyle(10.sp), color = scheme.onSurface)
     }
 }
 
@@ -93,4 +154,4 @@ internal fun TvFlag(language: String) {
     }
 }
 
-private fun languageName(code: String): String = Locale(code).getDisplayLanguage(Locale.getDefault()).ifBlank { code }
+private fun languageName(code: String): String = Locale(code).getDisplayLanguage(TvTexts.locale).ifBlank { code }

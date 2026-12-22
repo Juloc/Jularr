@@ -3,6 +3,7 @@ package de.juloc.jularr.tv
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -53,6 +54,7 @@ import androidx.compose.ui.zIndex
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import de.juloc.jularr.tv.account.avatarLetter
 
 private data class TvSidebarItem(
     val route: TvRoute,
@@ -102,15 +104,17 @@ private val AccountLetterSize = 13.sp
  */
 @Composable
 fun TvSidebar(
-    selected: TvRoute,
+    /** The page the rail marks; null on a page that is not in the rail. */
+    selected: TvRoute?,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
     accountName: String? = null,
+    accountColor: Color = TvPalette.accountColor(0),
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Entering the rail lands on the current page (then on whatever was last focused in it), not the nearest icon.
     val current = remember { FocusRequester() }
-    val width by animateDpAsState(if (expanded) TvRailExpandedWidth else TvRailWidth, label = "rail")
+    val width by animateDpAsState(if (expanded) TvRailExpandedWidth else TvRailWidth, tvMotion(spring()), label = "rail")
     val background = MaterialTheme.colorScheme.background
     Box(
         modifier = Modifier
@@ -120,7 +124,7 @@ fun TvSidebar(
             .zIndex(1f),
     ) {
         // While open, the rail dims the page behind it with a soft fade instead of a hard panel edge.
-        val scrim by animateFloatAsState(if (expanded) 1f else 0f, label = "rail-scrim")
+        val scrim by animateFloatAsState(if (expanded) 1f else 0f, tvMotion(spring()), label = "rail-scrim")
         Box(
             Modifier.fillMaxHeight().width(TvRailExpandedWidth * 2.2f).graphicsLayer { alpha = scrim }
                 .background(Brush.horizontalGradient(0f to background, 0.45f to background, 0.75f to background.copy(alpha = 0.8f), 1f to Color.Transparent)),
@@ -140,9 +144,11 @@ fun TvSidebar(
             val layout = TvMenu.layout
             val entries = (layout.main + layout.footer).mapNotNull(sidebarItems::get)
             val (account, pages) = entries.partition { it.route == TvRoute.ProfileSelect }
-            pages.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            // On a page that is not in the rail, entering it lands on Home.
+            val landing = selected ?: TvRoute.Home
+            pages.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect, landing = it.route == landing) }
             Spacer(Modifier.weight(1f))
-            account.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect, accountName?.trim()?.take(1)?.uppercase()) }
+            account.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect, accountName?.let(::avatarLetter), accountColor, landing = it.route == selected) }
         }
     }
 }
@@ -150,13 +156,15 @@ fun TvSidebar(
 @Composable
 private fun TvSidebarLink(
     item: TvSidebarItem,
-    selected: TvRoute,
+    selected: TvRoute?,
     expanded: Boolean,
     current: FocusRequester,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
     /** The account's first letter; drawn in its circle instead of the icon. */
     letter: String? = null,
+    letterColor: Color = Color.Transparent,
+    landing: Boolean = false,
 ) {
     var focused by remember(item.route) { mutableStateOf(false) }
     val selectedHere = selected == item.route
@@ -175,7 +183,7 @@ private fun TvSidebarLink(
         modifier = Modifier
             .fillMaxWidth()
             .height(RailSlot)
-            .then(if (selectedHere) Modifier.focusRequester(current) else Modifier)
+            .then(if (landing) Modifier.focusRequester(current) else Modifier)
             // Observe focus before the focus target that selectable adds, or the change is never seen.
             .onFocusChanged {
                 focused = it.isFocused
@@ -190,12 +198,12 @@ private fun TvSidebarLink(
             if (letter.isNullOrEmpty()) {
                 Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(TvPillSize.Icon))
             } else {
-                Box(Modifier.size(AccountCircleSize).clip(CircleShape).background(TvPalette.Account), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(AccountCircleSize).clip(CircleShape).background(letterColor), contentAlignment = Alignment.Center) {
                     Text(letter, color = TvPalette.OnSurface, style = tvCenteredStyle(AccountLetterSize))
                 }
             }
         }
-        AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = expanded, enter = fadeIn(tvMotion(spring())), exit = fadeOut(tvMotion(spring()))) {
             Text(tvString(item.labelRes), color = content, style = tvCenteredStyle(TvPillSize.TextSize), maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 16.dp))
         }
     }

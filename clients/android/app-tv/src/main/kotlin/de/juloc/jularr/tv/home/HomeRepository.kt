@@ -46,6 +46,9 @@ internal class HomeRepository(
     val canRemember: Boolean
         get() = capabilities.hasModule("Library") && capabilities.hasPermission("profile.watchlist.update")
 
+    val canRequest: Boolean
+        get() = capabilities.hasModule("Requests") && capabilities.hasPermission("profile.requests.update")
+
     private val canPlay: Boolean
         get() = capabilities.hasModule("Playback") && capabilities.hasPermission("profile.playback")
 

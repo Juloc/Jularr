@@ -11,6 +11,8 @@ internal fun DetailsState.with(part: DetailsPart): DetailsState = when (part) {
     is DetailsPart.Related -> copy(related = part.related)
     is DetailsPart.Locales -> copy(locales = part.locales)
     is DetailsPart.Languages -> copy(languages = part.languages)
+    is DetailsPart.State -> copy(own = part.request)
+    DetailsPart.Withdrawn -> copy(own = null, request = DetailsRequestPhase.Idle, head = head?.copy(requested = false))
     is DetailsPart.Remembered -> copy(head = head?.copy(remembered = part.remembered))
     is DetailsPart.Failed -> when {
         part.source == DetailsPart.Source.Request -> copy(request = DetailsRequestPhase.Failed)
@@ -31,5 +33,5 @@ internal val DetailsState.requested: Boolean get() = request == DetailsRequestPh
 internal val DetailsState.action: DetailsMainAction
     get() {
         val shown = head ?: return DetailsMainAction.None
-        return mainAction(play, shown.seemsAvailable, canPlay, canRequest && shown.requestable, requested)
+        return mainAction(play, shown.seemsAvailable, canPlay, canRequest && shown.requestable, requested, own)
     }

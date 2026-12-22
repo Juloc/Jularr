@@ -55,6 +55,7 @@ namespace Jularr.Backend.Service.User.Request.V1
                             WHERE
                                 edition."WorkId" = work."Id"
                                 AND edition."LanguageCode" = coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))
+                                AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
                         )
                     ) AS "ReadsTranslated",
                     work."MediaTypeId",

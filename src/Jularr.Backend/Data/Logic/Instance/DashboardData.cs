@@ -22,4 +22,20 @@ namespace Jularr.Backend.Data.Logic.Instance
         [DataField(typeof(DashboardFields), nameof(DashboardFields.Count))]
         public long OpenRequests { get; }
     }
+
+    // Open playback sessions that are alive, and the transcoding ones among them.
+    internal sealed class StreamTotalsData : BaseData
+    {
+        public StreamTotalsData(long streams, long transcodes)
+        {
+            Streams = streams;
+            Transcodes = transcodes;
+        }
+
+        [DataField(typeof(DashboardFields), nameof(DashboardFields.Count))]
+        public long Streams { get; }
+
+        [DataField(typeof(DashboardFields), nameof(DashboardFields.Count))]
+        public long Transcodes { get; }
+    }
 }

@@ -13,7 +13,7 @@ namespace Jularr.Backend.Logic.Media
         {
             // Only unassigned media files start an asset.
             var file = await ctx.LockStoredFileAsync(data.StoredFileId, ct);
-            var assetType = LibraryFileTypes.GetAssetType(file.RelativePath);
+            var assetType = data.AssetType ?? LibraryFileTypes.GetAssetType(file.RelativePath);
             if (file.MediaAssetId is not null || assetType is null)
             {
                 throw new DataValidationException(nameof(StoredFileAssignmentData.StoredFileId), "invalid_transition");

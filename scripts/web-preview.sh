@@ -6,10 +6,15 @@
 #   scripts/web-preview.sh reset    stops them and removes the preview's database, files and passwords
 # Loopback only. Its own database "jularr_preview_audio" on the isolated test server; keys, setup code and throwaway passwords are made at the first
 # start and kept in ~/.local/share/jularr-preview (never in the repository). Ports: PREVIEW_PORT (8183), then +1 old host, +2 new host, +3 fake catalog.
+# PREVIEW_NAME (lowercase letters, digits, dashes) runs a second preview beside it: database "jularr_preview_<name>", folder ~/.local/share/jularr-preview-<name>.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
+name="${PREVIEW_NAME:-audio}"
+# checked before anything is done: "reset" drops the database of this name
+[[ "${name}" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || { echo "PREVIEW_NAME takes lowercase letters, digits and dashes." >&2; exit 2; }
 home="${HOME}/.local/share/jularr-preview"
-database="jularr_preview_audio"
+[[ "${name}" == audio ]] || home="${home}-${name}"
+database="jularr_preview_${name//-/_}"
 server="Host=127.0.0.1;Port=15433;Username=jularr_test;Password=isolated-test-password"
 front="${PREVIEW_PORT:-8183}"; old=$((front + 1)); new=$((front + 2)); catalog=$((front + 3))
 address="http://127.0.0.1:${front}"
@@ -130,5 +135,5 @@ case "${1:-}" in
   stop) stop; echo "Stopped." ;;
   status) status ;;
   reset) reset; echo "Removed." ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

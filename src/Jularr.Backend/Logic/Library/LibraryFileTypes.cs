@@ -26,7 +26,8 @@ namespace Jularr.Backend.Logic.Library
             [MediaType.Movie] = Video.Union(Subtitle).ToFrozenSet(),
             [MediaType.Series] = Video.Union(Subtitle).ToFrozenSet(),
             [MediaType.Book] = Ebook.Union(Audio).Union(Comic).ToFrozenSet(),
-            [MediaType.Music] = Audio,
+            // An .m4b is an audiobook by its name, so no new music.
+            [MediaType.Music] = Audio.Except([".m4b"]).ToFrozenSet(),
             [MediaType.Game] = Game
         }.ToFrozenDictionary();
 

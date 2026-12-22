@@ -132,6 +132,78 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Continue_AFinishedEpisodeWithALaterOne_ShowsTheNextEpisodeUntilNoneIsLeft()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"], unit["1x2"]);
+
+            // Nothing is started yet.
+            Assert.IsNull(await ContinueAsync(host, show));
+
+            // The first episode is finished and the second has a file: it is next, with its season.
+            await FinishAsync(host, show, unit["1x1"], 3);
+            var next = await ContinueAsync(host, show);
+            Assert.AreEqual((unit["1x2"], WorkUnitType.Episode, 2m, 1m, 0L), (next!.WorkUnitId, next.WorkUnitTypeId, next.UnitNumber, next.ParentUnitNumber, next.PositionMs));
+
+            // The last episode with a file is finished: nothing is left to continue.
+            await FinishAsync(host, show, unit["1x2"], 2);
+            Assert.IsNull(await ContinueAsync(host, show));
+
+            // A file for the next episode arrives later (it airs only in 20 days): the title returns at that episode.
+            await AddFilesAsync(host, show, unit["1x3"]);
+            Assert.AreEqual(unit["1x3"], (await ContinueAsync(host, show))!.WorkUnitId);
+
+            // Finished, the title leaves again; the series with no further episode is not offered.
+            await FinishAsync(host, show, unit["1x3"], 1);
+            Assert.IsNull(await ContinueAsync(host, show));
+        }
+
+        [TestMethod]
+        public async Task Continue_TheNextEpisodeInTheNextSeason_ShowsAheadOfAnOlderTitleAndSkipsSpecials()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            var (other, otherUnit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["0x1"], unit["1x3"], unit["2x1"]);
+            await AddFilesAsync(host, other, otherUnit["1x1"], otherUnit["1x2"]);
+
+            // The last episode of season one is finished (the special has a file too); the profile finished another title's first episode a day earlier.
+            await FinishAsync(host, other, otherUnit["1x1"], 24);
+            await FinishAsync(host, show, unit["1x2"], 2);
+            await FinishAsync(host, show, unit["1x3"], 1);
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/continue");
+            var shelf = (await response.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!;
+            CollectionAssert.AreEqual(new[] { (show, unit["2x1"], 1m, 2m), (other, otherUnit["1x2"], 2m, 1m) },
+                shelf.Select(item => (item.WorkId, item.WorkUnitId!.Value, item.UnitNumber!.Value, item.ParentUnitNumber!.Value)).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Continue_SomeEpisodesWatchedWithGaps_ShowsTheFirstUnwatchedOneAfterTheLastWatched()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            await AddFilesAsync(host, show, unit["1x1"], unit["1x2"], unit["1x3"], unit["2x1"]);
+
+            // Episodes one and three are watched, two is not; three was watched last, so season two follows.
+            await FinishAsync(host, show, unit["1x1"], 3);
+            await FinishAsync(host, show, unit["1x3"], 1);
+            Assert.AreEqual(unit["2x1"], (await ContinueAsync(host, show))!.WorkUnitId);
+
+            // Watched last, episode one is followed by the gap.
+            await host.Fixture.RunSqlAsync($"UPDATE \"MediaProgress\" SET \"UpdatedAt\" = now() WHERE \"WorkUnitId\" = {unit["1x1"]}");
+            Assert.AreEqual(unit["1x2"], (await ContinueAsync(host, show))!.WorkUnitId);
+
+            // A title taken out of the row stays out until the next progress.
+            using var removed = await host.SendAsync(HttpMethod.Delete, "/api/v1/continue/" + show);
+            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode);
+            Assert.IsNull(await ContinueAsync(host, show));
+        }
+
+        [TestMethod]
         public async Task Continue_ARemovedTitle_LeavesTheRowKeepsItsProgressAndReturnsWithNewProgress()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
@@ -309,6 +381,39 @@ namespace Jularr.Backend.Tests
 
             return (show, units);
         }
+
+        private static async Task<ContinueItemV1?> ContinueAsync(Host host, long show)
+        {
+            using var response = await host.SendAsync(HttpMethod.Get, "/api/v1/continue");
+            return (await response.Content.ReadFromJsonAsync<BaseDataList<ContinueItemV1>>())!.FirstOrDefault(item => item.WorkId == show);
+        }
+
+        // A finished episode of the profile, finished this many hours ago.
+        private static Task FinishAsync(Host host, long show, long unitId, int hoursAgo) => host.Fixture.RunSqlAsync($"""
+            INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt", "UpdatedAt")
+            VALUES ({ProfileSql}, {show}, {unitId}, 1, 0, TRUE, now() - {hoursAgo} * interval '1 hour', now() - {hoursAgo} * interval '1 hour');
+            """);
+
+        // A playable file for each unit.
+        private static Task AddFilesAsync(Host host, long show, params long[] unitIds) => host.Fixture.RunSqlAsync($"""
+            DO $$
+            DECLARE mount bigint; root bigint; edition bigint; version bigint; asset bigint; unit bigint;
+            BEGIN
+                SELECT "Id" INTO root FROM "LibraryRoots" WHERE "Name" = 'Continue {show}';
+                IF root IS NULL THEN
+                    INSERT INTO "StorageMounts" ("Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") VALUES ('Continue {show}', 3, 'C:\continue{show}', FALSE) RETURNING "Id" INTO mount;
+                    INSERT INTO "LibraryRoots" ("Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES ('Continue {show}', 2, mount, 'series') RETURNING "Id" INTO root;
+                END IF;
+                SELECT "Id" INTO edition FROM "WorkEditions" WHERE "WorkId" = {show};
+                IF edition IS NULL THEN INSERT INTO "WorkEditions" ("WorkId", "LanguageCode") VALUES ({show}, 'en') RETURNING "Id" INTO edition; END IF;
+                SELECT "Id" INTO version FROM "WorkVersions" WHERE "WorkId" = {show};
+                IF version IS NULL THEN INSERT INTO "WorkVersions" ("WorkId", "WorkEditionId") VALUES ({show}, edition) RETURNING "Id" INTO version; END IF;
+                FOREACH unit IN ARRAY ARRAY[{string.Join(", ", unitIds)}]::bigint[] LOOP
+                    INSERT INTO "MediaAssets" ("WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES ({show}, version, unit, 1) RETURNING "Id" INTO asset;
+                    INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (root, 'continue/' || unit || '.mkv', 1000, now(), asset, now());
+                END LOOP;
+            END $$;
+            """);
 
         private static async Task ChangeAsync(Host host, long workId, ProgressAction action, long? unitId)
         {

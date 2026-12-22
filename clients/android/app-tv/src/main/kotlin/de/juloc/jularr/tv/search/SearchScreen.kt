@@ -175,7 +175,7 @@ internal fun SearchScreen(
     }
     TvGridLoadMoreNearEnd(gridState, actions.onLoadMore.takeIf { state.canLoadMore }, SearchDimens.LoadMoreLead)
 
-    val menu = rememberHomeMenu(onOpen, onPlay, actions.onRemember, actions.onKnowRemembered) { }
+    val menu = rememberHomeMenu(onOpen, onPlay, actions.onRemember, actions.onKnowRemembered, {})
     val heldKey = menu.current?.card?.key
     fun closeMenu() {
         val kind = openMenu ?: return

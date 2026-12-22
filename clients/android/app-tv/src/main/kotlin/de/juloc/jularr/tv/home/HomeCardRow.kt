@@ -48,6 +48,7 @@ import de.juloc.jularr.tv.TvWideCard
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val LOAD_MORE_LEAD = 4
+private const val REQUESTED_ROW = "requested"
 private const val NUMBER_ALPHA = 0.55f
 
 /**
@@ -96,7 +97,8 @@ internal fun HomeCardRow(
                 state = rowState,
                 modifier = Modifier
                     .focusProperties { if (upFocus != null) up = upFocus }
-                    .focusRestorer(firstCard),
+                    // A short row still shows its first card: while the remote returns to another one, that one is the way in.
+                    .focusRestorer(if (restoreIndex > 0) restoreRequester else firstCard),
                 horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
                 contentPadding = PaddingValues(start = HomeDimens.ContentStart, end = HomeDimens.EdgeEnd, top = HomeDimens.RowTitleGap),
             ) {
@@ -154,6 +156,8 @@ private fun PosterItem(
         onFocused = { onFocused(rowItem, rowKey, card) },
         width = width,
         caption = remember(card.title, card.year) { captionOf(card) },
+        // The Requested row names its titles, as the request may be far from here.
+        captionAlways = rowKey == REQUESTED_ROW && card.request != null,
         mark = card.mark,
         onLongPress = { bounds, back -> onMenu(HomeMenuRequest(card, rowKey, bounds, back)) },
         held = heldKey == card.key,

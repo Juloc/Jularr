@@ -3,6 +3,8 @@ package de.juloc.jularr.tv.details
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvLanguage
 import de.juloc.jularr.tv.TvLanguages
+import de.juloc.jularr.tv.request.TvRequest
+import de.juloc.jularr.tv.request.TvRequestKind
 import de.juloc.jularr.tv.tvCardMark
 
 /** Regular seasons in order, specials (season 0) last: the order "next episode" is counted in. */
@@ -52,20 +54,31 @@ internal fun playTarget(
 }
 
 /**
- * What the main button does. With files it plays or resumes; without, it requests the title (still labelled "play") or, once
- * asked, says so. Before the files are known the work record's guess decides, so the button does not jump.
+ * What the main button does. With files it plays or resumes; without, the profile's request decides what it says, and with
+ * none it asks for the title. Before the files are known the work record's guess decides, so the button does not jump.
+ * A finished or rejected request without files is as if there were none.
  */
-internal fun mainAction(play: DetailsPlay?, seemsAvailable: Boolean, canPlay: Boolean, canRequest: Boolean, requested: Boolean): DetailsMainAction = when {
+internal fun mainAction(
+    play: DetailsPlay?, seemsAvailable: Boolean, canPlay: Boolean, canRequest: Boolean, requested: Boolean, own: TvRequest? = null,
+): DetailsMainAction = when {
     play is DetailsPlay.Movie || play is DetailsPlay.Episode -> when {
         !canPlay -> DetailsMainAction.None
         (play as? DetailsPlay.Movie)?.resuming == true || (play as? DetailsPlay.Episode)?.resuming == true -> DetailsMainAction.Resume
         else -> DetailsMainAction.Play
     }
+    own?.kind == TvRequestKind.Approval -> DetailsMainAction.Requested
+    own?.kind == TvRequestKind.Searching -> DetailsMainAction.Searching
+    own?.kind == TvRequestKind.Downloading -> DetailsMainAction.Downloading
+    own?.kind == TvRequestKind.NotFound -> if (own.offered.isNotEmpty()) DetailsMainAction.LoadLanguage else DetailsMainAction.Notify
     play == null && seemsAvailable -> if (canPlay) DetailsMainAction.Play else DetailsMainAction.None
-    requested -> DetailsMainAction.Requested
+    requested && own == null -> DetailsMainAction.Requested
     canRequest -> DetailsMainAction.Request
     else -> DetailsMainAction.None
 }
+
+/** The request can be taken back while it is still on its way. */
+internal fun canCancel(action: DetailsMainAction, own: TvRequest?): Boolean = own != null &&
+    action in setOf(DetailsMainAction.Requested, DetailsMainAction.Searching, DetailsMainAction.Downloading)
 
 /** The language the request goes out in: the viewer's pick, else the one that matches their audio language, else the first. */
 internal fun requestLocale(locales: List<DetailsLocale>, chosen: Long?, wanted: TvLanguages?): DetailsLocale? =

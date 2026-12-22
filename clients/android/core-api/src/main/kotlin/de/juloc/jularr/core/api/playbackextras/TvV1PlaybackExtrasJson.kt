@@ -53,6 +53,8 @@ internal fun JSONObject.tvPlaybackPreferences(): TvV1PlaybackPreferences = TvV1P
     autoplayPreviews = getBoolean("autoplayPreviews"),
     profileLanguage = getString("profileLanguage"),
     deviceQuality = getInt("deviceQuality"),
+    keepScreenOn = optBoolean("keepScreenOn", true),
+    secondSubtitleLanguage = if (isNull("secondSubtitleLanguage")) null else getString("secondSubtitleLanguage"),
 )
 
 internal fun TvV1PlaybackPreferencesUpdate.toJson(): JSONObject = JSONObject()
@@ -64,3 +66,5 @@ internal fun TvV1PlaybackPreferencesUpdate.toJson(): JSONObject = JSONObject()
     .put("introSkipModeTypeId", introSkipModeTypeId)
     .put("outroSkipModeTypeId", outroSkipModeTypeId)
     .put("autoplayPreviews", autoplayPreviews)
+    .put("keepScreenOn", keepScreenOn)
+    .put("secondSubtitleLanguage", secondSubtitleLanguage ?: JSONObject.NULL)

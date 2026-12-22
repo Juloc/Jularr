@@ -626,9 +626,11 @@ namespace Jularr.Frontend.Pages.Admin.Queue
             var posted = (ImportFiles ?? []).Where(row => row.Path is not null).GroupBy(row => row.Path!, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
             // A file that fits is chosen at once; one that wants a look, or was imported already, is not.
+            // A game's other files move with its main file, which is listed first.
+            bool MovesAlone(ManualImportFileV1 file) => file.MediaTypeId != MediaType.Game || file.TargetName is not null && file.Path == _files[0].Path;
             var choices = _files.Select(file => posted.TryGetValue(file.Path, out var row) ? new ManualImportChoiceV1(file.Path, row.Imports, row.Season, row.Episode, row.WantedItemId, BlankToNull(row.QualityKey),
                     Codes(row.AudioLanguages), Codes(row.SubtitleLanguages))
-                : new ManualImportChoiceV1(file.Path, !file.IsHandled && file.ProblemKey is null && file.UnplacedReason is null && file.WantedItemId is not null, file.Season, file.Episode, file.WantedItemId)).ToList();
+                : new ManualImportChoiceV1(file.Path, !file.IsHandled && file.ProblemKey is null && file.UnplacedReason is null && file.WantedItemId is not null && MovesAlone(file), file.Season, file.Episode, file.WantedItemId)).ToList();
 
             // A choice a person changed is named again by the library's rules.
             var changed = _files.Zip(choices).Where(pair => pair.Second.WantedItemId is not null && (pair.Second.WantedItemId != pair.First.WantedItemId || pair.Second.Season != pair.First.Season

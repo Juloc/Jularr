@@ -3,8 +3,10 @@ namespace Jularr.Integrations.Data.Media
     // What an audio file's tags say about it; the MusicBrainz release group as Picard and Lidarr write it.
     internal sealed class AudioTags
     {
-        public AudioTags(string? title, int? disc, int? track, string? releaseGroupId)
+        public AudioTags(string? title, int? disc, int? track, string? releaseGroupId, string? recordingId = null, long? durationMs = null)
         {
+            RecordingId = recordingId;
+            DurationMs = durationMs;
             Title = title;
             Disc = disc;
             Track = track;
@@ -15,6 +17,10 @@ namespace Jularr.Integrations.Data.Media
         public int? Disc { get; }
         public int? Track { get; }
         public string? ReleaseGroupId { get; }
+
+        // The MusicBrainz recording; taggers call its tag the "track id".
+        public string? RecordingId { get; }
+        public long? DurationMs { get; }
     }
 
     // A Chromaprint fingerprint and the length it was taken from.

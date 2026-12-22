@@ -1,6 +1,10 @@
 package de.juloc.jularr.tv.favorites
 
 import androidx.compose.runtime.Composable
+import de.juloc.jularr.tv.request.TvRequestsStore
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,24 +34,38 @@ internal fun FavoritesRoute(
     onOpen: (HomeTarget) -> Unit,
     onPlay: (Long) -> Unit,
     onUnauthorized: () -> Unit,
+    requests: TvRequestsStore,
+    canRequest: Boolean,
+    onLoad: (workId: Long, andPlay: Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val requested by requests.cards.collectAsStateWithLifecycle()
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(requests, owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { requests.watch() } }
     LaunchedEffect(viewModel) { viewModel.onShown() }
     LaunchedEffect(viewModel) { viewModel.unauthorized.collect { onUnauthorized() } }
     var view by remember {
         mutableStateOf(FavoritesView.entries.firstOrNull { it.name == focusMemory.recall(VIEW_KEY) } ?: FavoritesView.ALL)
     }
+    val showsRequests = view == FavoritesView.REQUESTED
     TitleGrid(
         content = TitleGridContent(
             key = FAVORITES_PAGE,
-            cards = remember(state.cards, view) { FavoritesLogic.visible(state.cards, view) },
+            cards = remember(state.cards, view, requested) { FavoritesLogic.visible(state.cards, view, requested) },
             remembered = state.remembered,
             canRemember = state.canRemember,
-            loading = state.loading,
-            loaded = state.loaded,
-            error = state.error,
-            canLoadMore = state.canLoadMore,
-            emptyText = tvString(if (state.cards.isEmpty()) R.string.tv_favorites_empty else R.string.tv_favorites_filter_empty),
+            // The requests are a list of their own: it has no pages and no errors to show.
+            loading = !showsRequests && state.loading,
+            loaded = showsRequests || state.loaded,
+            error = state.error.takeUnless { showsRequests },
+            canLoadMore = !showsRequests && state.canLoadMore,
+            emptyText = tvString(
+                when {
+                    showsRequests -> R.string.tv_favorites_requested_empty
+                    state.cards.isEmpty() -> R.string.tv_favorites_empty
+                    else -> R.string.tv_favorites_filter_empty
+                },
+            ),
             unreachableText = tvString(R.string.tv_favorites_unreachable),
         ),
         serverOrigin = serverOrigin,
@@ -58,6 +76,8 @@ internal fun FavoritesRoute(
         onToggleRemembered = viewModel::toggleRemembered,
         onLoadMore = viewModel::loadMore,
         onRetry = viewModel::retry,
+        canRequest = canRequest,
+        onLoad = onLoad,
         header = {
             GridHeader(tvString(R.string.tv_favorites_title)) {
                 FavoritesView.entries.forEach { option ->
@@ -65,6 +85,7 @@ internal fun FavoritesRoute(
                         FavoritesView.ALL -> R.string.tv_favorites_all
                         FavoritesView.HERE -> R.string.tv_favorites_available
                         FavoritesView.MISSING -> R.string.tv_favorites_missing
+                        FavoritesView.REQUESTED -> R.string.tv_home_row_requested
                     }
                     TvPillTab(tvString(label), selected = view == option, onClick = {
                         view = option

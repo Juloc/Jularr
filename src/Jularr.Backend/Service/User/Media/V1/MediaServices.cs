@@ -138,6 +138,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                         -- Ask for this Work alone: without it every file record of the library is read once.
                         OFFSET 0
                     ) OR EXISTS (
@@ -191,11 +192,14 @@ namespace Jularr.Backend.Service.User.Media.V1
                         WHERE
                             title."WorkId" = work."Id"
                     ) AS "IsTitleLocalized",
-                    ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub"
+                    ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub",
+                    music."AlbumKindId",
+                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
                     {{WorkCardProjection.Joins}}
+                    LEFT JOIN "MusicAlbums" AS music ON music."WorkId" = work."Id"
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId
                     LEFT JOIN LATERAL (
                         SELECT
@@ -264,7 +268,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                     tracks."Height",
                     tracks."AudioLanguages",
                     tracks."SubtitleLanguages",
-                    CASE WHEN progress."ProgressPositionTypeId" = 1 THEN progress."PositionMs" END AS "ResumePositionMs",
+                    CASE WHEN progress."ProgressPositionTypeId" = 1 AND unit."WorkUnitTypeId" IS DISTINCT FROM 5 THEN progress."PositionMs" END AS "ResumePositionMs",
                     coalesce(progress."IsCompleted", FALSE) AS "IsCompleted",
                     EXISTS (
                         SELECT
@@ -349,6 +353,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                 ORDER BY
                     parent."Number" NULLS FIRST,
                     unit."Number" NULLS FIRST,
+                    -- A book's e-book before its audiobook, so that reading is what the page opens first.
+                    asset."MediaAssetTypeId" = 2,
                     asset."WorkVersionId",
                     asset."Id"
                 LIMIT @PageSize
@@ -379,7 +385,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                     unit."Id" AS "WorkUnitId",
                     unit."Number",
                     unit."DiscNumber"::integer AS "DiscNumber",
-                    unit."Title"
+                    unit."Title",
+                    unit."DurationMs"
                 FROM
                     "WorkUnits" AS unit
                 WHERE

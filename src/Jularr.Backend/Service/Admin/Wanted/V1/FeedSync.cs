@@ -67,7 +67,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 targets ??= await ReadTargetsAsync(context, now, ct);
                 foreach (var item in read.Fresh.Where(item => item.DownloadUri is not null))
                 {
-                    var entry = new FeedEntry(item.Title, item.Category, item.TvdbId, item.TmdbId, item.ImdbId);
+                    var entry = new FeedEntry(item.Title, item.IsAudiobook ? NewznabItem.AudiobookCategory : item.Category, item.TvdbId, item.TmdbId, item.ImdbId);
                     foreach (var (target, viaId) in FeedMatcher.Match(entry, targets).Where(match => types.Contains(match.Target.MediaTypeId)))
                     {
                         if (!found.TryGetValue(target.WantedItemId, out var offers))
@@ -76,7 +76,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         }
 
                         offers.Add(new ReleaseOffer(item.Title, indexer.Id, indexer.Name, indexer.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt,
-                            viaId ? ["feed", "id"] : ["feed"]) { IndexerFlags = item.IndexerFlags });
+                            viaId ? ["feed", "id"] : ["feed"]) { IndexerFlags = item.IndexerFlags, IsAudiobook = item.IsAudiobook });
                     }
                 }
             }

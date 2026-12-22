@@ -164,10 +164,11 @@ namespace Jularr.Backend.Tests
                 Assert.IsNull(plan.PartNumber);
                 Assert.IsNull(plan.TotalDurationMs);
                 await UpdateAsync(host, plan, 5_000);
-                Assert.AreEqual(5_000L, (await StartAsync(host, asset)).ResumePositionMs);
+                // A song starts at its beginning and keeps no place (MusicQueueTests).
+                Assert.AreEqual(asset == film ? 5_000L : 0L, (await StartAsync(host, asset)).ResumePositionMs);
             }
 
-            Assert.AreEqual(2L, await host.ScalarAsync("""SELECT count(*) FROM "MediaProgress" """));
+            Assert.AreEqual(1L, await host.ScalarAsync("""SELECT count(*) FROM "MediaProgress" """));
             Assert.AreEqual(0L, await host.ScalarAsync("""SELECT count(*) FROM "ListeningProgress" """));
         }
 

@@ -243,6 +243,9 @@ namespace Jularr.Backend.Logic.Library
                     // A bundled game's relative paths can be referenced by a CUE or playlist.
                     // Leave such releases intact; a lone ROM has no internal references to invalidate.
                     if (file.MediaTypeId == MediaType.Game && (bundled || folders[Folder(file.RelativePath)] != 1)) continue;
+
+                    // An installer finds its data parts by its name, and the inventory does not list them after a scan: such a game keeps its name.
+                    if (file.MediaTypeId == MediaType.Game && LibraryFileTypes.GetAssetType(file.RelativePath) is null && LibraryFileTypes.Extension(file.RelativePath) != ".md") continue;
                     var current = Stem(file.RelativePath);
                     if (Target(file, patterns) is not { } target || IsNamed(current, target))
                     {

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -48,6 +49,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import de.juloc.jularr.tv.TvCardMark
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
@@ -79,6 +81,7 @@ internal data class HomeMenuActions(
     val onRemember: (HomeCard) -> Unit,
     val onRemove: (HomeCard) -> Unit,
     val onClose: () -> Unit,
+    val onLoad: (HomeCard, andPlay: Boolean) -> Unit,
 )
 
 /**
@@ -87,13 +90,22 @@ internal data class HomeMenuActions(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun HomeCardMenu(request: HomeMenuRequest, remembered: Boolean?, canRemember: Boolean, actions: HomeMenuActions) {
+internal fun HomeCardMenu(
+    request: HomeMenuRequest, remembered: Boolean?, canRemember: Boolean, actions: HomeMenuActions, canRequest: Boolean = false,
+) {
     val card = request.card
     val resume = card.target is HomeTarget.Resume
     val first = remember { FocusRequester() }
     var armed by remember { mutableStateOf(false) }
     val lines = buildList<MenuLine> {
-        add(MenuLine(tvString(if (resume) R.string.tv_home_menu_continue else R.string.tv_home_hero_play), Icons.Filled.PlayArrow) { actions.onPlay(card) })
+        val missing = canRequest && !card.inLibrary && card.mark == TvCardMark.Download && card.target is HomeTarget.Work
+        if (missing) {
+            add(MenuLine(tvString(R.string.tv_home_menu_load_play), Icons.Outlined.Download) { actions.onLoad(card, true) })
+            add(MenuLine(tvString(R.string.tv_home_menu_load), Icons.Outlined.Download) { actions.onLoad(card, false) })
+        } else if (card.inLibrary || card.request == null) {
+            // A title that is still on its way has nothing to play.
+            add(MenuLine(tvString(if (resume) R.string.tv_home_menu_continue else R.string.tv_home_hero_play), Icons.Filled.PlayArrow) { actions.onPlay(card) })
+        }
         add(MenuLine(tvString(R.string.tv_home_hero_details), Icons.Outlined.Info) { actions.onDetails(card) })
         if (canRemember && card.target.workId() != null) {
             val done = remembered == true
@@ -197,6 +209,7 @@ internal fun rememberHomeMenu(
     onRemember: (Long) -> Unit,
     onKnowRemembered: (Long) -> Unit,
     onHideContinue: (HomeCard) -> Unit,
+    onLoad: (workId: Long, andPlay: Boolean) -> Unit = { _, _ -> },
 ): HomeMenuState {
     val scope = rememberCoroutineScope()
     val holder = remember { arrayOfNulls<HomeMenuState>(1) }
@@ -208,7 +221,7 @@ internal fun rememberHomeMenu(
             runCatching { request.back.requestFocus() }
         }
     }
-    return remember(onOpen, onPlay, onRemember, onKnowRemembered, onHideContinue) {
+    return remember(onOpen, onPlay, onRemember, onKnowRemembered, onHideContinue, onLoad) {
         HomeMenuState(
             HomeMenuActions(
                 onPlay = { card ->
@@ -228,6 +241,10 @@ internal fun rememberHomeMenu(
                     onHideContinue(card)
                 },
                 onClose = { close(true) },
+                onLoad = { card, andPlay ->
+                    close(!andPlay)
+                    card.target.workId()?.let { onLoad(it, andPlay) }
+                },
             ),
             onKnowRemembered,
         ).also { holder[0] = it }

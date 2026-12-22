@@ -42,12 +42,61 @@ internal object TvV1PlaybackFallback {
         "audio/eac3" to "eac3",
     )
 
-    /** Codecs that failed in this app run; the next session requests do not claim them. */
-    val failedCodecs: MutableSet<String> = linkedSetOf()
+    /** What the server converts to. Leaving one of these out would leave nothing it could send. */
+    private val conversionTargets = setOf("h264", "aac")
+
+    /** Files that failed per codec. In this run one failure counts for the codec, later only [FILES_FOR_A_CODEC]. */
+    private var remembered: Map<String, Set<Long>> = emptyMap()
+    private val failedInThisRun: MutableSet<String> = linkedSetOf()
+    private var loaded = false
+
+    /** Reads what failed on this TV in earlier runs, once per app run. */
+    fun load(files: TvJsonFiles, appVersion: Long) {
+        if (loaded) return
+        loaded = true
+        remembered = parse(files.read(FAILED_FILE), appVersion)
+    }
+
+    fun remember(files: TvJsonFiles, appVersion: Long, codec: String, mediaAssetId: Long) {
+        failedInThisRun += codec
+        remembered = remembered + (codec to remembered[codec].orEmpty() + mediaAssetId)
+        files.write(FAILED_FILE, format(remembered, appVersion))
+    }
+
+    /** The server could not play with what was left: what was remembered is worth less than a new try. */
+    fun forget(files: TvJsonFiles, appVersion: Long) {
+        failedInThisRun.clear()
+        remembered = emptyMap()
+        files.write(FAILED_FILE, format(remembered, appVersion))
+    }
+
+    /** The codecs a request for this file does not claim. */
+    fun excluded(mediaAssetId: Long): Set<String> = failedInThisRun + excluded(remembered, mediaAssetId)
+
+    fun excluded(remembered: Map<String, Set<Long>>, mediaAssetId: Long): Set<String> =
+        remembered.filterValues { mediaAssetId in it || it.size >= FILES_FOR_A_CODEC }.keys
+
+    /** First line the app version (an update tries again), then one "codec file" per line; anything else is ignored. */
+    fun parse(text: String?, appVersion: Long): Map<String, Set<Long>> {
+        val lines = text?.lines().orEmpty()
+        if (lines.firstOrNull()?.toLongOrNull() != appVersion) return emptyMap()
+        return lines.drop(1).mapNotNull { line ->
+            val codec = line.substringBefore(' ')
+            val file = line.substringAfter(' ', "").toLongOrNull()
+            if (file == null || codec !in codecByMime.values || codec in conversionTargets) null else codec to file
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    fun format(remembered: Map<String, Set<Long>>, appVersion: Long): String =
+        (listOf("$appVersion") + remembered.flatMap { (codec, ids) -> ids.map { "$codec $it" } }).joinToString("\n")
+
+    private const val FAILED_FILE = "failed-files.txt"
+    private const val FILES_FOR_A_CODEC = 3
 
     fun decide(failure: TvPlaybackFailure, alreadyRetried: Boolean): TvPlaybackFallback {
         if (alreadyRetried || failure.errorCode !in decoderErrors) return TvPlaybackFallback.ShowError
         val codec = failure.mimeType?.lowercase()?.let(codecByMime::get) ?: return TvPlaybackFallback.ShowError
+        if (codec in conversionTargets) return TvPlaybackFallback.ShowError
         return TvPlaybackFallback.RetryWithout(codec)
     }
 

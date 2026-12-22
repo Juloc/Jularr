@@ -82,7 +82,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             // An album's songs, each with its disc as its ParentNumber, for its files to be matched with.
             IReadOnlyList<TargetUnit> songs = mediaType != MediaType.Music ? []
                 : [.. (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicSongsAsync(new WorkIdData(download.WorkId), token), ct))
-                    .Select(song => new TargetUnit(0, song.Disc, song.Number, false, title: song.Title))];
+                    .Select(song => new TargetUnit(0, song.Disc, song.Number, false, title: song.Title, recordingId: song.RecordingId, durationMs: song.DurationMs))];
 
             var facts = ReleaseFacts.OfRelease(download.Title, download.MediaTypeId == MediaType.Movie, download.QualityKey);
 
@@ -361,7 +361,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         }
 
                         var assignment = new StoredFileAssignmentData(file.Id, request.WorkId, null, placement.WorkUnitTypeId, placement.UnitNumber,
-                            placement.ParentUnitNumber, request.GamePlatformId, false);
+                            placement.ParentUnitNumber, request.GamePlatformId, false,
+                            request.MediaTypeId == MediaType.Game ? MediaAssetType.Game : null);
                         assigned.Add((placement.FurtherEpisodes.Count > 0
                             ? await ctx.AssignStoredFileRangeAsync(assignment, placement.FurtherEpisodes, token)
                             : await ctx.AssignStoredFileAsync(assignment, token)).Id);
@@ -464,7 +465,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         // A completed import records a durable cleanup request once the move left nothing of the job that an import would take (only release notes, samples, extras or subtitles
         // nobody chose): SABnzbd removes the job and its verified leftovers, qBittorrent the torrent, which could not seed its moved files anyway. The worker owns remote deletion and retry.
         // A single file has no folder of its own to check; its client lets go of it once it is moved.
-        public async Task RemoveFromClientAsync(LogicContext context, long acquisitionConnectionId, string? externalId, StorageFiles source, string directory, bool isFolder, CancellationToken ct)
+        public async Task RemoveFromClientAsync(LogicContext context, long acquisitionConnectionId, string? externalId, StorageFiles source, string directory, bool isFolder, CancellationToken ct, bool isGame = false)
         {
             if (externalId is null) return;
             var fingerprint = DownloadSourceInventory.Empty;
@@ -484,7 +485,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     return;
                 }
 
-                if (!state.IsComplete || ManualImportLogic.HoldsMedia(left)) return;
+                // A game's programs and data are no media by their names: anything but release files keeps the job.
+                if (!state.IsComplete || ManualImportLogic.HoldsMedia(left) || isGame && left.Any(file => !ImportPlacementLogic.IsReleaseNoise(file.RelativePath))) return;
                 fingerprint = DownloadSourceInventory.Fingerprint(left);
             }
 

@@ -8,7 +8,7 @@ namespace Jularr.E2E.Tests
     {
         [TestMethod]
         [Timeout(600_000)]
-        public async Task Album_FromMetadataToRequestDownloadImportPlayAndResume()
+        public async Task Album_FromMetadataToRequestDownloadImportAndPlay_AndASongStartsAtItsBeginning()
         {
             var ffmpeg = Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG");
             using var folders = new Folders("Music");
@@ -62,8 +62,10 @@ namespace Jularr.E2E.Tests
                 await Steps.PlayAndPauseAsync(page, page.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).First);
                 await Steps.SignOutAndInAsync(page);
                 await page.GotoAsync(details);
-                var resumed = await Steps.ResumeAsync(page, page.GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Continue") }).First);
-                Assert.IsTrue(resumed >= 4.5, "The track started at " + resumed + " s instead of continuing.");
+                // A song keeps no place to resume: the album offers "Play" again, never "Continue".
+                await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { NameRegex = new System.Text.RegularExpressions.Regex("^Continue") })).ToHaveCountAsync(0);
+                var started = await Steps.ResumeAsync(page, page.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true }).First);
+                Assert.IsTrue(started < 4, "The track started at " + started + " s instead of its beginning.");
 
                 CollectionAssert.AreEqual(Array.Empty<string>(), session.Problems.ToArray());
             }

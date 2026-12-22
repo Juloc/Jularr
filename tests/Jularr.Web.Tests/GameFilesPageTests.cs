@@ -9,7 +9,7 @@ public sealed class GameFilesPageTests
     [Fact]
     public void PlayLeadsToTheGameOrTheFileOrNowhere()
     {
-        Assert.Equal("/Game/7", GameFilesPage.PlayHref(new GameLibraryFileV1(3, "a.sfc", 10, "SNES", "snes9x", false, 7, 1, "A")));
+        Assert.Equal("/play/7", GameFilesPage.PlayHref(new GameLibraryFileV1(3, "a.sfc", 10, "SNES", "snes9x", false, 7, 1, "A")));
         Assert.Equal("/Game/Files/3", GameFilesPage.PlayHref(new GameLibraryFileV1(3, "a.sfc", 10, "SNES", "snes9x", false, null, null, null)));
         Assert.Null(GameFilesPage.PlayHref(new GameLibraryFileV1(3, "a.iso", 10, "PS2", null, true, null, null, null)));
     }

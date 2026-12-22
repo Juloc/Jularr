@@ -207,6 +207,32 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task StreamsNow_CountsLiveOpenSessionsAndTheTranscodingOnes_OnlyWithThePlaybackModule()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, new FakeServers());
+            // the films are not what the figure reads: the media columns may stay empty in this test database
+            await host.Fixture.RunSqlAsync("ALTER TABLE \"PlaybackSessions\" ALTER COLUMN \"MediaAssetId\" DROP NOT NULL, ALTER COLUMN \"StoredFileId\" DROP NOT NULL");
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "PlaybackSessions" ("PublicId", "ProfileId", "PlaybackModeTypeId", "LastSeenAt", "EndedAt")
+                    SELECT gen_random_uuid(), (SELECT min("Id") FROM "Profiles"), mode, seen, ended
+                    FROM (VALUES (1, now(), NULL::timestamptz), (3, now(), NULL), (3, now() - interval '10 minutes', NULL), (3, now(), now())) AS s (mode, seen, ended);
+                """);
+
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Playback'");
+            using var off = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/system/streams");
+            Assert.AreNotEqual(HttpStatusCode.OK, off.StatusCode);
+
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Playback'");
+            using var on = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/system/streams");
+            Assert.AreEqual(HttpStatusCode.OK, on.StatusCode, await on.Content.ReadAsStringAsync());
+            var streams = (await on.Content.ReadFromJsonAsync<StreamsNowV1>())!;
+            // one direct and one converting session are alive; the silent one and the ended one do not count
+            Assert.AreEqual(2L, streams.Streams);
+            Assert.AreEqual(1L, streams.Transcodes);
+        }
+
+        [TestMethod]
         public async Task HealthJob_AFailingService_FailsThePassOnce_AndTheNoticeClosesOnceItAnswers()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
@@ -409,7 +435,7 @@ namespace Jularr.Backend.Tests
             timings.Record("Probe/Service", TimeSpan.FromMilliseconds(40), false);
             timings.Record("Probe/Service", TimeSpan.FromMilliseconds(10), true);
             timings.RecordPage("/Probe/Page", TimeSpan.FromMilliseconds(25), false);
-            history.Add(new ResourceSample(now.AddMinutes(-1), 12.5m, 300_000_000));
+            history.Add(new ResourceSample(now.AddMinutes(-1), 12.5m, 300_000_000, 1500));
             history.Add(new ResourceSample(now, 20.0m, 310_000_000));
             await host.Fixture.RunSqlAsync("INSERT INTO \"PerformanceSamples\" (\"SampledAt\", \"ProcessorPercent\", \"MemoryBytes\") VALUES (now() - interval '30 hours', 1, 1)");
 
@@ -417,6 +443,9 @@ namespace Jularr.Backend.Tests
             await SaveHistoryAsync(host);
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"PerformanceSamples\" WHERE \"MemoryBytes\" IN (300000000, 310000000)"));
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PerformanceSamples\" WHERE \"MemoryBytes\" = 1"));
+            // The network rate is kept where it is known and stays NULL where it is not.
+            Assert.AreEqual(1500L, await host.ScalarAsync("SELECT \"NetworkBytesPerSecond\" FROM \"PerformanceSamples\" WHERE \"MemoryBytes\" = 300000000"));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"PerformanceSamples\" WHERE \"MemoryBytes\" = 310000000 AND \"NetworkBytesPerSecond\" IS NULL"));
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT \"Calls\" FROM \"ServiceTimings\" WHERE \"Service\" = 'Probe/Service'"));
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT \"Errors\" FROM \"ServiceTimings\" WHERE \"Service\" = 'Probe/Service'"));
             Assert.AreEqual(40L, await host.ScalarAsync("SELECT \"MaximumMilliseconds\" FROM \"ServiceTimings\" WHERE \"Service\" = 'Probe/Service'"));

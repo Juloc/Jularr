@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using Jularr.Backend.Data.Common;
-using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
@@ -119,21 +118,6 @@ namespace Jularr.Backend.Data.User.Game.V1
         public string? Title { get; }
     }
 
-    public sealed class GameSaveParametersV1 : BaseParameters
-    {
-        public GameSaveParametersV1(long mediaAssetId, GameSaveType gameSaveTypeId)
-        {
-            MediaAssetId = mediaAssetId;
-            GameSaveTypeId = gameSaveTypeId;
-        }
-
-        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
-        public long MediaAssetId { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.GameSaveTypeId))]
-        public GameSaveType GameSaveTypeId { get; }
-    }
-
     public sealed class GameV1 : BaseResponse
     {
         public GameV1(long mediaAssetId, long workId, string title, string fileName, string? emulator, long playedMs)
@@ -178,32 +162,6 @@ namespace Jularr.Backend.Data.User.Game.V1
 
         [JsonIgnore]
         public string ContentType => "application/octet-stream";
-    }
-
-    public sealed class GameSaveV1 : BaseResponse
-    {
-        public GameSaveV1(byte[] data, DateTime updatedAt)
-        {
-            Data = data;
-            UpdatedAt = updatedAt;
-        }
-
-        [DataField(typeof(GameFields), nameof(GameFields.Data))]
-        public byte[] Data { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.UpdatedAt))]
-        public DateTime UpdatedAt { get; }
-    }
-
-    public sealed class UpdateGameSaveDataV1 : BaseData
-    {
-        public UpdateGameSaveDataV1(byte[] data)
-        {
-            Data = data;
-        }
-
-        [DataField(typeof(GameFields), nameof(GameFields.Data))]
-        public byte[] Data { get; }
     }
 
     public sealed class RecordGamePlayDataV1 : BaseData

@@ -6124,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Satu profil menyimpan paling banyak 200 penanda per buku."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Sebuah game menyimpan paling banyak 30 save state. Hapus satu terlebih dahulu."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Unit ini sudah termasuk dalam bagian lain."

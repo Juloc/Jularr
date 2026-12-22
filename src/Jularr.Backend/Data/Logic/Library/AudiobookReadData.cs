@@ -27,7 +27,7 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed record AudiobookRowData(long MediaAssetId, long WorkId, long WorkEditionId, EditionFormat EditionFormatId, string BookTitle, string? EditionTitle, string? EditionName,
         string? LanguageCode, string? Publisher, int? ReleaseYear, decimal? VolumeNumber, int PartCount, long KnownMs, bool HasUnknownLength, long FirstFileId, long FirstSizeBytes,
-        DateTime FirstModifiedAt, long? PositionMs, bool IsCompleted, DateTime? UpdatedAt);
+        DateTime FirstModifiedAt, long? PositionMs, bool IsCompleted, DateTime? UpdatedAt, long StorageMountId, string RootRelativePath, string FirstRelativePath);
 
     internal sealed record AudiobookNarratorRowData(long WorkEditionId, string Name, string? Credit);
 
@@ -36,9 +36,6 @@ namespace Jularr.Backend.Data.Logic.Library
     internal sealed record AudiobookChapterRowData(long StoredFileId, long StartMs, long EndMs, string? Title);
 
     internal sealed record AudiobookBookRowData(string[] Authors, string? SeriesName, decimal? SeriesPosition);
-
-    // The first file of an audiobook on its storage, for the picture inside it.
-    internal sealed record AudiobookFileRowData(long StorageMountId, string RootRelativePath, string RelativePath);
 
     internal sealed record AudiobookPosterRowData(string? PosterUrl, string? ContentType, string? Version);
 }

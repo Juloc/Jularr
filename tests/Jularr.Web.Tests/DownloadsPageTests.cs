@@ -22,7 +22,7 @@ public sealed class DownloadsPageTests
         };
     }
 
-    internal static async Task<WebApplication> StartAsync(TestDatabase db)
+    internal static async Task<WebApplication> StartAsync(TestDatabase db, Action<WebApplicationBuilder>? more = null)
     {
         var app = JularrWebHost.Build([], b =>
         {
@@ -31,6 +31,7 @@ public sealed class DownloadsPageTests
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
+            more?.Invoke(b);
         });
         await JularrWebHost.StartAsync(app);
         return app;

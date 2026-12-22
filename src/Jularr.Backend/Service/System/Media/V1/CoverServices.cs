@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Reading;
 using Jularr.Backend.Data.System.Media.V1;
+using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Reading;
 using Jularr.Backend.Logic.Storage;
@@ -159,8 +160,8 @@ namespace Jularr.Backend.Service.System.Media.V1
         }
     }
 
-    // Gives the albums of the library that no provider has a cover for (the Cover Art Archive has none for many release groups) the picture their own audio files carry: ID3 APIC, a FLAC picture,
-    // MP4 covr. A few albums per pass; true while more are waiting. The picture is kept like a downloaded one and becomes the album's poster, so the bar, the now-playing screen and the lock
+    // Gives the albums of the library that no provider has a cover for (the Cover Art Archive has none for many release groups) the picture their own audio files carry (ID3 APIC, a FLAC picture,
+    // MP4 covr), else a picture beside them. A few albums per pass; true while more are waiting. The picture is kept like a downloaded one and becomes the album's poster, so the bar, the now-playing screen and the lock
     // screen show it; an album without one, or whose storage is offline, rests a week. A provider that names a poster later replaces it.
     public sealed class StoreAlbumFileCoversV1 : SystemService<CoverParametersV1, NoData>
     {
@@ -216,13 +217,21 @@ namespace Jularr.Backend.Service.System.Media.V1
             return new UpdateResult(albums.Count == PassSize);
         }
 
-        // The picture of the album's first track; the tracks of one album carry the same one.
+        // The picture of the album's first track (the tracks of one album carry the same one), else the picture beside the tracks.
         private async Task<(byte[] Bytes, string ContentType)?> ReadCoverAsync(ReadingSourceData album)
         {
             var mount = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadStorageMountAsync(album.StorageMountId, ct), CancellationToken);
             var path = StoragePath.Combine(album.RootRelativePath, album.RelativePath);
-            await using var file = await _storage.Open(mount).OpenReadAsync(path, CancellationToken);
-            return await Task.Run(() => AudioTagReader.ReadCover(StoragePath.Name(path), file), CancellationToken);
+            var files = _storage.Open(mount);
+            await using (var file = await files.OpenReadAsync(path, CancellationToken))
+            {
+                if (await Task.Run(() => AudioTagReader.ReadCover(StoragePath.Name(path), file), CancellationToken) is { } embedded)
+                {
+                    return embedded;
+                }
+            }
+
+            return await BesidePictures.ReadAsync(files, await BesidePictures.FindAsync(files, album.RootRelativePath, album.RelativePath, CancellationToken), CancellationToken);
         }
     }
 

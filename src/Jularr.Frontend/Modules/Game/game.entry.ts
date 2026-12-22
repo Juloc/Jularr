@@ -1,5 +1,5 @@
 import "./game.scss";
-import { emulatorLanguage, fromBase64, sameBytes, toBase64 } from "./Game";
+import { claimSaves, emulatorLanguage, fromBase64, type SaveFiles, sameBytes, toBase64 } from "./Game";
 
 type SaveType = "Memory" | "State";
 
@@ -21,9 +21,10 @@ const game = document.querySelector<HTMLElement>(".game[data-emulator]");
 if (game?.dataset.api) start(game, game.dataset.api);
 else if (game) load(game, {}, { "save-state-location": "browser" });
 
-// EmulatorJS from Jularr itself; a file without its game keeps EmulatorJS's own saves in this browser.
+// EmulatorJS from Jularr itself; before a game starts, the browser's save folder becomes this profile's. A file without its game keeps EmulatorJS's own saves in this browser.
 // A touch-first device (phone, tablet, also an iPad that names itself a Mac) gets the on-screen controls.
-function load(game: HTMLElement, settings: Record<string, unknown>, options: Record<string, string>): void {
+function load(game: HTMLElement, settings: Record<string, unknown>, options: Record<string, string>, claimed?: (first: boolean | null) => void): void {
+    const ready = settings.EJS_ready as (() => void) | undefined;
     Object.assign(window, {
         EJS_player: "#game-screen",
         EJS_core: game.dataset.emulator,
@@ -33,7 +34,21 @@ function load(game: HTMLElement, settings: Record<string, unknown>, options: Rec
         EJS_language: emulatorLanguage(game.dataset.language ?? "en"),
         EJS_disableAutoLang: false,
         EJS_defaultOptions: { "save-save-interval": "60", "virtual-gamepad": matchMedia("(pointer: coarse)").matches ? "enabled" : "disabled", ...options },
-        ...settings
+        ...settings,
+        EJS_ready: () => {
+            // The event comes after the saves are read and before the game loads; null says the exchange failed.
+            (window as unknown as { EJS_emulator: Emulator }).EJS_emulator.on("saveDatabaseLoaded", (files: SaveFiles) => {
+                let first: boolean | null = null;
+                try {
+                    first = claimSaves(files, game.dataset.owner ?? "");
+                } catch (error) {
+                    console.error(error);
+                }
+
+                claimed?.(first);
+            });
+            ready?.();
+        }
     });
     const loader = document.createElement("script");
     loader.src = "/emulator/data/loader.js";
@@ -72,8 +87,10 @@ function start(game: HTMLElement, api: string): void {
     const antiforgery = game.dataset.antiforgery ?? "";
     const saveError = game.querySelector<HTMLElement>("[data-role=save-error]")!;
     const settings = window as unknown as Record<string, unknown>;
-    // Set while this browser holds save memory the server has not acknowledged.
-    const unsyncedKey = "jularr.game.unsynced." + api;
+    // Set while this browser holds save memory of this profile the server has not acknowledged.
+    const unsyncedKey = `jularr.game.unsynced.${game.dataset.owner}.${api}`;
+    // Set when the save folder may still hold another person's files: then nothing is uploaded.
+    let foreign = false;
     let emulator: Emulator | undefined;
     let memory: Uint8Array | undefined;
     let restored = false;
@@ -90,7 +107,20 @@ function start(game: HTMLElement, api: string): void {
         EJS_onGameStart: () => queue(restoreMemory),
         EJS_onSaveState: (data: { state: Uint8Array }) => queue(() => saveState(data.state.slice())),
         EJS_onLoadState: () => queue(loadState)
-    }, {});
+    }, {}, first => {
+        if (first === null) {
+            foreign = true;
+            saveError.hidden = false;
+            return;
+        }
+
+        // A key from before it named the profile belongs to whoever owns the folder first.
+        const unnamed = "jularr.game.unsynced." + api;
+        if (first && localStorage.getItem(unnamed)) {
+            localStorage.setItem(unsyncedKey, "1");
+            localStorage.removeItem(unnamed);
+        }
+    });
 
     // Saves and restores run one after another, so an older save never lands last.
     function queue(work: () => Promise<void>): void {
@@ -98,6 +128,7 @@ function start(game: HTMLElement, api: string): void {
     }
 
     async function request(type: SaveType, method: "GET" | "PUT", data?: Uint8Array): Promise<Uint8Array | null> {
+        if (foreign && method === "PUT") throw new Error("The browser saves may belong to another person");
         const response = await fetch(`${api}/saves/${type}`, {
             method,
             credentials: "same-origin",
@@ -111,7 +142,8 @@ function start(game: HTMLElement, api: string): void {
 
     // The profile's save replaces the browser copy, unless this browser still holds a newer one the server never received.
     async function restoreMemory(): Promise<void> {
-        if (!emulator) return;
+        // After a failed exchange the folder is left as it is.
+        if (!emulator || foreign) return;
         const files = emulator.gameManager.FS;
         const path = emulator.gameManager.getSaveFilePath();
         try {

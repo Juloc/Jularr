@@ -37,19 +37,15 @@ class TvV1ParityNavigationMatrixTest {
         assertTrue(navigation.previous.isEmpty())
     }
 
-    @Test fun discoverProviderAndCreditsReturnToTheExactWorkTheyCameFrom() {
+    @Test fun discoverProviderAndPersonReturnToTheExactWorkTheyCameFrom() {
         var state = TvV1Navigation.open(TvV1NavigationState(), TvV1CatalogPage.Search)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Discover)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Details, workId = 102)
-        state = TvV1Navigation.open(state, TvV1CatalogPage.Credits, workId = 102)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Person, workId = 102, personId = 12)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Details, workId = 206)
         state = TvV1Navigation.back(state)
         assertEquals(TvV1CatalogPage.Person, state.page)
         assertEquals(12L, state.current.personId)
-        assertEquals(102L, state.current.workId)
-        state = TvV1Navigation.back(state)
-        assertEquals(TvV1CatalogPage.Credits, state.page)
         assertEquals(102L, state.current.workId)
         state = TvV1Navigation.back(state)
         assertEquals(TvV1CatalogPage.Details, state.page)
@@ -80,7 +76,7 @@ class TvV1ParityNavigationMatrixTest {
         state = TvV1Navigation.open(state, TvV1CatalogPage.Settings)
         assertTrue(state.previous.isEmpty())
         assertNull(state.current.workId)
-        state = TvV1Navigation.open(state, TvV1CatalogPage.ProfileSelect)
+        state = TvV1Navigation.open(state, TvV1CatalogPage.Sessions)
         assertEquals(TvV1CatalogPage.Settings, TvV1Navigation.back(state).page)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Home)
         assertTrue(state.previous.isEmpty())

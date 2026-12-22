@@ -127,6 +127,8 @@ namespace Jularr.Backend.Logic.Acquisition
             AcquisitionKind.Manga => ReleaseQuality.GetKey(MangaReleaseJudge.Parse(title)),
             AcquisitionKind.Music => ReleaseQuality.GetKey(MusicReleaseJudge.Parse(title)),
             AcquisitionKind.Game => ReleaseQuality.GetKey(GameReleaseJudge.Parse(title, igdbPlatform)),
+            // Audiobooks have no quality names yet.
+            AcquisitionKind.Audiobook => null,
             _ => ReleaseParser.TryParse(title, out var parsed) ? ReleaseQuality.GetKey(parsed, kind == AcquisitionKind.Movie) : null
         };
 
@@ -166,7 +168,8 @@ namespace Jularr.Backend.Logic.Acquisition
                 AcquisitionKind.Audiobook or AcquisitionKind.Music => 3000,
                 _ => 0
             };
-            var own = configured.Where(category => category / 1000 * 1000 == range).ToArray();
+            // An audiobook category holds no music.
+            var own = configured.Where(category => category / 1000 * 1000 == range && !(kind == AcquisitionKind.Music && category == NewznabItem.AudiobookCategory)).ToArray();
             return (own.Length > 0 ? own : range == 0 ? [] : [range]).Where(category => capabilities?.Offers(category) ?? true).ToArray();
         }
 
@@ -178,7 +181,8 @@ namespace Jularr.Backend.Logic.Acquisition
                 Transport = existing.Transport == DownloadTransport.Torrent || found.Transport == DownloadTransport.Torrent
                     ? DownloadTransport.Torrent : DownloadTransport.Usenet,
                 IndexerFlags = [.. existing.IndexerFlags.Union(found.IndexerFlags)],
-                IsPart = existing.IsPart || found.IsPart
+                IsPart = existing.IsPart || found.IsPart,
+                IsAudiobook = existing.IsAudiobook || found.IsAudiobook
             };
 
         // An automatic choice rejects what a manual search only marks for a person (a book's size outside its limits).

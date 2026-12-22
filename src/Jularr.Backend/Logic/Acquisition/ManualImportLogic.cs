@@ -265,10 +265,10 @@ namespace Jularr.Backend.Logic.Acquisition
 
         // The names the library would give the chosen files, with the numbers and qualities their owners set.
         public static IReadOnlyDictionary<string, string> NameChosen(MediaType mediaType, MediaSubtype? subtype, string title, int? year, IReadOnlyList<(string Path, int? Season, int? Episode)> choices,
-            IReadOnlyDictionary<string, string> qualities, NamingSet patterns, IReadOnlyList<TargetUnit> units, NamingValues? known = null, IReadOnlyList<TargetUnit>? chapters = null)
+            IReadOnlyDictionary<string, string> qualities, NamingSet patterns, IReadOnlyList<TargetUnit> units, NamingValues? known = null, IReadOnlyList<TargetUnit>? chapters = null, string? platform = null)
         {
             var files = choices.Select(choice => new StorageFile(choice.Path, 0, DateTime.UnixEpoch)).ToArray();
-            return ImportPlacementLogic.PlanChosen(mediaType, subtype, title, year, files, choices, patterns, units, qualities, known, chapters).Where(placement => placement.IsMedia)
+            return ImportPlacementLogic.PlanChosen(mediaType, subtype, title, year, files, choices, patterns, units, qualities, known, chapters, platform).Where(placement => placement.IsMedia)
                 .ToDictionary(placement => placement.SourcePath, placement => placement.TargetStem + placement.Extension, StringComparer.Ordinal);
         }
 

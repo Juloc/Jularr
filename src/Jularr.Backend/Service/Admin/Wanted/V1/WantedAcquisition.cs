@@ -1018,7 +1018,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         foreach (var item in items)
                         {
                             var offer = new ReleaseOffer(item.Title, indexer.Id, indexer.Name, indexer.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt, [query.Stage])
-                                { IndexerFlags = item.IndexerFlags };
+                                { IndexerFlags = item.IndexerFlags, IsAudiobook = item.IsAudiobook };
                             offers.AddOrUpdate(offer.Identity, offer, (_, existing) => AcquisitionSelectionLogic.Merge(existing, offer));
                         }
 

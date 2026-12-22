@@ -6,6 +6,14 @@ internal sealed interface TvCardMark {
     data object Download : TvCardMark
     data class Audio(val language: String) : TvCardMark
     data class Subtitles(val language: String) : TvCardMark
+    /** Asked for, waiting for a yes. */
+    data object Requested : TvCardMark
+    data object Searching : TvCardMark
+    data class Downloading(val percent: Int) : TvCardMark
+    /** A requested title that is there now. */
+    data object Ready : TvCardMark
+    /** Not found in the searched language. */
+    data class Missing(val language: String) : TvCardMark
 }
 
 /** Language codes the way the website reads them: three-letter and regional codes become the two letters of the language. */

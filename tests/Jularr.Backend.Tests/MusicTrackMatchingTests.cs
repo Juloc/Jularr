@@ -54,6 +54,27 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("", Match(new("x", null, null, "Noon"), new("y", null, 7, "Noon")));
         }
 
+        [TestMethod]
+        public void TheRecordingBinds_AndTheLengthOnlyDecidesBetweenSongsOfTheSameName()
+        {
+            MusicSongData[] songs =
+            [
+                new(1, 1, "Intro", "11111111-0000-0000-0000-000000000001", 60_000), new(2, 1, "Intro", "11111111-0000-0000-0000-000000000002", 200_000),
+                new(3, 1, "Outro", "11111111-0000-0000-0000-000000000003", 90_000)
+            ];
+
+            // The recording wins over a wrong title and number.
+            Assert.AreEqual("a=3", MatchOn(songs, true, new MusicFileClaim("a", 1, 1, "Intro", "11111111-0000-0000-0000-000000000003")));
+
+            // A recording no song of this album has is ignored; then the length picks among the two of that name, or nothing is bound.
+            Assert.AreEqual("a=2", MatchOn(songs, true, new MusicFileClaim("a", null, null, "Intro", "99999999-0000-0000-0000-000000000009", 202_500)));
+            Assert.AreEqual("", MatchOn(songs, true, new MusicFileClaim("a", null, null, "Intro", DurationMs: 130_000)));
+            Assert.AreEqual("", MatchOn(songs, true, new MusicFileClaim("a", null, null, "Intro")));
+
+            // A length alone never binds.
+            Assert.AreEqual("", MatchOn(songs, true, new MusicFileClaim("a", null, null, "Something Else", DurationMs: 90_000)));
+        }
+
         private static MusicFileClaim Tagged(string path, int disc, int track, string title) => new(path, disc, track, title);
 
         private static string Match(params MusicFileClaim[] files) => MatchOn(Songs, true, files);

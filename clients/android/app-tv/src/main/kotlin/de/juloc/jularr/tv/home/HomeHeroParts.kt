@@ -21,6 +21,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvCardMarkPill
+import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.tvCenteredStyle
 
 private const val DOT_ALPHA = 0.35f
@@ -33,7 +34,7 @@ internal fun HeroFacts(card: HomeCard) =
 
 /** The facts line itself, for any title: star and rating, the facts, the mark. */
 @Composable
-internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMark) {
+internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMark, trailing: @Composable () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val style = tvCenteredStyle(HomeDimens.HeroMetaSize, FontWeight.Normal)
     Row(
@@ -45,11 +46,12 @@ internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMar
             Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroStarGap), verticalAlignment = Alignment.CenterVertically) {
                 // An icon, not the character: that comes from another font and sits lower than the digits.
                 Icon(Icons.Filled.Star, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(HomeDimens.HeroStar))
-                Text("%.1f".format(rating), style = style, color = scheme.onSurfaceVariant)
+                Text("%.1f".format(TvTexts.locale, rating), style = style, color = scheme.onSurfaceVariant)
             }
         }
         facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
         TvCardMarkPill(mark, scheme.onSurface.copy(alpha = SOFT_FILL))
+        trailing()
     }
 }
 

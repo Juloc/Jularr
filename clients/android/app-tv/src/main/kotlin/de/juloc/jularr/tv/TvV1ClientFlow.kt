@@ -91,7 +91,7 @@ internal class TvV1ClientFlow(
 
     private fun ensureLibrary() {
         check(capabilities.hasModule("Library") && capabilities.hasPermission("profile.media.read")) {
-            "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
+            "Die Bibliothek ist für diesen TV-Account nicht freigegeben."
         }
     }
 

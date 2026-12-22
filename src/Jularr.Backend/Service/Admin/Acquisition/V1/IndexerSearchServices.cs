@@ -167,7 +167,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
             foreach (var item in items)
             {
                 found.Add((new ReleaseOffer(TextLimit.Cut(item.Title, 1000)!, source.Id, source.Name, source.Priority, item.Guid, item.DownloadUri, item.InfoUrl, item.SizeBytes, item.PublishedAt, ["search"])
-                    { IndexerFlags = item.IndexerFlags, Transport = IndexerSearch.IsTorrent(item.DownloadUri) ? DownloadTransport.Torrent : DownloadTransport.Usenet }, item, null));
+                    { IndexerFlags = item.IndexerFlags, IsAudiobook = item.IsAudiobook, Transport = IndexerSearch.IsTorrent(item.DownloadUri) ? DownloadTransport.Torrent : DownloadTransport.Usenet }, item, null));
             }
 
             return items.Count;
@@ -394,7 +394,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
         }
 
         // The kind a release's category names, for the quality read from its name.
-        private static AcquisitionKind? Kind(IReadOnlyList<int> categories) => categories.Count == 0 ? null : categories[0] switch
+        private static AcquisitionKind? Kind(IReadOnlyList<int> categories) => categories.Count == 0 ? null
+            : categories.Contains(NewznabItem.AudiobookCategory) ? AcquisitionKind.Audiobook : categories[0] switch
         {
             5070 => AcquisitionKind.Anime,
             >= 5000 and < 6000 => AcquisitionKind.Tv,

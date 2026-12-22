@@ -13,17 +13,17 @@ The state below was read from the code, not from running it.
 | Library | A scan hashes ROMs (also a single one inside a `.zip`), names them by the libretro No-Intro lists, and makes a game of a file no game fits. |
 | Games from IGDB | Search, details, cover, platforms, people. Lists: Popular, New, Top, Upcoming, Retro. Needs a Twitch application's id and secret. |
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
-| Pages on base | `/games/files` (a table; "Play" leads to the old host). Discover, library, details and the play screen exist on the old host only. |
+| Pages on base | `/games/files` (a table; "Play" of a game's file opens `/play`, of a file without a game the old host) and the play screen `/play`, also for a phone. Discover, library and details exist on the old host only. |
 | Missing for a player | "Continue" never shows a game, no way to mark one as finished, no region or revision to tell two files apart, no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
-| Missing for the admin | Platform when assigning a file, import by hand, sets of several files, BIOS files, patches. |
+| Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
 
 ## Traps to repair first
 
 1. **Saves mix between people.** Every person in one browser shares EmulatorJS's save folder. A person who starts a game for the first time goes on with the save of whoever played before, and it is stored as their own.
-2. **Saves vanish with the file.** A save hangs on the file's asset. Taking a file off its game to correct a match, deleting a missing file, or removing and adding the library again deletes every person's saves of it. A file renamed outside Jularr leaves its saves behind.
-3. **The last save wins.** An older save sent by a second device overwrites a newer one, and there is no earlier version to go back to.
+2. **Saves vanish with the file.** Repaired (B2): a save is kept when its file, asset, game or library folder goes, and is found again when the same ROM comes back (see Model).
+3. **The last save wins.** Repaired on the server (B3): a write names the revision it was made from, an older one is kept beside the current save, and earlier versions stay. The old player sends no revision, so its writes still become current; the new play page has to send it and ask the person.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
-5. **A game download that needs a person cannot be settled.** The import by hand accepts only videos and books, so a game always ends in an error. A PC game made of `setup.exe` and `.bin`, or a loose Mega Drive `.md`, is not placed by itself either.
+5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
 6. **Sets of files fall apart.** Of two discs only the larger becomes the game; of `.cue` and `.bin` only the `.cue` is known, and deleting it leaves the rest on the disk.
 7. **Games named by their file stay bare.** They never get a cover, a year or a description, and cannot be requested, because nobody looks them up at IGDB afterwards.
 8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
@@ -33,7 +33,9 @@ The state below was read from the code, not from running it.
 
 - **Game:** the work, as today. **Release:** the work's version with its platform; new: region and revision, read from the verified name, else from the file name, so two files of one game can be told apart.
 - **File set:** a release has one or more files in order (disc 1, disc 2; `.cue` with its `.bin`). It is started, moved, renamed and deleted as one.
-- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again. The last versions are kept, and a save names the version it was made from: two devices that both went on leave both versions, and the person chooses.
+- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again: the save linked to the asset, else one of the same platform and hash, else one of the same platform and file name where a hash is unknown, the game is the same or gone, and the save's own file is gone. The person's saves of one ROM are one set of entries:
+  - Save memory: one current entry with a revision, and the newest 10 earlier versions. An overwrite keeps the replaced content when the newest kept version is older than 10 minutes. A write that names an older revision leaves the current one and is kept as a version; the person can make any version current, and the replaced one is kept.
+  - Save states: one automatic state that is replaced, and up to 30 others with name and picture (PNG, at most 512 KiB), which only the person removes.
 - **Play session:** person, release, start and length. "Continue", "recently played" and the statistics per period come from it. Finished is set by the person.
 - **System:** the one list `GameRomMatching.Systems` says name, file types, emulator and, later, needed BIOS files. No separate runtime registry (#800): there is one runtime, and a second one would be the time to add it.
 - **BIOS files:** given by the admin, checked by hash, kept outside the libraries. Jularr never searches or downloads them.
@@ -45,10 +47,10 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | | Slice | Page |
 | --- | --- | --- |
 | B1 | Saves per person in a shared browser (trap 1) | no |
-| B2 | Saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
-| B3 | Earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
+| B2 | Built: saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
+| B3 | Built: earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
 | B4 | The platform follows the file; region and revision per release; a renamed ROM is known again by its hash (trap 4) | no |
-| A1 | Import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5) | no |
+| A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
@@ -87,21 +89,32 @@ The emulator runs in a frame of its own that holds nothing else, sandboxed witho
 
 What the frame needs:
 
-- Its own policy only on its own answer: `script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'` (the core stops without `unsafe-eval`), `worker-src blob:`, `connect-src 'self' blob: data:`, `style-src 'self' 'unsafe-inline'`, `frame-ancestors 'self'`. No page of Jularr gets any of this. If base cannot give one answer its own policy, base gets that part.
+- Its own policy only on its own answer: `script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'` (the core stops without `unsafe-eval`), `worker-src blob:`, `connect-src 'self' blob: data:`, `style-src 'self' 'unsafe-inline'`, `frame-ancestors 'self'` and whoever base lets frame the page (the hub). No page of Jularr gets any of this. If base cannot give one answer its own policy, base gets that part.
 - `Access-Control-Allow-Origin: *` on the files under `/emulator` (public files, nothing personal), because the frame has no origin.
 - `allow="gamepad; fullscreen; autoplay; screen-wake-lock"` for the frame, `EJS_disableDatabases`, `EJS_disableLocalStorage`, and `localStorage` taken off `window` before the loader runs (reading it throws there).
 - The page fetches the ROM and the save and hands them over by message; it takes a message only from its own frame and checks kind and size, because what comes back is foreign data. Nothing of a person stays in the browser, so the parking of saves in the old player goes with the old page. A save the server did not take must be kept by the page, under the person's id, until it is taken.
 
 | | Slice | Page |
 | --- | --- | --- |
-| P1 | Saves hang on person, game, platform and ROM (B2) | no |
-| P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
-| P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
-| P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
+| P1 | Built: saves hang on person, game, platform and ROM (B2) | no |
+| P2 | Built: several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
+| P3 | `/emulator` and the frame on the new host, tried with generated test ROMs (built, see below) | no |
+| P4 | Built: the play page, wide: picture, bar, saves, full screen (see below) | yes, approved |
 | P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
 | P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
 
-"Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
+P3 as built: the new host serves `/emulator/**` (the old host's built folder, or the folder of the setting `JULARR_EMULATOR`), `/game-frame` with its script `/game-frame.js`, and the page's module `Assets/game-frame-host.js` (`createGameFrame`). No page uses them yet. The messages, each with a `kind`:
+
+- page to frame: `start` (ROM bytes, file name, core, language, save memory, volume), `pause`, `resume`, `save-state`, `load-state`, `restore-memory`, `volume`, `fast-forward`, `button-down`, `button-up`, `end`;
+- frame to page: `ready`, `started`, `memory` (the changed save memory), `state` (bytes and a small PNG), `paused` (after `end` with `ended`, once the last memory is out), `input` (a key or a finger reached the frame), `error` (a short code).
+
+The page takes a message only from its own frame and drops save memory over 16 MiB, states over 32 MiB (it packs them before they are stored) and pictures over 512 KiB.
+
+P4 as built: `/play/{mediaAssetId}` in `Jularr.Web` (`Pages/GamePlayPage.cs`, `Pages/GamePlayView.cs`, `Assets/game-play.js`, `game-play-logic.js`, `game-play.css`), for every signed-in person who may see the game. It reads and writes through the doors under `/play/{id}/` (`Game/GamePlayDoors.cs`): ROM, save memory with its revision, states, pictures, names, restore, play time; raw bytes, writes with base's form token. States are stored gzip-packed, so the old player cannot load them. The save memory is kept in this browser before each upload and sent again before the next start when the server did not take it. An automatic state is stored when the person leaves after more than a minute; a browser that closes the page at once may not get that far. Keys are the emulator's defaults (changing them is P6). Save memory is kept for the DS too: with a generated card ROM the DS core (melonds) gave its EEPROM to the page and read it back at the next start (headless Chromium). The frame now gives the keyboard to the emulator at start and whenever it gets the focus (before, keys went nowhere until a click), and no longer reports an untouched save memory.
+
+P5 built: on a phone or tablet the game fills the window without the app's bars (upright the buttons below the picture, sideways at its sides; `game-play.css`, the hiding of base's bars there is a stopgap until base has a switch for it). P5, the pause sheet: the round button at the top opens it: go on, the newest two save states with load, save, all states (rename, delete, earlier versions, the same server-written list as on a computer), sound, what the keys do (read only), start over (asks, keeps the automatic state first), end. A hidden page opens it too. Button size is P6. P5, the touch buttons: on a device whose main pointer is a finger (`(pointer: coarse)`) the page draws each system's own buttons (`Assets/game-pad-logic.js`, `game-touch.js`) and sends them to the frame. A connected gamepad or a key puts them away, a touch brings them back (the frame reports both, it has the focus). Not on the pad yet: the C buttons of the Nintendo 64 (its cross is the stick), the second cross of the Virtual Boy and of the WonderSwan.
+
+"Play" of a game's file in `/games/files` leads to the new page. The old host's page stays for its own links and for files without a game; it goes with the old host's games pages.
 
 ## Decisions
 
@@ -110,5 +123,7 @@ What the frame needs:
 
 ## Open (the owner's choice)
 
+- Known and accepted: signing out clears a save the browser still keeps unsent (the sign-out clears the site's storage).
+- Known and accepted: the old player cannot load packed states; nothing leads to the new page until the old one goes.
 - The look of the games start and the details page of a game (pictures first).
 - After them: PlayStation 1 with BIOS files, or something else.
