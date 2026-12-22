@@ -7,8 +7,10 @@ import de.juloc.jularr.core.api.playback.TvPlaybackV1Capabilities
 data class TvPlaybackFailure(val errorCode: Int, val mimeType: String?)
 
 internal sealed interface TvPlaybackFallback {
-    /** Start a new session without [codec] (a server codec name such as `hevc`), from the last position. */
-    /** With [fileOnly] the failure says nothing about other files in that codec. */
+    /**
+     * Start a new session without [codec] (a server codec name such as `hevc`), from the last position.
+     * With [fileOnly] the failure says nothing about other files in that codec.
+     */
     data class RetryWithout(val codec: String, val fileOnly: Boolean = false) : TvPlaybackFallback
 
     /** Show the error page. */
