@@ -324,17 +324,12 @@ namespace Jularr.Backend.Service.User.Request.V1
             if (Data.Language is null && Data.KeepSearching is null) throw new DataValidationException(nameof(Data.Language), "required");
             var language = Data.Language is null ? null
                 : LanguageCodes.ToTwoLetter(Data.Language) ?? throw new DataValidationException(nameof(Data.Language), "invalid_value");
-            _searchesNow = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            _searchesNow = language is not null
+                && await Context.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), CancellationToken);
+            if (Data.KeepSearching is { } keep)
             {
-                var searches = language is not null
-                    && await ctx.ChangeRequestLanguageAsync(new AcquisitionRequestLanguageData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, language), ct);
-                if (Data.KeepSearching is { } keep)
-                {
-                    searches |= await ctx.SetRequestKeepSearchingAsync(new AcquisitionRequestKeepData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, keep), ct);
-                }
-
-                return searches;
-            }, CancellationToken);
+                _searchesNow |= await Context.SetRequestKeepSearchingAsync(new AcquisitionRequestKeepData(Parameters.AcquisitionRequestId, Auth.ProfileId!.Value, keep), CancellationToken);
+            }
             return new UpdateResult(true);
         }
 
