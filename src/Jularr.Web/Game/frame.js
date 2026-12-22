@@ -258,6 +258,8 @@
         for (const [button, code] of Object.entries(keys)) (player[button] ??= {}).value = code;
         for (const [button, name] of Object.entries(inputs)) (player[button] ??= {}).value2 = name;
         emulator.controls[0] = player;
+        // a gamepad button still held would be let go under its new meaning and stay pressed under the old one
+        if (started) for (let button = 0; button < 20; button++) emulator.gameManager.simulateInput(0, button, 0);
     }
 
     const commands = {

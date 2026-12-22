@@ -321,8 +321,7 @@ function start(root) {
         });
         // a connected gamepad or the first key put the buttons away, a finger brings them back
         document.addEventListener("keydown", putAway);
-        window.addEventListener("gamepadconnected", () => { putAway(); showPad(); });
-        window.addEventListener("gamepaddisconnected", () => showPad());
+        window.addEventListener("gamepadconnected", putAway);
         document.addEventListener("pointerdown", event => { if (event.pointerType === "touch") bringBack(); });
     }
 
@@ -600,6 +599,8 @@ function start(root) {
     }
 
     showPad();
+    window.addEventListener("gamepadconnected", showPad);
+    window.addEventListener("gamepaddisconnected", showPad);
     setInterval(() => {
         showPad();
         report(60);
