@@ -106,7 +106,8 @@ namespace Jularr.Backend.Logic.Acquisition
                             "WorkCreators" AS creator
                         WHERE
                             creator."WorkId" = work."Id"
-                    ) END AS "Author"
+                    ) END AS "Author",
+                    wanted."IsAudiobook"
                 FROM
                     "WantedItems" AS wanted
                     JOIN "Works" AS work ON work."Id" = wanted."WorkId"

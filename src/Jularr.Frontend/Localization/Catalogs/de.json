@@ -6288,6 +6288,18 @@
    "This is an audiobook",
    "Das ist ein Hörbuch"
   ],
+  "acquisition.reason.EbookNotWanted": [
+   "This is not an audiobook",
+   "Das ist kein Hörbuch"
+  ],
+  "acquisition.reason.Abridged": [
+   "Abridged reading",
+   "Gekürzte Lesung"
+  ],
+  "acquisition.reason.AudioPlay": [
+   "Audio play, not a reading of the book",
+   "Hörspiel, keine Lesung des Buchs"
+  ],
   "acquisition.reason.MangaNotWanted": [
    "Manga or comic, not an e-book",
    "Manga oder Comic, kein E-Book"
@@ -6323,6 +6335,10 @@
   "acquisition.points.FormatNotNamed": [
    "Format not named",
    "Format nicht genannt"
+  ],
+  "acquisition.points.Unabridged": [
+   "Unabridged",
+   "Ungekürzt"
   ],
   "acquisition.points.Illustrated": [
    "Illustrated edition",

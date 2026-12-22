@@ -122,7 +122,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 MediaType.Series => AcquisitionKind.Tv,
                 MediaType.Music => AcquisitionKind.Music,
                 _ => AcquisitionKind.Book
-            }).SelectMany(kind => AcquisitionSelectionLogic.ReadCategories(kind, indexer.Categories, capabilities)).Distinct()];
+            }).SelectMany(kind => kind == AcquisitionKind.Book ? [kind, AcquisitionKind.Audiobook] : new[] { kind }).SelectMany(kind => AcquisitionSelectionLogic.ReadCategories(kind, indexer.Categories, capabilities)).Distinct()];
         }
 
         // Every wanted title, whatever its next search: missing, below its cutoff or lacking a language.

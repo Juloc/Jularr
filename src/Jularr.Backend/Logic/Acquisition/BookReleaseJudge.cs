@@ -36,6 +36,26 @@ namespace Jularr.Backend.Logic.Acquisition
         // The rank of the ebook formats as points: EPUB before AZW3 and MOBI before PDF.
         private static readonly Dictionary<string, int> FormatPoints = new(StringComparer.Ordinal) { ["EPUB"] = 40, ["AZW3"] = 30, ["MOBI"] = 30, ["PDF"] = 10 };
 
+        // The rank of the audio formats as points: one M4B with chapters before loose files.
+        private static readonly Dictionary<string, int> AudioPoints = new(StringComparer.Ordinal) { ["M4B"] = 40, ["MP3"] = 30, ["M4A"] = 30, ["FLAC"] = 30 };
+
+        // Words an audiobook's name adds to the title; they name no other book.
+        private static readonly HashSet<string> AudioWords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "audio", "audiobook", "hörbuch", "horbuch", "hörspiel", "hoerspiel", "horspiel", "lesung", "gelesen", "von", "narrated", "by", "ungekürzt", "ungekuerzt", "gekürzt", "gekuerzt",
+            "ungekürzte", "gekürzte", "abridged", "unabridged", "kbps", "cd", "web", "m4b", "m4a", "mp3", "flac"
+        };
+
+        [GeneratedRegex(@"(?<![\p{L}])(?:abridged|gek(?:ü|ue)rzte?)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Abridged();
+
+        [GeneratedRegex(@"(?<![\p{L}])(?:unabridged|ungek(?:ü|ue)rzte?)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Unabridged();
+
+        // A play with divided roles, not a reading of the book.
+        [GeneratedRegex(@"(?<![\p{L}])(?:h(?:ö|oe|o)rspiel|(?:audio|radio)[\s._-]?(?:play|drama))(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AudioPlay();
+
         // A language code alone in brackets, as "(EN)".
         private static readonly Dictionary<string, string> LanguageTags = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -111,9 +131,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 return new ReleaseJudgement<BookIdentityMatch>(BookIdentityMatch.NoDownload, null, ReleaseIdentityEvidence.Strong("NoDownload"), SelectionCoverage.Single, "NoDownload");
             }
 
-            var parsed = Parse(offer.Title);
+            var wantsAudiobook = search?.WantsAudiobook == true;
+            var parsed = Parse(offer.Title, wantsAudiobook);
             var name = parsed.Book!;
-            var sizeMark = SizeOf(name, offer.SizeBytes, search);
+            var sizeMark = SizeOf(name, offer.SizeBytes, wantsAudiobook ? null : search);
             var words = ReleaseWords.Words(offer.Title, Noise);
             var wanted = titles.Select(title => ReleaseWords.Words(title, Noise)).FirstOrDefault(candidate => candidate.Count > 0 && candidate.All(words.Contains))
                 ?? ReleaseWords.Words(titles[0], Noise);
@@ -126,7 +147,8 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             // A guide or summary can repeat both the original title and author. Neither is proof of the original.
-            if (IsUnrequestedDerivative(titles, author, offer.Title, words))
+            // An abridged reading is the book, shortened: a person may still take it.
+            if (IsUnrequestedDerivative(titles, author, wantsAudiobook ? Abridged().Replace(offer.Title, " ") : offer.Title, words))
             {
                 return Result(BookIdentityMatch.WrongTitle, ReleaseIdentityEvidence.Conflict("WrongTitle", parsed.SeriesTitle));
             }
@@ -137,7 +159,7 @@ namespace Jularr.Backend.Logic.Acquisition
             var authorWords = ReleaseWords.Tokens(author ?? "").Select(word => word.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
             var authorNamed = surnames.Any(words.Contains);
             var extra = ReleaseWords.Tokens(name.Title).Select(word => word.ToLowerInvariant())
-                .Where(word => !Noise.Contains(word) && !wanted.Contains(word) && !authorWords.Contains(word)).Distinct(StringComparer.Ordinal).ToArray();
+                .Where(word => !Noise.Contains(word) && !wanted.Contains(word) && !authorWords.Contains(word) && !(wantsAudiobook && AudioWords.Contains(word))).Distinct(StringComparer.Ordinal).ToArray();
             // A set of several books is more than the one requested: a person may take it, the automatic choice never does (owner, #1639).
             var identity = name.Editions.Contains("WebNovel") && !titles.Any(title => WebNovel().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("WebNovel")
                 : SeveralBooks().IsMatch(offer.Title) && !titles.Any(title => SeveralBooks().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("SeveralBooks")
@@ -149,24 +171,33 @@ namespace Jularr.Backend.Logic.Acquisition
             // Points of the request's rules: the title, a named author, the format's rank and an illustrated edition.
             var points = new List<ScorePoint> { new("TitleMatches", null, 20) };
             if (authorNamed) points.Add(new ScorePoint("AuthorNamed", null, 10));
-            points.Add(name.Format is { } format ? new ScorePoint("Format", format, FormatPoints.GetValueOrDefault(format)) : new ScorePoint("FormatNotNamed", null, 0));
+            points.Add(name.Format is { } format ? new ScorePoint("Format", format, (wantsAudiobook ? AudioPoints : FormatPoints).GetValueOrDefault(format)) : new ScorePoint("FormatNotNamed", null, 0));
+            if (wantsAudiobook && Unabridged().IsMatch(offer.Title)) points.Add(new ScorePoint("Unabridged", null, 15));
             if (name.Editions.Contains("Illustrated")) points.Add(new ScorePoint("Illustrated", null, 15));
 
-            // An e-book request takes no other kind. A size outside the limits rejects an automatic choice and only marks it for a person.
+            // Each wish takes its own kind: the audiobook what says it is one, or what the audiobook category holds without an e-book format. A size outside the limits rejects an
+            // automatic choice and only marks it for a person.
+            var namesEbook = name.Format is { } named && Formats.ContainsValue(named);
             var rejection = name.Kind switch
             {
-                BookReleaseKind.Audiobook => new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted"),
+                BookReleaseKind.Audiobook => wantsAudiobook ? null : new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted"),
                 BookReleaseKind.MangaComic => new SelectionReason(SelectionReasonKind.Profile, "MangaNotWanted"),
                 BookReleaseKind.Magazine => new SelectionReason(SelectionReasonKind.Profile, "MagazineNotWanted"),
-                _ => null
+                _ when wantsAudiobook => offer.IsAudiobook && !namesEbook ? null : new SelectionReason(SelectionReasonKind.Profile, "EbookNotWanted"),
+                _ => offer.IsAudiobook && !namesEbook ? new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted") : null
             };
+            var audioFlag = !wantsAudiobook ? null
+                : AudioPlay().IsMatch(offer.Title) && !titles.Any(title => AudioPlay().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "AudioPlay")
+                : Abridged().IsMatch(offer.Title) && !titles.Any(title => Abridged().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "Abridged")
+                : null;
             var size = sizeMark.Reason is { } outside && rejection is null ? outside : null;
             var automatic = search?.Automatic ?? true;
 
             // At equal quality a single volume comes before a pack: every further volume costs coverage.
             var coverage = name.VolumeCount is { } count and > 1 ? new SelectionCoverage(1, 1, count - 1) : SelectionCoverage.Single;
             // A release that names no language is in the language its title is known in (an edition's title, a localized title, the original title).
-            var fromTitle = name.Languages.Count == 0 ? InferLanguages(name, author, search) : [];
+            var titleOnly = wantsAudiobook ? string.Join(' ', ReleaseWords.Tokens(name.Title).Where(word => !AudioWords.Contains(word))) : name.Title;
+            var fromTitle = name.Languages.Count == 0 ? InferLanguages(titleOnly, author, search) : [];
             return new ReleaseJudgement<BookIdentityMatch>(rejection is not null ? BookIdentityMatch.WrongKind
                 : identity.Confidence == IdentityConfidence.Ambiguous ? BookIdentityMatch.AmbiguousTitle : BookIdentityMatch.Matches, parsed, identity, coverage, null)
             {
@@ -174,7 +205,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 LanguagesFromTitle = fromTitle.Count > 0,
                 Points = points,
                 Rejection = rejection ?? (automatic ? size : null),
-                Flag = automatic ? null : size,
+                Flag = audioFlag ?? (automatic ? null : size),
                 SizeMark = sizeMark.Mark
             };
 
@@ -184,10 +215,10 @@ namespace Jularr.Backend.Logic.Acquisition
 
         // The language a release without one is in: the one language a title of the Work (an edition's, a localized one, the original title) equals the release's title in, author left
         // out. A title that exists in several languages says nothing, and so does one no language is known to carry.
-        private static IReadOnlyList<string> InferLanguages(BookReleaseName name, string? author, BookSearch? search)
+        private static IReadOnlyList<string> InferLanguages(string releaseTitle, string? author, BookSearch? search)
         {
             var authorWords = ReleaseWords.Tokens(author ?? "").Select(word => word.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
-            var released = TitleMatcher.Key(string.Join(' ', ReleaseWords.Tokens(name.Title).Where(word => !authorWords.Contains(word.ToLowerInvariant()))));
+            var released = TitleMatcher.Key(string.Join(' ', ReleaseWords.Tokens(releaseTitle).Where(word => !authorWords.Contains(word.ToLowerInvariant()))));
             if (released.Length == 0)
             {
                 return [];
@@ -259,12 +290,13 @@ namespace Jularr.Backend.Logic.Acquisition
         public static string[] Authors(string? author) => (author ?? "").Split([',', '&', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         // Book names carry the format as a word; scene video fields stay empty.
-        public static ReleaseInfo Parse(string title)
+        public static ReleaseInfo Parse(string title, bool audiobook = false)
         {
             var tokens = ReleaseWords.Tokens(title);
             var format = tokens.Select(token => Formats.GetValueOrDefault(token)).OfType<string>().FirstOrDefault() ?? UnknownFormat;
             var name = string.Join(' ', tokens.Where(token => !Noise.Contains(token) && !ReleaseWords.YearToken().IsMatch(token)));
             var book = ReadName(title);
+            if (audiobook) format = book.Format is { } audio && AudioPoints.ContainsKey(audio) ? audio : UnknownFormat;
             return new ReleaseInfo(title, name, null, null, null, null, null, null, false, false, null, ReleaseSource.Unknown, ReleaseVideoCodec.Unknown, null, ReleaseHdrFormat.None,
                 ReleaseAudioCodec.Unknown, null, [], [], false, false, book.Group, 1, tokens.Contains("proper", StringComparer.OrdinalIgnoreCase),
                 tokens.Contains("repack", StringComparer.OrdinalIgnoreCase), null, title.ToLowerInvariant(), 1, [])

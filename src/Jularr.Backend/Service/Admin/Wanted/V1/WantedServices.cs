@@ -325,7 +325,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         wanted."AcquisitionProfileId",
                         wanted."LibraryRootId",
                         wanted."GamePlatformId",
-                        wanted."Version"
+                        wanted."Version",
+                        wanted."IsAudiobook"
                     FROM
                         "WantedItems" AS wanted
                     INNER JOIN
@@ -353,7 +354,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = wanted_page."WorkId"
-                            AND (wanted_page."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND (wanted_page."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted_page."IsAudiobook")
                             AND (
                                 wanted_page."GamePlatformId" IS NULL
                                 OR EXISTS (

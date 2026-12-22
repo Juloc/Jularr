@@ -260,7 +260,7 @@ namespace Jularr.Backend.Tests
         {
             var offer = new ReleaseOffer("Metallica - Metallica (1991) [FLAC]", 1, "Indexer", 25, "guid", new Uri("https://indexer.example.test/guid"), null, 1_000_000, DateTimeOffset.UtcNow, ["title"]) { IsAudiobook = true };
             Assert.AreEqual("AudiobookNotWanted", MusicReleaseJudge.Judge(["Metallica"], "Metallica", offer).Rejection?.Code);
-            Assert.AreEqual(0, FeedMatcher.ReadMediaTypes(new FeedEntry("Metallica - Metallica [FLAC]", 3030, null, null, null), ReleaseParser.Parse("Metallica - Metallica [FLAC]")).Length);
+            CollectionAssert.AreEqual(new[] { MediaType.Book }, FeedMatcher.ReadMediaTypes(new FeedEntry("Metallica - Metallica [FLAC]", 3030, null, null, null), ReleaseParser.Parse("Metallica - Metallica [FLAC]")));
             CollectionAssert.AreEqual(new[] { 3040 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030, 3040], null));
             CollectionAssert.AreEqual(new[] { 3000 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030], null));
             Assert.IsFalse(LibraryFileTypes.GetImportExtensions(MediaType.Music, null)!.Contains(".m4b"));
