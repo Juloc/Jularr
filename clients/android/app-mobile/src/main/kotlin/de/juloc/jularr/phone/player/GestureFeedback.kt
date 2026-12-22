@@ -1,0 +1,77 @@
+package de.juloc.jularr.phone.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.juloc.jularr.R
+import de.juloc.jularr.phone.ui.Phone
+import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.phoneString
+
+/** A half ellipse that fills the side of the picture. */
+private fun sideShape(side: Int) = GenericShape { size, _ ->
+    val left = if (side > 0) 0f else -size.width
+    addOval(Rect(left, -size.height * 0.1f, left + size.width * 2, size.height * 1.1f))
+}
+
+/** What a swipe or double tap just did. */
+@Composable
+internal fun BoxScope.GestureFeedback(screen: PlayerScreenState, compact: Boolean) {
+    screen.level?.let { swipe ->
+        val label = phoneString(if (swipe.volume) R.string.mobile_player_volume else R.string.mobile_player_brightness)
+        Box(
+            Modifier.align(if (swipe.volume) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(horizontal = if (compact) 16.dp else 40.dp).size(44.dp, if (compact) 140.dp else 190.dp)
+                .clip(RoundedCornerShape(22.dp)).background(PlayerShade.Button)
+                .semantics { contentDescription = label },
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(swipe.level).background(Phone.colors.accent))
+            Icon(
+                if (swipe.volume) PhoneIcons.Audio else PlayerIcons.Brightness, contentDescription = null,
+                tint = if (swipe.level > 0.15f) Phone.colors.onAccent else Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(22.dp),
+            )
+        }
+    }
+    screen.skip?.let { skip ->
+        Box(
+            Modifier.align(if (skip.side > 0) Alignment.CenterEnd else Alignment.CenterStart)
+                .fillMaxHeight().width(if (compact) 160.dp else 300.dp)
+                .clip(sideShape(skip.side)).background(PlayerShade.Half),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    if (skip.side > 0) PlayerIcons.SkipForward else PlayerIcons.SkipBack, contentDescription = null,
+                    tint = Color.White, modifier = Modifier.size(38.dp),
+                )
+                Text(
+                    phoneString(R.string.mobile_player_seconds, (skip.totalMs / 1000).toInt()),
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
+}

@@ -37,4 +37,13 @@ class NavStateTest {
         assertEquals(state, NavState.restore(state.save()))
         assertEquals(NavState(), NavState.restore(listOf("nonsense", "HOME:nothing")))
     }
+
+    @Test
+    fun titleAndPersonPagesKeepTheirIds() {
+        val state = NavState().push(Route.Details(12)).push(Route.Person(34, 1))
+        assertEquals(state, NavState.restore(state.save()))
+        assertEquals(Route.Details(5), Route.decode("details:5"))
+        assertEquals(Route.Person(5, 0), Route.decode("person:5:0"))
+        listOf("details", "details:x", "details:0", "person:5", "settings:1").forEach { assertNull(it, Route.decode(it)) }
+    }
 }

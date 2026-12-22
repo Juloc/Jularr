@@ -55,6 +55,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation("androidx.media3:media3-ui:1.11.1")
+    // Already packaged through core-player; the player needs the failed format and the headphone rule.
+    implementation(libs.androidx.media3.exoplayer)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation(libs.androidx.work.runtime)
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")

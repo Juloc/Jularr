@@ -30,6 +30,10 @@ class JsonFiles(private val directory: File) {
         }
     }
 
+    fun delete(name: String) {
+        File(directory, name).delete()
+    }
+
     fun deleteAll() {
         directory.listFiles()?.forEach { it.delete() }
     }
