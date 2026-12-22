@@ -17,7 +17,6 @@ class TvCatalogV1RoutesTest {
         assertEquals("/api/v1/discover/scopes", TvCatalogV1Routes.DiscoverScopes)
         assertEquals("/api/v1/discover/catalog/search", TvCatalogV1Routes.DiscoverCatalogSearch)
         assertEquals("/api/v1/discover/catalog/feed", TvCatalogV1Routes.DiscoverCatalogFeed)
-        assertEquals("/api/v1/discover/suggestions", TvCatalogV1Routes.DiscoverSuggestions)
         assertEquals("/api/v1/localization/locales", TvCatalogV1Routes.RequestLocales)
         assertEquals("/api/v1/works/741/open", TvCatalogV1Routes.openWork(741))
         assertEquals("/api/v1/works/741/requests", TvCatalogV1Routes.workRequests(741))

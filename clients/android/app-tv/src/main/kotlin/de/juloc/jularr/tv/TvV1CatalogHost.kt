@@ -25,7 +25,6 @@ import de.juloc.jularr.tv.library.LibraryFilter
 import de.juloc.jularr.tv.library.LibraryRepository
 import de.juloc.jularr.tv.library.LibraryRoute
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +43,6 @@ import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
 import de.juloc.jularr.core.api.playback.TvCompanionV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
-import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
-import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
@@ -72,11 +68,7 @@ import de.juloc.jularr.tv.settings.TvSettingsScreen
 import de.juloc.jularr.tv.settings.TvStatisticsScreen
 import kotlinx.coroutines.launch
 
-/**
- * Transitional data host for the *original* TV Compose screens, not a replacement TV design.
- * /api/v1 never goes through the old cookie-based TvAppController or TvClientFlow.
- * Media3 playback is owned by TvV1PlaybackHost; this host only navigates between surfaces.
- */
+/** The signed-in app: loads what the screens share and navigates between them; playback belongs to TvV1PlaybackHost. */
 @Composable
 internal fun TvV1CatalogHost(
     serverOrigin: String,
@@ -177,6 +169,9 @@ internal fun TvV1CatalogHost(
     }
     val scope = rememberCoroutineScope()
     val requestFailedText = tvString(R.string.tv_details_request_failed)
+    val playbackNotAllowedText = tvString(R.string.tv_playback_not_allowed)
+    val titleFailedText = tvString(R.string.tv_details_error)
+    val signOutNotAllowedText = tvString(R.string.tv_sign_out_not_allowed)
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
@@ -197,8 +192,6 @@ internal fun TvV1CatalogHost(
     ) {
         navigation = TvV1AppController.open(navigation, next, workId, personId, workUnitId)
     }
-    var reload by remember(serverOrigin) { mutableIntStateOf(0) }
-    var loading by remember(serverOrigin) { mutableStateOf(false) }
     var settingsSignOutRequested by remember(serverOrigin) { mutableStateOf(false) }
     var error by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var checkUpdateOnOpen by remember(serverOrigin) { mutableStateOf(false) }
@@ -211,12 +204,10 @@ internal fun TvV1CatalogHost(
     val personRoles = remember(serverOrigin) { mutableMapOf<Long, Int>() }
     var detailWorkId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var selectedWorkUnitId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
-    var selectedEpisodeId by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var selectedAssetId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
 
     fun playAsset(mediaAssetId: Long?, episodeId: String? = null) {
         launchId = null
-        selectedEpisodeId = episodeId
         selectedWorkUnitId = episodeId?.toLongOrNull()
         selectedAssetId = mediaAssetId
         if (mediaAssetId == null) {
@@ -224,7 +215,7 @@ internal fun TvV1CatalogHost(
             return
         }
         if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) {
-            error = "Dieser Account hat keine Wiedergabeberechtigung."
+            error = playbackNotAllowedText
             return
         }
         navigation = TvV1AppController.playback(
@@ -235,13 +226,12 @@ internal fun TvV1CatalogHost(
     fun openWork(rawId: String, seasonNumber: Int? = null) {
         val workId = rawId.toLongOrNull()
         if (workId == null || workId <= 0) {
-            error = "Ungültige Work-ID der Jularr-Instanz."
+            error = titleFailedText
             return
         }
         detailWorkId = workId
         detailSeasonNumber = seasonNumber
         selectedWorkUnitId = null
-        selectedEpisodeId = null
         error = null
         navigation = TvV1AppController.work(navigation, workId)
     }
@@ -309,7 +299,7 @@ internal fun TvV1CatalogHost(
                 onSignedOut()
             } catch (failure: Exception) {
                 if (failure is AppApiException && failure.statusCode == 401) expireSession()
-                else error = failure.message ?: "Die Session konnte nicht abgemeldet werden."
+                else error = failure.message ?: requestFailedText
             } finally {
                 settingsSignOutRequested = false
             }
@@ -345,33 +335,7 @@ internal fun TvV1CatalogHost(
     // TvPlayerScreen handles Back itself so it can end its /api/v1 session first.
     BackHandler(enabled = page != TvV1CatalogPage.Home && page != TvV1CatalogPage.Player) { back() }
 
-    LaunchedEffect(serverOrigin, page, detailWorkId, reload) {
-        error = null
-        loading = true
-        try {
-            when (page) {
-                TvV1CatalogPage.Search, TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist -> Unit // These load and page themselves.
-                TvV1CatalogPage.Details, TvV1CatalogPage.Episode -> Unit
-                TvV1CatalogPage.Person -> Unit
-                TvV1CatalogPage.Home, TvV1CatalogPage.PlaybackPending, TvV1CatalogPage.Player,
-                TvV1CatalogPage.MovieEditions, TvV1CatalogPage.Settings,
-                TvV1CatalogPage.Discover,
-                TvV1CatalogPage.Statistics, TvV1CatalogPage.Sessions -> Unit
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: AppApiException) {
-            if (failure.statusCode == 401) {
-                expireSession()
-                return@LaunchedEffect
-            }
-            error = "Jularr-API: ${failure.code} (HTTP ${failure.statusCode})"
-        } catch (failure: Exception) {
-            error = failure.message ?: "Die Medien konnten nicht geladen werden."
-        } finally {
-            loading = false
-        }
-    }
+    LaunchedEffect(serverOrigin, page, detailWorkId) { error = null }
 
     val authorization = deviceSession.authenticatedTokenStore().current
         ?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
@@ -475,7 +439,7 @@ internal fun TvV1CatalogHost(
                     if (capabilities.hasPermission("session.self.logout")) {
                         error = null
                         settingsSignOutRequested = true
-                    } else error = "Abmeldung ist für diese Session nicht freigegeben."
+                    } else error = signOutNotAllowedText
                 },
                 onChangeServer = { home.forget(); onChangeServer() },
                 checkOnOpen = checkUpdateOnOpen,
@@ -509,8 +473,6 @@ internal fun TvV1CatalogHost(
                 onUnauthorized = expireSession,
             )
         }
-        // Catalog results now live in Search, which also suggests popular titles while the query is empty.
-        TvV1CatalogPage.Discover -> LaunchedEffect(Unit) { openPage(TvV1CatalogPage.Search) }
         TvV1CatalogPage.Details -> {
             val workId = navigation.current.workId
             if (workId == null) LaunchedEffect(Unit) { back() } else {
@@ -541,8 +503,6 @@ internal fun TvV1CatalogHost(
                 )
             }
         }
-        // The details page has no separate episode or versions pages any more: it plays and chooses in place.
-        TvV1CatalogPage.Episode, TvV1CatalogPage.MovieEditions -> LaunchedEffect(Unit) { back() }
         TvV1CatalogPage.Person -> {
             val personId = navigation.current.personId
             if (personId == null) LaunchedEffect(Unit) { back() } else WithSidebar(null) {
@@ -566,10 +526,7 @@ internal fun TvV1CatalogHost(
                 tokenStore = deviceSession.authenticatedTokenStore(),
                 mediaAssetId = requireNotNull(selectedAssetId),
                 title = detailedTitle,
-                onExit = {
-                    back()
-                    reload += 1
-                },
+                onExit = { back() },
                 onNavigateAsset = { asset ->
                     // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
                     // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
@@ -577,7 +534,6 @@ internal fun TvV1CatalogHost(
                     launchId = null
                     detailWorkId = asset.workId
                     selectedWorkUnitId = null
-                    selectedEpisodeId = null
                     detailedTitle = tvV1PlaybackAssetTitle(asset)
                     navigation = TvV1AppController.verifiedNeighbour(
                         navigation, asset.mediaAssetId, asset,
@@ -588,18 +544,11 @@ internal fun TvV1CatalogHost(
             )
         }
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
-            "Kein abspielbares Medium",
-            "Für diese Episode (WorkUnit ${selectedEpisodeId.orEmpty()}) meldet Jularr noch kein abspielbares MediaAsset.",
+            tvString(R.string.tv_playback_missing_title),
+            tvString(R.string.tv_playback_missing_text),
             onRetry = null,
             onBack = ::back,
         )
-    }
-}
-
-@Composable
-private fun TvV1Waiting(message: String) {
-    TvCenteredPanel("Jularr TV", message) {
-        Text(message)
     }
 }
 
