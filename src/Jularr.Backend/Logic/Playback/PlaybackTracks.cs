@@ -22,6 +22,13 @@ namespace Jularr.Backend.Logic.Playback
         [GeneratedRegex(@"^([a-z]{2,3})(-[a-z]{2})?$", RegexOptions.IgnoreCase)]
         private static partial Regex LanguageTag();
 
+        // An ASS drawing: "m x y" and at least one more command with its points.
+        [GeneratedRegex(@"(?<!\w)m(?: +-?\d+(?:\.\d+)?){2,}(?: *(?:[mnlbsp](?: +-?\d+(?:\.\d+)?)+|c\b))+")]
+        private static partial Regex Drawing();
+
+        [GeneratedRegex("<[^>]*>")]
+        private static partial Regex CueTag();
+
         static PlaybackTracks()
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -96,6 +103,33 @@ namespace Jularr.Backend.Logic.Playback
         public static string SrtToVtt(string srt) =>
             "WEBVTT\n\n" + SrtTime().Replace(srt.Replace("\r\n", "\n").TrimStart('﻿'),
                 match => match.Groups[1].Value.PadLeft(2, '0') + ":" + match.Groups[2].Value + ":" + match.Groups[3].Value + "." + match.Groups[4].Value);
+
+        // FFmpeg writes the drawings of an ASS subtitle into the WebVTT as if they were words; a cue that was only a drawing goes away.
+        public static string WithoutDrawings(string vtt)
+        {
+            if (!Drawing().IsMatch(vtt)) return vtt;
+            var cues = new List<string>();
+            foreach (var cue in vtt.Split("\n\n"))
+            {
+                if (!Drawing().IsMatch(cue))
+                {
+                    cues.Add(cue);
+                    continue;
+                }
+
+                // An emptied line has to go: a blank line would end the cue.
+                var lines = cue.Split('\n')
+                    .Select(line => (Text: Drawing().Replace(line, ""), Old: line))
+                    .Where(line => line.Text == line.Old || !string.IsNullOrWhiteSpace(CueTag().Replace(line.Text, "")))
+                    .Select(line => line.Text).ToList();
+                if (lines.FindLastIndex(line => !string.IsNullOrWhiteSpace(line)) > lines.FindIndex(line => line.Contains("-->", StringComparison.Ordinal)))
+                {
+                    cues.Add(string.Join('\n', lines));
+                }
+            }
+
+            return string.Join("\n\n", cues);
+        }
 
         // A byte order mark decides; otherwise UTF-8, and older files are Windows-1252.
         public static string Decode(byte[] bytes)
