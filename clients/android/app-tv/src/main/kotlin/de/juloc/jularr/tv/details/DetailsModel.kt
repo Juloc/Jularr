@@ -89,7 +89,6 @@ internal data class DetailsState(
     val loading: Boolean = true,
     val seasons: List<DetailsSeason>? = null,
     val editions: List<DetailsEdition>? = null,
-    val moreEditions: Boolean = false,
     val resume: DetailsResume? = null,
     val people: List<DetailsPerson> = emptyList(),
     val related: List<DetailsRelated> = emptyList(),
