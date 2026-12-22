@@ -19,6 +19,8 @@ internal data class PhoneColors(
     val sheet: Color,
     val text: Color,
     val muted: Color,
+    /** Secondary facts, a little brighter than [muted] on the dark page. */
+    val meta: Color,
     /** The quiet fill of soft buttons, fields and the chosen pill. */
     val soft: Color,
     val accent: Color,
@@ -36,14 +38,14 @@ internal fun phoneColors(light: Boolean, accentHex: String): PhoneColors {
     return if (light) {
         PhoneColors(
             light = true, background = Color(0xFFF3F3F5), surface = Color(0xFFFFFFFF), high = Color(0xFFE3E3E7),
-            sheet = Color(0xFFFFFFFF), text = PhoneAccent.OnLight, muted = Color(0xFF55575F), soft = Color(0x12000000),
+            sheet = Color(0xFFFFFFFF), text = PhoneAccent.OnLight, muted = Color(0xFF55575F), meta = Color(0xFF55575F), soft = Color(0x12000000),
             accent = accent, onAccent = onAccent, error = Color(0xFFB3261E), brand = Color(0xFF8040F7),
             mark = Color(0xE0FFFFFF), onMark = PhoneAccent.OnLight,
         )
     } else {
         PhoneColors(
             light = false, background = Color(0xFF0F1013), surface = Color(0xFF16191F), high = Color(0xFF24262C),
-            sheet = Color(0xFF1B1C21), text = Color(0xFFF2F2F4), muted = Color(0xFFA5A6AE), soft = Color(0x1FFFFFFF),
+            sheet = Color(0xFF1B1C21), text = Color(0xFFF2F2F4), muted = Color(0xFFA5A6AE), meta = Color(0xFFC0C1C9), soft = Color(0x1FFFFFFF),
             accent = accent, onAccent = onAccent, error = Color(0xFFFF8A8A), brand = Color(0xFF9A70FF),
             mark = Color(0xD90F1013), onMark = Color.White,
         )
