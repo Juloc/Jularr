@@ -7,10 +7,11 @@ namespace Jularr.Backend.Data.User.Calendar.V1
 {
     public sealed class ReadCalendarParametersV1 : BaseParameters
     {
-        public ReadCalendarParametersV1(DateOnly from, int days)
+        public ReadCalendarParametersV1(DateOnly from, int days, string? timeZone = null)
         {
             From = from;
             Days = days;
+            TimeZone = timeZone;
         }
 
         [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
@@ -18,13 +19,17 @@ namespace Jularr.Backend.Data.User.Calendar.V1
 
         [DataField(typeof(CalendarFields), nameof(CalendarFields.Days))]
         public int Days { get; }
+
+        // With a time zone a release with a known moment stands on that zone's day of it; without one every release stands on the day its provider names.
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.TimeZone))]
+        public string? TimeZone { get; }
     }
 
     public sealed class CalendarEntryV1 : BaseResponse
     {
         public CalendarEntryV1(DateOnly day, long workId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, string? posterUrl, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber,
             string? unitTitle, bool isAvailable, bool isWatchlisted, bool isRequested, bool isMonitored,
-            long? mediaAssetId, MediaAssetType? mediaAssetTypeId, string[] audioLanguages, string[] subtitleLanguages)
+            long? mediaAssetId, MediaAssetType? mediaAssetTypeId, string[] audioLanguages, string[] subtitleLanguages, DateTime? releasedAt = null)
         {
             Day = day;
             WorkId = workId;
@@ -44,6 +49,7 @@ namespace Jularr.Backend.Data.User.Calendar.V1
             MediaAssetTypeId = mediaAssetTypeId;
             AudioLanguages = audioLanguages;
             SubtitleLanguages = subtitleLanguages;
+            ReleasedAt = releasedAt;
         }
 
         [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
@@ -106,5 +112,91 @@ namespace Jularr.Backend.Data.User.Calendar.V1
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
         public string[] SubtitleLanguages { get; }
+
+        // The moment of release (UTC); none while only the day is known.
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.ReleasedAt))]
+        public DateTime? ReleasedAt { get; }
+    }
+
+    public sealed class ReadCalendarSeasonParametersV1 : BaseParameters
+    {
+        public ReadCalendarSeasonParametersV1(DateOnly from, int days, bool includesCatalog, string? timeZone = null)
+        {
+            From = from;
+            Days = days;
+            IncludesCatalog = includesCatalog;
+            TimeZone = timeZone;
+        }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
+        public DateOnly From { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.SeasonDays))]
+        public int Days { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.IncludesCatalog))]
+        public bool IncludesCatalog { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.TimeZone))]
+        public string? TimeZone { get; }
+    }
+
+    // A series with episodes in a season of the year: the day its episodes mostly come out and the next one (the last one when none follows).
+    public sealed class CalendarSeasonTitleV1 : BaseResponse
+    {
+        public CalendarSeasonTitleV1(long workId, MediaSubtype? mediaSubtypeId, string title, string? posterUrl, DateOnly day, DateTime? releasedAt, int releases, int outReleases, int availableReleases, bool isWatchlisted, bool isRequested, bool isMonitored)
+        {
+            WorkId = workId;
+            MediaSubtypeId = mediaSubtypeId;
+            Title = title;
+            PosterUrl = posterUrl;
+            Day = day;
+            ReleasedAt = releasedAt;
+            Releases = releases;
+            OutReleases = outReleases;
+            AvailableReleases = availableReleases;
+            IsWatchlisted = isWatchlisted;
+            IsRequested = isRequested;
+            IsMonitored = isMonitored;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.MediaSubtypeId))]
+        public MediaSubtype? MediaSubtypeId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle))]
+        public string Title { get; }
+
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.ImageUrl))]
+        public string? PosterUrl { get; }
+
+        // Its weekday is the title's weekday.
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
+        public DateOnly Day { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.ReleasedAt))]
+        public DateTime? ReleasedAt { get; }
+
+        // Its episodes in the season; 0 for a catalog title that has no episodes here yet.
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.Releases))]
+        public int Releases { get; }
+
+        // How many of them are out, and how many are in the library.
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.OutReleases))]
+        public int OutReleases { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.AvailableReleases))]
+        public int AvailableReleases { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.IsWatchlisted))]
+        public bool IsWatchlisted { get; }
+
+        [DataField(typeof(CalendarFields), nameof(CalendarFields.IsRequested))]
+        public bool IsRequested { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsMonitored))]
+        public bool IsMonitored { get; }
     }
 }

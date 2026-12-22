@@ -5,7 +5,7 @@ using Jularr.Backend.Data.User.Library.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The one heart of every page with titles (Discover, Library, Favorites): base's <see cref="MediaHeart"/> on the door <see cref="FavoriteHeartPage"/>. A page gives it to its cards and rows and writes <see cref="Script"/> once;
+/// The one heart of every page with titles (Discover, Library, Favorites, Calendar): base's <see cref="MediaHeart"/> on the door <see cref="FavoriteHeartPage"/>. A page gives it to its cards and rows and writes <see cref="Script"/> once;
 /// with it the heart changes at once and the person stays where they are (<c>Assets/heart.js</c>), without script the door leads back to <c>back</c>.
 /// </summary>
 public static class FavoriteHearts
@@ -16,7 +16,8 @@ public static class FavoriteHearts
     /// <inheritdoc cref="Of(LibraryItemV1, string)"/>
     public static MediaHeart Of(ContinueItemV1 title, string back) => Of(title.WorkId, title.IsWatchlisted, back);
 
-    private static MediaHeart Of(long workId, bool on, string back) => new(FavoriteHeartPage.Door(workId), on, ("back", back));
+    /// <summary>The heart of a title that is neither of these (a release of the calendar).</summary>
+    public static MediaHeart Of(long workId, bool on, string back) => new(FavoriteHeartPage.Door(workId), on, ("back", back));
 
     /// <summary>The script with the two words it writes on a heart that changed (each with its {title} open); titles added later (base's Pager) need nothing more.</summary>
     public static readonly IComponent Script = new Compose((ref Html h) =>

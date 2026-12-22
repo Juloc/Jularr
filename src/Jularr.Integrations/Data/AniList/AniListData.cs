@@ -310,4 +310,7 @@ namespace Jularr.Integrations.Data.AniList
 
     // A title related to an entry: AniList's relation type (SEQUEL, ADAPTATION, SIDE_STORY ...) and what the related entry is.
     internal sealed record AniListRelation(string RelationType, int Id, string Type, string? Format, string Title, int? Year, string? CoverUrl);
+
+    // One episode of an entry and the moment it is broadcast.
+    internal sealed record AniListAiring(int MediaId, int Episode, DateTimeOffset AirsAt);
 }

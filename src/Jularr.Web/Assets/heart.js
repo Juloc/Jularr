@@ -46,6 +46,7 @@ document.addEventListener('submit', (event) => {
   const form = event.target;
   if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !form.matches('.media-heart')) return;
   event.preventDefault();
+  event.stopPropagation();                                    // a card that swaps itself (base's SwapCard) or a dialog around it would post the same form once more
   const action = form.getAttribute('action');
   const on = form.elements.liked.value === 'true';
   const body = new URLSearchParams(new FormData(form));
@@ -53,4 +54,4 @@ document.addEventListener('submit', (event) => {
   show(action, on);
   // two quick taps reach the server in their order
   queues.set(action, (queues.get(action) ?? Promise.resolve()).then(() => send(form, on, body)));
-});
+}, true);
