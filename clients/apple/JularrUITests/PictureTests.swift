@@ -133,5 +133,14 @@ final class PictureTests: XCTestCase {
         picture("player")
         open("player-scrub", landscape: true)
         picture("player-spulen")
+        open("player-next", landscape: true)
+        picture("player-naechste-folge")
+        open("player-failed", landscape: true)
+        picture("player-fehler")
+        open("player-disk", landscape: true)
+        picture("player-speicher-wecken")
+        open("player-subtitles", landscape: true)
+        XCTAssertTrue(app.staticTexts["subtitles"].waitForExistence(timeout: 10))
+        picture("player-untertitel")
     }
 }

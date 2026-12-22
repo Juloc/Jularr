@@ -24,7 +24,7 @@ private actor Gate {
 private struct SlowSource: TitleSource {
     let gate = Gate()
     var failure: APIError?
-    var playsVideo: Bool { false }
+    var playback: any PlaybackSource { DemoPlayback() }
 
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults {
         if text == "a" { await gate.wait() }
