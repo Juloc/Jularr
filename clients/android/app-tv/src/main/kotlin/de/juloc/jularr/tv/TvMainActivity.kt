@@ -34,10 +34,10 @@ class TvMainActivity : ComponentActivity() {
         setContent {
             JularrTvTheme {
                 TvV1EntryHost(settings, deviceSession, capabilityStore, startup, firstDraw) {
-                        origin, capabilities, onExpired, onProfileChanged, onSignOut, onChangeServer, onSwitchAccount ->
+                        origin, capabilities, onExpired, onSignOut, onChangeServer, onSwitchAccount ->
                     TvV1CatalogHost(
                         origin, capabilities, deviceSession, onExpired,
-                        onProfileChanged, onSignOut, onChangeServer, onSwitchAccount,
+                        onSignOut, onChangeServer, onSwitchAccount,
                         homeSnapshot = remember { startup.consumeHomeSnapshot() },
                     )
                 }

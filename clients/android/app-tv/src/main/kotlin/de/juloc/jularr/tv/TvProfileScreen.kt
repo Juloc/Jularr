@@ -63,7 +63,6 @@ fun TvProfileScreen(
     onSignOut: () -> Unit,
     onChangeServer: () -> Unit,
     onSwitchAccount: (() -> Unit)? = null,
-    onSwitchProfile: (() -> Unit)? = null,
     onOpenStatistics: (() -> Unit)? = null,
     onOpenSessions: (() -> Unit)? = null,
     playbackPreferences: ClientPlaybackPreferences? = null,
@@ -154,11 +153,6 @@ fun TvProfileScreen(
                     TvSettingSectionTitle(tvString(R.string.tv_settings_section_account))
                 }
                 item { TvSettingRow(tvString(R.string.tv_profile_server_label), serverOrigin, onClick = onChangeServer) }
-                if (onSwitchProfile != null) {
-                    item {
-                        TvSettingRow(tvString(R.string.tv_profile_switch_profile), null, onClick = onSwitchProfile)
-                    }
-                }
                 if (onOpenStatistics != null) {
                     item { TvSettingRow("Nutzungsstatistik", null, onClick = onOpenStatistics) }
                 }

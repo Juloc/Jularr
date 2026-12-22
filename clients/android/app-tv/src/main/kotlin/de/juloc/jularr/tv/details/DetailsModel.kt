@@ -54,7 +54,7 @@ internal data class DetailsEdition(
 )
 
 @Immutable
-internal data class DetailsPerson(val personId: Long, val name: String, val line: String?, val imageUrl: String?)
+internal data class DetailsPerson(val personId: Long, val name: String, val line: String?, val imageUrl: String?, val roleId: Int? = null)
 
 @Immutable
 internal data class DetailsRelated(val workId: Long, val title: String, val imageUrl: String?, val year: Int?, val available: Boolean)

@@ -37,7 +37,6 @@
     <string name="tv_sidebar_home">Home</string>
     <string name="tv_sidebar_watchlist">Favorites</string>
     <string name="tv_sidebar_activity">Activity</string>
-    <string name="tv_sidebar_profile">Profile</string>
 
     <!-- Home -->
     <string name="tv_home_search_placeholder">Search Jularr</string>
@@ -83,7 +82,7 @@
     <string name="tv_home_resume_place">S%1$s E%2$s</string>
     <string name="tv_home_format_movie">Movie</string>
     <string name="tv_home_format_series">Series</string>
-    <string name="tv_home_error_not_allowed">The library is not enabled for this TV profile.</string>
+    <string name="tv_home_error_not_allowed">The library is not enabled for this account.</string>
     <string name="tv_update_hint_available">Update %1$s is ready. Open to install.</string>
     <string name="tv_update_hint_required">This server needs a newer Jularr TV app. Open to update.</string>
     <string name="tv_home_no_media_of_type">No media of this type in the connected TV library.</string>
@@ -139,22 +138,10 @@
     <string name="tv_activity_last_played">Last played %1$s</string>
 
     <!-- Profile -->
-    <string name="tv_profile_title">Profile</string>
-    <string name="tv_profile_role_owner">Owner</string>
-    <string name="tv_profile_role_user">User</string>
     <string name="tv_profile_server_label">Server</string>
     <string name="tv_profile_sign_out">Sign out</string>
     <string name="tv_profile_change_server">Change server</string>
     <string name="tv_profile_switch_account">Switch Account</string>
-    <string name="tv_profile_select_title">Who is watching?</string>
-    <string name="tv_profile_switch_profile">Switch profile</string>
-    <string name="tv_profile_select_unavailable">This Jularr server does not yet provide an authorized profile list and profile switching. You can change accounts or return to your current profile.</string>
-    <string name="tv_account_select_title">Select account</string>
-    <string name="tv_account_select_loading">Connecting to account…</string>
-    <string name="tv_account_select_description">Choose a saved account and server.</string>
-    <string name="tv_account_select_current">Current account</string>
-    <string name="tv_account_select_other_account">Add account</string>
-    <string name="tv_account_select_sign_out">Sign out</string>
 
     <!-- Shared actions / messages -->
     <string name="tv_action_back">Back</string>
@@ -336,13 +323,8 @@
     <string name="tv_companion_connecting">Connecting…</string>
     <string name="tv_companion_new_code">Create a new QR code</string>
     <string name="tv_companion_disconnect">Disconnect remote</string>
-    <string name="tv_account_pair_another">Pair another account</string>
     <string name="tv_action_cancel">Cancel</string>
     <string name="tv_action_retry">Try again</string>
-    <string name="tv_credits_loading">Loading cast and crew…</string>
-    <string name="tv_credits_empty">No cast and crew listed.</string>
-    <string name="tv_credits_back">Back to details</string>
-    <string name="tv_person_no_local_works">No films or series of this person in the library.</string>
     <string name="tv_sessions_loading">Loading sessions…</string>
     <string name="tv_sessions_empty">No active sessions.</string>
     <string name="tv_sessions_end_confirm">End this session?</string>
@@ -352,9 +334,6 @@
     <string name="tv_settings_back">Back to settings</string>
     <string name="tv_player_phone">Phone</string>
     <string name="tv_credits_title">Cast &amp; crew</string>
-    <string name="tv_profile_open">Open profile</string>
-    <string name="tv_profile_others">Other profiles</string>
-    <string name="tv_profile_none">No profiles available.</string>
     <string name="tv_movie_version_title">Choose a version</string>
     <string name="tv_movie_version_none">No playable versions on this page.</string>
     <string name="tv_movie_version_loading">Loading more versions…</string>
@@ -394,4 +373,26 @@
     <string name="tv_details_episode">Episode %1$s</string>
     <string name="tv_details_error">This title could not be loaded.</string>
     <string name="tv_details_unavailable">This kind of title is not shown on the TV yet.</string>
+    <string name="tv_account_who">Who is watching?</string>
+    <string name="tv_account_add">Add account</string>
+    <string name="tv_account_unnamed">Account %1$d</string>
+    <string name="tv_account_code_hint">Open Jularr on your phone or computer, go to Settings, Pair a device, and enter this code.</string>
+    <string name="tv_account_code_note">The code is valid for 10 minutes. This TV remembers the account.</string>
+    <string name="tv_person_in_library">In your library</string>
+    <string name="tv_person_more">More titles</string>
+    <string name="tv_person_title_in_library">1 title in your library</string>
+    <string name="tv_person_titles_in_library">%1$d titles in your library</string>
+    <string name="tv_person_unreachable">This person cannot be loaded right now.</string>
+    <string name="tv_person_role_actor">Actor</string>
+    <string name="tv_person_role_guest">Guest star</string>
+    <string name="tv_person_role_director">Director</string>
+    <string name="tv_person_role_writer">Writer</string>
+    <string name="tv_person_role_music">Music</string>
+    <string name="tv_person_role_idea">Creator</string>
+    <string name="tv_person_role_author">Author</string>
+    <string name="tv_person_role_illustrator">Illustrator</string>
+    <string name="tv_person_role_art">Art</string>
+    <string name="tv_person_role_developer">Developer</string>
+    <string name="tv_person_role_voice">Voice</string>
+    <string name="tv_person_role_translator">Translator</string>
 </resources>

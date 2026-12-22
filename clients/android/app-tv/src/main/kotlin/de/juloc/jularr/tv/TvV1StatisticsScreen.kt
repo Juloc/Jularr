@@ -58,7 +58,7 @@ internal fun TvV1StatisticsScreen(
 
     TvCenteredPanel(
         title = "Nutzungsstatistik",
-        description = "Zusammengefasste Profilwerte – kein chronologischer Wiedergabeverlauf.",
+        description = "Zusammengefasste Account-Werte – kein chronologischer Wiedergabeverlauf.",
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { days = 30 }) { Text(if (days == 30) "✓ 30 Tage" else "30 Tage") }
