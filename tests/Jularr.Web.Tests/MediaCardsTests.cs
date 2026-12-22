@@ -76,6 +76,8 @@ public sealed class MediaCardsTests
         Assert.Equal("/api/v1/covers/7/poster-250?v=ab", MediaCards.Image("/api/v1/covers/7/poster-250?v=ab"));
         Assert.Equal(CoverPaths.External("https://image.example.com/p.jpg"), MediaCards.Image("https://image.example.com/p.jpg"));
         Assert.Equal(CoverPaths.External("http://image.example.com/p.jpg"), MediaCards.Image("http://image.example.com/p.jpg"));
+        Assert.Equal("/api/v1/covers/7/poster-500?v=ab", MediaCards.Image("/api/v1/covers/7/poster?v=ab", 500));                  // a card asks for the smaller copy
+        Assert.Equal(CoverPaths.External("https://image.example.com/p.jpg", 500), MediaCards.Image("https://image.example.com/p.jpg", 500));
         Assert.Null(MediaCards.Image("javascript:alert(1)"));
         Assert.Null(MediaCards.Image("//image.example.com/p.jpg"));
         Assert.Null(MediaCards.Image("/other/p.jpg"));

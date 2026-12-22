@@ -241,6 +241,153 @@ namespace Jularr.Backend.Logic.Media
             return await ctx.ReadSql.ReadListAsync<ExternalWorkData>(sql, ct);
         }
 
+        // The first page of many kept lists in one statement, each in its provider's order and as old as it is; Shelf keeps them apart. A list the profile's view does
+        // not hold a title of (a blocked or hidden category) leaves that title out, as adult titles are left out. Where one list is kept in several languages, the
+        // one refreshed last counts.
+        public static async Task<IReadOnlyList<ExternalKeptShelfItemData>> ReadKeptExternalShelvesAsync(this LogicContext ctx, ExternalWorkShelfQueryData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement { DisableJit = true };
+            sql.Statement =
+                """
+                SELECT
+                    shelf."Shelf",
+                    listed."Namespace",
+                    listed."Value",
+                    listed."Title",
+                    listed."ReleaseYear",
+                    listed."Overview",
+                    listed."Creator",
+                    listed."ImageUrl",
+                    listed."BackdropUrl",
+                    listed."Rating",
+                    listed."WorkId",
+                    listed."MediaStateTypeId",
+                    listed."PlexUrl",
+                    listed."CatalogFormatId",
+                    listed."SeasonNumber"
+                FROM
+                    jsonb_to_recordset(@Shelves::jsonb) AS shelf ("Shelf" integer, "Namespace" text, "MediaTypeId" smallint, "MediaSubtypeId" smallint, "Feed" smallint)
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            kept."Id",
+                            kept."Namespace"
+                        FROM
+                            "ExternalWorkFeeds" AS kept
+                        WHERE
+                            kept."Namespace" = shelf."Namespace"
+                            AND kept."MediaTypeId" = shelf."MediaTypeId"
+                            AND coalesce(kept."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
+                            AND kept."DiscoverFeedTypeId" = shelf."Feed"
+                            AND kept."Page" = 1
+                            AND kept."SourceValue" IS NULL
+                        ORDER BY
+                            kept."RefreshedAt" DESC NULLS LAST,
+                            kept."Id"
+                        LIMIT 1
+                    ) AS feed
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            CASE feed."Namespace" WHEN 'tmdb_tv' THEN 'tvdb' ELSE feed."Namespace" END AS "Namespace",
+                            coalesce(season."Value", identity."Value") AS "Value",
+                            work."CanonicalTitle" AS "Title",
+                            work."ReleaseYear"::integer AS "ReleaseYear",
+                            work."Overview",
+                            work."Creator",
+                            coalesce(cover."PosterUrl", work."ImageUrl") AS "ImageUrl",
+                            coalesce(work."BackdropUrl", cover."BackdropUrl") AS "BackdropUrl",
+                            work."Rating",
+                            work."Id" AS "WorkId",
+                            state."MediaStateTypeId",
+                            (
+                                SELECT
+                                    'https://app.plex.tv/desktop/#!/server/' || provider."ExternalId" || '/details?key=%2Flibrary%2Fmetadata%2F' || plex."Value"
+                                FROM
+                                    "WorkExternalIdentities" AS plex
+                                    JOIN "Providers" AS provider ON provider."Key" = 'plex' AND provider."IsEnabled" AND provider."ExternalId" IS NOT NULL
+                                WHERE
+                                    plex."WorkId" = work."Id"
+                                    AND plex."Namespace" = 'plex'
+                                LIMIT 1
+                            ) AS "PlexUrl",
+                            work."CatalogFormatId",
+                            item."SeasonNumber"::integer AS "SeasonNumber",
+                            item."Position"
+                        FROM
+                            "ExternalWorkFeedItems" AS item
+                            JOIN "Works" AS work ON work."Id" = item."WorkId"
+                            LEFT JOIN "WorkExternalIdentities" AS identity ON identity."WorkId" = work."Id"
+                                AND identity."Namespace" = CASE feed."Namespace" WHEN 'tmdb_tv' THEN 'tvdb' ELSE feed."Namespace" END
+                            LEFT JOIN LATERAL (
+                                SELECT
+                                    mapped."Value"
+                                FROM
+                                    "WorkUnits" AS unit
+                                    JOIN "WorkUnitExternalIdentities" AS mapped ON mapped."WorkUnitId" = unit."Id" AND mapped."Namespace" = feed."Namespace"
+                                WHERE
+                                    item."SeasonNumber" IS NOT NULL
+                                    AND unit."WorkId" = work."Id"
+                                    AND unit."WorkUnitTypeId" = 1
+                                    AND unit."Number" = item."SeasonNumber"
+                                ORDER BY
+                                    mapped."EpisodeOffset",
+                                    mapped."Id"
+                                LIMIT 1
+                            ) AS season ON TRUE
+                            LEFT JOIN LATERAL (
+                                SELECT
+                                    (array_agg(fact."Value" ORDER BY fact."IsManual" DESC) FILTER (WHERE fact."FactKey" = 'Poster'))[1] AS "PosterUrl",
+                                    (array_agg(fact."Value" ORDER BY fact."IsManual" DESC) FILTER (WHERE fact."FactKey" = 'Backdrop'))[1] AS "BackdropUrl"
+                                FROM
+                                    "WorkMetadataFacts" AS fact
+                                WHERE
+                                    fact."WorkId" = work."Id"
+                                    AND fact."FactKey" IN ('Poster', 'Backdrop')
+                                    AND fact."Value" LIKE '/api/v1/covers/%'
+                            ) AS cover ON TRUE
+                            LEFT JOIN LATERAL (
+                                SELECT
+                                    scoped."MediaStateTypeId"
+                                FROM
+                                    "ProfileWorkStates" AS scoped
+                                WHERE
+                                    scoped."ProfileId" = @ProfileId
+                                    AND scoped."WorkId" = work."Id"
+                                OFFSET 0
+                            ) AS state ON TRUE
+                        WHERE
+                            item."FeedId" = feed."Id"
+                            AND NOT work."IsAdult"
+                            AND coalesce(season."Value", identity."Value") IS NOT NULL
+                            AND EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    (
+                                        SELECT
+                                            scoped."IsHidden"
+                                        FROM
+                                            "ProfileWorks" AS scoped
+                                        WHERE
+                                            scoped."ProfileId" = @ProfileId
+                                            AND scoped."WorkId" = work."Id"
+                                        OFFSET 0
+                                    ) AS visible
+                                WHERE
+                                    NOT visible."IsHidden"
+                            )
+                        ORDER BY
+                            item."Position"
+                        LIMIT @Limit
+                    ) AS listed
+                ORDER BY
+                    shelf."Shelf",
+                    listed."Position";
+                """;
+            sql.Parameters.Add(data);
+            sql.Parameters.Add(new ExternalKeptShelfData(ExternalWorkLogic.ShelfSize));
+            return await ctx.ReadSql.ReadListAsync<ExternalKeptShelfItemData>(sql, ct);
+        }
+
         public static async Task SaveExternalFeedAsync(this LogicContext ctx, ExternalFeedData feed, IReadOnlyList<ExternalWorkData> works, CancellationToken ct)
         {
             if (!await ctx.KeepsDiscoverListsAsync(ct))

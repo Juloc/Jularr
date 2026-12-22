@@ -24,6 +24,16 @@ object PlayerLogic {
 
     private val COUNTED_CHAPTER = Regex("""(?:chapter|kapitel|chapitre|cap[ií]tulo|capitolo)?\s*\d+""", RegexOption.IGNORE_CASE)
 
+    /**
+     * Which of the player's [groups] audio groups carries the server's chosen track: the one at the same place, when both
+     * sides count as many tracks. Null leaves the player's own choice (one track, or lists that do not match).
+     */
+    fun audioGroup(serverKeys: List<String>, chosen: String?, groups: Int): Int? {
+        if (groups < 2 || groups != serverKeys.size) return null
+        // Server keys are "s<stream index>", and the file's groups come in stream order.
+        return serverKeys.sortedBy { it.drop(1).toIntOrNull() }.indexOf(chosen).takeIf { it >= 0 }
+    }
+
     fun activeSkipSegment(segments: List<ClientMediaSegment>, positionMs: Long): ClientMediaSegment? =
         segments.firstOrNull { it.canSkip && positionMs >= it.startMs && positionMs < it.endMs }
 
@@ -32,11 +42,10 @@ object PlayerLogic {
         hasNext && (ended || (!creditsWatched && creditsStartMs != null && positionMs >= creditsStartMs))
 
     /** The bottom row, left to right: only what this video has. */
-    fun bottomRow(hasPrevious: Boolean, hasNext: Boolean, hasChapters: Boolean): List<PlayerFocus> = buildList {
+    fun bottomRow(hasPrevious: Boolean, hasNext: Boolean): List<PlayerFocus> = buildList {
         if (hasPrevious) add(PlayerFocus.PREVIOUS)
         add(PlayerFocus.PLAY)
         if (hasNext) add(PlayerFocus.NEXT)
-        if (hasChapters) add(PlayerFocus.CHAPTERS)
         add(PlayerFocus.AUDIO)
         add(PlayerFocus.SUBTITLES)
         add(PlayerFocus.SETTINGS)
@@ -114,7 +123,7 @@ object PlayerLogic {
     }
 
     private fun controlKey(ui: PlayerUi, key: PlayerKey, context: PlayerContext, repeat: Int): PlayerStep {
-        val row = bottomRow(context.hasPrevious, context.hasNext, context.chapterStarts.isNotEmpty())
+        val row = bottomRow(context.hasPrevious, context.hasNext)
         // The pill or a button can go away under the remote.
         val focus = when {
             ui.focus == PlayerFocus.SKIP && !context.skipVisible -> PlayerFocus.BAR
@@ -150,6 +159,10 @@ object PlayerLogic {
                 PlayerKey.LEFT -> go(row[(row.indexOf(focus) - 1).coerceAtLeast(0)])
                 PlayerKey.RIGHT -> go(row[(row.indexOf(focus) + 1).coerceAtMost(row.lastIndex)])
                 PlayerKey.UP -> go(PlayerFocus.BAR)
+                // The chapters lie one step below the buttons.
+                PlayerKey.DOWN ->
+                    if (context.chapterStarts.isEmpty()) go(focus)
+                    else PlayerStep(ui.copy(focus = focus, chapter = chapterAt(context.chapterStarts, context.positionMs)))
                 PlayerKey.OK -> press(ui.copy(focus = focus), context)
                 else -> go(focus)
             }
@@ -160,7 +173,6 @@ object PlayerLogic {
         PlayerFocus.PREVIOUS -> PlayerStep(ui, listOf(PlayerEffect.PreviousEpisode))
         PlayerFocus.PLAY -> PlayerStep(ui, listOf(PlayerEffect.TogglePlayback))
         PlayerFocus.NEXT -> PlayerStep(ui, listOf(PlayerEffect.NextEpisode))
-        PlayerFocus.CHAPTERS -> PlayerStep(ui.copy(chapter = chapterAt(context.chapterStarts, context.positionMs)))
         PlayerFocus.AUDIO -> PlayerStep(ui.copy(panels = listOf(PanelPage(PanelId.AUDIO))))
         PlayerFocus.SUBTITLES -> PlayerStep(ui.copy(panels = listOf(PanelPage(PanelId.SUBTITLES))))
         PlayerFocus.SETTINGS -> PlayerStep(ui.copy(panels = listOf(PanelPage(PanelId.SETTINGS))))
@@ -173,6 +185,7 @@ object PlayerLogic {
         return when (key) {
             PlayerKey.LEFT -> PlayerStep(ui.copy(chapter = (chapter - 1).coerceAtLeast(0)))
             PlayerKey.RIGHT -> PlayerStep(ui.copy(chapter = (chapter + 1).coerceAtMost(last)))
+            PlayerKey.UP -> PlayerStep(ui.copy(chapter = null))
             PlayerKey.OK -> PlayerStep(
                 ui.copy(chapter = null, focus = PlayerFocus.BAR),
                 listOf(PlayerEffect.SeekTo(context.chapterStarts[chapter.coerceIn(0, last)])),

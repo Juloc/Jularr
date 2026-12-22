@@ -34,14 +34,12 @@ on:
 permissions:
   contents: read
 
-# In a called workflow github.workflow is the name of the caller, so the full regression started by Backend
-# (backend-pr.yml) and the one started by the label (backend-full-label.yml) have groups of their own and never
-# cancel each other: a cancelled full-regression would leave the required `Backend / test` red.
-# Newer commits supersede older runs of the same branch or PR, and a newer manual run of a branch supersedes the
-# older one (a failing or obsolete run stops using runners). A manual run on main or a tag is a release check
-# (release.yml needs a green Backend Full of the tagged commit): it has a group of its own and is never cancelled.
+# A newer push of a PR supersedes its full regression (called by Backend, backend-pr.yml), and a newer manual run of
+# a feature branch supersedes the older one (an obsolete run stops using runners). Pushes to main, nightly runs and
+# manual runs on main, dev or a tag are release checks (release.yml needs a green Backend Full of the tagged
+# commit): each has a group of its own and is never cancelled.
 concurrency:
-  group: backend-full-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) && github.run_id || (github.event.pull_request.number || github.ref) }}
+  group: backend-full-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/'))) && github.run_id || (github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 env:
@@ -239,6 +237,17 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
     steps:
+      # The lanes install the whole schema at the same time, each in one transaction; PostgreSQL's default room for
+      # locks (64 per connection) no longer holds that many tables ("out of shared memory").
+      - name: Give the test database room for locks
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U jularr_test -d jularr_test_admin -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "${{ job.services.postgres.id }}"
+          for _ in $(seq 1 60); do
+            if docker exec "${{ job.services.postgres.id }}" pg_isready -q -h 127.0.0.1 -U jularr_test -d jularr_test_admin; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       # Only the local actions (and the project file the browser cache key hashes) are checked out; the build
       # artifact brings the compiled workspace.
       - uses: actions/checkout@v7

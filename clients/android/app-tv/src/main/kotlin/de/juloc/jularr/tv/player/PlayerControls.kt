@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
 import androidx.compose.material.icons.filled.Pause
@@ -95,7 +94,7 @@ private fun RoundButton(icon: ImageVector, label: String, focused: Boolean, size
     }
 }
 
-/** Previous, play and next in the centre; chapters, sound, subtitles and settings at the right. */
+/** Previous, play and next in the centre; sound, subtitles and settings at the right. The chapters open below them. */
 @Composable
 internal fun PlayerButtons(row: List<PlayerFocus>, focus: PlayerFocus?, isPlaying: Boolean, modifier: Modifier = Modifier) {
     @Composable
@@ -130,9 +129,6 @@ internal fun PlayerButtons(row: List<PlayerFocus>, focus: PlayerFocus?, isPlayin
             Modifier.align(Alignment.CenterEnd).padding(end = PlayerDimens.Edge),
             horizontalArrangement = Arrangement.spacedBy(PlayerDimens.ToolGap),
         ) {
-            if (PlayerFocus.CHAPTERS in row) {
-                button(PlayerFocus.CHAPTERS, Icons.AutoMirrored.Filled.Notes, tvString(R.string.tv_player_chapters), PlayerDimens.ToolSize)
-            }
             button(PlayerFocus.AUDIO, Icons.AutoMirrored.Filled.VolumeUp, tvString(R.string.tv_player_audio), PlayerDimens.ToolSize)
             button(PlayerFocus.SUBTITLES, Icons.Filled.Subtitles, tvString(R.string.tv_player_subtitles), PlayerDimens.ToolSize)
             button(PlayerFocus.SETTINGS, Icons.Filled.Tune, tvString(R.string.tv_player_settings), PlayerDimens.ToolSize)
