@@ -238,7 +238,8 @@ final class AppModel {
 
     func toggleWatchlist(_ title: Title) async {
         let id = title.id
-        var known = self.title(id)?.watchlisted ?? title.watchlisted
+        // What the viewer sees is what they flip.
+        var known = title.watchlisted ?? self.title(id)?.watchlisted
         if known == nil {
             do {
                 known = try await source.isWatchlisted(id)

@@ -8,7 +8,11 @@ struct DemoSource: TitleSource {
         guard let url = Bundle.main.url(forResource: "demo", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        return try Catalog.parse(Data(contentsOf: url))
+        var catalog = try Catalog.parse(Data(contentsOf: url))
+        for index in catalog.titles.indices where Self.marked.contains(catalog.titles[index].id) {
+            catalog.titles[index].watchlisted = true
+        }
+        return catalog
     }
 
     /// Everything at once, so a demo screen is complete from the first frame.
@@ -79,11 +83,7 @@ struct DemoSource: TitleSource {
 
     func watchlistPage() -> TitlePage {
         let titles = (try? catalog().titles) ?? []
-        return TitlePage(titles: Self.marked.compactMap { id in
-            var title = titles.first { $0.id == id }
-            title?.watchlisted = true
-            return title
-        }, hasMore: false)
+        return TitlePage(titles: Self.marked.compactMap { id in titles.first { $0.id == id } }, hasMore: false)
     }
 
     func watchlist(page: Int) async throws -> TitlePage { watchlistPage() }
