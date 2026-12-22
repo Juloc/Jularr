@@ -102,7 +102,7 @@ namespace Jularr.Backend.Tests
 
             await ChooseAsync(host, asset, german, "s3");
             Assert.AreEqual(("s3", "s5"), Selected(await TracksAsync(host, next)));
-            Assert.AreEqual(preferred, Selected(await TracksAsync(host, last)) with { Item2 = preferred.Item2 });
+            Assert.AreEqual((preferred.Item1, "s2"), Selected(await TracksAsync(host, last)));
 
             await ChooseAsync(host, next, "s4");
             Assert.AreEqual(("s4", null), Selected(await TracksAsync(host, next)));
