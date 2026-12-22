@@ -25,6 +25,10 @@ namespace Jularr.Backend.Service.Admin.Worker.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             var rows = (await Context.ReadWorkerJobsAsync(CancellationToken)).ToDictionary(row => row.Key);
+
+            // Without workers in this process nobody read the Owner's intervals yet.
+            if (!_jobs.IsLoaded) _jobs.UseSettings(await Context.ReadWorkerSettingsAsync(CancellationToken));
+
             return new BaseDataList<WorkerJobV1>([.. WorkerJobs.Definitions.Select(definition =>
             {
                 var status = _jobs.Describe(definition.Key, rows.GetValueOrDefault(definition.Key));

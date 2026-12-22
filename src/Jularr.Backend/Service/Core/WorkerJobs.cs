@@ -432,7 +432,8 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
-        // The job as it is now, from the process and what the database kept of it.
+        // The job as it is now, from the process and what the database kept of it. A process without workers never loads the registry: it
+        // knows only what the database holds, so not whether a pass is running or waiting while Jularr is used.
         internal WorkerJobStatus Describe(string key, WorkerJobRowData? row)
         {
             var definition = Definition(key);
@@ -447,6 +448,7 @@ namespace Jularr.Backend.Service.Core
                 var detail = hasRun ? state.LastErrorDetail : row?.LastErrorDetail;
                 var stateType = state.IsRunning ? WorkerJobStateType.Running
                     : isPaused ? WorkerJobStateType.Paused
+                    : row?.RunRequestedAt is not null ? WorkerJobStateType.Pending
                     : state.IsWaitingForUse ? WorkerJobStateType.WaitingForUse
                     : result switch
                     {
@@ -456,7 +458,7 @@ namespace Jularr.Backend.Service.Core
                         _ => WorkerJobStateType.Pending
                     };
                 return new WorkerJobStatus(stateType, isPaused, pausesWhileUsed, IntervalOf(definition), hasRun ? state.LastStartedAt : row?.LastStartedAt, hasRun ? state.LastFinishedAt : row?.LastFinishedAt, error,
-                    isPaused || Cadence(definition) is null ? null : state.NextRunAt, detail);
+                    isPaused || Cadence(definition) is null ? null : _loaded ? state.NextRunAt : row?.NextRunAt, detail);
             }
         }
 

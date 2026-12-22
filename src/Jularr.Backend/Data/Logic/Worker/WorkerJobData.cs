@@ -9,8 +9,9 @@ namespace Jularr.Backend.Data.Logic.Worker
     internal sealed class WorkerJobRowData : BaseData
     {
         public WorkerJobRowData(string key, bool isPaused, bool? pausesWhileUsedChoice, DateTime? lastStartedAt, DateTime? lastFinishedAt, WorkerJobResultType? lastResultTypeId, string? lastErrorKey,
-            DateTime? nextRunAt, string? lastErrorDetail = null)
+            DateTime? nextRunAt, string? lastErrorDetail = null, DateTime? runRequestedAt = null)
         {
+            RunRequestedAt = runRequestedAt;
             LastErrorDetail = lastErrorDetail;
             Key = key;
             IsPaused = isPaused;
@@ -48,6 +49,10 @@ namespace Jularr.Backend.Data.Logic.Worker
 
         [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.NextRunAt))]
         public DateTime? NextRunAt { get; }
+
+        // A run asked for that the worker process has not taken over yet.
+        [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.RunRequestedAt))]
+        public DateTime? RunRequestedAt { get; }
     }
 
     // One finished pass of a job.

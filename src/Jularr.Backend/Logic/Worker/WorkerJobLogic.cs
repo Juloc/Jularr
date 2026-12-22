@@ -21,7 +21,8 @@ namespace Jularr.Backend.Logic.Worker
                     job."LastResultTypeId",
                     job."LastErrorKey",
                     job."NextRunAt",
-                    job."LastErrorDetail"
+                    job."LastErrorDetail",
+                    job."RunRequestedAt"
                 FROM
                     "WorkerJobs" AS job
                 ORDER BY

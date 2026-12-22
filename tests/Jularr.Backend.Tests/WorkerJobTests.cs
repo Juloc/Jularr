@@ -15,6 +15,7 @@ using Jularr.Workers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -218,6 +219,50 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(WorkerJobResultType.Succeeded, await runner.RunAsync("backup", Pass, default));
             Assert.IsNull(await runner.RunAsync("backup", Pass, default));
             Assert.AreEqual(2, passes);
+        }
+
+        [TestMethod]
+        public async Task TakeOver_APauseAndARunRequestSavedByAnotherProcess_ReachTheWorkerOnce()
+        {
+            // The host's registry is the process of the pages; the second one is the worker process on the same database.
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var time = new FixedTime(Start);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services => services.AddSingleton<TimeProvider>(time));
+            var jobs = new WorkerJobs(time, new UserActivity(time));
+            jobs.Load([]);
+            var takeOver = new WorkerJobTakeOverWorker(time, jobs, host.Services.GetRequiredService<WorkerJobRunner>(), host.Services.GetRequiredService<IServiceScopeFactory>(),
+                NullLogger<WorkerJobTakeOverWorker>.Instance);
+
+            using var run = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/jobs/subtitles/run");
+            Assert.AreEqual(HttpStatusCode.OK, run.StatusCode, await run.Content.ReadAsStringAsync());
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/jobs");
+            Assert.AreEqual(WorkerJobStateType.Pending, (await listed.Content.ReadFromJsonAsync<BaseDataList<WorkerJobV1>>())!.Single(job => job.Key == "subtitles").WorkerJobStateTypeId);
+            Assert.AreEqual(WorkerJobGate.NotDue, jobs.Begin("subtitles"));
+            await takeOver.TakeOverAsync(default);
+            Assert.AreEqual(WorkerJobGate.Run, jobs.Begin("subtitles"));
+            jobs.Finish("subtitles", WorkerJobResultType.Succeeded, null);
+            await takeOver.TakeOverAsync(default);
+            Assert.AreEqual(WorkerJobGate.NotDue, jobs.Begin("subtitles"), "A request starts one run.");
+
+            // A request nobody took for ten minutes is dropped.
+            await host.Fixture.RunSqlAsync("UPDATE \"WorkerJobs\" SET \"RunRequestedAt\" = now() - interval '11 minutes' WHERE \"Key\" = 'subtitles'");
+            await takeOver.TakeOverAsync(default);
+            Assert.AreEqual(WorkerJobGate.NotDue, jobs.Begin("subtitles"));
+            Assert.AreEqual(DBNull.Value, await host.ScalarAsync("SELECT \"RunRequestedAt\" FROM \"WorkerJobs\" WHERE \"Key\" = 'subtitles'"));
+
+            using var paused = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/jobs/subtitles/pause", new PauseWorkerJobDataV1(true));
+            Assert.AreEqual(HttpStatusCode.OK, paused.StatusCode);
+            using var use = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/jobs/trickplay/use", new WorkerJobUseDataV1(false));
+            Assert.AreEqual(HttpStatusCode.OK, use.StatusCode);
+            await takeOver.TakeOverAsync(default);
+            Assert.AreEqual(WorkerJobGate.Paused, jobs.Begin("subtitles"));
+            Assert.IsFalse(jobs.Describe("trickplay", null).PausesWhileUsed);
+
+            using var runPaused = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/jobs/subtitles/run");
+            Assert.AreEqual(HttpStatusCode.BadRequest, runPaused.StatusCode);
+            using var runQueue = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/jobs/usenet/run");
+            Assert.AreEqual(HttpStatusCode.BadRequest, runQueue.StatusCode);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"WorkerJobs\" WHERE \"RunRequestedAt\" IS NOT NULL"));
         }
 
         [TestMethod]
