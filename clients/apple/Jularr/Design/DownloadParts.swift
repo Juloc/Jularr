@@ -16,6 +16,20 @@ struct LoadRing: View {
     }
 }
 
+extension View {
+    /// The one round place in the middle of a cover.
+    func onCover() -> some View {
+        frame(width: 54, height: 54)
+            .background(.regularMaterial, in: Circle())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Apple's gauge has one size; this shrinks it for cards and rows.
+    func small() -> some View {
+        scaleEffect(0.75).frame(width: 44, height: 44)
+    }
+}
+
 /// What lies on a cover while the title is not there.
 struct CardStateBadge: View {
     let state: TitleState
@@ -32,15 +46,11 @@ struct CardStateBadge: View {
             corner("questionmark.circle", label: Texts.nowhere)
         case .searching:
             ProgressView()
-                .controlSize(.large)
-                .padding(12)
-                .background(.regularMaterial, in: Circle())
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onCover()
         case .downloading(let percent):
             LoadRing(percent: percent)
-                .padding(6)
-                .background(.regularMaterial, in: Circle())
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .small()
+                .onCover()
         }
     }
 

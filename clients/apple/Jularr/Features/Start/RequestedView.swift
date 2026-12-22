@@ -21,7 +21,7 @@ struct RequestedView: View {
         RequestRow(posterURL: title.posterURL, name: title.name, detail: title.stateText ?? Texts.ready) {
             switch title.state {
             case .searching: ProgressView()
-            case .downloading(let percent): LoadRing(percent: percent).scaleEffect(0.75)
+            case .downloading(let percent): LoadRing(percent: percent).small()
             case .available: Image(systemName: "play.circle").font(.title2).foregroundStyle(.tint)
             default: Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }

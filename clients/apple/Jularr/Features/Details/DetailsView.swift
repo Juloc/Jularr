@@ -13,7 +13,7 @@ struct DetailsView: View {
                 HeroPicture(url: title.backdropURL, height: wide ? 520 : 390) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine).font(.subheadline).foregroundStyle(.secondary)
+                        Text(title.factsLine).font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                     }
                 }
                 VStack(alignment: .leading, spacing: 16) {

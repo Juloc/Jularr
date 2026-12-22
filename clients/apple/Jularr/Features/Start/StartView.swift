@@ -52,7 +52,7 @@ struct StartView: View {
                 Button { model.tap(.text, on: title) } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine).font(.subheadline).foregroundStyle(.secondary)
+                        Text(title.factsLine).font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                         if wide {
                             Text(title.overview).lineLimit(3).frame(maxWidth: 520, alignment: .leading)
                         }

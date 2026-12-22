@@ -81,15 +81,15 @@ struct DownloadPartsDemo: View {
     @ViewBuilder private func onCard(_ part: Part) -> some View {
         Group {
             switch part {
-            case .spinner: ProgressView().controlSize(.large).padding(12).background(.regularMaterial, in: Circle())
-            case .gauge: LoadRing(percent: percent).padding(6).background(.regularMaterial, in: Circle())
+            case .spinner: ProgressView().onCover()
+            case .gauge: LoadRing(percent: percent).small().onCover()
             case .bar:
                 ProgressView(value: Double(percent), total: 100)
                     .padding(8)
                     .background(.regularMaterial, in: Capsule())
                     .padding(6)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-            case .circular: circular.controlSize(.large).padding(12).background(.regularMaterial, in: Circle())
+            case .circular: circular.onCover()
             }
         }
     }
@@ -97,7 +97,7 @@ struct DownloadPartsDemo: View {
     @ViewBuilder private func onButton(_ part: Part) -> some View {
         switch part {
         case .spinner: label { ProgressView() }
-        case .gauge: label { LoadRing(percent: percent).scaleEffect(0.7).frame(width: 42, height: 42) }
+        case .gauge: label { LoadRing(percent: percent).small() }
         case .bar:
             ProgressView(value: Double(percent), total: 100) {
                 Text(Texts.loading)
@@ -119,7 +119,7 @@ struct DownloadPartsDemo: View {
     @ViewBuilder private func inRow(_ part: Part) -> some View {
         switch part {
         case .spinner: ProgressView()
-        case .gauge: LoadRing(percent: percent).scaleEffect(0.7).frame(width: 42, height: 42)
+        case .gauge: LoadRing(percent: percent).small()
         case .bar: ProgressView(value: Double(percent), total: 100).frame(width: 70)
         case .circular: circular
         }
