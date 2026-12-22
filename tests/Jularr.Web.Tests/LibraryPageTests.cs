@@ -88,6 +88,34 @@ public sealed class LibraryPageTests
     }
 
     [Fact]
+    public async Task ARowCarriesDescriptionGenresRuntimeAndTheKeyOfItsFile()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""
+            UPDATE "Works" SET "RuntimeMinutes" = 101 WHERE "Id" = 801;
+            INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES (801, 'Overview', 'A made-up story', TRUE), (801, 'Genres', 'Drama', TRUE);
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (803, 3, 'A Made-Up Book');
+            INSERT INTO "WorkEditions" ("WorkId") VALUES (803);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT 803, 803, "Id" FROM "WorkEditions" WHERE "WorkId" = 803;
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (803, 803, 803, 3);
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES (1, '803.epub', 100, now(), now(), 803);
+            """);
+
+        var (_, body) = await DownloadsPageTests.GetAsync(app, "/library?view=liste", member);
+        Assert.Contains("A made-up story", body);
+        Assert.Contains("Drama", body);
+        Assert.Contains("41 ", body);
+        Assert.Contains("href=\"/Player/801\"", body);
+        Assert.Contains("href=\"/Read/803\"", body);
+        // the tiles carry none of it
+        var (_, tiles) = await DownloadsPageTests.GetAsync(app, "/library", member);
+        Assert.DoesNotContain("A made-up story", tiles);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AnAnonymousPersonSeesNoTitle()
     {
         await using var db = await TestDatabase.CreateAsync();

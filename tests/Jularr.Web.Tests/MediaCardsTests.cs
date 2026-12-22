@@ -11,6 +11,42 @@ public sealed class MediaCardsTests
 {
     private static readonly TextSet De = Texts.Load(typeof(Html).Assembly, typeof(MediaCards).Assembly)["de"];
 
+    private static LibraryItemV1 Title(MediaType type, ProgressStateType progress, string? overview = null, string[]? genres = null, int? runtime = null, int? seasons = null, int? units = null,
+        long? asset = null, MediaAssetType? assetType = null, long? position = null, long? duration = null) =>
+        new(7, type, null, "Made Up", 2020, null, null, MediaStateType.Available, false, MediaAvailabilityState.Available, 1, 1, [], [], progress, 10,
+            overview, genres, runtime, seasons, units, null, asset, assetType, assetType is null || seasons is null ? null : WorkUnitType.Episode, seasons is null ? null : 5, seasons, position, duration, null);
+
+    [Fact]
+    public void ARowShowsWhatIsKnownAndTheKeyThatGoesOn()
+    {
+        var film = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted, "About it", ["Drama", "Crime"], 101, asset: 9, assetType: MediaAssetType.Video), De, false, "/Details/7", null);
+        Assert.Equal(("About it", "Drama, Crime"), (film.Text, film.Genre));
+        Assert.Equal(["1 Std. 41 Min."], film.Facts);
+        Assert.NotNull(film.Primary);
+
+        var series = MediaCards.Item(Title(MediaType.Series, ProgressStateType.InProgress, runtime: 24, seasons: 1, units: 24, asset: 9, assetType: MediaAssetType.Video, position: 780_000, duration: 1_440_000), De, false, "/Details/7", null);
+        Assert.Equal(["24 Min.", "1 Staffel", "24 Folgen"], series.Facts);
+        Assert.Equal("S1 · F5 · noch 11 Min.", series.ProgressText);
+        Assert.NotNull(series.Primary);
+
+        var book = MediaCards.Item(Title(MediaType.Book, ProgressStateType.NotStarted, units: 8, asset: 9, assetType: MediaAssetType.Ebook), De, false, "/Details/7", null);
+        Assert.Equal(["8 Bände"], book.Facts);
+        Assert.NotNull(book.Primary);
+
+        // nothing known: no description, no genre, no fact and no key
+        var bare = MediaCards.Item(Title(MediaType.Movie, ProgressStateType.NotStarted), De, false, "/Details/7", null);
+        Assert.Equal((null, null, null), (bare.Text, bare.Genre, bare.ProgressText));
+        Assert.Empty(bare.Facts);
+        Assert.Null(bare.Primary);
+    }
+
+    [Fact]
+    public void ASelectedCardHasItsBoxAndNoAvailabilityTag()
+    {
+        var card = MediaCards.Card(Title(MediaType.Movie, ProgressStateType.NotStarted), De, false, "/Details/7", null, selected: true);
+        Assert.Equal(("id", "7", true, MediaAvailability.None), (card.SelectName, card.Value, card.Selected, card.Availability));
+    }
+
     [Theory]
     [InlineData(MediaAvailabilityState.Available, MediaAvailability.Have)]
     [InlineData(MediaAvailabilityState.ProfileAudio, MediaAvailability.Have)]
