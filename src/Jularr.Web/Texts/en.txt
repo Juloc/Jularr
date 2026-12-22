@@ -289,6 +289,7 @@ activity.job.maintenance = Housekeeping
 activity.job.mediaimportqueue = Media imports
 activity.job.mediaserversync = Jellyfin and Emby sync
 activity.job.metadatafill = Missing metadata
+activity.job.musicartists = Music artists
 activity.job.operations = Library scans
 activity.job.plexsync = Plex sync
 activity.job.providersync = Provider sync
@@ -871,6 +872,7 @@ schedule.about.catalog = Keeps the local Discover catalog up to date.
 schedule.about.resources = Samples the load of the process for the System page.
 schedule.about.health = Asks every configured service whether it answers. When the database, a storage or a download client does not, the pass fails and Activity tells you; the Dashboard shows the others.
 schedule.about.discovertaste = Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.
+schedule.about.musicartists = Reads the discography and picture of the library's artists from MusicBrainz and Wikimedia, a few at a time, each again after 30 days.
 
 # Naming (NamingPage)
 naming.title = Naming
