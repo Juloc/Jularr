@@ -17,7 +17,7 @@ test("only the own frame without an origin is heard", () => {
 
 test("unknown kinds and wrong types are dropped", () => {
     for (const data of [null, "ready", {}, { kind: "start" }, { kind: "memory", data: "abc" }, { kind: "memory", data: new Uint8Array(4) }, { kind: "memory", data: size(0) },
-        { kind: "state" }, { kind: "paused", paused: "yes" }, { kind: "error", code: "<b>" }]) {
+        { kind: "state" }, { kind: "paused", paused: "yes" }, { kind: "error", code: "<b>" }, { kind: "input", by: "mouse" }]) {
         assert.equal(from(data), null, JSON.stringify(data));
     }
 });
