@@ -40,17 +40,24 @@ struct CardStateBadge: View {
             EmptyView()
         case .missing:
             corner("icloud.and.arrow.down", label: Texts.missing)
-        case .notGerman:
-            corner("character.bubble", label: Texts.notGerman)
+        case .requested:
+            corner("clock", label: Texts.awaiting)
+        case .notInLanguage(let language, _):
+            corner("character.bubble", label: Texts.notIn(language))
         case .nowhere:
             corner("questionmark.circle", label: Texts.nowhere)
         case .searching:
             ProgressView()
                 .onCover()
         case .downloading(let percent):
-            LoadRing(percent: percent)
-                .small()
-                .onCover()
+            if let percent {
+                LoadRing(percent: percent)
+                    .small()
+                    .onCover()
+            } else {
+                ProgressView()
+                    .onCover()
+            }
         }
     }
 
@@ -68,14 +75,25 @@ struct CardStateBadge: View {
 /// The main button's place on a title page. At most one prominent button per page lives here.
 struct MainAction: View {
     let title: Title
+    var requestable = true
     @Environment(AppModel.self) private var model
 
     var body: some View {
         switch title.state {
         case .available:
-            prominent(title.resume == nil ? Texts.play : Texts.resume, symbol: "play.fill") { model.playing = title }
+            prominent(title.resume == nil ? Texts.play : Texts.resume, symbol: "play.fill") { model.play(title) }
         case .missing:
-            prominent(Texts.load, symbol: "icloud.and.arrow.down") { model.load(title) }
+            if requestable {
+                prominent(Texts.load, symbol: "icloud.and.arrow.down") { Task { await model.load(title) } }
+            } else {
+                Label(Texts.missing, systemImage: "icloud.slash")
+            }
+        case .requested:
+            HStack(spacing: 12) {
+                Label(Texts.awaiting, systemImage: "clock")
+                Spacer()
+                cancelButton
+            }
         case .searching:
             HStack(spacing: 12) {
                 ProgressView()
@@ -85,19 +103,26 @@ struct MainAction: View {
             }
         case .downloading(let percent):
             HStack(spacing: 12) {
-                ProgressView(value: Double(percent), total: 100) {
+                if let percent {
+                    ProgressView(value: Double(percent), total: 100) {
+                        Text(Texts.loading)
+                    } currentValueLabel: {
+                        Text(verbatim: "\(percent) %")
+                    }
+                } else {
+                    ProgressView()
                     Text(Texts.loading)
-                } currentValueLabel: {
-                    Text(verbatim: "\(percent) %")
+                    Spacer()
                 }
                 cancelButton
             }
-        case .notGerman:
+        case .notInLanguage(let language, let offered):
             VStack(alignment: .leading, spacing: 10) {
-                Label(Texts.notGerman, systemImage: "character.bubble")
+                Label(Texts.notIn(language), systemImage: "character.bubble")
                 Menu {
-                    Button(Texts.english) { model.load(title) }
-                    Button(Texts.japanese) { model.load(title) }
+                    ForEach(offered, id: \.self) { code in
+                        Button(Texts.loadIn(code)) { Task { await model.chooseLanguage(code, for: title) } }
+                    }
                 } label: {
                     Label(Texts.otherLanguage, systemImage: "globe").frame(maxWidth: .infinity)
                 }
@@ -107,7 +132,7 @@ struct MainAction: View {
         case .nowhere:
             VStack(alignment: .leading, spacing: 10) {
                 Label(Texts.nowhere, systemImage: "questionmark.circle")
-                Button {} label: {
+                Button { Task { await model.notify(title) } } label: {
                     Label(Texts.notify, systemImage: "bell").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -125,7 +150,7 @@ struct MainAction: View {
     }
 
     private var cancelButton: some View {
-        Button(Texts.cancel, systemImage: "xmark") { model.cancel(title) }
+        Button(Texts.cancel, systemImage: "xmark") { Task { await model.cancelLoad(title) } }
             .labelStyle(.iconOnly)
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
