@@ -24,7 +24,8 @@ public sealed class QualitySizesPageTests
             var tag = m.Value;
             string Attr(string name) => System.Text.RegularExpressions.Regex.Match(tag, name + "=\"([^\"]*)\"").Groups[1].Value;
             var n = Attr("name");
-            if (n.Length > 0) fields.Add((n, System.Net.WebUtility.HtmlDecode(Attr("value"))));
+            // the hidden form token stays out: the post "without the token" must carry none, neither as header nor as field
+            if (n.Length > 0 && n != "_token") fields.Add((n, System.Net.WebUtility.HtmlDecode(Attr("value"))));
         }
 
         if (min is not null) fields[fields.FindIndex(f => f.Item1 == "movie-0-min")] = ("movie-0-min", min);
