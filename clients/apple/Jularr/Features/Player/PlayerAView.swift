@@ -21,12 +21,13 @@ struct PlayerAView: View {
 }
 
 /// AVKit has no public place for own buttons on iOS (`contentOverlayView` takes no touches, `contextualActions`
-/// is for TV), so they sit in a view on the player's view and do not fade with the system's controls.
+/// is for TV), so they sit in a view on the player's view and do not fade with the system's controls. They are
+/// stacked high enough to leave the system's own buttons above the time bar free.
 private struct PlayerExtras: View {
     let model: PlayerModel
 
     var body: some View {
-        HStack(spacing: 10) {
+        VStack(alignment: .trailing, spacing: 8) {
             Button(Texts.skipIntro) { model.seek(to: model.position + 85) }
             Button(Texts.nextEpisode, systemImage: "forward.end.fill") { model.seek(to: 0) }
         }
@@ -88,7 +89,7 @@ private struct SystemPlayer: UIViewControllerRepresentable {
             player.view.addSubview(extras.view)
             NSLayoutConstraint.activate([
                 extras.view.trailingAnchor.constraint(equalTo: player.view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
-                extras.view.bottomAnchor.constraint(equalTo: player.view.safeAreaLayoutGuide.bottomAnchor, constant: -64),
+                extras.view.bottomAnchor.constraint(equalTo: player.view.safeAreaLayoutGuide.bottomAnchor, constant: -112),
             ])
             extras.didMove(toParent: player)
         }
