@@ -324,7 +324,7 @@ struct AccountStoreTests {
         for (remoteID, name) in [(Int64(1), "Mira"), (7, "Jonas"), (2, "Ada")] {
             try store.add(server: home, remoteID: remoteID, name: name, token: name)
         }
-        // 7 gives the same number as 1, so the second one moves on; the third keeps its own.
+        // 7 gives the same number as 1, so the second one moves on, and the third one after it.
         #expect(store.accounts.colorIndices(of: 6) == [1, 2, 3])
         try store.add(server: home, remoteID: nil, name: "Ben", token: "b")
         let indices = store.accounts.colorIndices(of: 6)
