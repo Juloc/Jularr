@@ -153,13 +153,17 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
         var back = _query.Href + "#" + id;
         var state = release.State(_today);
         var reads = e.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
-        return new MediaCard(e.Title, MediaCards.DetailsHref(e.WorkId) + "?from=" + Uri.EscapeDataString(_query.Href))
+        var details = MediaCards.DetailsHref(e.WorkId) + "?from=" + Uri.EscapeDataString(_query.Href);
+        var asks = state == MediaAvailability.Requestable;
+        var posts = asks && e.MediaTypeId != MediaType.Game;
+        return new MediaCard(e.Title, details)
         {
             Id = id, Image = MediaCards.Image(e.PosterUrl), Kind = MediaCards.KindWord(_texts, e.MediaTypeId, e.MediaSubtypeId), KindIcon = MediaCards.KindIcon(e.MediaTypeId, e.MediaSubtypeId), KindAsIcon = true,
             Year = release.Unit(_texts) ?? MediaCards.KindWord(_texts, e.MediaTypeId, e.MediaSubtypeId), Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second), Availability = state,
-            CoverHref = e.MediaAssetId is { } file ? (reads ? "/Read/" : "/Player/") + file.ToString(CultureInfo.InvariantCulture) : null, OverlayIcon = reads ? Ic.Book : "play",
-            CoverPost = state == MediaAvailability.Requestable ? (CalendarRequestPage.Door(e.WorkId), [("back", back)]) : null,
-            CoverKey = state == MediaAvailability.Requestable ? "media.cover.request" : "media.cover.play",
+            // a game is requested for one of its platforms, which is chosen on its details
+            CoverHref = e.MediaAssetId is { } file ? (reads ? "/Read/" : "/Player/") + file.ToString(CultureInfo.InvariantCulture) : asks && !posts ? details : null, OverlayIcon = reads ? Ic.Book : "play",
+            CoverPost = posts ? (CalendarRequestPage.Door(e.WorkId), [("back", back)]) : null,
+            CoverKey = asks ? "media.cover.request" : "media.cover.play",
             Heart = new MediaHeart(FavoriteHeartPage.Door(e.WorkId), e.IsWatchlisted, ("back", back)),
         };
     }
@@ -187,6 +191,9 @@ public sealed class CalendarRequestPage(BaseSessionBridge bridge, ReadAuthentica
             if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
             await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale), c.Ct);
         }
+        // the request rules refuse: a medium that is blocked, or too many requests in the rule's days
+        catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "calendar." + e.Code); }
+        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
         catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "Requests are off.")); }
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
         return PageResult.Redirect(back, "calendar.requested");
