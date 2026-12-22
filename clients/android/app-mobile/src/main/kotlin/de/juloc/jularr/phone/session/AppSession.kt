@@ -117,14 +117,27 @@ internal class AppSession(private val context: Context, private val scope: Corou
         }
         account.unreachable = account.capabilities == null
         quietly {
-            account.profile.profiles().firstOrNull()?.displayName?.let {
-                account.name = it
-                device.nameAccount(account.accountKey, it)
+            val profile = account.profile.profiles().firstOrNull() ?: return@quietly
+            account.name = profile.displayName
+            withContext(Dispatchers.IO) {
+                device.nameAccount(account.accountKey, profile.displayName)
+                // The account's own profile says who it is: pairing the same person again leaves one entry.
+                if (profile.isOwned) keepOneSlot(account, profile.id)
             }
+            account.colorIndex = accounts().indexOfFirst { it.id == account.accountKey }.coerceAtLeast(0)
         }
         quietly {
             val texts = account.profile.texts(Texts.PREFIX)
             if (texts.texts.isNotEmpty()) Texts.replace(context, texts.locale, texts.texts)
+        }
+    }
+
+    /** Drops other slots of the same user, with what was kept on the phone for them. */
+    private fun keepOneSlot(account: CurrentAccount, userId: Long) {
+        device.identifyAccount(account.accountKey, userId).forEach {
+            val key = accountFileKey(account.origin, it)
+            homeSnapshots.delete(key)
+            recentSearches.forget(key)
         }
     }
 

@@ -116,6 +116,8 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
     fun leaveAccounts() = openAccount(session.current?.capabilities)
 
     fun chooseAccount(id: String) {
+        // The list on screen may still name a slot that was since merged into the one in use.
+        if (session.accounts().none { it.id == id }) return leaveAccounts()
         session.close()
         session.device.selectAccount(id)
         route()
