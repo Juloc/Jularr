@@ -289,6 +289,7 @@ activity.job.maintenance = Aufräumen
 activity.job.mediaimportqueue = Medienimporte
 activity.job.mediaserversync = Jellyfin- und Emby-Abgleich
 activity.job.metadatafill = Fehlende Metadaten
+activity.job.musicartists = Interpreten
 activity.job.operations = Bibliotheksscans
 activity.job.plexsync = Plex-Abgleich
 activity.job.providersync = Anbieter-Abgleich
@@ -871,6 +872,7 @@ schedule.about.catalog = Hält den lokalen Discover-Katalog aktuell.
 schedule.about.resources = Misst die Auslastung des Prozesses für die Systemseite.
 schedule.about.health = Fragt jeden eingerichteten Dienst, ob er antwortet. Antworten die Datenbank, ein Speicher oder ein Download-Client nicht, schlägt der Lauf fehl und die Aktivität meldet es; die übrigen zeigt das Dashboard.
 schedule.about.discovertaste = Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest.
+schedule.about.musicartists = Lädt Diskografie und Bild der Interpreten der Bibliothek von MusicBrainz und Wikimedia, einige auf einmal, jeden nach 30 Tagen erneut.
 
 # Naming (NamingPage)
 naming.title = Benennung
