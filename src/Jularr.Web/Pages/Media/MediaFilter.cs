@@ -49,13 +49,14 @@ public sealed record MediaFilter
 
         var have = Has(MediaFilterParts.Availability) ? c.Query("have") : null;
         var progress = Has(MediaFilterParts.Progress) ? c.Query("progress") : null;
-        var not = Many(MediaFilterParts.Genres, "genre_not", 200);
+        string[] ForAll(string name) => [.. Many(MediaFilterParts.Genres, name, 200).Where(word => !GenreWords.IsAdult(word))];
+        var not = ForAll("genre_not");
         return new MediaFilter
         {
             Parts = parts, HereIsDefault = hereIsDefault,
             Have = have == "mine" || have == "da" && !hereIsDefault ? have : "",
             // a genre sent both ways counts as without
-            Genres = [.. Many(MediaFilterParts.Genres, "genre", 200).Except(not, StringComparer.Ordinal)], NotGenres = not,
+            Genres = [.. ForAll("genre").Except(not, StringComparer.Ordinal)], NotGenres = not,
             Sound = Many(MediaFilterParts.Sound, "ton", 16), Subtitles = Many(MediaFilterParts.Subtitles, "sub", 16),
             YearFrom = Number(MediaFilterParts.Years, "yfrom", FirstYear, 2200), YearTo = Number(MediaFilterParts.Years, "yto", FirstYear, 2200),
             RatingFrom = Number(MediaFilterParts.Rating, "rmin", 1, 10),
@@ -107,10 +108,10 @@ public sealed record MediaFilter
             sections.Add(new("have", "mediafilter.availability", new FormSegmented("have", "mediafilter.availability", state, choices, Have)));
         }
 
-        var all = genres.Union(Genres).Union(NotGenres).ToArray();
+        var all = genres.Union(Genres).Union(NotGenres).Where(word => !GenreWords.IsAdult(word)).ToArray();
         if (Parts.HasFlag(MediaFilterParts.Genres) && all.Length > 0)
             sections.Add(new("genres", "mediafilter.genres",
-                new FilterGroup("genre", "mediafilter.genres", [.. all.Select(g => new FilterOption(g, null, Genres.Contains(g), g, Not: NotGenres.Contains(g)))], Multi: true, Tri: true)));
+                new FilterGroup("genre", "mediafilter.genres", [.. all.Select(g => new FilterOption(g, GenreWords.TextKey(g), Genres.Contains(g), GenreWords.TextKey(g) is null ? g : null, Not: NotGenres.Contains(g)))], Multi: true, Tri: true)));
 
         var languages = new List<IComponent>(2);
         void Language(MediaFilterParts part, string name, string label, IReadOnlyList<string> offered, string[] chosen)
@@ -143,8 +144,8 @@ public sealed record MediaFilter
         void Add(string words, MediaFilter without) => chips.Add(new Chip(href(without), null, On: true, Text: words, IconName: Ic.X));
 
         if (Have.Length > 0) Add(Plain(Have == "mine" ? "mediafilter.mine" : "mediafilter.here"), this with { Have = "" });
-        foreach (var g in Genres) Add(g, this with { Genres = [.. Genres.Where(x => x != g)] });
-        foreach (var g in NotGenres) Add(Plain("mediafilter.without").Replace("{name}", g, StringComparison.Ordinal), this with { NotGenres = [.. NotGenres.Where(x => x != g)] });
+        foreach (var g in Genres) Add(GenreWords.Shown(texts, g), this with { Genres = [.. Genres.Where(x => x != g)] });
+        foreach (var g in NotGenres) Add(Plain("mediafilter.without").Replace("{name}", GenreWords.Shown(texts, g), StringComparison.Ordinal), this with { NotGenres = [.. NotGenres.Where(x => x != g)] });
         foreach (var l in Sound) Add(Plain("mediafilter.sound") + ": " + LanguageName(l), this with { Sound = [.. Sound.Where(x => x != l)] });
         foreach (var l in Subtitles) Add(Plain("mediafilter.subtitles") + ": " + LanguageName(l), this with { Subtitles = [.. Subtitles.Where(x => x != l)] });
         if (YearFrom is { } from) Add(Plain("mediafilter.year_from").Replace("{year}", Text(from), StringComparison.Ordinal), this with { YearFrom = null });

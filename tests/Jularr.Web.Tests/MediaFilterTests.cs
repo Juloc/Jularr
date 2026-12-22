@@ -27,7 +27,7 @@ public sealed class MediaFilterTests
         Assert.Equal(all.Length + 1, chips.Length);
         for (var i = 0; i < all.Length; i++) Assert.Equal(all.Where((_, at) => at != i), chips[i].Href.Split('&'));
         Assert.Equal("", chips[^1].Href);
-        Assert.Equal("Ohne Comedy", chips[3].Text);
+        Assert.Equal("Ohne Komödie", chips[3].Text);
         Assert.Empty(Full.Cleared.Chips(De, Address));
     }
 

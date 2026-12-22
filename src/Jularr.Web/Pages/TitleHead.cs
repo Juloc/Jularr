@@ -62,7 +62,7 @@ public static partial class TitleHead
     {
         yield return new MediaTag(MediaCards.KindWord(texts, work.MediaTypeId, work.MediaSubtypeId));
         if (work.ReleaseYear is { } year) yield return new MediaTag(year.ToString(CultureInfo.InvariantCulture));
-        if (work.Genres?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() is { } genre) yield return new MediaTag(genre);
+        if (work.Genres?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(word => !GenreWords.IsAdult(word)) is { } genre) yield return new MediaTag(GenreWords.Shown(texts, genre));
         if (work.MediaTypeId == MediaType.Movie && work.RuntimeMinutes is > 0 and { } minutes) yield return new MediaTag(Length(texts, minutes));
         else if (MediaCards.UnitFact(texts, work.MediaTypeId, episodes > 0 ? episodes : work.MonitoredUnits) is [{ } size]) yield return new MediaTag(size);
         if (work.Rating is > 0 and { } rating) yield return new MediaTag(rating.ToString("0.0", CultureInfo.GetCultureInfo(texts.Language)), Catalog(work.RatingSource), Ic.Star);
