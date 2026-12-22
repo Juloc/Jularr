@@ -1447,6 +1447,7 @@ logs.source.application = Application
 logs.empty = No messages
 logs.empty_text = Nothing matches these filters.
 # the readable words of a log message (the error of a failed job, the kind of a media event)
+logs.error.unknown = Failed with an error that has no description
 logs.error.not-found = The requested resource was not found.
 logs.error.provider-unavailable = The external provider is currently unavailable.
 logs.error.database-busy = The database is busy right now. Please reload in a few seconds.
