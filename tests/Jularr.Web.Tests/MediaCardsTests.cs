@@ -64,7 +64,7 @@ public sealed class MediaCardsTests
     public void ALongDescriptionEndsAtASentenceOrAWholeWord()
     {
         Assert.Equal("One two.", MediaCards.Short(" One\ntwo. ", 20));
-        Assert.Equal("The first sentence is here.", MediaCards.Short("The first sentence is here. The second one goes on and on.", 40));
+        Assert.Equal("The first sentence is here.", MediaCards.Short("The first sentence is here. The second one goes on and on.", 38));
         Assert.Equal("Words without an end that go…", MediaCards.Short("Words without an end that go, on and on", 31));
         Assert.Equal("A version 2.5 of the thing with…", MediaCards.Short("A version 2.5 of the thing with more words", 34));
     }

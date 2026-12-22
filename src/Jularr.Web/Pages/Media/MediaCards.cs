@@ -219,7 +219,7 @@ public static class MediaCards
         };
     }
 
-    /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than half of it, else cut with "…".</summary>
+    /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than two thirds of it, else cut with "…".</summary>
     public static string Short(string text, int longest)
     {
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
@@ -227,7 +227,7 @@ public static class MediaCards
         var cut = text[..(longest + 1)];
         var end = cut.LastIndexOfAny(['.', '!', '?']);
         while (end > 0 && end + 1 < cut.Length && cut[end + 1] != ' ') end = cut.LastIndexOfAny(['.', '!', '?'], end - 1);
-        if (end > longest / 2 && end < longest) return cut[..(end + 1)];
+        if (end > longest * 2 / 3 && end < longest) return cut[..(end + 1)];
         var word = cut.LastIndexOf(' ');
         return cut[..(word > 0 ? word : longest)].TrimEnd(' ', ',', ';', ':', '-', '–') + "…";
     }
