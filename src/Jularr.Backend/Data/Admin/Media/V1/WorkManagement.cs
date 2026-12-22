@@ -13,8 +13,9 @@ namespace Jularr.Backend.Data.Admin.Media.V1
     public sealed class WorkManagementUnitV1 : BaseResponse
     {
         public WorkManagementUnitV1(long id, long? parentWorkUnitId, WorkUnitType workUnitTypeId, decimal number, string? title, DateOnly? releasedOn, bool isMonitored, WorkUnitStatus workUnitStatusId,
-            int? absoluteNumber = null, decimal? aniListNumber = null, int? discNumber = null)
+            int? absoluteNumber = null, decimal? aniListNumber = null, int? discNumber = null, long? durationMs = null)
         {
+            DurationMs = durationMs;
             DiscNumber = discNumber;
             AbsoluteNumber = absoluteNumber;
             AniListNumber = aniListNumber;
@@ -59,6 +60,10 @@ namespace Jularr.Backend.Data.Admin.Media.V1
         // The disc of an album's track.
         [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.DiscNumber), false)]
         public int? DiscNumber { get; }
+
+        // A song's length as MusicBrainz knows it.
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.DurationMs), false)]
+        public long? DurationMs { get; }
 
         // The number the episode has in its AniList entry, when its season is mapped to one.
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]

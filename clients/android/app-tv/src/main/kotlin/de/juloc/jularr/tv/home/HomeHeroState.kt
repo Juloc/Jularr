@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import de.juloc.jularr.tv.tvMotion
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -75,10 +76,10 @@ internal class HomeHeroState {
             backdropTo = target
             mix.snapTo(0f)
             coroutineScope {
-                launch { mix.animateTo(1f, tween(FADE_MILLIS)) }
-                textAlpha.animateTo(0f, tween(FADE_MILLIS / 2))
+                launch { mix.animateTo(1f, tvMotion(tween(FADE_MILLIS))) }
+                textAlpha.animateTo(0f, tvMotion(tween(FADE_MILLIS / 2)))
                 shown = target
-                textAlpha.animateTo(1f, tween(FADE_MILLIS / 2))
+                textAlpha.animateTo(1f, tvMotion(tween(FADE_MILLIS / 2)))
             }
             settled = target
             backdropFrom = target

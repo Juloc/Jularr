@@ -6124,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "プロフィールごとに、1冊につきしおりは最大200件まで保存できます。"
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "1つのゲームに保存できるステートは30個までです。先に1つ削除してください。"
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "これらのユニットはすでに別のセクションに属しています。"

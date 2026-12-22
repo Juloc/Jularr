@@ -6,8 +6,8 @@ package de.juloc.jularr.tv
  * Never conflate WorkId, WorkUnitId or MediaAssetId.
  */
 internal enum class TvV1CatalogPage {
-    Home, Search, Discover, Library, Watchlist, Settings, Statistics, Sessions, ProfileSelect,
-    Details, Episode, Credits, Person, MovieEditions, PlaybackPending, Player,
+    Home, Search, Discover, Library, Watchlist, Settings, Statistics, Sessions,
+    Details, Episode, Person, MovieEditions, PlaybackPending, Player,
 }
 
 internal data class TvV1NavigationEntry(
@@ -61,11 +61,11 @@ internal object TvV1Navigation {
             TvV1CatalogPage.Discover -> TvV1CatalogPage.Search
             TvV1CatalogPage.MovieEditions, TvV1CatalogPage.PlaybackPending,
             TvV1CatalogPage.Player -> TvV1CatalogPage.Details
-            TvV1CatalogPage.Episode, TvV1CatalogPage.Credits -> TvV1CatalogPage.Details
-            TvV1CatalogPage.Person -> TvV1CatalogPage.Credits
+            TvV1CatalogPage.Episode -> TvV1CatalogPage.Details
+            TvV1CatalogPage.Person -> TvV1CatalogPage.Details
             TvV1CatalogPage.Statistics -> TvV1CatalogPage.Settings
             TvV1CatalogPage.Sessions -> TvV1CatalogPage.Settings
-            TvV1CatalogPage.Details, TvV1CatalogPage.ProfileSelect,
+            TvV1CatalogPage.Details,
             TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist,
             TvV1CatalogPage.Settings -> TvV1CatalogPage.Home
         }

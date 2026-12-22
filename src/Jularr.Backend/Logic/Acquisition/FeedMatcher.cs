@@ -1,5 +1,6 @@
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Integrations.Data.Newznab;
 
 namespace Jularr.Backend.Logic.Acquisition
 {
@@ -58,6 +59,12 @@ namespace Jularr.Backend.Logic.Acquisition
         // which their judges tell apart.
         internal static MediaType[] ReadMediaTypes(FeedEntry entry, ReleaseInfo parsed)
         {
+            // An audiobook release is no album; nothing wanted takes one yet.
+            if (entry.Category == NewznabItem.AudiobookCategory)
+            {
+                return [];
+            }
+
             switch (entry.Category / 1000)
             {
                 case 2:

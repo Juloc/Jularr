@@ -58,7 +58,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     leaf."WorkId",
                     count(*)::integer AS "Total",
                     count(*) FILTER (WHERE unitProgress."IsCompleted")::integer AS "Done",
-                    count(*) FILTER (WHERE NOT unitProgress."IsCompleted" AND (coalesce(unitProgress."PositionMs", 0) > 0 OR coalesce(unitProgress."Progression", 0) > 0))::integer AS "Started"
+                    count(*) FILTER (WHERE leaf."WorkUnitTypeId" <> 5 AND NOT unitProgress."IsCompleted" AND (coalesce(unitProgress."PositionMs", 0) > 0 OR coalesce(unitProgress."Progression", 0) > 0))::integer AS "Started"
                 FROM
                     "WorkUnits" AS leaf
                     LEFT JOIN "MediaProgress" AS unitProgress ON unitProgress."ProfileId" = @ProfileId AND unitProgress."WorkId" = leaf."WorkId" AND unitProgress."WorkUnitId" = leaf."Id"
@@ -82,7 +82,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 SELECT
                     count(*)::integer AS "Total",
                     count(*) FILTER (WHERE unitProgress."IsCompleted")::integer AS "Done",
-                    count(*) FILTER (WHERE NOT unitProgress."IsCompleted" AND (coalesce(unitProgress."PositionMs", 0) > 0 OR coalesce(unitProgress."Progression", 0) > 0))::integer AS "Started"
+                    count(*) FILTER (WHERE leaf."WorkUnitTypeId" <> 5 AND NOT unitProgress."IsCompleted" AND (coalesce(unitProgress."PositionMs", 0) > 0 OR coalesce(unitProgress."Progression", 0) > 0))::integer AS "Started"
                 FROM
                     "WorkUnits" AS leaf
                     LEFT JOIN "MediaProgress" AS unitProgress ON unitProgress."ProfileId" = @ProfileId AND unitProgress."WorkId" = leaf."WorkId" AND unitProgress."WorkUnitId" = leaf."Id"

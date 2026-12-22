@@ -243,6 +243,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                         visible."ProfileId" = @ProfileId
                         AND NOT visible."IsHidden"
                         AND visible."WorkId" = ANY(ARRAY(SELECT started."WorkId" FROM started UNION SELECT finished."WorkId" FROM finished))
+                        -- A song is never gone on with here; its queue keeps the place.
+                        AND NOT EXISTS (SELECT 1 FROM "Works" AS music WHERE music."Id" = visible."WorkId" AND music."MediaTypeId" = 6)
                 ), playable AS MATERIALIZED (
                     SELECT DISTINCT ON (candidate."WorkId", candidate."WorkUnitId")
                         candidate."Id",

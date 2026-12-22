@@ -62,17 +62,39 @@ internal class SearchRepository(
         if (!canRead) throw SearchException(SearchError.NotAllowed)
         coroutineScope {
             val text = query.trim()
-            val own = async { if (text.isEmpty()) emptyList() else libraryCards(text) }
+            val own = async { if (text.isEmpty()) emptyList() else libraryCards(text, filters.type) }
             val marks = async { knownLanguages() }
             val found = if (text.isEmpty()) browse(filters, page, options) else textSearch(text, filters, page, own.await())
             val known = marks.await() + byWork(own.await())
-            SearchPage(found.cards.map { mark(it, known) }, found.hasMore)
+            found.copy(cards = found.cards.map { mark(it, known) })
         }
     }
 
     private suspend fun browse(filters: SearchFilters, page: Int, options: Map<SearchScope, SearchOptions>): SearchPage = coroutineScope {
-        val parts = answered(SearchLogic.scopesFor(filters, options).map { scope -> async { runCatching { scopePage(scope, filters, page) } } }.awaitAll())
+        val answers = SearchLogic.scopesFor(filters, options).map { scope -> async { runCatching { scopePage(scope, filters, page) } } }.awaitAll()
+        if (answers.isNotEmpty() && answers.all { it.isFailure }) {
+            val own = ownTitles(filters, page)
+            if (own.cards.isNotEmpty()) {
+                answered(answers, enough = true) // Still throws when the account is no longer signed in.
+                return@coroutineScope own
+            }
+        }
+        val parts = answered(answers)
         SearchPage(SearchLogic.merge(parts, filters.effectiveSort), parts.any { it.isNotEmpty() })
+    }
+
+    /** The library as the answer to an empty search while no catalog outside answers. It knows no genre ids and no countries. */
+    private suspend fun ownTitles(filters: SearchFilters, page: Int): SearchPage {
+        if (filters.genre != null || filters.country != null) return SearchPage(emptyList(), false)
+        val slice = try {
+            flow.videoPage(page, null, filters.type)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            return SearchPage(emptyList(), false)
+        }
+        val cards = SearchLogic.inYear(slice.items.mapNotNull(::libraryCard), filters.year)
+        return SearchPage(SearchLogic.sorted(cards, filters.effectiveSort), slice.hasMore, onlyOwn = true)
     }
 
     private suspend fun scopePage(scope: SearchScope, filters: SearchFilters, page: Int): List<HomeCard> {
@@ -105,9 +127,14 @@ internal class SearchRepository(
         } else null
         val own = if (page == 1) library.filter { type.includes(it.format) } else emptyList()
         val videoAnswer = video?.await()
-        val outside = answered(listOfNotNull(videoAnswer, anime?.await()), enough = own.isNotEmpty())
+        val answers = listOfNotNull(videoAnswer, anime?.await())
+        val outside = answered(answers, enough = own.isNotEmpty())
         val joined = SearchLogic.withLibraryFirst(own, outside, filters.effectiveSort)
-        SearchPage(SearchLogic.inYear(joined, filters.year), videoAnswer?.getOrNull().orEmpty().isNotEmpty())
+        SearchPage(
+            SearchLogic.inYear(joined, filters.year),
+            videoAnswer?.getOrNull().orEmpty().isNotEmpty(),
+            onlyOwn = answers.isNotEmpty() && answers.all { it.isFailure },
+        )
     }
 
     /** One catalog that fails does not hide what the others found; only when nothing answered is it an error. */
@@ -130,8 +157,8 @@ internal class SearchRepository(
     private fun byWork(cards: List<HomeCard>): Map<Long, HomeCard> =
         cards.mapNotNull { card -> (card.target as? HomeTarget.Work)?.let { it.workId to card } }.toMap()
 
-    private suspend fun libraryCards(text: String?): List<HomeCard> = try {
-        flow.videoPage(1, text).items.mapNotNull(::libraryCard)
+    private suspend fun libraryCards(text: String?, type: TvContentFilter = TvContentFilter.ALL): List<HomeCard> = try {
+        flow.videoPage(1, text, type).items.mapNotNull(::libraryCard)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {

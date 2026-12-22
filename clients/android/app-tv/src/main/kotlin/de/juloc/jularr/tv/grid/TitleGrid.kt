@@ -106,6 +106,9 @@ internal fun TitleGrid(
     header: @Composable () -> Unit,
     /** Drawn over the page, given where the page begins on the screen (a pill's menu). */
     overlay: @Composable BoxScope.(Offset) -> Unit = {},
+    /** The card menu offers to load a missing title, on the pages that pass [onLoad]. */
+    canRequest: Boolean = false,
+    onLoad: (workId: Long, andPlay: Boolean) -> Unit = { _, _ -> },
 ) {
     val cards = content.cards
     val scope = rememberCoroutineScope()
@@ -151,7 +154,7 @@ internal fun TitleGrid(
     TvGridLoadMoreNearEnd(gridState, onLoadMore.takeIf { content.canLoadMore }, SearchDimens.LoadMoreLead)
     BackHandler(enabled = inGrid && focusedIndex > 0) { scope.launch { focusCard(0) } }
 
-    val menu = rememberHomeMenu(onOpen, onPlay, onToggleRemembered, {}) { }
+    val menu = rememberHomeMenu(onOpen, onPlay, onToggleRemembered, {}, {}, onLoad)
     val heldKey = menu.current?.card?.key
 
     Box(
@@ -230,6 +233,7 @@ internal fun TitleGrid(
                     }
                     actions.onRemember(card)
                 }),
+                canRequest,
             )
         }
     }

@@ -3,6 +3,9 @@ package de.juloc.jularr.tv.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.juloc.jularr.tv.TvContentFilter
+import de.juloc.jularr.tv.request.TvRequestsStore
+import de.juloc.jularr.tv.request.withRequest
+import de.juloc.jularr.tv.request.withRequests
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -29,8 +32,10 @@ internal class HomeViewModel(
     private val io: CoroutineDispatcher,
     scope: CoroutineScope,
     preloaded: HomeSnapshotPreload? = null,
+    /** The profile's requests; the page on screen keeps them fresh. */
+    val requests: TvRequestsStore? = null,
 ) : ViewModel(scope) {
-    private val mutableState = MutableStateFlow(HomeUiState(canRemember = repository.canRemember))
+    private val mutableState = MutableStateFlow(HomeUiState(canRemember = repository.canRemember, canRequest = repository.canRequest))
     private val unauthorizedEvents = Channel<Unit>(Channel.CONFLATED)
     private var data = HomeData()
     private var nextPage: Int? = null
@@ -59,6 +64,16 @@ internal class HomeViewModel(
             known.data?.let { data = it; publish() }
         }
         load()
+        requests?.let { store ->
+            viewModelScope.launch {
+                store.cards.collect {
+                    if (data.requested != it) {
+                        data = data.copy(requested = it)
+                        publish()
+                    }
+                }
+            }
+        }
     }
 
     fun setFilter(filter: TvContentFilter) {
@@ -152,7 +167,7 @@ internal class HomeViewModel(
     private suspend fun showSnapshot() {
         val snapshot = withContext(io) { snapshots.read(accountKey) } ?: return
         if (data.layout != null || closed) return
-        data = snapshot
+        data = snapshot.copy(requested = data.requested)
         publish()
     }
 
@@ -195,9 +210,9 @@ internal class HomeViewModel(
     /** The heroes are chosen again while Home is still loading or when a filter changes, and stay put otherwise (their marks still follow). */
     private fun publish(newHero: Boolean = false) {
         val before = heroes.map { it.target }
-        val marked = data.withMarks()
+        val marked = data.withMarks().withRequests()
         mutableState.update {
-            heroes = if (newHero || heroes.isEmpty() || !loaded) HomeRows.heroes(marked, it.filter) else heroes.map(data.marker())
+            heroes = if (newHero || heroes.isEmpty() || !loaded) HomeRows.heroes(marked, it.filter) else heroes.map(data.marker()).map { card -> card.withRequest(data.requested) }
             it.copy(
                 heroes = heroes,
                 rows = HomeRows.build(marked, it.filter),

@@ -197,10 +197,6 @@ def check():
               f"{len(detail['chapters'])} chapters, {len(detail['parts'])} parts, {length:.0f} s, {names}")
 
         status, headers, data = owner.send("GET", detail["audiobook"]["coverUrl"])
-        if part_count > 1:
-            # The cover is the picture inside the first part, else the book's poster (docs/plans/audiobooks.md): a cover.jpg beside the parts is not read.
-            point(f"{recording['title']} ({narrator}): no cover, since nothing is embedded and a cover.jpg is not read", status == 404, str(status))
-            continue
         picture = status == 200 and headers.get("content-type", "").startswith("image/")
         point(f"{recording['title']} ({narrator}): cover", picture, f"{status} {headers.get('content-type', '')} {len(data)} bytes")
         if picture and headers.get("etag"):

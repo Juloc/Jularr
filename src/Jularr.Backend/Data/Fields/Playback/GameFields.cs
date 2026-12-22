@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Enums.Field;
 using Jularr.Backend.Data.Enums.Playback;
 using NpgsqlTypes;
 
@@ -15,5 +16,17 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly IntArrayField EmulatedPlatforms = new() { Minimum = 1 };
         public static readonly BoolField IsEmulated = new();
         public static readonly BoolField NeedsBios = new();
+        public static readonly LongField GameSaveId = new() { Minimum = 1 };
+        public static readonly LongField EntryId = new() { Minimum = 1 };
+        public static readonly LongField Revision = new() { Minimum = 0 };
+        public static readonly StringField SaveName = new(NpgsqlDbType.Varchar) { MaximumLength = 80, Trim = true, Format = StringFormat.SingleLine };
+        public static readonly ByteArrayField Picture = new() { MinimumLength = 1, MaximumLength = 512 * 1024 };
+        public static readonly BoolField IsCurrent = new();
+        public static readonly BoolField IsAutomatic = new();
+        public static readonly BoolField IsSame = new();
+        public static readonly BoolField HasPicture = new();
+        public static readonly IntField SizeBytes = new() { Minimum = 1 };
+        public static readonly DateTimeField CreatedAt = new();
+        public static readonly IntField Limit = new() { Minimum = 1 };
     }
 }
