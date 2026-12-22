@@ -36,6 +36,9 @@ android {
         }
     }
 
+    // The native subtitle library is packed: the TV downloads each update itself, and unpacked it would double the APK.
+    packaging { jniLibs { useLegacyPackaging = true } }
+
     buildTypes {
         getByName("debug") {
             // TVs are ARM; the preview also runs on an x86_64 emulator.
