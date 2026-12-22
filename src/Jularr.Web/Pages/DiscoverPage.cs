@@ -134,7 +134,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog, IServiceProvider services) : Page
 {
     public const string Route = DiscoverQuery.Route;
-    private const int Heroes = 4, Top = 10, RowLength = 20;
+    private const int Heroes = 4, Top = 10, RowLength = 20, FirstCovers = 4;
     private const string SheetId = "filter";
 
     private DiscoverQuery _query = null!;
@@ -163,6 +163,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
             // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
             await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
+            MediaCards.Preload(c.Request.HttpContext, _hero.Count > 0
+                ? [MediaCards.Image(_hero[0].BackdropUrl, MediaCards.BannerWidth), MediaCards.Image(_hero[0].PosterUrl, MediaCards.PosterWidth)]
+                : _titles.Take(FirstCovers).Select(x => MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth)));
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
@@ -343,7 +346,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var genres = x.Genres ?? GenreWords.Of(x.GenreIds);
         return new MediaHero(x.Title, "")
         {
-            Compact = true, Image = MediaCards.Image(x.BackdropUrl, 1280), Poster = card.Image,
+            Compact = true, Image = MediaCards.Image(x.BackdropUrl, MediaCards.BannerWidth), Poster = card.Image,
             Rating = x.Rating is > 0 and { } rating ? MediaCards.OneDecimal(_texts, rating) : null,
             Facts = [.. new[] { card.Kind, card.Year }.OfType<string>(), .. GenreWords.Shown(_texts, genres).Take(3)],
             Primary = MediaCards.Primary(x) ?? new LinkButton(MediaCards.DetailsHref(x.Id), "explore.details", true),

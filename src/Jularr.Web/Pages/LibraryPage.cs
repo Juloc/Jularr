@@ -104,6 +104,8 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted ? continueReader : null, options);
+        if (_titles is { } titles)
+            MediaCards.Preload(c.Request.HttpContext, titles.Started.Select(x => x.PosterUrl).Concat(titles.Items.Select(x => x.PosterUrl)).Take(4).Select(url => MediaCards.Image(url, MediaCards.PosterWidth)));
     }
 
     public override void Define(PageBody page)

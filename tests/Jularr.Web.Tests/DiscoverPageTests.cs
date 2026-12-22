@@ -52,6 +52,26 @@ public sealed class DiscoverPageTests
     }
 
     [Fact]
+    public async Task TheFirstBannerIsNamedInTheHeadOfTheAnswerSoTheBrowserFetchesItFirst()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending);
+        await using var owner = app;
+
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/discover");
+        request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JularrWebHost.AppIdValue), false) + "=" + member);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(
+            ["</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901-wide.jpg&w=1280>; rel=preload; as=image; fetchpriority=high",
+             "</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901.jpg&w=500>; rel=preload; as=image; fetchpriority=high"],
+            response.Headers.GetValues("Link"));
+        // the address in the head is the one of the picture on the page: another one would be fetched twice
+        Assert.Contains("901-wide.jpg&amp;w=1280\"", await response.Content.ReadAsStringAsync());
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AMediumShowsOnlyItsTitles()
     {
         await using var db = await TestDatabase.CreateAsync();

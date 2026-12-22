@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
+using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Web.Pages;
 
@@ -26,8 +27,16 @@ public static class MediaCards
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? CoverPaths.External(url, width) : null;
     }
 
+    /// <summary>Names the pictures a person sees first in the answer's head (<c>Link: rel=preload</c>), so the browser fetches them with the style sheet and before every other picture, not after the page is laid out. Few, else none is first.</summary>
+    public static void Preload(HttpContext http, IEnumerable<string?> images)
+    {
+        foreach (var image in images.OfType<string>().Distinct(StringComparer.Ordinal))
+            http.Response.Headers.Append("Link", "<" + image + ">; rel=preload; as=image; fetchpriority=high");
+    }
+
     // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
-    private const int PosterWidth = 500;
+    internal const int PosterWidth = 500;
+    internal const int BannerWidth = 1280;
 
     /// <summary>The tag of a title: the state of the data as the base's availability, with the share (Partial) and the count (more than one unit monitored). A missing title the person has not requested can be requested.</summary>
     public static (MediaAvailability Availability, int? Percent, (int Have, int Of)? Count) Availability(MediaAvailabilityState state, MediaStateType? requestState, int available, int monitored)
