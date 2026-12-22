@@ -245,7 +245,7 @@ namespace Jularr.Backend.Tests
         {
             using var folder = new LibraryTests.TemporaryDirectory();
             var cs = TestPostgres.ResolveConnectionString(nameof(Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside));
-            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 97).ToArray()).StartAsync(CancellationToken.None);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 98).ToArray()).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Example Book'), (502, 1, 'Example Film');
                 INSERT INTO "WantedItems" ("Id", "WorkId", "IsPaused") VALUES (1, 501, TRUE), (2, 502, FALSE);
