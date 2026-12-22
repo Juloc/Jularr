@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace Jularr.Backend.Logic.Media
 {
     // What a dump's or a file's name says about its release, as the No-Intro lists write it: "Name (USA, Europe) (En,De) (Rev 1)".
-    public sealed record GameRelease(string[] Regions, string[] Languages, string? Revision);
+    internal sealed record GameRelease(string[] Regions, string[] Languages, string? Revision);
 
-    public static partial class GameRomName
+    internal static partial class GameRomName
     {
         private static readonly HashSet<string> Regions = ["World", "USA", "Europe", "Japan", "Germany", "France", "Spain", "Italy", "Australia", "Brazil", "Korea", "China", "Asia", "Netherlands", "Sweden", "Canada", "UK"];
 
