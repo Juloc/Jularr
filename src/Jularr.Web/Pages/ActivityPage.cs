@@ -115,7 +115,7 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
     internal static void RunningRow(ref Html h, ActivityItemV1 item, bool tag = true)
     {
         var meter = item.ProgressPercent is { } percent ? new Meter(Math.Clamp(percent, 0, 100), 100) : null;
-        new ListRow(new Lead(IconOf(item), "accent"), NameOf(item), KindOf(item), RunningTag(tag)) { Extra = meter is null ? null : [meter] }.Write(ref h);
+        new ListRow(new Lead(IconOf(item), "accent"), NameOf(item), item.Title.Length > 0 ? KindOf(item) : null, RunningTag(tag)) { Extra = meter is null ? null : [meter] }.Write(ref h);
     }
 
     private static IComponent[] RunningTag(bool tag) => tag ? [new StateChip("activity.state.running")] : [];

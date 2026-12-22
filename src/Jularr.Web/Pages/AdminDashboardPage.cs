@@ -88,8 +88,8 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
     private IComponent? Help(DashboardStorageV1[] full)
     {
         if (_help.Count == 0 && full.Length == 0) return null;
-        var storage = full.Select(mount => (IComponent)new ListRow(new Lead(Ic.Disk, "d"), new Text(mount.Name), new Compose((ref Html h) => h.T("dashboard.full", ("percent", Number((long)Percent(mount))))),
-            new LinkButton(StoragePage.Path, "dashboard.look_at_storage", ButtonKind.Tonal)));
+        var storage = full.Select(mount => (IComponent)new ListRow(new Lead(Ic.Disk, "d"), new Compose((ref Html h) => h.T("dashboard.nearly_full", ("name", mount.Name))), new Compose((ref Html h) => h.T("dashboard.full", ("percent", Number((long)Percent(mount))))),
+            new LinkButton(StoragePage.Path, "dashboard.look_at_storage", ButtonKind.Tonal) { Mini = true }));
         // one row per cause: what went wrong once is said once, with one button for all it hit
         var causes = _help.GroupBy(item => (Key: CauseKey(item), Way: WayOf(item))).SelectMany(group => group.Key.Way == Way.Services ? ServiceRows([.. group]) : [CauseRow([.. group], group.Key.Way)]);
         IComponent? all = _help.Count(item => WayOf(item) == Way.RunAgain) > 1 ? new PostButton(Path, "dashboard.run_all") { IconName = Ic.Refresh, Kind = ButtonKind.Tonal, Fields = [("do", "run_all")] } : null;
@@ -154,19 +154,19 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
     {
         var down = _health!.Services.Where(ServiceHelp.NeedsHelp).ToArray();
         if (down.Length == 0)
-            yield return new ListRow(new Lead(Ic.Alert, "d"), new T("dashboard.service.was_down"), new Compose((ref Html w) => Since(ref w, items)), [new LinkButton(ServerPage.Path, "dashboard.look_at_server", ButtonKind.Tonal), .. Dismiss(items)]);
+            yield return new ListRow(new Lead(Ic.Alert, "d"), new T("dashboard.service.was_down"), new Compose((ref Html w) => Since(ref w, items)), [new LinkButton(ServerPage.Path, "dashboard.look_at_server", ButtonKind.Tonal) { Mini = true }, .. Dismiss(items)]);
         foreach (var service in down)
         {
             var help = ServiceHelp.Of(service, _clients ?? []);
             var line = new Compose((ref Html w) =>
             {
                 w.T(help.KindKey);
-                if (ServiceHelp.CauseKey(service) is { } cause) { w.Text(" · "); w.T(cause); }
+                if (ServiceHelp.CauseKey(service) is { } cause) { w.Text(" · " + w.Plain(cause).TrimEnd('.')); }
                 w.Text(" · "); Since(ref w, items);
             });
             // the failure is one for all of them: it is put aside here only when there is one row for it
             yield return new ListRow(new Lead(Ic.Alert, "d"), new Compose((ref Html w) => w.T("dashboard.service.down", ("name", service.Name ?? service.Key))), line,
-                [new LinkButton(help.Href, help.ActionKey, ButtonKind.Tonal), .. down.Length == 1 ? Dismiss(items) : []]);
+                [new LinkButton(help.Href, help.ActionKey, ButtonKind.Tonal) { Mini = true }, .. down.Length == 1 ? Dismiss(items) : []]);
         }
     }
 
@@ -181,8 +181,8 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
     {
         Way.Soon => [],
         Way.RunAgain => [new PostButton(Path, "dashboard.run_again") { IconName = Ic.Refresh, Kind = ButtonKind.Tonal, Fields = [("do", "run"), ("ids", Ids(items))] }, .. Dismiss(items)],
-        Way.Schedule => [new LinkButton(SchedulePage.Address(items[0].Title), "dashboard.look_at_job", ButtonKind.Tonal), .. Dismiss(items)],
-        _ => [new LinkButton(ActivityPage.Path, "dashboard.look_at_task", ButtonKind.Tonal), .. Dismiss(items)],
+        Way.Schedule => [new LinkButton(SchedulePage.Address(items[0].Title), "dashboard.look_at_job", ButtonKind.Tonal) { Mini = true }, .. Dismiss(items)],
+        _ => [new LinkButton(ActivityPage.Path, "dashboard.look_at_task", ButtonKind.Tonal) { Mini = true }, .. Dismiss(items)],
     };
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)

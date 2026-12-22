@@ -147,7 +147,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 }
 
 // the account, who it is, its profile, the titles, the choices of the filter and what is started
-[Budget(Calls = 5, Trips = 15)]
+[Budget(Calls = 5, Trips = 15, Kb = 250)]
 [Page(Path, Base.Service.Permissions.Session)]
 public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog)
     : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog)
@@ -157,7 +157,7 @@ public sealed class MyLibraryPage(BaseSessionBridge bridge, ReadAuthenticationV1
     public override ValueTask Load(PageContext c) => LoadKind(c, null);
 }
 
-[Budget(Calls = 5, Trips = 15)]
+[Budget(Calls = 5, Trips = 15, Kb = 250)]
 [Page(MyLibraryPage.Path + "/{kind}", Base.Service.Permissions.Session)]
 public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog)
     : LibraryBase(bridge, authentication, readProfile, read, continueReader, options, catalog)
@@ -171,7 +171,7 @@ public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticati
 }
 
 /// <summary>The next titles of the library for base's Pager: one list with the entries and, while more may come, the next pager.</summary>
-[Budget(Calls = 4, Trips = 12)]
+[Budget(Calls = 4, Trips = 12, Kb = 200)]
 [Part(Route, Base.Service.Permissions.Session)]
 public sealed class LibraryRows(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, TextCatalog catalog) : Part
 {

@@ -171,11 +171,11 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
 }
 
 /// <summary>The favourites of every medium in one mixed grid.</summary>
-[Page(Path, Permissions.Session), Budget(Trips = 4)]
+[Page(Path, Permissions.Session), Budget(Trips = 4, Kb = 250)]
 public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read) : FavoritesPageBase(bridge, read);
 
 /// <summary>The favourites of one medium (<c>/favorites/movie</c>, <c>series</c>, <c>book</c>, <c>music</c>, <c>game</c>).</summary>
-[Page(Path + "/{kind}", Permissions.Session), Budget(Trips = 4)]
+[Page(Path + "/{kind}", Permissions.Session), Budget(Trips = 4, Kb = 250)]
 public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read) : FavoritesPageBase(bridge, read);
 
 /// <summary>
