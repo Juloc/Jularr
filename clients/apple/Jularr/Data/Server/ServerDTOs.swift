@@ -185,6 +185,11 @@ enum DTO {
         let profileLanguage: String?
     }
 
+    struct FilterOptions: Decodable {
+        let genres: [String]
+        let audioLanguages: [String]
+    }
+
     struct Success: Decodable { let success: Bool }
     struct Opened: Decodable { let areDetailsUnavailable: Bool? }
     struct Created: Decodable { let id: Int64 }

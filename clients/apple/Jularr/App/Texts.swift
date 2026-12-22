@@ -142,5 +142,25 @@ enum Texts {
     static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
     static var forward: String { text("10 Sekunden vor", "Forward 10 seconds") }
     static var pip: String { text("Bild in Bild", "Picture in picture") }
+    static var filterTitle: String { text("Filter", "Filter") }
+    static var sort: String { text("Sortieren", "Sort") }
+    static var sortAdded: String { text("Zuletzt hinzugefügt", "Recently added", key: "tv.library_sort_added") }
+    static var sortTitle: String { text("Titel", "Title", key: "tv.library_sort_title") }
+    static var sortYear: String { text("Jahr", "Year", key: "tv.library_sort_year") }
+    static var seenHeader: String { text("Gesehen", "Watched") }
+    static var seenAll: String { text("Alle", "All", key: "tv.library_seen_all") }
+    static var unwatched: String { text("Ungesehen", "Unwatched", key: "tv.library_seen_unwatched") }
+    static var watched: String { text("Gesehen", "Watched", key: "tv.library_seen_watched") }
+    static var genre: String { text("Genre", "Genre", key: "tv.library_genre") }
+    static var anyGenre: String { text("Alle Genres", "All genres", key: "tv.library_any_genre") }
+    static var anyLanguage: String { text("Egal", "Any") }
+    static var resetFilters: String { text("Filter zurücksetzen", "Reset filters", key: "tv.search_reset") }
+    static var done: String { text("Fertig", "Done") }
+    static var nothingForFilter: String { text("Nichts passt zu diesen Filtern.", "Nothing matches these filters.") }
+    static var libraryUnreachable: String {
+        text("Die Bibliothek ist gerade nicht erreichbar.", "The library is not reachable right now.", key: "tv.library_unreachable")
+    }
+    static func removeFilter(_ name: String) -> String { text("Filter {0} entfernen", "Remove filter {0}", name) }
+
     static var comingSoon: String { text("Kommt bald", "Coming soon") }
 }

@@ -79,3 +79,8 @@ struct RollbackTests {
         #expect(model.path == [.details("2")])
     }
 }
+
+extension RefusingSource {
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage { TitlePage(titles: [title], hasMore: false) }
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions { FilterOptions() }
+}

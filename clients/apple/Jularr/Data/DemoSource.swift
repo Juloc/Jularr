@@ -56,6 +56,32 @@ struct DemoSource: TitleSource {
         return data
     }
 
+    private static let genres = ["frieren": "Fantasy", "dragon": "Action", "devil": "Komödie", "breakingbad": "Drama",
+                                 "tedlasso": "Komödie", "peaky": "Drama", "arcane": "Fantasy", "titan": "Action"]
+
+    /// Everything there is to watch, narrowed and ordered as the server would.
+    func libraryPage(_ filter: LibraryFilter) -> TitlePage {
+        var titles = ((try? catalog().titles) ?? []).filter { title in
+            title.state == .available && StartRows.includes(title, filter.kind)
+                && (filter.genre == nil || Self.genres[title.id] == filter.genre)
+                && (filter.language.map { title.languages.contains($0.code) } ?? true)
+                && (filter.seen != .watched || title.resume != nil) && (filter.seen != .unwatched || title.resume == nil)
+        }
+        switch filter.sort {
+        case .added: break
+        case .title: titles.sort { $0.name < $1.name }
+        case .year: titles.sort { ($0.year ?? 0) > ($1.year ?? 0) }
+        }
+        return TitlePage(titles: titles, hasMore: false)
+    }
+
+    var options: FilterOptions {
+        FilterOptions(genres: Set(Self.genres.values).sorted(), languages: LanguageChoice.group(["de", "en", "ja"]))
+    }
+
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage { libraryPage(filter) }
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions { options }
+
     func remembered() async -> StartData? { nil }
     func remember(_ data: StartData) async {}
     func start() -> AsyncStream<StartPart> { AsyncStream { $0.finish() } }

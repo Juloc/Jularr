@@ -49,6 +49,9 @@ protocol TitleSource: Sendable {
     func start() -> AsyncStream<StartPart>
     func details(_ id: String) -> AsyncStream<DetailsPart>
 
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions
+
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
     func removeFromContinue(_ id: String) async throws

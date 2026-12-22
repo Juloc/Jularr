@@ -60,25 +60,17 @@ struct MainTabs: View {
 
     var body: some View {
         @Bindable var model = model
-        TabView {
-            Tab(Texts.start, systemImage: "house") {
-                NavigationStack(path: $model.path) {
-                    StartView()
-                        .navigationDestination(for: Route.self) { route in
-                            switch route {
-                            case .details(let id): DetailsView(id: id)
-                            case .requested: RequestedView()
-                            }
-                        }
-                }
+        TabView(selection: $model.tab) {
+            Tab(Texts.start, systemImage: "house", value: AppTab.start) {
+                stack(.start) { StartView() }
             }
-            Tab(Texts.library, systemImage: "books.vertical") {
-                Placeholder(title: Texts.library, image: "books.vertical")
+            Tab(Texts.library, systemImage: "books.vertical", value: AppTab.library) {
+                stack(.library) { LibraryView() }
             }
-            Tab(Texts.watchlist, systemImage: "bookmark") {
+            Tab(Texts.watchlist, systemImage: "bookmark", value: AppTab.watchlist) {
                 Placeholder(title: Texts.watchlist, image: "bookmark")
             }
-            Tab(role: .search) {
+            Tab(value: AppTab.search, role: .search) {
                 Placeholder(title: Texts.search, image: "magnifyingglass")
             }
         }
@@ -89,6 +81,18 @@ struct MainTabs: View {
         }
         .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button(Texts.ok, role: .cancel) {}
+        }
+    }
+
+    private func stack(_ tab: AppTab, @ViewBuilder _ root: () -> some View) -> some View {
+        NavigationStack(path: Binding(get: { model.paths[tab] ?? [] }, set: { model.paths[tab] = $0 })) {
+            root()
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .details(let id): DetailsView(id: id)
+                    case .requested: RequestedView()
+                    }
+                }
         }
     }
 }
