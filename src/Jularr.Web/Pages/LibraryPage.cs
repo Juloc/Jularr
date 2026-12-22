@@ -56,14 +56,14 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    public IComponent[] Entries(TextSet texts, MediaListQuery query) => [.. Items.Select(x =>
+    public IComponent[] Entries(TextSet texts, MediaListQuery query)
     {
-        var flags = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
-        IComponent part = query.List
-            ? MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), flags)
-            : MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), flags);
-        return (IComponent)new El(Tag.Li, part);
-    })];
+        var (mixed, back) = (query.Kind is null, query.Here);
+        return [.. Items.Select(x =>
+        {
+            var (href, flags, heart) = (MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage), FavoriteHearts.Of(x, back));
+            return (IComponent)new El(Tag.Li, query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart) : MediaCards.Card(x, texts, mixed, href, flags, heart));
+        })];
 }
 
 /// <summary>
@@ -131,7 +131,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
         var started = titles.Started.Count > 0;
         if (started)
-            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId)))]) { TitleKey = "mylibrary.continue", Size = _query.Size });
+            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size });
 
         var list = new El(Tag.Ul, titles.Entries(_texts, _query)).Class(_query.List ? "media-items" : "media-list").Set(Attr.Id, LibraryRows.ListId);
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
@@ -140,7 +140,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         // the head of the grid like the head of a row above it (base's MediaRow writes the same)
         if (started) section.Add(new El(Tag.Div, new El(Tag.H2, new Compose((ref Html h) => h.T("mylibrary.all"))).Class("ct")).Class("cluster").Class("between"));
         section.Add(_query.List ? list : new El(Tag.Div, list).Class("media-wrap"));
-        page.Add(section);
+        page.Add(section).Add(FavoriteHearts.Script);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }
 }

@@ -16,7 +16,7 @@ namespace Jularr.Web.Pages;
 /// <summary>
 /// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the kind is the lower-case name of the
 /// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, a link to the next ones), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
-/// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The heart of a card is the door <see cref="FavoriteHeartPage"/>. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
+/// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The heart of a card is <see cref="FavoriteHearts"/>: a title taken out keeps its place, with an empty heart, until the page is opened again, so a wrong tap is undone by a second one. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
 public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read) : Page
 {
@@ -150,7 +150,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 : new EmptyState("heart", "favorites.empty", "favorites.empty_text", "/discover", "favorites.discover", Ic.Search));
             return;
         }
-        page.Add(new Grid(_items, kind is null, _list, _step, _here));
+        page.Add(new Grid(_items, kind is null, _list, _step, _here)).Add(FavoriteHearts.Script);
         page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q) : null));
     }
 
@@ -160,13 +160,12 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         public void Write(ref Html h)
         {
             var texts = h.Texts;     // a lambda cannot hold the ref parameter
-            MediaHeart Heart(LibraryItemV1 x) => new(FavoriteHeartPage.Door(x.Id), x.IsWatchlisted, ("back", here));
             if (list)
             {
-                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, Heart(x)))]).Write(ref h);
+                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, FavoriteHearts.Of(x, here)))]).Write(ref h);
                 return;
             }
-            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, Heart(x)))]) { Wrap = true, Size = size }.Write(ref h);
+            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, FavoriteHearts.Of(x, here)))]) { Wrap = true, Size = size }.Write(ref h);
         }
     }
 }
@@ -181,7 +180,7 @@ public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 
 
 /// <summary>
 /// The post door of the heart: puts a title into the person's favourites or takes it out (<c>liked</c> of the form, else of the query, which is how the undo of the toast posts), then back to the page it came from (<c>back</c>, a path of this server, else
-/// <see cref="FavoritesPageBase.Path"/>) with "Removed from favourites" and an undo, or "Added to favourites".
+/// <see cref="FavoritesPageBase.Path"/>) with "Removed from favourites" and an undo, or "Added to favourites"; without a toast for the script of <see cref="FavoriteHearts"/> (<c>quiet=1</c>).
 /// </summary>
 [Page(Start + "{id}", Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Trips = 4)]
 public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV1 update) : Page
@@ -210,6 +209,8 @@ public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV
         try { await update.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(liked), c.Ct); }
         catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "The library is off.")); }
         catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
+        // the script of the hearts shows the new state itself: no toast is kept for the next page
+        if (form.Get("quiet") == "1") return PageResult.Redirect(back);
         if (liked) return PageResult.Redirect(back, "favorites.added");
         return PageResult.Redirect(back, "favorites.removed", null, new HintAction(Door(id) + "?liked=true&back=" + Uri.EscapeDataString(back), "favorites.undo", Post: true));
     }

@@ -203,9 +203,9 @@ public static class MediaCards
     }
 
     /// <summary>A started title as a list item, with the same line and share as its card.</summary>
-    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref) => new(x.Title, detailsHref)
+    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null) => new(x.Title, detailsHref)
     {
         Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
-        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts),
+        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts), Heart = heart,
     };
 }

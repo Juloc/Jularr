@@ -116,7 +116,8 @@ public static class DiscoverEntries
     {
         var flags = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second);
         var (mixed, href) = (query.Query.Kind is null, MediaCards.DetailsHref(x.Id));
-        IComponent part = query.Query.List ? MediaCards.Item(x, texts, mixed, href, flags, genres: GenreWords.Of(x.GenreIds)) : MediaCards.Card(x, texts, mixed, href, flags);
+        var heart = FavoriteHearts.Of(x, query.Query.Here);
+        IComponent part = query.Query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart, genres: GenreWords.Of(x.GenreIds)) : MediaCards.Card(x, texts, mixed, href, flags, heart);
         return (IComponent)new El(Tag.Li, part);
     })];
 
@@ -237,6 +238,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
         if (_query.IsGrid) AddGrid(page);
         else AddStart(page);
+        page.Add(FavoriteHearts.Script);
     }
 
     private void AddBar(PageBody page)
@@ -294,8 +296,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(Hero)]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
-        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)),
-            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)));
+        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
+            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), FavoriteHearts.Of(x, _query.Query.Here)));
         Row(page, "explore.top10", _query.ListHref("top"), [.. _titles.Take(Top)], (x, at) => Card(x, mixed, at + 1), (x, at) => Item(x, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
         Row(page, "explore.recent", kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + kind.Key, _recent, (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
@@ -311,9 +313,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
 
-    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), rank: rank);
+    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank);
 
-    private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), rank: rank,
+    private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank,
         genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null);
 
     private MediaHero Hero(DiscoverStoredItemV1 x)
