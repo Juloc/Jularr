@@ -28,45 +28,49 @@ struct DownloadPartsDemo: View {
     private let title = try? DemoSource().catalog().titles.first { $0.id == "godzilla" }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                heading("Auf der Karte")
-                HStack(alignment: .top, spacing: 10) {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    heading("Auf der Karte")
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(Part.allCases, id: \.self) { part in
+                            VStack(spacing: 4) {
+                                RemoteImage(url: title?.posterURL)
+                                    .aspectRatio(2 / 3, contentMode: .fit)
+                                    .overlay { onCard(part) }
+                                    .clipShape(Theme.cardShape)
+                                Text(part.short).font(.caption2)
+                                Text(Texts.loadingPercent(percent)).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                            }
+                        }
+                    }
+                    heading("An der Stelle des Hauptknopfs")
                     ForEach(Part.allCases, id: \.self) { part in
-                        VStack(spacing: 4) {
-                            RemoteImage(url: title?.posterURL)
-                                .aspectRatio(2 / 3, contentMode: .fit)
-                                .overlay { onCard(part) }
-                                .clipShape(Theme.cardShape)
-                            Text(part.short).font(.caption2)
-                            Text(Texts.loadingPercent(percent)).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(part.name).font(.caption).foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                onButton(part)
+                                Button(Texts.cancel, systemImage: "xmark") {}
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.glass)
+                                    .buttonBorderShape(.circle)
+                            }
+                        }
+                    }
+                    heading("In der Liste")
+                    ForEach(Part.allCases, id: \.self) { part in
+                        RequestRow(posterURL: title?.posterURL, name: part.name, detail: Texts.loadingPercent(percent)) {
+                            inRow(part)
                         }
                     }
                 }
-                heading("An der Stelle des Hauptknopfs")
-                ForEach(Part.allCases, id: \.self) { part in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(part.name).font(.caption).foregroundStyle(.secondary)
-                        HStack(spacing: 12) {
-                            onButton(part)
-                            Button(Texts.cancel, systemImage: "xmark") {}
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.glass)
-                                .buttonBorderShape(.circle)
-                        }
-                    }
-                }
-                heading("In der Liste")
-                ForEach(Part.allCases, id: \.self) { part in
-                    RequestRow(posterURL: title?.posterURL, name: part.name, detail: Texts.loadingPercent(percent)) {
-                        inRow(part)
-                    }
-                }
+                .frame(maxWidth: 640)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 640)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
+            .navigationTitle("Download")
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
