@@ -193,6 +193,8 @@ internal class PlayerController(
         player.player.play()
     }
 
+    fun pause() = player.player.pause()
+
     fun seekTo(targetMs: Long) {
         if (state.phase != PlayerPhase.Running) return
         val duration = state.durationMs

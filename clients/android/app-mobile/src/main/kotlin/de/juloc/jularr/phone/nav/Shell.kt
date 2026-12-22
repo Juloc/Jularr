@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,10 +15,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import de.juloc.jularr.core.app.session.avatarLetter
 import de.juloc.jularr.phone.details.DetailsRoute
 import de.juloc.jularr.phone.home.HomeGate
 import de.juloc.jularr.phone.person.PersonRoute
+import de.juloc.jularr.phone.remote.RemoteBar
+import de.juloc.jularr.phone.remote.RemoteOverlay
 import de.juloc.jularr.phone.grid.PageGate
 import de.juloc.jularr.phone.library.LibraryRoute
 import de.juloc.jularr.phone.search.SearchRoute
@@ -44,6 +50,11 @@ internal fun Shell(account: CurrentAccount, onSwitchAccount: () -> Unit, onSignO
         nav = next
     }
     BackHandler(enabled = nav.back() != null, onBack = ::back)
+    // The TVs are only asked while the app is in front.
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(account, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { account.remote.runWhileShown() }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -78,11 +89,17 @@ internal fun Shell(account: CurrentAccount, onSwitchAccount: () -> Unit, onSignO
             }
         }
         if (nav.top == null) {
+            RemoteBar(account.remote)
             TabBar(nav.tab) {
                 if (it == Tab.SEARCH && nav.tab == Tab.SEARCH) focusSearch = true
                 nav = nav.select(it)
             }
         }
     }
-    TitleOverlays(account) { nav = nav.push(Route.Details(it)) }
+    RemoteOverlay(account)
+    TitleOverlays(account) {
+        // Details are on the phone: the remote makes room for them.
+        account.remote.closePage()
+        nav = nav.push(Route.Details(it))
+    }
 }
