@@ -60,6 +60,9 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>Whole percent 0 to 100 for <see cref="MediaAvailability.Partial"/> (how much of the title is there: the arc of the ring) and <see cref="MediaAvailability.Downloading"/> (how far the download is); null for none (a partial one then shows half, a download an empty ring).</summary>
     public int? AvailabilityPercent { get; init; }
 
+    /// <summary>For <see cref="MediaAvailability.Partial"/>: how many of how many are there (8 of 12 episodes). On hover the tag at the top left widens into a pill with the words "Partly there - 8 of 12"; the arc of the ring is that share. <c>Of</c> is more than 0 and <c>Have</c> from 0 to <c>Of</c>.</summary>
+    public (int Have, int Of)? AvailabilityCount { get; init; }
+
     /// <summary>Where a tap on the cover leads (the player, a request); setting it gives the two-part form. The title keeps leading to the details (<c>href</c>).</summary>
     public string? CoverHref { get; init; }
 
@@ -89,6 +92,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         if (Id is not null && !(Id.Length is > 0 and <= 80 && Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) throw new ArgumentException("A card id is 1 to 80 characters of a-z, 0-9 and dash.", nameof(Id));
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         if (AvailabilityPercent is { } ap && (ap < 0 || ap > 100)) throw new ArgumentOutOfRangeException(nameof(AvailabilityPercent), "An availability is a whole percent from 0 to 100.");
+        MediaState.CheckCount(AvailabilityCount, nameof(AvailabilityCount));
         if (Rank is { } r && (r < 1 || r > 99)) throw new ArgumentOutOfRangeException(nameof(Rank), "A rank is 1 to 99.");
         if (Availability != MediaAvailability.None && SelectName is not null) throw new InvalidOperationException("A card with an availability mark has no check box (both stand at the top left of the cover).");
         var split = CoverHref is not null;
@@ -148,21 +152,26 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>The mark of an availability on the strip of the cover: a small green dot for "in the library" (no word), a round icon mark for downloading, requested and not there; each with its name for a screen reader. "Requestable" has no mark here: its large plus stands in the middle of the cover.</summary>
     private void WriteMark(ref Html h)
     {
-        var (cls, icon, key) = Availability switch
+        var (cls, icon, _) = MediaState.Look(Availability);
+        var key = Availability switch
         {
-            MediaAvailability.Have => ("have", Ic.Check, "media.avail.have"),
-            MediaAvailability.Partial => ("partial", Ic.Check, "media.avail.partial"),
-            MediaAvailability.Downloading => ("busy", Ic.ArrowDown, "media.avail.downloading"),
-            MediaAvailability.Searching => ("searching", Ic.Search, "media.avail.searching"),
-            _ => ("asked", Ic.Clock, "media.avail.requested"),
+            MediaAvailability.Have => "media.avail.have",
+            MediaAvailability.Partial => "media.avail.partial",
+            MediaAvailability.Downloading => "media.avail.downloading",
+            MediaAvailability.Searching => "media.avail.searching",
+            _ => "media.avail.requested",
         };
-        // the arc of the ring: full for "in the library", the percent for a partial one and a download, a quarter that turns while it searches; a requested title has no ring
-        var arc = Availability switch { MediaAvailability.Have => 100, MediaAvailability.Partial => AvailabilityPercent ?? 50, MediaAvailability.Downloading => AvailabilityPercent ?? 0, MediaAvailability.Searching => 25, _ => -1 };
+        // the arc of the ring: full for "in the library", the share for a partial one and a download, a quarter that turns while it searches; a requested title has no ring
+        var arc = MediaState.Arc(Availability, AvailabilityPercent, AvailabilityCount);
         h.Open(Tag.Span); h.Class("media-mark"u8); h.Class(cls); h.Set(Attr.Role, "img");
-        if (Availability == MediaAvailability.Partial) { var words = (AvailabilityPercent ?? 50).ToString(System.Globalization.CultureInfo.InvariantCulture); h.AttrT(Attr.AriaLabel, key, ("percent", words)); h.AttrT(Attr.Title, key, ("percent", words)); }
+        if (Availability == MediaAvailability.Partial) { var words = MediaState.PartialPercent(AvailabilityPercent, AvailabilityCount).ToString(System.Globalization.CultureInfo.InvariantCulture); h.AttrT(Attr.AriaLabel, key, ("percent", words)); h.AttrT(Attr.Title, key, ("percent", words)); }
         else { h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key); }
+        h.Open(Tag.Span); h.Class("media-mark-ic"u8);
         if (arc >= 0) WriteRing(ref h, arc);
         Icon.Write(ref h, icon);
+        h.Close(Tag.Span);
+        // the words ("Partly there - 8 of 12") come out on hover and focus of the card, as the tag widens into a pill; a phone keeps the icon only
+        h.Open(Tag.Span); h.Class("media-mark-words"u8); MediaState.Words(ref h, Availability, AvailabilityPercent, AvailabilityCount); h.Close(Tag.Span);
         h.Close(Tag.Span);
     }
 

@@ -33,6 +33,9 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>Whole percent 0 to 100 for <see cref="MediaAvailability.Partial"/> and <see cref="MediaAvailability.Downloading"/> (the arc of the ring and the number in the word).</summary>
     public int? AvailabilityPercent { get; init; }
 
+    /// <summary>For <see cref="MediaAvailability.Partial"/>: how many of how many are there ("8 of 12 episodes"): the word says "Partly here - 8 of 12" and the arc of the ring is that share. <c>Of</c> is more than 0 and <c>Have</c> from 0 to <c>Of</c>.</summary>
+    public (int Have, int Of)? AvailabilityCount { get; init; }
+
     /// <summary>The languages as small flags (at most two) in a quiet tag; see <see cref="LanguageFlags"/>.</summary>
     public LanguageFlag[]? Languages { get; init; }
     public string? LanguageRegion { get; init; }
@@ -60,6 +63,7 @@ public sealed class MediaItem(string title, string href) : IComponent
     {
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         if (AvailabilityPercent is { } ap && (ap < 0 || ap > 100)) throw new ArgumentOutOfRangeException(nameof(AvailabilityPercent), "An availability is a whole percent from 0 to 100.");
+        MediaState.CheckCount(AvailabilityCount, nameof(AvailabilityCount));
         if (Rank is { } r && (r < 1 || r > 99)) throw new ArgumentOutOfRangeException(nameof(Rank), "A rank is 1 to 99.");
         if (Id is not null && !(Id.Length is > 0 and <= 80 && Id.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))) throw new ArgumentException("An item id is 1 to 80 characters of a-z, 0-9 and dash.", nameof(Id));
         h.Open(Tag.Div); h.Class("media-item"u8); if (Rank is not null) h.Class("ranked"u8); if (Id is not null) h.Set(Attr.Id, Id);
@@ -122,29 +126,60 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>The availability as a tinted tag: the small ring with its icon and the word.</summary>
     private void WriteState(ref Html h)
     {
-        var percent = AvailabilityPercent;
-        var loading = "media.state.downloading";
-        if (percent is not null) loading = "media.state.downloading_percent";
-        var (cls, icon, key, arc) = Availability switch
-        {
-            MediaAvailability.Have => ("have", Ic.Check, "media.state.have", 100),
-            MediaAvailability.Partial => ("partial", Ic.Check, "media.state.partial", percent ?? 50),
-            MediaAvailability.Downloading => ("busy", Ic.ArrowDown, loading, percent ?? 0),
-            MediaAvailability.Searching => ("searching", Ic.Search, "media.state.searching", 25),
-            MediaAvailability.Requested => ("asked", Ic.Clock, "media.state.requested", -1),
-            MediaAvailability.Requestable => ("askable", Ic.Plus, "media.state.requestable", -1),
-            _ => ("gone", Ic.X, "media.state.missing", -1),
-        };
+        var (cls, icon, _) = MediaState.Look(Availability);
+        var arc = MediaState.Arc(Availability, AvailabilityPercent, AvailabilityCount);
         h.Open(Tag.Span); h.Class("media-state"u8); h.Class(cls);
         h.Open(Tag.Span); h.Class("media-state-ic"u8); h.Set(Attr.AriaHidden, "true");
         if (arc >= 0) MediaCard.WriteRing(ref h, arc);
         Icon.Write(ref h, icon);
         h.Close(Tag.Span);
-        h.Open(Tag.Span);
-        if (Availability is MediaAvailability.Partial or MediaAvailability.Downloading && (Availability == MediaAvailability.Partial || percent is not null)) h.T(key, ("percent", (percent ?? 50).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        else h.T(key);
+        h.Open(Tag.Span); MediaState.Words(ref h, Availability, AvailabilityPercent, AvailabilityCount); h.Close(Tag.Span);
         h.Close(Tag.Span);
-        h.Close(Tag.Span);
+    }
+}
+
+/// <summary>What the availability tags of <see cref="MediaCard"/> and <see cref="MediaItem"/> share: the class and icon of a state, the arc of its ring and its words.</summary>
+internal static class MediaState
+{
+    /// <summary>A count is valid when its total is more than 0 and the have is from 0 to the total.</summary>
+    public static void CheckCount((int Have, int Of)? count, string name)
+    {
+        if (count is { } c && (c.Of <= 0 || c.Have < 0 || c.Have > c.Of)) throw new ArgumentOutOfRangeException(name, "A count is Have of Of with Of above 0 and Have from 0 to Of.");
+    }
+
+    public static (string Class, string Icon, string Key) Look(MediaAvailability a) => a switch
+    {
+        MediaAvailability.Have => ("have", Ic.Check, "media.state.have"),
+        MediaAvailability.Partial => ("partial", Ic.Check, "media.state.partial"),
+        MediaAvailability.Downloading => ("busy", Ic.ArrowDown, "media.state.downloading"),
+        MediaAvailability.Searching => ("searching", Ic.Search, "media.state.searching"),
+        MediaAvailability.Requested => ("asked", Ic.Clock, "media.state.requested"),
+        MediaAvailability.Requestable => ("askable", Ic.Plus, "media.state.requestable"),
+        _ => ("gone", Ic.X, "media.state.missing"),
+    };
+
+    /// <summary>The percent of a partial title: the given one, else the share of a count, else half.</summary>
+    public static int PartialPercent(int? percent, (int Have, int Of)? count) => percent ?? (count is { } c ? c.Have * 100 / c.Of : 50);
+
+    /// <summary>The arc of the ring in percent; -1 for a state with no ring.</summary>
+    public static int Arc(MediaAvailability a, int? percent, (int Have, int Of)? count) => a switch
+    {
+        MediaAvailability.Have => 100,
+        MediaAvailability.Partial => PartialPercent(percent, count),
+        MediaAvailability.Downloading => percent ?? 0,
+        MediaAvailability.Searching => 25,
+        MediaAvailability.Requested or MediaAvailability.Requestable or MediaAvailability.Missing => -1,
+        _ => -1,
+    };
+
+    /// <summary>The words of a state: "In the library", "Partly there - 8 of 12" (or the percent), "Downloading - 40 %", "Searching" ...</summary>
+    public static void Words(ref Html h, MediaAvailability a, int? percent, (int Have, int Of)? count)
+    {
+        var number = System.Globalization.CultureInfo.InvariantCulture;
+        if (a == MediaAvailability.Partial && count is { } c) h.T("media.state.partial_count", ("have", c.Have.ToString(number)), ("of", c.Of.ToString(number)));
+        else if (a == MediaAvailability.Partial) h.T("media.state.partial", ("percent", PartialPercent(percent, count).ToString(number)));
+        else if (a == MediaAvailability.Downloading && percent is { } p) h.T("media.state.downloading_percent", ("percent", p.ToString(number)));
+        else h.T(Look(a).Key);
     }
 }
 
