@@ -80,7 +80,7 @@ internal fun PlayerVideo(
         Box(Modifier.requiredSize(width, height).onSizeChanged { area = it }) { SubtitlePictures(subtitles) }
     }
 
-    SubtitleLines(subtitles, subtitleFloor, subtitleEnd)
+    SubtitleLines(subtitles, area, subtitleFloor, subtitleEnd)
 }
 
 private fun sizeOf(size: VideoSize) = IntSize(size.width, size.height)

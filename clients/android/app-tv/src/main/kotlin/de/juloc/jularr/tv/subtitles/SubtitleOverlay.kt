@@ -21,9 +21,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.text.Cue
@@ -80,7 +82,7 @@ private fun Cue.place(width: Float, height: Float, into: RectF): Boolean {
  * [floor] is the lowest the lines may go, above the controls; [end] keeps them clear of an open panel.
  */
 @Composable
-internal fun SubtitleLines(subtitles: TvSubtitles, floor: Dp, end: Dp) {
+internal fun SubtitleLines(subtitles: TvSubtitles, area: IntSize, floor: Dp, end: Dp) {
     val look = subtitles.appearance
     val notice = subtitles.notice?.let { tvString(it) }
     val first = (subtitles.first as? TextLayer)?.lines.orEmpty().takeUnless { subtitles.isFirstLoading }.orEmpty()
@@ -91,24 +93,54 @@ internal fun SubtitleLines(subtitles: TvSubtitles, floor: Dp, end: Dp) {
         SubtitlePosition.HIGH -> PlayerDimens.SubtitleBottomHigh
     }
     val bottom = if (height > floor) height else floor
-    Box(Modifier.fillMaxSize().padding(start = PlayerDimens.Edge * 2, end = PlayerDimens.Edge * 2 + end)) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = bottom),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (look.secondPlace == SecondPlace.ABOVE && second.isNotEmpty()) {
-                Line(second, look.secondSize, look.secondColor, look)
+    val above = second.takeIf { look.secondPlace == SecondPlace.ABOVE }.orEmpty()
+    val secondLine = remember { SecondLinePlace() }
+    val drawn = subtitles.first
+    val rect = remember { RectF() }
+    val sides = Modifier.fillMaxSize().padding(start = PlayerDimens.Edge * 2, end = PlayerDimens.Edge * 2 + end)
+    Layout(
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (first.isNotEmpty()) Line(first, look.size, look.color, look)
+                if (notice != null) Line(notice, look.size, look.color, look)
             }
-            if (first.isNotEmpty()) Line(first, look.size, look.color, look)
-            if (notice != null) Line(notice, look.size, look.color, look)
+            if (above.isNotEmpty()) Line(above, look.secondSize, look.secondColor, look)
+        },
+        modifier = sides,
+    ) { measurables, constraints ->
+        val placed = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val height = constraints.maxHeight
+        val base = bottom.roundToPx()
+        val lines = placed[0]
+        // The picture is centred on the screen and may be smaller than it, or larger.
+        val drawnTop = lowerTextTop(spans(drawn, area, rect), area.height.toFloat())
+            ?.let { ((height + area.height) / 2f - it).toInt() }
+        val textTop = if (lines.height > 0) base + lines.height else null
+        val secondBottom = secondLine.of(above, base, listOfNotNull(textTop, drawnTop).maxOrNull(), 6.dp.roundToPx(), height / 2)
+        layout(constraints.maxWidth, height) {
+            lines.place((constraints.maxWidth - lines.width) / 2, height - base - lines.height)
+            placed.getOrNull(1)?.let { it.place((constraints.maxWidth - it.width) / 2, height - secondBottom - it.height) }
         }
-        if (look.secondPlace == SecondPlace.TOP && second.isNotEmpty()) {
+    }
+    if (look.secondPlace == SecondPlace.TOP && second.isNotEmpty()) {
+        Box(sides) {
             Box(Modifier.align(Alignment.TopCenter).padding(top = PlayerDimens.TopEdge)) {
                 Line(second, look.secondSize, look.secondColor, look)
             }
         }
     }
+}
+
+/** What a drawn first subtitle covers of the picture [area]; empty for plain text, which is measured as laid out. */
+private fun spans(layer: SubtitleLayer?, area: IntSize, rect: RectF): List<Span> = when (layer) {
+    is PictureLayer -> layer.cues.mapNotNull { cue ->
+        if (cue.place(area.width.toFloat(), area.height.toFloat(), rect)) Span(rect.top, rect.bottom) else null
+    }
+    is StyledLayer -> layer.frame?.let { frame ->
+        val down = area.height.toFloat() / frame.size.height
+        frame.images.map { Span(it.y * down, (it.y + it.bitmap.height) * down) }
+    }.orEmpty()
+    else -> emptyList()
 }
 
 @Composable
