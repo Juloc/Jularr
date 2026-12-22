@@ -16,8 +16,8 @@ namespace Jularr.Web.Pages;
 /// </summary>
 public static class MediaCards
 {
-    /// <summary>The address of a title's details: the one place to change when the details page moves (to <see cref="TitlePage"/>, once that page has the episodes).</summary>
-    public static string DetailsHref(long workId) => "/Details/" + workId.ToString(CultureInfo.InvariantCulture);
+    /// <summary>The address of a title's page (<see cref="TitlePage"/>).</summary>
+    public static string DetailsHref(long workId) => TitlePage.Path + workId.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The cover address a page may show: a stored cover stays, a plain http(s) provider address goes through the cover proxy (the CSP is <c>img-src 'self'</c>), anything else is none. <paramref name="width"/> asks for a smaller copy of it.</summary>
     public static string? Image(string? url, int? width = null)
@@ -26,6 +26,9 @@ public static class MediaCards
         if (url.StartsWith(CoverPaths.Prefix, StringComparison.Ordinal)) return width is { } wide ? CoverPaths.Sized(url, wide) : url;
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? CoverPaths.External(url, width) : null;
     }
+
+    /// <summary>The smaller stored copies of a picture up to <paramref name="widest"/> (a cover: 250 and 500 px), so the browser takes the one that fits the size chosen; none when the address has no copies.</summary>
+    public static MediaSource[] Sources(string? url, int widest) => string.IsNullOrWhiteSpace(url) ? [] : [.. CoverPaths.Variants(url).Where(v => v.Width <= widest).Select(v => new MediaSource(v.Width, v.Url))];
 
     /// <summary>Names the pictures a person sees first in the answer's head (<c>Link: rel=preload</c>), so the browser fetches them with the style sheet and before every other picture, not after the page is laid out. Few, else none is first.</summary>
     public static void Preload(HttpContext http, IEnumerable<string?> images)
@@ -177,7 +180,7 @@ public static class MediaCards
         var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
             Rank = rank, SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
@@ -190,7 +193,7 @@ public static class MediaCards
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
             Progress = ContinuePercent(x), Overlay = ContinueText(x, texts), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
@@ -199,23 +202,26 @@ public static class MediaCards
     /// <summary>A card of a title its catalog recommends: whether it is here, asked for or can be requested.</summary>
     public static MediaCard Card(DiscoverItemV1 x, TextSet texts) => new(x.Title, DetailsHref(x.WorkId))
     {
-        Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, null), KindIcon = KindIcon(x.MediaTypeId), Year = Year(x.ReleaseYear),
+        Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, null), KindIcon = KindIcon(x.MediaTypeId), Year = Year(x.ReleaseYear),
         Availability = x.MediaStateTypeId switch { MediaStateType.Available => MediaAvailability.Have, MediaStateType.Requested => MediaAvailability.Requested, _ => MediaAvailability.Requestable },
     };
 
     /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), at most two genres, description, its length or how much there is of it, how far the person is and the key that goes on.
-    /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units.</summary>
-    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null)
+    /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units. With <paramref name="back"/> (the page's own address) a title that is not here has the key that requests it.</summary>
+    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, int? rank = null, string[]? genres = null, string? back = null)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         var started = x.ProgressStateId == ProgressStateType.InProgress;
+        var main = Primary(x);
+        var asks = main is null && back is not null && availability == MediaAvailability.Requestable;
         return new MediaItem(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = Rating(x, texts),
             Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
             // "6 of 12" on the tag has said how much there is
-            Facts = count is null ? Facts(x, texts) : [], Primary = Primary(x),
+            Facts = count is null ? Facts(x, texts) : [], Primary = main,
+            PrimaryPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, PrimaryPostKey = asks ? "card.action.request" : null, PrimaryPostIcon = asks ? Ic.Plus : null,
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
@@ -227,16 +233,18 @@ public static class MediaCards
     private const int BannerText = 170;
 
     /// <summary>The banner of a title: rating, kind, year, at most two genres, the start of its description, the key that fits (play, read or listen to what is here; request what is not) and "Details".
-    /// The request key opens the details, where the request is made: base's banner has links only.</summary>
-    public static MediaHero Hero(DiscoverStoredItemV1 x, TextSet texts, string detailsHref)
+    /// The request leads back to <paramref name="back"/>, the page's own address.</summary>
+    public static MediaHero Hero(DiscoverStoredItemV1 x, TextSet texts, string detailsHref, string back)
     {
-        var main = Primary(x) ?? (Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits).Availability == MediaAvailability.Requestable
-            ? new LinkButton(detailsHref, "card.action.request", ButtonKind.Primary) { IconName = Ic.Plus } : null);
+        var main = Primary(x);
+        var ask = main is null && Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits).Availability == MediaAvailability.Requestable
+            ? new PostButton(TitleRequest.Door(x.Id), "card.action.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(back) } : null;
         return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
         {
-            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Sources = Sources(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), PosterSources = Sources(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
             Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
-            Primary = main ?? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary), Secondary = main is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
+            Primary = main ?? (ask is null ? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary) : null), PrimaryPost = ask,
+            Secondary = main is null && ask is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
         };
     }
 
@@ -258,7 +266,7 @@ public static class MediaCards
     /// <summary>A started title as a list item, with the same line and share as its card and the key that goes on.</summary>
     public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null) => new(x.Title, detailsHref)
     {
-        Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+        Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
         Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts), Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
     };
 }

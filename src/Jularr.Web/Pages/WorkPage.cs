@@ -50,7 +50,7 @@ public sealed class WorkPage(BaseSessionBridge bridge, ReadWorkManagementV1 read
         if (_work is not { } work) { page.Title("work.title"); return; }
         var id = work.Id.ToString(CultureInfo.InvariantCulture);
         page.TitleOf(work.CanonicalTitle);
-        page.Action(new LinkButton("/Details/" + id, "work.view", ButtonKind.Primary) { IconName = Ic.Eye });
+        page.Action(new LinkButton(TitlePage.Path + id, "work.view", ButtonKind.Primary) { IconName = Ic.Eye });
         HeadActions(page, work);
         page.Add(Head(work));
         page.Add(new Tabs("work.tabs",

@@ -70,8 +70,7 @@ public sealed class DiscoverPageTests
         request.Headers.Add("Cookie", Base.Service.Cookies.SessionName(new Base.Service.AppId(JularrWebHost.AppIdValue), false) + "=" + member);
         using var response = await client.SendAsync(request);
         Assert.Equal(
-            ["</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901-wide.jpg&w=1280>; rel=preload; as=image; fetchpriority=high",
-             "</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901.jpg&w=500>; rel=preload; as=image; fetchpriority=high"],
+            ["</api/v1/covers/external?u=https%3A%2F%2Fimages.example.com%2F901-wide.jpg&w=1280>; rel=preload; as=image; fetchpriority=high"],
             response.Headers.GetValues("Link"));
         // the address in the head is the one of the picture on the page: another one would be fetched twice
         Assert.Contains("901-wide.jpg&amp;w=1280\"", await response.Content.ReadAsStringAsync());
@@ -172,9 +171,10 @@ public sealed class DiscoverPageTests
         var (_, start) = await DownloadsPageTests.GetAsync(app, "/discover?q=a", member);
         Assert.Contains("hero-carousel", start);
 
-        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&size=5", member);
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&zoom=53", member);
         Assert.Contains("class=\"media-items\"", list);
-        Assert.Contains("href=\"/discover/filme?list=trend&amp;size=53\"", list);      // the step of before as the size of today
+        Assert.Contains("href=\"/discover/filme?list=trend\"", list);      // the size is in the cookie, no address carries it
+        Assert.Contains("sized pt-5 po-3", list);
         Assert.Contains("name=\"list\" value=\"trend\"", list);
         Assert.Contains("name=\"view\" value=\"liste\"", list);
         await app.StopAsync();

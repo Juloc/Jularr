@@ -53,9 +53,9 @@ public sealed record DiscoverQuery(MediaListQuery Query)
     // the last page the service answers
     private const int LastNumber = 500;
 
-    public static DiscoverQuery Read(PageContext c, LibraryKind? kind)
+    public static DiscoverQuery Read(PageContext c, LibraryKind? kind, int size)
     {
-        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, hereIsDefault: false, "list", "sort", "dir");
+        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, size, hereIsDefault: false, "list", "sort", "dir");
         // only known words of Discover's own fields stay in its addresses
         var found = new DiscoverQuery(query);
         return new(found.With(found.List, found.Sort, found.Reversed).Query with { Number = Math.Min(query.Number, LastNumber) });
@@ -116,14 +116,15 @@ public static class DiscoverEntries
     public const string Id = "discover-titles";
     public const string Route = "/discover-rows";
 
-    public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
-    {
-        var flags = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second);
-        var (mixed, href) = (query.Query.Kind is null, MediaCards.DetailsHref(x.Id));
-        var heart = FavoriteHearts.Of(x, query.Query.Here);
-        IComponent part = query.Query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart, genres: GenreWords.Of(x.GenreIds)) : MediaCards.Card(x, texts, mixed, href, flags, heart);
-        return (IComponent)new El(Tag.Li, part);
-    })];
+    public static MediaCard[] Cards(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
+        MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here)))];
+
+    public static MediaItem[] Rows(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
+        MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: GenreWords.Of(x.GenreIds), back: query.Query.Here))];
+
+    /// <summary>The titles as entries of a list that is there already (the next page).</summary>
+    public static IComponent[] Of(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) =>
+        [.. (query.Query.List ? (IEnumerable<IComponent>)Rows(items, query, texts, first, second) : Cards(items, query, texts, first, second)).Select(x => new El(Tag.Li, x))];
 
     /// <summary>The pager to the next page: the page's own address without script, the part that adds it in place with it.</summary>
     public static Pager Next(DiscoverQuery query, int count) => query.Query.Next(query.MayHaveNext(count) ? MediaListQuery.PageSize : 0, Route, Id);
@@ -138,7 +139,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     ReadDiscoverTasteV1 readTaste, ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadLibraryFilterOptionsV1 readLanguages, TextCatalog catalog) : Page
 {
     public const string Route = DiscoverQuery.Route;
-    private const int Heroes = 4, Top = 10, RowLength = 20, FirstCovers = 4;
+    private const int Heroes = 4, Top = 10, RowLength = 20;
     private const string SheetId = "filter";
 
     private DiscoverQuery _query = null!;
@@ -153,7 +154,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
-        _query = DiscoverQuery.Read(c, kind);
+        _query = DiscoverQuery.Read(c, kind, await MediaSizes.OfAsync(c));
         if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _year = DateTime.UtcNow.Year;
@@ -166,9 +167,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
             // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
             await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
-            MediaCards.Preload(c.Request.HttpContext, _hero.Count > 0
-                ? [MediaCards.Image(_hero[0].BackdropUrl, MediaCards.BannerWidth), MediaCards.Image(_hero[0].PosterUrl, MediaCards.PosterWidth)]
-                : _titles.Take(FirstCovers).Select(x => MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth)));
+            if (_hero.Count > 0) MediaCards.Preload(c.Request.HttpContext, [MediaCards.Image(_hero[0].BackdropUrl, MediaCards.BannerWidth)]);
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
@@ -254,11 +253,11 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         // no title row (the owner's choice for wide screens): the page is named for screen readers by a hidden heading
         page.Title(word);
         page.WithoutHead().Add(new El(Tag.H1, new Compose((ref Html h) => h.T(word))).Class("sr-only"));
-        page.Place(Route);
+        page.Place(LibraryKind.PlaceOf(Route, query.Kind));
         page.TopBarSlot(new MediaSwitch(WebUtility.HtmlDecode(Encoding.UTF8.GetString(_texts.Get(query.Kind?.TextKey ?? "mylibrary.all"))),
         [
             MenuItem.Link("mylibrary.all", Route, current: query.Kind is null),
-            .. LibraryKind.All.Select(k => MenuItem.Link(k.TextKey, Route + "/" + k.Key, current: k == query.Kind)),
+            .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, Route + "/" + k.Key, current: k == query.Kind)),
         ]));
         AddBar(page);
 
@@ -277,7 +276,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             FilterHref = FilterSheet.Opener(SheetId), FilterCount = query.Filter.Count,
             SortFields = [.. DiscoverQuery.Sorts.Select(s => new MediaSortField("explore.sort." + (s.Word.Length == 0 ? "recommended" : s.Word), _query.SortHref(s.Word), s.Word == _query.Sort))],
             DirectionHref = _query.DirectionHref, Descending = !_query.Reversed,
-            View = new MediaView(query.List ? MediaViewMode.List : MediaViewMode.Tiles, query.Size, query.ViewHref(false), query.ViewHref(true)),
+            View = new MediaView(query.List ? MediaViewMode.List : MediaViewMode.Tiles, query.Size, query.ViewHref(false), query.ViewHref(true)) { SaveTo = MediaSizePage.Path },
         });
         page.Add(new FilterSheet(SheetId, "mediafilter.title", query.Path)
         {
@@ -288,7 +287,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));
     }
 
-    // written with base's classes, as the library's grid is: MediaRow and MediaItemList give their list no id for the pager to add to
     private void AddGrid(PageBody page)
     {
         var query = _query.Query;
@@ -300,12 +298,9 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        var list = new El(Tag.Ul, DiscoverEntries.Of(_titles, _query, _texts, _first, _second)).Class(query.List ? "media-items" : "media-list").Set(Attr.Id, DiscoverEntries.Id);
-        var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
-        if (query.List) section.Class("media-item-list");
-        else if (query.Size is { } size) section.Class("sized").Class("pt-" + (size / 10).ToString(CultureInfo.InvariantCulture)).Class("po-" + (size % 10).ToString(CultureInfo.InvariantCulture));      // a size from 0 to 100, as base writes it
-        section.Add(query.List ? list : new El(Tag.Div, list).Class("media-wrap"));
-        page.Add(section);
+        page.Add(query.List
+            ? new MediaItemList(DiscoverEntries.Rows(_titles, _query, _texts, _first, _second)) { ListId = DiscoverEntries.Id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen }
+            : new MediaRow(DiscoverEntries.Cards(_titles, _query, _texts, _first, _second)) { Wrap = true, ListId = DiscoverEntries.Id, Size = query.Size, EagerFirst = MediaListQuery.FirstSeen });
         page.Add(DiscoverEntries.Next(_query, _read));
     }
 
@@ -319,7 +314,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
             return;
         }
 
-        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id)))]) { Seconds = 8 });
+        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(x => MediaCards.Hero(x, _texts, MediaCards.DetailsHref(x.Id), _query.Query.Here))]) { Seconds = 8 });
 
         var go = kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Query.Here)),
@@ -330,11 +325,15 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         Row(page, "explore.trending", _query.ListHref("trend"), [.. _titles.Take(RowLength)], (x, _) => Card(x, mixed), (x, _) => Item(x, mixed));
     }
 
+    private int _rows;
+
     private void Row<T>(PageBody page, string titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item)
     {
         if (titles.Count == 0) return;
-        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, AllHref = allHref });
-        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, AllHref = allHref, Size = _query.Query.Size });
+        // the row under the banner is seen when the page opens
+        var first = _rows++ == 0 ? MediaListQuery.FirstSeen : 0;
+        if (_query.Query.List) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
+        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, AllHref = allHref, Size = _query.Query.Size, EagerFirst = first });
     }
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
@@ -342,7 +341,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank);
 
     private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank,
-        genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null);
+        genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: _query.Query.Here);
 }
 
 // the account, who it is, its profile; on the start page the trending titles, the taste, the banner's missing titles, what is started, the watchlist and the library; the filter's genres and languages
@@ -363,7 +362,7 @@ public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticatio
 {
     public override ValueTask Load(PageContext c)
     {
-        if (LibraryKind.All.FirstOrDefault(k => k.Key == c.Route("kind")) is { } kind) return LoadKind(c, kind);
+        if (LibraryKind.TryRead(c.Route("kind"), out var kind)) return LoadKind(c, kind);
         c.Fail(Error.NotFound());
         return ValueTask.CompletedTask;
     }
@@ -382,7 +381,7 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
 
     public override async ValueTask Load(PageContext c)
     {
-        _query = DiscoverQuery.Read(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")));
+        _query = DiscoverQuery.Read(c, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaView.SizeOf(c));
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);

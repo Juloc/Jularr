@@ -29,7 +29,7 @@ public sealed class WorkPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Series", body);
         Assert.Contains("(2020)", body);
-        Assert.Contains("href=\"/Details/501\"", body);
+        Assert.Contains("href=\"/title/501\"", body);
         Assert.Contains("href=\"/Admin/Works/501?Tab=Files\"", body);
         Assert.Contains("Staffel 1", body);
         Assert.Contains("Made-Up Pilot", body);

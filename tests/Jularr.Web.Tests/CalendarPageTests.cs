@@ -78,7 +78,7 @@ public sealed class CalendarPageTests
         Assert.True(at.Success);
         Assert.Contains("rh-" + int.Parse(at.Groups[1].Value) + " on", week);
         Assert.Matches("class=\"rw-all\">(?:(?!</section>).)*Example Film", week);
-        Assert.Contains("href=\"/Details/7001\"", week);
+        Assert.Contains("href=\"/title/7001\"", week);
         Assert.Contains("src=\"/api/v1/covers/", week);
         Assert.DoesNotContain("images.example.com/film.jpg\"", week);
         Assert.Contains("action=\"/title/7002/request\"", week);

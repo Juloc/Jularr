@@ -18,9 +18,9 @@ using Jularr.Backend.Service.User.Profile.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the kind is the lower-case name of the
-/// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, a link to the next ones), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
-/// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The heart of a card is <see cref="FavoriteHearts"/>: a title taken out keeps its place, with an empty heart, until the page is opened again, so a wrong tap is undone by a second one. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
+/// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the word of a
+/// <see cref="LibraryKind"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, a link to the next ones), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
+/// as tiles or a list (<c>?view=list</c>). The heart of a card is <see cref="FavoriteHearts"/>: a title taken out keeps its place, with an empty heart, until the page is opened again, so a wrong tap is undone by a second one. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
 public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : Page
 {
@@ -42,46 +42,30 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         ("finished", ProgressStateType.Finished, "favorites.progress.finished"),
     ];
 
-    private MediaType? _kind;
+    private LibraryKind? _kind;
     private int _number = 1;
-    private int? _step;
+    private int _size;
     private bool _off, _more, _list;
     private string _sort = "recent", _progress = "", _q = "", _here = Path;
     private IReadOnlyList<LibraryItemV1> _items = [];
     private ReadProfileResultV1? _profile;
 
-    /// <summary>The kind as it stands in the address: the lower-case name of the medium.</summary>
-    public static string Slug(MediaType type) => type.ToString().ToLowerInvariant();
-
-    /// <summary>The medium of an address part; false for anything that is not one of the five.</summary>
-    public static bool TryKind(string? slug, out MediaType type)
-    {
-        foreach (var candidate in Enum.GetValues<MediaType>()) if (string.Equals(Slug(candidate), slug, StringComparison.Ordinal)) { type = candidate; return true; }
-        type = default;
-        return false;
-    }
-
     /// <summary>The address of the list: the kind's path and only what differs from the defaults.</summary>
-    public static string Address(MediaType? kind, string sort = "recent", string progress = "", bool list = false, int? size = null, int page = 1, string q = "")
+    public static string Address(LibraryKind? kind, string sort = "recent", string progress = "", bool list = false, int page = 1, string q = "")
     {
-        var path = kind is { } type ? Path + "/" + Slug(type) : Path;
+        var path = kind is null ? Path : Path + "/" + kind.Key;
         var query = new List<string>();
         if (q.Length > 0) query.Add("q=" + Uri.EscapeDataString(q));
         if (sort != "recent") query.Add("sort=" + sort);
         if (progress.Length > 0) query.Add("progress=" + progress);
         if (list) query.Add("view=list");
-        if (size is { } step) query.Add("size=" + step.ToString(CultureInfo.InvariantCulture));
         if (page > 1) query.Add("page=" + page.ToString(CultureInfo.InvariantCulture));
         return query.Count == 0 ? path : path + "?" + string.Join('&', query);
     }
 
     public override async ValueTask Load(PageContext c)
     {
-        if (c.Route("kind") is { } slug)
-        {
-            if (!TryKind(slug, out var type)) { c.Fail(Error.NotFound("favorites_kind_not_found", "No such kind.")); return; }
-            _kind = type;
-        }
+        if (c.Route("kind") is { } word && !LibraryKind.TryRead(word, out _kind)) { c.Fail(Error.NotFound("favorites_kind_not_found", "No such kind.")); return; }
         _here = c.Here;
         var number = c.QueryInt("page") ?? 1;
         _number = Math.Clamp(number, 1, LastPage);
@@ -89,7 +73,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         _progress = Progresses.FirstOrDefault(x => x.Slug == c.Query("progress")).Slug ?? "";
         _list = c.Query("view") == "list";
         _q = (c.Query("q") ?? "").Trim() is { Length: > 0 and <= 200 } q && !q.Any(char.IsControl) ? q : "";
-        _step = MediaView.ReadSize(c.Query("size"));
+        _size = await MediaSizes.OfAsync(c);
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
@@ -97,7 +81,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             var sort = Sorts.First(x => x.Slug == _sort).Sort;
             ProgressStateType? state = _progress.Length == 0 ? null : Progresses.First(x => x.Slug == _progress).State;
             var result = await read.ExecuteAsync<PageResult<LibraryItemV1>>(
-                new ReadWatchlistParametersV1(_number, PageSize, _kind is { } type ? [type] : null, null, null, null, state, sort, _q.Length > 0 ? _q : null, includeDetails: _list), c.Ct);
+                new ReadWatchlistParametersV1(_number, PageSize, _kind?.Type is { } type ? [type] : null, _kind?.Subtype is { } subtype ? [subtype] : null, null, null, state, sort, _q.Length > 0 ? _q : null, includeDetails: _list), c.Ct);
             _items = result.Items;
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is { } id && _items.Count > 0)
@@ -115,21 +99,16 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         page.WithoutHead().Add(new El(Tag.H1, new T("favorites.title")).Class("sr-only"));
         if (_off) { page.Add(new EmptyState("heart", "favorites.off", "favorites.off_text")); return; }
         var kind = _kind;
-        string To(MediaType? k) => Address(k, _sort, _progress, _list, _step, q: _q);
-        page.TopBarSlot(new Compose((ref Html h) =>
-        {
-            var current = h.Plain(kind is { } shown ? DownloadViews.CategoryKey(shown) : "favorites.all");
-            var items = new List<MenuItem> { MenuItem.Link("favorites.all", To(null), current: kind is null) };
-            foreach (var other in Enum.GetValues<MediaType>()) items.Add(MenuItem.Link(DownloadViews.CategoryKey(other), To(other), current: kind == other));
-            new MediaSwitch(current, [.. items]).Write(ref h);
-        }));
+        page.Place(LibraryKind.PlaceOf(Path, kind));
+        string To(LibraryKind? k) => Address(k, _sort, _progress, _list, q: _q);
+        page.TopBarSlot(new Compose((ref Html h) => new MediaSwitch(h.Plain(kind?.TextKey ?? "favorites.all"),
+            [MenuItem.Link("favorites.all", To(null), current: kind is null), .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, To(k), current: k == kind))]).Write(ref h)));
 
         var action = Address(kind);
         var keep = new List<(string, string)>();
         if (_sort != "recent") keep.Add(("sort", _sort));
         if (_progress.Length > 0) keep.Add(("progress", _progress));
         if (_list) keep.Add(("view", "list"));
-        if (_step is { } kept) keep.Add(("size", kept.ToString(CultureInfo.InvariantCulture)));
         const string sheet = "favorites-filter";
         page.Add(new MediaListBar(action, "favorites.lists")
         {
@@ -137,35 +116,34 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             Keep = keep,
             FilterHref = FilterSheet.Opener(sheet),
             FilterCount = _progress.Length > 0 ? 1 : 0,
-            SortFields = [.. Sorts.Select(x => new MediaSortField(x.Key, Address(kind, x.Slug, _progress, _list, _step, q: _q), x.Slug == _sort))],
-            View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _step, Address(kind, _sort, _progress, false, _step, q: _q), Address(kind, _sort, _progress, true, _step, q: _q)),
+            SortFields = [.. Sorts.Select(x => new MediaSortField(x.Key, Address(kind, x.Slug, _progress, _list, q: _q), x.Slug == _sort))],
+            View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _size, Address(kind, _sort, _progress, false, q: _q), Address(kind, _sort, _progress, true, q: _q)),
             Query = _q.Length > 0 ? _q : null,
         });
         var filterKeep = new List<(string, string)>();
         if (_sort != "recent") filterKeep.Add(("sort", _sort));
         if (_list) filterKeep.Add(("view", "list"));
-        if (_step is { } step) filterKeep.Add(("size", step.ToString(CultureInfo.InvariantCulture)));
         if (_q.Length > 0) filterKeep.Add(("q", _q));
         page.Add(new FilterSheet(sheet, "favorites.filter.title", action,
             new FilterGroup("progress", "favorites.filter.progress", [.. Progresses.Select(x => new FilterOption(x.Slug, x.Key, x.Slug == _progress))], AnyKey: "favorites.filter.any"))
         {
             Keep = filterKeep,
-            ResetHref = Address(kind, _sort, "", _list, _step, q: _q),
+            ResetHref = Address(kind, _sort, "", _list, q: _q),
         });
 
         if (_items.Count == 0)
         {
             page.Add(_progress.Length > 0 || _q.Length > 0
-                ? new EmptyState("heart", "favorites.no_match", "favorites.no_match_text", Address(kind, _sort, "", _list, _step), "favorites.filter.reset", Ic.Refresh)
+                ? new EmptyState("heart", "favorites.no_match", "favorites.no_match_text", Address(kind, _sort, "", _list), "favorites.filter.reset", Ic.Refresh)
                 : new EmptyState("heart", "favorites.empty", "favorites.empty_text", "/discover", "favorites.discover", Ic.Search));
             return;
         }
-        page.Add(new Grid(_items, kind is null, _list, _step, _here, _profile)).Add(FavoriteHearts.Script);
-        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q) : null));
+        page.Add(new Grid(_items, kind is null, _list, _size, _here, _profile)).Add(FavoriteHearts.Script);
+        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _number + 1, _q) : null));
     }
 
     // the cards need the texts, which exist only while writing
-    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int? size, string here, ReadProfileResultV1? profile) : IComponent
+    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int size, string here, ReadProfileResultV1? profile) : IComponent
     {
         public void Write(ref Html h)
         {
@@ -173,10 +151,10 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage);
             if (list)
             {
-                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here)))]).Write(ref h);
+                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here), back: here))]) { Size = size, EagerFirst = MediaListQuery.FirstSeen }.Write(ref h);
                 return;
             }
-            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here)))]) { Wrap = true, Size = size }.Write(ref h);
+            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here)))]) { Wrap = true, Size = size, EagerFirst = MediaListQuery.FirstSeen }.Write(ref h);
         }
     }
 }
@@ -185,7 +163,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
 [Page(Path, Permissions.Session), Budget(Calls = 4, Trips = 10, Kb = 250)]
 public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : FavoritesPageBase(bridge, read, authentication, readProfile);
 
-/// <summary>The favourites of one medium (<c>/favorites/movie</c>, <c>series</c>, <c>book</c>, <c>music</c>, <c>game</c>).</summary>
+/// <summary>The favourites of one medium (<c>/favorites/filme</c>, <c>/favorites/anime</c>; see <see cref="LibraryKind"/>).</summary>
 [Page(Path + "/{kind}", Permissions.Session), Budget(Calls = 4, Trips = 10, Kb = 250)]
 public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : FavoritesPageBase(bridge, read, authentication, readProfile);
 

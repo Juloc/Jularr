@@ -17,16 +17,17 @@ public sealed class FavoritesPagesTests
         """;
 
     [Fact]
-    public void EveryMediumHasASlugThatReadsBack()
+    public void EveryMediumHasAWordThatReadsBack()
     {
-        foreach (var type in Enum.GetValues<MediaType>())
+        foreach (var kind in LibraryKind.All)
         {
-            Assert.True(FavoritesPageBase.TryKind(FavoritesPageBase.Slug(type), out var back));
-            Assert.Equal(type, back);
+            Assert.True(LibraryKind.TryRead(kind.Key, out var back));
+            Assert.Same(kind, back);
         }
-        Assert.False(FavoritesPageBase.TryKind("heart", out _));
-        Assert.False(FavoritesPageBase.TryKind("Movie", out _));
-        Assert.False(FavoritesPageBase.TryKind(null, out _));
+        Assert.True(LibraryKind.TryRead(LibraryKind.Everything, out var all));
+        Assert.Null(all);
+        Assert.False(LibraryKind.TryRead("heart", out _));
+        Assert.False(LibraryKind.TryRead(null, out _));
     }
 
     [Theory]
@@ -38,7 +39,7 @@ public sealed class FavoritesPagesTests
     public void ANonLocalBackFallsBackToTheFavorites(string? back) => Assert.Equal("/favorites", FavoriteHeartPage.Back(back));
 
     [Fact]
-    public void ALocalBackIsKept() => Assert.Equal("/favorites/movie?sort=title", FavoriteHeartPage.Back("/favorites/movie?sort=title"));
+    public void ALocalBackIsKept() => Assert.Equal("/favorites/filme?sort=title", FavoriteHeartPage.Back("/favorites/filme?sort=title"));
 
     private static async Task<(HttpStatusCode Status, string? Location, string Cookies)> PostAsync(WebApplication app, string path, string session, params (string Name, string Value)[] fields)
     {
@@ -63,9 +64,9 @@ public sealed class FavoritesPagesTests
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
         await JularrSchema.ProfilesAsync(db);
 
-        var added = await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"), ("back", "/favorites/movie?sort=title"));
+        var added = await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"), ("back", "/favorites/filme?sort=title"));
         Assert.Equal(HttpStatusCode.SeeOther, added.Status);
-        Assert.Equal("/favorites/movie?sort=title", added.Location);
+        Assert.Equal("/favorites/filme?sort=title", added.Location);
         Assert.Contains("favorites.added", added.Cookies);
         Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
 
@@ -85,8 +86,8 @@ public sealed class FavoritesPagesTests
 
         // the undo goes back to the list it came from
         await PostAsync(app, "/favorites/heart/801", member, ("liked", "false"));
-        var back = await PostAsync(app, "/favorites/heart/801?liked=true&back=%2Ffavorites%2Fmovie%3Fsort%3Dtitle", member);
-        Assert.Equal("/favorites/movie?sort=title", back.Location);
+        var back = await PostAsync(app, "/favorites/heart/801?liked=true&back=%2Ffavorites%2Ffilme%3Fsort%3Dtitle", member);
+        Assert.Equal("/favorites/filme?sort=title", back.Location);
         Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
         await app.StopAsync();
     }
@@ -136,7 +137,7 @@ public sealed class FavoritesPagesTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/favorites", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Noch keine Favoriten", body);
-        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/favorites/movie", member)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/favorites/filme", member)).Status);
 
         await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"));
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/favorites", member);
@@ -152,6 +153,26 @@ public sealed class FavoritesPagesTests
         var (_, none) = await DownloadsPageTests.GetAsync(app, "/favorites?progress=finished", member);
         Assert.Contains("Keine Treffer", none);
         Assert.Contains("Filter zurücksetzen", none);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheSizeOfTheCardsIsKeptWithTheAccountAndTheMenuKeepsTheMedium()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"));
+
+        await PostAsync(app, "/media-size", member, ("zoom", "73"));
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/favorites/filme", member);     // a device without the cookie
+        Assert.Contains("sized pt-7 po-3", list);
+        // the medium stays when one changes the group: the closed heads lead to the same medium
+        Assert.Contains("ng-link\" href=\"/library/filme\"", list);
+        Assert.Contains("ng-link\" href=\"/discover/filme\"", list);
         await app.StopAsync();
     }
 }

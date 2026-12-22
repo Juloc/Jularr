@@ -69,7 +69,7 @@ public sealed class StatisticsPage(BaseSessionBridge bridge, ReadProfileStatisti
         if (statistics.TopWorks.Count == 0) { page.Add(new EmptyState(Ic.Activity, "statistics.empty", "statistics.empty_text")); return; }
         page.Add(new Card("statistics.top", new RowList(statistics.TopWorks.Select(work => (IComponent)new ListRow(null, new Text(work.Title), Hours(work.DurationMs))
         {
-            Href = "/Details/" + work.WorkId.ToString(CultureInfo.InvariantCulture),
+            Href = MediaCards.DetailsHref(work.WorkId),
         }))) { Flush = true });
     }
 

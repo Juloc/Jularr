@@ -70,22 +70,19 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     public LibraryFilterOptionsV1 Choices { get; init; } = new([], [], []);
 
-    public IComponent[] Entries(TextSet texts, MediaListQuery query)
-    {
-        var (mixed, back) = (query.Kind is null, query.Here);
-        return [.. Items.Select(x =>
-        {
-            var (href, flags, heart) = (MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage), FavoriteHearts.Of(x, back));
-            return (IComponent)new El(Tag.Li, query.List ? MediaCards.Item(x, texts, mixed, href, flags, heart) : MediaCards.Card(x, texts, mixed, href, flags, heart));
-        })];
-    }
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
+
+    public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here)))];
+
+    public MediaItem[] Rows(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here))];
+
+    /// <summary>The titles as entries of a list that is there already (the next page).</summary>
+    public IComponent[] Entries(TextSet texts, MediaListQuery query) => [.. (query.List ? (IEnumerable<IComponent>)Rows(texts, query) : Cards(texts, query)).Select(x => new El(Tag.Li, x))];
 }
 
 /// <summary>
 /// The person's library: <c>/library</c> (every medium mixed, with "continue" on top of the tiles) and <c>/library/{kind}</c>. Search, filter (<see cref="MediaFilter"/>), sort and view (tiles with their size, or a list) live in base's <see cref="MediaListBar"/>;
-/// the titles come in pages of <see cref="MediaListQuery.PageSize"/>, the next ones added in place by base's <see cref="Pager"/> (<see cref="LibraryRows"/>). The grid and the list are written here with base's classes,
-/// not as <see cref="MediaRow"/> and <see cref="MediaItemList"/>, because those give their list no id for the pager to add to.
-/// </summary>
+/// the titles come in pages of <see cref="MediaListQuery.PageSize"/>, the next ones added in place by base's <see cref="Pager"/> (<see cref="LibraryRows"/>). /// </summary>
 public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadLibraryV1 read, ReadContinueV1 continueReader, ReadLibraryFilterOptionsV1 options, TextCatalog catalog) : Page
 {
     private const string SheetId = "filter";
@@ -97,14 +94,12 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
-        _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, hereIsDefault: true);
+        _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read, withStarted ? continueReader : null, options);
-        if (_titles is { } titles)
-            MediaCards.Preload(c.Request.HttpContext, titles.Started.Select(x => x.PosterUrl).Concat(titles.Items.Select(x => x.PosterUrl)).Take(4).Select(url => MediaCards.Image(url, MediaCards.PosterWidth)));
     }
 
     public override void Define(PageBody page)
@@ -115,11 +110,11 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         // no title row (the owner's choice for wide screens): the page is named for screen readers by a hidden heading
         page.Title(word);
         page.WithoutHead().Add(new El(Tag.H1, new Compose((ref Html h) => h.T(word))).Class("sr-only"));
-        page.Place(MyLibraryPage.Path);
+        page.Place(LibraryKind.PlaceOf(MyLibraryPage.Path, kind));
         page.TopBarSlot(new MediaSwitch(System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(_texts.Get(kind?.TextKey ?? "mylibrary.all"))),
         [
             MenuItem.Link("mylibrary.all", MyLibraryPage.Path, current: kind is null),
-            .. LibraryKind.All.Select(k => MenuItem.Link(k.TextKey, MyLibraryPage.Path + "/" + k.Key, current: k == kind)),
+            .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, MyLibraryPage.Path + "/" + k.Key, current: k == kind)),
         ]));
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
@@ -127,7 +122,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
             TopBarSearch = true, Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
             FilterHref = FilterSheet.Opener(SheetId), FilterCount = _query.Filter.Count,
             SortFields = [.. MediaListQuery.SortFields.Select(f => new MediaSortField("mylibrary.sort." + f.Word, _query.SortHref(f.Sort), f.Sort == _query.Sort))],
-            View = new MediaView(_query.List ? MediaViewMode.List : MediaViewMode.Tiles, _query.Size, _query.ViewHref(false), _query.ViewHref(true)),
+            View = new MediaView(_query.List ? MediaViewMode.List : MediaViewMode.Tiles, _query.Size, _query.ViewHref(false), _query.ViewHref(true)) { SaveTo = MediaSizePage.Path },
         });
 
         page.Add(new FilterSheet(SheetId, "mediafilter.title", _query.Path)
@@ -148,16 +143,15 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
         var started = titles.Started.Count > 0;
         if (started)
-            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size });
+            page.Add(new MediaRow([.. titles.Started.Select(x => MediaCards.Card(x, _texts, true, MediaCards.DetailsHref(x.WorkId), heart: FavoriteHearts.Of(x, _query.Here)))]) { TitleKey = "mylibrary.continue", Size = _query.Size, EagerFirst = MediaListQuery.FirstSeen });
 
-        var list = new El(Tag.Ul, titles.Entries(_texts, _query)).Class(_query.List ? "media-items" : "media-list").Set(Attr.Id, LibraryRows.ListId);
-        var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
-        if (_query.List) section.Class("media-item-list");
-        else if (_query.Size is { } size) section.Class("sized").Class("pt-" + (size / 10).ToString(CultureInfo.InvariantCulture)).Class("po-" + (size % 10).ToString(CultureInfo.InvariantCulture));      // a size from 0 to 100, as base writes it
-        // the head of the grid like the head of a row above it (base's MediaRow writes the same)
-        if (started) section.Add(new El(Tag.Div, new El(Tag.H2, new Compose((ref Html h) => h.T("mylibrary.all"))).Class("ct")).Class("cluster").Class("between"));
-        section.Add(_query.List ? list : new El(Tag.Div, list).Class("media-wrap"));
-        page.Add(section).Add(FavoriteHearts.Script);
+        // the grid has a name only under another row
+        var name = started ? "mylibrary.all" : null;
+        var first = started ? 0 : MediaListQuery.FirstSeen;
+        page.Add(_query.List
+            ? new MediaItemList(titles.Rows(_texts, _query)) { ListId = LibraryRows.ListId, Size = _query.Size, EagerFirst = first }
+            : new MediaRow(titles.Cards(_texts, _query)) { Wrap = true, ListId = LibraryRows.ListId, TitleKey = name, Size = _query.Size, EagerFirst = first });
+        page.Add(FavoriteHearts.Script);
         page.Add(_query.Next(titles.Items.Count, LibraryRows.Route, LibraryRows.ListId));
     }
 }
@@ -180,7 +174,7 @@ public sealed class MyLibraryKindPage(BaseSessionBridge bridge, ReadAuthenticati
 {
     public override ValueTask Load(PageContext c)
     {
-        if (LibraryKind.All.FirstOrDefault(k => k.Key == c.Route("kind")) is { } kind) return LoadKind(c, kind);
+        if (LibraryKind.TryRead(c.Route("kind"), out var kind)) return LoadKind(c, kind);
         c.Fail(Error.NotFound());
         return ValueTask.CompletedTask;
     }
@@ -200,7 +194,7 @@ public sealed class LibraryRows(BaseSessionBridge bridge, ReadAuthenticationV1 a
 
     public override async ValueTask Load(PageContext c)
     {
-        _query = MediaListQuery.Read(c, MyLibraryPage.Path, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaFilterParts.All, hereIsDefault: true);
+        _query = MediaListQuery.Read(c, MyLibraryPage.Path, LibraryKind.All.FirstOrDefault(k => k.Key == c.Query("kind")), MediaFilterParts.All, MediaView.SizeOf(c), hereIsDefault: true);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _titles = await LibraryTitles.ReadAsync(c, _query, bridge, authentication, readProfile, read);
     }

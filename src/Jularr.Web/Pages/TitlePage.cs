@@ -157,7 +157,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         if (_work is not { } work) { page.Title("title.title"); return; }
         page.TitleOf(work.CanonicalTitle);
         page.WithoutHead();     // the banner is the head: the name stands once
-        page.Place(DiscoverQuery.Route);
+        page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, LibraryKind.Of(work.MediaTypeId, work.MediaSubtypeId)));
         page.Add(new SwapPart(TitleUnits.HeadPart, Hero(work)));
         var tabs = Tabs(work).ToArray();
         if (tabs.Length > 1) page.Add(new Chips("title.tabs", [.. tabs.Select(tab => new Chip(Href(tab.Key), null, tab.Key == _tab, Text: tab.Text))]));
@@ -213,7 +213,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
 
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
-            Image = MediaCards.Image(work.BackdropUrl), Poster = MediaCards.Image(work.PosterUrl), Back = _back, ShortOnPhone = true,
+            Image = MediaCards.Image(work.BackdropUrl), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back, ShortOnPhone = true,
             Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count,
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),
             Primary = main, PrimaryPost = main is null && work.IsRequestable ? Request("title.request", ButtonKind.Primary) : null, Actions = [.. acts],

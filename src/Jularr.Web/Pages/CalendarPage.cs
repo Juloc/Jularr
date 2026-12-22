@@ -288,7 +288,7 @@ public sealed class CalendarBoard
         var asks = t.AvailableReleases == 0 && !t.IsRequested && !t.IsMonitored;
         return new MediaCard(t.Title, MediaCards.DetailsHref(t.WorkId))
         {
-            Id = "t-" + t.WorkId.ToString(CultureInfo.InvariantCulture), Corners = true, Image = MediaCards.Image(t.PosterUrl, 500), Kind = MediaCards.KindWord(Texts, MediaType.Series, t.MediaSubtypeId), KindIcon = MediaCards.KindIcon(MediaType.Series, t.MediaSubtypeId), KindAsIcon = true,
+            Id = "t-" + t.WorkId.ToString(CultureInfo.InvariantCulture), Corners = true, Image = MediaCards.Image(t.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(t.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(Texts, MediaType.Series, t.MediaSubtypeId), KindIcon = MediaCards.KindIcon(MediaType.Series, t.MediaSubtypeId), KindAsIcon = true,
             When = Clock(t.ReleasedAt), Year = t.Releases switch { 0 => null, 1 => MediaCards.Fill(Texts, "calendar.episode", 1), var n => MediaCards.Fill(Texts, "card.fact.episodes", n) }, Availability = state,
             AvailabilityCount = state == MediaAvailability.Partial ? (t.AvailableReleases, t.Releases) : null,
             CoverPost = asks ? new MediaPost(TitleRequest.Door(t.WorkId), TitleRequest.Fields(back)) : null, CoverKey = "media.cover.request",
@@ -324,7 +324,7 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
         page.Title("calendar.title").Add(FavoriteHearts.Script);
         var query = _board.Query;
         MenuItem[] kinds = [MenuItem.Link("calendar.kinds.all", (query with { Kinds = [] }).Href, Ic.Grid, current: query.Kinds.Count == 0),
-            .. LibraryKind.All.Select(k => MenuItem.Link(k.TextKey, query.Flip(k).Href, MediaCards.KindIcon(k.Type, k.Subtype), current: query.Kinds.Contains(k)))];
+            .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, query.Flip(k).Href, MediaCards.KindIcon(k.Type, k.Subtype), current: query.Kinds.Contains(k)))];
         var named = query.Kinds.Count == 0 ? MediaCards.Plain(_board.Texts, "calendar.kinds.all") : string.Join(", ", query.Kinds.Take(2).Select(k => MediaCards.Plain(_board.Texts, k.TextKey))) + (query.Kinds.Count > 2 ? " +" + (query.Kinds.Count - 2).ToString(CultureInfo.InvariantCulture) : "");
         var other = (query with { All = !query.All }).Href;
         // a phone has the media and "only mine" in its top bar
