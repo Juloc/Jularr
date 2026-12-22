@@ -51,7 +51,9 @@ namespace Jularr.Backend.Service.User.Music.V1
                 """);
             sql.Parameters.Add(profile);
             var items = (await Context.ReadSql.ReadListAsync<SongRowData>(sql, CancellationToken)).Select(row => new PlayQueueItemV1(row.ItemId, MusicQueueLogic.Song(row))).ToList();
-            return new PlayQueueV1(queue.Version, queue.CurrentItemId, queue.PositionMs, queue.IsShuffled, queue.RepeatModeId, items);
+            // A current song that is gone, or that the library no longer shows, is none.
+            var isListed = items.Any(item => item.ItemId == queue.CurrentItemId);
+            return new PlayQueueV1(queue.Version, isListed ? queue.CurrentItemId : null, isListed ? queue.PositionMs : 0, queue.IsShuffled, queue.RepeatModeId, items);
         }
     }
 

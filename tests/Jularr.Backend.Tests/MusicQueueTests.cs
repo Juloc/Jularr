@@ -62,6 +62,27 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task CurrentSong_OfADeletedAlbum_IsNone_AndTheNextAddedOneTakesItsPlace()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(10));
+            var started = await QueueAsync(host);
+            await SendAsync(host, HttpMethod.Put, "/queue/state", new SavePlayQueueStateDataV1(started.Version, started.CurrentItemId, 30_000));
+            await host.Fixture.RunSqlAsync("""
+                DELETE FROM "StoredFiles" WHERE "MediaAssetId" IN (1, 2, 3);
+                DELETE FROM "MediaAssets" WHERE "WorkId" = 10;
+                DELETE FROM "Works" WHERE "Id" = 10;
+                """);
+
+            var emptied = await QueueAsync(host);
+            Assert.AreEqual((0, (long?)null, 0L), (emptied.Items.Count, emptied.CurrentItemId, emptied.PositionMs));
+            await SendAsync(host, HttpMethod.Post, "/queue/items", new AddPlayQueueDataV1(20));
+            var added = await QueueAsync(host);
+            Assert.AreEqual(((long?)added.Items[0].ItemId, 0L), (added.CurrentItemId, added.PositionMs));
+        }
+
+        [TestMethod]
         public async Task State_KeepsShuffleReversible_AndAnOlderDeviceCannotOverwriteAReplacedQueue()
         {
             using var storage = new TemporaryDirectory();

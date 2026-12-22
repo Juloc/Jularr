@@ -57,8 +57,7 @@ namespace Jularr.Backend.Logic.Playback
         public static async Task<long> AddToQueueAsync(this LogicContext ctx, long profileId, AddPlayQueueDataV1 data, CancellationToken ct)
         {
             var songs = await ctx.ReadSongIdsAsync(profileId, data.AlbumWorkId, data.WorkUnitIds, ct);
-            var queue = await ctx.LockQueueAsync(profileId, ct);
-            var items = await ctx.ReadOrdersAsync(profileId, ct);
+            var (queue, items) = await ctx.ReadQueueAsync(profileId, ct);
             if (items.Count + songs.Count > MusicQueueFields.MaximumSongs)
             {
                 throw new DataValidationException(nameof(data.WorkUnitIds), "out_of_range");
@@ -75,16 +74,15 @@ namespace Jularr.Backend.Logic.Playback
             var ids = await ctx.InsertItemsAsync(new PlayQueueOrderData(profileId, [.. songs], [.. added.Select(id => played.IndexOf(id))], [.. added.Select(id => original.IndexOf(id))], MusicPlaySource.Queue), ct);
             await ctx.WriteOrdersAsync(profileId, played, original, ct);
             var version = queue.Version + 1;
-            // The first song of an empty queue is the current one.
-            var first = queue.CurrentItemId ?? (items.Count == 0 ? ids[0] : null);
+            // Without a current song the first added one is it.
+            var first = queue.CurrentItemId ?? ids[played.IndexOf(added[0])];
             await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, first, queue.PositionMs, queue.IsShuffled, queue.RepeatModeId, version, queue.ReplacedVersion), ct);
             return version;
         }
 
         public static async Task<long> RemoveFromQueueAsync(this LogicContext ctx, long profileId, long itemId, CancellationToken ct)
         {
-            var queue = await ctx.LockQueueAsync(profileId, ct);
-            var items = await ctx.ReadOrdersAsync(profileId, ct);
+            var (queue, items) = await ctx.ReadQueueAsync(profileId, ct);
             var index = items.FindIndex(item => item.Id == itemId);
             if (index < 0)
             {
@@ -113,8 +111,7 @@ namespace Jularr.Backend.Logic.Playback
 
         public static async Task<long> MoveInQueueAsync(this LogicContext ctx, long profileId, long itemId, long? beforeItemId, CancellationToken ct)
         {
-            var queue = await ctx.LockQueueAsync(profileId, ct);
-            var items = await ctx.ReadOrdersAsync(profileId, ct);
+            var (queue, items) = await ctx.ReadQueueAsync(profileId, ct);
             var played = items.Select(item => item.Id).ToList();
             if (!played.Contains(itemId))
             {
@@ -305,6 +302,14 @@ namespace Jularr.Backend.Logic.Playback
                 (SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = {workId} AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1),
                 (SELECT covered."ImageUrl" FROM "Works" AS covered WHERE covered."Id" = {workId}))
             """;
+
+        // The locked queue and its items in the order of play. A current song that is gone (its Work was deleted) counts as none.
+        private static async Task<(PlayQueueRowData Queue, List<PlayQueueOrderRowData> Items)> ReadQueueAsync(this LogicContext ctx, long profileId, CancellationToken ct)
+        {
+            var queue = await ctx.LockQueueAsync(profileId, ct);
+            var items = await ctx.ReadOrdersAsync(profileId, ct);
+            return (items.Any(item => item.Id == queue.CurrentItemId) ? queue : queue with { CurrentItemId = null, PositionMs = 0 }, items);
+        }
 
         // Makes the queue if there is none and holds it until the change is committed.
         private static async Task<PlayQueueRowData> LockQueueAsync(this LogicContext ctx, long profileId, CancellationToken ct)
