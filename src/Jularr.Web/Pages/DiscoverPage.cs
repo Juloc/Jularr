@@ -55,6 +55,7 @@ public sealed record DiscoverTitle(DiscoverMedium Medium, DiscoverItemV1? Item, 
 
 /// <summary>
 /// The person's start page: <c>/discover</c> (every medium mixed) and <c>/discover/{kind}</c>: a hero, then "continue", the top ten of today, the watchlist, the newest titles of the library and what is trending.
+/// <c>?list=trend|top|neu</c> is one stored list as a grid; the shelves service answers one batch per list and does not page.
 /// It reads only what is stored (the library, progress, the watchlist and the lists background jobs keep) and never asks a provider while the page loads; a list that is only the provider's is not shown.
 /// With <c>?view=liste</c> every row is the first four as a list.
 /// </summary>
@@ -65,9 +66,10 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private const int Heroes = 4, Top = 10, RowLength = 20;
 
     private LibraryKind? _kind;
+    private string? _name;
     private bool _list;
     private TextSet _texts = TextSet.Empty;
-    private IReadOnlyList<DiscoverTitle> _hero = [], _trending = [];
+    private IReadOnlyList<DiscoverTitle> _hero = [], _trending = [], _titles = [];
     private IReadOnlyList<ContinueItemV1> _started = [];
     private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [];
     private Dictionary<long, WorkAvailabilityStateV1> _states = [];
@@ -75,10 +77,22 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private string Path => _kind is null ? Route : Route + "/" + _kind.Key;
 
+    // the tabs beside "for you": the address word, the text and the feeds a medium's list may be (a medium has at most one of them)
+    private static readonly (string Name, string TextKey, DiscoverFeedType[] Feeds)[] Lists =
+    [
+        ("trend", "explore.list.trend", [DiscoverFeedType.Trending, DiscoverFeedType.Popular]),
+        ("top", "explore.list.top", [DiscoverFeedType.Top, DiscoverFeedType.Top100]),
+        ("neu", "explore.list.new", [DiscoverFeedType.New]),
+    ];
+
+    private string Href(string? name) =>
+        Path + (name, _list) switch { (null, false) => "", (null, true) => "?view=liste", (_, false) => "?list=" + name, _ => "?list=" + name + "&view=liste" };
+
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _kind = kind;
         _list = c.Query("view") == "liste";
+        _name = Lists.FirstOrDefault(l => l.Name == c.Query("list")).Name;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var medium = DiscoverMedium.All.FirstOrDefault(m => m.Kind == kind);
 
@@ -88,13 +102,17 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
-            try
+            // a single list shows provider titles only, which have no languages
+            if (_name is null)
             {
-                var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
-                (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+                try
+                {
+                    var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
+                    (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+                }
+                catch (SecurityException) { /* no right to the profile: no language flags */ }
             }
-            catch (SecurityException) { /* no right to the profile: no language flags */ }
-            try { await ReadTitlesAsync(medium, c.Ct); }
+            try { await (_name is null ? ReadTitlesAsync(medium, c.Ct) : ReadListAsync(medium, c.Ct)); }
             catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
         }
         // an account without its one profile cannot use the user services: the same answer as no account
@@ -105,11 +123,8 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     {
         MediaType[]? types = _kind?.Type is { } type ? [type] : null;
         MediaSubtype[]? subtypes = _kind?.Subtype is { } subtype ? [subtype] : null;
-        var shelves = await readShelves.ExecuteAsync<BaseDataList<DiscoverShelfV1>>(new ReadDiscoverShelvesDataV1(medium?.Scope, [DiscoverFeedType.Trending, DiscoverFeedType.Popular]), ct);
+        _trending = await ReadShelvesAsync(medium, Lists[0].Feeds, ct);
         var taste = await readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(medium is null ? [.. DiscoverMedium.All.Select(m => m.Scope)] : [medium.Scope]), ct);
-        _trending = DiscoverTitle.Interleave([.. (medium is null ? DiscoverMedium.Mix : [medium]).Select(m =>
-            (IReadOnlyList<DiscoverTitle>)[.. shelves.Where(s => s.ScopeSlug == m.Scope && s.DiscoverFeedTypeId == m.TopFeed).SelectMany(s => DiscoverTitle.Of(m, s.Items, s.CatalogItems))])]);
-
         // the titles that fit the person lead the banner, else the trending ones; only a film or a series has a backdrop to show
         var own = DiscoverTitle.Interleave([.. taste.Where(s => s.GenreId is null).Join(DiscoverMedium.All, s => s.ScopeSlug, m => m.Scope,
             (s, m) => (IReadOnlyList<DiscoverTitle>)[.. DiscoverTitle.Of(m, s.Items, s.CatalogItems)])]);
@@ -120,9 +135,30 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _watchlist = (await readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes), ct)).Items;
         _recent = (await readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes), ct)).Items;
 
-        var ids = _trending.Take(RowLength).Concat(_hero).Select(t => t.WorkId).Distinct().ToArray();
+        await ReadStatesAsync(_trending.Take(RowLength).Concat(_hero), ct);
+    }
+
+    private async ValueTask ReadListAsync(DiscoverMedium? medium, CancellationToken ct)
+    {
+        _titles = await ReadShelvesAsync(medium, Lists.First(l => l.Name == _name).Feeds, ct);
+        await ReadStatesAsync(_titles, ct);
+    }
+
+    // the stored shelves of one list: of the medium, or one title of each mixed medium in turn; music and games say "in demand" with their popular list
+    private async ValueTask<IReadOnlyList<DiscoverTitle>> ReadShelvesAsync(DiscoverMedium? medium, DiscoverFeedType[] feeds, CancellationToken ct)
+    {
+        var shelves = await readShelves.ExecuteAsync<BaseDataList<DiscoverShelfV1>>(new ReadDiscoverShelvesDataV1(medium?.Scope, feeds), ct);
+        return DiscoverTitle.Interleave([.. (medium is null ? DiscoverMedium.Mix : [medium]).Select(m =>
+            (IReadOnlyList<DiscoverTitle>)[.. shelves.Where(s => s.ScopeSlug == m.Scope && (feeds[0] != DiscoverFeedType.Trending || s.DiscoverFeedTypeId == m.TopFeed))
+                .SelectMany(s => DiscoverTitle.Of(m, s.Items, s.CatalogItems))])]);
+    }
+
+    private async ValueTask ReadStatesAsync(IEnumerable<DiscoverTitle> titles, CancellationToken ct)
+    {
+        var ids = titles.Select(t => t.WorkId).Distinct().ToArray();
+        // the service takes 500 works at once; a mixed list stays below that
         if (ids.Length > 0)
-            _states = (await readStates.ExecuteAsync<BaseDataList<WorkAvailabilityStateV1>>(new ReadWorkAvailabilityStatesParametersV1(ids), ct)).ToDictionary(s => s.Id);
+            _states = (await readStates.ExecuteAsync<BaseDataList<WorkAvailabilityStateV1>>(new ReadWorkAvailabilityStatesParametersV1([.. ids.Take(500)]), ct)).ToDictionary(s => s.Id);
     }
 
     public override void Define(PageBody page)
@@ -140,8 +176,15 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         ]));
         // base's MediaListBar always has a search field, which this page does not have: its track of lists alone
         page.Add(new Capsule("explore.lists",
-            new NavLink(Path, "explore.list.foryou", true), new NavLink(Path + "?list=trend", "explore.list.trend", false),
-            new NavLink(Path + "?list=top", "explore.list.top", false), new NavLink(Path + "?list=neu", "explore.list.new", false)));
+            [new NavLink(Href(null), "explore.list.foryou", _name is null), .. Lists.Select(l => new NavLink(Href(l.Name), l.TextKey, _name == l.Name))]));
+
+        if (_name is not null)
+        {
+            if (_titles.Count == 0) page.Add(new EmptyState(Ic.Spark, "explore.none", "explore.none_text"));
+            else if (_list) page.Add(new MediaItemList([.. _titles.Select(t => Item(t, mixed))]));
+            else page.Add(new MediaRow([.. _titles.Select(t => Card(t, mixed))]) { Wrap = true });
+            return;
+        }
 
         if (_hero.Count == 0 && _trending.Count == 0 && _started.Count == 0 && _watchlist.Count == 0 && _recent.Count == 0)
         {
@@ -154,12 +197,12 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var go = _kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
         Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)));
-        Row(page, "explore.top10", Path + "?list=top", [.. _trending.Take(Top)], (t, at) => Card(t, mixed, at + 1), (t, at) => Item(t, mixed, at + 1));
+        Row(page, "explore.top10", Href("top"), [.. _trending.Take(Top)], (t, at) => Card(t, mixed, at + 1), (t, at) => Item(t, mixed, at + 1));
         Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)),
             (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)));
         Row(page, "explore.recent", _kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + _kind.Key, _recent,
             (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)), (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)));
-        Row(page, "explore.trending", Path + "?list=trend", [.. _trending.Take(RowLength)], (t, _) => Card(t, mixed), (t, _) => Item(t, mixed));
+        Row(page, "explore.trending", Href("trend"), [.. _trending.Take(RowLength)], (t, _) => Card(t, mixed), (t, _) => Item(t, mixed));
     }
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);

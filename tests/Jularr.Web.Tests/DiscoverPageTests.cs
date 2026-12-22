@@ -83,6 +83,30 @@ public sealed class DiscoverPageTests
     }
 
     [Fact]
+    public async Task AListShowsItsStoredTitlesAsAGrid()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        // one of the trending films is new
+        var (app, member) = await StartAsync(db, Trending, "UPDATE \"Works\" SET \"ReleasedOn\" = current_date - 7 WHERE \"Id\" = 902");
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=neu", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("class=\"media-wrap\"", body);
+        Assert.Contains("Another Trending Film", body);
+        Assert.DoesNotContain("A Plain Trending Film", body);
+        Assert.DoesNotContain("hero-carousel", body);
+
+        var (_, trend) = await DownloadsPageTests.GetAsync(app, "/discover?list=trend&view=liste", member);
+        Assert.Contains("class=\"media-items\"", trend);
+        Assert.Contains("A Plain Trending Film", trend);
+
+        var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/musik?list=top", member);
+        Assert.Contains("Keine Titel in dieser Liste", top);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AnAnonymousPersonSeesNoTitle()
     {
         await using var db = await TestDatabase.CreateAsync();
