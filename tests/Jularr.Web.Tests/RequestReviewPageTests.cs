@@ -84,6 +84,12 @@ public sealed class RequestReviewPageTests
         Assert.DoesNotContain("no_candidates", failed);
         Assert.Contains("schip fail", failed);
 
+        // a request still searching says what came of it last
+        await db.ExecAsync("""UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 3;""");
+        var (_, stuck) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=running", admin);
+        Assert.Contains("Zuletzt: Nichts gefunden", stuck);
+        Assert.DoesNotContain("schip fail", stuck);
+
         await db.ExecAsync("""UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 7;""");
         var (_, rejected) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=rejected", admin);
         Assert.Contains("schip paused", rejected);

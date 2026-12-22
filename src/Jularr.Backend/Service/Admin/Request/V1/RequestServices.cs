@@ -49,7 +49,7 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                 INNER JOIN
                     "UiLocales" AS locale ON locale."Id" = request."UiLocaleId"
                 LEFT JOIN LATERAL (
-                    -- Only a failed request has a cause; the outcomes of a search or download that went well are none.
+                    -- Why a request on its way (approved to importing) or a failed one is not there yet; the outcomes of a search or download that went well are no cause.
                     SELECT
                         wanted."LastOutcomeKey"
                     FROM
@@ -57,7 +57,7 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                     INNER JOIN
                         "WantedItems" AS wanted ON wanted."Id" = target."WantedItemId"
                     WHERE
-                        request."AcquisitionRequestStatusTypeId" = 8
+                        request."AcquisitionRequestStatusTypeId" IN (2, 3, 4, 5, 8)
                         AND target."AcquisitionRequestId" = request."Id"
                         AND wanted."LastOutcomeKey" NOT IN ('grabbed', 'imported', 'release_found', 'feed_release')
                     ORDER BY

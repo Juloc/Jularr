@@ -55,7 +55,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Requests_AdminListNamesTheOutcomeOfAFailedRequestOnly()
+        public async Task Requests_AdminListNamesWhyAStuckOrFailedRequestIsNotThere()
         {
             await using var host = await CreateHostAsync();
             await host.Fixture.RunSqlAsync("""
@@ -64,9 +64,10 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "AcquisitionRequests" ("Id", "WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId", "AcquisitionRequestStatusTypeId", "DecidedByAccountId", "DecidedAt") VALUES
                     (301, 10, 101, 41, 1, 8, 41, now()),
                     (302, 30, 101, 41, 1, 3, 41, now()),
-                    (303, 31, 101, 41, 1, 8, 41, now());
-                INSERT INTO "WantedItems" ("Id", "WorkId", "LastOutcomeKey") VALUES (501, 10, 'no_candidates'), (502, 30, 'no_candidates'), (503, 31, 'imported');
-                INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") VALUES (301, 501), (302, 502), (303, 503);
+                    (303, 31, 101, 41, 1, 8, 41, now()),
+                    (304, 20, 101, 41, 1, 7, 41, now());
+                INSERT INTO "WantedItems" ("Id", "WorkId", "LastOutcomeKey") VALUES (501, 10, 'no_candidates'), (502, 30, 'no_candidates'), (503, 31, 'imported'), (504, 20, 'no_candidates');
+                INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") VALUES (301, 501), (302, 502), (303, 503), (304, 504);
                 """);
             await SignInAsync(host);
 
@@ -74,8 +75,9 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
             var items = (await response.Content.ReadFromJsonAsync<PageResult<AdminRequest>>())!.Items.ToDictionary(item => item.Id, item => item.OutcomeKey);
             Assert.AreEqual("no_candidates", items[301]);
-            Assert.IsNull(items[302]);
+            Assert.AreEqual("no_candidates", items[302]);
             Assert.IsNull(items[303]);
+            Assert.IsNull(items[304]);
         }
 
         [TestMethod]

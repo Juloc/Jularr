@@ -154,7 +154,7 @@ namespace Jularr.Backend.Data.Admin.Request.V1
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.CreatedAt))]
         public DateTime CreatedAt { get; }
 
-        // Why a failed request failed: the last search or download outcome of its wanted target. Null for every other request and when nothing is stored.
+        // Why an approved request is not there yet, or why it failed: the last search or download outcome of its wanted target that went wrong. Null for open, done and turned-down requests and when nothing is stored.
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.OutcomeKey), false)]
         public string? OutcomeKey { get; }
     }

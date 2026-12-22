@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Requests: the queue of what people asked for, by state (Open first and the default, then Approved, Running, Done, Rejected, each with its count) as filter chips in a row of their own. Per request: its title (a link to the work page), the kind, the language asked for,
-/// who asked and when; an open one has Approve and Reject on its row (Reject asks first, <see cref="RequestRejectPage"/>), a decided one its state chip under the name, a failed one its cause at the start of the second line. 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
+/// who asked and when; an open one has Approve and Reject on its row (Reject asks first, <see cref="RequestRejectPage"/>), a decided one its state chip under the name, a stuck or failed one its cause at the start of the second line. 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
 /// (<see cref="BaseSessionBridge"/>). The list has no cover, no season or volumes and no person id of the requester yet (the backend's row carries only the name), so the row shows the name as plain text.
 /// </summary>
 // three trips: the mapped account, the counts, the page of requests
@@ -82,7 +82,7 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
         var title = new Compose((ref Html w) => { w.Open(Tag.A); w.Set(Attr.Href, WorkPage + Number(item.WorkId)); w.Text(item.CanonicalTitle); w.Close(Tag.A); });
         var line = new Compose((ref Html w) =>
         {
-            if (item.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Failed) { Cause(ref w, item.OutcomeKey); w.Text(" · "); }
+            Cause(ref w, item);
             var kind = "review.type." + item.MediaTypeId.ToString().ToLowerInvariant();
             if (w.Texts.Has(kind)) w.T(kind); else w.Text(item.MediaTypeId.ToString());
             w.Text(" · "); w.Text(item.RequestedLanguage);
@@ -103,11 +103,16 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
     }
 
     // The words of the stored outcome (the download list's), else that none is stored; a key without words is never shown raw.
-    private static void Cause(ref Html h, string? outcomeKey)
+    // A request on its way that finds nothing says "Last: ..." (nothing ends such a request as failed, so this is where a stuck one shows); without a stored outcome it says nothing.
+    private static void Cause(ref Html h, RequestDetailsV1 item)
     {
-        if (outcomeKey is not { Length: > 0 }) { h.T("review.failed_no_reason"); return; }
-        var key = "downloads.reason." + outcomeKey;
-        h.T(h.Texts.Has(key) ? key : "review.state.failed");
+        var failed = item.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Failed;
+        var key = item.OutcomeKey is { Length: > 0 } outcome ? "downloads.reason." + outcome : null;
+        if (key is not null && !h.Texts.Has(key)) key = null;
+        if (key is null && !failed) return;
+        if (failed) h.T(key ?? "review.failed_no_reason");
+        else { h.T("review.last"); h.Text(" "); h.T(key!); }
+        h.Text(" · ");
     }
 
     private static string ToneOf(AcquisitionRequestStatusType status) => status switch
