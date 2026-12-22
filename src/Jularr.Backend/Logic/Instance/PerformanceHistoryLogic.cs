@@ -14,7 +14,8 @@ namespace Jularr.Backend.Logic.Instance
                 SELECT
                     sample."SampledAt",
                     sample."ProcessorPercent",
-                    sample."MemoryBytes"
+                    sample."MemoryBytes",
+                    sample."NetworkBytesPerSecond"
                 FROM
                     "PerformanceSamples" AS sample
                 WHERE
@@ -70,13 +71,14 @@ namespace Jularr.Backend.Logic.Instance
                         1
                 ), new_samples AS (
                     INSERT INTO
-                        "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes")
+                        "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes", "NetworkBytesPerSecond")
                     SELECT
                         to_timestamp(sample.seconds::double precision),
                         sample.tenths / 10.0,
-                        sample.memory
+                        sample.memory,
+                        NULLIF(sample.network, -1)
                     FROM
-                        unnest(@SampleSeconds, @SampleTenths, @SampleMemory) AS sample (seconds, tenths, memory)
+                        unnest(@SampleSeconds, @SampleTenths, @SampleMemory, @SampleNetwork) AS sample (seconds, tenths, memory, network)
                     ON CONFLICT ("SampledAt") DO NOTHING
                     RETURNING
                         1
