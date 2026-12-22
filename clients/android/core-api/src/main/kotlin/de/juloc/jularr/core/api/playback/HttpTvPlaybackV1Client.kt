@@ -29,6 +29,8 @@ class HttpTvPlaybackV1Client(
         mediaAssetId: Long,
         capabilities: TvPlaybackV1Capabilities,
         audioStreamIndex: Int?,
+        audioSync: TvPlaybackV1AudioSync?,
+        quality: Int?,
     ): TvPlaybackV1Plan {
         require(mediaAssetId > 0) { "Playback requires a positive MediaAssetId." }
         require(audioStreamIndex == null || audioStreamIndex >= 0) {
@@ -39,6 +41,8 @@ class HttpTvPlaybackV1Client(
             .put("videoCodecs", JSONArray(capabilities.videoCodecs))
             .put("audioCodecs", JSONArray(capabilities.audioCodecs))
             .apply { if (audioStreamIndex != null) put("audioStreamIndex", audioStreamIndex) }
+            .apply { if (quality != null) put("quality", quality) }
+            .putAudioSync(audioSync)
         val json = request("POST", "/api/v1/playback/assets/$mediaAssetId/sessions", payload)
         val sessionId = json.getString("playbackSessionId")
         require(runCatching { java.util.UUID.fromString(sessionId) }.isSuccess) { "Invalid playback session id." }
@@ -59,7 +63,25 @@ class HttpTvPlaybackV1Client(
             audioStreamIndex = json.optInt("audioStreamIndex").takeIf { !json.isNull("audioStreamIndex") },
             quality = json.getInt("quality"),
             isReduced = json.getBoolean("isReduced"),
+            audioOffsetMs = json.optInt("audioOffsetMs", 0),
+            audioTempo = json.optDouble("audioTempo", 1.0),
         )
+    }
+
+    override suspend fun resetAudioSync(mediaAssetId: Long) {
+        require(mediaAssetId > 0)
+        request("DELETE", "/api/v1/playback/assets/$mediaAssetId/audio-sync", null)
+    }
+
+    /**
+     * The two sync fields of a session start, in one place so their names are easy to follow. The tempo goes only when it
+     * changes something, so a server without it keeps working.
+     */
+    private fun JSONObject.putAudioSync(sync: TvPlaybackV1AudioSync?): JSONObject {
+        if (sync == null) return this
+        put("audioOffsetMs", sync.offsetMs)
+        if (sync.tempo != 1.0) put("audioTempo", sync.tempo)
+        return this
     }
 
     override suspend fun update(
@@ -82,7 +104,7 @@ class HttpTvPlaybackV1Client(
         check(response.getBoolean("success")) { "The server did not accept progress." }
     }
 
-    private suspend fun request(method: String, path: String, body: JSONObject): JSONObject =
+    private suspend fun request(method: String, path: String, body: JSONObject?): JSONObject =
         withContext(Dispatchers.IO) {
             runInterruptible {
                 var completed: JSONObject? = null
@@ -94,13 +116,13 @@ class HttpTvPlaybackV1Client(
                         readTimeout = 30_000
                         instanceFollowRedirects = false
                         setRequestProperty("Accept", "application/json")
-                        setRequestProperty("Content-Type", "application/json")
+                        if (body != null) setRequestProperty("Content-Type", "application/json")
                         sentToken?.let { setRequestProperty("Authorization", "Bearer $it") }
-                        doOutput = true
+                        doOutput = body != null
                     }
                     try {
-                        connection.outputStream.use {
-                            it.write(body.toString().toByteArray(Charsets.UTF_8))
+                        if (body != null) {
+                            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                         }
                         val status = connection.responseCode
                         val payload = (if (status in 200..299) connection.inputStream else connection.errorStream)

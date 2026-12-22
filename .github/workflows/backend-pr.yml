@@ -209,6 +209,17 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
     steps:
+      # The lanes install the whole schema at the same time, each in one transaction; PostgreSQL's default room for
+      # locks (64 per connection) no longer holds that many tables ("out of shared memory").
+      - name: Give the test database room for locks
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U jularr_test -d jularr_test_admin -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "${{ job.services.postgres.id }}"
+          for _ in $(seq 1 60); do
+            if docker exec "${{ job.services.postgres.id }}" pg_isready -q -h 127.0.0.1 -U jularr_test -d jularr_test_admin; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/actions
@@ -329,6 +340,9 @@ jobs:
       - name: Run the tests of the base host
         if: steps.paths.outputs.web == 'true'
         run: dotnet run --project tests/Jularr.Web.Tests --configuration Release --no-build
+      - name: Run the script tests of the base host
+        if: steps.paths.outputs.web == 'true'
+        run: node --test tests/Jularr.Web.Tests/*.test.mjs
 
   # The stable required check `Backend / test`: one conclusion for prepare and all shards.
   test:

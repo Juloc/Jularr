@@ -173,7 +173,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return MusicTrackMatching.Match(songs, files, sharesSongs: true);
         }
 
-        private static MusicFileClaim Claim(string path, AudioTags? tags) => new(path, tags?.Disc, tags?.Track, tags?.Title);
+        private static MusicFileClaim Claim(string path, AudioTags? tags) => new(path, tags?.Disc, tags?.Track, tags?.Title, tags?.RecordingId, tags?.DurationMs);
 
         // An unreachable file reads as untagged.
         private static async Task<AudioTags?> ReadTagsAsync(StorageFiles storage, string path, CancellationToken ct)

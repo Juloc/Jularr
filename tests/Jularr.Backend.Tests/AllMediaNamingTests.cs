@@ -90,6 +90,15 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void GameRename_LeavesAnInstallerAloneAndKeepsAMegaDriveRom()
+        {
+            var patterns = Set(MediaType.Game, "{Platform}/{Title}/{Title}");
+            LibraryRenameFileData Game(string path) => new(1, 1, "Games", MediaType.Game, null, path, null, 1, "Title", 2020, null, null, null, null, null, null, null, null, 1, null, platform: "PC");
+            Assert.HasCount(0, LibraryRenameLogic.Plan([Game("old/setup.exe")], patterns));
+            Assert.AreEqual("PC/Title/Title.md", LibraryRenameLogic.Plan([Game("old/rom.md")], patterns).Single().TargetPath);
+        }
+
+        [TestMethod]
         [DataRow(MultiEpisodeStyle.Extend, "S01E01-02-03")]
         [DataRow(MultiEpisodeStyle.Duplicate, "S01E01 - S01E02 - S01E03")]
         [DataRow(MultiEpisodeStyle.Repeat, "S01E01E02E03")]

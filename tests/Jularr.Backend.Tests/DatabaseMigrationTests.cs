@@ -1925,6 +1925,57 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 6, 'Album');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title") VALUES (1, 501, 5, 1, 'Song'), (2, 501, 5, 2, 'Other');
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0091_music_facts.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkUnits" WHERE "DurationMs" IS NULL AND "RecordingId" IS NULL"""));
+
+            // A recording lies on several songs; a length is positive and an id has a uuid's shape.
+            await ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 1000, "RecordingId" = '11111111-0000-0000-0000-000000000001'""");
+            var length = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 0"""));
+            Assert.AreEqual("WorkUnits_DurationMs_check", length.ConstraintName);
+            var shape = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "RecordingId" = 'x'"""));
+            Assert.AreEqual("WorkUnits_RecordingId_check", shape.ConstraintName);
+            await ExecuteAsync(cs, """INSERT INTO "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds") VALUES (501, 2, '{1,3}')""");
+            await ExecuteAsync(cs, """DELETE FROM "Works" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "MusicAlbums" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 90).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 501, 1);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 501, 1, 2);
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Books', 3, '/books', FALSE);
+                INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Books', 3, 1, 'books');
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (1, 'book.m4b', 1, now(), 1, now());
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (801, 501);
+                DELETE FROM "WantedStateRequests";
+                """);
+
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null)).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT "WorkListStatusId"::bigint FROM "WorkListEntries" WHERE "Id" = 501"""));
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+        }
+
+        [TestMethod]
         public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
