@@ -41,7 +41,8 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task WebLane_PreparesWhatItSeesTwice_AndKeepsOnePlanOnlyWhereTheStatementSaysSo()
         {
-            var connectionString = TestPostgres.ResolveConnectionString($"Data Source=sql-plans-{Guid.NewGuid():N}");
+            // Pooled as the host's connections are: a prepared statement lives as long as its connection.
+            var connectionString = new NpgsqlConnectionStringBuilder(TestPostgres.ResolveConnectionString($"Data Source=sql-plans-{Guid.NewGuid():N}")) { Pooling = true }.ConnectionString;
             await using var database = SqlDatabase.Create(connectionString, SqlLane.Web, 1, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(15));
             async Task<object?> ReadAsync(string statement, bool keepsPlan)
             {
