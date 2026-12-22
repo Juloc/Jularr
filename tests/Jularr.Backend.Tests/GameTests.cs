@@ -545,6 +545,63 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Game_ReusedVersion_TakesThePlatformOfItsNewFileOnly()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var workId = await CreateGameShelfAsync(host, storage);
+            var first = await AddGameFileAsync(host, "SNES/quest.sfc");
+            await AssignAsync(host, first, workId);
+
+            // A loose ROM is named by its extension; a file nothing names stays without a platform.
+            foreach (var (path, expected) in new (string, string?)[] { ("Retro/quest.gba", "GBA"), ("Retro/quest.bin", null), ("loose.sfc", "SNES") })
+            {
+                await UnassignAsync(host, first);
+                var next = await AddGameFileAsync(host, path);
+                await AssignAsync(host, next, workId);
+                Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"WorkVersions\""));
+                Assert.AreEqual(expected, await PlatformAsync(host, next), path);
+                await UnassignAsync(host, next);
+                await AssignAsync(host, first, workId);
+                Assert.AreEqual("SNES", await PlatformAsync(host, first));
+            }
+        }
+
+        [TestMethod]
+        public async Task Game_VerifiedDumpBeatsTheFolder_AndTheFolderBeatsTheExtension()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var libretro = new FakeLibretro("""
+                clrmamepro (
+                	name "Nintendo - Game Boy Advance"
+                )
+
+                game (
+                	name "Other Game (USA)"
+                	rom ( name "Other Game (USA).gba" size 4 crc 00000000 md5 00 sha1 0000000000000000000000000000000000000000 )
+                )
+                """);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services => services.AddHttpClient<LibretroClient>().ConfigurePrimaryHttpMessageHandler(() => libretro));
+            var workId = await CreateGameShelfAsync(host, storage);
+            var sha1 = new string('a', 40);
+            await host.Fixture.RunSqlAsync($"""
+                WITH catalog AS (INSERT INTO "GameRomCatalogs" ("Name", "GamePlatformId", "Version", "ImportedAt") SELECT 'Test', "Id", '1', now() FROM "GamePlatforms" WHERE "IgdbId" = 24 RETURNING "Id")
+                INSERT INTO "GameRoms" ("Sha1", "GameRomCatalogId", "Name") SELECT '{sha1}', "Id", 'Quest' FROM catalog
+                """);
+            var dumped = await AddGameFileAsync(host, "SNES/dumped.sfc", sha1);
+            await AssignAsync(host, dumped, workId);
+            Assert.AreEqual("GBA", await PlatformAsync(host, dumped));
+
+            // A scan follows the same order: the folder names the platform of an unverified ROM before its extension does.
+            var folder = Path.Combine(storage.Path, "1", "Games", "SNES");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "homebrew.gba"), Encoding.ASCII.GetBytes("homebrew"));
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            var scanned = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\" WHERE \"RelativePath\" = 'SNES/homebrew.gba'"))!;
+            Assert.AreEqual("SNES", await PlatformAsync(host, scanned));
+        }
+
+        [TestMethod]
         public void Game_RomNames_NameTheirGame()
         {
             Assert.AreEqual("The Legend of Zelda - A Link to the Past", GameRomMatching.Title("Legend of Zelda, The - A Link to the Past (USA) [b]"));
