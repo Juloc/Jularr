@@ -1924,6 +1924,19 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
         }
 
+        [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()

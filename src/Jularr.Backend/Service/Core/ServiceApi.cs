@@ -474,6 +474,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<GameRomIdentification>();
             services.TryAddTransient<MusicTagIdentification>();
             services.TryAddTransient<BookWorkMatching>();
+            services.TryAddTransient<AudiobookIdentification>();
             services.TryAddTransient<AniListMetadata>();
             services.TryAddTransient<NarouMetadata>();
             services.TryAddTransient<AniListMatcher>();
