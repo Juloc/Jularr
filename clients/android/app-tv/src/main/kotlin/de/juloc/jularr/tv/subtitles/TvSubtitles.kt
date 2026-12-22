@@ -57,7 +57,7 @@ internal class TvSubtitles(
     private val clock = SubtitleClock(player.player)
     private val prefs = SubtitlePrefs(context)
     private val loader = SubtitleLoader(
-        context, mediaAssetId, server,
+        context, mediaAssetId, server, scope, onUnauthorized,
         onStyledResized = { clock.refresh() },
         onStyledFailure = { key -> showPlain(key) },
     )

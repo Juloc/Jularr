@@ -9,24 +9,22 @@ import de.juloc.jularr.core.player.subtitles.SubtitleTiming
 import de.juloc.jularr.core.player.subtitles.parseWebVtt
 import de.juloc.jularr.core.player.subtitles.readMatroskaPictures
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.coroutines.coroutineContext
-
-private const val FONTS_LIMIT_BYTES = 40L * 1024 * 1024
 
 /** Fetches a track of one video and makes the layer that shows it. */
 internal class SubtitleLoader(
     private val context: Context,
     private val mediaAssetId: Long,
     private val server: TvV1SubtitleClient,
+    scope: CoroutineScope,
+    onUnauthorized: () -> Unit,
     private val onStyledResized: () -> Unit,
     private val onStyledFailure: (key: String) -> Unit,
 ) {
-    /** The fonts of the file, once they have arrived: a track that comes in parts needs them for each. */
-    private var loadedFonts: List<Pair<String, ByteArray>>? = null
+    private val fonts = SubtitleFonts({ server.fonts(mediaAssetId) }, { server.font(mediaAssetId, it) }, scope, onUnauthorized)
 
     suspend fun load(track: TvV1PlaybackTrack, styled: Boolean, timing: SubtitleTiming, positionMs: Long): TvV1SubtitlePart<SubtitleLayer> {
         if (track.isPicture) return pictures(track, timing, positionMs)
@@ -52,8 +50,11 @@ internal class SubtitleLoader(
 
     /** Null when libass cannot show it: the plain text does then. A server that does not answer is no reason for that. */
     private suspend fun styled(track: TvV1PlaybackTrack, timing: SubtitleTiming, positionMs: Long): TvV1SubtitlePart<SubtitleLayer>? = try {
+        // Beside the text, not after it.
+        fonts.start()
         val text = server.styledText(mediaAssetId, track.key, positionMs)
-        val layer = StyledLayer.load(context, text.value, fonts(), timing, text.untilMs != null, onStyledResized) {
+        val files = fonts.inTime().orEmpty()
+        val layer = StyledLayer.load(context, text.value, files, timing, text.untilMs != null, onStyledResized) {
             onStyledFailure(track.key)
         }
         TvV1SubtitlePart(layer, text.untilMs)
@@ -62,23 +63,6 @@ internal class SubtitleLoader(
     } catch (failure: Throwable) {
         if (isPassing(failure) || (failure as? AppApiException)?.statusCode == 401) throw failure
         null
-    }
-
-    /** Without the file's fonts the system's take their place. */
-    private suspend fun fonts(): List<Pair<String, ByteArray>> = loadedFonts ?: try {
-        var total = 0L
-        server.fonts(mediaAssetId).mapNotNull { font ->
-            coroutineContext.ensureActive()
-            total += font.sizeBytes
-            if (total > FONTS_LIMIT_BYTES) null else font.name to server.font(mediaAssetId, font.index)
-        }.also { loadedFonts = it }
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (failure: AppApiException) {
-        if (failure.statusCode == 401) throw failure
-        emptyList()
-    } catch (_: Exception) {
-        emptyList()
     }
 
     companion object {

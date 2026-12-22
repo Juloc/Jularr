@@ -41,10 +41,17 @@ class HttpTvV1SubtitleClient(origin: String, tokens: DeviceTokenStore) : TvV1Sub
         path + (if ('?' in path) "&" else "?") + "positionMs=" + positionMs.coerceAtLeast(0)
 
     override suspend fun fonts(mediaAssetId: Long): List<TvV1SubtitleFont> =
-        JSONArray(http.read("GET", TvV1PlaybackExtrasRoutes.fonts(mediaAssetId)).text()).toSubtitleFonts()
+        // The server may first have to take them out of the film.
+        JSONArray(http.read("GET", TvV1PlaybackExtrasRoutes.fonts(mediaAssetId), readTimeoutMs = FONTS_TIMEOUT_MS).text()).toSubtitleFonts()
 
     override suspend fun font(mediaAssetId: Long, index: Int): ByteArray =
-        http.read("GET", TvV1PlaybackExtrasRoutes.font(mediaAssetId, index), limit = FONT_LIMIT, accept = "*/*").body
+        http.read(
+            "GET",
+            TvV1PlaybackExtrasRoutes.font(mediaAssetId, index),
+            limit = FONT_LIMIT,
+            accept = "*/*",
+            readTimeoutMs = FONTS_TIMEOUT_MS,
+        ).body
 
     override suspend fun saveTiming(mediaAssetId: Long, key: String, offsetMs: Int, tempo: Double) {
         http.read("PUT", TvV1PlaybackExtrasRoutes.subtitleSync(mediaAssetId, key), timingJson(offsetMs, tempo))
@@ -70,6 +77,7 @@ class HttpTvV1SubtitleClient(origin: String, tokens: DeviceTokenStore) : TvV1Sub
         const val TEXT_LIMIT = 12 * 1024 * 1024
         const val FONT_LIMIT = 40 * 1024 * 1024
         const val TEXT_TIMEOUT_MS = 120_000
+        const val FONTS_TIMEOUT_MS = 120_000
         const val PICTURES_TIMEOUT_MS = 300_000
     }
 }
