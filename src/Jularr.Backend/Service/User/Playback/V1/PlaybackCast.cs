@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Data.Logic.Playback;
@@ -58,16 +59,58 @@ namespace Jularr.Backend.Service.User.Playback.V1
         protected override ModuleRequirement GetInstanceModules(PlaybackSessionParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
         protected override ServicePermission GetPermission(PlaybackSessionParametersV1 parameters, Type resultType) => new("profile.playback");
 
-        protected override Task<IServiceOutput> OnRead()
+        protected override async Task<IServiceOutput> OnRead()
         {
-            // Only a conversion of the asking profile has an HLS address to hand over.
-            _ = _transcodes.Find(Parameters.PlaybackSessionId, Auth.ProfileId!.Value) ?? throw new KeyNotFoundException("The playback session is not active.");
-            var token = _tokens.Issue(Parameters.PlaybackSessionId, Auth.ProfileId!.Value);
-            return Task.FromResult<IServiceOutput>(new PlaybackCastV1("/api/v1/cast/" + token + "/playlist.m3u8"));
+            // A conversion of the asking profile hands over its HLS address, a direct session the address of its file.
+            var profileId = Auth.ProfileId!.Value;
+            var name = "playlist.m3u8";
+            if (_transcodes.Find(Parameters.PlaybackSessionId, profileId) is null)
+            {
+                var file = await PlaybackSessionFiles.ReadAsync(Context, Parameters.PlaybackSessionId, profileId, CancellationToken);
+                if (file.PlaybackModeTypeId != PlaybackModeType.DirectPlay)
+                {
+                    throw new KeyNotFoundException("The playback session is not active.");
+                }
+
+                name = "stream";
+            }
+
+            return new PlaybackCastV1("/api/v1/cast/" + _tokens.Issue(Parameters.PlaybackSessionId, profileId) + "/" + name);
         }
     }
 
-    // The two addresses of a cast device: the playlist and its segments (relative to the playlist, under the same token).
+    // The file of a direct session, with byte ranges, for a player that cannot sign in.
+    [ServiceEndpoint("GET", "/api/v1/cast/{castToken}/stream", RateLimit = ServiceApi.CastRateLimit)]
+    public sealed class ReadCastStreamV1 : PublicService<CastPlaylistParametersV1>
+    {
+        private readonly StorageAccess _storage;
+        private readonly PlaybackCastTokens _tokens;
+
+        internal ReadCastStreamV1(StorageAccess storage, PlaybackCastTokens tokens)
+        {
+            _storage = storage;
+            _tokens = tokens;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CastStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(CastPlaylistParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var (sessionId, profileId) = _tokens.Read(Parameters.CastToken);
+            var file = await PlaybackSessionFiles.ReadAsync(Context, sessionId, profileId, CancellationToken);
+            // The address of a conversion never opens the original file.
+            if (file.PlaybackModeTypeId != PlaybackModeType.DirectPlay)
+            {
+                throw new KeyNotFoundException("The playback session is not active.");
+            }
+
+            var (content, contentType) = await PlaybackSessionFiles.OpenAsync(Context, _storage, file, CancellationToken);
+            return new CastStreamV1(content, contentType);
+        }
+    }
+
+    // The addresses of a cast device for a conversion: the playlist and its segments (relative to the playlist, under the same token).
     [ServiceEndpoint("GET", "/api/v1/cast/{castToken}/playlist.m3u8", RateLimit = ServiceApi.CastRateLimit)]
     public sealed class ReadCastPlaylistV1 : PublicService<CastPlaylistParametersV1>
     {
