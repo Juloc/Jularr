@@ -383,6 +383,58 @@ struct AccountStoreTests {
     }
 }
 
+/// Fails the server check in one way and remembers where it was asked.
+private final class FailingCheck: ServerGateway {
+    let error: APIError
+    let asked = Locked<[String]>([])
+
+    init(_ error: APIError) { self.error = error }
+
+    func checkServer(_ origin: ServerOrigin) async throws {
+        asked.change { $0 + [origin.string] }
+        throw error
+    }
+
+    func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
+    func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String? { nil }
+    func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
+    func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { 1 }
+    func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] { [:] }
+    func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {}
+}
+
+@MainActor
+struct HttpFallbackTests {
+    private func asked(after error: APIError) async -> (origins: [String], address: ConnectModel.Address) {
+        let gateway = FailingCheck(error)
+        let store = AccountStore(secrets: MemorySecrets(), defaults: nil)
+        let model = ConnectModel(store: store, gateway: gateway, defaults: nil, deviceName: "iPhone")
+        model.input = "192.168.1.20:8097"
+        model.connect()
+        await model.connectTask?.value
+        return (gateway.asked.value, model.address)
+    }
+
+    @Test func badCertificateNeverLeadsToHttp() async {
+        let result = await asked(after: .insecure)
+        #expect(result.origins == ["https://192.168.1.20:8097"])
+        #expect(result.address == .failed(.insecure))
+    }
+
+    @Test(arguments: [APIError.unreachable, .noTLS])
+    func httpFollowsWhenHttpsCannotBeSpoken(error: APIError) async {
+        let result = await asked(after: error)
+        #expect(result.origins == ["https://192.168.1.20:8097", "http://192.168.1.20:8097"])
+    }
+
+    @Test(arguments: [URLError.Code.serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
+                      .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired])
+    func certificateErrorsAreInsecure(code: URLError.Code) {
+        #expect(APIError(URLError(code)) == .insecure)
+        #expect(APIError(URLError(.secureConnectionFailed)) == .noTLS)
+    }
+}
+
 struct ConnectTextsTests {
     @Test func serverWordsReplaceOurs() {
         var texts = ConnectTexts(german: true)

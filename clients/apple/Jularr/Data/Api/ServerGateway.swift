@@ -48,7 +48,7 @@ struct LiveGateway: ServerGateway {
         } catch let error as APIError {
             // Unreachable, insecure and busy say something of their own; every other answer is not Jularr's.
             switch error {
-            case .unreachable, .insecure, .busy: throw error
+            case .unreachable, .insecure, .noTLS, .busy: throw error
             default: throw APIError.invalidResponse
             }
         }

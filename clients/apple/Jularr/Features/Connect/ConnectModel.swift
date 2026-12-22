@@ -9,7 +9,7 @@ enum ConnectProblem: Equatable {
     init(_ error: APIError) {
         self = switch error {
         case .unreachable, .invalidResponse, .notFound: .noServer
-        case .insecure: .insecure
+        case .insecure, .noTLS: .insecure
         case .busy: .busy
         default: .serverError
         }
@@ -71,7 +71,7 @@ final class ConnectModel {
         }
     }
 
-    private var connectTask: Task<Void, Never>?
+    private(set) var connectTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
 
     init(store: AccountStore, gateway: any ServerGateway, defaults: UserDefaults?, deviceName: String) {
@@ -117,8 +117,8 @@ final class ConnectModel {
                     return
                 } catch let error as APIError {
                     problem = ConnectProblem(error)
-                    // The next candidate only when this one could not be spoken to at all.
-                    if error != .unreachable && error != .insecure { break }
+                    // Plain http (local addresses only) only when https cannot be spoken; a bad certificate ends it here.
+                    if error != .unreachable && error != .noTLS { break }
                 } catch {
                     return
                 }

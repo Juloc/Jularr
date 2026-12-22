@@ -3,8 +3,10 @@ import Foundation
 /// The few kinds of failure the app tells apart.
 enum APIError: Error, Equatable {
     case unreachable
-    /// The secure connection failed: certificate, TLS or App Transport Security.
+    /// The certificate is not trusted, or App Transport Security refused.
     case insecure
+    /// TLS could not be spoken at all, as with a plain http port.
+    case noTLS
     case unauthorized
     case forbidden
     case notFound
@@ -16,7 +18,9 @@ enum APIError: Error, Equatable {
 
     init(_ error: URLError) {
         switch error.code {
-        case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+        case .secureConnectionFailed:
+            self = .noTLS
+        case .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
              .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired, .appTransportSecurityRequiresSecureConnection:
             self = .insecure
         default:
