@@ -98,7 +98,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                             other."WorkVersionId" = asset."WorkVersionId" DESC,
                             other."Id"
                         LIMIT 1
-                    ) AS "NextMediaAssetId"
+                    ) AS "NextMediaAssetId",
+                    NULL::bigint AS "DurationMs"
                 FROM
                     "MediaAssets" AS asset
                     -- This Work alone: joined directly, the view reads the catalog up to it.
@@ -112,8 +113,19 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 WHERE
                     asset."Id" = @MediaAssetId;
                 """;
-            sql.Parameters.Add(new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value));
-            return await Context.ReadSql.ReadRequiredAsync<PlaybackItemV1>(sql, CancellationToken);
+            var lookup = new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value);
+            sql.Parameters.Add(lookup);
+            var item = await Context.ReadSql.ReadRequiredAsync<PlaybackItemV1>(sql, CancellationToken);
+            var parts = await Context.ReadSql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(lookup), CancellationToken);
+            if (parts.Count == 0)
+            {
+                return item;
+            }
+
+            var timeline = AudiobookPlaceLogic.Timeline(parts);
+            var (index, position) = timeline.Resume(parts[0].PositionMs, parts[0].IsCompleted);
+            return new PlaybackItemV1(item.MediaAssetId, item.WorkId, item.CanonicalTitle, item.MediaAssetTypeId, item.WorkUnitTypeId, item.UnitNumber, item.ParentUnitNumber, item.UnitTitle,
+                parts[0].PositionMs is null ? null : timeline.Offset(index) + position, item.PreviousMediaAssetId, item.NextMediaAssetId, timeline.TotalMs);
         }
     }
 
@@ -149,6 +161,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         AND file."MissingSince" IS NULL
                         AND NOT file."IsSubtitle"
                     ORDER BY
+                        file."PartNumber" NULLS LAST,
                         file."Id"
                     LIMIT 1
                 )
@@ -299,8 +312,18 @@ namespace Jularr.Backend.Service.User.Playback.V1
         {
             // Stored source, streams and resume point.
             var lookup = new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value, Auth.SessionPublicId);
-            var (source, tracks, preference, limits) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            var (source, tracks, preference, limits, parts, partIndex) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
+                // An audiobook opens the asked part, else the one the account is in.
+                var parts = await ctx.ReadSql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(lookup), ct);
+                var partIndex = -1;
+                if (parts.Count > 0)
+                {
+                    partIndex = Data.PartNumber is { } number
+                        ? parts.Select((part, index) => part.PartNumber ?? index + 1).ToList().IndexOf(number)
+                        : AudiobookPlaceLogic.Timeline(parts).Resume(parts[0].PositionMs, parts[0].IsCompleted).Index;
+                }
+
                 var sql = new SqlStatement();
                 sql.Statement =
                     """
@@ -339,12 +362,19 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
                         AND file."MissingSince" IS NULL
                         AND NOT file."IsSubtitle"
+                        AND (@StoredFileId::bigint IS NULL OR file."Id" = @StoredFileId)
                     ORDER BY
+                        file."PartNumber" NULLS LAST,
                         file."Id"
                     LIMIT 1;
                     """;
                 sql.Parameters.Add(lookup);
+                sql.Parameters.Add(new PlaybackFileChoiceData(partIndex < 0 ? null : parts[partIndex].StoredFileId));
                 var source = await ctx.ReadSql.ReadOptionalAsync<PlaybackSourceData>(sql, ct) ?? throw new KeyNotFoundException("No playable file is available.");
+                if (Data.PartNumber is not null && partIndex < 0)
+                {
+                    throw new DataValidationException(nameof(Data.PartNumber), "unknown_reference");
+                }
 
                 sql = new SqlStatement();
                 sql.Statement =
@@ -414,7 +444,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         settings."Id" = 1;
                     """;
                 sql.Parameters.Add(new TranscodeAccountData(Auth.AccountId!.Value));
-                return (source, fileTracks, choices, await ctx.ReadSql.ReadRequiredAsync<TranscodeLimitsData>(sql, ct));
+                return (source, fileTracks, choices, await ctx.ReadSql.ReadRequiredAsync<TranscodeLimitsData>(sql, ct), parts, partIndex);
             }, CancellationToken);
 
             // Delivery follows the client's actual capabilities and the chosen audio track.
@@ -478,6 +508,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
             // The server's budget holds the conversion before the session exists: the wanted one, else a lighter one the Owner's ladder offers, else the server is busy.
             var resume = source.ResumePositionMs ?? 0;
+            var timeline = partIndex < 0 ? null : AudiobookPlaceLogic.Timeline(parts);
+            if (timeline is not null)
+            {
+                // Relative to the part that plays; another part than the account's starts at its beginning.
+                var (index, position) = timeline.Resume(parts[0].PositionMs, parts[0].IsCompleted);
+                resume = index == partIndex ? position : 0;
+            }
+
             var sessionId = Guid.NewGuid();
             var reduced = false;
             if (conversion is { } wanted)
@@ -537,7 +575,11 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 BufferSeconds = limits.BufferSeconds,
                 ReconnectSeconds = limits.ReconnectSeconds,
                 AudioOffsetMs = audioOffsetMs,
-                AudioTempo = audioTempo
+                AudioTempo = audioTempo,
+                PartNumber = timeline is null ? null : parts[partIndex].PartNumber ?? partIndex + 1,
+                PartCount = timeline is null ? null : parts.Count,
+                PartOffsetMs = timeline?.Offset(partIndex),
+                TotalDurationMs = timeline?.TotalMs
             };
         }
     }

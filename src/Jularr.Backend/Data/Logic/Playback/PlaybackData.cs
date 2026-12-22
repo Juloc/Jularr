@@ -53,6 +53,34 @@ namespace Jularr.Backend.Data.Logic.Playback
         public decimal AudioTempo { get; }
     }
 
+    // The part of an audiobook to open; without one the asset's first file.
+    internal sealed class PlaybackFileChoiceData : BaseData
+    {
+        public PlaybackFileChoiceData(long? storedFileId)
+        {
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id), false)]
+        public long? StoredFileId { get; }
+    }
+
+    // The session an update moved.
+    internal sealed class PlaybackMovedSessionData : BaseData
+    {
+        public PlaybackMovedSessionData(long id, long storedFileId)
+        {
+            Id = id;
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+    }
+
     internal sealed class PlaybackSourceData : BaseData
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
