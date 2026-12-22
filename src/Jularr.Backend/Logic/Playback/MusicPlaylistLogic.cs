@@ -146,7 +146,7 @@ namespace Jularr.Backend.Logic.Playback
             """;
 
         public static PlaylistV1 Playlist(PlaylistSummaryRowData row) =>
-            new(row.Id, row.Name, row.IsShared, row.IsOwn, row.OwnerName, row.SongCount, row.DurationMs, row.CoverUrls, row.Version, row.CreatedAt, row.UpdatedAt);
+            new(row.Id, row.Name, row.IsShared, row.IsOwn, row.OwnerName, row.SongCount, row.DurationMs, [.. row.CoverUrls.Select(url => MusicQueueLogic.CoverAddress(url)!)], row.Version, row.CreatedAt, row.UpdatedAt);
 
         public static async Task<long> CreatePlaylistAsync(this LogicContext ctx, long profileId, CreatePlaylistDataV1 data, CancellationToken ct)
         {
