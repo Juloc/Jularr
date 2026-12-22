@@ -115,6 +115,8 @@ Slice 5 as built, where it differs:
 - A book's file list puts the e-book before the audiobook, so the page opens reading first; the pages themselves are unchanged.
 - Requests already completed because of an audio file stay completed.
 
+Start page, as built (new host, `/audiobooks`, menu entry "Hörbücher" beside "Musik"): "For you" (go on listening with a play key, new here, audio plays), all audiobooks, all audio plays, series and narrators; a series or a narrator opens its recordings. The back key of a recording's page leads there. Not yet: search and filters (the API has them).
+
 Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.
 
 ## Decisions

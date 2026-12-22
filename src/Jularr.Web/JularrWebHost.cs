@@ -50,6 +50,8 @@ public static class JularrWebHost
         Places =
         [
             new Base.Ui.Place(Pages.DiscoverBase.Route, "explore.title", Base.Ui.Ic.Spark, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.AudiobooksPage.Path, "audiobooks.title", Base.Ui.Ic.Headphones, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.MusicPage.Path, "music.title", Base.Ui.Ic.Music, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.MyLibraryPage.Path, "mylibrary.title", Base.Ui.Ic.Archive, Base.Service.Permissions.Session),
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),

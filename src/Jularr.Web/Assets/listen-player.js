@@ -350,7 +350,7 @@ function start(root) {
         bar.removeAttribute('data-keep-on');
     }
 
-    /** A new queue from a page: an album (all of it, or from one song, or shuffled), a playlist or the liked songs. */
+    /** A new queue from a page: an album, a playlist or the liked songs (all of it, from one song or shuffled). */
     async function startMusic(body) {
         const turn = ++state.turn;
         report(true);
@@ -859,12 +859,14 @@ function start(root) {
         if (heart && !root.contains(heart)) { like(Number(heart.dataset.like), heart); return; }
         const playlist = event.target instanceof Element ? event.target.closest('[data-playlist-album]') : null;
         if (playlist && !root.contains(playlist)) { event.preventDefault(); addTo({ albumWorkId: Number(playlist.dataset.playlistAlbum) }); return; }
-        const album = event.target instanceof Element ? event.target.closest('[data-listen-album]') : null;
-        if (album && !root.contains(album)) {
+        // an album, a playlist or the liked songs: all of it, shuffled, or from one song
+        const music = event.target instanceof Element ? event.target.closest('[data-listen-album], [data-listen-playlist], [data-listen-liked]') : null;
+        if (music && !root.contains(music)) {
             event.preventDefault();
-            const start = Number(album.dataset.song) || null;
+            const start = Number(music.dataset.song) || null;
+            const source = music.dataset.listenAlbum ? { albumWorkId: Number(music.dataset.listenAlbum) } : music.dataset.listenPlaylist ? { playlistId: Number(music.dataset.listenPlaylist) } : { liked: true };
             if (start && isMusic() && item().workUnitId === start) toggle();
-            else startMusic({ albumWorkId: Number(album.dataset.listenAlbum), startWorkUnitId: start, shuffle: album.dataset.shuffle !== undefined });
+            else startMusic({ ...source, startWorkUnitId: start, shuffle: music.dataset.shuffle !== undefined });
             return;
         }
         const key = event.target instanceof Element ? event.target.closest('[data-listen]') : null;
@@ -878,7 +880,7 @@ function start(root) {
 
     onPage(() => {
         document.documentElement.setAttribute('data-listening', '');
-        for (const line of document.querySelectorAll('.track[data-listen], .track[data-listen-album], [data-like]')) line.disabled = false;
+        for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         show();
         if (!item()) bar.hidden = true;
         else markSongs(item());

@@ -15,13 +15,13 @@ using Jularr.Backend.Service.User.Music.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The music of the library (<c>/music</c>): "For you" (albums played last, the newest albums, artists), all albums (<c>?tab=albums</c>) and all artists (<c>?tab=artists</c>), a page at a time (<c>&amp;p=2</c>).
+/// The music of the library (<c>/music</c>): "For you" (albums played last, the newest albums, artists), all albums (<c>?tab=albums</c>), all artists (<c>?tab=artists</c>) and the liked songs with the playlists (<c>?tab=playlists</c>), a page at a time (<c>&amp;p=2</c>).
 /// Everything is read by the backend services as the account the base person maps to; the page works without script.
 /// </summary>
 // recently played, the albums of the library and the artists
 [Budget(Calls = 3, Trips = 12)]
 [Page(Path, Permissions.Session)]
-public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRecent, ReadLibraryV1 readLibrary, ReadMusicArtistsV1 readArtists) : Page
+public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRecent, ReadLibraryV1 readLibrary, ReadMusicArtistsV1 readArtists, ReadPlaylistsV1 readPlaylists) : Page
 {
     public const string Path = "/music";
 
@@ -32,16 +32,22 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     private IReadOnlyList<MusicArtistItemV1> _artists = [];
     private string _tab = "";
     private int _number = 1;
+    private IReadOnlyList<PlaylistV1> _playlists = [];
     private bool _off;
 
     public override async ValueTask Load(PageContext c)
     {
-        _tab = c.Query("tab") is "albums" or "artists" ? c.Query("tab")! : "";
+        _tab = c.Query("tab") is "albums" or "artists" or "playlists" ? c.Query("tab")! : "";
         _number = int.TryParse(c.Query("p"), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? Math.Clamp(number, 1, 100000) : 1;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
         {
+            if (_tab == "playlists")
+            {
+                _playlists = (await readPlaylists.ExecuteAsync<PageResult<PlaylistV1>>(new ReadPlaylistsParametersV1(_number, PageSize), c.Ct)).Items;
+                return;
+            }
             if (_tab != "artists")
             {
                 var size = _tab == "albums" ? PageSize : Newest;
@@ -69,9 +75,17 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         page.Add(new Tabs("music.tabs",
             new NavLink(Path, "music.tab.foryou", _tab.Length == 0),
             new NavLink(Path + "?tab=albums", "music.tab.albums", _tab == "albums"),
-            new NavLink(Path + "?tab=artists", "music.tab.artists", _tab == "artists")));
+            new NavLink(Path + "?tab=artists", "music.tab.artists", _tab == "artists"),
+            new NavLink(Path + "?tab=playlists", "music.tab.playlists", _tab == "playlists")));
+        // the marker of the start: a wide screen shows no heading over the tabs (MusicPage.css)
+        page.Add(new Compose((ref Html h) => { h.Use("music.css"); h.Open(Tag.Div); h.Class("music-start"u8); h.Close(Tag.Div); }));
         switch (_tab)
         {
+            case "playlists":
+                page.Add(Playlists());
+                if (_playlists.Count == 0 && _number == 1) page.Add(new EmptyState(Ic.Music, "music.no_playlists", "music.no_playlists_text"));
+                page.Add(new Pager(_playlists.Count == PageSize ? Next() : null));
+                break;
             case "albums":
                 if (_albums.Count == 0) page.Add(Nothing());
                 else
@@ -84,7 +98,7 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
                 if (_artists.Count == 0) page.Add(Nothing());
                 else
                 {
-                    page.Add(new Compose((ref Html h) => ArtistList(ref h, null)));
+                    page.Add(new Compose((ref Html h) => ArtistList(ref h)));
                     page.Add(new Pager(_artists.Count == PageSize ? Next() : null));
                 }
                 break;
@@ -92,7 +106,7 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
                 if (_albums.Count == 0 && _artists.Count == 0 && _recent.Count == 0) { page.Add(Nothing()); break; }
                 if (_recent.Count > 0) page.Add(Tiles());
                 if (_albums.Count > 0) page.Add(new Compose((ref Html h) => AlbumCards(ref h, "music.new")));
-                if (_artists.Count > 0) page.Add(new Compose((ref Html h) => ArtistList(ref h, "music.tab.artists")));
+                if (_artists.Count > 0) page.Add(Faces());
                 break;
         }
     }
@@ -108,7 +122,7 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
 
     private IComponent Tiles() => new Compose((ref Html h) =>
     {
-        h.Open(Tag.H2); h.Class("music-title"u8); h.T("music.recent"); h.Close(Tag.H2);
+        h.Open(Tag.H2); h.Class("music-title music-recent"u8); h.T("music.recent"); h.Close(Tag.H2);
         h.Open(Tag.Ul); h.Class("music-tiles"u8);
         foreach (var album in _recent)
         {
@@ -136,18 +150,47 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
         h.Close(Tag.Div);
     }
 
-    private void ArtistList(ref Html h, string? titleKey)
+    // one row on the start, as the albums' row: the same fade and keys, the pictures round
+    private IComponent Faces() => new Compose((ref Html h) =>
     {
-        if (titleKey is not null)
+        h.Open(Tag.Div); h.Class("music-faces"u8);
+        new MediaRow([.. _artists.Select(artist => new MediaCard(artist.Name, ArtistAddress(artist.Id)) { Image = AudiobookPage.Cover(artist.PictureUrl), KindIcon = Ic.Music })])
         {
-            h.Open(Tag.H2); h.Class("music-title"u8);
-            h.Open(Tag.A); h.Set(Attr.Href, Path + "?tab=artists"); h.T(titleKey); h.Close(Tag.A);
-            h.Close(Tag.H2);
+            TitleKey = "music.tab.artists",
+            AllHref = Path + "?tab=artists",
+        }.Write(ref h);
+        h.Close(Tag.Div);
+    });
+
+    // the liked songs first, then the own playlists and the shared ones of others
+    private IComponent Playlists() => new Compose((ref Html h) =>
+    {
+        var cards = new List<MediaCard>();
+        if (_number == 1) cards.Add(new MediaCard(h.Plain("music.liked"), MusicLikedPage.Path) { KindIcon = "heart" });
+        foreach (var playlist in _playlists)
+        {
+            var count = h.Plain("music.songs_count").Replace("{n}", playlist.SongCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            cards.Add(new MediaCard(playlist.Name, MusicPlaylists.Of(playlist.Id))
+            {
+                Image = AudiobookPage.Cover(playlist.CoverUrls.FirstOrDefault()),
+                Kind = playlist.IsOwn ? count : playlist.OwnerName + " · " + count,
+                KindIcon = Ic.Music,
+            });
         }
-        h.Open(Tag.Ul); h.Class("music-artists"u8); if (titleKey is not null) h.Class("row-of"u8);
+        if (cards.Count == 0) return;
+        h.Open(Tag.Div); h.Class("music-albums"u8);
+        new MediaRow([.. cards]) { Wrap = true }.Write(ref h);
+        h.Close(Tag.Div);
+    });
+
+    private static string ArtistAddress(long id) => MusicArtistPage.Path + id.ToString(CultureInfo.InvariantCulture);
+
+    private void ArtistList(ref Html h)
+    {
+        h.Open(Tag.Ul); h.Class("music-artists"u8);
         foreach (var artist in _artists)
         {
-            h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, MusicArtistPage.Path + artist.Id.ToString(CultureInfo.InvariantCulture));
+            h.Open(Tag.Li); h.Open(Tag.A); h.Set(Attr.Href, ArtistAddress(artist.Id));
             Picture(ref h, AudiobookPage.Cover(artist.PictureUrl), "music-face");
             h.Open(Tag.B); h.Set(Attr.Title, artist.Name); h.Text(artist.Name); h.Close(Tag.B);
             h.Close(Tag.A); h.Close(Tag.Li);

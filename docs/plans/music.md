@@ -77,9 +77,11 @@ B5, as built (under `/api/v1/music`; reading needs `profile.media.read`, changin
 
 Album page, as built (new host, `/music/albums/{workId}`): cover, artist, kind, year, genre, song count and minutes; "Play", "Shuffle" and "To playlist" (a small round key on a phone); the songs with their number, a heart and the length, "File missing" for a song without a file; more albums of the artist. A liked heart always shows; an empty one is faint on a phone and shows on its line with a pointer. The player has the heart in the bar (wide screens) and in the big player, "+" for the song and "+ Playlist" for the whole queue. Not yet: the artist's picture on the album page, saving an album, the tabs "Details" and "Similar". The device that starts to play takes the queue over; another device playing the same queue is told at its next save, pauses and shows the queue paused.
 
-Music start, as built (`/music`): "For you" (the albums played last, the newest albums, the first artists), "Albums" (newest first) and "Artists", the last two a page at a time. Not yet: search, a title list, filters, playlists.
+Music start, as built (`/music`): "For you" (the albums played last, the newest albums, the first artists), "Albums" (newest first) and "Artists", the last two a page at a time. A fourth tab holds "Liked" and the playlists (own first, then shared ones of others). On a wide screen there is no heading over the tabs and none over what was played last. Not yet: search, a title list, filters.
 
 Artist page, as built (`/music/artists/{id}`): round picture, person or band, how many albums the library has, tabs by kind (albums, singles and EPs, live, more) for those that have something, our albums and, paler with a plus, the missing ones; author and licence of the picture below. A missing release has no Work yet, so its plus opens the Discover search for its title, where it is requested as usual. Not yet: playing an artist (the queue takes no artist), the genre, "get new albums".
+
+Playlists and liked songs, as built (`/music/playlists/{id}`, `/music/liked`; not in the approved pictures, so in the album page's look): head with Play and Shuffle, the track list with artist and hearts. The owner of a playlist also arranges it (up, down, remove; one post each, no dragging), renames and shares it, and deletes it after a question; another person only hears a shared one.
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 

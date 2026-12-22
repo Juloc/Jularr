@@ -88,46 +88,14 @@ public sealed class MusicAlbumPage(BaseSessionBridge bridge, ReadWorkV1 readWork
             actions.Add(new LinkButton("#songs", "music.shuffle", ButtonKind.Neutral) { IconName = Ic.Shuffle, Data = [("data-listen-album", id), ("data-shuffle", "")], Size = ButtonSize.Large });
         }
         actions.Add(new LinkButton("#songs", "music.to_playlist", ButtonKind.Neutral) { IconName = Ic.Plus, Data = [("data-playlist-album", id)], Size = ButtonSize.Large });
+        h.Use("music.css");
         new CoverHead(AudiobookPage.Cover(work.PosterUrl), work.CanonicalTitle) { BackHref = MusicPage.Path, Sub = string.Join(", ", _songs.FirstOrDefault()?.Artists ?? []), Tags = tags, WideTags = wide, Actions = actions }.Write(ref h);
     });
 
     private IComponent Songs(WorkDetailsV1 work) => new Compose((ref Html h) =>
     {
-        h.Use("listen-player.css");
         if (_songs.Count == 0) { new EmptyState(Ic.Music, "music.no_songs", "music.no_songs_text").Write(ref h); return; }
-        var id = work.Id.ToString(CultureInfo.InvariantCulture);
-        var discs = _songs.Select(song => song.DiscNumber ?? 1).Distinct().Count() > 1;
-        // the base's track list has no key beside a line, so the lines are written here (stopgap: base TrackList with a key at its end)
-        h.Open(Tag.Ol); h.Class("track-list music-tracks"u8); h.Set(Attr.Id, "songs"); h.AttrT(Attr.AriaLabel, "music.songs");
-        var disc = 0;
-        foreach (var song in _songs)
-        {
-            if (discs && (song.DiscNumber ?? 1) != disc)
-            {
-                disc = song.DiscNumber ?? 1;
-                h.Open(Tag.Li); h.Class("music-disc"u8); h.T("music.disc", ("n", disc)); h.Close(Tag.Li);
-            }
-            var unit = song.WorkUnitId.ToString(CultureInfo.InvariantCulture);
-            var title = song.Title ?? h.Plain("listen.js.song");
-            h.Open(Tag.Li);
-            h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("track"u8); if (!song.IsPlayable) h.Class("gone"u8);
-            h.Set(Attr.Data("song"), unit);
-            if (song.IsPlayable) h.Set(Attr.Data("listen-album"), id);
-            h.Flag(Attr.Disabled);
-            h.Open(Tag.Span); h.Class("track-number"u8);
-            h.Open(Tag.Span); h.Class("track-index"u8); h.Text(song.Number.ToString("0.##", CultureInfo.InvariantCulture)); h.Close(Tag.Span);
-            Icon.Write(ref h, Ic.Playing);
-            h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("track-title"u8); h.Text(title); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("track-time"u8); h.Text(!song.IsPlayable ? h.Plain("music.missing") : song.DurationMs is { } length ? AudiobookPage.Clock(length) : ""); h.Close(Tag.Span);
-            h.Close(Tag.Button);
-            h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("btn bare icon-only like-key music-like"u8); h.Set(Attr.Data("like"), unit);
-            h.Set(Attr.Of("aria-pressed"), song.IsLiked ? "true" : "false"); h.AttrT(Attr.AriaLabel, "listen.like"); h.AttrT(Attr.Title, "listen.like"); h.Flag(Attr.Disabled);
-            Icon.Write(ref h, "heart");
-            h.Close(Tag.Button);
-            h.Close(Tag.Li);
-        }
-        h.Close(Tag.Ol);
+        MusicTracks.Write(ref h, _songs, ("listen-album", work.Id.ToString(CultureInfo.InvariantCulture)), discs: _songs.Select(song => song.DiscNumber ?? 1).Distinct().Count() > 1);
     });
 
     private IComponent More() => new Compose((ref Html h) =>

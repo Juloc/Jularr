@@ -130,4 +130,102 @@ public sealed class MusicPagesTests
         }
         await app.StopAsync();
     }
+
+    // the member's own playlist (two songs), one another person shares and one that person keeps; one liked song
+    private const string Playlists = """
+        INSERT INTO "MusicPlaylists" ("Id", "ProfileId", "Name", "IsShared")
+            SELECT 700, link."ProfileId", 'Abends', FALSE FROM "Accounts" account JOIN "AccountProfiles" link ON link."AccountId" = account."Id" WHERE account."Username" = 'ulrich';
+        INSERT INTO "MusicPlaylists" ("Id", "ProfileId", "Name", "IsShared")
+            SELECT list.id, link."ProfileId", list.name, list.shared FROM "Accounts" account JOIN "AccountProfiles" link ON link."AccountId" = account."Id",
+            (VALUES (701, 'Von nebenan', TRUE), (702, 'Nur für sich', FALSE)) AS list(id, name, shared) WHERE account."Username" <> 'ulrich';
+        INSERT INTO "MusicPlaylistSongs" ("Id", "PlaylistId", "WorkId", "WorkUnitId", "SortOrder") VALUES (801, 700, 20, 201, 1), (802, 700, 21, 211, 2), (803, 701, 20, 201, 1);
+        INSERT INTO "MusicLikes" ("ProfileId", "WorkId", "WorkUnitId")
+            SELECT link."ProfileId", 21, 211 FROM "Accounts" account JOIN "AccountProfiles" link ON link."AccountId" = account."Id" WHERE account."Username" = 'ulrich';
+        """;
+
+    [Fact]
+    public async Task PlaylistsAreTheOwnersToChangeAndSharedOnesAreOnlyHeard()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var _ = app;
+        await db.ExecAsync(Playlists);
+
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/music?tab=playlists", member);
+        Assert.Contains("href=\"/music/liked\"", list);
+        Assert.Contains("Abends", list);
+        Assert.Contains("Von nebenan", list);
+        Assert.DoesNotContain("Nur für sich", list);
+
+        var (_, liked) = await DownloadsPageTests.GetAsync(app, "/music/liked", member);
+        Assert.Contains("data-song=\"211\"", liked);
+        Assert.DoesNotContain("data-song=\"201\"", liked);
+
+        var (status, own) = await DownloadsPageTests.GetAsync(app, "/music/playlists/700", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("data-listen-playlist=\"700\"", own);
+        Assert.Contains("href=\"/music/playlists/700/delete\"", own);
+        var (_, shared) = await DownloadsPageTests.GetAsync(app, "/music/playlists/701?edit=1", member);
+        Assert.Contains("Von nebenan", shared);
+        Assert.DoesNotContain("/music/playlists/701/delete", shared);
+        Assert.DoesNotContain("name=\"op\"", shared);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/playlists/702", member)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await DownloadsPageTests.GetAsync(app, "/music/playlists/701/delete", member)).Status);
+        var (forbidden, _, _) = await DownloadsPageTests.PostAsync(app, "/music/playlists/701", member, ("item", "803"), ("op", "remove"));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden);
+
+        // move the second song up, then take it out; rename and share; delete
+        await DownloadsPageTests.PostAsync(app, "/music/playlists/700", member, ("item", "802"), ("op", "up"));
+        Assert.Equal("802,801", (await db.ColumnAsync("SELECT string_agg(\"Id\"::text, ',' ORDER BY \"SortOrder\", \"Id\") FROM \"MusicPlaylistSongs\" WHERE \"PlaylistId\" = 700")).Single());
+        await DownloadsPageTests.PostAsync(app, "/music/playlists/700", member, ("item", "802"), ("op", "remove"));
+        Assert.Equal("1", (await db.ColumnAsync("SELECT count(*)::text FROM \"MusicPlaylistSongs\" WHERE \"PlaylistId\" = 700")).Single());
+        var version = (await db.ColumnAsync("SELECT \"Version\"::text FROM \"MusicPlaylists\" WHERE \"Id\" = 700")).Single();
+        await DownloadsPageTests.PostAsync(app, "/music/playlists/700/edit", member, ("version", version), ("name", "Morgens"), ("shared", "on"));
+        Assert.Equal("Morgens True", (await db.ColumnAsync("SELECT \"Name\" || ' ' || initcap(\"IsShared\"::text) FROM \"MusicPlaylists\" WHERE \"Id\" = 700")).Single());
+        await DownloadsPageTests.PostAsync(app, "/music/playlists/700/delete", member);
+        Assert.Equal("0", (await db.ColumnAsync("SELECT count(*)::text FROM \"MusicPlaylists\" WHERE \"Id\" = 700")).Single());
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheAudiobooksShowWhatWasStartedWhatIsNewAndTheNarrators()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var _ = app;
+
+        var (_, empty) = await DownloadsPageTests.GetAsync(app, "/audiobooks", member);
+        Assert.Contains("Noch keine Hörbücher", empty);
+
+        await db.ExecAsync("""
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (31, 3, 'Das Hörbeispiel');
+            INSERT INTO "LibraryRoots" ("Name", "MediaTypeId", "StorageMountId", "RelativePath") SELECT 'Books', 3, "Id", 'Books' FROM "StorageMounts";
+            INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (31, 31, 3);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (31, 31, 31);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (431, 31, 31, 2);
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "DurationMs", "MediaAssetId", "PartNumber")
+                SELECT "Id", 'c.mp3', 5, now(), now(), 600000, 431, 1 FROM "LibraryRoots" WHERE "Name" = 'Books';
+            INSERT INTO "People" ("Id", "Name") VALUES (910, 'Sam Sprecher');
+            INSERT INTO "WorkPeople" ("WorkId", "WorkEditionId", "PersonId", "PersonRoleId", "Position") VALUES (31, 31, 910, 11, 1);
+            INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs")
+                SELECT link."ProfileId", 31, 31, 300000 FROM "Accounts" account JOIN "AccountProfiles" link ON link."AccountId" = account."Id" WHERE account."Username" = 'ulrich';
+            """);
+        var (_, start) = await DownloadsPageTests.GetAsync(app, "/audiobooks", member);
+        Assert.Contains("Weiterhören", start);
+        Assert.Contains("noch 5 Min.", start);
+        Assert.Contains("data-listen=\"431\"", start);
+        Assert.Contains("href=\"/audiobooks/431\"", start);
+        var (_, narrators) = await DownloadsPageTests.GetAsync(app, "/audiobooks?tab=narrators", member);
+        Assert.Contains("href=\"/audiobooks?narrator=910\"", narrators);
+        var (_, his) = await DownloadsPageTests.GetAsync(app, "/audiobooks?narrator=910", member);
+        Assert.Contains("Sam Sprecher</h2>", his);
+        var (_, plays) = await DownloadsPageTests.GetAsync(app, "/audiobooks?tab=plays", member);
+        Assert.DoesNotContain("Das Hörbeispiel", plays);
+
+        await db.ExecAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Playback'");
+        var (_, off) = await DownloadsPageTests.GetAsync(app, "/audiobooks", member);
+        Assert.Contains("Hörbücher sind aus", off);
+        Assert.DoesNotContain("Das Hörbeispiel", off);
+        await app.StopAsync();
+    }
 }

@@ -105,6 +105,7 @@ public sealed class MusicArtistPage(BaseSessionBridge bridge, ReadMusicArtistV1 
                 Id = "missing-" + (++number).ToString(CultureInfo.InvariantCulture),
             });
         }
+        h.Use("music.css");
         h.Open(Tag.Div); h.Class("music-albums"u8);
         new MediaRow([.. cards]) { Wrap = true }.Write(ref h);
         h.Close(Tag.Div);
