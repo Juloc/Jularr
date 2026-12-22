@@ -99,6 +99,23 @@ namespace Jularr.Integrations.Logic.AniList
                 : throw new AniListException(AniListFailure.NotFound, "AniList does not know this title.");
         }
 
+        // A page of AniList's schedule: which episode of which entry is broadcast at what moment, the earliest first, and whether another page follows.
+        public async Task<(IReadOnlyList<AniListAiring> Airings, bool HasMore)> ReadAiringsAsync(DateTimeOffset from, DateTimeOffset to, int page, CancellationToken ct)
+        {
+            using var document = await PostAsync("query ($page: Int, $from: Int, $to: Int) { Page(page: $page, perPage: 50) { pageInfo { hasNextPage } "
+                + "airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) { mediaId episode airingAt } } }",
+                new Dictionary<string, object> { ["page"] = page, ["from"] = from.ToUnixTimeSeconds(), ["to"] = to.ToUnixTimeSeconds() }, ct);
+            if (Child(Child(document.RootElement, "data"), "Page") is not { } found || !found.TryGetProperty("airingSchedules", out var schedule) || schedule.ValueKind != JsonValueKind.Array)
+            {
+                throw new AniListException(AniListFailure.InvalidResponse, "AniList did not answer with a schedule.");
+            }
+
+            long? Number(JsonElement item, string name) => item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) && number > 0 ? number : null;
+            return ([.. schedule.EnumerateArray().Select(item => Number(item, "mediaId") is { } id && id <= int.MaxValue && Number(item, "episode") is { } episode && episode <= 100000
+                    && Number(item, "airingAt") is { } at && at <= 32503680000 ? new AniListAiring((int)id, (int)episode, DateTimeOffset.FromUnixTimeSeconds(at)) : null).OfType<AniListAiring>()],
+                Child(found, "pageInfo") is { } info && info.TryGetProperty("hasNextPage", out var more) && more.ValueKind == JsonValueKind.True);
+        }
+
         // The fields of AniList's search filters.
         private const int CatalogPageSize = 50;
 

@@ -27,6 +27,10 @@ namespace Jularr.Workers
             await Runner.RunAsync("animeDubs", (services, token) =>
                 services.GetRequiredService<SyncAnimeDubsV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
+            // The broadcast times of anime for the calendar, after the mappings that place them.
+            await Runner.RunAsync("releaseTimes", (services, token) =>
+                services.GetRequiredService<SyncReleaseTimesV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
+
             await Runner.RunAsync("aniListMatching", (services, token) =>
                 services.GetRequiredService<MatchAniListV1>().ExecuteAsync<UpdateResult>(new MediaMatchParametersV1(), default, token), ct);
 
