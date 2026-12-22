@@ -32,8 +32,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
         public bool HasPriority { get; init; }
         public TranscodeEncoding? Encoding { get; init; }
 
-        // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds.
+        // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds, and plays this many times as fast.
         public int AudioOffsetMs { get; init; }
+        public decimal AudioTempo { get; init; } = 1m;
 
         // How far the player loads ahead (the Owner's setting): the conversion runs that far past the last requested segment and a minute more before it rests.
         public int AheadSeconds { get; init; } = 120;
@@ -235,6 +236,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             {
                 AudioKilobits = job.Source.AudioKilobits ?? 192,
                 AudioOffsetMs = job.Source.AudioOffsetMs,
+                AudioTempo = job.Source.AudioTempo,
                 MaxHeight = job.Source.MaxHeight,
                 VideoKilobits = job.Source.VideoKilobits,
                 ScaleFilter = encoding.ScaleFilter

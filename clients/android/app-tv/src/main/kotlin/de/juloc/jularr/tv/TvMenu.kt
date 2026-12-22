@@ -39,13 +39,14 @@ data class TvMenuLayoutV1(val main: List<TvRoute>, val footer: List<TvRoute>)
 /** Pure menu rules, kept apart from Android so unit tests can check them. */
 object TvMenuLayout {
     private val defaults = TvMenuLayoutV1(
-        main = listOf(TvRoute.Search, TvRoute.Home, TvRoute.Watchlist),
+        main = listOf(TvRoute.Search, TvRoute.Home, TvRoute.Library, TvRoute.Watchlist),
         footer = listOf(TvRoute.ProfileSelect, TvRoute.Settings),
     )
 
     private fun routeOf(kind: String): TvRoute? = when (kind) {
         "search" -> TvRoute.Search
         "home" -> TvRoute.Home
+        "library" -> TvRoute.Library
         "watchlist" -> TvRoute.Watchlist
         "profiles" -> TvRoute.ProfileSelect
         "settings" -> TvRoute.Settings
@@ -73,6 +74,8 @@ object TvMenuLayout {
             }
             if (seen.add(route)) list += route
         }
+        // Servers name no Library entry yet: it stands before Favorites, which needs the same rights.
+        if (TvRoute.Library !in seen && TvRoute.Watchlist in main) main.add(main.indexOf(TvRoute.Watchlist), TvRoute.Library)
         if (TvRoute.Home !in seen) main += TvRoute.Home
         if (TvRoute.Settings !in seen) footer += TvRoute.Settings
         return TvMenuLayoutV1(main, footer)

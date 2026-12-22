@@ -139,9 +139,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private readonly WorkMetadata _metadata;
         private readonly ILogger<ExecuteLibraryScanV1> _logger;
         private readonly BookWorkMatching _books;
+        private readonly AudiobookIdentification _audiobooks;
 
-        internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books)
+        internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books,
+            AudiobookIdentification audiobooks)
         {
+            _audiobooks = audiobooks;
             _logger = logger;
             _books = books;
             _storage = storage;
@@ -280,6 +283,9 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 await _music.IdentifyAsync(Context, root.Id, storage, directory, CancellationToken);
             }
 
+            // Audio files of a book library are the audiobooks of its books.
+            var unfinishedAudiobooks = root.MediaTypeId == MediaType.Book && await _audiobooks.IdentifyAsync(Context, root.Id, root.MediaSubtypeId, storage, directory, CancellationToken);
+
             // Folders already identified keep growing.
             if (root.MediaTypeId is not (MediaType.Movie or MediaType.Game))
             {
@@ -294,7 +300,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
-            if (unfinished || unfinishedBooks)
+            if (unfinished || unfinishedBooks || unfinishedAudiobooks)
             {
                 // Titles still waiting for their catalog entry are taken by the next scan, which starts once this one is completed.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
@@ -510,6 +516,11 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     // Unclear structure stays for manual review.
                     afterId = file.Id;
+                    if (IsBookAudio(mediaType, file.RelativePath))
+                    {
+                        continue;
+                    }
+
                     var path = MediaPathParser.Parse(file.RelativePath, mediaType);
                     var hasHints = false;
                     if (mediaType == MediaType.Series)
@@ -1055,7 +1066,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 {
                     afterId = file.Id;
                     var parsed = MediaPathParser.Parse(file.RelativePath, MediaType.Book);
-                    if (parsed.Title.Length is 0 or > 500)
+                    if (IsBookAudio(MediaType.Book, file.RelativePath) || parsed.Title.Length is 0 or > 500)
                     {
                         continue;
                     }
@@ -1200,6 +1211,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 return (null, true);
             }
         }
+
+        // The audiobook step alone assigns these.
+        private static bool IsBookAudio(MediaType mediaType, string relativePath) =>
+            mediaType == MediaType.Book && LibraryFileTypes.GetAssetType(relativePath) == MediaAssetType.Audio;
 
         private static bool IsStorablePath(string relativePath)
         {

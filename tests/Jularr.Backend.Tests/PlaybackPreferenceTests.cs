@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
@@ -351,6 +352,56 @@ namespace Jularr.Backend.Tests
             // Copied audio cannot move, and no offset adds no filter.
             CollectionAssert.DoesNotContain(MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, true, [], []) { AudioOffsetMs = 250 }).ToList(), "-af");
             CollectionAssert.DoesNotContain(MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, false, [], [])).ToList(), "-af");
+        }
+
+        // Video time v plays the file's audio time (v - offset) * tempo. S = 0 and 600 s (segment 100 of 6 s).
+        [TestMethod]
+        [DataRow(0, "1", 0, "0", null, null)]
+        [DataRow(0, "1", 100, "600", null, null)]
+        [DataRow(500, "1", 0, "0", null, "adelay=500:all=1")]
+        [DataRow(500, "1", 100, "600", null, "adelay=500:all=1")]
+        [DataRow(-500, "1", 0, "0", null, "atrim=start=0.5,asetpts=PTS-STARTPTS")]
+        [DataRow(-500, "1", 100, "600", null, "atrim=start=0.5,asetpts=PTS-STARTPTS")]
+        [DataRow(0, "0.95904", 0, "0", "0", "atempo=0.95904")]
+        [DataRow(0, "0.95904", 100, "600", "575.424", "atempo=0.95904")]
+        [DataRow(500, "1.04271", 0, "0", "0", "atempo=1.04271,adelay=500:all=1")]
+        [DataRow(500, "1.04271", 100, "600", "625.104645", "atempo=1.04271")]
+        [DataRow(-500, "1.04271", 0, "0", "0.521355", "atempo=1.04271")]
+        public void Transcoder_AudioSync_SeeksDelaysAndRetimes(int offsetMs, string tempo, int startSegment, string videoSeek, string? audioSeek, string? filter)
+        {
+            var arguments = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", startSegment, 6, 0, 1, true, false, [], [])
+            {
+                AudioOffsetMs = offsetMs,
+                AudioTempo = decimal.Parse(tempo, CultureInfo.InvariantCulture)
+            }).ToList();
+            var seeks = arguments.Select((argument, index) => (argument, index)).Where(item => item.argument == "-ss").Select(item => arguments[item.index + 1]).ToArray();
+            var maps = arguments.Select((argument, index) => (argument, index)).Where(item => item.argument == "-map").Select(item => arguments[item.index + 1]).ToArray();
+
+            // A retimed audio comes from a second input of the same file with its own seek; otherwise one input carries both.
+            CollectionAssert.AreEqual(audioSeek is null ? [videoSeek] : new[] { videoSeek, audioSeek }, seeks);
+            CollectionAssert.AreEqual(new[] { "0:0", audioSeek is null ? "0:1" : "1:1" }, maps);
+            Assert.AreEqual(audioSeek is null ? 1 : 2, arguments.Count(argument => argument == "/media/film.mkv"));
+            Assert.AreEqual(filter, arguments.Contains("-af") ? arguments[arguments.IndexOf("-af") + 1] : null);
+            Assert.AreEqual(1, arguments.Count(argument => argument is "-output_ts_offset"));
+        }
+
+        [TestMethod]
+        public void Transcoder_AudioSync_PacesTheSecondInputAndKeepsAudioOnlyToOne()
+        {
+            var faster = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, null, false, false, ["-c:v", "libx264"], []) { AudioTempo = 1.1m }).ToList();
+            Assert.AreEqual("1.65", faster[faster.LastIndexOf("-readrate") + 1]);
+            Assert.AreEqual("33", faster[faster.LastIndexOf("-readrate_initial_burst") + 1]);
+            CollectionAssert.Contains(faster, "1:a:0?");
+
+            var music = MediaTranscoder.BuildArguments(new TranscodeRequest("/music/a.flac", "/cache/s", 100, 6, null, 0, true, false, [], []) { AudioTempo = 0.95904m }).ToList();
+            Assert.AreEqual(1, music.Count(argument => argument == "-i"));
+            Assert.AreEqual("575.424", music[music.IndexOf("-ss") + 1]);
+            CollectionAssert.Contains(music, "0:0");
+
+            // Copied audio cannot be retimed.
+            var copied = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, true, [], []) { AudioTempo = 0.95904m }).ToList();
+            CollectionAssert.DoesNotContain(copied, "-af");
+            Assert.AreEqual(1, copied.Count(argument => argument == "-i"));
         }
 
         private static async Task<Host> CreateFilmHostAsync(LibraryTests.TemporaryDirectory storage, LibraryTests.TemporaryDirectory cache) =>

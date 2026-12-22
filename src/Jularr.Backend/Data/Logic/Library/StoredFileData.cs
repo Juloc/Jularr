@@ -644,11 +644,10 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed class MusicAlbumMatchData : BaseData
     {
-        public MusicAlbumMatchData(string externalId, long workId, int trackCount)
+        public MusicAlbumMatchData(string externalId, long workId)
         {
             ExternalId = externalId;
             WorkId = workId;
-            TrackCount = trackCount;
         }
 
         [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.ExternalId))]
@@ -656,9 +655,26 @@ namespace Jularr.Backend.Data.Logic.Library
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
+    }
 
-        [DataField(typeof(WorkFields), nameof(WorkFields.TrackCount))]
-        public int TrackCount { get; }
+    // A song of an album: its unit number, which runs through all discs, its disc and its title.
+    internal sealed class MusicSongData : BaseData
+    {
+        public MusicSongData(int number, int? disc, string? title)
+        {
+            Number = number;
+            Disc = disc;
+            Title = title;
+        }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.UnitStart), true)]
+        public int Number { get; }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.DiscNumber), false)]
+        public int? Disc { get; }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.Title))]
+        public string? Title { get; }
     }
 }
 

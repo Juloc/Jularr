@@ -284,6 +284,13 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.PeriodicSearchAt))]
         public DateTime? PeriodicSearchAt { get; }
 
+        // The languages this search asked for and the ones its releases of the title have; null keeps what the last search stored.
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.SearchedLanguages), false)]
+        public string[]? SearchedLanguages { get; init; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.FoundLanguages), false)]
+        public string[]? FoundLanguages { get; init; }
+
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.SearchesAll))]
         public bool SearchesAll { get; }
 

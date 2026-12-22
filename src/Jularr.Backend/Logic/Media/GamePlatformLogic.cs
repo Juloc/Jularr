@@ -58,8 +58,32 @@ namespace Jularr.Backend.Logic.Media
 
         public static async Task TagGameReleaseAsync(this LogicContext ctx, GameReleaseData data, CancellationToken ct)
         {
-            // The version a game file starts runs on the given platform, else on the one its verified dump or its folder names.
+            // A version taken over from files now gone keeps nothing of their platform.
             var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "GameReleases" AS release
+                USING
+                    "MediaAssets" AS asset
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND release."WorkVersionId" = asset."WorkVersionId"
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS other
+                        WHERE
+                            other."WorkVersionId" = asset."WorkVersionId"
+                            AND other."Id" <> asset."Id"
+                    );
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // The version a game file starts runs on the given platform, else on the one its verified dump, its folder or its extension names.
+            sql = new SqlStatement();
             sql.Statement =
                 """
                 INSERT INTO
@@ -89,8 +113,10 @@ namespace Jularr.Backend.Logic.Media
                             "GamePlatforms" AS candidate
                         WHERE
                             candidate."Id" = COALESCE(@GamePlatformId, dump."GamePlatformId")
-                            OR COALESCE(@GamePlatformId, dump."GamePlatformId") IS NULL AND (lower(candidate."Name") = lower(@Folder) OR lower(candidate."Abbreviation") = lower(@Folder))
+                            OR COALESCE(@GamePlatformId, dump."GamePlatformId") IS NULL
+                            AND (lower(candidate."Name") = lower(@Folder) OR lower(candidate."Abbreviation") = lower(@Folder) OR candidate."IgdbId" = @IgdbId)
                         ORDER BY
+                            (lower(candidate."Name") = lower(@Folder) OR lower(candidate."Abbreviation") = lower(@Folder)) IS TRUE DESC,
                             candidate."Id"
                         LIMIT 1
                     ) AS platform

@@ -294,6 +294,8 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
+        private static string Paced(string value, decimal tempo) => (decimal.Parse(value, CultureInfo.InvariantCulture) * tempo).ToString("0.###", CultureInfo.InvariantCulture);
+
         internal static IReadOnlyList<string> BuildArguments(TranscodeRequest request, TimeSpan? inputTimeout = null)
         {
             var offset = (request.StartSegment * request.SegmentSeconds).ToString(CultureInfo.InvariantCulture);
@@ -302,12 +304,26 @@ namespace Jularr.Integrations.Logic.Media
 
             // Input seeking and pacing.
             if (request.VideoStreamIndex is not null && !request.CopyVideo) arguments.AddRange(request.HardwareAccelerationArguments);
-            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. ReadTimeout(request.InputPath, inputTimeout ?? DefaultInputTimeout), "-ss", offset,
-                "-i", request.InputPath]);
+            // A retimed audio does not start where the picture does: at video time v it plays the file's audio time (v - offset) * tempo. With a picture it therefore
+            // comes from a second input of the same file with its own seek; audio alone needs just the one. Before the file's first moment there is silence.
+            var retimed = !request.CopyAudio && request.AudioTempo != 1m;
+            var audioFrom = retimed ? (request.StartSegment * request.SegmentSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
+            var audioSeek = retimed ? Math.Max(audioFrom, 0m).ToString("0.######", CultureInfo.InvariantCulture) : offset;
+            var secondInput = retimed && request.VideoStreamIndex is not null;
+            var timeout = ReadTimeout(request.InputPath, inputTimeout ?? DefaultInputTimeout);
+            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. timeout, "-ss", secondInput ? offset : audioSeek, "-i", request.InputPath]);
+            if (secondInput)
+            {
+                // Paced by the audio it uses up: that is tempo times the video's time.
+                arguments.AddRange(["-readrate", Paced(ReadRate, request.AudioTempo), "-readrate_initial_burst", Paced(InitialBurstSeconds, request.AudioTempo), .. timeout,
+                    "-ss", audioSeek, "-i", request.InputPath]);
+            }
+
+            var audioInput = secondInput ? "1:" : "0:";
             // No video stream means audio-only: never let FFmpeg automatically pick attached cover art.
             if (request.VideoStreamIndex is { } video) arguments.AddRange(["-map", "0:" + video.ToString(CultureInfo.InvariantCulture)]);
             else arguments.Add("-vn");
-            arguments.AddRange(["-map", request.AudioStreamIndex is { } audio ? "0:" + audio.ToString(CultureInfo.InvariantCulture) : "0:a:0?", "-sn", "-dn"]);
+            arguments.AddRange(["-map", audioInput + (request.AudioStreamIndex is { } audio ? audio.ToString(CultureInfo.InvariantCulture) : "a:0?"), "-sn", "-dn"]);
 
             // Copy what the client plays; segment boundaries follow the grid.
             if (request.VideoStreamIndex is null)
@@ -340,7 +356,14 @@ namespace Jularr.Integrations.Logic.Media
             arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-ac", "2", "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
 
             // Later audio starts with silence; earlier audio drops its first moments. Both count from the point the conversion starts at, so a seek keeps the same shift.
-            if (!request.CopyAudio && request.AudioOffsetMs > 0)
+            if (retimed)
+            {
+                // Tempo keeps the pitch; silence covers the video time before the file's audio begins, both in the one filter chain.
+                var silence = audioFrom < 0 ? (int)Math.Round(-audioFrom / request.AudioTempo * 1000m, MidpointRounding.AwayFromZero) : 0;
+                arguments.AddRange(["-af", "atempo=" + request.AudioTempo.ToString("0.######", CultureInfo.InvariantCulture)
+                    + (silence > 0 ? ",adelay=" + silence.ToString(CultureInfo.InvariantCulture) + ":all=1" : "")]);
+            }
+            else if (!request.CopyAudio && request.AudioOffsetMs > 0)
             {
                 arguments.AddRange(["-af", "adelay=" + request.AudioOffsetMs.ToString(CultureInfo.InvariantCulture) + ":all=1"]);
             }

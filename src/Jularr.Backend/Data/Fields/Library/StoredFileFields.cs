@@ -38,6 +38,7 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 500, IsSet = true };
         public static readonly BoolField IsMissing = new();
         public static readonly BoolField IsMedia = new();
+        public static readonly BoolField IsTagsChecked = new();
         public static readonly IntField DeletedCount = new() { Minimum = 0 };
         public static readonly IntField KeptCount = new() { Minimum = 0 };
         public static readonly EnumField KeptReasonId = new(typeof(FileKeptReason)) { Required = false };

@@ -79,6 +79,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 : [.. units.Select(unit => new TargetUnit(unit.WorkUnitId, null, unit.Number, unit.HasMedia, title: unit.Title))];
             IReadOnlyList<TargetUnit> chapters = [.. chapterUnits.Select(unit => new TargetUnit(unit.WorkUnitId, unit.ParentNumber, unit.Number, unit.HasMedia, title: unit.Title))];
 
+            // An album's songs, each with its disc as its ParentNumber, for its files to be matched with.
+            IReadOnlyList<TargetUnit> songs = mediaType != MediaType.Music ? []
+                : [.. (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicSongsAsync(new WorkIdData(download.WorkId), token), ct))
+                    .Select(song => new TargetUnit(0, song.Disc, song.Number, false, title: song.Title))];
+
             var facts = ReleaseFacts.OfRelease(download.Title, download.MediaTypeId == MediaType.Movie, download.QualityKey);
 
             // A clear film or episode imports by itself, one of no use is excluded and searched again at once, a doubt waits for a person with its reason.
@@ -147,7 +152,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
 
                 placements = ImportPlacementLogic.Plan(mediaType, download.MediaSubtypeId, download.CanonicalTitle, download.ReleaseYear, download.QualityKey,
-                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters);
+                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, mediaType == MediaType.Music ? songs : known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters);
             }
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {

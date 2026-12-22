@@ -155,7 +155,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private static async Task AssignAsync(LogicContext context, long libraryRootId, CancellationToken ct)
         {
             var platforms = (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadEmulatedPlatformsAsync(new EmulatedPlatformsData(GameRomMatching.EmulatedPlatforms), token), ct))
-                .ToDictionary(platform => platform.IgdbId, platform => platform.Id);
+                .Select(platform => platform.IgdbId).ToHashSet();
             for (var afterId = 0L; ;)
             {
                 var files = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadGameRomFilesAsync(new StoredFileCursorData(libraryRootId, afterId), token), ct);
@@ -165,16 +165,15 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
 
                 // A verified dump names its title and platform; a ROM the browser plays names them by its file.
-                var candidates = new List<(GameRomFileData File, string Title, long PlatformId)>();
+                var candidates = new List<(GameRomFileData File, string Title)>();
                 foreach (var file in files)
                 {
                     afterId = file.StoredFileId;
-                    long? platformId = file.GamePlatformId
-                        ?? (GameRomMatching.System(file.RelativePath) is { } system && platforms.TryGetValue(system.IgdbId, out var known) ? known : null);
+                    var isKnownSystem = file.GamePlatformId is not null || GameRomMatching.System(file.RelativePath) is { } system && platforms.Contains(system.IgdbId);
                     var title = GameRomMatching.Title(file.RomName ?? Path.GetFileNameWithoutExtension(file.RelativePath));
-                    if (platformId is not null && GameRomMatching.Key(title).Length > 0)
+                    if (isKnownSystem && GameRomMatching.Key(title).Length > 0)
                     {
-                        candidates.Add((file, title, platformId.Value));
+                        candidates.Add((file, title));
                     }
                 }
 
@@ -182,7 +181,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 var keys = candidates.Select(candidate => GameRomMatching.Key(candidate.Title)).Distinct(StringComparer.Ordinal).ToArray();
                 var matches = keys.Length == 0 ? []
                     : (await context.ExecuteBatchAsync((ctx, token) => ctx.ReadGameTitleMatchesAsync(new WorkTitleLookupData(keys), token), ct)).ToDictionary(match => match.Title, match => match.WorkId);
-                foreach (var (file, title, platformId) in candidates)
+                foreach (var (file, title) in candidates)
                 {
                     var key = GameRomMatching.Key(title);
                     var known = matches.TryGetValue(key, out var match);
@@ -196,7 +195,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         matches[key] = await context.ExecuteBatchAsync(async (ctx, token) =>
                         {
                             var workId = match ?? (await ctx.CreateWorkAsync(new WorkCreationData(MediaType.Game, null, false, title), token)).Id;
-                            await ctx.AssignStoredFileAsync(new StoredFileAssignmentData(file.StoredFileId, workId, null, null, null, null, platformId, false), token);
+                            await ctx.AssignStoredFileAsync(new StoredFileAssignmentData(file.StoredFileId, workId, null, null, null, null, file.GamePlatformId, false), token);
                             return (long?)workId;
                         }, ct);
                     }

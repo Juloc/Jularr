@@ -55,6 +55,7 @@ import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvCardSize
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
+import de.juloc.jularr.tv.grid.FAVORITES_PAGE
 import de.juloc.jularr.tv.tvString
 import kotlin.math.roundToInt
 
@@ -72,7 +73,7 @@ private const val SCRIM = 0.65f
 private const val CONTINUE_ROW = "v1-continue"
 
 /** What the menu of a card can do; the screen answers each. */
-internal class HomeMenuActions(
+internal data class HomeMenuActions(
     val onPlay: (HomeCard) -> Unit,
     val onDetails: (HomeCard) -> Unit,
     val onRemember: (HomeCard) -> Unit,
@@ -96,10 +97,22 @@ internal fun HomeCardMenu(request: HomeMenuRequest, remembered: Boolean?, canRem
         add(MenuLine(tvString(R.string.tv_home_hero_details), Icons.Outlined.Info) { actions.onDetails(card) })
         if (canRemember && card.target.workId() != null) {
             val done = remembered == true
+            // On the Favorites page a remembered title is removed; elsewhere the line shows that it is remembered.
+            val removes = done && request.rowKey == FAVORITES_PAGE
             add(
                 MenuLine(
-                    tvString(if (done) R.string.tv_home_hero_remembered else R.string.tv_home_hero_remember),
-                    if (done) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    tvString(
+                        when {
+                            removes -> R.string.tv_favorites_remove
+                            done -> R.string.tv_home_hero_remembered
+                            else -> R.string.tv_home_hero_remember
+                        },
+                    ),
+                    when {
+                        removes -> Icons.Outlined.Close
+                        done -> Icons.Filled.Bookmark
+                        else -> Icons.Outlined.BookmarkBorder
+                    },
                 ) { actions.onRemember(card) },
             )
         }

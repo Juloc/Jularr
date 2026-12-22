@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets
 object TvCatalogV1Routes {
     private const val base = "/api/v1"
     const val Library = "$base/library"
+    const val LibraryFilterOptions = "$Library/filter-options"
     const val Continue = "$base/continue"
     const val Watchlist = "$base/watchlist"
     const val WatchlistCount = "$base/watchlist/count"
@@ -64,23 +65,26 @@ object TvCatalogV1Routes {
     fun libraryFiltered(
         page: Int, pageSize: Int, filters: TvCatalogV1Filters,
         query: String? = null, sortTypeId: Int? = null,
-    ): String = library(page, pageSize, query, sortTypeId) + filterQuery(filters, includeProgress = false)
+    ): String = library(page, pageSize, query, sortTypeId) + filterQuery(filters)
+
+    /** What the Library can be narrowed by, within these types. */
+    fun libraryFilterOptions(filters: TvCatalogV1Filters): String =
+        filterQuery(filters).let { if (it.isEmpty()) LibraryFilterOptions else "$LibraryFilterOptions?" + it.drop(1) }
 
     fun watchlistFiltered(
         page: Int, pageSize: Int, filters: TvCatalogV1Filters, sortTypeId: Int? = null,
-    ): String = watchlist(page, pageSize, sortTypeId) + filterQuery(filters, includeProgress = true)
+    ): String {
+        require(filters.genres.isEmpty()) { "The watchlist endpoint does not filter by genre." }
+        return watchlist(page, pageSize, sortTypeId) + filterQuery(filters)
+    }
 
-    private fun filterQuery(filters: TvCatalogV1Filters, includeProgress: Boolean): String {
-        require(includeProgress || filters.progressStateId == null) {
-            "The library endpoint does not support progressStateId. Use watchlist filtering instead."
-        }
-        return buildString {
+    private fun filterQuery(filters: TvCatalogV1Filters): String = buildString {
         filters.mediaTypeIds.forEach { append("&mediaTypeIds=").append(it) }
         filters.mediaSubtypeIds.forEach { append("&mediaSubtypeIds=").append(it) }
         filters.releaseYearFrom?.let { append("&releaseYearFrom=").append(it) }
         filters.releaseYearTo?.let { append("&releaseYearTo=").append(it) }
-        if (includeProgress) filters.progressStateId?.let { append("&progressStateId=").append(it) }
-        }
+        filters.progressStateId?.let { append("&progressStateId=").append(it) }
+        filters.genres.forEach { append(optionalQuery("genres", it)) }
     }
 
     private fun positiveId(id: Long): Long {

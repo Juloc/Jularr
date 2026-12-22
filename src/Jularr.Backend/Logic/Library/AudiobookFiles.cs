@@ -24,7 +24,7 @@ namespace Jularr.Backend.Logic.Library
             var audiobooks = new List<Audiobook>();
 
             // A file directly in the library is on its own.
-            var folders = files.GroupBy(file => (Folder: Folder(file.RelativePath), Alone: file.RelativePath.Contains('/') ? "" : file.RelativePath));
+            var folders = files.GroupBy(file => FolderKey(file.RelativePath));
             foreach (var folder in folders)
             {
                 var albums = folder.Where(file => file.Tags?.Album is not null)
@@ -69,6 +69,9 @@ namespace Jularr.Backend.Logic.Library
                 [.. parts.Select(file => file.WorkId).OfType<long>().Distinct()],
                 [.. parts.Select((file, index) => new AudiobookPart(file.StoredFileId, index + 1, PartTitle(file)))]);
         }
+
+        // The files that are sorted together: those of one folder; a file directly in the library is on its own.
+        public static (string Folder, string Alone) FolderKey(string relativePath) => (Folder(relativePath), relativePath.Contains('/') ? "" : relativePath);
 
         // The file's folder; "CD 1", "Disc 2" or "Teil 3" below a folder belong to it.
         private static string Folder(string relativePath)

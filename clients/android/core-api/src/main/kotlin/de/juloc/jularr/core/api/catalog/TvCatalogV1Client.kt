@@ -12,6 +12,8 @@ interface TvCatalogV1Client {
         page: Int = 1, pageSize: Int = 48,
         filters: TvCatalogV1Filters, query: String? = null, sortTypeId: Int? = null,
     ): TvPageV1<TvWorkCardV1>
+    /** The genre names the Library has within these types; empty on a server that cannot say. */
+    suspend fun libraryGenres(filters: TvCatalogV1Filters): List<String> = emptyList()
     suspend fun continueWatching(): List<TvContinueItemV1>
     suspend fun watchlist(page: Int = 1, pageSize: Int = 25, sortTypeId: Int? = null): TvPageV1<TvWorkCardV1>
     suspend fun watchlistFiltered(

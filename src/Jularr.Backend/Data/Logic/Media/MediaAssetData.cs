@@ -127,11 +127,12 @@ namespace Jularr.Backend.Data.Logic.Media
 
     internal sealed class GameReleaseData : BaseData
     {
-        public GameReleaseData(long mediaAssetId, long? gamePlatformId, string folder)
+        public GameReleaseData(long mediaAssetId, long? gamePlatformId, string folder, int? igdbId)
         {
             MediaAssetId = mediaAssetId;
             GamePlatformId = gamePlatformId;
             Folder = folder;
+            IgdbId = igdbId;
         }
 
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
@@ -143,6 +144,10 @@ namespace Jularr.Backend.Data.Logic.Media
         // The top folder of the file, a platform's name or abbreviation.
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
         public string Folder { get; }
+
+        // The system the folder or else the file's extension names, when no platform is called like the folder.
+        [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.IgdbId), false)]
+        public int? IgdbId { get; }
     }
 
     internal sealed class WorkLookupData : BaseData

@@ -31,6 +31,9 @@ namespace Jularr.Integrations.Data.Media
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds; it is encoded, never copied.
         public int AudioOffsetMs { get; init; }
 
+        // The audio plays this many times as fast as the file says (1 is the file's own); video time v plays the file's audio time (v - offset) * tempo. It is encoded, never copied.
+        public decimal AudioTempo { get; init; } = 1m;
+
         // Converted audio's rate in kilobits a second.
         public int AudioKilobits { get; init; } = 192;
 

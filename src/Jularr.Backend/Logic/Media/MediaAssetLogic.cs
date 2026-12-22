@@ -76,7 +76,9 @@ namespace Jularr.Backend.Logic.Media
 
             if (file.MediaTypeId == MediaType.Game)
             {
-                await ctx.TagGameReleaseAsync(new GameReleaseData(asset.Id, data.GamePlatformId, file.RelativePath.Split('/')[0]), ct);
+                var folder = file.RelativePath.Split('/')[0];
+                var system = GameRomMatching.Folder(folder) ?? GameRomMatching.System(file.RelativePath);
+                await ctx.TagGameReleaseAsync(new GameReleaseData(asset.Id, data.GamePlatformId, folder, system?.IgdbId), ct);
             }
 
             return asset;

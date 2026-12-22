@@ -79,6 +79,26 @@ namespace Jularr.Backend.Logic.Playback
         public static int ConversionWeight(IReadOnlyList<PlaybackTrackData> tracks, PlaybackConversion conversion) =>
             conversion.CopyVideo || Select(tracks, MediaTrackType.Video) is null ? 0 : TranscodeAdmissionLogic.Weight(ConversionHeight(tracks, conversion));
 
+        // The sync a viewer used last on a file; one row per profile and file.
+        public static async Task SaveAudioSyncAsync(this LogicContext ctx, PlaybackAudioSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackAudioSync" ("ProfileId", "StoredFileId", "AudioOffsetMs", "AudioTempo")
+                VALUES
+                    (@ProfileId, @StoredFileId, @AudioOffsetMs, @AudioTempo)
+                ON CONFLICT ("ProfileId", "StoredFileId") DO UPDATE
+                SET
+                    "AudioOffsetMs" = EXCLUDED."AudioOffsetMs",
+                    "AudioTempo" = EXCLUDED."AudioTempo",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)
         {
             var sql = new SqlStatement();

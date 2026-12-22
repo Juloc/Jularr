@@ -66,6 +66,89 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public long? GamePlatformId { get; }
     }
 
+    // A requester asking for their own request in another language.
+    internal sealed class AcquisitionRequestLanguageData : BaseData
+    {
+        public AcquisitionRequestLanguageData(long id, long requestedByProfileId, string language)
+        {
+            Id = id;
+            RequestedByProfileId = requestedByProfileId;
+            Language = language;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long RequestedByProfileId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage))]
+        public string Language { get; }
+    }
+
+    internal sealed class AcquisitionRequestLanguageStateData : BaseData
+    {
+        public AcquisitionRequestLanguageStateData(AcquisitionRequestStatusType acquisitionRequestStatusTypeId, bool hasLanguage, bool isLanguageFixed)
+        {
+            AcquisitionRequestStatusTypeId = acquisitionRequestStatusTypeId;
+            HasLanguage = hasLanguage;
+            IsLanguageFixed = isLanguageFixed;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.AcquisitionRequestStatusTypeId))]
+        public AcquisitionRequestStatusType AcquisitionRequestStatusTypeId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.HasLanguage))]
+        public bool HasLanguage { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsLanguageFixed))]
+        public bool IsLanguageFixed { get; }
+    }
+
+    // A requester switching "keep searching and tell me" on or off.
+    internal sealed class AcquisitionRequestKeepData : BaseData
+    {
+        public AcquisitionRequestKeepData(long id, long requestedByProfileId, bool keepSearching)
+        {
+            Id = id;
+            RequestedByProfileId = requestedByProfileId;
+            KeepSearching = keepSearching;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long RequestedByProfileId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsKeptSearching))]
+        public bool KeepSearching { get; }
+    }
+
+    // A kept request that is there now and whose requester has not been told.
+    internal sealed class RequestNoticeData : BaseData
+    {
+        public RequestNoticeData(long id, Guid baseUserId, string canonicalTitle, string locale)
+        {
+            Id = id;
+            BaseUserId = baseUserId;
+            CanonicalTitle = canonicalTitle;
+            Locale = locale;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle))]
+        public string CanonicalTitle { get; }
+
+        [DataField(typeof(UiLocaleFields), nameof(UiLocaleFields.Locale))]
+        public string Locale { get; }
+    }
+
     // A requester taking back their own request.
     internal sealed class AcquisitionRequestWithdrawData : BaseData
     {
