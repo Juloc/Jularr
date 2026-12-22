@@ -883,6 +883,11 @@ function start(root) {
 
     onPage(() => {
         document.documentElement.setAttribute('data-listening', '');
+        // a missing album may have no cover at its source: the card then stays plain instead of showing a broken picture
+        for (const img of document.querySelectorAll('img[src*="/missing/"]')) {
+            if (img.complete && !img.naturalWidth) img.remove();
+            else img.addEventListener('error', () => img.remove(), { once: true });
+        }
         for (const line of document.querySelectorAll('.track[data-listen], .music-tracks .track, [data-like]')) line.disabled = false;
         show();
         if (!item()) bar.hidden = true;
