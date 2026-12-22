@@ -138,6 +138,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                         -- Ask for this Work alone: without it every file record of the library is read once.
                         OFFSET 0
                     ) OR EXISTS (

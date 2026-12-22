@@ -1943,6 +1943,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     )
                     AND NOT EXISTS (
                         SELECT
@@ -1961,6 +1962,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             )
                     );
                 """;
