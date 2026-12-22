@@ -20,7 +20,9 @@ enum ConnectDemo: String, Sendable {
         case .connected, .signOut: ["Mira"]
         default: []
         }
-        for name in names { _ = try? store.add(server: server, name: name, token: "demo-\(name)") }
+        for (index, name) in names.enumerated() {
+            _ = try? store.add(server: server, remoteID: Int64(index + 1), name: name, token: "demo-\(name)")
+        }
         if self == .signedOut, let jonas = store.accounts.last { store.markSignedOut(jonas.id, refused: "demo-Jonas") }
 
         let model = ConnectModel(store: store, gateway: DemoGateway(), defaults: nil, deviceName: UIDevice.current.model)
@@ -53,6 +55,7 @@ struct DemoGateway: ServerGateway {
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String? { nil }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { throw APIError.unreachable }
+    func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { throw APIError.unreachable }
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] { throw APIError.unreachable }
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {}
 }

@@ -165,6 +165,13 @@ struct APIClientTests {
         await #expect(throws: APIError.invalidResponse) { try await LiveGateway(session: session).checkServer(home) }
     }
 
+    @Test func accountIdComesFromTheSignInState() async throws {
+        let session = Stub.session([.init(body: #"{"isAuthenticated":true,"accountId":7,"profileId":9}"#), .init(body: #"{"accountId":null}"#)])
+        let gateway = LiveGateway(session: session)
+        #expect(try await gateway.accountID(home, token: SessionToken("test-token")) == 7)
+        await #expect(throws: APIError.invalidResponse) { try await gateway.accountID(home, token: SessionToken("test-token")) }
+    }
+
     @Test func claimTakesTheTokenFromTheHeader() async throws {
         let id = "0b7e7f1c-3f0a-4a43-9d55-0d9f1f6f2a11"
         let session = Stub.session([
@@ -207,6 +214,7 @@ private final class ScriptedGateway: ServerGateway {
     func checkServer(_ origin: ServerOrigin) async throws {}
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
+    func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { 1 }
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String] { [:] }
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws {}
 }
@@ -266,8 +274,8 @@ struct AccountStoreTests {
 
     @Test func addsAndSwitches() throws {
         let store = store()
-        let mira = try store.add(server: home, name: "Mira", token: "a")
-        let jonas = try store.add(server: home, name: "Jonas", token: "b")
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let jonas = try store.add(server: home, remoteID: 2, name: "Jonas", token: "b")
         #expect(store.active == jonas)
         store.activate(mira.id)
         #expect(store.active == mira)
@@ -277,16 +285,43 @@ struct AccountStoreTests {
 
     @Test func signingInAgainReplacesTheToken() throws {
         let store = store()
-        let first = try store.add(server: home, name: "Mira", token: "a")
-        let again = try store.add(server: home, name: "Mira", token: "c")
+        let first = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let again = try store.add(server: home, remoteID: 1, name: "Mira", token: "c")
         #expect(store.accounts.count == 1)
         #expect(again.id == first.id)
         #expect(store.token(for: first.id)?.value == "c")
     }
 
+    @Test func sameNameWithTwoIdsIsTwoAccounts() throws {
+        let store = store()
+        let first = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let second = try store.add(server: home, remoteID: 2, name: "Mira", token: "b")
+        #expect(store.accounts.count == 2)
+        #expect(store.token(for: first.id)?.value == "a")
+        #expect(store.token(for: second.id)?.value == "b")
+    }
+
+    @Test func withoutAnIdNothingIsReplaced() throws {
+        let store = store()
+        let first = try store.add(server: home, remoteID: nil, name: nil, token: "a")
+        let second = try store.add(server: home, remoteID: nil, name: nil, token: "b")
+        #expect(store.accounts.map(\.name) == [home.host, home.host])
+        #expect(store.token(for: first.id)?.value == "a")
+        #expect(store.token(for: second.id)?.value == "b")
+    }
+
+    @Test func anIdReadLaterKeepsTheNewerEntry() throws {
+        let store = store()
+        let older = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let newer = try store.add(server: home, remoteID: nil, name: nil, token: "b")
+        #expect(store.identify(newer.id, remoteID: 1) == newer.id)
+        #expect(store.accounts.map(\.id) == [newer.id])
+        #expect(try secrets.read(older.id.uuidString) == nil)
+    }
+
     @Test func removeTakesTheTokenAway() throws {
         let store = store()
-        let mira = try store.add(server: home, name: "Mira", token: "a")
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
         store.remove(mira.id)
         #expect(store.accounts.isEmpty)
         #expect(try secrets.read(mira.id.uuidString) == nil)
@@ -294,7 +329,7 @@ struct AccountStoreTests {
 
     @Test func refusedTokenSignsOutButNotANewerOne() throws {
         let store = store()
-        let mira = try store.add(server: home, name: "Mira", token: "a")
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
         store.markSignedOut(mira.id, refused: "older")
         #expect(store.accounts.first?.isSignedOut == false)
         store.markSignedOut(mira.id, refused: "a")
@@ -304,7 +339,7 @@ struct AccountStoreTests {
 
     @Test func renewalIsStoredAndNeverBringsARemovedAccountBack() throws {
         let store = store()
-        let mira = try store.add(server: home, name: "Mira", token: "a")
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
         let token = try #require(store.token(for: mira.id))
         token.renew("b")
         #expect(try secrets.read(mira.id.uuidString) == "b")
@@ -319,7 +354,7 @@ struct AccountStoreTests {
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        try store(defaults).add(server: home, name: "Mira", token: "test-token")
+        try store(defaults).add(server: home, remoteID: 1, name: "Mira", token: "test-token")
         let saved = try #require(defaults.data(forKey: "accounts"))
         #expect(!String(decoding: saved, as: UTF8.self).contains("test-token"))
         #expect(store(defaults).accounts.map(\.name) == ["Mira"])

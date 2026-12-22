@@ -4,7 +4,10 @@ import Observation
 struct Account: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let server: ServerOrigin
+    /// The server's account id; nil while it could not be read. Names are not an identity.
+    var remoteID: Int64?
     var name: String
+    var signedInAt = Date.now
     var isSignedOut = false
 
     /// The server has no profile pictures: the first letter on a colour that stays with the name.
@@ -45,11 +48,12 @@ final class AccountStore {
 
     var active: Account? { accounts.first { $0.id == activeID } }
 
-    /// The same name on the same server is the same account, signed in again.
+    /// The same account id on the same server is that account, signed in again. Without an id it is always a new entry.
     @discardableResult
-    func add(server: ServerOrigin, name: String, token: String) throws -> Account {
-        let index = accounts.firstIndex { $0.server == server && $0.name == name }
-        let account = Account(id: index.map { accounts[$0].id } ?? UUID(), server: server, name: name)
+    func add(server: ServerOrigin, remoteID: Int64?, name: String?, token: String) throws -> Account {
+        let index = remoteID.flatMap { remoteID in accounts.firstIndex { $0.server == server && $0.remoteID == remoteID } }
+        let account = Account(id: index.map { accounts[$0].id } ?? UUID(), server: server, remoteID: remoteID,
+                              name: name ?? index.map { accounts[$0].name } ?? server.host)
         try secrets.write(token, for: account.id.uuidString)
         if let index { accounts[index] = account } else { accounts.append(account) }
         activeID = account.id
@@ -71,6 +75,23 @@ final class AccountStore {
     func activate(_ id: UUID) {
         activeID = id
         save()
+    }
+
+    /// Fills in an id that could not be read before. Two entries of one account become one: the newer sign-in stays.
+    /// Answers with the entry that is left.
+    @discardableResult
+    func identify(_ id: UUID, remoteID: Int64) -> UUID {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return id }
+        accounts[index].remoteID = remoteID
+        let server = accounts[index].server
+        let same = accounts.filter { $0.server == server && $0.remoteID == remoteID }
+        let newest = same.max { $0.signedInAt < $1.signedInAt }?.id ?? id
+        for older in same where older.id != newest {
+            if activeID == older.id { activeID = newest }
+            remove(older.id)
+        }
+        save()
+        return newest
     }
 
     func rename(_ id: UUID, to name: String) {

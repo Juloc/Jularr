@@ -164,9 +164,10 @@ final class ConnectModel {
 
     private func finish(_ server: ServerOrigin, token: String) async {
         let session = SessionToken(token)
-        let name = (try? await gateway.profileName(server, token: session)) ?? server.host
+        let name = try? await gateway.profileName(server, token: session)
+        let remoteID = try? await gateway.accountID(server, token: session)
         do {
-            let account = try store.add(server: server, name: name, token: session.value)
+            let account = try store.add(server: server, remoteID: remoteID, name: name, token: session.value)
             openID = account.id
             input = ""
             path = []
@@ -206,6 +207,10 @@ final class ConnectModel {
             do {
                 let name = try await gateway.profileName(account.server, token: token)
                 store.rename(account.id, to: name)
+                if account.remoteID == nil, let remoteID = try? await gateway.accountID(account.server, token: token) {
+                    let kept = store.identify(account.id, remoteID: remoteID)
+                    if openID == account.id { openID = kept }
+                }
                 let words = try await gateway.texts(account.server, token: token)
                 texts.server = words
                 defaults?.set(words, forKey: Self.textsKey)

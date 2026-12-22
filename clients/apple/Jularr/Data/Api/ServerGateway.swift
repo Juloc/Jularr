@@ -19,6 +19,7 @@ protocol ServerGateway: Sendable {
     /// The device token, once somebody confirmed the code; nil until then.
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String?
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String
+    func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64
     func texts(_ origin: ServerOrigin, token: SessionToken) async throws -> [String: String]
     func signOut(_ origin: ServerOrigin, token: SessionToken) async throws
 }
@@ -32,6 +33,7 @@ struct LiveGateway: ServerGateway {
     private struct Claim: Decodable { let isPaired: Bool }
     private struct Page<Item: Decodable>: Decodable { let items: [Item] }
     private struct Profile: Decodable { let displayName: String }
+    private struct Authentication: Decodable { let accountId: Int64? }
     private struct Texts: Decodable { let texts: [String: String] }
 
     private func client(_ origin: ServerOrigin, _ token: SessionToken? = nil) -> APIClient {
@@ -75,6 +77,14 @@ struct LiveGateway: ServerGateway {
         let page = try await client(origin, token).get(Page<Profile>.self, "/api/v1/profiles?page=1&pageSize=1")
         guard let name = page.items.first?.displayName else { throw APIError.invalidResponse }
         return name
+    }
+
+    /// The account behind the token: the server's one stable identity of it (a profile may be shared by old accounts).
+    func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 {
+        guard let id = try await client(origin, token).get(Authentication.self, "/api/v1/auth").accountId else {
+            throw APIError.invalidResponse
+        }
+        return id
     }
 
     /// The server's own words, in the language of the profile. They are the TV app's keys.
