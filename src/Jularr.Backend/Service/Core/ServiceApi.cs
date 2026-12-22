@@ -603,6 +603,7 @@ namespace Jularr.Backend.Service.Core
                 routing: new ClientRouting([], FailsAsHttp: true, PublicOnly: true));
             services.TryAddTransient<CoverStore>();
             services.TryAddSingleton<CoverSweep>();
+            services.TryAddSingleton<BesideCoverLooks>();
 
 
             // Bind each service runtime.

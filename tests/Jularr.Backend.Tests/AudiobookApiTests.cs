@@ -10,6 +10,7 @@ using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
+using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
@@ -179,6 +180,77 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
         }
 
+        [TestMethod]
+        public async Task Cover_ComesFromThePictureBesideTheParts_ListedOnceADay_AndReadsLeaveTheStorageAlone()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage);
+            var asset = await SaveAsync(host, storage, "de", null, [], [("Saga/CD 1/a.mp3", 100_000)]);
+            var loose = await SaveAsync(host, storage, "en", null, [], [("b.mp3", 100_000)]);
+            var book = Path.GetDirectoryName(Path.GetDirectoryName(Directory.EnumerateFiles(storage.Path, "a.mp3", SearchOption.AllDirectories).Single()))!;
+            var library = Path.GetDirectoryName(book)!;
+
+            // None of these is taken: no picture, a too large one, a link out of the library, and one in the library folder itself.
+            File.WriteAllText(Path.Combine(book, "CD 1", "cover.png"), "not a picture");
+            using (var large = File.Create(Path.Combine(book, "cover.jpg")))
+            {
+                large.Write(Png);
+                large.SetLength(CoverClient.MaximumBytes + 1);
+            }
+
+            var outside = Path.Combine(storage.Path, "outside.png");
+            File.WriteAllBytes(outside, [.. Png, 9]);
+            File.CreateSymbolicLink(Path.Combine(book, "cover.webp"), outside);
+            File.WriteAllBytes(Path.Combine(library, "cover.jpg"), Png);
+            var picture = Path.Combine(book, "front.png");
+            File.WriteAllBytes(picture, Png);
+
+            var url = (await ReadAsync<AudiobookDetailV1>(host, "/api/v1/audiobooks/" + asset)).Audiobook.CoverUrl;
+            using var cover = await host.SendAsync(HttpMethod.Get, url);
+            Assert.AreEqual(HttpStatusCode.OK, cover.StatusCode, await cover.Content.ReadAsStringAsync());
+            CollectionAssert.AreEqual(Png, await cover.Content.ReadAsByteArrayAsync());
+            // It can change, so the browser keeps it only until it asks again.
+            StringAssert.Contains(cover.Headers.CacheControl!.ToString(), "no-cache");
+            using var revalidated = new HttpRequestMessage(HttpMethod.Get, url);
+            revalidated.Headers.IfNoneMatch.Add(cover.Headers.ETag!);
+            revalidated.Headers.Add("Cookie", string.Join("; ", host.Cookies.Select(cookie => cookie.Key + "=" + cookie.Value)));
+            using var same = await host.Client.SendAsync(revalidated);
+            Assert.AreEqual(HttpStatusCode.NotModified, same.StatusCode);
+            using var none = await host.SendAsync(HttpMethod.Get, $"/api/v1/audiobooks/{loose}/cover");
+            Assert.AreEqual(HttpStatusCode.NotFound, none.StatusCode);
+
+            // Without the storage the reads answer, and within the day the cover does too.
+            await ListenAsync(host, asset, 1, 5_000);
+            var away = library + ".away";
+            Directory.Move(library, away);
+            Assert.AreEqual(url, (await ReadAsync<AudiobookDetailV1>(host, "/api/v1/audiobooks/" + asset)).Audiobook.CoverUrl);
+            Assert.AreEqual(url, (await ReadAsync<BaseDataList<AudiobookV1>>(host, "/api/v1/works/10/audiobooks")).Single(item => item.MediaAssetId == asset).CoverUrl);
+            Assert.AreEqual(url, (await ReadAsync<PageResult<ListeningContinueItemV1>>(host, "/api/v1/listening/continue")).Items.Single().CoverUrl);
+            using var kept = await host.SendAsync(HttpMethod.Get, url);
+            CollectionAssert.AreEqual(Png, await kept.Content.ReadAsByteArrayAsync());
+            Directory.Move(away, library);
+
+            // A changed picture: the folder is not listed again within the day.
+            File.WriteAllBytes(picture, [.. Png, 1]);
+            using var within = await host.SendAsync(HttpMethod.Get, url);
+            CollectionAssert.AreEqual(Png, await within.Content.ReadAsByteArrayAsync());
+
+            // After the day the last one is answered once more while the folder is looked at.
+            host.Services.GetRequiredService<BesideCoverLooks>().LookTime = TimeSpan.Zero;
+            var changed = Png;
+            var tag = cover.Headers.ETag;
+            for (var attempt = 0; attempt < 100 && changed.Length == Png.Length; attempt++)
+            {
+                await Task.Delay(50);
+                using var next = await host.SendAsync(HttpMethod.Get, url);
+                changed = await next.Content.ReadAsByteArrayAsync();
+                tag = next.Headers.ETag;
+            }
+
+            CollectionAssert.AreEqual((byte[])[.. Png, 1], changed);
+            Assert.AreNotEqual(cover.Headers.ETag, tag);
+        }
+
         private static void WritePicture(string path, byte[] picture)
         {
             File.WriteAllBytes(path, new byte[2048]);
@@ -207,6 +279,7 @@ namespace Jularr.Backend.Tests
             var parts = new List<AudiobookPartData>();
             foreach (var (name, duration) in files)
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(directory, name))!);
                 File.WriteAllText(Path.Combine(directory, name), "audio");
                 var id = (long?)await host.ScalarAsync($"""SELECT "Id" FROM "StoredFiles" WHERE "RelativePath" = '{name}'""")
                     ?? (long)(await host.ScalarAsync($"""

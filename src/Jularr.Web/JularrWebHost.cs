@@ -100,6 +100,7 @@ public static class JularrWebHost
         app.MapBase();
         app.MapCovers();
         app.MapGameFrame();       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
+        app.MapGamePlay();        // what the play page reads and writes
         return app;
     }
 

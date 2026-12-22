@@ -2622,7 +2622,7 @@ namespace Jularr.Frontend.Localization
             new("acquisition.reason.MatchesTitle", "Matches the title"),
             new("acquisition.reason.WebNovel", "Web novel, another text of the story"),
             new("acquisition.reason.SeveralBooks", "Set of several books"),
-            new("acquisition.reason.AudiobookNotWanted", "Audiobook, not an e-book"),
+            new("acquisition.reason.AudiobookNotWanted", "This is an audiobook"),
             new("acquisition.reason.MangaNotWanted", "Manga or comic, not an e-book"),
             new("acquisition.reason.MagazineNotWanted", "Magazine, not an e-book"),
             new("acquisition.reason.SizeAboveVolumeMaximum", "Above the size limit per volume"),

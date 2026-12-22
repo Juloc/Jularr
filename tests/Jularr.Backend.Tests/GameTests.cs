@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Admin.Activity.V1;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -205,6 +206,116 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, identified.StatusCode, await identified.Content.ReadAsStringAsync());
             using var details = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + work.Id);
             CollectionAssert.AreEqual(new[] { "Nintendo Switch", "PC (Microsoft Windows)" }, (await details.Content.ReadFromJsonAsync<Jularr.Backend.Data.User.Media.V1.WorkDetailsV1>())!.Platforms);
+        }
+
+        [TestMethod]
+        public async Task Game_PcInstallerDownload_IsImportedAndSurvivesAScan()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var downloads = new LibraryTests.TemporaryDirectory();
+            var igdb = new FakeIgdb();
+            await using var host = await CreateDownloadHostAsync(storage, downloads, igdb);
+            var job = await GrabPcGameAsync(host, igdb, downloads);
+            File.WriteAllBytes(Path.Combine(job, "setup.exe"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(job, "setup-1.bin"), new byte[5000]);
+            await RunAsync<MonitorDownloadsV1>(host);
+
+            await AssertGameAssetSurvivesScanAsync(host, "/setup.exe");
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\""));
+            var folder = Directory.GetFiles(Path.Combine(storage.Path, "1", "Games"), "setup-1.bin", SearchOption.AllDirectories);
+            Assert.AreEqual(1, folder.Length);
+        }
+
+        [TestMethod]
+        public async Task Game_DownloadSettledByHand_PlacesTheReleaseAndRefusesAMissingPlatform()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var downloads = new LibraryTests.TemporaryDirectory();
+            var igdb = new FakeIgdb();
+            await using var host = await CreateDownloadHostAsync(storage, downloads, igdb);
+            var job = await GrabPcGameAsync(host, igdb, downloads);
+            File.WriteAllBytes(Path.Combine(job, "start.dat"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(job, "data.dat"), new byte[5000]);
+            File.WriteAllText(Path.Combine(job, "quest.nfo"), "release notes");
+            await RunAsync<MonitorDownloadsV1>(host);
+            var operationId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"))!;
+            var address = "/api/v1/admin/activity/" + operationId + "/manual-import";
+
+            using var read = await host.SendAsync(HttpMethod.Post, address + "/files");
+            Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+            var files = (await read.Content.ReadFromJsonAsync<ManualImportDownloadV1>())!.Files;
+            CollectionAssert.AreEquivalent(new[] { "data.dat", "start.dat" }, files.Select(file => file.Path).ToArray());
+            Assert.IsTrue(files.All(file => file.MediaTypeId == MediaType.Game && file.WantedItemId is not null));
+            var choices = new BaseDataList<ManualImportChoiceV1>(files.Select(file => new ManualImportChoiceV1(file.Path, true, null, null)));
+
+            var platform = (long)(await host.ScalarAsync("SELECT \"GamePlatformId\" FROM \"WantedItems\""))!;
+            await host.Fixture.RunSqlAsync("UPDATE \"WantedItems\" SET \"GamePlatformId\" = NULL");
+            using var refused = await host.SendAsync(HttpMethod.Post, address, new RunManualImportDownloadDataV1(choices));
+            Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode);
+            StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "import_platform_required");
+            Assert.IsTrue(File.Exists(Path.Combine(job, "start.dat")));
+            await host.Fixture.RunSqlAsync($"UPDATE \"WantedItems\" SET \"GamePlatformId\" = {platform}");
+
+            using var imported = await host.SendAsync(HttpMethod.Post, address, new RunManualImportDownloadDataV1(choices));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var result = (await imported.Content.ReadFromJsonAsync<ManualImportResultV1>())!;
+            Assert.AreEqual(1, result.Imported);
+            Assert.IsTrue(result.FinishedDownload);
+            Assert.IsTrue(result.Files.All(file => file.FailureKey is null));
+            await AssertGameAssetSurvivesScanAsync(host, "/data.dat");
+        }
+
+        private static async Task AssertGameAssetSurvivesScanAsync(Host host, string suffix)
+        {
+            var main = $"""
+                SELECT count(*) FROM "StoredFiles" AS file JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+                WHERE file."RelativePath" LIKE '%{suffix}' AND asset."MediaAssetTypeId" = 5 AND file."MissingSince" IS NULL
+                """;
+            Assert.AreEqual(1L, await host.ScalarAsync(main));
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            Assert.AreEqual(1L, await host.ScalarAsync(main));
+        }
+
+        private static async Task<Host> CreateDownloadHostAsync(LibraryTests.TemporaryDirectory storage, LibraryTests.TemporaryDirectory downloads, FakeIgdb igdb)
+        {
+            var host = await LibraryTests.CreateHostAsync(storage.Path, services: services =>
+            {
+                services.AddHttpClient<IgdbClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+                services.AddHttpClient<NewznabClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+                services.AddHttpClient<SabnzbdClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+            });
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"IsReadOnly\" = FALSE");
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Games"));
+            await LibraryTests.CreateRootAsync(host, mountId, "Games", MediaType.Game);
+            foreach (var data in new[]
+            {
+                new SaveAcquisitionConnectionDataV1("Indexer", AcquisitionConnectionType.Newznab, "https://indexer.example.test/", "indexer-key", true, 10, [], null, null, null),
+                new SaveAcquisitionConnectionDataV1("SAB", AcquisitionConnectionType.Sabnzbd, "https://sab.example.test", "client-key", true, 10, [], "games", "/downloads", downloads.Path)
+            })
+            {
+                using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", data);
+                Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            }
+
+            return host;
+        }
+
+        // A requested PC game that its download client has finished; the folder returned holds what the test puts in it.
+        private static async Task<string> GrabPcGameAsync(Host host, FakeIgdb igdb, LibraryTests.TemporaryDirectory downloads)
+        {
+            var provider = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'igdb'"))!;
+            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + provider + "/secret", new SaveProviderSecretDataV1(ClientSecret, ClientId));
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Game, "1022"));
+            var work = (await imported.Content.ReadFromJsonAsync<Jularr.Backend.Data.Admin.Media.V1.WorkDetailsV1>())!;
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + work.Id + "/platforms");
+            var pc = (await listed.Content.ReadFromJsonAsync<BaseDataList<GamePlatformV1>>())!.Single(platform => platform.Name.StartsWith("PC", StringComparison.Ordinal));
+            using var requested = await host.SendAsync(HttpMethod.Post, "/api/v1/works/" + work.Id + "/requests", new CreateRequestDataV1(1, pc.Id));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example.Quest-CODEX")).FullName;
+            igdb.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Game","status":"Completed","storage":"/downloads/Example.Quest-CODEX"}]}}""";
+            return job;
         }
 
         [TestMethod]
