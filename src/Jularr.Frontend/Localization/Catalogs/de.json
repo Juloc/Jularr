@@ -10879,6 +10879,18 @@
    "The data has changed. Please reload and try again.",
    "Die Daten haben sich geändert. Bitte lade neu und versuche es erneut."
   ],
+  "errors.remote_queue_full": [
+   "The TV does not answer. Please try again shortly.",
+   "Der Fernseher antwortet nicht. Bitte versuche es gleich noch einmal."
+  ],
+  "errors.remote_tv_closed": [
+   "Jularr is not open on this TV.",
+   "Jularr ist auf diesem Fernseher nicht geöffnet."
+  ],
+  "errors.remote_tv_not_allowed": [
+   "This TV does not allow steering by phone. Switch it on in the TV's settings.",
+   "Dieser Fernseher erlaubt keine Steuerung per Handy. Schalte sie in den Einstellungen des Fernsehers ein."
+  ],
   "errors.validation.invalid_transition": [
    "This change is not available.",
    "Diese Änderung ist nicht möglich."
