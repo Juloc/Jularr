@@ -103,7 +103,7 @@ public sealed class BookWishPage(BaseSessionBridge bridge, ReadWorkV1 read, Read
             h.Open(Tag.Div); h.Open(Tag.B); h.Text(title); h.Close(Tag.B); h.Open(Tag.Span); h.Text(authors); h.Close(Tag.Span); h.Close(Tag.Div);
             h.Close(Tag.Div);
             Cards(ref h);
-            h.Open(Tag.Div); h.Class("sheet-foot"u8); h.Class("wish-foot"u8);
+            h.Open(Tag.Div); h.Class("wish-foot"u8);
             new LinkButton("#", "common.cancel", ButtonKind.Neutral).Write(ref h);
             new Button("wish.send", ButtonKind.Primary).Write(ref h);
             h.Close(Tag.Div);
