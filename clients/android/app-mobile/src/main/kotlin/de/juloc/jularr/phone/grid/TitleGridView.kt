@@ -106,6 +106,6 @@ private fun Placeholder() {
             Modifier.fillMaxWidth().aspectRatio(CardDimens.GridRatio)
                 .clip(RoundedCornerShape(CardDimens.Corner)).background(Phone.colors.high),
         )
-        Box(Modifier.fillMaxWidth().height(CardDimens.TextHeight))
+        Box(Modifier.fillMaxWidth().height(CardDimens.OneLine))
     }
 }

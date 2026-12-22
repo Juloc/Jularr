@@ -67,7 +67,7 @@ internal fun LazyListScope.castAndRelated(state: DetailsState, callbacks: Detail
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontSize = 18.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 11.dp))
+    Text(text, fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 11.dp))
 }
 
 @Composable
