@@ -41,8 +41,10 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 1. Files of one folder; the folders `CD 1`, `Disc 2`, `Teil 3` below it count as the same folder. A file directly in the library is on its own.
 2. Within the folder the files with the same album tag; without albums, the files with the same volume number.
 3. Order: disc and track tag when every file has one and none is double, else the natural order of the paths (2 before 10).
-4. The book: the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books.
-5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays.
+4. The book: a file a person placed (protected) keeps its work and volume, else the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books. A work found by ids or title is not taken when the tags name an author and no last name agrees with the work's.
+5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays unless an id in the tags names another.
+6. A folder is read again only when a file in it is new, changed or not yet part of an audiobook; a folder of more than 1000 audio files is left alone.
+7. When the narrators, language, format or volume of a recording change, the listening places move with it (the newer one stays where both have one) and the emptied audio edition is removed.
 
 ## The contract with Novel Studio (and any other tool)
 

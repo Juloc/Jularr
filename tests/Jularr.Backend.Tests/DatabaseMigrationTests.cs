@@ -1913,7 +1913,7 @@ namespace Jularr.Backend.Tests
             using var folder = new LibraryTests.TemporaryDirectory();
             var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates));
             var options = Backup(folder.Path, out _);
-            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 84).ToArray()).StartAsync(CancellationToken.None);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 85).ToArray()).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
                 INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
@@ -1929,6 +1929,19 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null)).StartAsync(CancellationToken.None);
             Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT "WorkListStatusId"::bigint FROM "WorkListEntries" WHERE "Id" = 501"""));
             Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
         }
 
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
