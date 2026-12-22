@@ -101,7 +101,7 @@ public sealed class MusicPagesTests
         var (_, ask) = await DownloadsPageTests.GetAsync(app, "/music/artists/900/missing/11111111-1111-1111-1111-111111111111", member);
         Assert.Contains("Wünschen", ask);
         await DownloadsPageTests.PostAsync(app, "/music/artists/900/missing/11111111-1111-1111-1111-111111111111", member, ("back", "/music/artists/900"));
-        Assert.Equal("Fehlt uns", (await db.ColumnAsync("SELECT work.\"CanonicalTitle\" FROM \"Requests\" request JOIN \"Works\" work ON work.\"Id\" = request.\"WorkId\"")).Single());
+        Assert.Equal("Fehlt uns", (await db.ColumnAsync("SELECT work.\"CanonicalTitle\" FROM \"AcquisitionRequests\" request JOIN \"Works\" work ON work.\"Id\" = request.\"WorkId\"")).Single());
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/900/missing/33333333-3333-3333-3333-333333333333", member)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/901", member)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/music/artists/nonsense", member)).Status);
