@@ -83,12 +83,12 @@ public sealed class DownloadsPageTests
         var (status, body) = await GetAsync(app, "/downloads", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         var flat = body.ReplaceLineEndings(" ");
-        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag above its name as the label (the torrent engine without a tunnel is the amber one)
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"[^\"]*v-tiles"));
+        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag (written before its name) and its name as the label (the torrent engine without a tunnel is the amber one)
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"trio many raised\""));
         Assert.Contains("Gesamt", body);
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Usenet(?:(?!</a>).)*direkt", flat);
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Direkte Quellen(?:(?!</a>).)*direkt", flat);
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Torrent(?:(?!</a>).)*kein Tunnel", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*Jularr Usenet", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*Direkte Quellen", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*kein Tunnel(?:(?!</a>).)*Jularr Torrent", flat);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
         Assert.Contains("1 aktiv", body);
         // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
@@ -105,7 +105,7 @@ public sealed class DownloadsPageTests
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
         Assert.Contains("Another Made-Up Film", torrent);
         Assert.DoesNotContain("A Made-Up Film", torrent);
-        Assert.Matches("<a class=\"row[^\"]*\" href=\"/downloads\"", torrent.ReplaceLineEndings(" "));
+        Assert.Matches("<a class=\"has-icon selected\" href=\"/downloads\" aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
 
         var (memberStatus, memberBody) = await GetAsync(app, "/downloads", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
@@ -197,9 +197,9 @@ public sealed class DownloadsPageTests
 
         var (_, body) = await GetAsync(app, "/downloads", admin);
         var tiles = body.ReplaceLineEndings(" ");
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Jularr Usenet(?:(?!</a>).)*gemischt", tiles);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*gemischt(?:(?!</a>).)*Jularr Usenet", tiles);
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
-        Assert.Matches("<a [^>]*class=\"row[^>]*>(?:(?!</a>).)*Direkte Quellen(?:(?!</a>).)*kein Tunnel", tiles);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*kein Tunnel(?:(?!</a>).)*Direkte Quellen", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
         Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
         Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));

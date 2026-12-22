@@ -158,8 +158,21 @@ internal static class DownloadViews
     /// <summary>One cell: the path badge of a download.</summary>
     public static void PathCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {
-        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
+        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.Text(ref h, mark.Text, KindName(mark.Kind), PathIcon(mark.Kind));
     }
+
+    // the way's tag always carries an icon, never a dot (the owner, 21 Dec: no dots as a sign of a state): a shield for the VPN, a warning for a fault, a globe for direct
+    internal static string PathIcon(BadgeKind kind) => kind switch
+    {
+        BadgeKind.Ok => Ic.Shield,
+        BadgeKind.Neutral => Ic.Globe,
+        _ => Ic.Alert,
+    };
+
+    internal static string KindName(BadgeKind kind) => kind switch
+    {
+        BadgeKind.Ok => "ok", BadgeKind.Wait => "wait", BadgeKind.Danger => "danger", BadgeKind.Gone => "gone", BadgeKind.No => "no", BadgeKind.Fail => "fail", BadgeKind.Info => "info", _ => "",
+    };
 
     public static void ClientCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {

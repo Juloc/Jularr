@@ -88,18 +88,17 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
         var clients = _clients;
         var here = _here;
-        page.Add(new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
+        // the two short tables are cards like the panels above (the owner, 22 Dec): the title above the card, "show all" at its right, no bar or foot inside the table
+        page.Add(new Card("downloads.tab.queue", new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
         {
-            Explorer = true, Key = "downloads-overview", Head = new BlockTitle(new T("downloads.tab.queue")), Foot = new MoreLink(Queue, "downloads.overview.all_queue"),
-            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
+            Key = "downloads-overview", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-        });
-        page.Add(new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
+        }) { Flush = true, Action = new MoreLink(Queue, "downloads.overview.all_queue") });
+        page.Add(new Card("downloads.tab.history", new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
         {
-            Explorer = true, Key = "downloads-overview-history", Head = new BlockTitle(new T("downloads.tab.history")), Foot = new MoreLink(History, "downloads.overview.all_history"),
-            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
+            Key = "downloads-overview-history", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
-        });
+        }) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") });
         // the two forms of pause all and resume all stand last: empty forms in the page's stack would each add a gap under the tabs (the owner, 21 Dec)
         foreach (var form in PauseForms(Overview, _client)) page.Add(form);
     }
@@ -178,11 +177,6 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         BadgeKind.Gone or BadgeKind.Danger => Ic.Alert,
         _ when client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed => Ic.Shield,
         _ => Ic.Globe,
-    };
-
-    private static string KindName(BadgeKind kind) => kind switch
-    {
-        BadgeKind.Ok => "ok", BadgeKind.Wait => "wait", BadgeKind.Danger => "danger", BadgeKind.Gone => "gone", BadgeKind.No => "no", BadgeKind.Fail => "fail", BadgeKind.Info => "info", _ => "",
     };
 
     // ---- the graphs ----
