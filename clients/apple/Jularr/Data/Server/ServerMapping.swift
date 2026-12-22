@@ -58,6 +58,8 @@ struct ServerMapping: Sendable {
         var title = base(id: item.workId, name: item.title, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
                           year: item.releaseYear, rating: nil, state: .available)
         title.posterURL = url(item.posterUrl)
+        // The list names no wide picture, but the server keeps one under a fixed name.
+        title.guessedBackdropURL = url("/api/v1/covers/\(item.workId)/backdrop-500")
         title.watchlisted = item.isWatchlisted
         title.resume = resume(item)
         return title

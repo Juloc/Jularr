@@ -43,6 +43,8 @@ struct Title: Codable, Sendable, Identifiable, Hashable {
     var state: TitleState
     var posterURL: URL?
     var backdropURL: URL?
+    /// Where a wide picture may be; the server did not say, so it can be missing.
+    var guessedBackdropURL: URL?
     var overview: String?
     /// Audio languages, two letters each.
     var languages: [String] = []

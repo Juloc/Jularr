@@ -46,6 +46,8 @@ struct StartView: View {
         }
         .refreshable { await model.reload() }
         .ignoresSafeArea(edges: .top)
+        // Scrolled text fades out under the clock and the buttons.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .background { PageBackdrop(url: hero?.backdropURL, runsOut: true) }
     }
 

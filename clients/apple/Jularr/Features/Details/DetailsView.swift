@@ -73,6 +73,8 @@ struct DetailsView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
+        // Scrolled text fades out under the clock and the buttons.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .background { PageBackdrop(url: title.backdropURL ?? title.posterURL) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

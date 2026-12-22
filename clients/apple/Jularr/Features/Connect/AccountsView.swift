@@ -16,7 +16,9 @@ struct AccountsView: View {
                     VStack(spacing: 28) {
                         ForEach(rows, id: \.first?.id) { row in
                             HStack(alignment: .top, spacing: isWide ? 48 : 32) {
-                                ForEach(row) { account in AccountButton(account: account, size: isWide ? 148 : 112) }
+                                ForEach(row) { account in
+                                    AccountButton(account: account, color: color(of: account), size: isWide ? 148 : 112)
+                                }
                             }
                         }
                     }
@@ -33,6 +35,12 @@ struct AccountsView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    private func color(of account: Account) -> Color {
+        let colors: [Color] = [.indigo, .orange, .teal, .pink, .purple, .green]
+        let indices = model.store.accounts.colorIndices(of: colors.count)
+        return model.store.accounts.firstIndex(of: account).map { colors[indices[$0]] } ?? colors[0]
+    }
+
     /// Centred rows: two on a phone, four with room.
     private var rows: [[Account]] {
         let accounts = model.store.accounts
@@ -44,15 +52,14 @@ struct AccountsView: View {
 private struct AccountButton: View {
     @Environment(ConnectModel.self) private var model
     let account: Account
+    let color: Color
     let size: CGFloat
-
-    private static let colors: [Color] = [.indigo, .orange, .teal, .pink, .purple, .blue]
 
     var body: some View {
         Button { model.open(account) } label: {
             VStack(spacing: 10) {
                 Circle()
-                    .fill(Self.colors[account.colorIndex(of: Self.colors.count)].gradient)
+                    .fill(color.gradient)
                     .frame(width: size, height: size)
                     .overlay {
                         Text(verbatim: account.initial)

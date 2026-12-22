@@ -99,6 +99,8 @@ struct ProgressMappingTests {
         let title = try #require(mapping.card(item))
         #expect(title.resume == Resume(label: "S2 E4", secondsLeft: 180, progress: 0.25))
         #expect(title.posterURL?.absoluteString == "https://jularr.example.com/api/v1/covers/7/poster?v=1")
+        #expect(title.backdropURL == nil)
+        #expect(title.guessedBackdropURL?.absoluteString == "https://jularr.example.com/api/v1/covers/7/backdrop-500")
     }
 
     @Test func continueWithoutDurationHasNoProgress() throws {

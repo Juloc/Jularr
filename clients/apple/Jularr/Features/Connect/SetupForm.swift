@@ -81,7 +81,8 @@ private struct ProminentLabel: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if isBusy { ProgressView() }
+            // Small, so the button keeps its height; a large button would hand its size on to the spinner.
+            if isBusy { ProgressView().controlSize(.small) }
             Text(title)
         }
         .foregroundStyle(isEnabled ? Theme.onAccent : Color.secondary)

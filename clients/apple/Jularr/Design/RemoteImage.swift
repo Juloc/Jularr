@@ -14,6 +14,8 @@ extension EnvironmentValues {
 /// A picture that fills the frame its parent gives it. Loading stops when it goes away.
 struct RemoteImage: View {
     let url: URL?
+    /// Shown when there is nothing at `url`.
+    var fallback: URL?
     @Environment(\.imageStore) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
@@ -50,7 +52,10 @@ struct RemoteImage: View {
                     return
                 }
                 LoadCounter.shared.pending += 1
-                let loaded = await store.load(url, size: next.pixels)
+                var loaded = await store.load(url, size: next.pixels)
+                if loaded == nil, let fallback, fallback != url, !Task.isCancelled {
+                    loaded = await store.load(fallback, size: next.pixels)
+                }
                 LoadCounter.shared.pending -= 1
                 if let loaded { (image, shown) = (loaded, url) }
             }

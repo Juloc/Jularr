@@ -26,7 +26,8 @@ struct TitleCard: View {
     }
 
     private var cover: some View {
-        RemoteImage(url: format == .wide ? title.backdropURL ?? title.posterURL : title.posterURL)
+        RemoteImage(url: format == .wide ? title.backdropURL ?? title.guessedBackdropURL ?? title.posterURL : title.posterURL,
+                    fallback: format == .wide ? title.posterURL : nil)
             .aspectRatio(format == .wide ? 16 / 9 : 2 / 3, contentMode: .fit)
             .overlay(alignment: .bottom) {
                 if inContinueWatching, let progress = title.resume?.progress {
