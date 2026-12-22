@@ -46,6 +46,7 @@ import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneCard
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 private const val ADDRESS_HINT = "https://"
 
@@ -59,7 +60,8 @@ internal fun ConnectScreen(
 ) {
     var address by rememberSaveable { mutableStateOf("") }
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().statusBarsPadding().sideBarsPadding().imePadding().verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(start = ConnectDimens.Side, end = ConnectDimens.Side, top = ConnectDimens.Top, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -29,6 +29,7 @@ import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.Spinner
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 /** Sign in in the browser of this phone, or with the code at a computer. There is no password field in the app. */
 @Composable
@@ -50,7 +51,8 @@ internal fun SignInScreen(
     }
     val colors = Phone.colors
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().statusBarsPadding().sideBarsPadding().verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(start = ConnectDimens.Side, end = ConnectDimens.Side, top = ConnectDimens.Top, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

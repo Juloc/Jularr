@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,14 +36,16 @@ import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.Flag
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.bottomBarHeight
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 /** Below the video: what runs, the choices and the episodes of its season. */
 @Composable
 internal fun PortraitPage(binding: PlayerBinding, modifier: Modifier = Modifier) {
     val state = binding.state
     val playable = remember(state.episodes) { state.episodes.filter { it.mediaAssetId != null } }
-    LazyColumn(modifier.navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(modifier.sideBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp + bottomBarHeight())) {
         item(key = "header") { Header(binding) }
         if (playable.isNotEmpty()) {
             item(key = "episodes") {

@@ -35,11 +35,14 @@ import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.PhoneSwitch
 import de.juloc.jularr.phone.ui.SoftButton
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 /** A settings page: back, its title and cards that scroll. */
 @Composable
 internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().sideBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding(),
+    ) {
         Row(
             Modifier.padding(start = 8.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
