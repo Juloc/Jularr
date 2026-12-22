@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.home
 
+import de.juloc.jularr.tv.tryFocus
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -106,7 +107,7 @@ private class HomeFocus(var userMoved: Boolean) {
 
 /** Vertical scrolling is done by [HomeScreen] itself, row by row; the focused card alone never moves the list. */
 @OptIn(ExperimentalFoundationApi::class)
-private val NoAutomaticScroll = object : BringIntoViewSpec {
+internal val NoAutomaticScroll = object : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
@@ -293,7 +294,7 @@ internal fun HomeScreen(
 private suspend fun HomeFocus.requestStart() {
     repeat(FIRST_FOCUS_FRAMES) {
         withFrameNanos { }
-        if (runCatching { start.requestFocus() }.isSuccess) return
+        if (start.tryFocus()) return
     }
 }
 
