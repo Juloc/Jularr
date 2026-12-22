@@ -43,12 +43,14 @@ namespace Jularr.E2E.Tests
                 await page.GotoAsync("/Admin/Storage");
                 await Steps.FollowAsync(page, page.Locator(".feature-card", new() { HasText = "Library" }).GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }));
                 await Steps.SubmitAsync(page, page.Locator("tr", new() { HasText = "/Games" }).Locator("form").Filter(new() { Has = page.GetByRole(AriaRole.Button, new() { Name = "Scan" }) }));
-                var play = page.Locator("tr", new() { HasText = "Jularr Homebrew.nds" }).GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true });
+                // Until the scan has made the file a game, its row plays the bare file, whose saves stay in the browser.
+                var file = page.Locator("tr", new() { HasText = "Jularr Homebrew.nds" });
+                var play = file.GetByRole(AriaRole.Link, new() { Name = "Play", Exact = true });
                 await Steps.WaitUntilAsync(async () =>
                 {
                     await page.GotoAsync("/Games/Files");
-                    return await play.CountAsync() > 0;
-                }, "The scan did not find the game.", TimeSpan.FromMinutes(1));
+                    return await file.GetByRole(AriaRole.Link, new() { Name = "Jularr Homebrew", Exact = true }).CountAsync() > 0;
+                }, "The scan did not make the file a game.", TimeSpan.FromMinutes(1));
                 await play.ClickAsync();
                 await page.WaitForURLAsync("**/Game/*");
                 var game = new Uri(page.Url).AbsolutePath;
