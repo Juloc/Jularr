@@ -16,19 +16,6 @@ public sealed class FavoritesPagesTests
         INSERT INTO "WorkTitles" ("WorkId", "Title", "IsManual") VALUES (801, 'A Made-Up Film', TRUE);
         """;
 
-    [Fact]
-    public void EveryMediumHasASlugThatReadsBack()
-    {
-        foreach (var type in Enum.GetValues<MediaType>())
-        {
-            Assert.True(FavoritesPageBase.TryKind(FavoritesPageBase.Slug(type), out var back));
-            Assert.Equal(type, back);
-        }
-        Assert.False(FavoritesPageBase.TryKind("heart", out _));
-        Assert.False(FavoritesPageBase.TryKind("Movie", out _));
-        Assert.False(FavoritesPageBase.TryKind(null, out _));
-    }
-
     [Theory]
     [InlineData("//evil.example")]
     [InlineData("https://example.com")]
@@ -38,7 +25,7 @@ public sealed class FavoritesPagesTests
     public void ANonLocalBackFallsBackToTheFavorites(string? back) => Assert.Equal("/favorites", FavoriteHeartPage.Back(back));
 
     [Fact]
-    public void ALocalBackIsKept() => Assert.Equal("/favorites/movie?sort=title", FavoriteHeartPage.Back("/favorites/movie?sort=title"));
+    public void ALocalBackIsKept() => Assert.Equal("/favorites/filme?sort=title", FavoriteHeartPage.Back("/favorites/filme?sort=title"));
 
     internal static async Task<(HttpStatusCode Status, string? Location, string Cookies, string Body)> PostAsync(WebApplication app, string path, string session, params (string Name, string Value)[] fields)
     {
@@ -64,9 +51,9 @@ public sealed class FavoritesPagesTests
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
         await JularrSchema.ProfilesAsync(db);
 
-        var added = await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"), ("back", "/favorites/movie?sort=title"));
+        var added = await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"), ("back", "/favorites/filme?sort=title"));
         Assert.Equal(HttpStatusCode.SeeOther, added.Status);
-        Assert.Equal("/favorites/movie?sort=title", added.Location);
+        Assert.Equal("/favorites/filme?sort=title", added.Location);
         Assert.Contains("favorites.added", added.Cookies);
         Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
 
@@ -86,8 +73,8 @@ public sealed class FavoritesPagesTests
 
         // the undo goes back to the list it came from
         await PostAsync(app, "/favorites/heart/801", member, ("liked", "false"));
-        var back = await PostAsync(app, "/favorites/heart/801?liked=true&back=%2Ffavorites%2Fmovie%3Fsort%3Dtitle", member);
-        Assert.Equal("/favorites/movie?sort=title", back.Location);
+        var back = await PostAsync(app, "/favorites/heart/801?liked=true&back=%2Ffavorites%2Ffilme%3Fsort%3Dtitle", member);
+        Assert.Equal("/favorites/filme?sort=title", back.Location);
         Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
         await app.StopAsync();
     }
@@ -106,12 +93,21 @@ public sealed class FavoritesPagesTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/favorites", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Noch keine Favoriten", body);
-        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/favorites/movie", member)).Status);
+        foreach (var kind in LibraryKind.All) Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/favorites/" + kind.Key, member)).Status);
 
         await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"));
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/favorites", member);
         Assert.Contains("A Made-Up Film", list);
         Assert.Contains("/favorites/heart/801", list);
+        // an anime series is under Anime, not under Serien
+        await db.ExecAsync($"""
+            INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (802, 2, {(int)MediaSubtype.Anime}, 'An Invented Anime');
+            INSERT INTO "WorkTitles" ("WorkId", "Title", "IsManual") VALUES (802, 'An Invented Anime', TRUE);
+            """);
+        await PostAsync(app, "/favorites/heart/802", member, ("liked", "true"));
+        Assert.Contains("An Invented Anime", (await DownloadsPageTests.GetAsync(app, "/favorites/anime", member)).Body);
+        Assert.DoesNotContain("An Invented Anime", (await DownloadsPageTests.GetAsync(app, "/favorites/serien", member)).Body);
+        Assert.DoesNotContain("A Made-Up Film", (await DownloadsPageTests.GetAsync(app, "/favorites/anime", member)).Body);
         var (_, found) = await DownloadsPageTests.GetAsync(app, "/favorites?q=made-up", member);
         Assert.Contains("A Made-Up Film", found);
         var (_, missed) = await DownloadsPageTests.GetAsync(app, "/favorites?q=50%25_off", member);
