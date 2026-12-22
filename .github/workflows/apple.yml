@@ -74,9 +74,15 @@ jobs:
           ONLY: ${{ matrix.only }}
         run: |
           mkdir -p derived/Build && tar -xzf products.tar.gz -C derived/Build
+          # A runner now and then starts without any simulator; then the device is made here.
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, sys
+          devices = json.load(sys.stdin)["devices"].get("com.apple.CoreSimulator.SimRuntime.iOS-26-5", [])
+          print(next((d["udid"] for d in devices if d["name"] == os.environ["DEVICE"]), ""))')
+          [ -n "$udid" ] || udid=$(xcrun simctl create "$DEVICE" "$DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
           xcodebuild test-without-building \
             -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
-            -destination "platform=iOS Simulator,name=$DEVICE,OS=26.5" \
+            -destination "platform=iOS Simulator,id=$udid" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
             -resultBundlePath result.xcresult $ONLY
