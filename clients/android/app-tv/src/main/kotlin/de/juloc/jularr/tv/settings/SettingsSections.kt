@@ -108,7 +108,7 @@ internal fun AccountSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(60.dp).clip(CircleShape).background(TvPalette.Account), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(60.dp).clip(CircleShape).background(TvPalette.accountColor(0)), contentAlignment = Alignment.Center) {
             Text(name?.trim()?.take(1)?.uppercase().orEmpty(), color = TvPalette.OnSurface, fontSize = 26.sp)
         }
         Column {
