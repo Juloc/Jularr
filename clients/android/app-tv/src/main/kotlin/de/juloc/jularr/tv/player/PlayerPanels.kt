@@ -277,9 +277,9 @@ object PlayerPanels {
 
     fun syncSummary(sync: AudioSync, locale: Locale = TvTexts.locale): PlayerText = when {
         sync.isNeutral -> res(R.string.tv_player_off)
-        sync.tempo == 1.0 -> plain(AudioSyncMath.offsetText(sync.offsetMs))
+        sync.tempo == 1.0 -> plain(AudioSyncMath.offsetText(sync.offsetMs, locale))
         sync.offsetMs == 0 -> plain(AudioSyncMath.tempoText(sync.tempo, locale))
-        else -> plain(AudioSyncMath.offsetText(sync.offsetMs) + " · " + AudioSyncMath.tempoText(sync.tempo, locale))
+        else -> plain(AudioSyncMath.offsetText(sync.offsetMs, locale) + " · " + AudioSyncMath.tempoText(sync.tempo, locale))
     }
 
     internal fun tempoName(tempo: Double, locale: Locale): PlayerText =

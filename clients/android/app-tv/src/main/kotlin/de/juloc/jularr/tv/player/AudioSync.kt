@@ -69,7 +69,12 @@ object AudioSyncMath {
         return TwoPointResult.Matched(AudioSync(offset, tempo))
     }
 
-    fun offsetText(offsetMs: Int): String = (if (offsetMs > 0) "+" else if (offsetMs < 0) "\u2212" else "") + "${abs(offsetMs)} ms"
+    /** "+200 ms", and from a full second on in seconds, "−7,36 s". */
+    fun offsetText(offsetMs: Int, locale: Locale = TvTexts.locale): String {
+        val sign = if (offsetMs > 0) "+" else if (offsetMs < 0) "\u2212" else ""
+        val size = abs(offsetMs)
+        return sign + if (size < 1_000) "$size ms" else String.format(locale, "%.2f s", size / 1_000.0)
+    }
 
     /** The tempo as the change in percent, "−4,1 %". */
     fun tempoText(tempo: Double, locale: Locale = TvTexts.locale): String {

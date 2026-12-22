@@ -202,7 +202,7 @@ internal object SubtitlePanels {
     private fun syncSummary(sync: SubtitleSync, locale: Locale): PlayerText {
         val timing = sync.timing
         return if (timing.tempo == 1.0) {
-            plain(AudioSyncMath.offsetText(timing.offsetMs))
+            plain(AudioSyncMath.offsetText(timing.offsetMs, locale))
         } else {
             PlayerPanels.syncSummary(AudioSync(timing.offsetMs, timing.tempo), locale)
         }
