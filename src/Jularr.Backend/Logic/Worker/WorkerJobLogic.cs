@@ -163,6 +163,46 @@ namespace Jularr.Backend.Logic.Worker
             return await ctx.ExecuteAsyncForAffectedRows(sql, ct) == 1;
         }
 
+        // Every job's choices, and the open run requests, which this clears so that each is handed out once. One older than ten minutes is only cleared.
+        public static async Task<IReadOnlyList<WorkerJobTakeOverV1>> TakeOverWorkerJobsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH requested AS (
+                    SELECT
+                        job."Key",
+                        job."RunRequestedAt"
+                    FROM
+                        "WorkerJobs" AS job
+                    WHERE
+                        job."RunRequestedAt" IS NOT NULL
+                    FOR UPDATE
+                ), claimed AS (
+                    UPDATE
+                        "WorkerJobs" AS job
+                    SET
+                        "RunRequestedAt" = NULL
+                    FROM
+                        requested
+                    WHERE
+                        job."Key" = requested."Key"
+                    RETURNING
+                        job."Key",
+                        requested."RunRequestedAt"
+                )
+                SELECT
+                    job."Key",
+                    job."IsPaused",
+                    job."PausesWhileUsed" AS "PausesWhileUsedChoice",
+                    coalesce(claimed."RunRequestedAt" > now() - interval '10 minutes', FALSE) AS "IsRunRequested"
+                FROM
+                    "WorkerJobs" AS job
+                    LEFT JOIN claimed ON claimed."Key" = job."Key";
+                """;
+            return await ctx.Sql.ReadListAsync<WorkerJobTakeOverV1>(sql, ct);
+        }
+
         // The Owner pauses a job or sets whether it waits while Jularr is used; what is not given stays.
         public static async Task SaveWorkerJobChoiceAsync(this LogicContext ctx, WorkerJobChoiceData data, CancellationToken ct)
         {

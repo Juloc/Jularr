@@ -8,6 +8,34 @@ namespace Jularr.Backend.Data.System.Worker.V1
     {
     }
 
+    public sealed class TakeOverWorkerJobsParametersV1 : BaseParameters
+    {
+    }
+
+    // What the worker process takes over from the database for one job.
+    public sealed class WorkerJobTakeOverV1 : BaseData
+    {
+        public WorkerJobTakeOverV1(string key, bool isPaused, bool? pausesWhileUsedChoice, bool isRunRequested)
+        {
+            Key = key;
+            IsPaused = isPaused;
+            PausesWhileUsedChoice = pausesWhileUsedChoice;
+            IsRunRequested = isRunRequested;
+        }
+
+        [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.Key))]
+        public string Key { get; }
+
+        [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.IsPaused))]
+        public bool IsPaused { get; }
+
+        [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.PausesWhileUsedChoice))]
+        public bool? PausesWhileUsedChoice { get; }
+
+        [DataField(typeof(WorkerJobFields), nameof(WorkerJobFields.IsRunRequested))]
+        public bool IsRunRequested { get; }
+    }
+
     public sealed class WorkerJobParametersV1 : BaseParameters
     {
         public WorkerJobParametersV1(string key)

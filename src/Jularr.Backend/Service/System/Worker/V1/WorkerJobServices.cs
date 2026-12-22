@@ -30,6 +30,18 @@ namespace Jularr.Backend.Service.System.Worker.V1
         }
     }
 
+    // The worker process looks every few seconds for what was saved elsewhere: pause, waiting while used and requested runs.
+    public sealed class TakeOverWorkerJobsV1 : SystemService<TakeOverWorkerJobsParametersV1, NoData>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<WorkerJobTakeOverV1>>()];
+        protected override ModuleRequirement GetInstanceModules(TakeOverWorkerJobsParametersV1 parameters) => ModuleRequirement.None;
+        protected override ServicePermission GetPermission(TakeOverWorkerJobsParametersV1 parameters, Type resultType) => new("system.operations");
+
+        protected override async Task<IServiceOutput> OnExecute() =>
+            new BaseDataList<WorkerJobTakeOverV1>(await Context.ExecuteBatchAsync((ctx, ct) => ctx.TakeOverWorkerJobsAsync(ct), CancellationToken));
+    }
+
     // A job's finished pass is kept; a failure also becomes a notice in Activity until the job runs well again.
     public sealed class RecordWorkerJobV1 : SystemService<WorkerJobParametersV1, RecordWorkerJobDataV1>
     {

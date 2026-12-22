@@ -7,6 +7,7 @@ namespace Jularr.Workers
     {
         public static IServiceCollection AddJularrWorkers(this IServiceCollection services)
         {
+            services.AddHostedService<WorkerJobTakeOverWorker>();
             services.AddHostedService<OperationWorker>();
             services.AddHostedService<AcquisitionWorker>();
             services.AddHostedService<BrowserModuleWorker>();

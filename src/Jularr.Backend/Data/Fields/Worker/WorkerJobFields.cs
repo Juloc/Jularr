@@ -16,6 +16,7 @@ namespace Jularr.Backend.Data.Fields.Worker
         public static readonly BoolField PausesWhileUsedChoice = new() { Required = false };
         public static readonly BoolField CanPauseWhileUsed = new();
         public static readonly BoolField CanRunNow = new();
+        public static readonly BoolField IsRunRequested = new();
         public static readonly IntField IntervalSeconds = new() { Minimum = 0, Required = false };
         public static readonly DateTimeField StartedAt = new() { Required = false };
         public static readonly DateTimeField FinishedAt = new();

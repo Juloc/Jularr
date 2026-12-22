@@ -223,6 +223,23 @@ namespace Jularr.Backend.Service.Core
             }
         }
 
+        // What another process saved since the last look: the Owner's choices, and a run asked for there. Only the worker process calls this.
+        public void TakeOver(IEnumerable<WorkerJobTakeOverV1> jobs)
+        {
+            foreach (var job in jobs)
+            {
+                if (!_states.ContainsKey(job.Key)) continue;
+
+                Pause(job.Key, job.IsPaused);
+                lock (_gate)
+                {
+                    _states[job.Key].PausesWhileUsedChoice = job.PausesWhileUsedChoice;
+                }
+
+                if (job.IsRunRequested) RequestRun(job.Key);
+            }
+        }
+
         // Whether the job may run now; it is then marked as running until Finish.
         public WorkerJobGate Begin(string key)
         {
