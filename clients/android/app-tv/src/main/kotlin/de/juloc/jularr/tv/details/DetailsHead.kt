@@ -17,6 +17,19 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import de.juloc.jularr.tv.TvCardMark
+import de.juloc.jularr.tv.request.languageName
+import de.juloc.jularr.tv.tvCenteredStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +65,7 @@ internal class DetailsButtons {
     val remember = FocusRequester()
     val cast = FocusRequester()
     val versions = FocusRequester()
+    val cancel = FocusRequester()
 
     fun byKey(key: String): FocusRequester? = when (key) {
         KEY_MAIN -> main
@@ -59,6 +73,7 @@ internal class DetailsButtons {
         KEY_REMEMBER -> remember
         KEY_CAST -> cast
         KEY_VERSIONS -> versions
+        KEY_CANCEL -> cancel
         else -> null
     }
 }
@@ -68,6 +83,7 @@ internal const val KEY_LANGUAGE = "language"
 internal const val KEY_REMEMBER = "remember"
 internal const val KEY_CAST = "cast"
 internal const val KEY_VERSIONS = "versions"
+internal const val KEY_CANCEL = "cancel"
 
 internal class DetailsHeadActions(
     val onMain: () -> Unit,
@@ -75,6 +91,8 @@ internal class DetailsHeadActions(
     val onRemember: () -> Unit,
     val onCast: () -> Unit,
     val onVersions: (Rect) -> Unit,
+    val onLoadLanguage: (String) -> Unit,
+    val onCancel: () -> Unit,
     val onFocused: (String) -> Unit,
 )
 
@@ -106,7 +124,10 @@ internal fun DetailsHeadSection(
                     )
                 }
                 Box(Modifier.padding(top = HomeDimens.HeroTitleGap)) {
-                    HeroFactsLine(head.rating, factsOf(state, head), state.mark)
+                    val badge = requestBadge(state)
+                    HeroFactsLine(head.rating, factsOf(state, head), if (badge == null) state.mark else TvCardMark.None) {
+                        if (badge != null) MissingBadge(badge)
+                    }
                 }
                 Text(
                     head.overview.orEmpty(),
@@ -132,14 +153,42 @@ internal fun DetailsHeadSection(
 @Composable
 private fun HeadButtons(state: DetailsState, head: DetailsHead, buttons: DetailsButtons, actions: DetailsHeadActions) {
     val action = state.action
+    val own = state.own
     Row(Modifier.padding(top = HomeDimens.HeroButtonsGap), horizontalArrangement = Arrangement.spacedBy(HomeDimens.ButtonSpacing)) {
         if (action != DetailsMainAction.None) {
+            val offered = own?.offered.orEmpty()
             val label = when (action) {
                 DetailsMainAction.Resume -> tvString(R.string.tv_details_continue)
+                DetailsMainAction.Request -> tvString(R.string.tv_details_load)
                 DetailsMainAction.Requested -> tvString(R.string.tv_details_requested)
+                DetailsMainAction.Searching -> tvString(R.string.tv_details_searching)
+                DetailsMainAction.Downloading -> tvString(R.string.tv_details_downloading, own?.percent ?: 0)
+                DetailsMainAction.LoadLanguage -> tvString(R.string.tv_details_load_language, languageName(offered.first()))
+                DetailsMainAction.Notify -> tvString(R.string.tv_details_notify)
                 else -> tvString(R.string.tv_home_hero_play)
             }
-            HeadButton(label, if (action == DetailsMainAction.Requested) Icons.Filled.Check else Icons.Filled.PlayArrow, buttons.main, KEY_MAIN, actions.onFocused, onClick = actions.onMain)
+            val icon = when (action) {
+                DetailsMainAction.Request, DetailsMainAction.LoadLanguage -> Icons.Outlined.Download
+                DetailsMainAction.Requested -> Icons.Filled.Check
+                DetailsMainAction.Searching -> Icons.Outlined.Search
+                DetailsMainAction.Downloading -> null
+                DetailsMainAction.Notify -> if (own?.keptSearching == true) Icons.Filled.Check else Icons.Outlined.Notifications
+                else -> Icons.Filled.PlayArrow
+            }
+            TvPill(
+                label, actions.onMain, Modifier.focusRequester(buttons.main), TvPillKind.Button, icon = icon,
+                ring = if (action == DetailsMainAction.Downloading) (own?.percent ?: 0) / 100f else null,
+                onFocused = { actions.onFocused(KEY_MAIN) },
+            )
+            if (action == DetailsMainAction.LoadLanguage) offered.drop(1).forEach { code ->
+                HeadButton(
+                    tvString(R.string.tv_details_load_language, languageName(code)), Icons.Outlined.Download,
+                    buttons.language, KEY_LANGUAGE, actions.onFocused,
+                ) { actions.onLoadLanguage(code) }
+            }
+        }
+        if (state.canRequest && canCancel(action, own)) {
+            HeadButton(tvString(R.string.tv_details_cancel), Icons.Outlined.Close, buttons.cancel, KEY_CANCEL, actions.onFocused, onClick = actions.onCancel)
         }
         val locale = requestLocale(state.locales, state.chosenLocale, state.languages)
         if (action == DetailsMainAction.Request && locale != null) {
@@ -191,20 +240,38 @@ private fun factsOf(state: DetailsState, head: DetailsHead): List<String> {
     return listOfNotNull(head.year?.toString(), kind, head.runtimeMinutes?.let { tvString(R.string.tv_details_minutes, it) })
 }
 
-/** The quiet line under the buttons: where the viewer stopped, or what happens when a missing title is played. */
+/** The quiet line under the buttons: where the viewer stopped, or that something did not work. */
 @Composable
-private fun detailsNote(state: DetailsState, head: DetailsHead): String? = when (state.action) {
-    DetailsMainAction.Resume -> resumeLine(state)
-    DetailsMainAction.Request -> tvString(
-        when {
-            state.request == DetailsRequestPhase.Failed -> R.string.tv_details_request_failed
-            head.kind == DetailsKind.MOVIE -> R.string.tv_details_missing_movie
-            else -> R.string.tv_details_missing_series
-        },
-    )
-    DetailsMainAction.Requested -> tvString(R.string.tv_details_requested_note)
-    DetailsMainAction.None -> if (state.play == DetailsPlay.Nothing || (state.play == null && !head.seemsAvailable)) tvString(R.string.tv_details_not_in_library) else null
-    DetailsMainAction.Play -> null
+private fun detailsNote(state: DetailsState, head: DetailsHead): String? = when {
+    state.request == DetailsRequestPhase.Failed -> tvString(R.string.tv_details_request_failed)
+    state.action == DetailsMainAction.Resume -> resumeLine(state)
+    state.action == DetailsMainAction.None && (state.play == DetailsPlay.Nothing || (state.play == null && !head.seemsAvailable)) ->
+        tvString(R.string.tv_details_not_in_library)
+    else -> null
+}
+
+/** The words of the red badge when nothing was found: not in the searched language, or nowhere. */
+@Composable
+private fun requestBadge(state: DetailsState): String? {
+    val own = state.own ?: return null
+    return when (state.action) {
+        DetailsMainAction.LoadLanguage -> tvString(R.string.tv_details_not_in_language, languageName(own.language))
+        DetailsMainAction.Notify -> tvString(R.string.tv_details_nowhere)
+        else -> null
+    }
+}
+
+@Composable
+private fun MissingBadge(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.clip(CircleShape).background(scheme.onSurface.copy(alpha = BADGE_FILL)).padding(horizontal = BadgePadding, vertical = BadgeLine),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BadgeGap),
+    ) {
+        Icon(Icons.Outlined.Close, contentDescription = null, tint = scheme.error, modifier = Modifier.size(BadgeIcon))
+        Text(text, style = tvCenteredStyle(HomeDimens.HeroMetaSize), color = scheme.error)
+    }
 }
 
 @Composable
@@ -216,3 +283,8 @@ private fun resumeLine(state: DetailsState): String? {
 }
 
 private const val OVERVIEW_ALPHA = 0.9f
+private const val BADGE_FILL = 0.12f
+private val BadgePadding = 8.dp
+private val BadgeLine = 3.dp
+private val BadgeGap = 4.dp
+private val BadgeIcon = 12.dp

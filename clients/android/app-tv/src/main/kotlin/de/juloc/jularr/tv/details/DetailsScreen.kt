@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +59,13 @@ internal class DetailsNavigation(
     val onPlay: (mediaAssetId: Long, episodeId: Long?) -> Unit,
     val onOpenWork: (Long) -> Unit,
     val onOpenPerson: (Long) -> Unit,
-)
+) {
+    fun start(play: DetailsPlay) = when (play) {
+        is DetailsPlay.Movie -> onPlay(play.assetId, null)
+        is DetailsPlay.Episode -> play.episode.mediaAssetId?.let { onPlay(it, play.episode.id) } ?: Unit
+        DetailsPlay.Nothing -> Unit
+    }
+}
 
 @Composable
 internal fun DetailsRoute(
@@ -68,6 +78,17 @@ internal fun DetailsRoute(
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.onShown() }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(model, owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.watchRequest() } }
+    // "Load and play" counts only while the viewer stays on the page.
+    DisposableEffect(model) { onDispose { model.stopWaiting() } }
+    LaunchedEffect(state.playWhenReady, state.play) {
+        if (state.playWhenReady && (state.action == DetailsMainAction.Play || state.action == DetailsMainAction.Resume)) {
+            val play = state.play ?: return@LaunchedEffect
+            model.stopWaiting()
+            navigation.start(play)
+        }
+    }
     DetailsScreen(model, state, workId, serverOrigin, requestHeaders, focusMemory, navigation)
 }
 
@@ -169,13 +190,11 @@ private fun DetailsScreen(
     val headActions = DetailsHeadActions(
         onMain = {
             when (state.action) {
-                DetailsMainAction.Play, DetailsMainAction.Resume -> when (val play = state.play) {
-                    is DetailsPlay.Movie -> navigation.onPlay(play.assetId, null)
-                    is DetailsPlay.Episode -> play.episode.mediaAssetId?.let { navigation.onPlay(it, play.episode.id) }
-                    else -> Unit
-                }
+                DetailsMainAction.Play, DetailsMainAction.Resume -> state.play?.let(navigation::start)
                 DetailsMainAction.Request -> model.request()
-                DetailsMainAction.Requested, DetailsMainAction.None -> Unit
+                DetailsMainAction.LoadLanguage -> state.own?.offered?.firstOrNull()?.let(model::loadInLanguage)
+                DetailsMainAction.Notify -> model.notifyWhenFound()
+                DetailsMainAction.Requested, DetailsMainAction.Searching, DetailsMainAction.Downloading, DetailsMainAction.None -> Unit
             }
         },
         onLanguage = { bounds ->
@@ -183,6 +202,15 @@ private fun DetailsScreen(
             menu = DetailsMenuRequest(state.locales.map { DetailsMenuLine(it.name, it.id == chosen) { model.chooseLocale(it.id) } }, bounds, buttons.language)
         },
         onRemember = model::toggleRemembered,
+        // The pressed button goes away with the answer, so the remote moves to the main one first.
+        onLoadLanguage = { code ->
+            buttons.main.tryFocus()
+            model.loadInLanguage(code)
+        },
+        onCancel = {
+            buttons.main.tryFocus()
+            model.cancelRequest()
+        },
         onCast = {
             scope.launch {
                 listState.animateScrollToItem(currentSections.indexOf(PEOPLE).coerceAtLeast(0), -sectionTop)

@@ -2,6 +2,7 @@
 
 One line per decision, with its reason. Newest last.
 
+- 2026-12-22: The TV details page says where a request stands (load, searching, loading with percent, other languages, notify me) from `request-state`, asks every 5 s only while something is searched or loaded and the page is on screen, offers Cancel while it can be taken back, and after "notify me" shows a check on the button. *Why:* the approved drafts; no work on the TV when nothing moves.
 - 2026-12-11: Chats work on `dev` and merge into it themselves; `main` only with the owner's yes. *Why:* the family's way (agent rules C-04), so routine work does not wait for a yes per PR.
 - 2026-12-11: `dev` restarted from `main` with a `-s ours` merge; the six unmerged October commits on `dev` stay in history only. *Why:* they were 1393 commits behind, and a force push is not allowed.
 - 2026-12-11: Jularr moves onto the family framework `base` (plan in `docs/BASE-MIGRATION.md`). *Why:* the owner's choice; base brings the JulOS sign-in and desk window instead of Jularr adding its own.
