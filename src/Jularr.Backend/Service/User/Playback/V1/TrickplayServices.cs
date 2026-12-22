@@ -40,6 +40,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                             AND candidate."MissingSince" IS NULL
                             AND NOT candidate."IsSubtitle"
                         ORDER BY
+                            candidate."PartNumber" NULLS LAST,
                             candidate."Id"
                         LIMIT 1
                     ) AS file
@@ -88,6 +89,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     AND candidate."MissingSince" IS NULL
                     AND NOT candidate."IsSubtitle"
                 ORDER BY
+                    candidate."PartNumber" NULLS LAST,
                     candidate."Id"
                 LIMIT 1;
                 """;

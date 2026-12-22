@@ -30,6 +30,18 @@ namespace Jularr.Backend.Data.Logic.Playback
         public Guid? SessionPublicId { get; }
     }
 
+    // The part of an audiobook to open; without one the asset's first file.
+    internal sealed class PlaybackFileChoiceData : BaseData
+    {
+        public PlaybackFileChoiceData(long? storedFileId)
+        {
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id), false)]
+        public long? StoredFileId { get; }
+    }
+
     internal sealed class PlaybackSourceData : BaseData
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
