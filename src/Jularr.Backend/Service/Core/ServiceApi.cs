@@ -409,6 +409,8 @@ namespace Jularr.Backend.Service.Core
 
             // Recent warnings and errors for the Owner's system page.
             services.TryAddSingleton<AcquisitionSearchSignal>();
+            // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
+            services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
             services.TryAddSingleton<LiveChanges>();
             services.TryAddSingleton<ActiveSearches>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();

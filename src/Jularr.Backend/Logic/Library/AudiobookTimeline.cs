@@ -3,7 +3,7 @@ namespace Jularr.Backend.Logic.Library
     // The parts of an audiobook one after the other: a place counted over the whole and the part and position it is in.
     internal sealed class AudiobookTimeline
     {
-        private const long MarginMs = 60_000;
+        public const long MarginMs = 60_000;
         private readonly IReadOnlyList<long?> _lengths;
 
         public AudiobookTimeline(IReadOnlyList<long?> lengths)
@@ -35,9 +35,12 @@ namespace Jularr.Backend.Logic.Library
             return (_lengths.Count - 1, 0);
         }
 
-        // A completed audiobook starts over, unless parts were added after its end.
+        // Parts were added after the end a completed audiobook was heard to.
+        public static bool HasGrown(long knownMs, long position) => knownMs > position + MarginMs;
+
+        // A completed audiobook starts over, unless it has grown.
         public (int Index, long PositionMs) Resume(long? position, bool isCompleted) =>
-            position is not { } place || isCompleted && KnownMs <= place + MarginMs ? (0, 0) : Locate(place);
+            position is not { } place || isCompleted && !HasGrown(KnownMs, place) ? (0, 0) : Locate(place);
 
         // What the account says after the player reported a position in a part.
         public (long PositionMs, bool IsCompleted) Place(int index, long position, bool isCompleted)
