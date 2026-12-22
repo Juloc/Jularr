@@ -4,6 +4,7 @@ import androidx.media3.common.PlaybackException
 import de.juloc.jularr.core.api.playback.TvPlaybackV1Capabilities
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import java.nio.file.Files
 
 class TvV1PlaybackFallbackTest {
     private fun decide(code: Int, mime: String?, retried: Boolean = false) =
@@ -28,7 +29,7 @@ class TvV1PlaybackFallbackTest {
     @Test
     fun dolbyVisionRetriesWithoutHevc() {
         assertEquals(
-            TvPlaybackFallback.RetryWithout("hevc"),
+            TvPlaybackFallback.RetryWithout("hevc", fileOnly = true),
             decide(PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, "video/dolby-vision"),
         )
     }
@@ -77,6 +78,28 @@ class TvV1PlaybackFallbackTest {
         assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(two, 1))
         assertEquals(emptySet<String>(), TvV1PlaybackFallback.excluded(two, 9))
         assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(mapOf("hevc" to setOf(1L, 2L, 3L)), 9))
+    }
+
+    @Test
+    fun aDolbyVisionFailureCountsForItsFileAlone() {
+        val directory = Files.createTempDirectory("fallback").toFile()
+        val files = TvJsonFiles(directory)
+        TvV1PlaybackFallback.forget(files, 7)
+        for (id in 101L..103L) {
+            TvV1PlaybackFallback.remember(files, 7, TvPlaybackFallback.RetryWithout("hevc", fileOnly = true), id)
+        }
+        assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(101))
+        assertEquals(emptySet<String>(), TvV1PlaybackFallback.excluded(200))
+        assertEquals(emptyMap<String, Set<Long>>(), TvV1PlaybackFallback.parse(files.read("failed-files.txt"), 7))
+
+        // A plain HEVC failure still counts for every file of this run, and is written down.
+        TvV1PlaybackFallback.remember(files, 7, TvPlaybackFallback.RetryWithout("hevc"), 104)
+        assertEquals(setOf("hevc"), TvV1PlaybackFallback.excluded(200))
+        assertEquals(mapOf("hevc" to setOf(104L)), TvV1PlaybackFallback.parse(files.read("failed-files.txt"), 7))
+
+        TvV1PlaybackFallback.forget(files, 7)
+        assertEquals(emptySet<String>(), TvV1PlaybackFallback.excluded(101))
+        directory.deleteRecursively()
     }
 
     @Test

@@ -3,6 +3,7 @@ package de.juloc.jularr.tv.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.juloc.jularr.tv.TvContentFilter
+import de.juloc.jularr.tv.TvPlaybackSaves
 import de.juloc.jularr.tv.request.TvRequestsStore
 import de.juloc.jularr.tv.request.withRequest
 import de.juloc.jularr.tv.request.withRequests
@@ -147,6 +148,7 @@ internal class HomeViewModel(
             val stored = if (snapshotKnown) null else launch { showSnapshot() }
             snapshotKnown = false
             var failed = false
+            TvPlaybackSaves.await()
             repository.load().collect { part ->
                 if (part is HomePart.Failed && part.source.essential) failed = true
                 if (part !is HomePart.Failed) stored?.cancel()
@@ -174,6 +176,7 @@ internal class HomeViewModel(
     private fun refreshContinue() {
         continueJob?.cancel()
         continueJob = viewModelScope.launch {
+            TvPlaybackSaves.await()
             val part = repository.refreshContinue()
             if (part is HomePart.Failed && part.error != HomeError.Unauthorized) return@launch
             val before = data

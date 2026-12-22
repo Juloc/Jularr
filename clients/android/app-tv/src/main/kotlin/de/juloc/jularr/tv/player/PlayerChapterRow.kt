@@ -59,7 +59,7 @@ internal fun PlayerChapterRow(
             contentPadding = PaddingValues(horizontal = PlayerDimens.Edge),
             horizontalArrangement = Arrangement.spacedBy(PlayerDimens.ChapterCardGap),
         ) {
-            itemsIndexed(chapters) { index, chapter ->
+            itemsIndexed(chapters, key = { _, chapter -> chapter.chapterIndex }) { index, chapter ->
                 Column(Modifier.width(PlayerDimens.ChapterWidth)) {
                     val shape = RoundedCornerShape(8.dp)
                     Box(

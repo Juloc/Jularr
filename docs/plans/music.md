@@ -66,6 +66,15 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 - A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
 - A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.
 
+B5, as built (under `/api/v1/music`; reading needs `profile.media.read`, changing `profile.playback`):
+
+- `PUT` and `DELETE /songs/{workUnitId}/like`; `GET /liked?page=&pageSize=`: latest first. Every song answered anywhere has `isLiked`.
+- `GET /playlists?page=&pageSize=`: own first, then the shared ones of others: `id`, `name`, `isShared`, `isOwn`, `ownerName`, `songCount`, `durationMs`, `coverUrls` (up to four albums), `version`, `createdAt`, `updatedAt`. Songs of albums the reader's library does not show are neither counted nor listed.
+- `POST /playlists` (`name`, `isShared`), `GET /playlists/{id}` (`playlist`, `items` with `itemId`, `addedAt`, `song`), `PUT /playlists/{id}` (`name`, `isShared`, `version`), `DELETE /playlists/{id}`.
+- `POST /playlists/{id}/songs` (`albumWorkId`: its songs with a file, or `workUnitIds`) answers `added` and `version`; `PUT /playlists/{id}/songs/{itemId}` moves before `beforeItemId`, `DELETE` takes out.
+- Somebody else's private playlist is 404; changing a shared one of somebody else is 403.
+- `PUT /queue` also takes `playlistId` or `liked: true` (source playlist, only songs with a file). More than 2000 songs: a stretch holding the start song, shuffled a random choice.
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 The player (new host, the same one as for audiobooks, a queue item of kind "music"): shuffle, previous, next and repeat stand where audiobooks have 15/30, speed, sleep and chapters. "Up next" (sheet on a phone, side column on a computer) lists the song that plays and those after it, reordered by dragging or with the arrow keys on the grip. The place is saved every 15 s, on pause, at a song change and when the page hides; a queue changed elsewhere is taken over without a message. "Previous" goes to the song's start after 3 s. A song that cannot play is skipped once with a short message, at most three in a row. The next song's session is asked for 12 s before the end (no gapless playback yet). Audiobook and music share one sound element, so starting one pauses the other and keeps its place.

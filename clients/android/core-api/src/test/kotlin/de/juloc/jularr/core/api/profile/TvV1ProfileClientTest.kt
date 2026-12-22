@@ -11,7 +11,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicReference
 
 class TvV1ProfileClientTest {
-    @Test fun profilePinSwitchRotatesBearerAndRestoresSession() = runBlocking {
+    @Test fun profilesAndSessionsFollowARotatedBearer() = runBlocking {
         val requestAuth = AtomicReference<String>()
         val switchedAuth = AtomicReference<String>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -19,12 +19,7 @@ class TvV1ProfileClientTest {
             requestAuth.set(e.requestHeaders.getFirst("Authorization"))
             e.respond(200, """{"items":[{"id":7,"displayName":"Owner","isLocked":false,
                 "pinLength":null,"isOwned":true},{"id":9,"displayName":"Guest",
-                "isLocked":true,"pinLength":4,"isOwned":false}],"page":1,"pageSize":100}""")
-        }
-        server.createContext("/api/v1/auth/profile/9/pin") { e ->
-            assertEquals("POST", e.requestMethod)
-            assertEquals("1234", org.json.JSONObject(e.requestBody.bufferedReader().readText()).getString("pin"))
-            e.respond(200, """{"profileId":9}""", "new-profile-token")
+                "isLocked":true,"pinLength":4,"isOwned":false}],"page":1,"pageSize":100}""", "new-profile-token")
         }
         server.createContext("/api/v1/sessions") { e ->
             switchedAuth.set(e.requestHeaders.getFirst("Authorization"))
@@ -41,7 +36,6 @@ class TvV1ProfileClientTest {
             assertEquals(2, profiles.size)
             assertTrue(profiles.last().isLocked)
             assertEquals(4, profiles.last().pinLength)
-            assertEquals(9L, client.selectProfile(9, "1234"))
             assertEquals("new-profile-token", tokens.current)
             assertEquals("Living Room", client.sessions().single().deviceName)
             assertEquals("Bearer paired-token", requestAuth.get())

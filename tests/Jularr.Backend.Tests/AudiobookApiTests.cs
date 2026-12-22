@@ -260,7 +260,7 @@ namespace Jularr.Backend.Tests
             file.Save();
         }
 
-        private static async Task<Host> CreateAsync(TemporaryDirectory storage, Images? images = null)
+        internal static async Task<Host> CreateAsync(TemporaryDirectory storage, Images? images = null)
         {
             var host = await LibraryTests.CreateHostAsync(storage.Path,
                 services: services => services.AddHttpClient<CoverClient>().ConfigurePrimaryHttpMessageHandler(() => images ?? new Images()));
@@ -271,7 +271,7 @@ namespace Jularr.Backend.Tests
         }
 
         // The recording of these files; a file named before keeps its row.
-        private static async Task<long> SaveAsync(Host host, TemporaryDirectory storage, string language, int? volume, AudiobookNarratorData[] narrators, (string Name, long? Duration)[] files)
+        internal static async Task<long> SaveAsync(Host host, TemporaryDirectory storage, string language, int? volume, AudiobookNarratorData[] narrators, (string Name, long? Duration)[] files)
         {
             var mount = (long)(await host.ScalarAsync("""SELECT min("Id") FROM "StorageMounts" """))!;
             var root = (long)(await host.ScalarAsync("""SELECT min("Id") FROM "LibraryRoots" """))!;
@@ -309,7 +309,7 @@ namespace Jularr.Backend.Tests
             return 940;
         }
 
-        private static async Task ListenAsync(Host host, long asset, int part, long position)
+        internal static async Task ListenAsync(Host host, long asset, int part, long position)
         {
             var plan = await ReadAsync<PlaybackPlanV1>(host, $"/api/v1/playback/assets/{asset}/sessions", HttpMethod.Post, new StartPlaybackDataV1(["mp3"], [], ["mp3"], partNumber: part));
             await SendAsync(host, HttpMethod.Put, "/api/v1/playback/sessions/" + plan.PlaybackSessionId, new UpdatePlaybackDataV1(position, null, false, false));
@@ -330,7 +330,7 @@ namespace Jularr.Backend.Tests
             return (await response.Content.ReadFromJsonAsync<T>())!;
         }
 
-        private sealed class Images : HttpMessageHandler
+        internal sealed class Images : HttpMessageHandler
         {
             public int Requests { get; private set; }
 

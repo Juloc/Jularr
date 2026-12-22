@@ -1,25 +1,21 @@
 package de.juloc.jularr.tv
 
+import androidx.annotation.StringRes
 import java.net.URI
 
 object TvServerOrigin {
+    /** An address that cannot be a server's; [textRes] is what the viewer is told. */
+    class Refused(@StringRes val textRes: Int) : IllegalArgumentException()
+
     fun normalize(input: String): String {
         val trimmed = input.trim()
-        require(trimmed.isNotEmpty()) { "Enter the Jularr server address." }
+        if (trimmed.isEmpty()) throw Refused(R.string.tv_setup_description)
 
         val uri = URI(trimmed)
-        require(uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) {
-            "The Jularr server address must start with http:// or https://."
-        }
-        require(!uri.host.isNullOrBlank()) {
-            "The Jularr server address must include a host."
-        }
-        require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
-            "The Jularr server address cannot contain credentials, query parameters or a fragment."
-        }
-        require(uri.path.isNullOrBlank() || uri.path == "/") {
-            "Enter only the Jularr server origin, without an application path."
-        }
+        if (!(uri.scheme.equals("http", true) || uri.scheme.equals("https", true))) throw Refused(R.string.tv_setup_address_scheme)
+        if (uri.host.isNullOrBlank()) throw Refused(R.string.tv_setup_address_host)
+        if (!(uri.userInfo == null && uri.query == null && uri.fragment == null)) throw Refused(R.string.tv_setup_address_extra)
+        if (!(uri.path.isNullOrBlank() || uri.path == "/")) throw Refused(R.string.tv_setup_address_path)
 
         return URI(
             uri.scheme.lowercase(),

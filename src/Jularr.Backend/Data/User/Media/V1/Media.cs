@@ -12,8 +12,15 @@ namespace Jularr.Backend.Data.User.Media.V1
     public sealed class ReadWatchlistParametersV1 : BaseParameters
     {
         public ReadWatchlistParametersV1(int page = 1, int pageSize = 25, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
-            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded)
+            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded,
+            string[]? genres = null, string[]? excludedGenres = null, string[]? audioLanguages = null, string[]? subtitleLanguages = null, decimal? minimumRating = null, bool includeDetails = false)
         {
+            Genres = genres ?? [];
+            ExcludedGenres = excludedGenres ?? [];
+            AudioLanguages = audioLanguages ?? [];
+            SubtitleLanguages = subtitleLanguages ?? [];
+            MinimumRating = minimumRating;
+            IncludeDetails = includeDetails;
             ProgressStateId = progressStateId;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
@@ -47,6 +54,24 @@ namespace Jularr.Backend.Data.User.Media.V1
         // Recently added means added to the watchlist.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId))]
         public LibrarySortType LibrarySortTypeId { get; }
+
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
+        public string[] Genres { get; }
+
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
+        public string[] ExcludedGenres { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] AudioLanguages { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] SubtitleLanguages { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Rating), false)]
+        public decimal? MinimumRating { get; }
+
+        // As in the library: fills the detail fields of the items.
+        public bool IncludeDetails { get; }
     }
 
     public sealed class ReadWatchlistCountParametersV1 : BaseParameters

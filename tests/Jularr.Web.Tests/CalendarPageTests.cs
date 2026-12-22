@@ -42,6 +42,17 @@ public sealed class CalendarPageTests
         Assert.Contains("Diese Woche kommt nichts", body);
         Assert.DoesNotContain("<style", body);
 
+        // a release links to its details, and a provider's cover comes through the cover proxy (the page may load only its own pictures)
+        await db.ExecAsync("""
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleasedOn", "ImageUrl") VALUES (7001, 1, 'Example Film', '2026-12-23', 'https://images.example.com/film.jpg');
+            INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") SELECT "Id", 7001 FROM "Profiles";
+            """);
+        var (_, filled) = await DownloadsPageTests.GetAsync(app, "/calendar?day=2026-12-23", member);
+        Assert.Contains("Example Film", filled);
+        Assert.Contains("href=\"/Details/7001\"", filled);
+        Assert.Contains("src=\"/api/v1/covers/", filled);
+        Assert.DoesNotContain("src=\"https://images.example.com", filled);
+
         // a person nobody maps to a Jularr account gets the no-account answer and no calendar
         var users = app.Services.GetRequiredService<UserStore>();
         var stranger = await users.CreateAsync("stranger", "", "made-up-secret", true, [], ["member"], false, noTotp: true);

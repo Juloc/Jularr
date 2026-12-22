@@ -6,8 +6,8 @@ package de.juloc.jularr.tv
  * Never conflate WorkId, WorkUnitId or MediaAssetId.
  */
 internal enum class TvV1CatalogPage {
-    Home, Search, Discover, Library, Watchlist, Settings, Statistics, Sessions,
-    Details, Episode, Person, MovieEditions, PlaybackPending, Player,
+    Home, Search, Library, Watchlist, Settings, Statistics, Sessions,
+    Details, Person, PlaybackPending, Player,
 }
 
 internal data class TvV1NavigationEntry(
@@ -58,10 +58,8 @@ internal object TvV1Navigation {
         val fallback = when (state.page) {
             TvV1CatalogPage.Home -> TvV1CatalogPage.Home
             TvV1CatalogPage.Search -> TvV1CatalogPage.Home
-            TvV1CatalogPage.Discover -> TvV1CatalogPage.Search
-            TvV1CatalogPage.MovieEditions, TvV1CatalogPage.PlaybackPending,
+            TvV1CatalogPage.PlaybackPending,
             TvV1CatalogPage.Player -> TvV1CatalogPage.Details
-            TvV1CatalogPage.Episode -> TvV1CatalogPage.Details
             TvV1CatalogPage.Person -> TvV1CatalogPage.Details
             TvV1CatalogPage.Statistics -> TvV1CatalogPage.Settings
             TvV1CatalogPage.Sessions -> TvV1CatalogPage.Settings

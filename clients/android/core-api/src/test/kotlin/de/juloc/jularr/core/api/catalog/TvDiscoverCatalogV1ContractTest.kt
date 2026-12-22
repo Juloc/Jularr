@@ -15,7 +15,6 @@ class TvDiscoverCatalogV1ContractTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val searchPayload = AtomicReference<String>()
         val feedPayload = AtomicReference<String>()
-        val suggestionsPayload = AtomicReference<String>()
         val bearer = AtomicReference<String>()
         server.createContext("/api/v1/discover/catalog/search") { exchange ->
             searchPayload.set(exchange.requestBody.bufferedReader().use { it.readText() })
@@ -30,13 +29,6 @@ class TvDiscoverCatalogV1ContractTest {
             feedPayload.set(exchange.requestBody.bufferedReader().use { it.readText() })
             exchange.respond("""[]""")
         }
-        server.createContext("/api/v1/discover/suggestions") { exchange ->
-            suggestionsPayload.set(exchange.requestBody.bufferedReader().use { it.readText() })
-            exchange.respond(
-                """[{"scopeSlug":"light-novels","namespace":"anilist","externalId":"12345",
-                "title":"Example Light Novel","releaseYear":2024,"posterUrl":null,"workId":77}]""",
-            )
-        }
         server.start()
         try {
             val api = HttpTvCatalogV1Client("http://127.0.0.1:${server.address.port}", DeviceTokenStore("paired"))
@@ -46,14 +38,12 @@ class TvDiscoverCatalogV1ContractTest {
                 assertEquals(2, result.single().seasonNumber)
                 assertEquals("12345", result.single().externalId)
                 assertTrue(api.discoverCatalogFeed(mediaTypeId = 3, feedTypeId = 1, mediaSubtypeId = 3).isEmpty())
-                assertEquals("light-novels", api.discoverSuggestions("Example", "light-novels").single().scopeSlug)
             }
             assertEquals("Bearer paired", bearer.get())
             assertEquals(3, JSONObject(searchPayload.get()).getInt("mediaTypeId"))
             assertEquals(3, JSONObject(searchPayload.get()).getInt("mediaSubtypeId"))
             assertEquals("Novel", JSONObject(searchPayload.get()).getString("query"))
             assertEquals(1, JSONObject(feedPayload.get()).getInt("discoverFeedTypeId"))
-            assertEquals("light-novels", JSONObject(suggestionsPayload.get()).getString("scopeSlug"))
         } finally {
             server.stop(0)
         }

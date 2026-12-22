@@ -4,7 +4,7 @@ package de.juloc.jularr.tv.player
 enum class PlayerKey { LEFT, RIGHT, UP, DOWN, OK, PLAY_PAUSE, PLAY, PAUSE }
 
 /** What the remote is on while the controls show; the order of the bottom row is the order here. */
-enum class PlayerFocus { BACK, SKIP, BAR, PREVIOUS, PLAY, NEXT, CHAPTERS, AUDIO, SUBTITLES, SETTINGS }
+enum class PlayerFocus { BACK, SKIP, BAR, PREVIOUS, PLAY, NEXT, AUDIO, SUBTITLES, SETTINGS }
 
 enum class PanelId { AUDIO, SUBTITLES, SETTINGS, SYNC, TEMPO, TWO_POINT, QUALITY, SPEED, STYLE, SKIP, NEXT_EPISODE, FORMAT }
 

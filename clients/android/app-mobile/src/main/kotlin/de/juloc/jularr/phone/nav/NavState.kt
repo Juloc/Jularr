@@ -1,0 +1,54 @@
+package de.juloc.jularr.phone.nav
+
+internal enum class Tab { HOME, SEARCH, LIBRARY, WATCHLIST }
+
+/** A page above a tab. [encode] is what survives the end of the process. */
+internal sealed interface Route {
+    fun encode(): String
+
+    data object Settings : Route {
+        override fun encode() = "settings"
+    }
+
+    companion object {
+        fun decode(text: String): Route? = when (text) {
+            "settings" -> Settings
+            else -> null
+        }
+    }
+}
+
+/** The shown tab and each tab's own back stack. */
+internal data class NavState(val tab: Tab = Tab.HOME, val stacks: Map<Tab, List<Route>> = emptyMap()) {
+    /** The page on top of the tab; null for the tab's own page. */
+    val top: Route? get() = stacks[tab]?.lastOrNull()
+
+    /** Names the shown page, for what it remembers. */
+    val pageKey: String get() = "${tab.name}:${stacks[tab]?.size ?: 0}:${top?.encode().orEmpty()}"
+
+    /** Another tab keeps its stack; choosing the shown one again goes to its own page. */
+    fun select(next: Tab): NavState = if (next == tab) copy(stacks = stacks - tab) else copy(tab = next)
+
+    fun push(route: Route): NavState = copy(stacks = stacks + (tab to stacks[tab].orEmpty() + route))
+
+    /** One step back: the page below, else the first tab; null when back leaves the app. */
+    fun back(): NavState? = when {
+        top != null -> copy(stacks = stacks + (tab to stacks.getValue(tab).dropLast(1)))
+        tab != Tab.HOME -> copy(tab = Tab.HOME)
+        else -> null
+    }
+
+    fun save(): List<String> =
+        listOf(tab.name) + stacks.flatMap { (tab, routes) -> routes.map { "${tab.name}:${it.encode()}" } }
+
+    companion object {
+        fun restore(saved: List<String>): NavState {
+            val tab = Tab.entries.firstOrNull { it.name == saved.firstOrNull() } ?: Tab.HOME
+            val stacks = saved.drop(1).mapNotNull { entry ->
+                val owner = Tab.entries.firstOrNull { it.name == entry.substringBefore(':') } ?: return@mapNotNull null
+                Route.decode(entry.substringAfter(':'))?.let { owner to it }
+            }.groupBy({ it.first }, { it.second })
+            return NavState(tab, stacks)
+        }
+    }
+}

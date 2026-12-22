@@ -10,8 +10,6 @@ object TvCatalogV1Routes {
     const val LibraryFilterOptions = "$Library/filter-options"
     const val Continue = "$base/continue"
     const val Watchlist = "$base/watchlist"
-    const val WatchlistCount = "$base/watchlist/count"
-    const val Collections = "$base/collections"
     const val HomeLayout = "$base/home/layout"
     const val TvHome = "$base/tv/home"
     const val TvApp = "$base/tv/app"
@@ -25,7 +23,6 @@ object TvCatalogV1Routes {
     const val DiscoverCatalogFeed = "$base/discover/catalog/feed"
     const val DiscoverFiltered = "$base/discover/filtered"
     const val DiscoverFilterOptions = "$base/discover/filter-options"
-    const val DiscoverSuggestions = "$base/discover/suggestions"
     const val RequestLocales = "$base/localization/locales"
 
     fun work(workId: Long): String = "$base/works/${positiveId(workId)}"
@@ -50,13 +47,6 @@ object TvCatalogV1Routes {
         "${work(workId)}/availability${pageQuery(page, pageSize)}"
     fun continueItem(workId: Long): String = "$Continue/${positiveId(workId)}"
     fun watchlistItem(workId: Long): String = "$Watchlist/${positiveId(workId)}"
-
-    /** Reading collections requires Library + Collections and profile.collections. */
-    fun collectionWorks(collectionId: Long, page: Int, pageSize: Int): String =
-        "$Collections/${positiveId(collectionId)}/works" + pageQuery(page, pageSize) +
-            // The backend requires subtype 1 explicitly for Anime; a mediaType
-            // filter alone matches only works without a subtype.
-            "&mediaTypeIds=1&mediaTypeIds=2&mediaSubtypeIds=1"
 
     fun library(page: Int, pageSize: Int, query: String? = null, sortTypeId: Int? = null): String =
         Library + pageQuery(page, pageSize) + optionalQuery("query", query) +

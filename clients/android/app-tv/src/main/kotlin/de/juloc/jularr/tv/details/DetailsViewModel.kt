@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.details
 
+import de.juloc.jularr.tv.TvPlaybackSaves
 import de.juloc.jularr.tv.request.REQUEST_POLL_MS
 import de.juloc.jularr.tv.request.TvRequestKind
 import kotlinx.coroutines.CoroutineScope
@@ -150,6 +151,7 @@ internal class DetailsViewModel(
         loadJob?.cancel()
         mutableState.update { if (it.head == null) it.copy(loading = true, error = null) else it }
         loadJob = scope.launch {
+            TvPlaybackSaves.await()
             repository.load(workId).collect(::apply)
             loaded = true
             mutableState.update { it.copy(loading = false) }
@@ -160,6 +162,7 @@ internal class DetailsViewModel(
         refreshJob?.cancel()
         val kind = mutableState.value.head?.kind ?: return
         refreshJob = scope.launch {
+            TvPlaybackSaves.await()
             refreshRequest()
             repository.refreshFiles(workId, kind).forEach(::apply)
         }

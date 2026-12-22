@@ -19,6 +19,10 @@ internal object SearchDimens {
     val PillsTop = 13.dp
     val GridTop = 17.dp
 
+    /** The line that says only own titles are shown; it starts where the pills' texts do. */
+    val NoteStart = 17.dp
+    val NoteTop = 10.dp
+
     val CardWidth = HomeDimens.PosterWidth
     val CardGap = 12.dp
 

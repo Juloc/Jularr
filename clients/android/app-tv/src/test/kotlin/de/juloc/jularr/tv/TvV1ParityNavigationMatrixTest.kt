@@ -8,14 +8,11 @@ import org.junit.Test
  * JVM tests do not prove actual Compose focus movement; that is in the manual TV checklist.
  */
 class TvV1ParityNavigationMatrixTest {
-    @Test fun pairingProfileHomeSearchEpisodePlaybackBackRestoresEveryRealIdentity() {
+    @Test fun pairingProfileHomeSearchPlaybackBackRestoresEveryRealIdentity() {
         var navigation = TvV1NavigationState() // The pairing/profile gate enters Home after authorization.
         assertEquals(TvV1CatalogPage.Home, navigation.page)
         navigation = TvV1Navigation.open(navigation, TvV1CatalogPage.Search)
         navigation = TvV1Navigation.open(navigation, TvV1CatalogPage.Details, workId = 741)
-        navigation = TvV1Navigation.open(
-            navigation, TvV1CatalogPage.Episode, workId = 741, workUnitId = 8002,
-        )
         navigation = TvV1Navigation.open(
             navigation, TvV1CatalogPage.Player, workId = 741, workUnitId = 8002,
         )
@@ -23,9 +20,6 @@ class TvV1ParityNavigationMatrixTest {
         assertEquals(8002L, navigation.current.workUnitId)
         assertNull(navigation.current.personId)
 
-        navigation = TvV1Navigation.back(navigation)
-        assertEquals(TvV1CatalogPage.Episode, navigation.page)
-        assertEquals(8002L, navigation.current.workUnitId)
         navigation = TvV1Navigation.back(navigation)
         assertEquals(TvV1CatalogPage.Details, navigation.page)
         assertEquals(741L, navigation.current.workId)
@@ -37,9 +31,8 @@ class TvV1ParityNavigationMatrixTest {
         assertTrue(navigation.previous.isEmpty())
     }
 
-    @Test fun discoverProviderAndPersonReturnToTheExactWorkTheyCameFrom() {
+    @Test fun personReturnsToTheExactWorkItCameFrom() {
         var state = TvV1Navigation.open(TvV1NavigationState(), TvV1CatalogPage.Search)
-        state = TvV1Navigation.open(state, TvV1CatalogPage.Discover)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Details, workId = 102)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Person, workId = 102, personId = 12)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Details, workId = 206)
@@ -52,15 +45,12 @@ class TvV1ParityNavigationMatrixTest {
         assertEquals(102L, state.current.workId)
     }
 
-    @Test fun movieEditionsAndDirectContinuePlaybackReturnWithoutInventingAnEpisode() {
+    @Test fun directContinuePlaybackReturnsWithoutInventingAnEpisode() {
         var state = TvV1Navigation.open(TvV1NavigationState(), TvV1CatalogPage.Details, workId = 603)
-        state = TvV1Navigation.open(state, TvV1CatalogPage.MovieEditions, workId = 603)
         state = TvV1Navigation.open(state, TvV1CatalogPage.Player, workId = 603)
         state = TvV1Navigation.back(state)
-        assertEquals(TvV1CatalogPage.MovieEditions, state.page)
-        assertNull(state.current.workUnitId)
-        state = TvV1Navigation.back(state)
         assertEquals(TvV1CatalogPage.Details, state.page)
+        assertNull(state.current.workUnitId)
         assertEquals(603L, state.current.workId)
 
         val fromContinue = TvV1Navigation.open(

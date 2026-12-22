@@ -47,11 +47,6 @@ interface TvCatalogV1Client {
         page: Int = 1, pageSize: Int = 25,
         filters: TvCatalogV1Filters, sortTypeId: Int? = null,
     ): TvPageV1<TvWorkCardV1>
-    suspend fun watchlistCount(): Int
-    suspend fun collections(): List<TvCollectionV1>
-    suspend fun collectionWorks(
-        collectionId: Long, page: Int = 1, pageSize: Int = 100,
-    ): TvPageV1<TvWorkCardV1>
     suspend fun setWatchlisted(workId: Long, isWatchlisted: Boolean): Boolean
     /** Takes a title out of the profile's continue rows; its progress stays. */
     suspend fun hideContinue(workId: Long): Boolean = false
@@ -74,7 +69,6 @@ interface TvCatalogV1Client {
     suspend fun discoverFiltered(query: TvDiscoverFilterQueryV1): TvDiscoverFilteredV1 = TvDiscoverFilteredV1(emptyList(), emptyList())
     /** What a scope's filter offers; null on a server that is older and has no filter. */
     suspend fun discoverFilterOptions(scopeSlug: String): TvDiscoverFilterOptionsV1? = null
-    suspend fun discoverSuggestions(query: String, scopeSlug: String? = null): List<TvDiscoverSuggestionV1>
     suspend fun requestLocales(): List<TvRequestLocaleV1>
     /** Imports the Work's details on first open; true when they are unavailable. */
     suspend fun openWork(workId: Long): Boolean

@@ -36,6 +36,7 @@ val neuralTtsEnabled = providers.gradleProperty("jularrNeuralTtsEnabled")
 
 dependencies {
     implementation(project(":core-api"))
+    implementation(project(":core-app"))
     implementation(project(":core-model"))
     implementation(project(":core-player"))
     implementation(project(":core-design"))
@@ -56,6 +57,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation(libs.androidx.work.runtime)
+    implementation("io.coil-kt.coil3:coil-compose:3.5.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.5.0")
 
     testImplementation(libs.junit)
     // Real org.json for JVM unit tests of the offline state codec (android.jar only ships stubs).

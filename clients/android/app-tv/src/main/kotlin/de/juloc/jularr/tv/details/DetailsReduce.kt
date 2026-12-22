@@ -5,7 +5,7 @@ internal fun DetailsState.with(part: DetailsPart): DetailsState = when (part) {
     DetailsPart.Opened, DetailsPart.Requested -> this
     is DetailsPart.Head -> copy(head = part.head, error = null, loading = false)
     is DetailsPart.Seasons -> copy(seasons = part.seasons)
-    is DetailsPart.Editions -> copy(editions = part.editions, moreEditions = part.more)
+    is DetailsPart.Editions -> copy(editions = part.editions)
     is DetailsPart.Resume -> copy(resume = part.resume)
     is DetailsPart.People -> copy(people = part.people)
     is DetailsPart.Related -> copy(related = part.related)

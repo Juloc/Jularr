@@ -84,20 +84,27 @@ class PlayerLogicTest {
         assertEquals(PlayerFocus.PLAY, ui.focus)
         ui = ui.press(PlayerKey.LEFT, context).ui
         assertEquals(PlayerFocus.PLAY, ui.focus)
-        val order = generateSequence(ui) { it.press(PlayerKey.RIGHT, context).ui }.take(6).map { it.focus }.toList()
+        val order = generateSequence(ui) { it.press(PlayerKey.RIGHT, context).ui }.take(5).map { it.focus }.toList()
         assertEquals(
-            listOf(PlayerFocus.PLAY, PlayerFocus.NEXT, PlayerFocus.CHAPTERS, PlayerFocus.AUDIO, PlayerFocus.SUBTITLES, PlayerFocus.SETTINGS),
+            listOf(PlayerFocus.PLAY, PlayerFocus.NEXT, PlayerFocus.AUDIO, PlayerFocus.SUBTITLES, PlayerFocus.SETTINGS),
             order,
         )
-        assertFalse(PlayerFocus.CHAPTERS in PlayerLogic.bottomRow(hasPrevious = false, hasNext = false, hasChapters = false))
     }
 
-    @Test fun chapterButtonOpensTheRowOnTheRunningChapterAndOkSeeksThere() {
-        val open = PlayerUi(controls = true, focus = PlayerFocus.CHAPTERS).press(PlayerKey.OK).ui
+    @Test fun downFromTheButtonsOpensTheRowOnTheRunningChapterAndOkSeeksThere() {
+        val open = PlayerUi(controls = true, focus = PlayerFocus.AUDIO).press(PlayerKey.DOWN).ui
         assertEquals(1, open.chapter)
+        val closed = open.press(PlayerKey.UP).ui
+        assertNull(closed.chapter)
+        assertEquals(PlayerFocus.AUDIO, closed.focus)
         val step = open.press(PlayerKey.RIGHT).ui.press(PlayerKey.OK)
         assertEquals(listOf(PlayerEffect.SeekTo(500_000)), step.effects)
         assertNull(step.ui.chapter)
+    }
+
+    @Test fun downFromTheButtonsDoesNothingWithoutChapters() {
+        val ui = PlayerUi(controls = true, focus = PlayerFocus.PLAY)
+        assertEquals(ui, ui.press(PlayerKey.DOWN, film.copy(chapterStarts = emptyList())).ui)
     }
 
     @Test fun aSubListStacksOnItsPanelAndATrackClosesIt() {
@@ -135,6 +142,16 @@ class PlayerLogicTest {
         assertTrue(due(ended = true, position = 1000, watched = true))
         assertFalse(due(ended = false, position = 999, credits = null))
         assertFalse(due(ended = true, position = 1000, next = false))
+    }
+
+    @Test fun theServersSoundTrackIsTheAudioGroupAtTheSamePlace() {
+        val keys = listOf("s1", "s2", "s10")
+        assertEquals(1, PlayerLogic.audioGroup(keys, "s2", 3))
+        assertEquals(2, PlayerLogic.audioGroup(listOf("s10", "s1", "s2"), "s10", 3))
+        assertNull(PlayerLogic.audioGroup(keys, "s2", 1))
+        assertNull(PlayerLogic.audioGroup(keys, "s2", 2))
+        assertNull(PlayerLogic.audioGroup(keys, "s7", 3))
+        assertNull(PlayerLogic.audioGroup(keys, null, 3))
     }
 
     @Test fun skipSegmentsFollowTheirWindowsAndLabels() {

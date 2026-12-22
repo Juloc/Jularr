@@ -55,7 +55,8 @@ internal fun PlayerPanel(panel: PanelId, rows: List<PanelRow>, focused: Int) {
                 fontWeight = FontWeight.Medium,
             )
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(PlayerDimens.RowGap)) {
-                itemsIndexed(rows) { index, row ->
+                // Every row of a panel does something else, so its action names it.
+                itemsIndexed(rows, key = { _, row -> row.action.toString() }) { index, row ->
                     Column {
                         row.heading?.let {
                             Text(

@@ -47,7 +47,7 @@ class TvV1ParityConnectedJourneyTest {
                 return@createContext
             }
             val expectedToken = when (path) {
-                "/api/v1/instance/capabilities", "/api/v1/profiles", "/api/v1/auth/profile/9/pin" ->
+                "/api/v1/instance/capabilities", "/api/v1/profiles" ->
                     if (path == "/api/v1/instance/capabilities" && requests.count { it.contains("capabilities") } > 1) "profile-token"
                     else "paired-token"
                 "/api/v1/playback/assets/9002/sessions" -> "profile-token"
@@ -66,11 +66,7 @@ class TvV1ParityConnectedJourneyTest {
                 "/api/v1/profiles" -> exchange.json(200,
                     """{"items":[{"id":7,"displayName":"Default","isLocked":false,"pinLength":null,"isOwned":true},
                         {"id":9,"displayName":"Viewer","isLocked":true,"pinLength":4,"isOwned":false}],
-                        "page":1,"pageSize":100}""")
-                "/api/v1/auth/profile/9/pin" -> {
-                    assertEquals("1234", JSONObject(exchange.requestBody.bufferedReader().readText()).getString("pin"))
-                    exchange.json(200, """{"profileId":9}""", nextToken = "profile-token")
-                }
+                        "page":1,"pageSize":100}""", nextToken = "profile-token")
                 "/api/v1/library" -> exchange.json(200,
                     """{"items":[${card()}],"page":1,"pageSize":100}""")
                 "/api/v1/continue" -> exchange.json(200,
@@ -148,7 +144,6 @@ class TvV1ParityConnectedJourneyTest {
             val tokens = device.authenticatedTokenStore()
             val profiles = HttpTvV1ProfileClient(origin, tokens)
             assertEquals(listOf(7L, 9L), profiles.profiles().map { it.id })
-            assertEquals(9L, profiles.selectProfile(9, "1234"))
             assertEquals("profile-token", tokens.current)
             val catalog = HttpTvCatalogV1Client(origin, tokens)
             val player = HttpTvPlaybackV1Client(origin, tokens)
@@ -204,8 +199,6 @@ class TvV1ParityConnectedJourneyTest {
             assertFalse(progress[0].getBoolean("isCompleted"))
             assertTrue(progress[0].getBoolean("isEnded"))
             assertTrue(progress[1].getBoolean("isCompleted"))
-            assertTrue(requests.contains("PUT /api/v1/auth/profile/9/pin").not()) // PIN uses POST.
-            assertTrue(requests.contains("POST /api/v1/auth/profile/9/pin"))
             assertTrue(requests.contains("POST /api/v1/playback/assets/9003/sessions"))
             assertTrue(requests.contains("GET /api/v1/continue"))
             assertFalse(requests.contains("POST /api/v1/playback/assets/8002/sessions"))

@@ -5,11 +5,8 @@ import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
 import de.juloc.jularr.core.api.catalog.TvPageV1
-import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
 import de.juloc.jularr.core.api.catalog.TvWorkDetailsV1
-import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
-import de.juloc.jularr.core.api.catalog.TvWorkSeasonV1
 import de.juloc.jularr.core.model.InstanceCapabilities
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -66,29 +63,10 @@ class TvV1ClientFlowMigrationTest {
             }
         }
         val flow = TvV1ClientFlow(backend, permissions)
-        assertEquals(listOf("701"), flow.search("Anime").anime.map { it.id })
+        assertEquals(listOf(701L), flow.videoPage(1, "Anime").items.map { it.id })
         assertEquals(listOf("Anime"), seenQueries)
         assertEquals(listOf(listOf(1, 2)), seenTypes)
         assertEquals(listOf(listOf(1)), seenSubtypes)
-    }
-
-    @Test fun favoritesUseActualVideoAndAnimeFiltersAndServerSort() = runBlocking {
-        val requests = mutableListOf<Triple<Int, TvCatalogV1Filters, Int?>>()
-        val backend = object : TvCatalogV1Client by fallback {
-            override suspend fun watchlistFiltered(
-                page: Int, pageSize: Int, filters: TvCatalogV1Filters, sortTypeId: Int?,
-            ): TvPageV1<TvWorkCardV1> {
-                requests.add(Triple(page, filters, sortTypeId))
-                return TvPageV1(listOf(card(701)), page, pageSize)
-            }
-        }
-        val flow = TvV1ClientFlow(backend, permissions)
-        assertEquals(701L, flow.watchlistPage(1, 1).items.single().id)
-        assertEquals(701L, flow.watchlistPage(2, 2).items.single().id)
-        assertEquals(listOf(1, 2), requests.map { it.first })
-        assertEquals(listOf(1, 2), requests.map { it.third })
-        assertTrue(requests.all { it.second.mediaTypeIds == listOf(1, 2) })
-        assertTrue(requests.all { it.second.mediaSubtypeIds == listOf(1) })
     }
 
     @Test fun libraryAfterTwoThousandWorksKeepsRealServerPages() = runBlocking {
@@ -121,7 +99,7 @@ class TvV1ClientFlowMigrationTest {
         )
         val flow = TvV1ClientFlow(fallback, noPermission)
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { flow.search("Anime") }
+            runBlocking { flow.videoPage(1, "Anime") }
         }
     }
 }

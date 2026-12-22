@@ -11,13 +11,7 @@ import de.juloc.jularr.core.model.DevicePlatform
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.tv.account.accountName
 
-/**
- * Clean-start device pairing for the original TV client.
- *
- * Pairing and bearer-token lifecycle are independent of the legacy /api/client/v1 interface.
- * The existing TV UI must be switched to these methods together with the catalog adapter;
- * never treat a V1 device token as an old session cookie.
- */
+/** Device pairing and the bearer token of the chosen server and account. */
 class TvV1DeviceSession(
     private val persistence: TvDeviceTokenPersistence,
     private val apiFactory: (String, DeviceTokenStore) -> AppApiClient = { origin, tokens ->
@@ -156,24 +150,6 @@ class TvV1DeviceSession(
             client().capabilities()
         }
         return claim
-    }
-
-    /** Only clear this selected server's local credentials; never touch legacy cookies. */
-    fun forgetDevice() {
-        val currentOrigin = origin ?: return
-        val vault = persistence as? TvV1AccountPersistence
-        val slot = accountSlot
-        if (vault != null && slot != null) {
-            vault.storeV1AccountToken(currentOrigin, slot, null)
-        } else {
-            persistence.storeToken(currentOrigin, null)
-        }
-        // Force a new token store, so no stale bearer is retained in memory.
-        origin = null
-        accountSlot = null
-        tokens = null
-        api = null
-        selectServer(currentOrigin)
     }
 
     private fun client(): AppApiClient =

@@ -13,6 +13,7 @@ namespace Jularr.Backend.Data.Fields.Media
         // A profile's own row: none for "for you", else the genre it likes.
         public static readonly EnumField TasteGenreId = new(typeof(Genre)) { Required = false };
         public static readonly BoolField IsCatalog = new();
+        public static readonly BoolField IncludeKept = new();
         public static readonly EnumField MediaStateTypeId = new(typeof(MediaStateType));
         public static readonly EnumField LibrarySortTypeId = new(typeof(LibrarySortType));
         public static readonly IntField Page = new() { Minimum = 1, Maximum = 500 };

@@ -7,12 +7,12 @@ import de.juloc.jularr.core.api.catalog.TvDiscoverTasteShelfV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
 import de.juloc.jularr.tv.MEDIA_STATE_AVAILABLE
 import de.juloc.jularr.tv.TvV1HomeVideoFeed
-import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.TvMediaTypes
 import de.juloc.jularr.tv.tvV1HomeCatalogFocusKey
 import java.math.BigDecimal
 
 internal fun libraryCard(card: TvWorkCardV1): HomeCard? {
-    if (!TvV1LegacyUiModels.isVideo(card.mediaTypeId)) return null
+    if (!TvMediaTypes.isVideo(card.mediaTypeId)) return null
     return HomeCard(
         key = "anime:${card.id}",
         title = card.title,

@@ -65,7 +65,10 @@ internal fun PlayerVideo(
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = selectSubtitle(player.player, currentSubtitlesOn)
+
+            override fun onEvents(source: Player, events: Player.Events) = keepScreenOn(surfaceView, source)
         }
+        keepScreenOn(surfaceView, player.player)
         player.player.addListener(listener)
         player.player.setVideoSurfaceView(surfaceView)
         onDispose {
@@ -112,6 +115,13 @@ internal fun PlayerVideo(
 
 private fun ratioOf(size: VideoSize): Float =
     if (size.width > 0 && size.height > 0) size.width * size.pixelWidthHeightRatio / size.height else 16f / 9f
+
+/** No screen saver over a running film; a paused one lets the TV sleep. */
+private fun keepScreenOn(view: SurfaceView, player: Player) {
+    val running = player.playWhenReady &&
+        (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
+    if (view.keepScreenOn != running) view.keepScreenOn = running
+}
 
 @OptIn(UnstableApi::class)
 private fun selectSubtitle(player: Player, on: Boolean) {

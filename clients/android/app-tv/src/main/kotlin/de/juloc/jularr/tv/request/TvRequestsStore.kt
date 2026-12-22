@@ -4,7 +4,7 @@ import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvOwnRequestV1
 import de.juloc.jularr.core.model.InstanceCapabilities
-import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.TvMediaTypes
 import de.juloc.jularr.tv.home.HomeCard
 import de.juloc.jularr.tv.home.HomeFormat
 import de.juloc.jularr.tv.home.HomeTarget
@@ -95,7 +95,7 @@ internal class TvRequestsStore(
     }
 
     /** Video titles only; a rejected or cancelled one is gone, a finished one stays for two weeks. */
-    private fun listed(item: TvOwnRequestV1): Boolean = TvV1LegacyUiModels.isVideo(item.mediaTypeId) &&
+    private fun listed(item: TvOwnRequestV1): Boolean = TvMediaTypes.isVideo(item.mediaTypeId) &&
         item.requestStatusTypeId != REJECTED && item.requestStatusTypeId != CANCELLED &&
         (item.requestStatusTypeId != COMPLETED || isRecent(item.changedAt))
 

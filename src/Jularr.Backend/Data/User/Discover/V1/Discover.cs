@@ -74,8 +74,9 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // The shelves of one scope, or of every listed scope without one; only the named lists, or all of them without any.
     public sealed class ReadDiscoverShelvesDataV1 : BaseData
     {
-        public ReadDiscoverShelvesDataV1(string? scopeSlug = null, DiscoverFeedType[]? discoverFeedTypeIds = null)
+        public ReadDiscoverShelvesDataV1(string? scopeSlug = null, DiscoverFeedType[]? discoverFeedTypeIds = null, bool includeKept = false)
         {
+            IncludeKept = includeKept;
             ScopeSlug = scopeSlug;
             DiscoverFeedTypeIds = discoverFeedTypeIds;
         }
@@ -85,9 +86,13 @@ namespace Jularr.Backend.Data.User.Discover.V1
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.DiscoverFeedTypeIds), false)]
         public DiscoverFeedType[]? DiscoverFeedTypeIds { get; }
+
+        // Also the lists Discover keeps, for the scopes and feeds no whole catalog answers.
+        [DataField(typeof(DiscoverFields), nameof(DiscoverFields.IncludeKept), false)]
+        public bool IncludeKept { get; }
     }
 
-    // A shelf answered from a whole catalog: films and series as Items, the other catalogs' titles as CatalogItems.
+    // A shelf answered from a whole catalog, or on request from a kept list: films and series as Items, the other catalogs' titles as CatalogItems.
     public sealed class DiscoverShelfV1 : BaseResponse
     {
         public DiscoverShelfV1(string scopeSlug, DiscoverFeedType discoverFeedTypeId, IReadOnlyList<DiscoverItemV1> items, IReadOnlyList<DiscoverCatalogItemV1> catalogItems)

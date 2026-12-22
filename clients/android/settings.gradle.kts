@@ -22,6 +22,7 @@ rootProject.name = "JularrAndroid"
 include(
     ":app-mobile",
     ":app-tv",
+    ":core-app",
     ":core-api",
     ":core-model",
     ":core-player",

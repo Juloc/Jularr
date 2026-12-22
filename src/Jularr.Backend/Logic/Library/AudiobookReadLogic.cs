@@ -111,12 +111,18 @@ namespace Jularr.Backend.Logic.Library
         public static long? TotalMs(AudiobookRowData row) => row.HasUnknownLength || row.KnownMs == 0 ? null : row.KnownMs;
 
         // The picture inside the first file is named by that file's id, size and time, so a new file brings a new address.
-        public static string CoverKey(AudiobookRowData row) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-            FormattableString.Invariant($"audiobook:{row.FirstFileId}:{row.FirstSizeBytes}:{row.FirstModifiedAt.Ticks}"))))[..32];
+        public static string CoverKey(AudiobookRowData row) => CoverKey(row.FirstFileId, row.FirstSizeBytes, row.FirstModifiedAt);
+
+        private static string CoverKey(long fileId, long sizeBytes, DateTime modifiedAt) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+            FormattableString.Invariant($"audiobook:{fileId}:{sizeBytes}:{modifiedAt.Ticks}"))))[..32];
 
         public static string CoverVersion(AudiobookRowData row) => CoverKey(row)[..12];
 
-        public static string CoverUrl(AudiobookRowData row) => FormattableString.Invariant($"/api/v1/audiobooks/{row.MediaAssetId}/cover?v={CoverVersion(row)}");
+        public static string CoverUrl(AudiobookRowData row) => CoverUrl(row.MediaAssetId, row.FirstFileId, row.FirstSizeBytes, row.FirstModifiedAt);
+
+        // The same address from the first file's facts alone.
+        public static string CoverUrl(long mediaAssetId, long firstFileId, long firstSizeBytes, DateTime firstModifiedAt) =>
+            FormattableString.Invariant($"/api/v1/audiobooks/{mediaAssetId}/cover?v={CoverKey(firstFileId, firstSizeBytes, firstModifiedAt)[..12]}");
 
         // The parts and the chapters over the whole length of each asset. A part without chapters of its own is one chapter with its title.
         public static async Task<Dictionary<long, (IReadOnlyList<AudiobookPartV1> Parts, IReadOnlyList<AudiobookChapterV1> Chapters)>> ReadContentsAsync(this LogicContext ctx,
