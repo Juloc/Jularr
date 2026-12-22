@@ -150,6 +150,7 @@ public sealed class LogsPageTests
         Assert.Contains("href=\"/maintenance/logs?level=error&amp;level=info\"", one);
 
         var (_, part) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs/more?level=info&level=warning&source=media&source=jobs&page=1", admin);
+        Assert.Contains("A Made-Up Film", part);
         Assert.DoesNotContain("made_up_failure", part);
 
         var (_, none) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=warning&level=nothing", admin);
