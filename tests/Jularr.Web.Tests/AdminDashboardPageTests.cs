@@ -48,17 +48,17 @@ public sealed class AdminDashboardPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         // Acquisition is on: its tile is there; Requests is off: no tile (the menu links to the same pages, so the labels tell)
         Assert.Contains("Downloads laufen", body);
-        Assert.DoesNotContain("Anfragen warten", body);
+        Assert.DoesNotContain("Offene Anfragen", body);
         Assert.DoesNotContain("<style", body);
 
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = ("Key" = 'Requests') WHERE "Key" IN ('Acquisition', 'Requests');""");
         var (_, other) = await DownloadsPageTests.GetAsync(app, "/admin", admin);
-        Assert.Contains("Anfragen warten", other);
+        Assert.Contains("Offene Anfragen", other);
         Assert.DoesNotContain("Downloads laufen", other);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
-        Assert.DoesNotContain("Anfragen warten", memberBody);
+        Assert.DoesNotContain("Offene Anfragen", memberBody);
         await app.StopAsync();
     }
 
@@ -226,14 +226,14 @@ public sealed class AdminDashboardPageTests
 
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Playback';""");
         var (_, off) = await DownloadsPageTests.GetAsync(app, "/admin", admin);
-        Assert.DoesNotContain("Streams jetzt", off);
+        Assert.DoesNotContain("Laufende Wiedergaben", off);
 
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Playback';""");
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin", admin);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Contains("Streams jetzt", body);
-        Assert.Contains("1 transcodiert", body);
-        Assert.Matches("""href="/activity"[^>]*>[^<]*(<[^>]*>[^<]*)*Streams jetzt""", body);
+        Assert.Contains("Laufende Wiedergaben", body);
+        Assert.Contains("1 mit Umwandlung", body);
+        Assert.Matches("""href="/activity"[^>]*>[^<]*(<[^>]*>[^<]*)*Laufende Wiedergaben""", body);
         await app.StopAsync();
     }
 }

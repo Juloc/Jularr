@@ -128,7 +128,7 @@ public sealed class DiscoverPageTests
         Assert.Contains("A Plain Trending Film", trend);
 
         var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/musik?list=top", member);
-        Assert.Contains("Keine Titel in dieser Liste", top);
+        Assert.Contains("Diese Liste ist leer", top);
         await app.StopAsync();
     }
 
