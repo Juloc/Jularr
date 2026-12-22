@@ -115,6 +115,20 @@ public sealed class GamePlayDoorsTests
         [Root + "/rom", Root + "/memory", Root + "/saves/entries/" + entry + "/data", Root + "/saves/entries/" + entry + "/picture"];
 
     [Fact]
+    public async Task AGameWithoutAPlatformIsPlayedByItsPathAsTheFilesListHasIt()
+    {
+        await using var host = await Host.StartAsync();
+        await host.Db.ExecAsync("DELETE FROM \"GameReleases\"");
+
+        var (status, page) = await DownloadsPageTests.GetAsync(host.App, "/play/1", host.Member.Session);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("data-core=\"mgba\"", page);
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory", host.Member, [1, 2, 3]));
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=0", host.Member, [4]));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Post, Root + "/play-time?seconds=60", host.Member));
+    }
+
+    [Fact]
     public async Task EveryDoorNeedsASessionAndEveryWriteTheTokenAndTheOwnPage()
     {
         await using var host = await Host.StartAsync();

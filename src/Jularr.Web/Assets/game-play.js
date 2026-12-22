@@ -362,6 +362,7 @@ function start(root) {
     const showAll = all => sheet.classList.toggle("all", all);
 
     function openSheet() {
+        if (sheet.open) return;
         // over a question the sheet would hide it: halting is enough then
         if (!started || leaving || root.querySelector("dialog[open]")) return frame.pause();
         touch?.releaseAll();
@@ -372,6 +373,14 @@ function start(root) {
         sheet.append(toasts);
         sheet.showModal();
     }
+
+    // A click comes only from the first finger: while another holds a button, the pause button is heard by its press. The click stays for keyboard and screen reader;
+    // the finger that pressed makes none, so the sheet opens once.
+    const menu = one('[data-act="menu"]');
+    menu.addEventListener("pointerdown", event => {
+        if (event.pointerType !== "mouse") openSheet();
+    });
+    menu.addEventListener("touchend", event => event.preventDefault(), { passive: false });
 
     function closeSheet(goOn) {
         if (!sheet.open) return;
