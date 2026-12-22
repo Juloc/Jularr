@@ -25,7 +25,6 @@ import de.juloc.jularr.tv.library.LibraryFilter
 import de.juloc.jularr.tv.library.LibraryRepository
 import de.juloc.jularr.tv.library.LibraryRoute
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,8 +43,6 @@ import de.juloc.jularr.core.api.catalog.HttpTvCatalogV1Client
 import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
 import de.juloc.jularr.core.api.playback.TvCompanionV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
-import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
-import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
@@ -197,8 +193,6 @@ internal fun TvV1CatalogHost(
     ) {
         navigation = TvV1AppController.open(navigation, next, workId, personId, workUnitId)
     }
-    var reload by remember(serverOrigin) { mutableIntStateOf(0) }
-    var loading by remember(serverOrigin) { mutableStateOf(false) }
     var settingsSignOutRequested by remember(serverOrigin) { mutableStateOf(false) }
     var error by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var checkUpdateOnOpen by remember(serverOrigin) { mutableStateOf(false) }
@@ -345,33 +339,7 @@ internal fun TvV1CatalogHost(
     // TvPlayerScreen handles Back itself so it can end its /api/v1 session first.
     BackHandler(enabled = page != TvV1CatalogPage.Home && page != TvV1CatalogPage.Player) { back() }
 
-    LaunchedEffect(serverOrigin, page, detailWorkId, reload) {
-        error = null
-        loading = true
-        try {
-            when (page) {
-                TvV1CatalogPage.Search, TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist -> Unit // These load and page themselves.
-                TvV1CatalogPage.Details, TvV1CatalogPage.Episode -> Unit
-                TvV1CatalogPage.Person -> Unit
-                TvV1CatalogPage.Home, TvV1CatalogPage.PlaybackPending, TvV1CatalogPage.Player,
-                TvV1CatalogPage.MovieEditions, TvV1CatalogPage.Settings,
-                TvV1CatalogPage.Discover,
-                TvV1CatalogPage.Statistics, TvV1CatalogPage.Sessions -> Unit
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (failure: AppApiException) {
-            if (failure.statusCode == 401) {
-                expireSession()
-                return@LaunchedEffect
-            }
-            error = "Jularr-API: ${failure.code} (HTTP ${failure.statusCode})"
-        } catch (failure: Exception) {
-            error = failure.message ?: "Die Medien konnten nicht geladen werden."
-        } finally {
-            loading = false
-        }
-    }
+    LaunchedEffect(serverOrigin, page, detailWorkId) { error = null }
 
     val authorization = deviceSession.authenticatedTokenStore().current
         ?.let { mapOf("Authorization" to "Bearer $it") }.orEmpty()
@@ -566,10 +534,7 @@ internal fun TvV1CatalogHost(
                 tokenStore = deviceSession.authenticatedTokenStore(),
                 mediaAssetId = requireNotNull(selectedAssetId),
                 title = detailedTitle,
-                onExit = {
-                    back()
-                    reload += 1
-                },
+                onExit = { back() },
                 onNavigateAsset = { asset ->
                     // Neighbour IDs were looked up through /api/v1/playback/assets/{id}.
                     // Never derive a WorkUnitId from the MediaAssetId or a fractional number.
