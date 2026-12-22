@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +90,7 @@ private fun Tiles(numbers: WatchNumbers) {
         } else {
             phoneString(R.string.mobile_statistics_minutes, numbers.minutes)
         }
-        Tile(time, phoneString(R.string.mobile_statistics_watched), Modifier.weight(1f))
+        Tile(time, phoneString(R.string.mobile_statistics_watched), Modifier.weight(1.5f))
         Tile(numbers.episodes.toString(), phoneString(R.string.mobile_statistics_episodes), Modifier.weight(1f))
         Tile(numbers.movies.toString(), phoneString(R.string.mobile_filter_movies), Modifier.weight(1f))
     }
@@ -98,10 +99,14 @@ private fun Tiles(numbers: WatchNumbers) {
 @Composable
 private fun Tile(value: String, label: String, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(Phone.colors.surface).padding(horizontal = 10.dp, vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).background(Phone.colors.surface).padding(horizontal = 8.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        // A long time ("12 Std. 45 Min.") gets smaller on a narrow phone instead of being cut.
+        Text(
+            value, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 20.sp, stepSize = 0.5.sp),
+        )
         Text(label, color = Phone.colors.muted, fontSize = 12.5.sp, maxLines = 1)
     }
 }

@@ -5694,7 +5694,7 @@ namespace Jularr.Frontend.Localization
             new("mobile.state_not_allowed", "This account may not see this"),
             new("mobile.statistics_empty", "Nothing watched in this time"),
             new("mobile.statistics_episodes", "Episodes"),
-            new("mobile.statistics_hours", "{0} h {1}"),
+            new("mobile.statistics_hours", "{0} h {1} min"),
             new("mobile.statistics_minutes", "{0} min"),
             new("mobile.statistics_month", "Month"),
             new("mobile.statistics_top", "Watched the most"),
