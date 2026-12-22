@@ -194,11 +194,11 @@ namespace Jularr.Backend.Tests
             StringAssert.Contains(await unlistedPage.Content.ReadAsStringAsync(), "Not on your AniList");
 
             await WatchAsync(host, 20, 24, 25);
+            await host.Fixture.RunSqlAsync("UPDATE \"AniListConnections\" SET \"PushEnabledAt\" = NULL");
             var ahead = await ReadWorkAsync(host, 20);
             Assert.AreEqual((2, 4, AniListSyncStateType.LocalAhead), (ahead.Progress, ahead.LocalProgress, ahead.SyncStateId));
 
             // With sending off the difference stays, and the page says why; a failed write or an account that fails says so too.
-            await host.Fixture.RunSqlAsync("UPDATE \"AniListConnections\" SET \"PushEnabledAt\" = NULL");
             Assert.AreEqual(AniListSyncProblemType.SendingOff, ahead.SyncProblemId);
             using var reason = await host.SendAsync(HttpMethod.Get, "/Details/20");
             StringAssert.Contains(await reason.Content.ReadAsStringAsync(), "Sending is off");
