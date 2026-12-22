@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Logic.Playback
 {
@@ -376,7 +377,10 @@ namespace Jularr.Backend.Logic.Playback
             """;
 
         public static SongV1 Song(SongRowData row) =>
-            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, row.CoverUrl, row.MediaAssetId, row.IsLiked);
+            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, CoverAddress(row.CoverUrl), row.MediaAssetId, row.IsLiked);
+
+        // A cover a provider still holds is served through Jularr; the browser never asks a foreign host. Every music answer with a cover goes through here.
+        public static string? CoverAddress(string? url) => url is not null && CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[0]) : url;
 
         public static string Artists(string workId) =>
             $"""

@@ -92,6 +92,24 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Song_OfAnAlbumWithOnlyAProviderCover_AnswersAnAddressOfJularrsOwn()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("""UPDATE "Works" SET "ImageUrl" = 'https://coverartarchive.org/release-group/x/front-500' WHERE "Id" = 10""");
+
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(10));
+            StringAssert.StartsWith((await QueueAsync(host)).Items[0].Song.CoverUrl, "/api/v1/covers/external?");
+
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/music/playlists", new CreatePlaylistDataV1("Mine"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var id = (await created.Content.ReadFromJsonAsync<CreatePlaylistResultV1>())!.PlaylistId;
+            await SendAsync(host, HttpMethod.Post, $"/playlists/{id}/songs", new AddPlaylistSongsDataV1(10));
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/music/playlists");
+            StringAssert.StartsWith((await listed.Content.ReadFromJsonAsync<PageResult<PlaylistV1>>())!.Items.Single().CoverUrls.Single(), "/api/v1/covers/external?");
+        }
+
+        [TestMethod]
         public async Task CurrentSong_OfADeletedAlbum_IsNone_AndTheNextAddedOneTakesItsPlace()
         {
             using var storage = new TemporaryDirectory();

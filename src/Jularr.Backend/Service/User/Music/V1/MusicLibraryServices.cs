@@ -10,7 +10,6 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
-using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Service.User.Music.V1
 {
@@ -56,9 +55,6 @@ namespace Jularr.Backend.Service.User.Music.V1
         // A text in which % and _ stand for themselves, anywhere in the value and in any case.
         public static string Contains(string value) =>
             value + " ILIKE '%' || replace(replace(replace(@Search, '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'";
-
-        // A cover a provider still holds is served through Jularr; the browser never asks a foreign host.
-        public static string? Cover(string? url) => url is not null && CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[0]) : url;
     }
 
     [ServiceEndpoint("GET", "/api/v1/music/albums")]
@@ -131,7 +127,7 @@ namespace Jularr.Backend.Service.User.Music.V1
             sql.Page = Page;
             var rows = (await Context.ReadSql.ReadPageAsync<MusicAlbumRowData>(sql, CancellationToken)).Items;
             return new PageResult<MusicAlbumItemV1>([.. rows.Select(row => new MusicAlbumItemV1(row.WorkId, row.Title,
-                [.. row.ArtistIds.Zip(row.ArtistNames, (id, name) => new MusicArtistRefV1(id, name))], row.Year, row.AlbumKindId, MusicLibrarySql.Cover(row.CoverUrl), row.SongCount))], Page);
+                [.. row.ArtistIds.Zip(row.ArtistNames, (id, name) => new MusicArtistRefV1(id, name))], row.Year, row.AlbumKindId, MusicQueueLogic.CoverAddress(row.CoverUrl), row.SongCount))], Page);
         }
     }
 
@@ -185,7 +181,7 @@ namespace Jularr.Backend.Service.User.Music.V1
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.Page = Page;
             var rows = (await Context.ReadSql.ReadPageAsync<SongRowData>(sql, CancellationToken)).Items;
-            return new PageResult<SongV1>([.. rows.Select(row => MusicQueueLogic.Song(row with { CoverUrl = MusicLibrarySql.Cover(row.CoverUrl) }))], Page);
+            return new PageResult<SongV1>([.. rows.Select(MusicQueueLogic.Song)], Page);
         }
 
         // The songs of one page, as MusicQueueLogic.Songs takes them.
