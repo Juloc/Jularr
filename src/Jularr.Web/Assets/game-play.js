@@ -9,7 +9,7 @@ if (root) start(root);
 
 function start(root) {
     const { asset, person, token, core, file } = root.dataset;
-    const door = `/api/v1/games/assets/${asset}`;
+    const door = `/play/${asset}`;
     const one = (selector, inside = root) => inside.querySelector(selector);
     const stage = one("[data-stage]");
     const status = one("[data-status]");

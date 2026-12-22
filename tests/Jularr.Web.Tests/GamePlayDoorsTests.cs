@@ -11,7 +11,7 @@ namespace Jularr.Web.Tests;
 public sealed class GamePlayDoorsTests
 {
     private const long Asset = 1;
-    private const string Root = "/api/v1/games/assets/1";
+    private const string Root = "/play/1";
 
     // one Game Boy Advance game with a file, seen by every profile; the file itself is never opened here
     private const string Game = """
@@ -161,7 +161,7 @@ public sealed class GamePlayDoorsTests
         Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Put, Root + "/saves/entries/" + entry + "/name", host.Member, [65]));
         Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Delete, Root + "/saves/entries/" + entry, host.Member));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, Root + "/saves/entries/" + entry + "/data", host.Admin));
-        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/api/v1/games/assets/99/memory", host.Member));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/play/99/memory", host.Member));
 
         var own = await host.CreateStateAsync(host.Member, [4]);
         await host.Db.ExecAsync(HideFromMember);

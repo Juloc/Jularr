@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Web.Game;
 
 /// <summary>
-/// The doors of the play page (docs/plans/games.md, P4), under <c>/api/v1/games/assets/{id}</c>: the ROM, the save memory, the save states with their pictures and the play time. Each runs the backend's own
+/// The doors of the play page (docs/plans/games.md, P4), under <c>/play/{id}/</c> beside the page (<c>/api/v1</c> is the old host's where both run under one address): the ROM, the save memory, the save states with their pictures and the play time. Each runs the backend's own
 /// service as the signed-in person (<see cref="BaseSessionBridge"/>), so another person's or a hidden game is 404. Content travels as raw bytes in both directions, within the backend's limits, and is private.
 /// A write also needs the session's form token in <see cref="TokenHeader"/> and comes from the app's own page (SEC-04).
 /// </summary>
@@ -31,7 +31,7 @@ public static class GamePlayDoors
 
     public static void MapGamePlay(this WebApplication app)
     {
-        var doors = app.MapGroup("/api/v1/games/assets/{mediaAssetId:long}");
+        var doors = app.MapGroup("/play/{mediaAssetId:long}");
 
         doors.MapGet("/rom", (long mediaAssetId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadGameV1 game, [FromServices] ReadGameFileV1 file) =>
             ReadAsync(http, bridge, async ct =>

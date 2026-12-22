@@ -19,7 +19,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private string Api => "/api/v1/games/assets/" + N(game.MediaAssetId);
+    private string Doors => "/play/" + N(game.MediaAssetId);
 
     public void Write(ref Html h)
     {
@@ -137,7 +137,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
             h.Open(Tag.Div); h.Class("play-slot"u8);
             if (state.HasPicture)
             {
-                h.Open(Tag.Img); h.Class("play-thumb"u8); h.Set(Attr.Src, Api + "/saves/entries/" + id + "/picture?r=" + N(state.Revision)); h.Set(Attr.Alt, "");
+                h.Open(Tag.Img); h.Class("play-thumb"u8); h.Set(Attr.Src, Doors + "/saves/entries/" + id + "/picture?r=" + N(state.Revision)); h.Set(Attr.Alt, "");
             }
             else { h.Open(Tag.Span); h.Class("play-thumb"u8); Icon.Write(ref h, Ic.Disk); h.Close(Tag.Span); }
 
@@ -153,7 +153,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
             h.Close(Tag.Span);
             if (!state.IsAutomatic)
             {
-                var address = Api + "/saves/entries/" + id;
+                var address = Doors + "/saves/entries/" + id;
                 h.Open(Tag.Span); h.Set(Entry, id); h.Set(SaveName, state.Name ?? "");
                 new Menu("game.play.more",
                     MenuItem.Post("game.play.rename", address + "/name", Ic.Edit, false, ("act", "rename")),
