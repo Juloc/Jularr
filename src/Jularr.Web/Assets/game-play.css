@@ -1,0 +1,59 @@
+/* The play page (docs/plans/games.md, P4): only the layout around the kit's parts and the stage of the game. Colours, radii and shadows are base's. */
+.play { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); align-items: start; padding-top: var(--s2); }
+.play-main, .play-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+
+.play-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.play-head h1 { font: 600 1.625rem/1.2 var(--font-head); letter-spacing: -0.02em; min-width: 0; overflow-wrap: anywhere; }
+.play-sub { color: var(--text-2); font-size: var(--text-s); }
+
+/* the stage is black in both schemes: it is a screen */
+.play-stage { container-type: size; position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-card); background: #000; box-shadow: var(--plate); }
+.play-screen { width: min(100cqw, calc(100cqh * var(--w, 4) / var(--h, 3))); aspect-ratio: var(--w, 4) / var(--h, 3); }
+.play-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+.play-stage:fullscreen { border-radius: 0; box-shadow: none; }
+.play-status { position: absolute; inset: auto 0 var(--s4) 0; text-align: center; color: #fff; pointer-events: none; }
+
+.play-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r-card); background: var(--plate-fill); box-shadow: var(--plate); }
+.play-bar > span { display: inline-flex; }
+.play-bar [aria-pressed="true"] { background: var(--accent-soft); color: var(--on-accent-soft); }
+.play-sound { display: flex; align-items: center; gap: var(--s2); margin-inline-start: auto; }
+.play-sound .rng { width: 110px; }
+
+/* the side's cards stand on the same tinted plate as the bar */
+.play-side .card { padding: var(--s4); background: var(--plate-fill); box-shadow: var(--plate); }
+.play-side h2 { margin-bottom: var(--s3); font: 600 var(--text-m)/1.3 var(--font-head); }
+/* the menu of a save opens over the card below */
+.play-side [data-saves] { position: relative; z-index: 2; }
+
+.play-about { display: flex; align-items: center; gap: var(--s3); }
+.play-about .avatar.av-head { width: 84px; height: 84px; border-radius: var(--r-row); }
+.play-about > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.play-about span:not(.avatar) { color: var(--text-2); font-size: var(--text-s); }
+
+.play-slot { display: flex; align-items: center; gap: var(--s2); }
+.play-slot + .play-slot { margin-top: var(--s2); }
+.play-thumb { display: grid; place-items: center; flex: none; width: 84px; height: 56px; object-fit: cover; image-rendering: pixelated; border-radius: var(--r-s); background: #000; color: #fff; }
+.play-slot-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.play-slot-text b { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-s); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.play-slot-text span { color: var(--text-2); font-size: var(--text-xs); }
+.play-none { color: var(--text-2); font-size: var(--text-s); }
+.play-slot .menu-wrap { margin-inline: calc(var(--s2) * -1) calc(var(--s1) * -1); }
+.play-versions { margin-top: var(--s3); }
+.play-versions > summary { display: flex; align-items: center; gap: var(--s2); min-height: var(--touch); color: var(--text-2); font-size: var(--text-s); list-style: none; cursor: pointer; }
+.play-versions > summary::-webkit-details-marker { display: none; }
+.play-versions > summary .icon { width: 1rem; height: 1rem; }
+.play-versions[open] > summary .icon { transform: rotate(180deg); }
+
+.play-pad { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); font-size: var(--text-s); margin-bottom: var(--s2); }
+.play-pad i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+.play-pad.on i { background: var(--ok); }
+.play-keys { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; font-size: var(--text-s); }
+.play-key { justify-self: end; padding: 0.1em 0.5em; border-radius: var(--r-xs); background: var(--btn-fill); box-shadow: var(--raised-neutral); font-family: var(--font-mono); }
+
+/* side by side from the width where the game keeps a useful size beside the column; the stage then takes what the window leaves */
+@media (min-width: 1200px) {
+  .play { grid-template-columns: minmax(0, 1fr) 336px; }
+  /* one screen high: a notice above the stage makes the stage smaller, the bar stays in sight */
+  .play-main { height: max(520px, calc(100dvh - 48px)); }
+  .play-stage { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
+}

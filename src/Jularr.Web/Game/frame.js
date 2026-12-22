@@ -60,10 +60,10 @@
         try {
             const bytes = readMemory();
             if (!bytes || same(memory, bytes)) return;
-            const first = memory === null;
+            // an untouched memory is no save of the player; one that was emptied after it held something is
+            const untouched = blank(bytes) && (!memory || blank(memory));
             memory = bytes;
-            // an untouched memory is no save of the player
-            if (first && blank(bytes)) return;
+            if (untouched) return;
             if (bytes.length > limit) return fail("memory");
             const copy = bytes.slice().buffer;
             send("memory", { data: copy }, [copy]);
@@ -107,6 +107,10 @@
         emulator.volume = value;
         emulator.setVolume(value);
     }
+
+    // EmulatorJS hears keys on its own element, not on the document: whenever the frame gets the keyboard, it goes there
+    const takeKeys = () => emulator?.elements?.parent?.focus({ preventScroll: true });
+    addEventListener("focus", takeKeys);
 
     function pause(on) {
         if (on) {
@@ -182,6 +186,7 @@
                 }
             }
             setInterval(() => { if (!emulator.paused) reportMemory(); }, 5000);
+            takeKeys();
             send("started", {});
         });
     }

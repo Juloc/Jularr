@@ -99,7 +99,7 @@ What the frame needs:
 | P1 | Built: saves hang on person, game, platform and ROM (B2) | no |
 | P2 | Built: several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
 | P3 | `/emulator` and the frame on the new host, tried with generated test ROMs (built, see below) | no |
-| P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
+| P4 | Built: the play page, wide: picture, bar, saves, full screen (see below) | yes, approved |
 | P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
 | P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
 
@@ -110,6 +110,8 @@ P3 as built: the new host serves `/emulator/**` (the old host's built folder, or
 
 The page takes a message only from its own frame and drops save memory over 16 MiB, states over 32 MiB (it packs them before they are stored) and pictures over 512 KiB.
 
+P4 as built: `/play/{mediaAssetId}` in `Jularr.Web` (`Pages/GamePlayPage.cs`, `Pages/GamePlayView.cs`, `Assets/game-play.js`, `game-play-logic.js`, `game-play.css`), for every signed-in person who may see the game; nothing leads to it yet. It reads and writes through the doors under `/play/{id}/` (`Game/GamePlayDoors.cs`): ROM, save memory with its revision, states, pictures, names, restore, play time; raw bytes, writes with base's form token. States are stored gzip-packed, so the old player cannot load them. The save memory is kept in this browser before each upload and sent again before the next start when the server did not take it. An automatic state is stored when the person leaves after more than a minute; a browser that closes the page at once may not get that far. Keys are the emulator's defaults (changing them is P6). Save memory is kept for the DS too: with a generated card ROM the DS core (melonds) gave its EEPROM to the page and read it back at the next start (headless Chromium). The frame now gives the keyboard to the emulator at start and whenever it gets the focus (before, keys went nowhere until a click), and no longer reports an untouched save memory.
+
 "Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
 
 ## Decisions
@@ -119,5 +121,7 @@ The page takes a message only from its own frame and drops save memory over 16 M
 
 ## Open (the owner's choice)
 
+- Known and accepted: signing out clears a save the browser still keeps unsent (the sign-out clears the site's storage).
+- Known and accepted: the old player cannot load packed states; nothing leads to the new page until the old one goes.
 - The look of the games start and the details page of a game (pictures first).
 - After them: PlayStation 1 with BIOS files, or something else.

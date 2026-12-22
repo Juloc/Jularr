@@ -12,8 +12,8 @@
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
-    <!-- the app's own script files for its pages, served under /a/<build id>/ by base -->
-    <EmbeddedResource Include="Assets\*.js" LogicalName="assets/%(Filename)%(Extension)" />
+    <!-- the app's own script and style files for its pages, served under /a/<build id>/ by base -->
+    <EmbeddedResource Include="Assets\*.js;Assets\*.css" LogicalName="assets/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- the script of the emulator frame, served by GameFrame itself (the frame has no origin, so it cannot read the files under /a/) -->
