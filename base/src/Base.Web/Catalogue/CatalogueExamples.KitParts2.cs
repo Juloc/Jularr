@@ -112,7 +112,7 @@ internal static partial class CatalogueExamples
         MediaCard Card(string title, string? time, MediaAvailability state) => new(title, "/base/catalog")
         {
             Corners = true, Slim = true, When = time, Kind = "Series", KindAsIcon = true, Year = "S1 · E5", Availability = state,
-            CoverHref = "/base/catalog", CoverKey = state == MediaAvailability.Have ? "media.cover.play" : "media.cover.request",
+            CoverHref = "/base/catalog", CoverKey = state == MediaAvailability.Have ? "media.cover.play" : "media.cover.request"
         };
         var monday = new DateOnly(2026, 12, 21);
         ReleaseDay Day(int i, params Release[] releases) => new(monday.AddDays(i), releases);
