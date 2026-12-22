@@ -1936,7 +1936,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title") VALUES (1, 501, 5, 1, 'Song'), (2, 501, 5, 2, 'Other');
                 """);
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0090_music_facts.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0091_music_facts.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
             Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkUnits" WHERE "DurationMs" IS NULL AND "RecordingId" IS NULL"""));
 
@@ -1957,7 +1957,7 @@ namespace Jularr.Backend.Tests
             using var folder = new LibraryTests.TemporaryDirectory();
             var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates));
             var options = Backup(folder.Path, out _);
-            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 89).ToArray()).StartAsync(CancellationToken.None);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 90).ToArray()).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
                 INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
