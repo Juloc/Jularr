@@ -133,7 +133,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     ) AS "ExternalIdentities",
                     ARRAY(
                         SELECT DISTINCT
-                            locale."Locale"
+                            coalesce(request."ContentLanguage", locale."Locale")
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
@@ -300,7 +300,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     LEFT JOIN "GamePlatforms" AS platform ON platform."Id" = wanted."GamePlatformId"
                     LEFT JOIN LATERAL (
                         SELECT
-                            array_agg(DISTINCT lower(split_part(locale."Locale", '-', 1))) AS "Languages"
+                            array_agg(DISTINCT coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))) AS "Languages"
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
@@ -562,9 +562,25 @@ namespace Jularr.Backend.Logic.Acquisition
                 SET
                     "SearchCount" = wanted."SearchCount" + CASE WHEN @IsAnswered THEN 1 ELSE 0 END,
                     "LastSearchedAt" = CASE WHEN @IsAnswered THEN now() ELSE wanted."LastSearchedAt" END,
-                    "NextSearchAt" = CASE WHEN @SearchesAll THEN coalesce(@NextSearchAt, 'infinity') ELSE wanted."NextSearchAt" END,
+                    "NextSearchAt" = CASE
+                        WHEN NOT @SearchesAll THEN wanted."NextSearchAt"
+                        -- A requester who asked to keep searching gets every source asked again a day later, instead of waiting for an event.
+                        ELSE coalesce(@NextSearchAt, CASE WHEN EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "RequestTargets" AS target
+                                JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
+                            WHERE
+                                target."WantedItemId" = wanted."Id"
+                                AND request."KeepSearching"
+                                AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 5
+                        ) THEN now() + interval '1 day' ELSE 'infinity' END)
+                    END,
                     "PeriodicSearchAt" = @PeriodicSearchAt,
-                    "LastOutcomeKey" = @OutcomeKey
+                    "LastOutcomeKey" = @OutcomeKey,
+                    "SearchedLanguages" = CASE WHEN @IsAnswered THEN coalesce(@SearchedLanguages::varchar(3)[], wanted."SearchedLanguages") ELSE wanted."SearchedLanguages" END,
+                    "FoundLanguages" = CASE WHEN @IsAnswered THEN coalesce(@FoundLanguages::varchar(3)[], wanted."FoundLanguages") ELSE wanted."FoundLanguages" END
                 WHERE
                     wanted."Id" = @WantedItemId;
                 """;
