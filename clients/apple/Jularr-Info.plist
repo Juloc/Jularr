@@ -6,5 +6,13 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Plain http reaches only the home network (unqualified names, .local, IP addresses); the app itself refuses it for public IPs. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Jularr verbindet sich mit deinem Server im Heimnetz.</string>
 </dict>
 </plist>
