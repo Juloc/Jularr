@@ -191,11 +191,14 @@ namespace Jularr.Backend.Service.User.Media.V1
                         WHERE
                             title."WorkId" = work."Id"
                     ) AS "IsTitleLocalized",
-                    ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub"
+                    ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub",
+                    music."AlbumKindId",
+                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
                     {{WorkCardProjection.Joins}}
+                    LEFT JOIN "MusicAlbums" AS music ON music."WorkId" = work."Id"
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId
                     LEFT JOIN LATERAL (
                         SELECT
@@ -379,7 +382,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                     unit."Id" AS "WorkUnitId",
                     unit."Number",
                     unit."DiscNumber"::integer AS "DiscNumber",
-                    unit."Title"
+                    unit."Title",
+                    unit."DurationMs"
                 FROM
                     "WorkUnits" AS unit
                 WHERE

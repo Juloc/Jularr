@@ -141,7 +141,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                             entry."EpisodeOffset" DESC
                         LIMIT 1
                     ) END AS "AniListNumber",
-                    unit."DiscNumber"::integer AS "DiscNumber"
+                    unit."DiscNumber"::integer AS "DiscNumber",
+                    unit."DurationMs"
                 FROM
                     "WorkUnits" AS unit
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
