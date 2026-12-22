@@ -2,6 +2,7 @@ package de.juloc.jularr.core.app.player
 
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackMarker
+import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
 import de.juloc.jularr.core.api.playbackextras.TvV1Trickplay
 import de.juloc.jularr.core.api.tvlegacy.TvV1PlaybackAssetInfo
 import kotlinx.coroutines.runBlocking
@@ -112,5 +113,13 @@ class PlayerRulesTest {
         val claimed = DeviceCodecs.of(setOf("video/avc", "audio/mp4a-latm"))
         assertEquals(listOf("h264"), claimed.videoCodecs)
         assertTrue("hls" in claimed.containers)
+    }
+
+    @Test
+    fun aThreeLetterLanguageIsNamedLikeTheTwoLetterOne() {
+        fun name(code: String) = Tracks.languageName(TvV1PlaybackTrack("s1", 2, code, null, 6, true, false, true, true), Locale.GERMAN)
+        assertEquals("Deutsch", name("ger"))
+        assertEquals("Deutsch", name("deu"))
+        assertEquals("Japanisch", name("ja"))
     }
 }
