@@ -285,7 +285,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                                 started AS progress
                                 JOIN playable AS asset ON asset."WorkId" = progress."WorkId" AND coalesce(asset."WorkUnitId", 0) = coalesce(progress."WorkUnitId", 0)
                             UNION ALL
-                            SELECT DISTINCT ON (done."WorkId")
+                            (SELECT DISTINCT ON (done."WorkId")
                                 done."Id",
                                 done."WorkId",
                                 begun."PositionMs",
@@ -309,7 +309,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                             ORDER BY
                                 done."WorkId",
                                 season."Number",
-                                unit."Number"
+                                unit."Number")
                         ) AS candidate
                     ORDER BY
                         candidate."WorkId",
