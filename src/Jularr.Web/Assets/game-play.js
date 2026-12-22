@@ -105,7 +105,7 @@ function start(root) {
     function show() {
         act("pause").hidden = paused;
         act("resume").hidden = !paused;
-        for (const name of ["pause", "resume", "save", "faster"]) button(name).disabled = !started;
+        for (const name of ["pause", "resume", "save", "faster", "menu"]) button(name).disabled = !started;
         button("faster").setAttribute("aria-pressed", String(fast));
         clock.set(started && !paused && document.visibilityState === "visible" && !keeper.stopped);
     }
@@ -161,6 +161,7 @@ function start(root) {
     /** Another device went on: the game halts and the person says which save it goes on with. */
     async function conflict(entryId) {
         const running = started;
+        closeSheet(false);
         if (running) frame.pause();
         clock.set(false);
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
@@ -205,7 +206,10 @@ function start(root) {
     async function keepState(automatic) {
         if (!started || keeper.stopped) return false;
         const state = await takeState();
-        if (!state) return false;
+        if (!state) {
+            toast("save-failed");
+            return false;
+        }
         const data = await pack(new Uint8Array(state.data));
         if (data.byteLength > maxStateBytes) {
             toast("too-large");
@@ -348,9 +352,63 @@ function start(root) {
 
     // ---- what the person does ----
 
+    // ---- the pause sheet of a phone ----
+
+    const sheet = one("[data-pause]");
+    const toasts = one("[data-toast]");
+    let stayPaused = false;
+
+    // "all" is the whole list with rename, delete and earlier versions, else the newest states
+    const showAll = all => sheet.classList.toggle("all", all);
+
+    function openSheet() {
+        // over a question the sheet would hide it: halting is enough then
+        if (!started || leaving || root.querySelector("dialog[open]")) return frame.pause();
+        touch?.releaseAll();
+        frame.pause();
+        showAll(false);
+        stayPaused = false;
+        // a message has to stand above the sheet
+        sheet.append(toasts);
+        sheet.showModal();
+    }
+
+    function closeSheet(goOn) {
+        if (!sheet.open) return;
+        stayPaused = !goOn;
+        sheet.close();
+    }
+
+    // however it closes (the button, Escape, the back gesture): the game goes on
+    sheet.addEventListener("close", () => {
+        root.append(toasts);
+        if (!stayPaused && !leaving) resume();
+    });
+    sheet.addEventListener("cancel", event => {
+        if (!sheet.classList.contains("all")) return;
+        event.preventDefault();
+        showAll(false);
+    });
+
+    /** The game starts again as on a first visit: what runs now is kept as the automatic state first. */
+    async function restart() {
+        if (await ask("restart") !== "ok" || !await keepState(true)) return;
+        leaving = true;
+        report(1);
+        await frame.end();
+        await keeper.idle();
+        location.reload();
+    }
+
+    if (coarse) {
+        one("[data-sheet-saves]").append(one("[data-saves]"));
+        one("[data-sheet-sound]").append(one("[data-volume]"));
+        one("[data-sheet-keys]").append(one("[data-pad]"), one(".play-keys"));
+    }
+
     root.addEventListener("click", async event => {
         const pressed = event.target.closest("[data-act]");
-        if (!pressed || pressed.closest("dialog")) return;
+        if (!pressed || pressed.closest("[data-play-dialog]")) return;
         switch (pressed.dataset.act) {
             case "pause": frame.pause(); break;
             case "resume": resume(); break;
@@ -368,7 +426,20 @@ function start(root) {
                 await stage.requestFullscreen?.().catch(() => {});
                 focusGame();
                 break;
-            case "load": load(pressed.dataset.entry); break;
+            case "load":
+                closeSheet(true);
+                load(pressed.dataset.entry);
+                break;
+            case "menu": openSheet(); break;
+            case "continue": closeSheet(true); break;
+            case "all": showAll(true); break;
+            case "sheet-back": showAll(false); break;
+            case "restart": restart(); break;
+            case "end":
+                // the way back of the head: it keeps everything first
+                closeSheet(false);
+                one(".play-head a").click();
+                break;
             case "restore": {
                 if (started) frame.pause();
                 // the memory of now is sent first, so it stays in the list too
@@ -424,11 +495,18 @@ function start(root) {
     document.addEventListener("fullscreenchange", () => { if (started) focusGame(); });
 
     document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" || leaving || !started) return show();
+        if (leaving || !started) return show();
+        if (document.visibilityState === "visible") {
+            show();
+            // a phone has no button to go on with but the sheet's
+            if (coarse && paused) openSheet();
+            return;
+        }
         report(1);
-        const keep = !paused && shouldKeepAutomaticState(clock.playedMs, keeper.stopped);
+        // a phone may throw a hidden page away, so a paused game is kept too
+        const keep = (coarse || !paused) && shouldKeepAutomaticState(clock.playedMs, keeper.stopped);
         show();
-        (keep ? keepState(true) : Promise.resolve()).finally(() => frame.pause());
+        (keep ? keepState(true) : Promise.resolve()).finally(() => coarse ? openSheet() : frame.pause());
     });
     window.addEventListener("pagehide", () => report(1));
     // back from the browser's page cache the frame has ended: load again

@@ -58,6 +58,9 @@
   .play-stage { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
 }
 
+/* the pause button of the head and the sheet belong to the phone screen */
+.play-menu { display: none; }
+
 /* ---------- the touch buttons (P5) ----------
  * The pad is a screen's own surface, dark in both schemes, as in the approved pictures. --u is one pixel of a 375 px wide phone and smaller on a narrower one. */
 .play-touch { display: none; }
@@ -168,4 +171,37 @@
   .tp-menu { bottom: 1px; justify-content: space-between; gap: 0; padding: 0 44px; }
   .tp-small:only-child { margin-left: auto; }
   .tp-small span { height: 30px; }
+}
+
+/* ---------- the pause sheet (P5): base's sheet, floating a little off the edges as in the approved picture ---------- */
+@media (pointer: coarse) {
+  .play-menu { display: inline-flex; flex: none; margin-inline-start: auto; }
+  .sheet.play-pause { -webkit-user-select: none; user-select: none; }
+  .play-pause .sheet-head { padding: var(--s4) var(--s4) 0; }
+  .play-pause .sheet-title { font-size: 1.1875rem; font-weight: 650; }
+  .play-pause .sheet-body { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s4); }
+  .play-sheet-back, .play-title-all, .play-pause.all .play-title-paused { display: none; }
+  .play-pause.all .play-sheet-back, .play-pause.all .play-title-all { display: inline; }
+  .play-pause .sheet-body > * { flex: none; }
+  .play-go .btn, .play-two .btn { justify-content: center; width: 100%; min-height: var(--touch); }
+  .play-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .play-pause [data-saves] .card { padding: 0; background: none; box-shadow: none; }
+  .play-pause [data-saves] h2 { display: none; }
+  /* the sheet shows the newest two states (the server lists the newest first); "all" shows the list as a computer has it */
+  .play-pause:not(.all) [data-saves] :is(.play-versions, [data-save-name], .play-slot:nth-of-type(n + 3)) { display: none; }
+  .play-pause.all .sheet-body > :not([data-sheet-saves]) { display: none; }
+
+  .play-rows { display: flex; flex-direction: column; gap: var(--s1); }
+  .play-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 46px; padding: 0 var(--s1); border: 0; background: none; color: inherit; font: 400 1rem/1.3 var(--font); text-align: left; cursor: pointer; }
+  .play-row .icon { flex: none; width: 22px; height: 22px; color: var(--accent-ink); }
+  .play-row > span { flex: 1 1 auto; }
+  .play-row .rng { flex: 0 0 130px; width: 130px; }
+  .play-pause summary { list-style: none; }
+  .play-pause summary::-webkit-details-marker { display: none; }
+  .play-pause [data-sheet-keys] { padding: 0 var(--s1) var(--s2); }
+}
+
+@media (pointer: coarse) and (max-width: 599px) {
+  .sheet.play-pause { inset: auto 8px calc(8px + env(safe-area-inset-bottom)) 8px; width: auto; max-height: calc(100dvh - 16px); border-radius: 28px; }
 }
