@@ -142,6 +142,45 @@ namespace Jularr.Backend.Data.Logic.Library
         public bool IsCompleted { get; }
     }
 
+    internal sealed class ListeningPlaceData : BaseData
+    {
+        public ListeningPlaceData(long profileId, long workId, long workEditionId, long? workUnitId, long positionMs, long? durationMs, bool isCompleted, bool keepsCompleted)
+        {
+            ProfileId = profileId;
+            WorkId = workId;
+            WorkEditionId = workEditionId;
+            WorkUnitId = workUnitId;
+            PositionMs = positionMs;
+            DurationMs = durationMs;
+            IsCompleted = isCompleted;
+            KeepsCompleted = keepsCompleted;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkEditionId))]
+        public long WorkEditionId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitId), false)]
+        public long? WorkUnitId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs))]
+        public long PositionMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.DurationMs))]
+        public long? DurationMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsCompleted))]
+        public bool IsCompleted { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsCompleted))]
+        public bool KeepsCompleted { get; }
+    }
+
     // The edition's narrators as a JSON list of Position, Name and Credit.
     internal sealed class AudiobookNarratorsData : BaseData
     {

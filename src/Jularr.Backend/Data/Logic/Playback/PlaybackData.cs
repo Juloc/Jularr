@@ -42,6 +42,22 @@ namespace Jularr.Backend.Data.Logic.Playback
         public long? StoredFileId { get; }
     }
 
+    // The session an update moved.
+    internal sealed class PlaybackMovedSessionData : BaseData
+    {
+        public PlaybackMovedSessionData(long id, long storedFileId)
+        {
+            Id = id;
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+    }
+
     internal sealed class PlaybackSourceData : BaseData
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,

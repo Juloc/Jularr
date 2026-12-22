@@ -42,5 +42,39 @@ namespace Jularr.Backend.Logic.Library
         }
 
         public static AudiobookTimeline Timeline(IReadOnlyList<AudiobookPlaceRowData> parts) => new([.. parts.Select(part => part.DurationMs)]);
+
+        // Writes the place in the whole audiobook for the part the session played.
+        public static async Task SaveListeningPlaceAsync(this LogicContext ctx, long storedFileId, PlaybackUpdateData data, IReadOnlyList<AudiobookPlaceRowData> parts, CancellationToken ct)
+        {
+            var index = parts.Select(part => part.StoredFileId).ToList().IndexOf(storedFileId);
+            if (index < 0)
+            {
+                // The part's file went missing while it played.
+                return;
+            }
+
+            var timeline = Timeline(parts);
+            var (position, isCompleted) = timeline.Place(index, data.PositionMs, data.IsCompleted);
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "ListeningProgress" AS place ("ProfileId", "WorkId", "WorkEditionId", "WorkUnitId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                VALUES
+                    (@ProfileId, @WorkId, @WorkEditionId, @WorkUnitId, @PositionMs, @DurationMs, @IsCompleted, CASE WHEN @IsCompleted THEN now() END)
+                ON CONFLICT ("ProfileId", "WorkEditionId", "WorkUnitId") DO UPDATE
+                SET
+                    "PositionMs" = EXCLUDED."PositionMs",
+                    "DurationMs" = EXCLUDED."DurationMs",
+                    "IsCompleted" = EXCLUDED."IsCompleted",
+                    "CompletedAt" = CASE WHEN EXCLUDED."IsCompleted" THEN COALESCE(place."CompletedAt", EXCLUDED."CompletedAt") END,
+                    "UpdatedAt" = now()
+                WHERE
+                    NOT (place."IsCompleted" AND @KeepsCompleted);
+                """;
+            sql.Parameters.Add(new ListeningPlaceData(data.ProfileId, parts[index].WorkId, parts[index].WorkEditionId, parts[index].WorkUnitId, position, timeline.TotalMs,
+                isCompleted, !isCompleted && timeline.StaysCompleted(position)));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
     }
 }
