@@ -18145,6 +18145,10 @@
    "Continue Watching",
    "Weiterschauen"
   ],
+  "tv.home_row_requested": [
+   "Requested",
+   "Angefragt"
+  ],
   "tv.home_row_anime": [
    "Anime",
    "Anime"
@@ -18249,9 +18253,37 @@
    "Remove from this row",
    "Aus der Reihe entfernen"
   ],
+  "tv.home_menu_load_play": [
+   "Load and play",
+   "Laden und abspielen"
+  ],
+  "tv.home_menu_load": [
+   "Load only",
+   "Nur laden"
+  ],
+  "tv.home_ready_title": [
+   "{0} is ready",
+   "{0} ist bereit"
+  ],
+  "tv.home_ready_line": [
+   "On the home page under “Requested”",
+   "Auf der Startseite unter „Angefragt“"
+  ],
   "tv.mark_download": [
    "Not in your library yet",
    "Noch nicht in deiner Bibliothek"
+  ],
+  "tv.mark_searching": [
+   "Searching",
+   "Wird gesucht"
+  ],
+  "tv.mark_downloading": [
+   "Loading, {0} %",
+   "Wird geladen, {0} %"
+  ],
+  "tv.mark_ready": [
+   "Ready to watch",
+   "Bereit"
   ],
   "tv.mark_audio": [
    "Audio in {0}",
@@ -18313,21 +18345,41 @@
    "Requested",
    "Angefragt"
   ],
-  "tv.details_missing_movie": [
-   "Not here yet. When you press Play, Jularr looks for the film and loads it.",
-   "Noch nicht da. Beim Abspielen sucht und lädt Jularr den Film."
+  "tv.details_load": [
+   "Load",
+   "Laden"
   ],
-  "tv.details_missing_series": [
-   "Not here yet. When you press Play, Jularr looks for the series and loads it.",
-   "Noch nicht da. Beim Abspielen sucht und lädt Jularr die Serie."
+  "tv.details_searching": [
+   "Searching …",
+   "Sucht …"
   ],
-  "tv.details_requested_note": [
-   "Requested. Jularr is looking for the title.",
-   "Angefragt. Jularr sucht den Titel."
+  "tv.details_downloading": [
+   "Loading · {0} %",
+   "Lädt · {0} %"
+  ],
+  "tv.details_load_language": [
+   "Load {0}",
+   "{0} laden"
+  ],
+  "tv.details_notify": [
+   "Notify me",
+   "Benachrichtigen"
+  ],
+  "tv.details_cancel": [
+   "Cancel",
+   "Abbrechen"
+  ],
+  "tv.details_not_in_language": [
+   "Not in {0}",
+   "Nicht auf {0}"
+  ],
+  "tv.details_nowhere": [
+   "Found nowhere",
+   "Nirgends gefunden"
   ],
   "tv.details_request_failed": [
-   "The request did not work. Press Play to try again.",
-   "Die Anfrage hat nicht geklappt. Drücke Abspielen für einen neuen Versuch."
+   "That did not work. Please try again.",
+   "Das hat nicht geklappt. Bitte noch einmal versuchen."
   ],
   "tv.details_not_in_library": [
    "This title is not in your library yet.",
@@ -19104,6 +19156,10 @@
   "tv.favorites_filter_empty": [
    "Nothing in this view.",
    "In dieser Ansicht ist nichts."
+  ],
+  "tv.favorites_requested_empty": [
+   "Nothing requested.",
+   "Nichts angefragt."
   ],
   "tv.favorites_unreachable": [
    "Favorites are not reachable right now.",

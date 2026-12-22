@@ -34,7 +34,7 @@ internal fun HeroFacts(card: HomeCard) =
 
 /** The facts line itself, for any title: star and rating, the facts, the mark. */
 @Composable
-internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMark) {
+internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMark, trailing: @Composable () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
     val style = tvCenteredStyle(HomeDimens.HeroMetaSize, FontWeight.Normal)
     Row(
@@ -51,6 +51,7 @@ internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMar
         }
         facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
         TvCardMarkPill(mark, scheme.onSurface.copy(alpha = SOFT_FILL))
+        trailing()
     }
 }
 

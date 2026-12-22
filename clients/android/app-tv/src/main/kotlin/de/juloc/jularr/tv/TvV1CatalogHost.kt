@@ -63,6 +63,7 @@ import de.juloc.jularr.tv.home.HomeRoute
 import de.juloc.jularr.tv.home.HomeSnapshotPreload
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeViewModel
+import de.juloc.jularr.tv.request.TvRequestsStore
 import de.juloc.jularr.tv.search.SearchRoute
 import de.juloc.jularr.tv.search.rememberSearchViewModel
 import de.juloc.jularr.tv.settings.TvSessionsScreen
@@ -98,7 +99,8 @@ internal fun TvV1CatalogHost(
     val playbackExtras = remember(serverOrigin, deviceSession) {
         HttpTvV1PlaybackExtrasClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
-    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot)
+    val requests = remember(serverOrigin, deviceSession.accountKey, capabilities, catalog) { TvRequestsStore(catalog, capabilities) }
+    val home = rememberHomeViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras, homeSnapshot, requests)
     val detailModels = rememberDetailsModels(serverOrigin, deviceSession.accountKey, catalog, capabilities, playbackExtras)
     val search = rememberSearchViewModel(serverOrigin, deviceSession.accountKey, catalog, flow, capabilities, playbackExtras)
     val languages: suspend () -> TvLanguages = {
@@ -172,6 +174,7 @@ internal fun TvV1CatalogHost(
         }
     }
     val scope = rememberCoroutineScope()
+    val requestFailedText = tvString(R.string.tv_details_request_failed)
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
@@ -260,6 +263,22 @@ internal fun TvV1CatalogHost(
             if (asset == null) return@launch openWork(workId.toString())
             detailWorkId = workId
             playAsset(asset, (play as? DetailsPlay.Episode)?.episode?.id?.toString())
+        }
+    }
+
+    /** "Load only" asks and stays; "load and play" also opens the title and starts it once it is there. */
+    fun loadWork(workId: Long, andPlay: Boolean, failedText: String) {
+        val before = navigation
+        scope.launch {
+            val asked = detailModels.request(workId)
+            if (!andPlay) {
+                if (!asked) error = failedText
+                requests.refresh()
+                return@launch
+            }
+            if (navigation != before) return@launch
+            if (asked) detailModels.of(workId).playWhenReady()
+            openWork(workId.toString())
         }
     }
 
@@ -413,9 +432,15 @@ internal fun TvV1CatalogHost(
                             }
                         },
                         onPlay = ::playWork,
+                        onLoad = { workId, andPlay -> loadWork(workId, andPlay, requestFailedText) },
                     )
                     TvV1CatalogPage.Library -> LibraryRoute(library, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession)
-                    else -> FavoritesRoute(favorites, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession)
+                    else -> FavoritesRoute(
+                        favorites, serverOrigin, authorization, focusMemory, openTitle, ::playWork, expireSession,
+                        requests = requests,
+                        canRequest = capabilities.hasModule("Requests") && capabilities.hasPermission("profile.requests.update"),
+                        onLoad = { workId, andPlay -> loadWork(workId, andPlay, requestFailedText) },
+                    )
                 }
             }
         }

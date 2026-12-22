@@ -174,6 +174,8 @@ internal fun TvPosterCard(
     mark: TvCardMark = TvCardMark.None,
     onLongPress: ((Rect, FocusRequester) -> Unit)? = null,
     held: Boolean = false,
+    /** The caption shows without focus too, within the card's width. */
+    captionAlways: Boolean = false,
 ) {
     val size = if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width)
     TvMediaCard(
@@ -187,7 +189,8 @@ internal fun TvPosterCard(
         held = held,
         caption = { focused ->
             // Only the focused card shows its line, so a long title may run past the edge of a narrow poster.
-            if (focused && caption != null) {
+            if (captionAlways && !focused && caption != null) CaptionText(caption)
+            else if (focused && caption != null) {
                 Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = TvCardSize.PosterCaptionWidth)) { CaptionText(caption) }
             }
         },

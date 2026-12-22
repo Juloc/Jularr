@@ -208,6 +208,29 @@ class HttpTvCatalogV1Client(
         ).getLong("id")
     }
 
+    override suspend fun requestState(workId: Long): TvRequestStateV1? = try {
+        readObject(TvCatalogV1Routes.requestState(workId)).requestState()
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) null else throw missing
+    }
+
+    override suspend fun updateRequest(requestId: Long, language: String?, keepSearching: Boolean?): Boolean {
+        require(language != null || keepSearching != null)
+        val body = JSONObject()
+        language?.let { body.put("language", it) }
+        keepSearching?.let { body.put("keepSearching", it) }
+        return readObject(TvCatalogV1Routes.request(requestId), "PUT", body).getBoolean("success")
+    }
+
+    override suspend fun withdrawRequest(requestId: Long): Boolean =
+        readObject(TvCatalogV1Routes.withdrawRequest(requestId), "PUT", JSONObject()).getBoolean("success")
+
+    override suspend fun ownRequests(page: Int, pageSize: Int): List<TvOwnRequestV1> = try {
+        readObject(TvCatalogV1Routes.ownRequests(page, pageSize)).page { ownRequest() }.items
+    } catch (missing: AppApiException) {
+        if (missing.statusCode == 404) emptyList() else throw missing
+    }
+
     override suspend fun work(workId: Long): TvWorkDetailsV1 =
         readObject(TvCatalogV1Routes.work(workId)).workDetails()
 
