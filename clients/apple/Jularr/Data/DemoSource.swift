@@ -75,6 +75,19 @@ struct DemoSource: TitleSource {
         return TitlePage(titles: titles, hasMore: false)
     }
 
+    private static let marked = ["hailmary", "doomsday", "frieren", "odyssee", "godzilla", "breakingbad", "spiderman", "titan", "onepiece"]
+
+    func watchlistPage() -> TitlePage {
+        let titles = (try? catalog().titles) ?? []
+        return TitlePage(titles: Self.marked.compactMap { id in
+            var title = titles.first { $0.id == id }
+            title?.watchlisted = true
+            return title
+        }, hasMore: false)
+    }
+
+    func watchlist(page: Int) async throws -> TitlePage { watchlistPage() }
+
     var options: FilterOptions {
         FilterOptions(genres: Set(Self.genres.values).sorted(), languages: LanguageChoice.group(["de", "en", "ja"]))
     }

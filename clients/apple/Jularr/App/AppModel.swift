@@ -31,6 +31,10 @@ final class AppModel {
     var filter: TitleKind?
     private(set) var data = StartData()
     let library: TitleList
+    let watchlist: TitleList
+    var watchlistView = WatchlistView.Choice.all
+    /// Marks on their way to the server; a page read meanwhile does not undo them.
+    @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
     private(set) var libraryFilter = LibraryFilter()
     private(set) var details: [String: DetailsData] = [:]
     /// The essential load that failed last time.
@@ -47,7 +51,15 @@ final class AppModel {
         self.source = source
         let filter = LibraryFilter()
         library = TitleList { try await source.library(filter, page: $0) }
-        library.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+        watchlist = TitleList { try await source.watchlist(page: $0) }
+        for list in [library, watchlist] {
+            list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+            list.adjust = { [weak self] title in
+                var title = title
+                if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
+                return title
+            }
+        }
     }
 
     /// Filled from the start, without loading: the demo screens.
@@ -59,6 +71,7 @@ final class AppModel {
         hasLoaded = true
         extraRequested = ["panem"]
         library.seed(demo.libraryPage(libraryFilter))
+        watchlist.seed(demo.watchlistPage())
     }
 
     // MARK: Library
@@ -69,6 +82,21 @@ final class AppModel {
         let source = source
         library.restart { try await source.library(filter, page: $0) }
         Task { await library.loadIfNeeded() }
+    }
+
+    // MARK: Watchlist
+
+    /// What is marked right now: unmarking takes a title out at once, and a refused change brings it back to its place.
+    var watchlisted: [Title] { watchlist.titles.filter { $0.watchlisted != false } }
+
+    /// The TV app's views of the list: the server has no such filter, and "requested" is the viewer's requests.
+    var watchlistShown: [Title] {
+        switch watchlistView {
+        case .all: watchlisted
+        case .here: watchlisted.filter { shown($0).state == .available }
+        case .missing: watchlisted.filter { shown($0).state != .available }
+        case .requested: data.requested
+        }
     }
 
     // MARK: Start
@@ -84,7 +112,7 @@ final class AppModel {
     func refreshIfStale() async {
         guard let lastLoad, now().timeIntervalSince(lastLoad) > Self.staleAfter else { return }
         await reload()
-        if library.hasLoaded { await library.reload() }
+        for list in [library, watchlist] where list.hasLoaded { await list.reload() }
     }
 
     /// One load at a time; a second call waits for the running one.
@@ -121,7 +149,7 @@ final class AppModel {
     /// The card of a title, with what its page knows better.
     func title(_ id: String) -> Title? {
         let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
-            ?? library.titles.first { $0.id == id }
+            ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
         return details[id]?.merged(into: card) ?? card
     }
 
@@ -139,6 +167,7 @@ final class AppModel {
     private func update(_ id: String, _ change: (inout Title) -> Void) {
         data.update(id, change)
         library.update(id, change)
+        watchlist.update(id, change)
     }
 
     func openDetails(_ id: String) async {
@@ -218,10 +247,17 @@ final class AppModel {
             }
         }
         let was = known ?? false
+        var card = self.title(id) ?? title
+        card.watchlisted = true
+        pendingMarks[id] = !was
         setWatchlisted(!was, of: id)
+        if !was { watchlist.insert(card) }
         do {
             try await source.setWatchlisted(id, !was)
+            pendingMarks[id] = nil
+            if was { watchlist.serverLostOne() }
         } catch {
+            pendingMarks[id] = nil
             setWatchlisted(was, of: id)
             refused(error)
         }

@@ -51,6 +51,8 @@ protocol TitleSource: Sendable {
 
     func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage
     func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions
+    /// Newest first, in the library or not.
+    func watchlist(page: Int) async throws -> TitlePage
 
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws

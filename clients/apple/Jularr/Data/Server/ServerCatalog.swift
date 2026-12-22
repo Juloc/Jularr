@@ -43,6 +43,14 @@ extension ServerTitleSource {
         try await page(Self.path("/api/v1/library", Self.libraryItems(filter, page: number)))
     }
 
+    func watchlist(page number: Int) async throws -> TitlePage {
+        let items = [URLQueryItem(name: "page", value: String(number)), URLQueryItem(name: "pageSize", value: String(Self.pageSize))]
+            + Self.typeItems(nil)
+        var answer = try await page(Self.path("/api/v1/watchlist", items))
+        for index in answer.titles.indices { answer.titles[index].watchlisted = true }
+        return answer
+    }
+
     func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions {
         let answer = try await client.get(DTO.FilterOptions.self, Self.path("/api/v1/library/filter-options", Self.typeItems(kind)))
         return FilterOptions(genres: answer.genres, languages: LanguageChoice.group(answer.audioLanguages))

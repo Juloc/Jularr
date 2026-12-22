@@ -68,7 +68,7 @@ struct MainTabs: View {
                 stack(.library) { LibraryView() }
             }
             Tab(Texts.watchlist, systemImage: "bookmark", value: AppTab.watchlist) {
-                Placeholder(title: Texts.watchlist, image: "bookmark")
+                stack(.watchlist) { WatchlistView() }
             }
             Tab(value: AppTab.search, role: .search) {
                 Placeholder(title: Texts.search, image: "magnifyingglass")

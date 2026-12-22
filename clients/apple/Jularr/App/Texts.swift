@@ -162,5 +162,14 @@ enum Texts {
     }
     static func removeFilter(_ name: String) -> String { text("Filter {0} entfernen", "Remove filter {0}", name) }
 
+    static var watchlistHere: String { text("Da", "Available", key: "tv.favorites_available") }
+    static var watchlistMissing: String { text("Fehlt noch", "Still missing", key: "tv.favorites_missing") }
+    static var watchlistEmpty: String { text("Noch nichts gemerkt.", "Nothing remembered yet.", key: "tv.favorites_empty") }
+    static var viewEmpty: String { text("In dieser Ansicht ist nichts.", "Nothing in this view.", key: "tv.favorites_filter_empty") }
+    static var requestedEmpty: String { text("Nichts angefragt.", "Nothing requested.", key: "tv.favorites_requested_empty") }
+    static var watchlistUnreachable: String {
+        text("Die Merkliste ist gerade nicht erreichbar.", "The watchlist is not reachable right now.")
+    }
+
     static var comingSoon: String { text("Kommt bald", "Coming soon") }
 }
