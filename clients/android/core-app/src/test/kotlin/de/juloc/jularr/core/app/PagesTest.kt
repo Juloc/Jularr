@@ -92,7 +92,7 @@ class PagesTest {
         debounce.typed("dr")
         debounce.typed("dra")
         debounce.typed("drag")
-        delay(80)
+        until { asked.isNotEmpty() }
         assertEquals(listOf("drag"), asked)
         debounce.typed("dragon")
         debounce.typed("")
