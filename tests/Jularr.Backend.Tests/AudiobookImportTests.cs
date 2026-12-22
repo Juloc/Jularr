@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.System.Acquisition.V1;
 using Jularr.Backend.Data.User.Listening.V1;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.Media;
@@ -154,6 +155,23 @@ namespace Jularr.Backend.Tests
 
             Assert.AreEqual("import_no_file", await host.ScalarAsync("""SELECT "ReasonKey" FROM "AcquisitionReleases" """));
             Assert.AreEqual(0L, await host.ScalarAsync("""SELECT count(*) FROM "StoredFiles" """));
+        }
+
+        [TestMethod]
+        [DataRow(null, "Example Book", "Example Author", "Example Author/Example Book (2020)")]
+        [DataRow("{Author}/{Title}", "It", "Smith", "Smith/It")]
+        [DataRow("{Author}/{Title}", "Smith", "Smith", "Smith/Smith")]
+        [DataRow("{Title}", "It", "Smith", "It")]
+        [DataRow("{Author}/{Title}/Volume {Volume}/{Title}", "It", "Smith", "Smith/It/Volume")]
+        [DataRow("{Author}/{Title}/Audio/{Title}", "It", "Smith", "Smith/It/Audio")]
+        public void TheBooksFolder_IsNeverOneThatOtherBooksShare(string? pattern, string title, string author, string expected)
+        {
+            var patterns = pattern is null ? NamingPatternTests.DefaultSet : new NamingSet(new Dictionary<(MediaType, MediaSubtype?), string> { [(MediaType.Book, null)] = pattern });
+            var known = new NamingValues(title, 2020, null, null, null, null, null, null, 1) { Author = author };
+
+            var folder = ImportPlacementLogic.BookFolder(null, title, 2020, patterns, known);
+
+            Assert.AreEqual(expected, folder);
         }
 
         [TestMethod]
