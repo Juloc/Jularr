@@ -33,7 +33,7 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 - **People:** the narrators as `WorkPeople` of the edition, role `Narrator`; in an audio play `Credit` is the figure.
 - **Asset:** one `MediaAssets` row (type Audio) is one whole audiobook, for the work or for one volume. All its files belong to it: `StoredFiles.PartNumber` (1, 2, 3 …) and `PartTitle`. One M4B is an audiobook with one part.
 - **Chapters:** the chapters inside the files, moved by the length of the parts before; a part without chapters is one chapter with its title. Computed when read, never stored twice.
-- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there.
+- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there. A part is completed only as a part (the place moves to the next); a completed audiobook played again stays completed within its first and last minute. With a part of unknown length the whole length stays unknown and such a part counts as nothing.
 - **Cover:** the picture in the first part, else the work's poster. It is kept in the existing cover cache, with its widths and its limits.
 
 ## Which files belong together
@@ -77,7 +77,7 @@ All under the modules `Library` and `Playback`, for the signed-in account.
 - `GET /api/v1/audiobooks/{mediaAssetId}`: one of them with its parts, its chapters over the whole length, the cast and the place to go on.
 - `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=`: its cover.
 - `GET /api/v1/listening/continue`: the started ones, latest first.
-- `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change.
+- `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change. Another part than the one the account is in starts at its beginning; the answer also names the part, the part count, the part's start and the whole length. Tracks, chapters, markers and fonts of the playback API are still those of the first part.
 
 ## Slices
 
