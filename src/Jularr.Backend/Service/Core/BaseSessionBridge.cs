@@ -44,11 +44,20 @@ namespace Jularr.Backend.Service.Core
             }
 
             var expiresAt = time.GetUtcNow().UtcDateTime.AddHours(options.SessionLifetimeHours);
+            var parameters = new BaseSessionParameters(who.UserId, who.Id, expiresAt);
             BaseSessionData? row;
-            await using (var transaction = new SqlContext(database))
+            await using (var read = new SqlContext(database))
             {
+                await read.BeginAsync(SqlAccessMode.ReadOnly, cancellationToken: ct);
+                row = await new LogicContext(read).ReadSettledBaseSessionAsync(parameters, ct);
+            }
+
+            // Only a new, renewed or cleaned up session writes; every other request reads one row.
+            if (row is null)
+            {
+                await using var transaction = new SqlContext(database);
                 await transaction.BeginAsync(SqlAccessMode.ReadWrite, cancellationToken: ct);
-                row = await new LogicContext(transaction).EnsureBaseSessionAsync(new BaseSessionParameters(who.UserId, who.Id, expiresAt), ct);
+                row = await new LogicContext(transaction).EnsureBaseSessionAsync(parameters, ct);
                 if (row is not null)
                 {
                     await new LogicContext(transaction).RevokeStaleBaseSessionsAsync(new AccountParameters(row.AccountId), ct);
