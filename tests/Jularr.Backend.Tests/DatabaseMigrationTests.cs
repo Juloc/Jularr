@@ -245,7 +245,7 @@ namespace Jularr.Backend.Tests
         {
             using var folder = new LibraryTests.TemporaryDirectory();
             var cs = TestPostgres.ResolveConnectionString(nameof(Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside));
-            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 99).ToArray()).StartAsync(CancellationToken.None);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 100).ToArray()).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Example Book'), (502, 1, 'Example Film');
                 INSERT INTO "WantedItems" ("Id", "WorkId", "IsPaused") VALUES (1, 501, TRUE), (2, 502, FALSE);
@@ -1890,6 +1890,24 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
             Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackAudioSync" """));
+        }
+
+        [TestMethod]
+        public async Task SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0099_subtitle_memory.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleSync" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleChoice" """));
         }
 
         [TestMethod]

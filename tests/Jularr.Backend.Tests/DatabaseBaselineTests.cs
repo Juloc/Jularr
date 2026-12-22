@@ -96,7 +96,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        [DataRow("INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (999999, 'future', repeat('a', 64));")]
+        [DataRow("INSERT INTO \"DatabaseSchemaVersions\" (\"Version\", \"Name\", \"Fingerprint\") VALUES (9999, 'future', repeat('a', 64));")]
         [DataRow("UPDATE \"DatabaseSchemaVersions\" SET \"Fingerprint\" = repeat('0', 64);")]
         [DataRow("DELETE FROM \"DatabaseSchemaVersions\";")]
         public async Task UnsupportedVersionHistory_StopsWithoutChangingData(string change)

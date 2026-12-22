@@ -5,6 +5,10 @@ using System.Text;
 using Jularr.Backend.Data.Admin.Acquisition.V1;
 using Jularr.Backend.Data.Admin.Instance.V1;
 using Jularr.Backend.Data.Admin.Library.V1;
+using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Data.User.Playback.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
@@ -175,6 +179,98 @@ namespace Jularr.Backend.Tests
                         Encoding.UTF8, "application/json")
                 });
             }
+        }
+
+        [TestMethod]
+        public async Task Subtitles_SearchedByAnAccount_BelongToItAndItsFile()
+        {
+            var provider = new FakeOpenSubtitles();
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, services: services => services.AddHttpClient<OpenSubtitlesClient>().ConfigurePrimaryHttpMessageHandler(() => provider));
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            var folder = Path.Combine(storage.Path, mountId.ToString(), "Movies", "Film (2001)");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.mkv"), "video");
+            var rootId = await LibraryTests.CreateRootAsync(host, mountId, "Movies", MediaType.Movie);
+            await LibraryTests.ScanAsync(host, rootId);
+            var fileId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\""))!;
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + fileId + "/assignment", new AssignLibraryFileDataV1(null, "Film", null, null, null));
+            var assetId = (await assigned.Content.ReadFromJsonAsync<AssignLibraryFileResultV1>())!.MediaAssetId;
+            await host.Fixture.RunSqlAsync($"""
+                UPDATE "StoredFiles" SET "ProbedAt" = now() WHERE "Id" = {fileId};
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") SELECT 9801, "WorkId", 2, 1 FROM "MediaAssets" WHERE "Id" = {assetId};
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT 9801, "WorkId", "WorkVersionId", 9801, 1 FROM "MediaAssets" WHERE "Id" = {assetId};
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9801, "Id", 'other.mkv', 1, now(), now(), 9801 FROM "LibraryRoots";
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'imdb', 'tt0133093' FROM "Works";
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Subtitles';
+                INSERT INTO "AccountPasswords" ("AccountId", "PasswordHash") SELECT 42, "PasswordHash" FROM "AccountPasswords" WHERE "AccountId" = 41;
+                """);
+            using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", new SaveAcquisitionConnectionDataV1("OpenSubtitles",
+                AcquisitionConnectionType.OpenSubtitles, "https://api.opensubtitles.com/api/v1", "consumer-key", true, 25, [], null, null, null, "viewer", null, "account-secret"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var asset = "/api/v1/playback/assets/" + assetId;
+
+            using var searched = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
+            Assert.AreEqual(HttpStatusCode.OK, searched.StatusCode, await searched.Content.ReadAsStringAsync());
+            var offers = (await searched.Content.ReadFromJsonAsync<BaseDataList<PlaybackSubtitleOfferV1>>())!;
+            Assert.IsTrue(offers.Count > 0 && offers.All(offer => offer.Language == "de" && offer.Provider == "OpenSubtitles"));
+
+            // The offers of one file are none of another one's.
+            using var otherFile = await host.SendAsync(HttpMethod.Post, "/api/v1/playback/assets/9801/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+            Assert.AreEqual(HttpStatusCode.BadRequest, otherFile.StatusCode);
+
+            async Task SignInAsync(string email)
+            {
+                host.Cookies.Clear();
+                using var state = await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
+                using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1(email, "test-password-123"));
+                Assert.AreEqual(HttpStatusCode.OK, login.StatusCode, await login.Content.ReadAsStringAsync());
+            }
+
+            // Another account cannot take them, and one that may not open the film gets nothing at all.
+            await SignInAsync("b@example.test");
+            using var otherAccount = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+            Assert.AreEqual(HttpStatusCode.BadRequest, otherAccount.StatusCode);
+            for (var search = 0; search < SubtitleSearchBudget.PerHour; search++)
+            {
+                using var allowed = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
+                Assert.AreEqual(HttpStatusCode.OK, allowed.StatusCode, await allowed.Content.ReadAsStringAsync());
+            }
+
+            using var tooMany = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
+            StringAssert.Contains(await tooMany.Content.ReadAsStringAsync(), "rate_limit_exceeded");
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaTypeId\", \"IsBlocked\") SELECT \"Id\", 1, TRUE FROM \"Profiles\" WHERE \"OwnerAccountId\" = 42");
+            using var hiddenSearch = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
+            Assert.AreEqual(HttpStatusCode.NotFound, hiddenSearch.StatusCode);
+            using var hiddenDownload = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+            Assert.AreEqual(HttpStatusCode.NotFound, hiddenDownload.StatusCode);
+
+            // The account that searched gets the file beside the video and its track; the same text is not saved twice.
+            await SignInAsync("a@example.test");
+            var keys = new List<SubtitleDownloadV1>();
+            for (var take = 0; take < 2; take++)
+            {
+                using var chosen = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+                Assert.AreEqual(HttpStatusCode.OK, chosen.StatusCode, await chosen.Content.ReadAsStringAsync());
+                keys.Add((await chosen.Content.ReadFromJsonAsync<SubtitleDownloadV1>())!);
+            }
+
+            Assert.IsTrue(keys[0].IsNew);
+            Assert.IsFalse(keys[1].IsNew);
+            Assert.AreEqual(keys[0].Key, keys[1].Key);
+            Assert.AreEqual(FakeOpenSubtitles.Subtitle, File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt")));
+
+            // Another text already beside the video stays, and the chosen one goes next to it.
+            File.WriteAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt"), "1\n00:00:01,000 --> 00:00:02,000\nAnders\n");
+            using var next = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+            var second = (await next.Content.ReadFromJsonAsync<SubtitleDownloadV1>())!;
+            Assert.IsTrue(second.IsNew);
+            Assert.AreNotEqual(keys[0].Key, second.Key);
+            StringAssert.Contains(File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt")), "Anders");
+            Assert.AreEqual(FakeOpenSubtitles.Subtitle, File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.2.srt")));
+            using var listed = await host.SendAsync(HttpMethod.Get, asset + "/tracks");
+            var german = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackTrackV1>>())!.Where(track => track.LanguageCode == "de").Select(track => track.Key).ToList();
+            CollectionAssert.IsSubsetOf(new[] { keys[0].Key, second.Key }, german);
         }
 
         private sealed class FakeOpenSubtitles : HttpMessageHandler

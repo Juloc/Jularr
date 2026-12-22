@@ -114,6 +114,83 @@ namespace Jularr.Backend.Logic.Playback
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The timing a viewer set for one subtitle track of one file; one row per profile, file and track.
+        public static async Task SaveSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleSync" ("ProfileId", "StoredFileId", "TrackKey", "OffsetMs", "Tempo")
+                VALUES
+                    (@ProfileId, @StoredFileId, @TrackKey, @OffsetMs, @Tempo)
+                ON CONFLICT ("ProfileId", "StoredFileId", "TrackKey") DO UPDATE
+                SET
+                    "OffsetMs" = EXCLUDED."OffsetMs",
+                    "Tempo" = EXCLUDED."Tempo",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task DeleteSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "PlaybackSubtitleSync"
+                WHERE
+                    "ProfileId" = @ProfileId
+                    AND "StoredFileId" = @StoredFileId
+                    AND "TrackKey" = @TrackKey;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The subtitles chosen for the whole work of an asset the profile may open; false when it may not.
+        public static async Task<bool> SaveSubtitleChoiceAsync(this LogicContext ctx, PlaybackSourceParameters asset, PlaybackSubtitleChoiceData choice, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleChoice" ("ProfileId", "WorkId", "IsShown", "Language", "IsForced", "IsStyled", "HasSecond", "SecondLanguage", "SecondIsForced", "SecondIsStyled")
+                SELECT
+                    @ProfileId,
+                    asset."WorkId",
+                    @IsShown,
+                    @Language,
+                    @IsForced,
+                    @IsStyled,
+                    @HasSecond,
+                    @SecondLanguage,
+                    @SecondIsForced,
+                    @SecondIsStyled
+                FROM
+                    "MediaAssets" AS asset
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
+                ON CONFLICT ("ProfileId", "WorkId") DO UPDATE
+                SET
+                    "IsShown" = EXCLUDED."IsShown",
+                    "Language" = EXCLUDED."Language",
+                    "IsForced" = EXCLUDED."IsForced",
+                    "IsStyled" = EXCLUDED."IsStyled",
+                    "HasSecond" = EXCLUDED."HasSecond",
+                    "SecondLanguage" = EXCLUDED."SecondLanguage",
+                    "SecondIsForced" = EXCLUDED."SecondIsForced",
+                    "SecondIsStyled" = EXCLUDED."SecondIsStyled",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(asset);
+            sql.Parameters.Add(choice);
+            return await ctx.ExecuteAsyncForAffectedRows(sql, ct) > 0;
+        }
+
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
