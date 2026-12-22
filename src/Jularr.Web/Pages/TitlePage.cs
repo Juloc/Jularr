@@ -85,14 +85,14 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
             ? new LinkButton(AudiobooksPage.Path + "/" + heard.AssetId.ToString(CultureInfo.InvariantCulture), heard.Started ? "title.listen_on_plain" : "title.hear", true) { IconName = Ic.Headphones }
             : _next is { } next ? TitleHead.Main(work, next, texts)
             : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true }
-            : work.IsRequestable ? new LinkButton(ask, "title.request", true) { IconName = Ic.Plus } : null;
+            : work.IsRequestable ? new LinkButton(ask, book ? "music.request" : "title.request", true) { IconName = Ic.Plus } : null;
         var more = new List<LinkButton>();
         if (work.TrailerKey is { Length: > 0 } trailer) more.Add(new LinkButton("https://www.youtube.com/watch?v=" + Uri.EscapeDataString(trailer), "title.trailer", ButtonKind.Neutral) { IconName = Ic.Video, NewTab = true });
-        if (work.IsRequestable && (_next is not null || plex is not null)) more.Add(new LinkButton(ask, "title.request_missing", ButtonKind.Neutral) { IconName = Ic.Plus });
+        if (work.IsRequestable && (_next is not null || plex is not null)) more.Add(new LinkButton(ask, book ? "music.request" : "title.request_missing", ButtonKind.Neutral) { IconName = Ic.Plus });
         more.Add(new LinkButton(old, "title.all", ButtonKind.Neutral) { IconName = Ic.List });
         return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
         {
-            Image = MediaCards.Image(work.BackdropUrl), Poster = MediaCards.Image(work.PosterUrl), Back = _back,
+            Image = MediaCards.Image(work.BackdropUrl) ?? (book ? MediaCards.Image(work.PosterUrl) : null), Poster = MediaCards.Image(work.PosterUrl), Back = _back,
             Tags = [.. TitleHead.Tags(work, _seasons.Where(season => season.SeasonNumber != 0).Sum(season => season.EpisodeCount), texts)],
             Progress = TitleHead.Progress(work, _seasons, _next, texts),
             Primary = main, More = [.. more],

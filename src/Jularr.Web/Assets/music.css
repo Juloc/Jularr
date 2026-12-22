@@ -118,3 +118,5 @@ html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-li
 .music-heart > .icon { --icon-area: currentColor; }
 .cover-head-actions details > summary { width: 46px; height: 46px; }
 .cover-head-actions b-menu { align-self: center; }
+.music-liked-head .cover-head-picture { background: var(--accent-fill); }
+.music-liked-head .cover-head-picture::after { content: "\2665"; color: var(--on-accent); font-size: 4.5rem; line-height: 1; }

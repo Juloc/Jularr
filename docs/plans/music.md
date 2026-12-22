@@ -113,3 +113,5 @@ The player (new host, the same one as for audiobooks, a queue item of kind "musi
 - 2026-12-22, the owner: after the pages comes administration first (assign files by hand, choose the edition).
 - 2026-12-22, the owner: all four extras are wanted, last: gapless playback, lyrics, even loudness, a mix from the own library.
 - 2026-12-22, the owner: the request dialog of a book shows two cards, e-book and audiobook, each switched on or off, both on means both; e-book is preselected.
+
+Polish round on the preview: the playlists tab has "New playlist" and tiles of up to four covers (the liked songs a filled heart); a playlist head holds play, shuffle and a "More" menu (order, rename and share, delete); lists over several albums show a cover per row and on a wide screen the album as its own column.

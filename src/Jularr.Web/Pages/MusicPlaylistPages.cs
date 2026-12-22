@@ -251,7 +251,10 @@ public sealed class MusicLikedPage(BaseSessionBridge bridge, ReadLikedSongsV1 re
         {
             var actions = _songs.Any(song => song.IsPlayable) ? MusicTracks.PlayKeys("listen-liked", "1") : [];
             h.Use("music.css");
+            // the head has no picture of its own: its box shows the liked tile's heart (music.css)
+            h.Open(Tag.Div); h.Class("music-liked-head"u8);
             new CoverHead(null, h.Plain("music.liked")) { BackHref = MusicPlaylists.List, Actions = actions }.Write(ref h);
+            h.Close(Tag.Div);
         }));
         page.Add(new Compose((ref Html h) =>
         {
