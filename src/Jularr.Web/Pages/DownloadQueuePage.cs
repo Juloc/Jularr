@@ -75,8 +75,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(DownloadViews.Queue));
+        DownloadViews.Head(page, DownloadViews.Queue);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // the rows: static cells need no object per row; the clients are read once for the page

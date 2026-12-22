@@ -23,6 +23,14 @@ internal static class DownloadViews
 
     // ---- the tab row: one part for every page of the area ----
 
+    /// <summary>The start of every tab: no visible heading (the owner, 22 Dec: none on a computer), the page is named for a screen reader and the browser tab, then the tabs.</summary>
+    public static void Head(PageBody page, string current)
+    {
+        page.Title("downloads.title");
+        page.WithoutHead().Add(new El(Tag.H1, new T("downloads.title")).Class("sr-only"));
+        page.Add(Tabs(current));
+    }
+
     /// <summary>The tabs of the Downloads area (the owner, 21 Dec): the overview, the downloads, the history, the blocked releases, the VPN, and one tab "Einstellungen" that leads to the download settings
     /// (servers, speed and schedule, external clients, download storage; still the old host's pages until they are rebuilt).</summary>
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("downloads.tabs",
@@ -131,7 +139,7 @@ internal static class DownloadViews
             ("fail", _) => ("blocked", Ic.X),
             ("ok", _) => ("ok", Ic.CheckCircle),
             ("paused", _) => ("hidden", Ic.Pause),
-            (_, DownloadStateType.Downloading) => ("ok", Ic.Down),
+            (_, DownloadStateType.Downloading) => ("ok", Ic.Download),
             (_, DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving) => ("waiting", Ic.Refresh),
             _ => ("waiting", Ic.Clock),
         };
@@ -251,41 +259,19 @@ internal static class DownloadViews
     };
 
     /// <summary>
-    /// The one bar of a list (UI-20): the search, then one filter button each for the client, the category (and the status of the history), and the chips of the filters that are on, with a link that takes each off. A filter button is a menu of
-    /// links with the chosen entry marked, so the choice lives in the address and works without script.
+    /// The one bar of a list: base's <see cref="FilterBar"/> with the search and one named choice each for the client and the category (and the status of the history). On a phone, or when the bar is narrow, the choices stand
+    /// behind one button "Filter". The choice lives in the address and works without script.
     /// </summary>
     public static IComponent Bar(string path, string barKey, IReadOnlyList<DownloadClientV1> clients, string? client, MediaType? category, string q, string? status, bool withStatus = false)
     {
-        var keep = new List<(string, string)>();
-        if (client is not null) keep.Add(("client", client));
-        if (category is { } kept) keep.Add(("category", ((int)kept).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        if (status is not null) keep.Add(("status", status));
-
-        var clientItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, null, category, q, status), current: client is null) };
-        foreach (var c in clients)
-            clientItems.Add(MenuItem.Link(ClientKeyOf(c) is { } kind ? "downloads.client." + kind : null, Address(path, ClientKey(c), category, q, status), current: string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase), text: c.Name));
-        var categoryItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, client, null, q, status), current: category is null) };
-        foreach (var t in Categories) categoryItems.Add(MenuItem.Link(CategoryKey(t), Address(path, client, t, q, status), current: category == t));
-        var buttons = new List<IComponent>
+        var filters = new List<FilterItem>
         {
-            new Menu("downloads.filter.client", [MenuItem.Heading("downloads.filter.client"), .. clientItems]) { IconName = Ic.Cpu },
-            new Menu("downloads.filter.category", [MenuItem.Heading("downloads.filter.category"), .. categoryItems]) { IconName = Ic.Grid },
+            FilterItem.Select("client", "downloads.filter.client", [new("", "downloads.all"), .. clients.Select(c => ClientKeyOf(c) is { } kind ? new Choice(ClientKey(c), "downloads.client." + kind) : new Choice(ClientKey(c), "", Text: c.Name))], client ?? ""),
+            FilterItem.Select("category", "downloads.filter.category", [new("", "downloads.all"), .. Categories.Select(t => new Choice(((int)t).ToString(System.Globalization.CultureInfo.InvariantCulture), CategoryKey(t)))],
+                category is { } kept ? ((int)kept).ToString(System.Globalization.CultureInfo.InvariantCulture) : ""),
         };
-        if (withStatus)
-            buttons.Add(new Menu("downloads.filter.status", [MenuItem.Heading("downloads.filter.status"), MenuItem.Link("downloads.all", Address(path, client, category, q), current: status is null),
-                .. Statuses.Select(x => MenuItem.Link(StatusKey(x), Address(path, client, category, q, x), current: status == x))]) { IconName = Ic.List });
-
-        var chips = new List<ToolbarChip>();
-        if (clients.FirstOrDefault(c => string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase)) is { } on)
-            chips.Add(ClientKeyOf(on) is { } kindKey ? new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client." + kindKey)
-                : new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client", [("name", on.Name)]));
-        if (category is { } shown) chips.Add(new ToolbarChip("", Address(path, client, null, q, status), "downloads.chip.category." + shown.ToString().ToLowerInvariant()));
-        if (status is not null) chips.Add(new ToolbarChip("", Address(path, client, category, q), "downloads.chip.status." + status));
-        return new Toolbar(barKey, path)
-        {
-            SearchPlaceholderKey = "downloads.search", SearchValue = q, Keep = keep, Chips = [.. chips],
-            Menu = new El(Tag.Span, [.. buttons]),
-        };
+        if (withStatus) filters.Add(FilterItem.Select("status", "downloads.filter.status", [new("", "downloads.all"), .. Statuses.Select(x => new Choice(x, StatusKey(x)))], status ?? ""));
+        return new FilterBar(barKey, path, [.. filters]) { SearchPlaceholderKey = "downloads.search", SearchValue = q };
     }
 
     // ---- one read of the list ----
@@ -314,18 +300,18 @@ internal static class DownloadViews
 
     /// <summary>
     /// The columns of the open downloads: the queue tab writes all of them, the overview's small table only the few that <see cref="OverviewQueueKeys"/> names. The widths are chosen so the fixed ones leave the work (the title column) room on a table of about
-    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px.
+    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px. The release name and the reason start hidden (the table's column menu shows them), else they squeeze the work on a wide screen.
     /// </summary>
     public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
         new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)) { KeepWide = true },
-        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true, Hidden = true },
         new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L, Priority = ColumnPriority.Medium },
         new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
         new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true, Hidden = true },
         new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => ProgressCell(ref h, r)) { PhoneText = static r => Math.Clamp(r.ProgressPercent ?? 0, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %", Width = ColumnWidth.Medium },
         new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
         new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },

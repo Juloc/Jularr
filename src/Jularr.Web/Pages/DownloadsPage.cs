@@ -66,8 +66,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(Overview));
+        DownloadViews.Head(page, Overview);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // pause all (or resume all when everything stands): the one main action, the other and the old page behind the "⋮" (UI-30)
@@ -78,14 +77,6 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
         page.Add(new Compose((ref Html h) => Tiles(ref h)));
         page.Add(new PanelRow((2, new Compose((ref Html h) => SpeedPanel(ref h))), (1, new Compose((ref Html h) => WeekPanel(ref h)))));
-        if (_statistics is { } stats && (stats.Storages.Any() || stats.Tunnels.Any()))
-        {
-            var panels = new List<(int, IComponent)>();
-            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
-            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
-            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
-        }
-
         var clients = _clients;
         var here = _here;
         // the two short tables are cards like the panels above (the owner, 22 Dec): the title above the card, "show all" at its right, no bar or foot inside the table
@@ -94,11 +85,24 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
             Key = "downloads-overview", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
         }) { Flush = true, Action = new MoreLink(Queue, "downloads.overview.all_queue") });
-        page.Add(new Card("downloads.tab.history", new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
+        var history = new Card("downloads.tab.history", new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
         {
             Key = "downloads-overview-history", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
-        }) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") });
+        }) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") };
+        // a computer uses its width (the owner, 22 Dec): one side panel stands beside the history, two make a row of their own under it
+        var panels = new List<(int, IComponent)>();
+        if (_statistics is { } stats)
+        {
+            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
+            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
+        }
+        if (panels.Count == 1) page.Add(new PanelRow((2, history), panels[0]));
+        else
+        {
+            page.Add(history);
+            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
+        }
         // the two forms of pause all and resume all stand last: empty forms in the page's stack would each add a gap under the tabs (the owner, 21 Dec)
         foreach (var form in PauseForms(Overview, _client)) page.Add(form);
     }
@@ -126,7 +130,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var all = series.Count == 0 ? Steps([]) : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
         var boxes = new List<NumberBox>
         {
-            new("download", Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
+            new(Ic.Download, Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
             {
                 ShowIcon = true, Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)),
                 Spark = all, SparkLabel = h.Plain("downloads.chart.speed"),
@@ -168,7 +172,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         DownloadClientKind.Usenet => "cloud",
         DownloadClientKind.Torrent => Ic.Share,
         DownloadClientKind.Direct => Ic.Globe,
-        _ => "download",
+        _ => Ic.Download,
     };
 
     // the tag's icon says the way without its colour (UI-08): a shield for the VPN, a warning without a tunnel, a globe for direct

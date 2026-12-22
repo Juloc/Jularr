@@ -63,8 +63,7 @@ public sealed class DownloadHistoryPage(BaseSessionBridge bridge, ReadDownloadCl
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(DownloadViews.History));
+        DownloadViews.Head(page, DownloadViews.History);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         var clients = _clients;
