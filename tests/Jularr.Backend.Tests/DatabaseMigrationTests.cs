@@ -1907,6 +1907,30 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
         }
 
+        [TestMethod]
+        public async Task AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookIsNotTheEbookMigration_AudioCoversNoBookLanguage_AndAsksForNewWantedStates));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 84).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 501, 1);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 501, 1, 2);
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Books', 3, '/books', FALSE);
+                INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Books', 3, 1, 'books');
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (1, 'book.m4b', 1, now(), 1, now());
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (801, 501);
+                DELETE FROM "WantedStateRequests";
+                """);
+
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null)).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT "WorkListStatusId"::bigint FROM "WorkListEntries" WHERE "Id" = 501"""));
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
