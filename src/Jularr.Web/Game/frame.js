@@ -1,0 +1,265 @@
+// The emulator's side of the play screen (docs/plans/games.md, W1). It runs in a sandboxed frame without an origin: it has no cookie, no storage and no way to the app.
+// The page that frames it hands everything over by message and keeps what comes back (Assets/game-host.js).
+(() => {
+    "use strict";
+
+    // the frame has no origin of its own, but its address has the host's: only a page of the host may frame it
+    const host = new URL(location.href).origin;
+    const limit = 16 * 1024 * 1024;
+    const languages = {
+        af: "af-FR", ar: "ar-AR", bn: "ben-BEN", de: "de-GER", el: "el-GR", es: "es-ES", fa: "fa-AF", hi: "hi-HI", it: "it-IT", ja: "ja-JA",
+        jv: "jv-JV", ko: "ko-KO", pt: "pt-BR", ro: "ro-RO", ru: "ru-RU", tr: "tr-TR", vi: "vi-VN", zh: "zh-CN"
+    };
+
+    // reading them throws here, and EmulatorJS only asks whether they are there
+    for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { value: undefined, configurable: true });
+
+    let emulator;
+    let started = false;
+    let asked = false;
+    // what the page has last seen of the save memory
+    let memory = null;
+    // false while the given save memory is not in the game: nothing is reported then, so it can never overwrite the stored one
+    let trusted = true;
+
+    const send = (kind, data, transfer) => parent.postMessage({ kind, ...data }, host, transfer ?? []);
+    const fail = code => send("error", { code });
+    const same = (left, right) => !!left && left.length === right.length && left.every((value, index) => value === right[index]);
+    const blank = bytes => (bytes[0] === 0 || bytes[0] === 255) && bytes.every(value => value === bytes[0]);
+    const isBytes = value => value instanceof ArrayBuffer && value.byteLength > 0;
+
+    function writeMemory(bytes) {
+        const game = emulator.gameManager;
+        const path = game.getSaveFilePath();
+        if (!path) return false;
+        let folder = "";
+        for (const part of path.split("/").slice(0, -1).filter(Boolean)) {
+            folder += "/" + part;
+            if (!game.FS.analyzePath(folder).exists) game.FS.mkdir(folder);
+        }
+        game.FS.writeFile(path, bytes);
+        game.loadSaveFiles();
+        memory = bytes.slice();
+        return true;
+    }
+
+    function readMemory() {
+        emulator.gameManager.saveSaveFiles();
+        const bytes = emulator.gameManager.getSaveFile(false);
+        return bytes?.length ? bytes.slice() : null;
+    }
+
+    function reportMemory() {
+        if (!started || !trusted) return;
+        try {
+            const bytes = readMemory();
+            if (!bytes || same(memory, bytes)) return;
+            const first = memory === null;
+            memory = bytes;
+            // an untouched memory is no save of the player
+            if (first && blank(bytes)) return;
+            if (bytes.length > limit) return fail("memory");
+            const copy = bytes.slice().buffer;
+            send("memory", { data: copy }, [copy]);
+        } catch {
+            fail("memory");
+        }
+    }
+
+    // A small PNG of the picture, or null: a state is kept without one.
+    async function picture() {
+        try {
+            const png = await Promise.race([emulator.gameManager.screenshot(), new Promise(resolve => setTimeout(resolve, 3000, null))]);
+            if (!png) return null;
+            const image = await createImageBitmap(new Blob([png], { type: "image/png" }));
+            const scale = Math.min(1, 320 / image.width);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+            return blob ? await blob.arrayBuffer() : null;
+        } catch {
+            return null;
+        }
+    }
+
+    async function saveState() {
+        let state;
+        try {
+            state = emulator.gameManager.getState().slice().buffer;
+        } catch {
+            return fail("state");
+        }
+        if (state.byteLength > limit) return fail("state");
+        const image = await picture();
+        send("state", { data: state, picture: image }, image ? [state, image] : [state]);
+    }
+
+    function setVolume(value) {
+        if (typeof value !== "number" || !(value >= 0 && value <= 1)) return;
+        emulator.volume = value;
+        emulator.setVolume(value);
+    }
+
+    function pause(on) {
+        if (on) {
+            emulator.pause();
+            reportMemory();
+        } else {
+            emulator.play();
+        }
+        send("paused", { paused: emulator.paused });
+    }
+
+    // The DS core reads its touch screen from the mouse; a finger on the picture presses, moves and lifts it like one.
+    function touchAsMouse(screen) {
+        let finger = null;
+        const press = (type, touch) => touch.target.dispatchEvent(new MouseEvent(type, {
+            bubbles: true, cancelable: true, view: window, clientX: touch.clientX, clientY: touch.clientY, screenX: touch.screenX, screenY: touch.screenY,
+            button: 0, buttons: type === "mouseup" ? 0 : 1
+        }));
+        const follow = (event, type, ends) => {
+            const touch = [...event.changedTouches].find(item => item.identifier === finger);
+            if (!touch) return;
+            event.preventDefault();
+            press(type, touch);
+            if (ends) finger = null;
+        };
+        screen.addEventListener("touchstart", event => {
+            const touch = event.changedTouches[0];
+            if (finger !== null || !(touch?.target instanceof HTMLCanvasElement)) return;
+            finger = touch.identifier;
+            event.preventDefault();
+            press("mousemove", touch);
+            press("mousedown", touch);
+        }, { passive: false });
+        screen.addEventListener("touchmove", event => follow(event, "mousemove", false), { passive: false });
+        screen.addEventListener("touchend", event => follow(event, "mouseup", true), { passive: false });
+        screen.addEventListener("touchcancel", event => follow(event, "mouseup", true), { passive: false });
+    }
+
+    // The loader makes the emulator and then fetches the core: hooks set here are in place before anything of the game runs.
+    function hook(made, saved) {
+        emulator = made;
+        if (made.failedToStart) return fail("start");
+        const startError = made.startGameError.bind(made);
+        made.startGameError = message => {
+            startError(message);
+            fail("start");
+        };
+        made.on("saveDatabaseLoaded", () => {
+            const run = made.Module.callMain;
+            // callMain loads the ROM and returns before the first frame: the save memory goes in between
+            made.Module.callMain = args => {
+                const result = run.call(made.Module, args);
+                if (saved) {
+                    try {
+                        trusted = writeMemory(saved);
+                    } catch {
+                        trusted = false;
+                    }
+                    if (!trusted) fail("memory");
+                }
+                return result;
+            };
+        });
+        made.on("start", () => {
+            started = true;
+            if (!saved) {
+                try {
+                    memory = readMemory();
+                } catch {
+                    memory = null;
+                }
+            }
+            setInterval(() => { if (!emulator.paused) reportMemory(); }, 5000);
+            send("started", {});
+        });
+    }
+
+    function start(message) {
+        const { rom, fileName, core, language, options } = message;
+        if (asked || !isBytes(rom) || typeof fileName !== "string" || typeof core !== "string" || !/^[A-Za-z0-9_]{1,32}$/.test(core)) return fail("load");
+        const saved = isBytes(message.memory) && message.memory.byteLength <= limit ? new Uint8Array(message.memory) : null;
+        if (message.memory && !saved) return fail("load");
+        asked = true;
+
+        // the name carries the extension, from which some cores know the system
+        const name = fileName.split(/[\\/]/).pop().slice(-200) || "game";
+        const volume = options?.volume;
+        let made;
+        Object.defineProperty(window, "EJS_emulator", { configurable: true, get: () => made, set: value => { made = value; hook(value, saved); } });
+        Object.assign(window, {
+            EJS_player: "#game",
+            EJS_core: core,
+            EJS_gameUrl: URL.createObjectURL(new Blob([rom])),
+            EJS_gameName: name,
+            EJS_pathtodata: "/emulator/data/",
+            EJS_language: languages[String(language ?? "").split("-")[0].toLowerCase()] ?? "en-US",
+            EJS_disableAutoLang: false,
+            EJS_startOnLoaded: true,
+            EJS_disableDatabases: true,
+            EJS_disableLocalStorage: true,
+            EJS_volume: typeof volume === "number" && volume >= 0 && volume <= 1 ? volume : 0.5,
+            EJS_backgroundColor: "#000",
+            // Jularr's page brings the buttons; the save memory is read by this script
+            EJS_defaultOptions: { "save-save-interval": "0", "virtual-gamepad": "disabled" }
+        });
+        const loader = document.createElement("script");
+        loader.src = "/emulator/data/loader.js";
+        loader.addEventListener("error", () => fail("load"));
+        document.body.append(loader);
+        if (core === "melonds") touchAsMouse(document.querySelector("#game"));
+    }
+
+    const commands = {
+        pause: () => pause(true),
+        resume: () => pause(false),
+        "save-state": () => saveState(),
+        "load-state": message => {
+            if (!isBytes(message.data) || message.data.byteLength > limit) return fail("load-state");
+            emulator.gameManager.loadState(new Uint8Array(message.data));
+        },
+        "restore-memory": message => {
+            if (!isBytes(message.data) || message.data.byteLength > limit) return fail("memory");
+            trusted = writeMemory(new Uint8Array(message.data));
+            if (!trusted) fail("memory");
+        },
+        volume: message => setVolume(message.volume),
+        "fast-forward": message => {
+            emulator.isFastForward = message.on === true;
+            emulator.gameManager.toggleFastForward(emulator.isFastForward ? 1 : 0);
+        },
+        "button-down": message => press(message.button, true),
+        "button-up": message => press(message.button, false)
+    };
+
+    // EmulatorJS numbers the buttons 0 to 15; 16 to 23 are the stick directions, which take the full value
+    function press(button, down) {
+        if (!Number.isInteger(button) || button < 0 || button > 29) return;
+        emulator.gameManager.simulateInput(0, button, down ? (button >= 16 && button <= 23 ? 0x7fff : 1) : 0);
+    }
+
+    addEventListener("message", async event => {
+        if (event.source !== parent || event.origin !== host) return;
+        const message = event.data;
+        if (!message || typeof message.kind !== "string") return;
+        if (message.kind === "start") return start(message);
+        if (message.kind === "end") {
+            if (started) {
+                reportMemory();
+                emulator.pause();
+            }
+            return send("paused", { paused: true, ended: true });
+        }
+        if (!started || !Object.hasOwn(commands, message.kind)) return;
+        try {
+            await commands[message.kind](message);
+        } catch {
+            fail({ "save-state": "state", "load-state": "load-state", "restore-memory": "memory" }[message.kind] ?? "command");
+        }
+    });
+
+    send("ready", {});
+})();

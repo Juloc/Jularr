@@ -72,6 +72,26 @@ public static class GameFrame
             ctx.Response.Headers.XFrameOptions = "SAMEORIGIN";
             return Answer(ctx, document, "text/html; charset=utf-8");
         }).ExcludeFromDescription();
+
+        var script = Script();
+        var scriptTag = $"\"{Convert.ToHexStringLower(SHA256.HashData(script))[..16]}\"";
+        app.MapMethods("/game-frame.js", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
+        {
+            // not under /a/: the files there are for this origin only, and the frame has none
+            AllowFrame(ctx);
+            ctx.Response.Headers.ETag = scriptTag;
+            if (ctx.Request.Headers.IfNoneMatch != scriptTag) return Answer(ctx, script, "text/javascript; charset=utf-8");
+            ctx.Response.StatusCode = StatusCodes.Status304NotModified;
+            return Task.CompletedTask;
+        }).ExcludeFromDescription();
+    }
+
+    private static byte[] Script()
+    {
+        using var stream = typeof(GameFrame).Assembly.GetManifestResourceStream("frame/game-frame.js")!;
+        using var bytes = new MemoryStream();
+        stream.CopyTo(bytes);
+        return bytes.ToArray();
     }
 
     private static Task Answer(HttpContext ctx, byte[] body, string type)

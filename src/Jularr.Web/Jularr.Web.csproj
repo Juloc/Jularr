@@ -12,6 +12,10 @@
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the script of the emulator frame, served by GameFrame itself (the frame has no origin, so it cannot read the files under /a/) -->
+    <EmbeddedResource Include="Game\frame.js" LogicalName="frame/game-frame.js" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- the app id and schema the old host shares (one source file, so neither host references the other) -->
     <Compile Include="..\Shared\BaseHostIdentity.cs" Link="BaseHostIdentity.cs" />
   </ItemGroup>
