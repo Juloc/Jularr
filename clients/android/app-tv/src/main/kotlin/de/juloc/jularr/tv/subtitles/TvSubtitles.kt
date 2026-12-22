@@ -1,11 +1,13 @@
 package de.juloc.jularr.tv.subtitles
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.IntSize
+import androidx.media3.common.util.UnstableApi
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
@@ -32,6 +34,7 @@ private const val TIMING_REST_MS = 900L
  * The subtitles of one video: which tracks show, their timing, their look and the search. The film is never reopened
  * for any of it. Main thread only.
  */
+@OptIn(UnstableApi::class)
 internal class TvSubtitles(
     context: Context,
     player: JularrMedia3Player,
