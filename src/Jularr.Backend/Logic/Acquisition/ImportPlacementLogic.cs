@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Logic.Library;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Data.Storage;
@@ -72,7 +73,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
             if (mediaType == MediaType.Music)
             {
-                return PlanMusic(title, year, author, files, trackCount, tags ?? new Dictionary<string, AudioTags>(), patterns, known);
+                return PlanMusic(title, year, author, files, episodes ?? [], tags ?? new Dictionary<string, AudioTags>(), patterns, known);
             }
 
             if (mediaType == MediaType.Game)
@@ -413,9 +414,9 @@ namespace Jularr.Backend.Logic.Acquisition
                 .Select(path => new ImportFileProposal(path, null, null, null, null, reasonOf.GetValueOrDefault(path) ?? (takenPaths.Contains(path) ? null : UnplacedFile.Extension)))];
         }
 
-        // Tracks keep their tagged disc and track order, else the release's natural order, and land on their units only when the album's track count matches.
-        // A tagged title names the file; the artist names the folder.
-        private static IReadOnlyList<ImportPlacementData> PlanMusic(string title, int? year, string? artist, IReadOnlyList<StorageFile> files, int trackCount,
+        // Tracks keep their tagged disc and track order, else the release's natural order. A track that names one of the album's songs (their ParentNumber is the disc) lands on it and
+        // takes its disc and number. A tagged title names the file; the artist names the folder.
+        private static IReadOnlyList<ImportPlacementData> PlanMusic(string title, int? year, string? artist, IReadOnlyList<StorageFile> files, IReadOnlyList<TargetUnit> units,
             IReadOnlyDictionary<string, AudioTags> tags, NamingSet patterns, NamingValues? known)
         {
             var tracks = files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio)
@@ -426,14 +427,21 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             var numbered = tracks.All(file => Path.GetFileName(file.RelativePath) is { Length: > 0 } name && char.IsAsciiDigit(name[0]));
-            var units = tracks.Length == trackCount;
+            var songs = units.Select(unit => new MusicSongData(unit.Number, unit.ParentNumber, unit.Title)).ToArray();
+            var positions = MusicTrackMatching.Positions(songs);
+            var bound = MusicTrackMatching.Match(songs, [.. tracks.Select(file => (file.RelativePath, Tags: tags.GetValueOrDefault(file.RelativePath)))
+                .Select(file => new MusicFileClaim(file.RelativePath, file.Tags?.Disc, file.Tags?.Track, file.Tags?.Title))], sharesSongs: false);
+            var discCount = positions.Values.Select(position => position.Disc).Concat(tracks.Select(track => tags.GetValueOrDefault(track.RelativePath)?.Disc ?? 1)).DefaultIfEmpty(1).Max();
             var placements = new List<ImportPlacementData>();
             for (var index = 0; index < tracks.Length; index++)
             {
                 var stem = Path.GetFileNameWithoutExtension(tracks[index].RelativePath);
                 var name = tags.GetValueOrDefault(tracks[index].RelativePath)?.Title is { } tagged ? LibraryNaming.SafeName(tagged)
                     : (numbered ? TrackNumber().Replace(stem, "") : stem).Trim(' ', '-', '.', '_');
-                AddGroup(placements, files, tracks[index], NamingPattern.Apply(patterns.Pattern(MediaType.Music, null), Values(MediaType.Music, null, title, year, tracks[index], patterns, known) with { Artist = artist, Track = tags.GetValueOrDefault(tracks[index].RelativePath)?.Track ?? index + 1, TrackTitle = name.Length > 0 ? name : "Track " + (index + 1), Disc = tags.GetValueOrDefault(tracks[index].RelativePath)?.Disc ?? 1, DiscCount = tracks.Select(track => tags.GetValueOrDefault(track.RelativePath)?.Disc ?? 1).Max() }), units ? WorkUnitType.Track : null, units ? index + 1 : null, null);
+                int? song = bound.TryGetValue(tracks[index].RelativePath, out var number) ? number : null;
+                var tag = tags.GetValueOrDefault(tracks[index].RelativePath);
+                var (disc, track) = song is { } unit ? positions[unit] : (tag?.Disc ?? 1, tag?.Track ?? index + 1);
+                AddGroup(placements, files, tracks[index], NamingPattern.Apply(patterns.Pattern(MediaType.Music, null), Values(MediaType.Music, null, title, year, tracks[index], patterns, known) with { Artist = artist, Track = track, TrackTitle = name.Length > 0 ? name : "Track " + (index + 1), Disc = disc, DiscCount = discCount }), song is null ? null : WorkUnitType.Track, song, null);
             }
 
             return placements;

@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 
 namespace Jularr.Backend.Logic.Library
@@ -33,7 +34,70 @@ namespace Jularr.Backend.Logic.Library
             return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
         }
 
-        // The albums Jularr already has, with their number of tracks.
+        // Files that were assigned to an album without a song, by Jularr itself: what a person assigned stays where it is.
+        public static Task<IReadOnlyList<StoredFileCandidateData>> ReadFilesWithoutSongAsync(this LogicContext ctx, StoredFileCursorData cursor, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    file."Id",
+                    file."RelativePath",
+                    file."SizeBytes",
+                    file."ModifiedAt",
+                    asset."WorkId"
+                FROM
+                    "StoredFiles" AS file
+                    JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+                    JOIN "Works" AS work ON work."Id" = asset."WorkId"
+                WHERE
+                    file."LibraryRootId" = @LibraryRootId
+                    AND file."Id" > @AfterId
+                    AND file."MissingSince" IS NULL
+                    AND NOT file."IsSubtitle"
+                    AND work."MediaTypeId" = 6
+                    AND asset."WorkUnitId" IS NULL
+                    AND NOT asset."IsProtected"
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "ActivityEvents" AS event
+                        WHERE
+                            event."StoredFileId" = file."Id"
+                            AND event."ActivityEventTypeId" = 7
+                    )
+                ORDER BY
+                    file."Id"
+                LIMIT 100;
+                """;
+            sql.Parameters.Add(cursor);
+            return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+        }
+
+        public static Task<IReadOnlyList<MusicSongData>> ReadMusicSongsAsync(this LogicContext ctx, WorkIdData work, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    unit."Number"::integer AS "Number",
+                    unit."DiscNumber"::integer AS "Disc",
+                    unit."Title"
+                FROM
+                    "WorkUnits" AS unit
+                WHERE
+                    unit."WorkId" = @Id
+                    AND unit."WorkUnitTypeId" = 5
+                    AND unit."Number" = trunc(unit."Number")
+                ORDER BY
+                    unit."Number";
+                """;
+            sql.Parameters.Add(work);
+            return ctx.ReadSql.ReadListAsync<MusicSongData>(sql, ct);
+        }
+
+        // The albums Jularr already has.
         public static Task<IReadOnlyList<MusicAlbumMatchData>> ReadMusicAlbumsAsync(this LogicContext ctx, MusicAlbumLookupData lookup, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -41,16 +105,7 @@ namespace Jularr.Backend.Logic.Library
                 """
                 SELECT
                     identity."Value" AS "ExternalId",
-                    identity."WorkId",
-                    (
-                        SELECT
-                            count(*)::integer
-                        FROM
-                            "WorkUnits" AS unit
-                        WHERE
-                            unit."WorkId" = identity."WorkId"
-                            AND unit."WorkUnitTypeId" = 5
-                    ) AS "TrackCount"
+                    identity."WorkId"
                 FROM
                     "WorkExternalIdentities" AS identity
                     JOIN "Works" AS work ON work."Id" = identity."WorkId"
