@@ -67,6 +67,11 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                     AND (NOT @OnlyUnmatched OR file."MediaAssetId" IS NULL)
                     AND NOT file."IsSubtitle"
                     AND (@Presence = 0 OR (@Presence = 1) = (file."MissingSince" IS NULL))
+                    AND (cardinality(@LibraryRootIds::bigint[]) = 0 OR file."LibraryRootId" = ANY(@LibraryRootIds::bigint[]))
+                    AND (cardinality(@LibraryFileStateTypeIds::smallint[]) = 0
+                        OR 1 = ANY(@LibraryFileStateTypeIds::smallint[]) AND file."MissingSince" IS NULL
+                        OR 2 = ANY(@LibraryFileStateTypeIds::smallint[]) AND file."MissingSince" IS NOT NULL
+                        OR 3 = ANY(@LibraryFileStateTypeIds::smallint[]) AND file."MediaAssetId" IS NULL)
                     AND (@Search::varchar IS NULL OR file."RelativePath" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
                         OR work."CanonicalTitle" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
                 ORDER BY
@@ -75,7 +80,8 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                 LIMIT @PageSize
                 OFFSET @Offset;
                 """;
-            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched, Parameters.Search, Parameters.Presence));
+            sql.Parameters.Add(new LibraryFileFilterData(Parameters.LibraryRootId, Parameters.OnlyUnmatched, Parameters.Search, Parameters.Presence, Parameters.LibraryRootIds,
+                Parameters.LibraryFileStateTypeIds));
             sql.Page = Page;
             var rows = await Context.ReadSql.ReadPageAsync<LibraryFileRowData>(sql, CancellationToken);
 
