@@ -33,7 +33,7 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 - **People:** the narrators as `WorkPeople` of the edition, role `Narrator`; in an audio play `Credit` is the figure.
 - **Asset:** one `MediaAssets` row (type Audio) is one whole audiobook, for the work or for one volume. All its files belong to it: `StoredFiles.PartNumber` (1, 2, 3 …) and `PartTitle`. One M4B is an audiobook with one part.
 - **Chapters:** the chapters inside the files, moved by the length of the parts before; a part without chapters is one chapter with its title. Computed when read, never stored twice.
-- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Lichtspiel adds chapters) is unfinished again and goes on there. A part is completed only as a part (the place moves to the next); a completed audiobook played again stays completed within its first and last minute. With a part of unknown length the whole length stays unknown and such a part counts as nothing.
+- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there. A part is completed only as a part (the place moves to the next); a completed audiobook played again stays completed within its first and last minute. With a part of unknown length the whole length stays unknown and such a part counts as nothing.
 - **Cover:** the picture in the first part, else the work's poster. It is kept in the existing cover cache, with its widths and its limits.
 
 ## Which files belong together
@@ -44,7 +44,7 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 4. The book: the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books.
 5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays.
 
-## The contract with Lichtspiel (and any other tool)
+## The contract with Novel Studio (and any other tool)
 
 Layout: `<book library>/<book title>/<volume>/<file>`; the volume folder only for a book with volumes.
 
@@ -61,7 +61,7 @@ Layout: `<book library>/<book title>/<volume>/<file>`; the volume folder only fo
 | Audio play | `©gen` = `Hörspiel`, `Audio play`, `Audio drama` or `Radio play` | `TCON` | for an audio play |
 | Narrators, separated by `;`, the figure in brackets: `Anna (Erzählerin); Ben (Kai)` | `©nrt`, else `©wrt` | `TXXX:NARRATOR`, else `TCOM` | wanted |
 | Language | language of the audio stream, else `----:com.apple.iTunes:LANGUAGE` | `TLAN` | wanted |
-| Publisher ("Lichtspiel") | `----:com.apple.iTunes:PUBLISHER`, else `©pub` | `TPUB` | wanted |
+| Publisher ("Novel Studio") | `----:com.apple.iTunes:PUBLISHER`, else `©pub` | `TPUB` | wanted |
 | Year | `©day` | `TDRC` | wanted |
 | Volume, when the title does not say it | `----:com.apple.iTunes:VOLUME` or `SERIES-PART` | `TXXX:VOLUME` or `SERIES-PART` | no |
 | Surest match | `----:com.apple.iTunes:ISBN`, `ANILIST_ID` | `TXXX:ISBN`, `TXXX:ANILIST_ID` | wanted |
@@ -98,10 +98,9 @@ Each is a branch from `dev`, under about 500 changed lines, with its tests, merg
 | 11 | TV: listening on the book page, player with cover and chapters | yes |
 | 12 | Search and requests: category 3030, judging by language, narrator and unabridged, import of parts, LibriVox as a free source | yes |
 
-Not planned: making audio (Lichtspiel does that), protected files (AAX), podcasts.
+Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.
 
-## Decisions for the owner
+## Decisions
 
-1. The look of the player and the bar (slice 7).
-2. Where audiobooks stand: only on the book's page, or with a menu entry "Hörbücher" of their own.
-3. Whether a wanted book also means its audiobook; the plan says no.
+- 2026-12-22, the owner: the look of the second pictures and the menu entry "Hörbücher" (see [music.md](music.md), which shares player and bar).
+- Open: whether a wanted book also means its audiobook; the plan says no, the request asks for e-book, audiobook or both.

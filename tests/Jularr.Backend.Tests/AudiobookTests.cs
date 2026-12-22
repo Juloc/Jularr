@@ -89,7 +89,11 @@ namespace Jularr.Backend.Tests
             using var storage = new TemporaryDirectory();
             await using var host = await LibraryTests.CreateHostAsync(storage.Path);
             var files = await SeedAsync(host, "1.mp3");
+            // The catalog's author is there first: her person becomes the narrator too, and stays when the refresh replaces the author's row.
+            var author = WorkPeopleLogic.Data(10, "tmdb", WorkPeopleLogic.Rows([new ProviderPerson(null, "Ann Lee", ProviderPerson.Author)]));
+            await InTransactionAsync(host, async ctx => { await ctx.SaveWorkPeopleAsync(author, default); return 0; });
             await SaveAsync(host, Data(files, narrators: [new("Ann Lee", null)]));
+            Assert.AreEqual(1L, await host.ScalarAsync("""SELECT count(*) FROM "People" """));
             // An edition without audio is the catalog's to replace.
             await host.Fixture.RunSqlAsync("""INSERT INTO "WorkEditions" ("WorkId", "LanguageCode", "EditionFormatId") VALUES (10, 'en', 3)""");
 
