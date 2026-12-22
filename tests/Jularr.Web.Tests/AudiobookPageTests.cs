@@ -43,7 +43,8 @@ public sealed class AudiobookPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/audiobooks/300", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Das Beispielbuch", body);
-        Assert.Contains("Alex Autorin · gelesen von Sam Sprecher", body);
+        // the reader stands on the second line of a wide screen only; a phone shows the author alone
+        Assert.Contains("Alex Autorin<span class=\"cover-head-wide\"> · gelesen von Sam Sprecher</span>", body);
         Assert.Contains("Weiterhören · Kapitel 2", body);
         Assert.Contains("data-listen=\"300\"", body);
         Assert.Contains("Abreise", body);

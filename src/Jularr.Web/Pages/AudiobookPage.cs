@@ -91,14 +91,16 @@ public sealed class AudiobookPage(BaseSessionBridge bridge, ReadAudiobookV1 read
     {
         var book = detail.Audiobook;
         var tags = new List<string> { h.Plain(book.Format == EditionFormat.AudioPlay ? "listen.kind.play" : "listen.kind.book") };
-        if ((book.ReleaseYear ?? _work?.ReleaseYear) is { } year) tags.Add(year.ToString(CultureInfo.InvariantCulture));
-        if (_work?.Genres?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is [var genre, ..]) tags.Add(genre);
+        // a phone keeps one line: kind, language and length; year and genre are for a wide screen
+        var wide = new List<string>();
+        if ((book.ReleaseYear ?? _work?.ReleaseYear) is { } year) wide.Add(year.ToString(CultureInfo.InvariantCulture));
+        if (_work?.Genres?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) is [var genre, ..]) wide.Add(genre);
+        tags.AddRange(wide);
         if (LanguageLabel.Name(book.LanguageCode) is { } language) tags.Add(language);
         if (book.TotalDurationMs is { } total) tags.Add(Length(ref h, total));
 
-        var sub = new List<string>();
-        if (detail.Book.Authors.Count > 0) sub.Add(string.Join(", ", detail.Book.Authors));
-        if (book.Narrators.Count > 0) sub.Add(h.Plain("listen.read_by").Replace("{names}", Narrators(book), StringComparison.Ordinal));
+        var authors = string.Join(", ", detail.Book.Authors);
+        var readBy = book.Narrators.Count > 0 ? h.Plain("listen.read_by").Replace("{names}", Narrators(book), StringComparison.Ordinal) : null;
 
         var at = CurrentChapter(detail);
         var play = book.PositionMs is > 0 && !book.IsCompleted && at >= 0
@@ -107,7 +109,7 @@ public sealed class AudiobookPage(BaseSessionBridge bridge, ReadAudiobookV1 read
         var actions = new List<IComponent> { play };
         if (_readAsset is { } asset) actions.Add(new LinkButton("/Read/" + asset.ToString(CultureInfo.InvariantCulture), "listen.read", ButtonKind.Neutral) { IconName = Ic.Book, Size = ButtonSize.Large, Rel = "external" });
 
-        new CoverHead(Cover(book.CoverUrl), book.Title) { BackHref = "/calendar", Sub = string.Join(" · ", sub), Tags = tags, Text = _work?.Overview, Actions = actions }.Write(ref h);
+        new CoverHead(Cover(book.CoverUrl), book.Title) { BackHref = "/calendar", Sub = authors, SubWide = readBy is null ? null : authors.Length > 0 ? " · " + readBy : readBy, Tags = tags, WideTags = wide, Text = _work?.Overview, Actions = actions }.Write(ref h);
     });
 
     // ---- the chapters ----
