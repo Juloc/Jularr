@@ -195,13 +195,9 @@ namespace Jularr.Backend.Service.User.Music.V1
             {
                 MusicSongOrder.Artist => """lower(album."Artists") NULLS LAST, lower(album."Title"), album."WorkId", unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
                 MusicSongOrder.Album => """lower(album."Title"), album."WorkId", unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
-                MusicSongOrder.Newest => """added."AddedAt" DESC, album."WorkId" DESC, unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
+                MusicSongOrder.Newest => """present."AddedAt" DESC, album."WorkId" DESC, unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
                 _ => """lower(unit."Title") NULLS LAST, unit."Id" """
             };
-            // Only the order by arrival needs the time of each song's file.
-            var present = order == MusicSongOrder.Newest
-                ? """JOIN LATERAL (SELECT min(file."CreatedAt") AS "AddedAt" FROM "MediaAssets" AS asset JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle" WHERE asset."WorkId" = unit."WorkId" AND asset."WorkUnitId" = unit."Id" AND asset."MediaAssetTypeId" = 2) AS added ON added."AddedAt" IS NOT NULL"""
-                : "";
             var search = searched
                 ? $"""AND ({MusicLibrarySql.Contains("""unit."Title" """)} OR {MusicLibrarySql.Contains("""album."Title" """)} OR {MusicLibrarySql.Contains("""album."Artists" """)})"""
                 : "";
@@ -215,17 +211,30 @@ namespace Jularr.Backend.Service.User.Music.V1
                         "ProfileWorks" AS visible
                     WHERE
                         {MusicLibrarySql.Visible}
+                ), present AS MATERIALIZED (
+                    -- Every song with a file in one pass; asking for each song alone is slow with many of them.
+                    SELECT
+                        asset."WorkUnitId",
+                        min(file."CreatedAt") AS "AddedAt"
+                    FROM
+                        "MediaAssets" AS asset
+                        JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                    WHERE
+                        asset."MediaAssetTypeId" = 2
+                        AND asset."WorkUnitId" IS NOT NULL
+                    GROUP BY
+                        asset."WorkUnitId"
                 )
                 SELECT
                     unit."Id" AS "WorkUnitId",
                     0::bigint AS "ItemId",
                     row_number() OVER (ORDER BY {sorted}) AS "Place"
                 FROM
-                    album
-                    JOIN "WorkUnits" AS unit ON unit."WorkId" = album."WorkId" AND unit."WorkUnitTypeId" = 5
-                    {present}
+                    present
+                    JOIN "WorkUnits" AS unit ON unit."Id" = present."WorkUnitId" AND unit."WorkUnitTypeId" = 5
+                    JOIN album ON album."WorkId" = unit."WorkId"
                 WHERE
-                    {(order == MusicSongOrder.Newest ? "TRUE" : $"EXISTS ({MusicQueueLogic.PresentFile})")}
+                    TRUE
                     {search}
                 ORDER BY
                     "Place"

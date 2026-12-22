@@ -96,4 +96,10 @@ Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 wi
 ## Decisions
 
 - 2026-12-22, the owner: the look is that of the second pictures (chapters and songs as a calm list, a sheet of buttons for the sleep timer, the page head of the details page, one bar at the bottom while something plays: joined with the menu on a phone, with the cover's ring as progress; a wide player bar on a computer). Audiobooks have a menu entry of their own between books and music, as drawn.
-- Open: whether following an artist fetches new albums at once or proposes them (proposed: propose, with a switch per artist), and whether fanart.tv is asked for artist pictures besides Wikimedia (proposed: Wikimedia only at first).
+- 2026-12-22, the owner: following an artist only proposes new albums, it does not load them; a switch per artist can load them at once.
+- 2026-12-22, the owner: artist pictures come from Wikimedia and, in addition, from fanart.tv; the key is his own and he enters it in Jularr.
+- 2026-12-22, the owner: new albums of followed artists show as a row "Neu von deinen Künstlern" on the music page and as a notification at the bell.
+- 2026-12-22, the owner: audio play series and audiobook authors can be followed the same way (only proposing, with a switch to load at once), after following artists.
+- 2026-12-22, the owner: after the pages comes administration first (assign files by hand, choose the edition).
+- 2026-12-22, the owner: all four extras are wanted, last: gapless playback, lyrics, even loudness, a mix from the own library.
+- 2026-12-22, the owner: the request dialog of a book shows two cards, e-book and audiobook, each switched on or off, both on means both; e-book is preselected.
