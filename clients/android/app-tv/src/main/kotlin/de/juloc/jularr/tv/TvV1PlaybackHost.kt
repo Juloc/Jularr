@@ -65,10 +65,12 @@ import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.core.player.JularrPlaybackMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -219,12 +221,16 @@ internal fun TvV1PlaybackHost(
             if (audioSync != null && sync.shown.isNeutral) forgetSync(api, mediaAssetId)
             // The same video may just have been left: its position must be on the server before it is read.
             TvPlaybackSaves.await(mediaAssetId)
-            TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
+            // The codec list and the failed files take a while on a slow TV.
+            val capabilities = withContext(Dispatchers.IO) {
+                TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
+                TvV1PlaybackCapabilities.read()
+            }
             val current = retryWhileStorageWaking(
                 start = {
                     api.start(
                         mediaAssetId,
-                        TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.excluded(mediaAssetId)),
+                        TvV1PlaybackFallback.without(capabilities, TvV1PlaybackFallback.excluded(mediaAssetId)),
                         audioStreamIndex,
                         audioSync,
                         quality,
@@ -610,8 +616,8 @@ internal fun TvV1PlaybackHost(
                 val configuration = if (track == null) null else {
                     val vtt = extras.subtitleVtt(mediaAssetId, track.key)
                     val file = File.createTempFile("jularr-tv-sub-$mediaAssetId-", ".vtt", context.cacheDir)
-                    file.writeText(vtt, Charsets.UTF_8)
                     subtitleFiles.add(file)
+                    withContext(Dispatchers.IO) { file.writeText(vtt, Charsets.UTF_8) }
                     MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
                         .setMimeType(MimeTypes.TEXT_VTT)
                         .setId(SUBTITLE_ID)
