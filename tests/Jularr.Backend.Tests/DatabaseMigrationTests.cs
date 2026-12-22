@@ -111,6 +111,8 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "Username", "ProtectedPassword")
                 VALUES (902, 'qBit', 9, 'https://qbit.example.test', 'test-user', '\x03'::bytea);
                 """);
+            await ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "DownloadCategory" = 'movies', "RemotePath" = '/downloads', "LocalPath" = '/media', "RemovesCompleted" = FALSE WHERE "Id" = 902""");
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "DownloadCategory" = 'movies' WHERE "Id" = 901"""));
             await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "AcquisitionConnectionTypeId" = 1 WHERE "Id" = 902"""));
             Assert.AreEqual(DatabaseBaseline.CurrentVersion, await ScalarAsync(cs, """SELECT max("Version") FROM "DatabaseSchemaVersions";"""));
         }

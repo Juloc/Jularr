@@ -108,6 +108,53 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task QbittorrentConnection_KeepsItsCategoryAndFolderMapping_AndAsksForTheFolderWithTheStoredPassword()
+        {
+            const string Route = "/api/v1/admin/acquisition/connections";
+            using var storage = new TemporaryDirectory();
+            var client = new QbittorrentLoginHandler();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services =>
+                services.AddHttpClient<Jularr.Integrations.Logic.Qbittorrent.QbittorrentClient>().ConfigurePrimaryHttpMessageHandler(() => client));
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Acquisition'");
+
+            SaveAcquisitionConnectionDataV1 Connection(string name, string? password) =>
+                new(name, AcquisitionConnectionType.Qbittorrent, "https://qbit.example.test", null, true, 50, [], "movies", null, storage.Path,
+                    username: "test-user", password: password, removesCompleted: false);
+
+            using var created = await host.SendAsync(HttpMethod.Post, Route, Connection("qBit", "first-password"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var route = Route + "/" + (await created.Content.ReadFromJsonAsync<CreateAcquisitionConnectionResultV1>())!.Id;
+
+            using var renamed = await host.SendAsync(HttpMethod.Put, route, Connection("Renamed", null));
+            Assert.AreEqual(HttpStatusCode.OK, renamed.StatusCode, await renamed.Content.ReadAsStringAsync());
+            using var read = await host.SendAsync(HttpMethod.Get, route);
+            Assert.AreEqual("/downloads/torrents", (await read.Content.ReadFromJsonAsync<AcquisitionConnectionDetailsV1>())!.RemotePath);
+            Assert.AreEqual("movies", await host.ScalarAsync("SELECT \"DownloadCategory\" FROM \"AcquisitionConnections\""));
+        }
+
+        // Answers like a qBittorrent that only lets the right login in.
+        private sealed class QbittorrentLoginHandler : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                if (request.RequestUri!.AbsolutePath == "/api/v2/auth/login")
+                {
+                    var login = new HttpResponseMessage(HttpStatusCode.OK);
+                    if (await request.Content!.ReadAsStringAsync(cancellationToken) == "username=test-user&password=first-password")
+                    {
+                        login.Headers.Add("Set-Cookie", "SID=session; path=/; HttpOnly");
+                    }
+
+                    return login;
+                }
+
+                return request.RequestUri.AbsolutePath == "/api/v2/app/preferences" && request.Headers.Contains("Cookie")
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"save_path":"/downloads/torrents"}""") }
+                    : new HttpResponseMessage(HttpStatusCode.Forbidden);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false, false)]
         [DataRow(true, false)]
         [DataRow(false, true)]

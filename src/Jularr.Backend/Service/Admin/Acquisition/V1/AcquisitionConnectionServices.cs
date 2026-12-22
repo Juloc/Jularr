@@ -233,9 +233,10 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 return null;
             }
 
-            // Only a SAB connection with a stored secret needs its previous protected key.
+            // Only a download client that keeps its stored secret needs the previous protected one.
             AcquisitionConnectionData? stored = null;
-            if (Data.AcquisitionConnectionTypeId == AcquisitionConnectionType.Sabnzbd && Data.ApiKey is null)
+            if (Data.AcquisitionConnectionTypeId == AcquisitionConnectionType.Sabnzbd && Data.ApiKey is null
+                || Data.AcquisitionConnectionTypeId == AcquisitionConnectionType.Qbittorrent && Data.Password is null)
             {
                 stored = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadSql.ReadRequiredAsync<AcquisitionConnectionData>(
                     AcquisitionConnectionLogic.ReadAcquisitionConnectionStatement(Parameters.AcquisitionConnectionId), ct), CancellationToken, SqlAccessMode.ReadOnly);
@@ -437,8 +438,8 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 try
                 {
                     var path = await qbittorrent.GetDefaultSavePathAsync(new QbittorrentConnection(data.BaseUrl, data.Username,
-                        data.Password ?? (stored is { AcquisitionConnectionTypeId: AcquisitionConnectionType.Qbittorrent }
-                            ? Unprotect(protector, stored.ProtectedPassword) : null)), ct);
+                        data.Password ?? (stored is { AcquisitionConnectionTypeId: AcquisitionConnectionType.Qbittorrent, ProtectedPassword: { } secret }
+                            ? Unprotect(protector, secret) : null)), ct);
                     if (path is null) throw new ServiceUnavailableException("acquisition_unavailable");
                     return path;
                 }
