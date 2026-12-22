@@ -291,7 +291,7 @@
     <string name="mobile_state_not_allowed">This account may not see this</string>
     <string name="mobile_statistics_empty">Nothing watched in this time</string>
     <string name="mobile_statistics_episodes">Episodes</string>
-    <string name="mobile_statistics_hours">%1$d h %2$d</string>
+    <string name="mobile_statistics_hours">%1$d h %2$d min</string>
     <string name="mobile_statistics_minutes">%1$d min</string>
     <string name="mobile_statistics_month">Month</string>
     <string name="mobile_statistics_top">Watched the most</string>

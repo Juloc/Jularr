@@ -4,8 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,7 +20,12 @@ import de.juloc.jularr.phone.ui.BackButton
 import de.juloc.jularr.phone.ui.MessageState
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.PictureUnderStatusBar
+import de.juloc.jularr.phone.ui.StatusScrim
+import de.juloc.jularr.phone.ui.bottomBarHeight
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.rememberScrolled
+import de.juloc.jularr.phone.ui.sideBarsPadding
 
 internal class DetailsCallbacks(
     val onBack: () -> Unit,
@@ -59,12 +64,23 @@ internal fun DetailsScreen(state: DetailsState, remembered: Boolean, callbacks: 
                 DetailsSkeleton()
                 BackButton(callbacks.onBack)
             }
-            else -> LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                item(key = "head", contentType = "head") {
-                    DetailsHeadView(state, head, remembered, callbacks) { sheet = it }
+            else -> {
+                val list = rememberLazyListState()
+                val scrolled = rememberScrolled(list)
+                PictureUnderStatusBar(head.backdropUrl != null && !scrolled)
+                LazyColumn(
+                    Modifier.fillMaxSize().sideBarsPadding(), list,
+                    contentPadding = PaddingValues(bottom = 24.dp + bottomBarHeight()),
+                ) {
+                    item(key = "head", contentType = "head") {
+                        DetailsHeadView(state, head, remembered, callbacks) { sheet = it }
+                    }
+                    episodes(state, callbacks) { sheet = DetailsSheet.Season }
+                    castAndRelated(state, callbacks)
                 }
-                episodes(state, callbacks) { sheet = DetailsSheet.Season }
-                castAndRelated(state, callbacks)
+                StatusScrim(scrolled)
+                // Over the list, so the way back stays while the page scrolls.
+                BackButton(callbacks.onBack, onPicture = true)
             }
         }
     }

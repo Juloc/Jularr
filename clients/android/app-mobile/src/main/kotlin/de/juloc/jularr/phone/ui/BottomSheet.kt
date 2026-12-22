@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +41,8 @@ internal fun BottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope
         containerColor = colors.sheet,
         contentColor = colors.text,
         scrimColor = Color(0x99000000),
+        // The sheet has its own window: the dimmed page is dark at the top, the sheet itself reaches the bottom.
+        properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = false, isAppearanceLightNavigationBars = colors.light),
         dragHandle = {
             Box(
                 Modifier.padding(top = 12.dp, bottom = 16.dp).size(36.dp, 4.dp).clip(CircleShape)

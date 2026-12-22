@@ -5,6 +5,7 @@ import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
 import de.juloc.jularr.core.api.tvlegacy.TvV1LegacyFeaturesClient
 import de.juloc.jularr.core.app.details.DetailsRepository
+import de.juloc.jularr.core.app.home.HomeData
 import de.juloc.jularr.core.app.home.HomeRepository
 import de.juloc.jularr.core.app.home.HomeSnapshotStore
 import de.juloc.jularr.core.app.library.LibraryRepository
@@ -17,11 +18,11 @@ import de.juloc.jularr.core.app.watchlist.WatchlistRepository
 import de.juloc.jularr.phone.details.DetailsViewModel
 import de.juloc.jularr.phone.home.HomeViewModel
 import de.juloc.jularr.phone.library.LibraryViewModel
+import de.juloc.jularr.phone.person.PersonViewModel
 import de.juloc.jularr.phone.search.SearchViewModel
 import de.juloc.jularr.phone.settings.SettingsViewModel
 import de.juloc.jularr.phone.settings.StatisticsViewModel
 import de.juloc.jularr.phone.watchlist.WatchlistViewModel
-import de.juloc.jularr.phone.person.PersonViewModel
 
 /** The state of the pages of one account, so going back shows a page as it was. */
 internal class Pages(
@@ -37,6 +38,7 @@ internal class Pages(
     private val profile: TvV1ProfileClient,
     private val statisticsApi: TvV1LegacyFeaturesClient,
     private val recentSearches: RecentSearches,
+    private val knownHome: HomeData?,
 ) {
     private var homeModel: HomeViewModel? = null
 
@@ -51,7 +53,7 @@ internal class Pages(
     }
 
     fun home(): HomeViewModel = homeModel ?: HomeViewModel(
-        HomeRepository(catalog, rights, languages), snapshots, homeKey, requests, titles,
+        HomeRepository(catalog, rights, languages), snapshots, homeKey, requests, titles, knownHome,
     ).also { homeModel = it }
 
     fun details(workId: Long): DetailsViewModel = detailsModels.getOrPut(workId) {

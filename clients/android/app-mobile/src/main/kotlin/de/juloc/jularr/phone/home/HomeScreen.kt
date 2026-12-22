@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -17,8 +18,11 @@ import de.juloc.jularr.core.app.home.HomeCard
 import de.juloc.jularr.core.app.media.ContentFilter
 import de.juloc.jularr.phone.ui.MessageState
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.PictureUnderStatusBar
+import de.juloc.jularr.phone.ui.StatusScrim
 import de.juloc.jularr.phone.ui.ToastLine
 import de.juloc.jularr.phone.ui.phoneString
+import de.juloc.jularr.phone.ui.rememberScrolled
 
 /** Everything Home can ask for; a card is named by its row's key so the menu knows where it came from. */
 internal class HomeCallbacks(
@@ -48,6 +52,8 @@ internal fun HomeScreen(
     callbacks: HomeCallbacks,
 ) {
     val empty = state.rows.isEmpty() && state.heroes.isEmpty()
+    val list = rememberLazyListState()
+    val scrolled = rememberScrolled(list)
     Box(Modifier.fillMaxSize()) {
         when {
             empty && state.loading && !state.refreshing -> HomeSkeleton()
@@ -56,7 +62,8 @@ internal fun HomeScreen(
                 action = phoneString(R.string.mobile_state_retry), onAction = callbacks.onRetry,
             )
             else -> PullToRefreshBox(state.refreshing, callbacks.onRefresh, Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+                PictureUnderStatusBar(state.heroes.isNotEmpty() && !scrolled)
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
                     if (state.heroes.isNotEmpty()) {
                         item(key = "hero", contentType = "hero") {
                             HomeHero(state.heroes, state.filter, account, remembered, canRemember, callbacks)
@@ -77,6 +84,7 @@ internal fun HomeScreen(
                 }
             }
         }
+        StatusScrim(scrolled)
         if (state.offline && !empty) {
             ToastLine(
                 phoneString(R.string.mobile_state_offline), Modifier.align(Alignment.BottomCenter),

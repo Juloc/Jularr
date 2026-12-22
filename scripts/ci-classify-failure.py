@@ -41,6 +41,7 @@ SETUP_STEPS = {
     "Complete job",
     "Prepare .NET runtime mutex directory",
     "Fetch the base and head commits",
+    "Read the labels of the PR",
     # Never fails on its own (it falls back to tests/ci-durations.json); a crash there is the runner.
     "Fetch the measured test durations of recent main runs",
     "Cache the Playwright browser",
@@ -121,7 +122,7 @@ def classify(run: dict, jobs: list[dict], newer_runs: list[dict],
         return decide("none", f"attempt {run.get('run_attempt')}: only attempt 1 is ever re-run")
     result = classify_jobs(jobs, annotations)
     newer = [other for other in newer_runs if other.get("id") != run.get("id")
-             and other.get("created_at", "") > run.get("created_at", "")]
+             and other.get("created_at", "") > run.get("created_at", "") and other.get("conclusion") != "skipped"]
     if result["decision"] != "none" and newer:
         return decide("none", f"{result['reason']}, but run {newer[0].get('id')} of the same branch is newer: "
                               "re-running this one would cancel it", result["rows"])
@@ -361,6 +362,10 @@ def self_test() -> None:
     assert not shares_group({"event": "workflow_dispatch", "head_branch": "main"}), "a release check on main is never cancelled"
     check("only older runs", "all", full_run(event="push", head_branch="main"), [],
           newer=[{"id": 99, "created_at": "2026-11-09T17:00:00Z"}, {"id": 100, "created_at": "2026-11-09T17:57:45Z"}])
+
+    # A label that is not ci/full starts a Backend run with every job skipped: it is not a newer push.
+    check("newer skipped run", "all", full_run(event="push", head_branch="main"), [],
+          newer=[{"id": 101, "created_at": "2026-11-09T18:05:00Z", "conclusion": "skipped"}])
 
     # Every set-up step name used by the watched workflows is still recognised.
     for name in ("Set up job", "Run actions/checkout@v7", "Run actions/setup-node@v7", "Run actions/cache@v6",

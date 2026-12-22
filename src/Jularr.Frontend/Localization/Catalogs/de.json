@@ -20723,7 +20723,7 @@
   ],
   "mobile.genre_comedy": [
    "Comedy",
-   "Comedy"
+   "Komödie"
   ],
   "mobile.genre_crime": [
    "Crime",
@@ -20803,7 +20803,7 @@
   ],
   "mobile.genre_science_fiction": [
    "Sci-Fi",
-   "Sci-Fi"
+   "Science-Fiction"
   ],
   "mobile.genre_slice_of_life": [
    "Slice of life",
@@ -20811,7 +20811,7 @@
   ],
   "mobile.genre_soap": [
    "Soap",
-   "Soap"
+   "Seifenoper"
   ],
   "mobile.genre_sports": [
    "Sports",
@@ -21034,8 +21034,8 @@
    "Folgen"
   ],
   "mobile.statistics_hours": [
-   "{0} h {1}",
-   "{0} Std. {1}"
+   "{0} h {1} min",
+   "{0} Std. {1} Min."
   ],
   "mobile.statistics_minutes": [
    "{0} min",

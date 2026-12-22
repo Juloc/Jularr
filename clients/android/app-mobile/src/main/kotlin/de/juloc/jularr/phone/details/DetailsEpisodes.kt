@@ -21,9 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +34,7 @@ import de.juloc.jularr.core.app.details.DetailsKind
 import de.juloc.jularr.core.app.details.DetailsState
 import de.juloc.jularr.core.app.details.PlayChoice
 import de.juloc.jularr.core.app.details.shownSeason
+import de.juloc.jularr.core.app.media.EpisodeTitle
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.Chip
 import de.juloc.jularr.phone.ui.Phone
@@ -65,11 +66,12 @@ internal fun LazyListScope.episodes(state: DetailsState, callbacks: DetailsCallb
 @Composable
 private fun EpisodeRow(episode: DetailsEpisode, onPlay: () -> Unit) {
     val number = episode.number.stripTrailingZeros().toPlainString()
-    val name = episode.title?.let { "$number. $it" } ?: phoneString(R.string.mobile_details_episode, number)
+    val name = EpisodeTitle.own(episode.title, episode.number)?.let { "$number. $it" }
+        ?: phoneString(R.string.mobile_details_episode, number)
     val line = episode.minutesLeft?.let { phoneString(R.string.mobile_minutes_left, it) }
         ?: episode.runtimeMinutes?.let { phoneString(R.string.mobile_minutes, it) }
     Row(
-        Modifier.fillMaxWidth().alpha(if (episode.available) 1f else 0.5f)
+        Modifier.fillMaxWidth().graphicsLayer { alpha = if (episode.available) 1f else 0.5f }
             .clickable(enabled = episode.available, onClick = onPlay).padding(horizontal = 16.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,

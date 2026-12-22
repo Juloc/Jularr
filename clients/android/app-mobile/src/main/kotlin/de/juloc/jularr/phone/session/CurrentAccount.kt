@@ -14,6 +14,7 @@ import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.app.details.DetailsRepository
+import de.juloc.jularr.core.app.home.HomeData
 import de.juloc.jularr.core.app.home.HomeSnapshotStore
 import de.juloc.jularr.core.app.media.Languages
 import de.juloc.jularr.core.app.media.Rights
@@ -37,6 +38,8 @@ internal class CurrentAccount(
     homeSnapshots: HomeSnapshotStore,
     homeKey: String,
     recentSearches: RecentSearches,
+    /** The Home last seen, already read, so it stands on the first picture. */
+    knownHome: HomeData? = null,
 ) {
     val catalog: TvCatalogV1Client = HttpTvCatalogV1Client(origin, tokens)
     val playback: TvPlaybackV1Client = HttpTvPlaybackV1Client(origin, tokens)
@@ -68,7 +71,7 @@ internal class CurrentAccount(
 
     val pages = Pages(
         catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey,
-        playbackExtras, profile, HttpTvV1LegacyFeaturesClient(origin, tokens), recentSearches,
+        playbackExtras, profile, HttpTvV1LegacyFeaturesClient(origin, tokens), recentSearches, knownHome,
     )
 
     fun close() {

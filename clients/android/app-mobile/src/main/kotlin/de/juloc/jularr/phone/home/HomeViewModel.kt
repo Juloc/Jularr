@@ -45,6 +45,7 @@ internal class HomeViewModel(
     private val key: String,
     val requests: RequestsStore,
     private val titles: TitleActions,
+    known: HomeData? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(HomeUiState())
@@ -59,6 +60,10 @@ internal class HomeViewModel(
     private val saving = Mutex()
 
     init {
+        if (known != null) {
+            data = known
+            publish()
+        }
         load()
         scope.launch {
             requests.state.collect {
