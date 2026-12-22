@@ -186,7 +186,7 @@
     <string name="mobile_genre_action">Action</string>
     <string name="mobile_genre_adventure">Abenteuer</string>
     <string name="mobile_genre_animation">Animation</string>
-    <string name="mobile_genre_comedy">Comedy</string>
+    <string name="mobile_genre_comedy">Komödie</string>
     <string name="mobile_genre_crime">Krimi</string>
     <string name="mobile_genre_documentary">Doku</string>
     <string name="mobile_genre_drama">Drama</string>
@@ -206,9 +206,9 @@
     <string name="mobile_genre_psychological">Psychologie</string>
     <string name="mobile_genre_reality">Reality</string>
     <string name="mobile_genre_romance">Romantik</string>
-    <string name="mobile_genre_science_fiction">Sci-Fi</string>
+    <string name="mobile_genre_science_fiction">Science-Fiction</string>
     <string name="mobile_genre_slice_of_life">Slice of Life</string>
-    <string name="mobile_genre_soap">Soap</string>
+    <string name="mobile_genre_soap">Seifenoper</string>
     <string name="mobile_genre_sports">Sport</string>
     <string name="mobile_genre_supernatural">Übernatürlich</string>
     <string name="mobile_genre_talk">Talk</string>

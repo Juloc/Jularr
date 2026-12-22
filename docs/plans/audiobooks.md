@@ -83,6 +83,11 @@ All under the modules `Library` and `Playback`, for the signed-in profile, with 
 - `PUT /api/v1/audiobooks/{mediaAssetId}/progress` with `isCompleted`: true is heard, false starts over.
 - `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change. Another part than the one the account is in starts at its beginning; the answer also names the part, the part count, the part's start and the whole length. Tracks, chapters, markers and fonts of the playback API are still those of the first part.
 
+The overview (all `profile.media.read`, only what the profile's library shows, no storage access):
+
+- `GET /api/v1/audiobooks?page=&pageSize=`: one entry per audiobook: `mediaAssetId`, `workId`, `title`, `volumeNumber`, `authors`, `narrators` (name, figure), `languageCode`, `kind` (audiobook or audio play), `seriesId`, `seriesName`, `seriesPosition`, `totalDurationMs`, `coverUrl`, `addedAt` and the own place (`positionMs`, `isCompleted`, `updatedAt`). Filters `kind`, `query` (title, author, narrator), `narratorId`, `seriesId`, `language`, `state` (new, started, finished; a finished one that grew is started). `sort`: added (newest first, the default), title, author, last heard.
+- `GET /api/v1/audiobooks/narrators` and `/series` (paged, by name): `id`, `name`, `number`, `coverUrl`.
+
 ## Slices
 
 Each is a branch from `dev`, under about 500 changed lines, with its tests, merged with green checks.
