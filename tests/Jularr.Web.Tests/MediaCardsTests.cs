@@ -113,7 +113,7 @@ public sealed class MediaCardsTests
     [Fact]
     public void AContinueCardPlaysOrReadsAndTheDetailsHrefIsOnePlace()
     {
-        Assert.Equal("/Details/12", MediaCards.DetailsHref(12));
+        Assert.Equal("/title/12", MediaCards.DetailsHref(12));
         var play = MediaCards.Card(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, MediaCards.DetailsHref(1));
         Assert.Equal("/Player/9", play.CoverHref);
         Assert.Equal("play", play.OverlayIcon);
