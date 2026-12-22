@@ -544,7 +544,7 @@ namespace Jularr.Backend.Tests
             var writes = anilist.Mutations.Count;
             using var unlisted = await SetAsync(50, 1);
             Assert.AreEqual(HttpStatusCode.NotFound, unlisted.StatusCode);
-            await host.Fixture.RunSqlAsync("DELETE FROM \"ProfileMediaCategories\" WHERE \"ProfileId\" = 101 AND \"MediaSubtypeId\" = 2");
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsBlocked\") VALUES (101, 2, TRUE)");
             using var hidden = await SetAsync(40, 1);
             Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
             Assert.AreEqual(writes, anilist.Mutations.Count);
