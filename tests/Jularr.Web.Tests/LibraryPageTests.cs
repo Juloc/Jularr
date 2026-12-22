@@ -7,7 +7,7 @@ namespace Jularr.Web.Tests;
 public sealed class LibraryPageTests
 {
     // a made-up film with a stored poster address and a made-up series, each with one present file
-    private const string Seed = """
+    internal const string Seed = """
         INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (801, 1, 'A Made-Up Film'), (802, 2, 'A Made-Up Series');
         INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES
             (801, 'Poster', '/api/v1/covers/801/poster?v=ab12cd', TRUE), (802, 'Poster', '/api/v1/covers/802/poster?v=ab12cd', TRUE);
