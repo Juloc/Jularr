@@ -40,11 +40,9 @@ struct ConnectTexts: Equatable, Sendable {
     var cancel: String { text("Abbrechen", "Cancel") }
     var pair: String { text("Koppeln", "Pair") }
     var pairAgain: String { text("Bitte kopple diesen Account neu.", "Please pair this account again.") }
-    var homeSoon: String { text("Die Startseite vom Server folgt.", "The home page from the server comes next.") }
 
     func signOutQuestion(device: String) -> String { text("Auf diesem \(device) abmelden?", "Sign out on this \(device)?") }
     func isSignedOut(_ name: String) -> String { text("\(name) ist abgemeldet", "\(name) is signed out") }
-    func signedInAs(_ name: String) -> String { text("Angemeldet als \(name)", "Signed in as \(name)") }
 
     func message(for problem: ConnectProblem) -> String {
         switch problem {

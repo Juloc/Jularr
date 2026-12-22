@@ -42,7 +42,7 @@ struct StateMappingTests {
     }
 
     @Test(arguments: [
-        (true, false, TitleState.available), (nil, false, .missing), (false, false, .missing), (false, true, .requested)
+        (true as Bool?, false, TitleState.available), (nil, false, .missing), (false, false, .missing), (false, true, .requested)
     ])
     func pageWithoutRequest(files: Bool?, requested: Bool, state: TitleState) {
         #expect(page(files: files, guess: false, requested: requested).state == state)

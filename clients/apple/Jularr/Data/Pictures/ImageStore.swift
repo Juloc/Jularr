@@ -18,21 +18,21 @@ final class ImageStore: Sendable {
         cache.totalCostLimit = 96 * 1_048_576
     }
 
-    private func key(_ url: URL, _ name: String) -> NSString { "\(name) \(url.absoluteString)" as NSString }
+    private func entry(_ url: URL, _ name: String) -> NSString { "\(name) \(url.absoluteString)" as NSString }
 
-    func cached(_ url: URL, size: CGSize) -> UIImage? { cache.object(forKey: key(url, "\(size.width)x\(size.height)")) }
+    func cached(_ url: URL, size: CGSize) -> UIImage? { cache.object(forKey: entry(url, "\(size.width)x\(size.height)")) }
 
     /// A picture big enough to fill `size` pixels, and no bigger.
     func load(_ url: URL, size: CGSize) async -> UIImage? {
         if let image = cached(url, size: size) { return image }
-        guard let data = await data(url), !Task.isCancelled, let image = Self.decode(data, filling: size) else { return nil }
-        keep(image, key(url, "\(size.width)x\(size.height)"))
+        guard let data = await bytes(url), !Task.isCancelled, let image = Self.decode(data, filling: size) else { return nil }
+        keep(image, entry(url, "\(size.width)x\(size.height)"))
         return image
     }
 
     /// A small, strongly blurred copy for the back of a page. Made once, so scrolling blurs nothing.
     func blurred(_ url: URL) async -> UIImage? {
-        let key = key(url, "blurred")
+        let key = entry(url, "blurred")
         if let image = cache.object(forKey: key) { return image }
         guard let source = await load(url, size: CGSize(width: 240, height: 135)), let image = Self.blur(source) else { return nil }
         keep(image, key)
@@ -44,7 +44,7 @@ final class ImageStore: Sendable {
         cache.setObject(image, forKey: key, cost: pixels)
     }
 
-    private func data(_ url: URL) async -> Data? {
+    private func bytes(_ url: URL) async -> Data? {
         if let data = await disk?.data(for: url) { return data }
         for attempt in 1...3 {
             do {

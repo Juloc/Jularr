@@ -4,9 +4,9 @@ import Foundation
 enum AccountCache {
     static var root: URL { URL.cachesDirectory.appending(path: "Accounts") }
 
-    static func directory(_ id: UUID, in root: URL = root) -> URL { root.appending(path: id.uuidString) }
+    static func directory(_ id: UUID, in root: URL = AccountCache.root) -> URL { root.appending(path: id.uuidString) }
 
-    static func remove(_ id: UUID, in root: URL = root) {
+    static func remove(_ id: UUID, in root: URL = AccountCache.root) {
         try? FileManager.default.removeItem(at: directory(id, in: root))
     }
 }

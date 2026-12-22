@@ -90,7 +90,7 @@ struct DetailsView: View {
 
     private func episodes(of title: Title, seasons: [Season], shown: Int?) -> some View {
         let picker = Picker(Texts.season, selection: Binding(get: { shown ?? 0 }, set: { season = $0 })) {
-            ForEach(seasons) { Text(verbatim: Texts.season($0.number)).tag($0.number) }
+            ForEach(seasons) { Text(verbatim: Texts.seasonName($0.number)).tag($0.number) }
         }
         return VStack(alignment: .leading, spacing: 14) {
             // Many seasons do not fit side by side.

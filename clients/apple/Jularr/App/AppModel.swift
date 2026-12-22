@@ -50,7 +50,7 @@ final class AppModel {
 
     var rows: [StartRow] { StartRows.build(data, filter: filter) }
     var hero: Title? { StartRows.hero(data, filter: filter) }
-    var requestedList: [Title] { data.requested + extraRequested.compactMap(title) }
+    var requestedList: [Title] { data.requested + extraRequested.compactMap { title($0) } }
 
     func loadIfNeeded() async {
         if !hasLoaded { await reload() }
@@ -74,9 +74,12 @@ final class AppModel {
         if data.layout == nil, let old = await source.remembered() { data = old }
         var failed: APIError?
         for await part in source.start() {
-            if case .failed(let part, let error) = part {
-                if error == .unauthorized { return onUnauthorized() }
-                if part.isEssential { failed = error }
+            if case .failed(let failing, let error) = part {
+                if error == .unauthorized {
+                    (failure, hasLoaded) = (error, true)
+                    return onUnauthorized()
+                }
+                if failing.isEssential { failed = error }
                 continue
             }
             data.apply(part)

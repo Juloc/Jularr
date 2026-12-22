@@ -52,7 +52,9 @@ final class ConnectModel {
     private let gateway: any ServerGateway
     private let defaults: UserDefaults?
 
-    var texts = ConnectTexts()
+    var texts = ConnectTexts() {
+        didSet { Texts.use(texts.server) }
+    }
     var input = ""
     var address = Address.editing
     var pairing = PairingState.starting
@@ -80,6 +82,8 @@ final class ConnectModel {
         self.defaults = defaults
         self.deviceName = deviceName
         texts.server = defaults?.dictionary(forKey: Self.textsKey) as? [String: String] ?? [:]
+        // Observers do not run here.
+        Texts.use(texts.server)
         // With one account there is nothing to choose.
         if store.accounts.count == 1, let only = store.accounts.first, !only.isSignedOut { openID = only.id }
     }
@@ -200,6 +204,15 @@ final class ConnectModel {
         Task { try? await gateway.signOut(account.server, token: token) }
     }
 
+    /// The server no longer takes this token: the account is signed out and offered to pair again.
+    func tokenRefused(_ account: Account, token: String) {
+        store.markSignedOut(account.id, refused: token)
+        if openID == account.id, openAccount == nil {
+            openID = nil
+            signedOutNotice = account
+        }
+    }
+
     /// Name and texts from the server, and the notice that a token no longer works.
     private func refresh(_ account: Account) {
         guard let token = store.token(for: account.id) else { return }
@@ -215,11 +228,7 @@ final class ConnectModel {
                 texts.server = words
                 defaults?.set(words, forKey: Self.textsKey)
             } catch APIError.unauthorized {
-                store.markSignedOut(account.id, refused: token.value)
-                if openID == account.id, openAccount == nil {
-                    openID = nil
-                    signedOutNotice = account
-                }
+                tokenRefused(account, token: token.value)
             } catch {
                 // Offline or busy: the account stays as it is.
             }

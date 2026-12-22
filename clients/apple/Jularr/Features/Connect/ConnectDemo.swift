@@ -68,7 +68,9 @@ struct ConnectDemoView: View {
     }
 
     var body: some View {
-        ConnectRootView(model: model)
+        ConnectRootView(model: model) { _ in
+            AccountSession(model: (try? AppModel(demo: DemoSource())) ?? AppModel(source: DemoSource()), pictures: .shared)
+        }
             .overlay(alignment: .topLeading) { ImageStatus() }
     }
 }

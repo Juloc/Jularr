@@ -4,7 +4,6 @@ struct StartView: View {
     @Environment(AppModel.self) private var model
     @Environment(ConnectModel.self) private var connect: ConnectModel?
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         content
@@ -15,9 +14,6 @@ struct StartView: View {
                 }
             }
             .task { await model.loadIfNeeded() }
-            .onChange(of: scenePhase) {
-                if scenePhase == .active { Task { await model.refreshIfStale() } }
-            }
     }
 
     @ViewBuilder private var content: some View {

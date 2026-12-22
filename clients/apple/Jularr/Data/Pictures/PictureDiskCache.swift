@@ -12,13 +12,13 @@ actor PictureDiskCache {
         self.limit = limit
     }
 
-    private func file(for url: URL) -> URL {
+    private func location(for url: URL) -> URL {
         let name = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appending(path: name)
     }
 
     func data(for url: URL) -> Data? {
-        let file = file(for: url)
+        let file = location(for: url)
         guard let data = try? Data(contentsOf: file) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: file.path(percentEncoded: false))
         return data
@@ -28,7 +28,7 @@ actor PictureDiskCache {
         guard data.count <= limit else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let before = size ?? files().reduce(0) { $0 + $1.size }
-        guard (try? data.write(to: file(for: url), options: .atomic)) != nil else { return }
+        guard (try? data.write(to: location(for: url), options: .atomic)) != nil else { return }
         size = before + data.count
         if before + data.count > limit { trim() }
     }

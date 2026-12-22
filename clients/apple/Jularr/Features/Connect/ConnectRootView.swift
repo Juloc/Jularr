@@ -1,21 +1,16 @@
 import SwiftUI
 import UIKit
 
-/// Where the app starts while there is no demo: connect, pair, choose who watches.
+/// Where the app starts while there is no demo: connect, pair, choose who watches; then Start.
 struct ConnectRootView: View {
     @State var model: ConnectModel
+    /// The titles of an account that is opened.
+    let open: (Account) -> AccountSession
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        NavigationStack(path: $model.path) {
-            root
-                .navigationDestination(for: ConnectRoute.self) { route in
-                    switch route {
-                    case .address: ServerAddressView()
-                    case .pairing: PairingView()
-                    }
-                }
-        }
+        // A container that stays, so the alerts survive the change from one branch to the other.
+        ZStack { content }
         .environment(model)
         .onChange(of: scenePhase) { model.isForeground = scenePhase != .background }
         .task { model.resume() }
@@ -31,10 +26,24 @@ struct ConnectRootView: View {
         }
     }
 
-    @ViewBuilder private var root: some View {
+    @ViewBuilder private var content: some View {
         if let account = model.openAccount {
-            ConnectedView(account: account)
-        } else if model.store.accounts.isEmpty {
+            SignedInView(account: account, open: open).id(account.id)
+        } else {
+            NavigationStack(path: $model.path) {
+                root
+                    .navigationDestination(for: ConnectRoute.self) { route in
+                        switch route {
+                        case .address: ServerAddressView()
+                        case .pairing: PairingView()
+                        }
+                    }
+            }
+        }
+    }
+
+    @ViewBuilder private var root: some View {
+        if model.store.accounts.isEmpty {
             ServerAddressView()
         } else {
             AccountsView()
@@ -58,5 +67,14 @@ struct LiveConnectView: View {
         defaults: .standard,
         deviceName: UIDevice.current.model)
 
-    var body: some View { ConnectRootView(model: model) }
+    var body: some View {
+        ConnectRootView(model: model) { account in
+            let client = APIClient(origin: account.server, token: model.store.token(for: account.id))
+            let directory = AccountCache.directory(account.id)
+            let source = ServerTitleSource(client: client, place: { Texts.place(season: $0, episode: $1) },
+                                           snapshot: StartSnapshot(directory: directory))
+            let disk = PictureDiskCache(directory: directory.appending(path: "pictures"))
+            return AccountSession(model: AppModel(source: source), pictures: ImageStore(client: client, disk: disk))
+        }
+    }
 }

@@ -87,7 +87,7 @@ enum Texts {
     }
 
     static var season: String { text("Staffel", "Season") }
-    static func season(_ number: Int) -> String { text("Staffel {0}", "Season {0}", key: "tv.player_season", "\(number)") }
+    static func seasonName(_ number: Int) -> String { text("Staffel {0}", "Season {0}", key: "tv.player_season", "\(number)") }
 
     static func seasons(_ count: Int) -> String {
         count == 1 ? text("1 Staffel", "1 season") : text("{0} Staffeln", "{0} seasons", key: "tv.anime_seasons_count", "\(count)")

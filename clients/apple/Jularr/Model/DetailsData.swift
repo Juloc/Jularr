@@ -88,7 +88,7 @@ struct DetailsData: Sendable, Equatable {
         if title.posterURL == nil { title.posterURL = card?.posterURL }
         if title.backdropURL == nil { title.backdropURL = card?.backdropURL ?? title.posterURL }
         let audio = (editions ?? []).flatMap(\.audio).map(Language.code)
-        title.languages = audio.isEmpty ? card?.languages ?? head.title.languages : audio.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        title.languages = audio.isEmpty ? card?.languages ?? head.title.languages : audio.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         return title
     }
 

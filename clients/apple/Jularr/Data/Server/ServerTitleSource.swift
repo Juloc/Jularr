@@ -78,10 +78,11 @@ struct ServerTitleSource: TitleSource {
                 && seen.insert(item.workId).inserted
         }
         return try await concurrently(listed, limit: 4) { item -> Title? in
-            let request: RequestState? = switch item.acquisitionRequestStatusTypeId {
-            case 1: RequestState(id: item.id, kind: .approval)
-            case 6: RequestState(id: item.id, kind: .done)
-            default: try? await requestState(String(item.workId))
+            let request: RequestState?
+            switch item.acquisitionRequestStatusTypeId {
+            case 1: request = RequestState(id: item.id, kind: .approval)
+            case 6: request = RequestState(id: item.id, kind: .done)
+            default: request = try? await requestState(String(item.workId))
             }
             return request.map { mapping.card(item, request: $0) }
         }.compactMap { $0 }
@@ -89,7 +90,7 @@ struct ServerTitleSource: TitleSource {
 
     private func layoutAndFeeds(_ output: AsyncStream<StartPart>.Continuation) async {
         do {
-            let layout = try await layout()
+            let layout = try await readLayout()
             output.yield(.layout(layout))
             await settle(.feeds, output) { try await feeds(layout, output) }
         } catch is CancellationError {
@@ -99,7 +100,7 @@ struct ServerTitleSource: TitleSource {
     }
 
     /// The server's TV list; an older server's own shelves; else the default ones. Only being signed out or away is an error.
-    private func layout() async throws -> StartLayout {
+    private func readLayout() async throws -> StartLayout {
         do {
             let rows = try await client.get([DTO.HomeRow].self, "/api/v1/tv/home")
             return .server(rows.map { .init(kind: $0.kind, title: $0.title, scopeSlug: $0.scopeSlug, feedTypeID: $0.discoverFeedTypeId) })
@@ -128,7 +129,7 @@ struct ServerTitleSource: TitleSource {
         if scopes.isEmpty { return .feeds([], final: true, failed: []) }
         let stored = (try? await post([DTO.Shelf].self, "/api/v1/discover/shelves", [String: String]())) ?? []
 
-        func feed(_ scope: DTO.Scope, _ type: Int, _ items: [DTO.Discover], _ catalog: [DTO.Catalog]) -> Feed? {
+        @Sendable func feed(_ scope: DTO.Scope, _ type: Int, _ items: [DTO.Discover], _ catalog: [DTO.Catalog]) -> Feed? {
             let isAnime = scope.mediaSubtypeId == 1
             let cards = scope.isCatalog
                 ? catalog.sorted { $0.mediaStateTypeId == 3 && $1.mediaStateTypeId != 3 }.map { mapping.card($0, type: scope.mediaTypeId) }
@@ -261,16 +262,19 @@ struct ServerTitleSource: TitleSource {
     }
 
     func isWatchlisted(_ id: String) async throws -> Bool {
-        try await client.get(DTO.Work.self, "/api/v1/works/\(try workID(id))").isWatchlisted
+        let number = try workID(id)
+        return try await client.get(DTO.Work.self, "/api/v1/works/\(number)").isWatchlisted
     }
 
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws {
         struct Body: Encodable { let isWatchlisted: Bool }
-        try await change("/api/v1/watchlist/\(try workID(id))", method: "PUT", Body(isWatchlisted: watchlisted))
+        let number = try workID(id)
+        try await change("/api/v1/watchlist/\(number)", method: "PUT", Body(isWatchlisted: watchlisted))
     }
 
     func removeFromContinue(_ id: String) async throws {
-        try await change("/api/v1/continue/\(try workID(id))", method: "DELETE", Optional<String>.none)
+        let number = try workID(id)
+        try await change("/api/v1/continue/\(number)", method: "DELETE", Optional<String>.none)
     }
 
     func request(_ id: String) async throws {
@@ -281,7 +285,8 @@ struct ServerTitleSource: TitleSource {
             throw APIError.invalidResponse
         }
         struct Body: Encodable { let uiLocaleId: Int64 }
-        _ = try await post(DTO.Created.self, "/api/v1/works/\(try workID(id))/requests", Body(uiLocaleId: locale.id))
+        let number = try workID(id)
+        _ = try await post(DTO.Created.self, "/api/v1/works/\(number)/requests", Body(uiLocaleId: locale.id))
     }
 
     func changeLanguage(request: Int64, to language: String) async throws {
@@ -298,7 +303,8 @@ struct ServerTitleSource: TitleSource {
 
     func requestState(_ id: String) async throws -> RequestState? {
         do {
-            return ServerMapping.request(try await client.get(DTO.RequestState.self, "/api/v1/works/\(try workID(id))/request-state"))
+            let number = try workID(id)
+            return ServerMapping.request(try await client.get(DTO.RequestState.self, "/api/v1/works/\(number)/request-state"))
         } catch APIError.notFound {
             return nil
         }
@@ -328,8 +334,8 @@ struct ServerTitleSource: TitleSource {
                 group.addTask { (index, try await load(input[index])) }
                 next += 1
             }
-            while let (index, output) = try await group.next() {
-                results[index] = output
+            while let finished = try await group.next() {
+                results[finished.0] = finished.1
                 if next < input.count {
                     let index = next
                     group.addTask { (index, try await load(input[index])) }

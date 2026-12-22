@@ -37,7 +37,7 @@ struct ServerMapping: Sendable {
         }
     }
 
-    private func title(id: Int64, name: String, type: Int, subtype: Int?, year: Int?, rating: Double?, state: TitleState) -> Title {
+    private func base(id: Int64, name: String, type: Int, subtype: Int?, year: Int?, rating: Double?, state: TitleState) -> Title {
         let isAnime = subtype == Self.anime
         return Title(id: String(id), name: name, year: year.flatMap { $0 > 0 ? $0 : nil }, rating: rating.flatMap { $0 > 0 ? $0 : nil },
                      kind: isAnime ? .anime : type == Self.movie ? .movie : .series, isMovie: type == Self.movie, state: state)
@@ -45,7 +45,7 @@ struct ServerMapping: Sendable {
 
     func card(_ card: DTO.WorkCard) -> Title? {
         guard Self.isVideo(card.mediaTypeId) else { return nil }
-        var title = title(id: card.id, name: card.title, type: card.mediaTypeId, subtype: card.mediaSubtypeId, year: card.releaseYear,
+        var title = base(id: card.id, name: card.title, type: card.mediaTypeId, subtype: card.mediaSubtypeId, year: card.releaseYear,
                           rating: card.rating, state: Self.state(availability: card.availabilityStateId, units: card.availableUnits))
         title.posterURL = url(card.posterUrl)
         title.languages = (card.audioLanguages ?? []).map(Language.code)
@@ -55,7 +55,7 @@ struct ServerMapping: Sendable {
 
     func card(_ item: DTO.Continue) -> Title? {
         guard item.mediaAssetTypeId == Self.videoAsset, Self.isVideo(item.mediaTypeId) else { return nil }
-        var title = title(id: item.workId, name: item.title, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
+        var title = base(id: item.workId, name: item.title, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
                           year: item.releaseYear, rating: nil, state: .available)
         title.posterURL = url(item.posterUrl)
         title.watchlisted = item.isWatchlisted
@@ -78,7 +78,7 @@ struct ServerMapping: Sendable {
 
     /// `type` comes from the scope when the title does not say anime itself.
     func card(_ item: DTO.Discover, anime: Bool = false) -> Title {
-        var title = title(id: item.workId, name: item.title, type: item.mediaTypeId, subtype: anime ? Self.anime : nil,
+        var title = base(id: item.workId, name: item.title, type: item.mediaTypeId, subtype: anime ? Self.anime : nil,
                           year: item.releaseYear, rating: item.rating, state: Self.state(mediaState: item.mediaStateTypeId))
         title.backdropURL = url(item.backdropUrl)
         title.posterURL = url(item.posterUrl) ?? title.backdropURL
@@ -87,14 +87,14 @@ struct ServerMapping: Sendable {
     }
 
     func card(_ item: DTO.Catalog, type: Int) -> Title {
-        var title = title(id: item.workId, name: item.title, type: type, subtype: Self.anime, year: item.releaseYear,
+        var title = base(id: item.workId, name: item.title, type: type, subtype: Self.anime, year: item.releaseYear,
                           rating: item.rating, state: Self.state(mediaState: item.mediaStateTypeId))
         title.posterURL = url(item.posterUrl)
         return title
     }
 
     func card(_ item: DTO.OwnRequest, request: RequestState) -> Title {
-        var title = title(id: item.workId, name: item.canonicalTitle, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
+        var title = base(id: item.workId, name: item.canonicalTitle, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
                           year: nil, rating: nil, state: request.titleState ?? .missing)
         title.posterURL = url(item.posterUrl)
         title.requestID = request.id
@@ -110,7 +110,7 @@ struct ServerMapping: Sendable {
     }
 
     func head(_ work: DTO.Work, canRequest: Bool) -> WorkHead {
-        var title = title(id: work.id, name: work.canonicalTitle, type: work.mediaTypeId, subtype: work.mediaSubtypeId,
+        var title = base(id: work.id, name: work.canonicalTitle, type: work.mediaTypeId, subtype: work.mediaSubtypeId,
                           year: work.releaseYear, rating: work.rating,
                           state: Self.state(availability: work.availabilityStateId, units: work.availableUnits))
         title.posterURL = url(work.posterUrl)
@@ -153,7 +153,7 @@ struct ServerMapping: Sendable {
 
     func related(_ relations: [DTO.Relation]) -> [Title] {
         StartRows.distinct(relations.filter { Self.isVideo($0.mediaTypeId) }.map {
-            var title = title(id: $0.relatedWorkId, name: $0.title, type: $0.mediaTypeId, subtype: $0.mediaSubtypeId,
+            var title = base(id: $0.relatedWorkId, name: $0.title, type: $0.mediaTypeId, subtype: $0.mediaSubtypeId,
                               year: $0.releaseYear, rating: nil,
                               state: Self.state(availability: $0.availabilityStateId, units: $0.availableUnits))
             title.posterURL = url($0.posterUrl)

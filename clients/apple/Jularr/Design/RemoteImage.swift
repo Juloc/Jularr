@@ -8,7 +8,7 @@ final class LoadCounter {
 }
 
 extension EnvironmentValues {
-    @Entry var imageStore = ImageStore.shared
+    @Entry var imageStore: ImageStore = ImageStore.shared
 }
 
 /// A picture that fills the frame its parent gives it. Loading stops when it goes away.
@@ -43,14 +43,14 @@ struct RemoteImage: View {
             .accessibilityHidden(true)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
             .task(id: wanted) {
-                let wanted = wanted
-                guard let url = wanted.url, wanted.pixels.width > 0, wanted.pixels.height > 0 else { return }
-                if let cached = store.cached(url, size: wanted.pixels) {
+                let next = wanted
+                guard let url = next.url, next.pixels.width > 0, next.pixels.height > 0 else { return }
+                if let cached = store.cached(url, size: next.pixels) {
                     (image, shown) = (cached, url)
                     return
                 }
                 LoadCounter.shared.pending += 1
-                let loaded = await store.load(url, size: wanted.pixels)
+                let loaded = await store.load(url, size: next.pixels)
                 LoadCounter.shared.pending -= 1
                 if let loaded { (image, shown) = (loaded, url) }
             }

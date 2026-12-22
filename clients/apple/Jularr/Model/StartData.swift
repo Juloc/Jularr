@@ -40,16 +40,17 @@ struct StartData: Codable, Sendable, Equatable {
 
     /// Changes every copy of one title.
     mutating func update(_ id: String, _ change: (inout Title) -> Void) {
-        func apply(_ list: inout [Title]) {
-            for index in list.indices where list[index].id == id { change(&list[index]) }
-        }
-        apply(&library)
-        apply(&continueItems)
-        apply(&requested)
-        for index in feeds.indices { apply(&feeds[index].cards) }
-        for index in taste.indices { apply(&taste[index]) }
-        if ranked != nil { apply(&ranked!) }
+        Self.change(&library, id, change)
+        Self.change(&continueItems, id, change)
+        Self.change(&requested, id, change)
+        for index in feeds.indices { Self.change(&feeds[index].cards, id, change) }
+        for index in taste.indices { Self.change(&taste[index], id, change) }
+        if ranked != nil { Self.change(&ranked!, id, change) }
         if featured?.id == id { change(&featured!) }
+    }
+
+    private static func change(_ list: inout [Title], _ id: String, _ change: (inout Title) -> Void) {
+        for index in list.indices where list[index].id == id { change(&list[index]) }
     }
 
     var all: [Title] {
@@ -78,9 +79,9 @@ enum StartRows {
     static let recentCount = 20, forYouCount = 20, topTenCount = 10, topTenMinimum = 5, heroCount = 6, heroForYou = 4
     static let trending = 1
 
-    static func build(_ data: StartData, filter: TitleKind? = nil) -> [StartRow] {
-        guard let layout = data.layout else { return [] }
-        let data = marked(data)
+    static func build(_ source: StartData, filter: TitleKind? = nil) -> [StartRow] {
+        guard let layout = source.layout else { return [] }
+        let data = marked(source)
         let keep = { includes($0, filter) }
         let library = data.library.filter(keep)
         let movies = library.filter(\.isMovie), series = library.filter { !$0.isMovie }
@@ -139,9 +140,9 @@ enum StartRows {
     }
 
     /// For-you titles first, then trending ones, only those with a backdrop and an overview; else the first title there is.
-    static func hero(_ data: StartData, filter: TitleKind? = nil) -> Title? {
-        if let featured = data.featured { return featured }
-        let data = marked(data)
+    static func hero(_ source: StartData, filter: TitleKind? = nil) -> Title? {
+        if let featured = source.featured { return featured }
+        let data = marked(source)
         let keep = { includes($0, filter) }
         let mine = forYou(data.taste, keep: keep)
         let top = topTen(data.feeds.map { feed in
@@ -151,7 +152,7 @@ enum StartRows {
         })
         func fits(_ title: Title) -> Bool { title.backdropURL != nil && !(title.overview ?? "").isEmpty }
         let picked = distinct(Array(mine.filter(fits).prefix(heroForYou)) + top.filter(fits))
-        return picked.first ?? mine.first ?? top.first ?? build(data, filter: filter).first?.cards.first
+        return picked.first ?? mine.first ?? top.first ?? build(source, filter: filter).first?.cards.first
     }
 
     static func includes(_ title: Title, _ filter: TitleKind?) -> Bool {
