@@ -43,16 +43,19 @@ namespace Jularr.Backend.Data.User.Music.V1
         public int PageSize { get; }
     }
 
-    // Exactly one of an album and a list of songs. Without a start song the first one starts, with shuffle any.
+    // Exactly one of an album, a list of songs, a playlist and the liked songs. Without a start song the first one starts, with shuffle any.
     public sealed class StartPlayQueueDataV1 : BaseData
     {
-        public StartPlayQueueDataV1(long? albumWorkId = null, long[]? workUnitIds = null, long? startWorkUnitId = null, bool shuffle = false, MusicPlaySource? source = null)
+        public StartPlayQueueDataV1(long? albumWorkId = null, long[]? workUnitIds = null, long? startWorkUnitId = null, bool shuffle = false, MusicPlaySource? source = null,
+            long? playlistId = null, bool liked = false)
         {
             AlbumWorkId = albumWorkId;
             WorkUnitIds = workUnitIds;
             StartWorkUnitId = startWorkUnitId;
             Shuffle = shuffle;
             Source = source;
+            PlaylistId = playlistId;
+            Liked = liked;
         }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]
@@ -67,7 +70,15 @@ namespace Jularr.Backend.Data.User.Music.V1
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
         public bool Shuffle { get; }
 
-        // Where a list of songs comes from; an album is its own source.
+        // Its songs with a file, in its order.
+        [DataField(typeof(MusicPlaylistFields), nameof(MusicPlaylistFields.Id), false)]
+        public long? PlaylistId { get; }
+
+        // The liked songs with a file, latest first.
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
+        public bool Liked { get; }
+
+        // Where a list of songs comes from; an album, a playlist and the liked songs are their own source.
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.SourceId), false)]
         public MusicPlaySource? Source { get; }
     }
@@ -139,7 +150,7 @@ namespace Jularr.Backend.Data.User.Music.V1
 
     // A song as a listener sees it. Without a media asset no file of it is here and it cannot play.
     public sealed class SongV1(long workUnitId, long albumWorkId, string albumTitle, string? title, IReadOnlyList<string> artists, int? discNumber, decimal number, long? durationMs,
-        string? coverUrl, long? mediaAssetId) : BaseResponse
+        string? coverUrl, long? mediaAssetId, bool isLiked) : BaseResponse
     {
         public long WorkUnitId { get; } = workUnitId;
         public long AlbumWorkId { get; } = albumWorkId;
@@ -152,6 +163,7 @@ namespace Jularr.Backend.Data.User.Music.V1
         public string? CoverUrl { get; } = coverUrl;
         public long? MediaAssetId { get; } = mediaAssetId;
         public bool IsPlayable => MediaAssetId is not null;
+        public bool IsLiked { get; } = isLiked;
     }
 
     public sealed class PlayQueueItemV1(long itemId, SongV1 song) : BaseResponse

@@ -13048,6 +13048,8 @@
    "Missing metadata",
    "Fehlende Metadaten"
   ],
+  "jobs.job.musicArtists": ["Music artists", "Interpreten"],
+  "jobs.about.musicArtists": ["Reads the discography and picture of the library's artists from MusicBrainz and Wikimedia, a few at a time, each again after 30 days.", "Lädt Diskografie und Bild der Interpreten der Bibliothek von MusicBrainz und Wikimedia, einige auf einmal, jeden nach 30 Tagen erneut."],
   "jobs.job.discoverTaste": ["For you", "Für dich"],
   "jobs.about.discoverTaste": ["Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.", "Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest."],
   "jobs.job.autoTags": ["Automatic tags", "Automatische Tags"],
@@ -20116,6 +20118,1058 @@
   "mobile.card_menu": [
    "More actions",
    "Weitere Aktionen"
+  ],
+  "mobile.play": [
+   "Play",
+   "Abspielen"
+  ],
+  "mobile.remember": [
+   "Remember",
+   "Merken"
+  ],
+  "mobile.remembered": [
+   "Remembered",
+   "Gemerkt"
+  ],
+  "mobile.resume": [
+   "Continue watching",
+   "Weiterschauen"
+  ],
+  "mobile.details": [
+   "Details",
+   "Details"
+  ],
+  "mobile.menu_remove": [
+   "Remove from this row",
+   "Aus der Reihe entfernen"
+  ],
+  "mobile.action_failed": [
+   "That did not work.",
+   "Das hat nicht geklappt."
+  ],
+  "mobile.home_retry": [
+   "Retry",
+   "Erneut"
+  ],
+  "mobile.home_empty_title": [
+   "Nothing in your library yet",
+   "Noch nichts in der Bibliothek"
+  ],
+  "mobile.home_empty_text": [
+   "Search for a title and load it. It then shows up here.",
+   "Such einen Titel und lade ihn. Er erscheint dann hier."
+  ],
+  "mobile.home_empty_action": [
+   "Search titles",
+   "Titel suchen"
+  ],
+  "mobile.row_continue": [
+   "Continue watching",
+   "Weiterschauen"
+  ],
+  "mobile.row_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "mobile.row_top_ten": [
+   "Top 10 today",
+   "Top 10 heute"
+  ],
+  "mobile.row_for_you": [
+   "For you",
+   "Für dich"
+  ],
+  "mobile.row_recent": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
+  "mobile.format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "mobile.format_series": [
+   "Series",
+   "Serie"
+  ],
+  "mobile.resume_place": [
+   "S{0} E{1}",
+   "S{0} F{1}"
+  ],
+  "mobile.minutes_left": [
+   "{0} min left",
+   "Noch {0} Min."
+  ],
+  "mobile.minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "mobile.details_resume": [
+   "Resume",
+   "Weiter"
+  ],
+  "mobile.details_resume_place": [
+   "Resume · S{0} E{1}",
+   "Weiter · S{0} F{1}"
+  ],
+  "mobile.details_resume_left": [
+   "Resume · {0} min left",
+   "Weiter · noch {0} Min."
+  ],
+  "mobile.details_load": [
+   "Load",
+   "Laden"
+  ],
+  "mobile.details_load_play": [
+   "Load and play",
+   "Laden und abspielen"
+  ],
+  "mobile.details_downloading": [
+   "Loading · {0} %",
+   "Lädt · {0} %"
+  ],
+  "mobile.details_close_app": [
+   "You can close the app.",
+   "Du kannst die App schließen."
+  ],
+  "mobile.details_cancel": [
+   "Cancel",
+   "Abbrechen"
+  ],
+  "mobile.details_load_language": [
+   "Load {0}",
+   "{0} laden"
+  ],
+  "mobile.details_language_missing": [
+   "Nothing was found in {0}.",
+   "Auf {0} wurde nichts gefunden."
+  ],
+  "mobile.details_notify": [
+   "Notify me",
+   "Benachrichtigen"
+  ],
+  "mobile.details_nowhere": [
+   "Found nowhere. Jularr keeps searching and tells you.",
+   "Nirgends gefunden. Jularr sucht weiter und sagt dir Bescheid."
+  ],
+  "mobile.details_versions": [
+   "Versions",
+   "Versionen"
+  ],
+  "mobile.details_season": [
+   "Season",
+   "Staffel"
+  ],
+  "mobile.details_season_number": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "mobile.details_specials": [
+   "Specials",
+   "Specials"
+  ],
+  "mobile.details_seasons_count": [
+   "{0} seasons",
+   "{0} Staffeln"
+  ],
+  "mobile.details_episode_count": [
+   "{0} episodes",
+   "{0} Folgen"
+  ],
+  "mobile.details_episode_missing": [
+   "{0} episodes · missing",
+   "{0} Folgen · fehlt"
+  ],
+  "mobile.details_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "mobile.details_watched": [
+   "Watched",
+   "Gesehen"
+  ],
+  "mobile.details_cast": [
+   "Cast and crew",
+   "Mitwirkende"
+  ],
+  "mobile.details_related": [
+   "Similar titles",
+   "Ähnliche Titel"
+  ],
+  "mobile.details_error": [
+   "This title could not be loaded",
+   "Dieser Titel konnte nicht geladen werden"
+  ],
+  "mobile.person_in_library": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "mobile.person_more": [
+   "More titles",
+   "Weitere Titel"
+  ],
+  "mobile.person_role_actor": [
+   "Actor",
+   "Schauspiel"
+  ],
+  "mobile.person_role_guest": [
+   "Guest star",
+   "Gastrolle"
+  ],
+  "mobile.person_role_director": [
+   "Director",
+   "Regie"
+  ],
+  "mobile.person_role_writer": [
+   "Writer",
+   "Drehbuch"
+  ],
+  "mobile.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "mobile.person_role_idea": [
+   "Creator",
+   "Idee"
+  ],
+  "mobile.person_role_author": [
+   "Author",
+   "Autor"
+  ],
+  "mobile.person_role_illustrator": [
+   "Illustrator",
+   "Illustration"
+  ],
+  "mobile.person_role_art": [
+   "Art",
+   "Kunst"
+  ],
+  "mobile.person_role_developer": [
+   "Developer",
+   "Entwicklung"
+  ],
+  "mobile.person_role_voice": [
+   "Voice",
+   "Stimme"
+  ],
+  "mobile.person_role_translator": [
+   "Translator",
+   "Übersetzung"
+  ],
+  "mobile.player_skip_intro": [
+   "Skip intro",
+   "Intro überspringen"
+  ],
+  "mobile.player_skip_recap": [
+   "Skip recap",
+   "Rückblick überspringen"
+  ],
+  "mobile.player_skip_credits": [
+   "Skip credits",
+   "Abspann überspringen"
+  ],
+  "mobile.player_skip_preview": [
+   "Skip preview",
+   "Vorschau überspringen"
+  ],
+  "mobile.player_chapters": [
+   "Chapters",
+   "Kapitel"
+  ],
+  "mobile.player_chapter": [
+   "Chapter {0}",
+   "Kapitel {0}"
+  ],
+  "mobile.player_audio": [
+   "Audio",
+   "Ton"
+  ],
+  "mobile.player_subtitles": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "mobile.player_next_episode": [
+   "Next episode",
+   "Nächste Folge"
+  ],
+  "mobile.player_next_in": [
+   "Next episode in {0}",
+   "Nächste Folge in {0}"
+  ],
+  "mobile.player_play_now": [
+   "Play now",
+   "Jetzt abspielen"
+  ],
+  "mobile.player_watch_credits": [
+   "Watch credits",
+   "Abspann ansehen"
+  ],
+  "mobile.player_season": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "mobile.player_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "mobile.player_episodes": [
+   "Episodes",
+   "Folgen"
+  ],
+  "mobile.player_playing": [
+   "Playing now",
+   "Läuft gerade"
+  ],
+  "mobile.player_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "mobile.player_seconds": [
+   "{0} sec",
+   "{0} Sek."
+  ],
+  "mobile.player_sync": [
+   "Adjust audio",
+   "Ton angleichen"
+  ],
+  "mobile.player_off": [
+   "Off",
+   "Aus"
+  ],
+  "mobile.player_forced": [
+   "foreign parts only",
+   "nur fremde Sprache"
+  ],
+  "mobile.player_look": [
+   "Appearance",
+   "Aussehen"
+  ],
+  "mobile.player_look_title": [
+   "Subtitle appearance",
+   "Aussehen der Untertitel"
+  ],
+  "mobile.player_size": [
+   "Size",
+   "Größe"
+  ],
+  "mobile.player_size_small": [
+   "Small",
+   "Klein"
+  ],
+  "mobile.player_size_medium": [
+   "Medium",
+   "Mittel"
+  ],
+  "mobile.player_size_large": [
+   "Large",
+   "Groß"
+  ],
+  "mobile.player_color": [
+   "Colour",
+   "Farbe"
+  ],
+  "mobile.player_color_white": [
+   "White",
+   "Weiß"
+  ],
+  "mobile.player_color_yellow": [
+   "Yellow",
+   "Gelb"
+  ],
+  "mobile.player_background": [
+   "Background",
+   "Hintergrund"
+  ],
+  "mobile.player_background_shadow": [
+   "Shadow",
+   "Schatten"
+  ],
+  "mobile.player_background_box": [
+   "Box",
+   "Kasten"
+  ],
+  "mobile.player_shift": [
+   "Shift",
+   "Verschieben"
+  ],
+  "mobile.player_tempo": [
+   "Tempo",
+   "Tempo"
+  ],
+  "mobile.player_two_points": [
+   "Adjust at two places",
+   "An zwei Stellen angleichen"
+  ],
+  "mobile.player_two_step1": [
+   "Shift until the sound fits, then mark this place.",
+   "Verschiebe, bis der Ton passt, und merke dann diese Stelle."
+  ],
+  "mobile.player_two_mark": [
+   "Mark this place",
+   "Diese Stelle merken"
+  ],
+  "mobile.player_two_step2": [
+   "Go at least a minute further, shift until it fits, then apply.",
+   "Spring mindestens eine Minute weiter, verschiebe, bis es passt, und übernimm."
+  ],
+  "mobile.player_two_apply": [
+   "Apply",
+   "Übernehmen"
+  ],
+  "mobile.player_two_restart": [
+   "Start over",
+   "Neu beginnen"
+  ],
+  "mobile.player_two_too_close": [
+   "The two places are too close together.",
+   "Die beiden Stellen liegen zu nah beieinander."
+  ],
+  "mobile.player_two_no_fit": [
+   "These two places do not fit together.",
+   "Die beiden Stellen passen nicht zusammen."
+  ],
+  "mobile.player_remember": [
+   "Remember for this file",
+   "Für diese Datei merken"
+  ],
+  "mobile.player_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "mobile.player_speed_quality": [
+   "Speed and quality",
+   "Tempo und Qualität"
+  ],
+  "mobile.player_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "mobile.player_quality_original_note": [
+   "like the file",
+   "wie die Datei"
+  ],
+  "mobile.player_quality_high": [
+   "High",
+   "Hoch"
+  ],
+  "mobile.player_quality_saver": [
+   "Saver",
+   "Sparsam"
+  ],
+  "mobile.player_quality_saver_note": [
+   "little data",
+   "wenig Daten"
+  ],
+  "mobile.player_unlock": [
+   "Hold to unlock",
+   "Zum Entsperren halten"
+  ],
+  "mobile.player_error_title": [
+   "This video cannot be played",
+   "Das Video lässt sich nicht abspielen"
+  ],
+  "mobile.player_error_offline": [
+   "The server does not answer. Your place is saved.",
+   "Der Server antwortet nicht. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_error_storage": [
+   "The server cannot reach its media storage. Your place is saved.",
+   "Der Server erreicht seinen Medienspeicher nicht. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_error_other": [
+   "The server cannot play this file. Your place is saved.",
+   "Der Server kann diese Datei nicht abspielen. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_waking": [
+   "Waking the storage, try {0} of {1}",
+   "Speicher wird geweckt, Versuch {0} von {1}"
+  ],
+  "mobile.player_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "mobile.player_pause": [
+   "Pause",
+   "Pause"
+  ],
+  "mobile.player_rewind": [
+   "Back {0} seconds",
+   "{0} Sekunden zurück"
+  ],
+  "mobile.player_forward": [
+   "Forward {0} seconds",
+   "{0} Sekunden vor"
+  ],
+  "mobile.player_lock": [
+   "Lock the screen",
+   "Bildschirm sperren"
+  ],
+  "mobile.player_pip": [
+   "Picture in picture",
+   "Bild im Bild"
+  ],
+  "mobile.player_rotate": [
+   "Turn the screen",
+   "Bildschirm drehen"
+  ],
+  "mobile.player_close": [
+   "Close the player",
+   "Player schließen"
+  ],
+  "mobile.player_seek": [
+   "Position",
+   "Stelle"
+  ],
+  "mobile.player_brightness": [
+   "Brightness",
+   "Helligkeit"
+  ],
+  "mobile.player_volume": [
+   "Volume",
+   "Lautstärke"
+  ],
+  "mobile.player_less": [
+   "Less",
+   "Weniger"
+  ],
+  "mobile.player_more": [
+   "More",
+   "Mehr"
+  ],
+  "mobile.look_less_motion": [
+   "Less motion",
+   "Weniger Bewegung"
+  ],
+  "mobile.playback_player": [
+   "Player",
+   "Player"
+  ],
+  "mobile.playback_double_tap": [
+   "Double tap jumps",
+   "Doppeltipp springt"
+  ],
+  "mobile.playback_swipe": [
+   "Swipe for brightness and volume",
+   "Wischen für Helligkeit und Ton"
+  ],
+  "mobile.playback_pip": [
+   "Picture in picture when leaving",
+   "Bild-in-Bild beim Verlassen"
+  ],
+  "mobile.accent_amber": [
+   "Amber",
+   "Bernstein"
+  ],
+  "mobile.accent_blue": [
+   "Blue",
+   "Blau"
+  ],
+  "mobile.accent_pink": [
+   "Pink",
+   "Pink"
+  ],
+  "mobile.accent_teal": [
+   "Teal",
+   "Türkis"
+  ],
+  "mobile.accent_violet": [
+   "Violet",
+   "Violett"
+  ],
+  "mobile.accent_white": [
+   "White and black",
+   "Weiß und Schwarz"
+  ],
+  "mobile.devices_active": [
+   "{0} active",
+   "{0} aktiv"
+  ],
+  "mobile.devices_browser": [
+   "Browser",
+   "Browser"
+  ],
+  "mobile.devices_others": [
+   "Other devices",
+   "Andere Geräte"
+  ],
+  "mobile.devices_sign_out": [
+   "Sign out",
+   "Abmelden"
+  ],
+  "mobile.devices_sign_out_question": [
+   "Sign out {0}?",
+   "{0} abmelden?"
+  ],
+  "mobile.devices_since": [
+   "Signed in since {0}",
+   "Angemeldet seit {0}"
+  ],
+  "mobile.devices_this": [
+   "This phone",
+   "Dieses Handy"
+  ],
+  "mobile.genre": [
+   "Genre",
+   "Genre"
+  ],
+  "mobile.genre_action": [
+   "Action",
+   "Action"
+  ],
+  "mobile.genre_adventure": [
+   "Adventure",
+   "Abenteuer"
+  ],
+  "mobile.genre_animation": [
+   "Animation",
+   "Animation"
+  ],
+  "mobile.genre_comedy": [
+   "Comedy",
+   "Komödie"
+  ],
+  "mobile.genre_crime": [
+   "Crime",
+   "Krimi"
+  ],
+  "mobile.genre_documentary": [
+   "Documentary",
+   "Doku"
+  ],
+  "mobile.genre_drama": [
+   "Drama",
+   "Drama"
+  ],
+  "mobile.genre_ecchi": [
+   "Ecchi",
+   "Ecchi"
+  ],
+  "mobile.genre_family": [
+   "Family",
+   "Familie"
+  ],
+  "mobile.genre_fantasy": [
+   "Fantasy",
+   "Fantasy"
+  ],
+  "mobile.genre_hentai": [
+   "Hentai",
+   "Hentai"
+  ],
+  "mobile.genre_history": [
+   "History",
+   "Geschichte"
+  ],
+  "mobile.genre_horror": [
+   "Horror",
+   "Horror"
+  ],
+  "mobile.genre_kids": [
+   "Kids",
+   "Kinder"
+  ],
+  "mobile.genre_mahou_shoujo": [
+   "Magical girls",
+   "Magical Girls"
+  ],
+  "mobile.genre_mecha": [
+   "Mecha",
+   "Mecha"
+  ],
+  "mobile.genre_music": [
+   "Music",
+   "Musik"
+  ],
+  "mobile.genre_mystery": [
+   "Mystery",
+   "Mystery"
+  ],
+  "mobile.genre_news": [
+   "News",
+   "Nachrichten"
+  ],
+  "mobile.genre_politics": [
+   "Politics",
+   "Politik"
+  ],
+  "mobile.genre_psychological": [
+   "Psychological",
+   "Psychologie"
+  ],
+  "mobile.genre_reality": [
+   "Reality",
+   "Reality"
+  ],
+  "mobile.genre_romance": [
+   "Romance",
+   "Romantik"
+  ],
+  "mobile.genre_science_fiction": [
+   "Sci-Fi",
+   "Science-Fiction"
+  ],
+  "mobile.genre_slice_of_life": [
+   "Slice of life",
+   "Slice of Life"
+  ],
+  "mobile.genre_soap": [
+   "Soap",
+   "Seifenoper"
+  ],
+  "mobile.genre_sports": [
+   "Sports",
+   "Sport"
+  ],
+  "mobile.genre_supernatural": [
+   "Supernatural",
+   "Übernatürlich"
+  ],
+  "mobile.genre_talk": [
+   "Talk",
+   "Talk"
+  ],
+  "mobile.genre_thriller": [
+   "Thriller",
+   "Thriller"
+  ],
+  "mobile.genre_tv_movie": [
+   "TV movie",
+   "Fernsehfilm"
+  ],
+  "mobile.genre_war": [
+   "War",
+   "Krieg"
+  ],
+  "mobile.genre_western": [
+   "Western",
+   "Western"
+  ],
+  "mobile.languages_audio": [
+   "Sound",
+   "Ton"
+  ],
+  "mobile.languages_language": [
+   "Language",
+   "Sprache"
+  ],
+  "mobile.languages_look": [
+   "Style",
+   "Aussehen"
+  ],
+  "mobile.languages_original": [
+   "Original",
+   "Original"
+  ],
+  "mobile.languages_profile": [
+   "Like the profile",
+   "Wie das Profil"
+  ],
+  "mobile.languages_subtitles": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "mobile.languages_when": [
+   "When",
+   "Wann"
+  ],
+  "mobile.library_empty": [
+   "Nothing here yet",
+   "Noch nichts da"
+  ],
+  "mobile.look_accent": [
+   "Accent colour",
+   "Akzentfarbe"
+  ],
+  "mobile.look_dark": [
+   "Dark",
+   "Dunkel"
+  ],
+  "mobile.look_light": [
+   "Light",
+   "Hell"
+  ],
+  "mobile.look_mode": [
+   "Mode",
+   "Modus"
+  ],
+  "mobile.look_phone": [
+   "Like the phone",
+   "Wie das Handy"
+  ],
+  "mobile.playback_autoplay": [
+   "Next episode automatically",
+   "Nächste Folge automatisch"
+  ],
+  "mobile.playback_quality": [
+   "Picture quality",
+   "Bildqualität"
+  ],
+  "mobile.playback_skip": [
+   "Intro and credits",
+   "Intro und Abspann"
+  ],
+  "mobile.playback_speed": [
+   "Speed",
+   "Tempo"
+  ],
+  "mobile.quality_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "mobile.quality_high": [
+   "High",
+   "Hoch"
+  ],
+  "mobile.quality_original": [
+   "Original",
+   "Original"
+  ],
+  "mobile.quality_saver": [
+   "Data saver",
+   "Sparsam"
+  ],
+  "mobile.search_clear": [
+   "Clear",
+   "Löschen"
+  ],
+  "mobile.search_failed": [
+   "Search is not reachable right now",
+   "Die Suche ist gerade nicht erreichbar"
+  ],
+  "mobile.search_hint": [
+   "Films, series, anime",
+   "Filme, Serien, Anime"
+  ],
+  "mobile.search_nothing": [
+   "Nothing found",
+   "Nichts gefunden"
+  ],
+  "mobile.search_nothing_hint": [
+   "Check the spelling or search for the original title.",
+   "Prüf die Schreibweise oder such nach dem Originaltitel."
+  ],
+  "mobile.search_own": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "mobile.search_popular": [
+   "Popular",
+   "Beliebt"
+  ],
+  "mobile.seen": [
+   "Watched",
+   "Gesehen"
+  ],
+  "mobile.seen_seen": [
+   "Watched",
+   "Gesehen"
+  ],
+  "mobile.seen_unseen": [
+   "Not watched",
+   "Ungesehen"
+  ],
+  "mobile.settings_appearance": [
+   "Appearance",
+   "Darstellung"
+  ],
+  "mobile.settings_devices": [
+   "Devices and sessions",
+   "Geräte und Sitzungen"
+  ],
+  "mobile.settings_languages": [
+   "Languages and subtitles",
+   "Sprachen und Untertitel"
+  ],
+  "mobile.settings_playback": [
+   "Playback",
+   "Wiedergabe"
+  ],
+  "mobile.settings_sign_out_question": [
+   "Sign out of this account?",
+   "Von diesem Konto abmelden?"
+  ],
+  "mobile.settings_statistics": [
+   "Statistics",
+   "Statistik"
+  ],
+  "mobile.settings_updates": [
+   "Updates and info",
+   "Updates und Info"
+  ],
+  "mobile.skip_automatic": [
+   "Skip automatically",
+   "Automatisch überspringen"
+  ],
+  "mobile.skip_button": [
+   "Show a button",
+   "Knopf zeigen"
+  ],
+  "mobile.skip_off": [
+   "Off",
+   "Aus"
+  ],
+  "mobile.sort": [
+   "Sort",
+   "Sortieren"
+  ],
+  "mobile.sort_added": [
+   "New",
+   "Neu"
+  ],
+  "mobile.sort_title": [
+   "Title",
+   "Titel"
+  ],
+  "mobile.sort_year": [
+   "Year",
+   "Jahr"
+  ],
+  "mobile.state_not_allowed": [
+   "This account may not see this",
+   "Dieses Konto darf das nicht sehen"
+  ],
+  "mobile.statistics_empty": [
+   "Nothing watched in this time",
+   "In dieser Zeit nichts geschaut"
+  ],
+  "mobile.statistics_episodes": [
+   "Episodes",
+   "Folgen"
+  ],
+  "mobile.statistics_hours": [
+   "{0} h {1} min",
+   "{0} Std. {1} Min."
+  ],
+  "mobile.statistics_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "mobile.statistics_month": [
+   "Month",
+   "Monat"
+  ],
+  "mobile.statistics_top": [
+   "Watched the most",
+   "Am meisten geschaut"
+  ],
+  "mobile.statistics_watched": [
+   "watched",
+   "geschaut"
+  ],
+  "mobile.statistics_week": [
+   "Week",
+   "Woche"
+  ],
+  "mobile.statistics_year": [
+   "Year",
+   "Jahr"
+  ],
+  "mobile.subtitles_always": [
+   "Always",
+   "Immer"
+  ],
+  "mobile.subtitles_forced": [
+   "Forced only",
+   "Nur erzwungene"
+  ],
+  "mobile.subtitles_foreign": [
+   "With foreign sound",
+   "Bei fremdem Ton"
+  ],
+  "mobile.subtitles_off": [
+   "Off",
+   "Aus"
+  ],
+  "mobile.updates_automatic": [
+   "Check automatically",
+   "Automatisch nachsehen"
+  ],
+  "mobile.updates_available": [
+   "Version {0} is here",
+   "Version {0} ist da"
+  ],
+  "mobile.updates_check": [
+   "Check now",
+   "Jetzt prüfen"
+  ],
+  "mobile.updates_checked_days": [
+   "{0} days ago",
+   "Vor {0} Tagen"
+  ],
+  "mobile.updates_checked_hours": [
+   "{0} h ago",
+   "Vor {0} Std."
+  ],
+  "mobile.updates_checked_minutes": [
+   "{0} min ago",
+   "Vor {0} Min."
+  ],
+  "mobile.updates_checked_now": [
+   "Just now",
+   "Gerade eben"
+  ],
+  "mobile.updates_checking": [
+   "Checking",
+   "Wird geprüft"
+  ],
+  "mobile.updates_current": [
+   "Up to date",
+   "Aktuell"
+  ],
+  "mobile.updates_failed": [
+   "That did not work",
+   "Das hat nicht geklappt"
+  ],
+  "mobile.updates_have": [
+   "You have {0} · {1} MB",
+   "Du hast {0} · {1} MB"
+  ],
+  "mobile.updates_install": [
+   "Update",
+   "Aktualisieren"
+  ],
+  "mobile.updates_licences": [
+   "Licences",
+   "Lizenzen"
+  ],
+  "mobile.updates_loading": [
+   "Loading {0} %",
+   "Lädt {0} %"
+  ],
+  "mobile.updates_new": [
+   "New",
+   "Neu"
+  ],
+  "mobile.updates_server": [
+   "Server",
+   "Server"
+  ],
+  "mobile.updates_version": [
+   "Version",
+   "Version"
+  ],
+  "mobile.watchlist_empty": [
+   "Nothing on the list yet",
+   "Noch nichts gemerkt"
+  ],
+  "mobile.watchlist_empty_hint": [
+   "Tap Remember on a title.",
+   "Tippe bei einem Titel auf Merken."
+  ],
+  "mobile.watchlist_here": [
+   "Here",
+   "Da"
+  ],
+  "mobile.watchlist_missing": [
+   "Still missing",
+   "Fehlt noch"
+  ],
+  "mobile.watchlist_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "mobile.year": [
+   "Year",
+   "Jahr"
   ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
