@@ -468,6 +468,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<AudioFingerprinter>();
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddSingleton<SubtitleExtractions>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
@@ -501,6 +502,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
             services.TryAddTransient<HealthProbes>();
             services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<SubtitleHandSearch>();
+            services.TryAddSingleton<SubtitleSearchBudget>();
             services.TryAddTransient<DownloadImport>();
             services.TryAddSingleton<UsenetDownloader>();
             services.TryAddSingleton<DownloadSpeeds>();
@@ -787,6 +790,11 @@ namespace Jularr.Backend.Service.Core
                 {
                     http.Response.Headers["Access-Control-Allow-Origin"] = "*";
                     http.Response.Headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges";
+                }
+
+                if (result is IWindowOutput { UntilMs: { } until })
+                {
+                    http.Response.Headers["Jularr-Subtitle-Until"] = until.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
                 }
 
                 // Authorized files stream after the service committed.
