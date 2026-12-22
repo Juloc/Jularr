@@ -13,7 +13,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     // What one media file holds for the player: every subtitle output it can give, each with its place in the cache.
     internal sealed record SubtitleMedia(string FileKey, IReadOnlyList<SubtitleOutput> Outputs, bool HasVideo);
 
-    // The subtitle conversions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
+    // The subtitle conversions and font extractions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
     // and finds their files the next time; only the server's own shutdown stops them.
     internal sealed class SubtitleExtractions(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options, IHostApplicationLifetime lifetime)
     {
@@ -24,6 +24,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
         // Windows never wait behind the conversions of whole files.
         private readonly SemaphoreSlim _windows = new(4, 4);
         private readonly ConcurrentDictionary<string, TimeSpan> _kept = new(StringComparer.Ordinal);
+        // Nor do the fonts, which sit in the header of a file.
+        private readonly SemaphoreSlim _fonts = new(2, 2);
         // Embedded subtitles read the whole media file; few conversions run at once, others wait in line.
         private readonly SemaphoreSlim _conversions = new(2, 2);
         private readonly ConcurrentDictionary<string, Lazy<Task>> _running = new(StringComparer.Ordinal);
@@ -31,6 +33,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly ConcurrentDictionary<string, bool> _broken = new(StringComparer.Ordinal);
 
         public string Cached(string name) => Path.Combine(options.Value.TranscodeCachePath, "subtitles", name);
+
+        // Taking the fonts of one file out: a job of the server like the conversions, one per file.
+        public Task FontsAsync(string fileKey, Func<CancellationToken, Task> work) => Share("fonts:" + fileKey, _fonts, work);
 
         // Every track of the file in one read of it. A file that failed as a whole is not read this way again: each track is then asked for alone.
         public Task ExtractAsync(StorageFiles files, string path, SubtitleMedia media) =>
@@ -93,7 +98,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             });
 
         // The part of one embedded track around a position: from 30 s before to 5 min after, the same for every position of one minute.
-        public async Task<(string Path, TimeSpan Until)> WindowAsync(StorageFiles files, string path, SubtitleOutput whole, bool copy, bool hasVideo, long positionMs, CancellationToken ct)
+        // The job is done when the window lies in the cache, at once if it already does; how far it reaches then tells Reach.
+        public (string Path, Task Job) StartWindow(StorageFiles files, string path, SubtitleOutput whole, bool copy, bool hasVideo, long positionMs)
         {
             var position = TimeSpan.FromMilliseconds(positionMs);
             var minute = TimeSpan.FromMinutes(Math.Floor(position.TotalMinutes));
@@ -102,30 +108,31 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var needed = position + TimeSpan.FromSeconds(30);
             var window = Path.GetFullPath(Cached(Path.Combine("windows", ((long)from.TotalSeconds).ToString(CultureInfo.InvariantCulture) + "-" + Path.GetFileName(whole.Path))));
             Forget();
-            if (!_kept.TryGetValue(window, out var kept) || kept < needed || !File.Exists(window))
+            if (_kept.TryGetValue(window, out var kept) && kept >= needed && File.Exists(window))
             {
-                await Share("window:" + window, _windows, async stop =>
-                {
-                    var pending = Pending(window);
-                    try
-                    {
-                        using var input = storage.Input(files, path);
-                        var until = await transcoder.ExtractSubtitleWindowAsync(input.Location, whole with { Path = pending }, copy, hasVideo, from, end - from, needed, WindowBudget, stop)
-                            ?? throw new ServiceUnavailableException("playback_subtitle_unavailable");
-                        File.Move(pending, window, true);
-                        File.SetLastWriteTimeUtc(window, DateTime.UtcNow);
-                        _kept[window] = until;
-                    }
-                    finally
-                    {
-                        File.Delete(pending);
-                    }
-                }).WaitAsync(ct);
-                kept = _kept[window];
+                return (window, Task.CompletedTask);
             }
 
-            return (window, kept);
+            return (window, Share("window:" + window, _windows, async stop =>
+            {
+                var pending = Pending(window);
+                try
+                {
+                    using var input = storage.Input(files, path);
+                    var until = await transcoder.ExtractSubtitleWindowAsync(input.Location, whole with { Path = pending }, copy, hasVideo, from, end - from, needed, WindowBudget, stop)
+                        ?? throw new ServiceUnavailableException("playback_subtitle_unavailable");
+                    File.Move(pending, window, true);
+                    File.SetLastWriteTimeUtc(window, DateTime.UtcNow);
+                    _kept[window] = until;
+                }
+                finally
+                {
+                    File.Delete(pending);
+                }
+            }));
         }
+
+        public TimeSpan Reach(string window) => _kept[window];
 
         // Windows are only kept a few minutes, those left by an earlier run of the server included.
         private void Forget()

@@ -93,20 +93,28 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 return (cached, null);
             }
 
-            var whole = WholeAsync();
+            Task whole;
             if (positionMs is { } position && media?.Outputs.FirstOrDefault(x => x.Path == cached) is { } output)
             {
+                // Copied where the track already has the wanted format, so no cue waits for an encoder.
+                var (window, job) = extractions.StartWindow(files, path, output, format != "webvtt", media.HasVideo, position);
+
+                // The whole file is read only after the window, so both do not share the bandwidth; also when the window failed or this player left.
+                whole = job.ContinueWith(_ => WholeAsync(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
                 _ = whole.ContinueWith(failed => _ = failed.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 try
                 {
-                    // Copied where the track already has the wanted format, so no cue waits for an encoder.
-                    var window = await extractions.WindowAsync(files, path, output, format != "webvtt", media.HasVideo, position, ct);
-                    return (window.Path, (long)window.Until.TotalMilliseconds);
+                    await job.WaitAsync(ct);
+                    return (window, (long)extractions.Reach(window).TotalMilliseconds);
                 }
                 catch (ServiceUnavailableException)
                 {
                     // Without a window the player waits for the whole track.
                 }
+            }
+            else
+            {
+                whole = WholeAsync();
             }
 
             await whole.WaitAsync(ct);
