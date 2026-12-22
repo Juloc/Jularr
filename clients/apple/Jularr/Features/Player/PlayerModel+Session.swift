@@ -79,6 +79,7 @@ extension PlayerModel {
         if let length = opened.plan.durationMs { duration = Double(length) / 1000 }
         if let index = opened.plan.audioStreamIndex { audioKey = "s\(index)" }
         startSecond = seconds
+        seekSent = false
         player.replaceCurrentItem(with: AVPlayerItem(url: opened.url))
         player.defaultRate = Float(speed)
         seek(to: seconds)
@@ -130,6 +131,10 @@ extension PlayerModel {
             return
         }
         guard current.status == .readyToPlay else { return }
+        // The place asked for while the file was opening; most often the player is there already.
+        if !settled, !seekSent {
+            if abs(player.currentTime().seconds - position) < 2 { settled = true } else { seek(to: position) }
+        }
         if duration <= 0 {
             let total = current.duration.seconds
             if total.isFinite, total > 0 { duration = total }
@@ -162,7 +167,8 @@ extension PlayerModel {
         if hasStarted, ContinuousClock.now - lastReport >= PlaybackRules.reportEvery { report() }
         subtitles.follow(atMs: positionMs)
         if state == .playing, settled,
-           let found = PlaybackRules.marker(at: positionMs, in: markers, preferences), found.mode == .automatic {
+           let found = PlaybackRules.marker(at: positionMs, in: markers, preferences), found.mode == .automatic,
+           skipped.insert(found.marker.startMs).inserted {
             skip(found.marker)
         }
         countDown()
@@ -278,6 +284,7 @@ extension PlayerModel {
         (tracks, markers, chapters, preview) = (PlaybackTracks(), [], [], .none)
         (position, duration, ended, cardDismissed, wantsPlay) = (0, 0, false, false, true)
         budget = PlaybackRules.RestartBudget()
+        skipped = []
         subtitles.show(nil, of: next, from: source, atMs: 0)
         sheets.reset()
         await begin()

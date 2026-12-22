@@ -48,6 +48,10 @@ final class PlayerModel {
     @ObservationIgnored var hasStarted = false
     /// False while a seek is on its way, when the player's time says nothing.
     @ObservationIgnored var settled = false
+    /// True once a seek of this file was sent that answers.
+    @ObservationIgnored var seekSent = false
+    /// Skipped without asking, once each, so the viewer can go back into it.
+    @ObservationIgnored var skipped: Set<Int64> = []
     @ObservationIgnored var recovering = false
     @ObservationIgnored var closed = false
     /// Counts files and sessions; an answer for an earlier one is dropped.
@@ -106,8 +110,17 @@ final class PlayerModel {
         settled = false
         seekNumber += 1
         let number = seekNumber
+        let time = CMTime(seconds: target, preferredTimescale: 600)
+        // Never before the target, or the end of an intro would land in the intro again.
+        let after = CMTime(seconds: 1, preferredTimescale: 600)
+        // A file that is still opening takes a seek, but none that asks for an answer.
+        guard player.currentItem?.status == .readyToPlay else {
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: after)
+            return
+        }
+        seekSent = true
         // The answer may come on any thread.
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { @Sendable [weak self] _ in
+        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: after) { @Sendable [weak self] _ in
             Task { @MainActor [weak self] in
                 if self?.seekNumber == number { self?.settled = true }
             }
