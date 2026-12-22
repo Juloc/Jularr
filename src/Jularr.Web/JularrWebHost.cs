@@ -51,6 +51,7 @@ public static class JularrWebHost
             new Base.Ui.Place(Pages.DiscoverBase.Route, "explore.title", Base.Ui.Ic.Spark, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.MyLibraryPage.Path, "mylibrary.title", Base.Ui.Ic.Archive, Base.Service.Permissions.Session),
             new Base.Ui.Place("/calendar", "calendar.title", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session),
+            new Base.Ui.Place(Pages.FavoritesPageBase.Path, "favorites.title", "heart", Base.Service.Permissions.Session, [Pages.FavoritesKindPage.Path]),
             new Base.Ui.Place("/requests", "requests.place", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.StatisticsPage.Path, "statistics.title", Base.Ui.Ic.Clock, Base.Service.Permissions.Session),
             new Base.Ui.Place(Pages.AdminDashboardPage.Path, "dashboard.title", Base.Ui.Ic.Grid, Pages.DownloadsPage.Permission),
