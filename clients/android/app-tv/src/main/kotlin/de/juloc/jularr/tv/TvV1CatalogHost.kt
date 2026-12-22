@@ -169,6 +169,9 @@ internal fun TvV1CatalogHost(
     }
     val scope = rememberCoroutineScope()
     val requestFailedText = tvString(R.string.tv_details_request_failed)
+    val playbackNotAllowedText = tvString(R.string.tv_playback_not_allowed)
+    val titleFailedText = tvString(R.string.tv_details_error)
+    val signOutNotAllowedText = tvString(R.string.tv_sign_out_not_allowed)
     val legacy = remember(serverOrigin, deviceSession) {
         HttpTvV1LegacyFeaturesClient(serverOrigin, deviceSession.authenticatedTokenStore())
     }
@@ -201,12 +204,10 @@ internal fun TvV1CatalogHost(
     val personRoles = remember(serverOrigin) { mutableMapOf<Long, Int>() }
     var detailWorkId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var selectedWorkUnitId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
-    var selectedEpisodeId by remember(serverOrigin) { mutableStateOf<String?>(null) }
     var selectedAssetId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
 
     fun playAsset(mediaAssetId: Long?, episodeId: String? = null) {
         launchId = null
-        selectedEpisodeId = episodeId
         selectedWorkUnitId = episodeId?.toLongOrNull()
         selectedAssetId = mediaAssetId
         if (mediaAssetId == null) {
@@ -214,7 +215,7 @@ internal fun TvV1CatalogHost(
             return
         }
         if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) {
-            error = "Dieser Account hat keine Wiedergabeberechtigung."
+            error = playbackNotAllowedText
             return
         }
         navigation = TvV1AppController.playback(
@@ -225,13 +226,12 @@ internal fun TvV1CatalogHost(
     fun openWork(rawId: String, seasonNumber: Int? = null) {
         val workId = rawId.toLongOrNull()
         if (workId == null || workId <= 0) {
-            error = "Ungültige Work-ID der Jularr-Instanz."
+            error = titleFailedText
             return
         }
         detailWorkId = workId
         detailSeasonNumber = seasonNumber
         selectedWorkUnitId = null
-        selectedEpisodeId = null
         error = null
         navigation = TvV1AppController.work(navigation, workId)
     }
@@ -299,7 +299,7 @@ internal fun TvV1CatalogHost(
                 onSignedOut()
             } catch (failure: Exception) {
                 if (failure is AppApiException && failure.statusCode == 401) expireSession()
-                else error = failure.message ?: "Die Session konnte nicht abgemeldet werden."
+                else error = failure.message ?: requestFailedText
             } finally {
                 settingsSignOutRequested = false
             }
@@ -439,7 +439,7 @@ internal fun TvV1CatalogHost(
                     if (capabilities.hasPermission("session.self.logout")) {
                         error = null
                         settingsSignOutRequested = true
-                    } else error = "Abmeldung ist für diese Session nicht freigegeben."
+                    } else error = signOutNotAllowedText
                 },
                 onChangeServer = { home.forget(); onChangeServer() },
                 checkOnOpen = checkUpdateOnOpen,
@@ -534,7 +534,6 @@ internal fun TvV1CatalogHost(
                     launchId = null
                     detailWorkId = asset.workId
                     selectedWorkUnitId = null
-                    selectedEpisodeId = null
                     detailedTitle = tvV1PlaybackAssetTitle(asset)
                     navigation = TvV1AppController.verifiedNeighbour(
                         navigation, asset.mediaAssetId, asset,
@@ -545,8 +544,8 @@ internal fun TvV1CatalogHost(
             )
         }
         TvV1CatalogPage.PlaybackPending -> TvV1ApiMessage(
-            "Kein abspielbares Medium",
-            "Für diese Episode (WorkUnit ${selectedEpisodeId.orEmpty()}) meldet Jularr noch kein abspielbares MediaAsset.",
+            tvString(R.string.tv_playback_missing_title),
+            tvString(R.string.tv_playback_missing_text),
             onRetry = null,
             onBack = ::back,
         )
