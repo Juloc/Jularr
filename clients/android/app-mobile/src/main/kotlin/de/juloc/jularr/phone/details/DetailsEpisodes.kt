@@ -34,6 +34,7 @@ import de.juloc.jularr.core.app.details.DetailsKind
 import de.juloc.jularr.core.app.details.DetailsState
 import de.juloc.jularr.core.app.details.PlayChoice
 import de.juloc.jularr.core.app.details.shownSeason
+import de.juloc.jularr.core.app.media.EpisodeTitle
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.Chip
 import de.juloc.jularr.phone.ui.Phone
@@ -65,7 +66,8 @@ internal fun LazyListScope.episodes(state: DetailsState, callbacks: DetailsCallb
 @Composable
 private fun EpisodeRow(episode: DetailsEpisode, onPlay: () -> Unit) {
     val number = episode.number.stripTrailingZeros().toPlainString()
-    val name = episode.title?.let { "$number. $it" } ?: phoneString(R.string.mobile_details_episode, number)
+    val name = EpisodeTitle.own(episode.title, episode.number)?.let { "$number. $it" }
+        ?: phoneString(R.string.mobile_details_episode, number)
     val line = episode.minutesLeft?.let { phoneString(R.string.mobile_minutes_left, it) }
         ?: episode.runtimeMinutes?.let { phoneString(R.string.mobile_minutes, it) }
     Row(

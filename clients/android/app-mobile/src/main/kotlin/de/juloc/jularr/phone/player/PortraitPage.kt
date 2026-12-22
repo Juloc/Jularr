@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
+import de.juloc.jularr.core.app.media.EpisodeTitle
 import de.juloc.jularr.core.app.player.TimeText
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.Flag
@@ -64,9 +65,9 @@ private fun Header(binding: PlayerBinding) {
     val state = binding.state
     val asset = state.neighbours.current
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) {
-        val unitTitle = asset?.unitTitle?.takeIf { it.isNotBlank() && it != asset.canonicalTitle }
+        val unitTitle = EpisodeTitle.own(asset?.unitTitle, asset?.unitNumber)?.takeIf { it != asset?.canonicalTitle }
         Text(unitTitle ?: asset?.canonicalTitle.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Medium, lineHeight = 25.sp)
-        if (unitTitle != null) Text(asset.canonicalTitle, color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 5.dp))
+        if (unitTitle != null) Text(asset?.canonicalTitle.orEmpty(), color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 5.dp))
         val line = unitLine(asset, name = false)
         if (line.isNotEmpty()) Text(line, color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 3.dp))
     }
@@ -105,7 +106,7 @@ private fun EpisodeRow(binding: PlayerBinding, episode: TvWorkEpisodeV1) {
     val assetId = episode.mediaAssetId ?: return
     val running = assetId == state.assetId
     val number = TimeText.number(episode.number)
-    val name = episode.title?.takeIf { it.isNotBlank() }?.let { "$number. $it" }
+    val name = EpisodeTitle.own(episode.title, episode.number)?.let { "$number. $it" }
         ?: phoneString(R.string.mobile_player_episode, number)
     Row(
         Modifier.fillMaxWidth().background(if (running) Phone.colors.soft else Color.Transparent)
