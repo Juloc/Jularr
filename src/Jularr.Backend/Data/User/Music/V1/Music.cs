@@ -115,16 +115,17 @@ namespace Jularr.Backend.Data.User.Music.V1
         public long? BeforeItemId { get; }
     }
 
-    // Version is the one the device read. Shuffle and repeat stay as they are without a value.
+    // Version is the one the device read. Shuffle and repeat stay as they are without a value. TakeOver: this device plays from now on, so the saves of any other are outdated.
     public sealed class SavePlayQueueStateDataV1 : BaseData
     {
-        public SavePlayQueueStateDataV1(long version, long? currentItemId, long positionMs, bool? isShuffled = null, RepeatMode? repeat = null)
+        public SavePlayQueueStateDataV1(long version, long? currentItemId, long positionMs, bool? isShuffled = null, RepeatMode? repeat = null, bool takeOver = false)
         {
             Version = version;
             CurrentItemId = currentItemId;
             PositionMs = positionMs;
             IsShuffled = isShuffled;
             Repeat = repeat;
+            TakeOver = takeOver;
         }
 
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Version))]
@@ -141,6 +142,9 @@ namespace Jularr.Backend.Data.User.Music.V1
 
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.RepeatModeId), false)]
         public RepeatMode? Repeat { get; }
+
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.TakeOver), false)]
+        public bool TakeOver { get; }
     }
 
     public sealed class PlayQueueVersionV1(long version) : BaseResponse
