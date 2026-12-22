@@ -19594,8 +19594,8 @@
    "Kapitel {0}"
   ],
   "tv.player_chapter_of": [
-   "Chapter {0} of {1} · {2}",
-   "Kapitel {0} von {1} · {2}"
+   "Chapter {0} of {1}",
+   "Kapitel {0} von {1}"
   ],
   "tv.player_chapters": [
    "Chapters",
@@ -19872,6 +19872,10 @@
   "tv.person_unreachable": [
    "This person cannot be loaded right now.",
    "Diese Person kann gerade nicht geladen werden."
+  ],
+  "tv.person_titles_unreachable": [
+   "The titles cannot be loaded right now.",
+   "Die Titel lassen sich gerade nicht laden."
   ],
   "tv.person_role_actor": [
    "Actor",

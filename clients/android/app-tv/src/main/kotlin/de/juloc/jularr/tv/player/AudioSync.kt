@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.player
 
+import de.juloc.jularr.tv.TvTexts
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -71,7 +72,7 @@ object AudioSyncMath {
     fun offsetText(offsetMs: Int): String = (if (offsetMs > 0) "+" else if (offsetMs < 0) "\u2212" else "") + "${abs(offsetMs)} ms"
 
     /** The tempo as the change in percent, "−4,1 %". */
-    fun tempoText(tempo: Double, locale: Locale = Locale.getDefault()): String {
+    fun tempoText(tempo: Double, locale: Locale = TvTexts.locale): String {
         val percent = (tempo - 1) * 100
         val sign = if (percent > 0) "+" else if (percent < 0) "\u2212" else ""
         return sign + String.format(locale, "%.1f %%", abs(percent))

@@ -32,7 +32,7 @@ import de.juloc.jularr.tv.tvString
 
 @Composable
 internal fun chapterName(chapter: TvV1PlaybackChapter): String =
-    chapter.title?.takeIf { it.isNotBlank() } ?: tvString(R.string.tv_player_chapter, (chapter.chapterIndex + 1).toString())
+    PlayerLogic.ownChapterTitle(chapter.title) ?: tvString(R.string.tv_player_chapter, (chapter.chapterIndex + 1).toString())
 
 /** The chapters as pictures; the running one shows how far it is. */
 @Composable
@@ -70,8 +70,8 @@ internal fun PlayerChapterRow(
                             .background(PlayerColors.Placeholder),
                     ) {
                         if (thumbnails != null) {
-                            // A little into the chapter: its first frame is often black.
-                            val at = chapter.startMs + minOf(3_000L, (chapter.endMs - chapter.startMs) / 2)
+                            // A little into the chapter: it often starts black.
+                            val at = chapter.startMs + minOf(10_000L, (chapter.endMs - chapter.startMs) / 2)
                             PlayerThumbnail(thumbnails, at, Modifier.size(PlayerDimens.ChapterWidth, PlayerDimens.ChapterHeight))
                         }
                         if (index == running) {

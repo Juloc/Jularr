@@ -34,11 +34,11 @@ import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvLoadingCircle
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
+import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.search.SearchDimens
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 /** The account's signed-in devices: the list on the left, the focused one explained on the right. Signing one out asks once. */
@@ -121,7 +121,7 @@ internal fun TvSessionsScreen(
                     Spacer(Modifier.width(SettingsDimens.Gap))
                     val shown = list.firstOrNull { it.id == focused } ?: list.firstOrNull()
                     if (shown != null) {
-                        val since = sessionDay(shown.createdAt, Locale.getDefault())?.let { tvString(R.string.tv_settings_sessions_since, it) }
+                        val since = sessionDay(shown.createdAt, TvTexts.locale)?.let { tvString(R.string.tv_settings_sessions_since, it) }
                         val hint = when {
                             shown.isCurrent -> tvString(R.string.tv_settings_sessions_current_hint)
                             canManageSessions -> tvString(R.string.tv_settings_sessions_end_hint)

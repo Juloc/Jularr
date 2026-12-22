@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
 import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.TvTexts
 import java.util.Locale
 
 /** A text of a panel: one of the app's (the server's version wins, see tvString) or plain data such as a language name. */
@@ -101,7 +102,7 @@ object PlayerPanels {
         },
     )
 
-    fun rows(panel: PanelId, data: PanelData, locale: Locale = Locale.getDefault()): List<PanelRow> = when (panel) {
+    fun rows(panel: PanelId, data: PanelData, locale: Locale = TvTexts.locale): List<PanelRow> = when (panel) {
         PanelId.AUDIO -> audio(data, locale)
         PanelId.SUBTITLES -> subtitles(data, locale)
         PanelId.SETTINGS -> settings(data, locale)
@@ -124,7 +125,7 @@ object PlayerPanels {
         }
     }
 
-    fun languageName(track: TvV1PlaybackTrack, locale: Locale = Locale.getDefault()): String {
+    fun languageName(track: TvV1PlaybackTrack, locale: Locale = TvTexts.locale): String {
         val code = track.language?.takeIf { it.isNotBlank() }
             ?: return track.title?.takeIf { it.isNotBlank() } ?: track.key
         return Locale.forLanguageTag(code).getDisplayLanguage(locale)
@@ -287,7 +288,7 @@ object PlayerPanels {
         }
     }
 
-    fun syncSummary(sync: AudioSync, locale: Locale = Locale.getDefault()): PlayerText = when {
+    fun syncSummary(sync: AudioSync, locale: Locale = TvTexts.locale): PlayerText = when {
         sync.isNeutral -> res(R.string.tv_player_off)
         sync.tempo == 1.0 -> plain(AudioSyncMath.offsetText(sync.offsetMs))
         sync.offsetMs == 0 -> plain(AudioSyncMath.tempoText(sync.tempo, locale))

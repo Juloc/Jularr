@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.sp
 /** Sizes of the settings pages; the approved pictures are 1920 px wide, so dp are their pixels divided by two. */
 internal object SettingsDimens {
     val TitleTop = 34.dp
-    val TitleInset = 13.dp
+    val TitleInset = 15.dp
     val TitleSize = 22.sp
     val ListTop = 16.dp
     val ListWidth = 260.dp

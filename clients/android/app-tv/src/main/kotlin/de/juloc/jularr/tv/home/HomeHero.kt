@@ -68,9 +68,8 @@ internal class HomeHeroActions(
     val onRemember: (HomeCard) -> Unit,
 )
 
-private const val BACKDROP_SHADE_START = 0.28f
-private const val BACKDROP_SHADE_END = 0.65f
-private const val BACKDROP_SHADE_ALPHA = 0.8f
+/** Share of the width to page colour: it runs out slowly, so a bright picture shows no edge. */
+private val BackdropShade = listOf(0f to 1f, 0.28f to 0.8f, 0.4f to 0.52f, 0.5f to 0.28f, 0.6f to 0.1f, 0.68f to 0.02f, 0.75f to 0f)
 private const val BACKDROP_FLOOR_START = 0.01f
 private const val BACKDROP_FLOOR_END = 0.5f
 private const val OVERVIEW_ALPHA = 0.9f
@@ -170,11 +169,7 @@ private fun animationsOn(): Boolean {
 
 /** The backdrop fades into the page towards the text on its left and towards the rows below it. */
 internal fun Modifier.heroBackdropShade(page: Color): Modifier = drawWithCache {
-    val side = Brush.horizontalGradient(
-        0f to page,
-        BACKDROP_SHADE_START to page.copy(alpha = BACKDROP_SHADE_ALPHA),
-        BACKDROP_SHADE_END to Color.Transparent,
-    )
+    val side = Brush.horizontalGradient(*BackdropShade.map { (at, alpha) -> at to page.copy(alpha = alpha) }.toTypedArray())
     val floor = Brush.verticalGradient(
         0f to Color.Transparent,
         1f - BACKDROP_FLOOR_END to Color.Transparent,

@@ -51,13 +51,13 @@ import de.juloc.jularr.core.api.profile.TvV1ProfileClient
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvPlayerDesignLoader
+import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.search.SearchChoice
 import de.juloc.jularr.tv.search.SearchDimens
 import de.juloc.jularr.tv.search.SearchPillMenu
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /** The focus memory keys: the open section, and the account line a sub page was opened from. */
 private const val MEMORY_SECTION = "settings"
@@ -241,7 +241,7 @@ internal fun TvSettingsScreen(
                             tvString(R.string.tv_settings_playback_speed),
                             { choosing = Choose.SPEED },
                             chooseModifier(Choose.SPEED),
-                            value = speedLabel(value.speed.toDouble(), Locale.getDefault()),
+                            value = speedLabel(value.speed.toDouble(), TvTexts.locale),
                         )
                         val quality = sessions?.firstOrNull { it.isCurrent }?.playbackQuality
                         if (canManageSessions && quality != null) {
@@ -328,7 +328,7 @@ internal fun TvSettingsScreen(
                         choice("$mode", skipLabel(mode), commonSkipMode(value) == mode) { save(PreferenceChange.skip(value, mode)) }
                     }
                     Choose.SPEED -> speeds.map { speed ->
-                        choice("$speed", speedLabel(speed, Locale.getDefault()), value.speed.toDouble() == speed) {
+                        choice("$speed", speedLabel(speed, TvTexts.locale), value.speed.toDouble() == speed) {
                             save(PreferenceChange.speed(value, speed))
                         }
                     }

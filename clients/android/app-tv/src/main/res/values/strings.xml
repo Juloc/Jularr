@@ -97,7 +97,7 @@
     <string name="tv_player_season">Season %1$s</string>
     <string name="tv_player_episode">Episode %1$s</string>
     <string name="tv_player_chapter">Chapter %1$s</string>
-    <string name="tv_player_chapter_of">Chapter %1$s of %2$s · %3$s</string>
+    <string name="tv_player_chapter_of">Chapter %1$s of %2$s</string>
     <string name="tv_player_chapters">Chapters</string>
     <string name="tv_player_previous">Previous episode</string>
     <string name="tv_player_next">Next episode</string>
@@ -487,6 +487,7 @@
     <string name="tv_person_title_in_library">1 title in your library</string>
     <string name="tv_person_titles_in_library">%1$d titles in your library</string>
     <string name="tv_person_unreachable">This person cannot be loaded right now.</string>
+    <string name="tv_person_titles_unreachable">The titles cannot be loaded right now.</string>
     <string name="tv_person_role_actor">Actor</string>
     <string name="tv_person_role_guest">Guest star</string>
     <string name="tv_person_role_director">Director</string>

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import de.juloc.jularr.tv.settings.ThemeChoice
 
 /** Sizes of the shared cards, so every row on every screen lines up. */
 internal object TvCardSize {
@@ -189,7 +190,7 @@ internal fun TvPosterCard(
         held = held,
         caption = { focused ->
             // Only the focused card shows its line, so a long title may run past the edge of a narrow poster.
-            if (captionAlways && !focused && caption != null) CaptionText(caption)
+            if (captionAlways && caption != null) CaptionText(caption)
             else if (focused && caption != null) {
                 Box(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = TvCardSize.PosterCaptionWidth)) { CaptionText(caption) }
             }
@@ -255,11 +256,12 @@ internal fun TvWideCard(
         if (progress != null) {
             Box(
                 Modifier.align(Alignment.BottomStart).padding(horizontal = TvCardSize.ProgressInset, vertical = TvCardSize.ProgressBottom).fillMaxWidth().height(TvCardSize.ProgressHeight)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f), CircleShape),
+                    .background(TvPalette.OnSurface.copy(alpha = 0.35f), CircleShape),
             ) {
                 Box(
                     Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .background(MaterialTheme.colorScheme.inverseSurface, CircleShape),
+                        // On the picture, so bright in light mode too.
+                        .background(TvAccent.of(ThemeChoice.theme.accent, light = false), CircleShape),
                 )
             }
         }

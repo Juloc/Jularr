@@ -3,6 +3,7 @@ package de.juloc.jularr.tv.request
 import androidx.compose.runtime.Immutable
 import de.juloc.jularr.core.api.catalog.TvRequestStateV1
 import de.juloc.jularr.tv.TvLanguage
+import de.juloc.jularr.tv.TvTexts
 import java.util.Locale
 
 /** What a viewer is told about their request; the server's numbers in one place. */
@@ -45,7 +46,7 @@ internal fun TvRequestStateV1.toRequest(): TvRequest? = TvRequestKind.of(request
 
 /** "Englisch" for "en", in the TV's language. */
 internal fun languageName(code: String): String =
-    Locale(code).getDisplayLanguage(Locale.getDefault()).ifBlank { code.uppercase() }
+    Locale(code).getDisplayLanguage(TvTexts.locale).ifBlank { code.uppercase() }
 
 /** How often a running request is asked about. */
 internal const val REQUEST_POLL_MS = 5_000L

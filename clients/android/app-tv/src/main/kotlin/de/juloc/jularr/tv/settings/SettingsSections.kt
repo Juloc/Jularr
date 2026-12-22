@@ -34,6 +34,7 @@ import androidx.tv.material3.Text
 import de.juloc.jularr.core.update.UpdateCheckResult
 import de.juloc.jularr.tv.BuildConfig
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.TvAccent
 import de.juloc.jularr.tv.TvPalette
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
@@ -57,7 +58,7 @@ internal fun AppearanceSection() {
         Modifier.padding(top = SettingsDimens.GroupGap),
     )
     Row(Modifier.padding(start = SettingsDimens.TitleInset, top = 11.dp), horizontalArrangement = Arrangement.spacedBy(SettingsDimens.SwatchGap)) {
-        Accents.forEach { hex -> Swatch(hex, hex == theme.accent) { save(theme.copy(accent = hex)) } }
+        Accents.forEach { hex -> Swatch(TvAccent.of(hex, theme.light), hex == theme.accent) { save(theme.copy(accent = hex)) } }
     }
     Box(Modifier.padding(top = SettingsDimens.GroupGap)) {
         SettingsRow(
@@ -71,10 +72,9 @@ internal fun AppearanceSection() {
 
 /** A colour to choose: the chosen one has a ring, the focused one grows. */
 @Composable
-private fun Swatch(hex: String, chosen: Boolean, onClick: () -> Unit) {
+private fun Swatch(colour: Color, chosen: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
-    val colour = Color(0xFF000000L or hex.removePrefix("#").toLong(16))
     Box(
         Modifier.size(SettingsDimens.Swatch + 8.dp)
             .reportFocus { focused = it }

@@ -154,4 +154,4 @@ internal fun TvFlag(language: String) {
     }
 }
 
-private fun languageName(code: String): String = Locale(code).getDisplayLanguage(Locale.getDefault()).ifBlank { code }
+private fun languageName(code: String): String = Locale(code).getDisplayLanguage(TvTexts.locale).ifBlank { code }

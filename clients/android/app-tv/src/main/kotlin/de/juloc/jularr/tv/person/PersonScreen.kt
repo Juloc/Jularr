@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.person
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +42,7 @@ import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvArtwork
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvLanguages
+import de.juloc.jularr.tv.TvLoadingCircle
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.details.DetailsPosterRow
@@ -75,11 +78,15 @@ internal fun PersonRoute(
     var failed by remember(personId) { mutableStateOf(false) }
     var attempt by remember(personId) { mutableStateOf(0) }
     LaunchedEffect(personId, attempt) {
-        if (data != null) return@LaunchedEffect
+        if (data?.rows != null) return@LaunchedEffect
         failed = false
         try {
-            val wanted = try { languages() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { null }
-            data = loadPerson(api, personId, wanted).also { cache[personId] = it }
+            loadPerson(api, personId, {
+                try { languages() } catch (cancel: CancellationException) { throw cancel } catch (_: Exception) { null }
+            }) { part ->
+                data = part
+                if (part.rows != null) cache[personId] = part
+            }
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: AppApiException) {
@@ -89,13 +96,38 @@ internal fun PersonRoute(
         }
     }
     val loaded = data
-    if (loaded != null) {
-        PersonScreen(loaded, roleId, serverOrigin, requestHeaders, focusMemory, personMemory(personId), onOpenWork)
-    } else if (failed) {
-        Column(Modifier.fillMaxSize().padding(start = HomeDimens.ContentStart, top = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(tvString(R.string.tv_person_unreachable), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TvPill(tvString(R.string.tv_action_retry), { attempt++ }, kind = TvPillKind.Button)
+    val rows = loaded?.rows
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (loaded != null && rows != null) {
+            PersonScreen(loaded, rows, roleId, serverOrigin, requestHeaders, focusMemory, personMemory(personId), onOpenWork)
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                if (loaded != null) PersonHead(loaded, roleId, serverOrigin, requestHeaders)
+                PersonWait(failed, underHead = loaded != null) { attempt++ }
+            }
         }
+    }
+}
+
+/** What stands in place of the titles: the wait, or that they did not come and a button to ask again. */
+@Composable
+private fun PersonWait(failed: Boolean, underHead: Boolean, onRetry: () -> Unit) {
+    if (!failed) {
+        Box(Modifier.fillMaxSize(), contentAlignment = if (underHead) Alignment.TopCenter else Alignment.Center) {
+            TvLoadingCircle(MaterialTheme.colorScheme.onSurface)
+        }
+        return
+    }
+    val retry = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        repeat(FOCUS_FRAMES) {
+            withFrameNanos { }
+            if (retry.tryFocus()) return@LaunchedEffect
+        }
+    }
+    Column(Modifier.padding(start = HomeDimens.ContentStart, top = if (underHead) 0.dp else HeadTop), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(tvString(if (underHead) R.string.tv_person_titles_unreachable else R.string.tv_person_unreachable), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TvPill(tvString(R.string.tv_action_retry), onRetry, Modifier.focusRequester(retry), kind = TvPillKind.Button)
     }
 }
 
@@ -111,6 +143,7 @@ private const val FOCUS_FRAMES = 10
 @Composable
 private fun PersonScreen(
     data: PersonData,
+    rows: PersonRows,
     roleId: Int?,
     serverOrigin: String,
     requestHeaders: Map<String, String>,
@@ -124,8 +157,8 @@ private fun PersonScreen(
     val scope = rememberCoroutineScope()
     val sectionTop = with(LocalDensity.current) { SectionTop.roundToPx() }
     val sections = buildList {
-        if (data.rows.inLibrary.isNotEmpty()) add(tvString(R.string.tv_person_in_library) to data.rows.inLibrary)
-        if (data.rows.more.isNotEmpty()) add(tvString(R.string.tv_person_more) to data.rows.more)
+        if (rows.inLibrary.isNotEmpty()) add(tvString(R.string.tv_person_in_library) to rows.inLibrary)
+        if (rows.more.isNotEmpty()) add(tvString(R.string.tv_person_more) to rows.more)
     }
     LaunchedEffect(Unit) {
         if (restoring != null) return@LaunchedEffect
@@ -167,7 +200,7 @@ private fun PersonScreen(
 @Composable
 private fun PersonHead(data: PersonData, roleId: Int?, serverOrigin: String, requestHeaders: Map<String, String>) {
     val scheme = MaterialTheme.colorScheme
-    val owned = data.rows.inLibrary.size
+    val owned = data.rows?.inLibrary?.size ?: 0
     val role = personRoleText(roleId)?.let { tvString(it) }
     val count = when (owned) {
         0 -> null

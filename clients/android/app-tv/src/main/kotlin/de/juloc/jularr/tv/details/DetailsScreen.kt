@@ -47,6 +47,7 @@ import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
+import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.home.HomeDimens
 import de.juloc.jularr.tv.home.NoAutomaticScroll
 import de.juloc.jularr.tv.tvString
@@ -316,9 +317,9 @@ private fun editionText(edition: DetailsEdition): String = editionLine(
 internal fun editionLine(height: Int?, audio: String?, sizeBytes: Long): String {
     val language = audio?.let { code ->
         val short = de.juloc.jularr.tv.TvLanguage.code(code)
-        java.util.Locale(short).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank { short }
+        java.util.Locale(short).getDisplayLanguage(TvTexts.locale).ifBlank { short }
     }
-    val size = sizeBytes.takeIf { it > 0 }?.let { "%.1f GB".format(java.util.Locale.getDefault(), it / BYTES_PER_GB) }
+    val size = sizeBytes.takeIf { it > 0 }?.let { "%.1f GB".format(TvTexts.locale, it / BYTES_PER_GB) }
     return listOfNotNull(height?.let { "${it}p" }, language, size).joinToString(" · ").ifEmpty { "-" }
 }
 

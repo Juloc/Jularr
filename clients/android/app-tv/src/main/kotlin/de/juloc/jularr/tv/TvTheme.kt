@@ -51,27 +51,31 @@ internal fun jularrTvColorScheme(theme: Theme, darkMuted: Color): ColorScheme {
 
 /** Pure colour rules of the accent. */
 internal object TvAccent {
-    /** The accents are made for a dark page; on a light one they are taken darker, and the default white turns into the text colour. */
+    /**
+     * The accents are made for a dark page. On a light one they are taken as dark as white text needs; one that would lose its
+     * colour that way (gold) keeps it and carries dark text. The default white turns into the text colour.
+     */
     fun of(hex: String, light: Boolean): Color {
         val color = Color(0xFF000000L or hex.removePrefix("#").toLong(16))
-        return when {
-            !light -> color
-            hex == Accents.first() -> TvPalette.OnLight
-            else -> Color(color.red * ON_LIGHT, color.green * ON_LIGHT, color.blue * ON_LIGHT)
-        }
+        if (!light) return color
+        if (hex == Accents.first()) return TvPalette.OnLight
+        return LightShades.map(color::shaded).firstOrNull { contrast(it, Color.White) >= READABLE } ?: color.shaded(BRIGHT_SHADE)
     }
 
-    /** Dark or white, whichever reads better on [fill]. */
-    fun contentOn(fill: Color): Color =
-        if (contrast(fill, TvPalette.OnLight) >= contrast(fill, Color.White)) TvPalette.OnLight else Color.White
+    /** White on a dark fill, dark on a bright one. */
+    fun contentOn(fill: Color): Color = if (contrast(fill, Color.White) >= READABLE) Color.White else TvPalette.OnLight
 
     fun contrast(a: Color, b: Color): Float {
         val (low, high) = listOf(a.luminance(), b.luminance()).sorted()
         return (high + 0.05f) / (low + 0.05f)
     }
 
-    private const val ON_LIGHT = 0.75f
+    const val READABLE = 4.5f
+    private val LightShades = listOf(0.8f, 0.75f, 0.7f, 0.65f, 0.6f)
+    private const val BRIGHT_SHADE = 0.88f
 }
+
+private fun Color.shaded(factor: Float) = Color(red * factor, green * factor, blue * factor)
 
 internal object TvPalette {
     val Background = Color(0xFF0F1013)

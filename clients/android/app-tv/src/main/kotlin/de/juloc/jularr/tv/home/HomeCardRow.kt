@@ -97,7 +97,8 @@ internal fun HomeCardRow(
                 state = rowState,
                 modifier = Modifier
                     .focusProperties { if (upFocus != null) up = upFocus }
-                    .focusRestorer(firstCard),
+                    // A short row still shows its first card: while the remote returns to another one, that one is the way in.
+                    .focusRestorer(if (restoreIndex > 0) restoreRequester else firstCard),
                 horizontalArrangement = Arrangement.spacedBy(HomeDimens.CardGap),
                 contentPadding = PaddingValues(start = HomeDimens.ContentStart, end = HomeDimens.EdgeEnd, top = HomeDimens.RowTitleGap),
             ) {

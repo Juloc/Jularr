@@ -34,6 +34,11 @@ class PlayerLogicTest {
         assertEquals(0, PlayerLogic.chapterAt(emptyList(), 10))
     }
 
+    @Test fun aCountedChapterHasNoNameOfItsOwn() {
+        for (title in listOf(null, "", " ", "Chapter 1", "chapter 12", "Kapitel 3", "04")) assertNull(title, PlayerLogic.ownChapterTitle(title))
+        for (title in listOf("Opening", "Chapter One")) assertEquals(title, PlayerLogic.ownChapterTitle(title))
+    }
+
     @Test fun backClosesPanelThenRowThenControlsThenLeaves() {
         var ui = PlayerUi(controls = true, panels = listOf(PanelPage(PanelId.AUDIO), PanelPage(PanelId.SYNC)), chapter = 1, previewMs = 5)
         ui = PlayerLogic.back(ui).ui

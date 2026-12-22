@@ -21,7 +21,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvCardMarkPill
-import de.juloc.jularr.tv.TvPalette
+import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.tvCenteredStyle
 
 private const val DOT_ALPHA = 0.35f
@@ -46,7 +46,7 @@ internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMar
             Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroStarGap), verticalAlignment = Alignment.CenterVertically) {
                 // An icon, not the character: that comes from another font and sits lower than the digits.
                 Icon(Icons.Filled.Star, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(HomeDimens.HeroStar))
-                Text("%.1f".format(rating), style = style, color = scheme.onSurfaceVariant)
+                Text("%.1f".format(TvTexts.locale, rating), style = style, color = scheme.onSurfaceVariant)
             }
         }
         facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
@@ -58,7 +58,7 @@ internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMar
 /** One dot per title; the current one is a longer pill that fills while the hero waits. Both are drawn from state read at draw time. */
 @Composable
 internal fun HeroDots(state: HomeHeroState, count: Int, modifier: Modifier) {
-    val color = TvPalette.OnSurface // They lie on the picture, which is dark in both modes.
+    val color = MaterialTheme.colorScheme.onSurface
     val dot = HomeDimens.HeroDot
     val gap = HomeDimens.HeroDotGap
     val current = HomeDimens.HeroDotCurrent

@@ -16,7 +16,7 @@ import de.juloc.jularr.tv.tvCardMark
 internal data class PersonRows(val inLibrary: List<PosterEntry>, val more: List<PosterEntry>)
 
 @Immutable
-internal data class PersonData(val person: TvPersonV1, val rows: PersonRows)
+internal data class PersonData(val person: TvPersonV1, /** Null while the titles are still on their way. */ val rows: PersonRows?)
 
 /** Films and series only; a title is in the library when at least one of its files is there. */
 internal fun personRows(works: List<TvWorkCardV1>, languages: TvLanguages?): PersonRows {
@@ -29,16 +29,19 @@ internal fun personRows(works: List<TvWorkCardV1>, languages: TvLanguages?): Per
     return PersonRows(inLibrary.map(::entry), more.map(::entry))
 }
 
-/** The person and every page of their titles. */
-internal suspend fun loadPerson(api: TvCatalogV1Client, personId: Long, languages: TvLanguages?): PersonData {
+/** The person first, as their titles can take the server a while; then every page of the titles. */
+internal suspend fun loadPerson(
+    api: TvCatalogV1Client, personId: Long, languages: suspend () -> TvLanguages?, onPart: (PersonData) -> Unit,
+) {
     val person = api.person(personId)
+    onPart(PersonData(person, rows = null))
     val works = mutableListOf<TvWorkCardV1>()
     for (page in 1..MAX_PAGES) {
         val result = api.personWorks(personId, page, PAGE_SIZE)
         works += result.items
         if (result.items.size < PAGE_SIZE) break
     }
-    return PersonData(person, personRows(works, languages))
+    onPart(PersonData(person, personRows(works, languages())))
 }
 
 private const val PAGE_SIZE = 100

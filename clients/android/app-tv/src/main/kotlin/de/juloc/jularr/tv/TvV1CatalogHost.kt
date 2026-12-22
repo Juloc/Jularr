@@ -162,7 +162,7 @@ internal fun TvV1CatalogHost(
     }
     // The texts in this profile's language. On an old server or offline the last ones (or the app's own English) stay.
     LaunchedEffect(profileApi, capabilities) {
-        runCatching { profileApi.texts("tv.") }.onSuccess { if (it.isNotEmpty()) TvTexts.replace(textContext, it) }
+        runCatching { profileApi.texts("tv.") }.onSuccess { if (it.texts.isNotEmpty()) TvTexts.replace(textContext, it) }
     }
     // The side menu as this server and profile have it. Offline the last one stays.
     LaunchedEffect(catalog, capabilities) {

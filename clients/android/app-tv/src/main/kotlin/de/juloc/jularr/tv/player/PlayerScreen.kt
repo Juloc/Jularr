@@ -357,9 +357,9 @@ internal fun PlayerScreen(
                 if (ui.chapter != null) {
                     val running = media.chapters.getOrNull(PlayerLogic.chapterAt(chapterStarts, positionMs))
                     if (running != null) {
+                        val place = tvString(R.string.tv_player_chapter_of, (running.chapterIndex + 1).toString(), media.chapters.size.toString())
                         Text(
-                            tvString(R.string.tv_player_chapter_of, (running.chapterIndex + 1).toString(),
-                                media.chapters.size.toString(), chapterName(running)),
+                            listOfNotNull(place, PlayerLogic.ownChapterTitle(running.title)).joinToString(" · "),
                             modifier = Modifier.align(Alignment.BottomStart).padding(start = PlayerDimens.Edge, bottom = barCentre + 10.dp),
                             color = PlayerColors.Text,
                             fontSize = PlayerDimens.LineSize,

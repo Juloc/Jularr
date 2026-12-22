@@ -19,6 +19,11 @@ object PlayerLogic {
     /** The chapter that runs at [positionMs]; the first one before any has started. */
     fun chapterAt(starts: List<Long>, positionMs: Long): Int = starts.indexOfLast { it <= positionMs }.coerceAtLeast(0)
 
+    /** A chapter's own name; files often only say "Chapter 3", and that number the app shows in the viewer's language itself. */
+    fun ownChapterTitle(title: String?): String? = title?.trim()?.takeIf { it.isNotEmpty() && !COUNTED_CHAPTER.matches(it) }
+
+    private val COUNTED_CHAPTER = Regex("""(?:chapter|kapitel|chapitre|cap[ií]tulo|capitolo)?\s*\d+""", RegexOption.IGNORE_CASE)
+
     fun activeSkipSegment(segments: List<ClientMediaSegment>, positionMs: Long): ClientMediaSegment? =
         segments.firstOrNull { it.canSkip && positionMs >= it.startMs && positionMs < it.endMs }
 
