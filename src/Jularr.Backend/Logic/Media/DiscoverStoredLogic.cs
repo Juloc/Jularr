@@ -41,7 +41,10 @@ namespace Jularr.Backend.Logic.Media
             var whole = await ctx.ReadWholeExternalWorkCatalogsAsync(ct);
             var shelves = scopes.SelectMany((scope, index) => Scope(scope, index, data.DiscoverFeedTypeId, whole)).ToArray();
 
-            var sql = new SqlStatement { DisableJit = true, Page = page };
+            // The start page's own list walks one short index or the kept lists whatever its scopes are; any other order, filter or search is planned for its values.
+            var isStart = data is { DiscoverFeedTypeId: DiscoverFeedType.Trending, DiscoverSortId: null, Page: 1, Query: null, ReleaseYearFrom: null, ReleaseYearTo: null, ProgressStateId: null, MinimumRating: null,
+                GenreIds.Length: 0, ExcludedGenreIds.Length: 0, AudioLanguages.Length: 0, SubtitleLanguages.Length: 0, DiscoverAvailabilityTypeIds.Length: 0 };
+            var sql = new SqlStatement { DisableJit = true, KeepsPlan = isStart, Page = page };
             sql.Statement = WorkCardProjection.Page(Candidates(data), """EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId)""",
                 data.IncludeDetails,
                 """

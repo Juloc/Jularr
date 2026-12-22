@@ -39,6 +39,25 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task WebLane_PreparesWhatItSeesTwice_AndKeepsOnePlanOnlyWhereTheStatementSaysSo()
+        {
+            var connectionString = TestPostgres.ResolveConnectionString($"Data Source=sql-plans-{Guid.NewGuid():N}");
+            await using var database = SqlDatabase.Create(connectionString, SqlLane.Web, 1, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(15));
+            async Task<object?> ReadAsync(string statement, bool keepsPlan)
+            {
+                await using var read = new SqlContext(database);
+                read.PrepareReadTransaction(System.Data.IsolationLevel.ReadCommitted);
+                return await read.ReadSql.ExecuteScalarAsync(new SqlStatement { Statement = statement, DisableJit = true, KeepsPlan = keepsPlan });
+            }
+
+            const string Mode = "SELECT current_setting('plan_cache_mode')";
+            Assert.AreEqual("force_generic_plan", await ReadAsync(Mode, true));
+            Assert.AreEqual("auto", await ReadAsync(Mode, false), "The choice ends with its transaction.");
+            Assert.AreEqual("off", await ReadAsync("SELECT current_setting('jit')", false));
+            Assert.AreEqual(1L, await ReadAsync("SELECT count(*) FROM pg_prepared_statements WHERE statement LIKE '%plan_cache_mode%' AND statement LIKE 'SELECT current_setting%'", false));
+        }
+
+        [TestMethod]
         public async Task ReadOnly_RejectsSequenceMutation_AndDoesNotLeakToNextTransaction()
         {
             await using var database = CreateDataSource();
