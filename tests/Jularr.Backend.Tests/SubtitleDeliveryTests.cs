@@ -344,6 +344,58 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task WholeFile_IsReadOnlyAfterTheWindow_AlsoWhenThePlayerLeft()
+        {
+            if (!OperatingSystem.IsLinux())
+            {
+                Assert.Inconclusive("The fake tool is a shell script.");
+                return;
+            }
+
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            // The fake FFmpeg notes each run and writes its subtitle outputs; a window run first waits for "go".
+            var ffmpeg = WriteTool(tools.Path, "ffmpeg", """
+                dir=$(dirname "$0")
+                case " $* " in
+                  *" -progress "*) echo window >> "$dir/log"; while [ ! -e "$dir/go" ]; do sleep 0.02; done ;;
+                  *) echo whole >> "$dir/log" ;;
+                esac
+                previous=""
+                before=""
+                for argument in "$@"; do
+                  if [ "$before" = "-f" ] && [ "$previous" != "null" ]; then echo WEBVTT > "$argument"; fi
+                  before="$previous"
+                  previous="$argument"
+                done
+                """);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = ffmpeg,
+                ["Media:FfprobePath"] = "",
+                ["Media:TranscodeCachePath"] = Path.Combine(tools.Path, "cache")
+            });
+            var subtitles = host.Services.GetRequiredService<PlaybackSubtitles>();
+            var files = new LocalStorageFiles(tools.Path);
+            File.WriteAllText(Path.Combine(tools.Path, "clip.mkv"), "clip");
+            var media = new SubtitleMedia("film", [.. subtitles.Outputs(3, "subrip", "film-s3")], true);
+            var log = Path.Combine(tools.Path, "log");
+
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => subtitles.ReadAsync(files, "clip.mkv", media, 3, "film-s3", false, 600_000, new CancellationToken(true)));
+            await Task.Delay(500);
+            CollectionAssert.AreEqual(new[] { "window" }, File.ReadAllLines(log));
+
+            File.WriteAllText(Path.Combine(tools.Path, "go"), "");
+            for (var i = 0; i < 500 && !File.Exists(media.Outputs[0].Path); i++)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.IsTrue(File.Exists(media.Outputs[0].Path));
+            CollectionAssert.AreEqual(new[] { "window", "whole" }, File.ReadAllLines(log));
+        }
+
+        [TestMethod]
         public async Task Pictures_OfAPgsTrack_ArriveAsMatroskaWithTheirTiming()
         {
             // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable; ffprobe stands beside it.
