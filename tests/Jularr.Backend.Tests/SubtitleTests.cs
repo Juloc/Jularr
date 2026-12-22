@@ -245,7 +245,7 @@ namespace Jularr.Backend.Tests
             using var hiddenDownload = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
             Assert.AreEqual(HttpStatusCode.NotFound, hiddenDownload.StatusCode);
 
-            // The account that searched gets the file beside the video and its track; a second take keeps it.
+            // The account that searched gets the file beside the video and its track; the same text is not saved twice.
             await SignInAsync("a@example.test");
             var keys = new List<SubtitleDownloadV1>();
             for (var take = 0; take < 2; take++)
@@ -259,8 +259,18 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(keys[1].IsNew);
             Assert.AreEqual(keys[0].Key, keys[1].Key);
             Assert.AreEqual(FakeOpenSubtitles.Subtitle, File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt")));
+
+            // Another text already beside the video stays, and the chosen one goes next to it.
+            File.WriteAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt"), "1\n00:00:01,000 --> 00:00:02,000\nAnders\n");
+            using var next = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));
+            var second = (await next.Content.ReadFromJsonAsync<SubtitleDownloadV1>())!;
+            Assert.IsTrue(second.IsNew);
+            Assert.AreNotEqual(keys[0].Key, second.Key);
+            StringAssert.Contains(File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.srt")), "Anders");
+            Assert.AreEqual(FakeOpenSubtitles.Subtitle, File.ReadAllText(Path.Combine(folder, "Film.2001.1080p.WEB-DL-GRP.de.2.srt")));
             using var listed = await host.SendAsync(HttpMethod.Get, asset + "/tracks");
-            Assert.IsTrue((await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackTrackV1>>())!.Any(track => track.Key == keys[0].Key && track.LanguageCode == "de"));
+            var german = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackTrackV1>>())!.Where(track => track.LanguageCode == "de").Select(track => track.Key).ToList();
+            CollectionAssert.IsSubsetOf(new[] { keys[0].Key, second.Key }, german);
         }
 
         private sealed class FakeOpenSubtitles : HttpMessageHandler
