@@ -163,8 +163,9 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackTrackData : BaseData
     {
-        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null)
+        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null)
         {
+            Channels = channels;
             StreamIndex = streamIndex;
             MediaTrackTypeId = mediaTrackTypeId;
             Codec = codec;
@@ -190,6 +191,9 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Height))]
         public int? Height { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Channels), false)]
+        public int? Channels { get; }
     }
 
     internal sealed class PlaybackSessionCreationData : BaseData

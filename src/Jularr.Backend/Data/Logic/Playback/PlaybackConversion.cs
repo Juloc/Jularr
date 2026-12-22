@@ -19,6 +19,10 @@ namespace Jularr.Backend.Data.Logic.Playback
         public bool CopyVideo { get; }
         public bool CopyAudio { get; }
 
+        // Converted audio's encoder and channels.
+        public string AudioEncoder { get; init; } = "aac";
+        public int AudioChannels { get; init; } = 2;
+
         // Converted audio's rate in kilobits a second.
         public int? AudioKilobits { get; init; }
 

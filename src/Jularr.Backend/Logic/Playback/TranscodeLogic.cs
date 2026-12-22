@@ -38,7 +38,8 @@ namespace Jularr.Backend.Logic.Playback
 
         // The conversion the player asked for, then one per ladder height below its picture that takes less of the budget.
         public static List<(PlaybackConversion Plan, int Weight, bool IsReduced)> Candidates(PlaybackConversion wanted, IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers,
-            IReadOnlySet<string> videoCodecs, IReadOnlySet<string> audioCodecs, int? audioStreamIndex, PlaybackQuality quality, long? bitRate, IReadOnlyList<int> ladderHeights)
+            IReadOnlySet<string> videoCodecs, IReadOnlySet<string> audioCodecs, int? audioStreamIndex, PlaybackQuality quality, long? bitRate, IReadOnlyList<int> ladderHeights,
+            int maxAudioChannels = 2, bool synced = false)
         {
             var weight = PlaybackLogic.ConversionWeight(tracks, wanted);
             var candidates = new List<(PlaybackConversion Plan, int Weight, bool IsReduced)> { (wanted, weight, false) };
@@ -51,7 +52,7 @@ namespace Jularr.Backend.Logic.Playback
             foreach (var step in ladderHeights.Where(step => step < height).OrderDescending())
             {
                 var target = PlaybackLogic.QualityTarget(quality, LadderStep(step));
-                if (PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, bitRate) is { } plan
+                if (PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, bitRate, maxAudioChannels, synced) is { } plan
                     && PlaybackLogic.ConversionWeight(tracks, plan) is var lighter && lighter > 0 && lighter < candidates[^1].Weight)
                 {
                     candidates.Add((plan, lighter, true));

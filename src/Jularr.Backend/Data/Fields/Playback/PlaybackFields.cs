@@ -34,6 +34,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly BoolField Styled = new();
         public static readonly BoolField IsSelected = new();
         public static readonly BoolField IsReduced = new();
+        // The most sound channels the device's output takes; without one stereo.
+        public static readonly IntField MaxAudioChannels = new() { Minimum = 2, Maximum = 8, Required = false };
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds.
         public static readonly IntField AudioOffsetMs = new() { Minimum = -10_000, Maximum = 10_000 };
         // The audio plays this many times as fast as the file says: it runs a little faster or slower than the picture, such as a PAL track (25 fps) on a 23.976 fps video.

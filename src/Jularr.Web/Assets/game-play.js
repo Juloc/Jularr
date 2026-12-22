@@ -1,8 +1,11 @@
 // The play page's script (docs/plans/games.md, P4): it fetches the ROM and the save memory, runs the emulator frame, and keeps what comes back through the page's doors.
 // Every word it shows was written by the server; it only shows and hides.
 
+import { connectedPad, createControls } from "./game-controls.js";
+import { padName } from "./game-controls-logic.js";
 import { createGameFrame } from "./game-frame-host.js";
 import { createMemoryKeeper, createPlayClock, isGzip, keptKey, maxPictureBytes, maxStateBytes, shouldKeepAutomaticState } from "./game-play-logic.js";
+import { sizeKey, sizeOf } from "./game-pad-logic.js";
 import { createTouchPad } from "./game-touch.js";
 
 const root = document.querySelector("[data-game-play]");
@@ -105,7 +108,7 @@ function start(root) {
     function show() {
         act("pause").hidden = paused;
         act("resume").hidden = !paused;
-        for (const name of ["pause", "resume", "save", "faster", "menu"]) button(name).disabled = !started;
+        for (const name of ["pause", "resume", "save", "faster", "menu", "keys"]) button(name).disabled = !started;
         button("faster").setAttribute("aria-pressed", String(fast));
         clock.set(started && !paused && document.visibilityState === "visible" && !keeper.stopped);
     }
@@ -266,6 +269,7 @@ function start(root) {
     const frame = createGameFrame(one("[data-screen]"), {
         started() {
             started = true;
+            controls.tell();
             status.hidden = true;
             show();
             focusGame();
@@ -287,6 +291,17 @@ function start(root) {
         }
     });
     frame.element.title = one("h1").textContent;
+    const controls = createControls(root, core, { call, apply: bound => frame.setControls(bound) });
+    const controlsKnown = controls.load();
+
+    /** The dialog "Tasten": the game is halted while it is open and goes on after, unless the person had halted it. */
+    async function changeControls(onlyPad) {
+        const halted = paused;
+        touch?.releaseAll();
+        frame.pause();
+        await controls.open(onlyPad);
+        if (!halted && !leaving) resume();
+    }
 
     // ---- the touch buttons ----
 
@@ -306,8 +321,7 @@ function start(root) {
         });
         // a connected gamepad or the first key put the buttons away, a finger brings them back
         document.addEventListener("keydown", putAway);
-        window.addEventListener("gamepadconnected", () => { putAway(); showPad(); });
-        window.addEventListener("gamepaddisconnected", () => showPad());
+        window.addEventListener("gamepadconnected", putAway);
         document.addEventListener("pointerdown", event => { if (event.pointerType === "touch") bringBack(); });
     }
 
@@ -332,6 +346,7 @@ function start(root) {
         }
         const rom = await call("GET", "/rom");
         if (!rom?.ok) return failed();
+        await controlsKnown;
         frame.start({
             rom: await rom.arrayBuffer(), fileName: file, core, language: document.documentElement.lang,
             memory: memory ? memory.slice().buffer : undefined, options: { volume: one("[data-volume]").value / 100 }
@@ -362,6 +377,7 @@ function start(root) {
     const showAll = all => sheet.classList.toggle("all", all);
 
     function openSheet() {
+        if (sheet.open) return;
         // over a question the sheet would hide it: halting is enough then
         if (!started || leaving || root.querySelector("dialog[open]")) return frame.pause();
         touch?.releaseAll();
@@ -372,6 +388,14 @@ function start(root) {
         sheet.append(toasts);
         sheet.showModal();
     }
+
+    // A click comes only from the first finger: while another holds a button, the pause button is heard by its press. The click stays for keyboard and screen reader;
+    // the finger that pressed makes none, so the sheet opens once.
+    const menu = one('[data-act="menu"]');
+    menu.addEventListener("pointerdown", event => {
+        if (event.pointerType !== "mouse") openSheet();
+    });
+    menu.addEventListener("touchend", event => event.preventDefault(), { passive: false });
 
     function closeSheet(goOn) {
         if (!sheet.open) return;
@@ -403,8 +427,58 @@ function start(root) {
     if (coarse) {
         one("[data-sheet-saves]").append(one("[data-saves]"));
         one("[data-sheet-sound]").append(one("[data-volume]"));
-        one("[data-sheet-keys]").append(one("[data-pad]"), one(".play-keys"));
     }
+
+    // ---- the size of the touch buttons ----
+
+    const sizes = one("[data-play-dialog=\"size\"]");
+
+    // a browser that keeps nothing still plays, in the middle size
+    function keptSize() {
+        try {
+            return sizeOf(localStorage.getItem(sizeKey(person)));
+        } catch {
+            return "medium";
+        }
+    }
+
+    function showSize(size) {
+        root.dataset.padSize = size;
+        for (const choice of sizes.querySelectorAll("[data-size]")) choice.setAttribute("aria-pressed", String(choice.dataset.size === size));
+        one("[data-size-name]").textContent = one(`[data-size="${size}"]`, sizes).textContent;
+    }
+
+    const showPadKeys = () => { one("[data-act=\"pad-keys\"]", sizes).hidden = !connectedPad(); };
+
+    // from the pause sheet and back to it; the game stays halted
+    function openSize() {
+        closeSheet(false);
+        showPadKeys();
+        sizes.showModal();
+    }
+
+    showSize(keptSize());
+    sizes.addEventListener("click", async event => {
+        const size = event.target.closest("[data-size]")?.dataset.size;
+        if (size) {
+            showSize(size);
+            try {
+                localStorage.setItem(sizeKey(person), size);
+            } catch {
+                // kept for this visit only
+            }
+        }
+
+        const act = event.target.closest("[data-act]")?.dataset.act;
+        if (act === "size-done") sizes.close();
+        else if (act === "pad-keys") {
+            await controls.open(true);
+            showPadKeys();
+        }
+    });
+    sizes.addEventListener("close", () => { if (!leaving) openSheet(); });
+    window.addEventListener("gamepadconnected", showPadKeys);
+    window.addEventListener("gamepaddisconnected", showPadKeys);
 
     root.addEventListener("click", async event => {
         const pressed = event.target.closest("[data-act]");
@@ -431,7 +505,9 @@ function start(root) {
                 load(pressed.dataset.entry);
                 break;
             case "menu": openSheet(); break;
+            case "keys": changeControls(false); break;
             case "continue": closeSheet(true); break;
+            case "size": openSize(); break;
             case "all": showAll(true); break;
             case "sheet-back": showAll(false); break;
             case "restart": restart(); break;
@@ -516,14 +592,15 @@ function start(root) {
     const none = one("span", pad).textContent;
 
     function showPad() {
-        const found = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+        const found = connectedPad();
         pad.classList.toggle("on", !!found);
-        // the name without the maker's numbers
-        const name = found?.id.replace(/\s*\([^)]*(vendor|product|standard)[^)]*\)/gi, "").trim().slice(0, 40);
+        const name = found && padName(found);
         one("span", pad).textContent = found ? pad.dataset.connected.replace("{name}", name || "Gamepad") : none;
     }
 
     showPad();
+    window.addEventListener("gamepadconnected", showPad);
+    window.addEventListener("gamepaddisconnected", showPad);
     setInterval(() => {
         showPad();
         report(60);

@@ -103,6 +103,19 @@ class TvV1PlaybackFallbackTest {
     }
 
     @Test
+    fun aRefusedSoundOutputFallsBackToStereo() {
+        fun surround(code: Int, mime: String?) = TvV1PlaybackFallback.decide(TvPlaybackFailure(code, mime), alreadyRetried = true, surround = true)
+        assertEquals(TvPlaybackFallback.RetryStereo, surround(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, "audio/ac3"))
+        assertEquals(TvPlaybackFallback.RetryStereo, surround(PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED, null))
+        assertEquals(TvPlaybackFallback.RetryStereo, surround(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, "audio/true-hd"))
+        assertEquals(TvPlaybackFallback.ShowError, decide(PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, "audio/ac3"))
+
+        TvV1PlaybackFallback.rememberStereo(301)
+        assertEquals(true, TvV1PlaybackFallback.stereoOnly(301))
+        assertEquals(false, TvV1PlaybackFallback.stereoOnly(302))
+    }
+
+    @Test
     fun failedFilesAreReadBackUntilTheAppIsUpdated() {
         val failed = mapOf("hevc" to setOf(1L, 2L), "eac3" to setOf(2L))
         assertEquals(failed, TvV1PlaybackFallback.parse(TvV1PlaybackFallback.format(failed, 7), 7))

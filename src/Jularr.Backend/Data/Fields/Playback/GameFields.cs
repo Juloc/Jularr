@@ -11,6 +11,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly DateTimeField UpdatedAt = new();
         public static readonly StringField FileName = new(NpgsqlDbType.Varchar) { MaximumLength = 255, AllowBlank = false };
         public static readonly StringField Emulator = new(NpgsqlDbType.Varchar) { MaximumLength = 32, Required = false };
+        public static readonly StringField System = new(NpgsqlDbType.Varchar) { MaximumLength = 32, AllowBlank = false };
+        public static readonly StringArrayField Controls = new() { MaximumLength = 20, ItemMaximumLength = 32 };
         public static readonly LongField PlayedMs = new() { Minimum = 0 };
         public static readonly IntField PlayedSeconds = new() { Minimum = 1, Maximum = 300 };
         public static readonly IntArrayField EmulatedPlatforms = new() { Minimum = 1 };

@@ -19,6 +19,11 @@ namespace Jularr.Backend.Logic.Playback
         {
             await ctx.LockGameSavesAsync(data, ct);
 
+            var named = new SqlStatement();
+            named.Statement = GamePlayLogic.SaveOfAsset + GamePlayLogic.NamePlatformByExtension;
+            named.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(named, ct);
+
             // It cannot collide on the asset: a set already linked to it is the one that fits.
             var sql = new SqlStatement();
             sql.Statement = GamePlayLogic.SaveOfAsset +

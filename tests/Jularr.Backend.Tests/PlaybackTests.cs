@@ -389,6 +389,40 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        // The chosen track, its channels, the device's codecs and channels, then what a conversion does with the sound.
+        [DataRow("ac3", 6, "ac3", 6, false, true, "aac", 2)]
+        [DataRow("eac3", 6, "ac3,eac3", 8, false, true, "aac", 2)]
+        [DataRow("eac3", 8, "ac3,eac3", 6, false, false, "ac3", 6)]
+        [DataRow("dts", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("truehd", 8, "ac3", 8, false, false, "ac3", 6)]
+        [DataRow("dts", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("dts", 6, "ac3", 4, false, false, "ac3", 4)]
+        [DataRow("aac", 6, "", 6, false, true, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("aac", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("ac3", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("dts", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("ac3", 6, "ac3", 6, true, false, "ac3", 6)]
+        [DataRow("aac", 6, "", 6, true, false, "aac", 6)]
+        // Without the field, or with two, everything is as before.
+        [DataRow("ac3", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("dts", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 2, false, true, "aac", 2)]
+        public void Plan_SurroundSound_StaysForADeviceThatTakesIt(string codec, int channels, string deviceCodecs, int maxChannels, bool synced, bool copied, string encoder, int encodedChannels)
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, "h264", true), new PlaybackTrackData(1, MediaTrackType.Audio, "aac", true, channels: 2),
+                new PlaybackTrackData(2, MediaTrackType.Audio, codec, false, channels: channels) };
+            var codecs = Hls.AudioCodecs.Concat(deviceCodecs.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
+            var conversion = PlaybackLogic.PlanConversion(tracks, Hls.Containers.ToHashSet(), Hls.VideoCodecs.ToHashSet(), codecs, 2, maxAudioChannels: maxChannels, synced: synced)!;
+            Assert.AreEqual(copied, conversion.CopyAudio);
+            Assert.AreEqual(encoder, conversion.AudioEncoder);
+            Assert.AreEqual(encodedChannels, conversion.AudioChannels);
+            Assert.AreEqual(copied ? PlaybackModeType.Remux : PlaybackModeType.Transcode, conversion.PlaybackModeTypeId);
+            int? rate = copied ? null : encodedChannels <= 2 ? 192 : encoder == "ac3" ? 640 : 448;
+            Assert.AreEqual(rate, conversion.AudioKilobits);
+        }
+
+        [TestMethod]
         public void Tracks_SidecarNamesAndSubRip_BecomeLanguagesAndWebVtt()
         {
             Assert.AreEqual(("de", true), PlaybackTracks.Describe("Film (2001)/Film.de.forced.srt"));

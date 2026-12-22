@@ -5,6 +5,10 @@ import de.juloc.jularr.tv.R
 
 /** All key handling of the player as pure functions, so it can be tested without a TV. */
 object PlayerLogic {
+    /** A speed the player does not offer counts as 1x. */
+    fun offeredSpeed(speed: Float, offered: List<Float>): Float =
+        speed.takeIf { it > 0f && offered.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+
     /** A held key moves faster through a long film. */
     fun seekTarget(fromMs: Long, direction: Int, repeat: Int, durationMs: Long, backMs: Long, forwardMs: Long): Long {
         val factor = when {
