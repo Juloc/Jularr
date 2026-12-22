@@ -165,7 +165,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
 
         if (versions.Count == 0) return;
         h.Open(Tag.Details); h.Class("play-versions"u8);
-        h.Open(Tag.Summary); h.T("game.play.versions"); h.Close(Tag.Summary);
+        h.Open(Tag.Summary); Icon.Write(ref h, Ic.Down); h.T("game.play.versions"); h.Close(Tag.Summary);
         foreach (var version in versions)
         {
             h.Open(Tag.Div); h.Class("play-slot"u8);
