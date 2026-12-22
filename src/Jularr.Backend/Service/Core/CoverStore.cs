@@ -416,6 +416,8 @@ namespace Jularr.Backend.Service.Core
             return converted;
         }
 
+        private const string NoImage = ".none";
+
         // The cache for titles that are not Works: the provider's image is fetched when nobody asked for it yet, kept by its address, and every serve counts as use.
         private static readonly SemaphoreSlim[] ExternalGates = [.. Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1))];
 
@@ -427,24 +429,49 @@ namespace Jularr.Backend.Service.Core
             }
 
             var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..32];
+            var found = await ReadCachedAsync(key, async token =>
+            {
+                try
+                {
+                    return await client.DownloadAsync(url, token);
+                }
+                catch (Exception exception) when (exception is HttpRequestException or InvalidDataException || exception is OperationCanceledException && !token.IsCancellationRequested)
+                {
+                    logger.LogInformation("A provider image could not be fetched: {Reason}", exception.Message);
+                    throw new KeyNotFoundException("The image is not available.", exception);
+                }
+            }, width, accepts, format, keeps, ct);
+            return found ?? throw new KeyNotFoundException("The image is not available.");
+        }
+
+        // An image of the cache by its key, made by the caller when it is not there. A caller that finds none says so once: the key is remembered as without an image
+        // until it leaves the cache.
+        public async Task<ExternalCoverFile?> ReadCachedAsync(string key, Func<CancellationToken, Task<(byte[] Bytes, string ContentType)?>> fetch, int? width, CoverFormats accepts,
+            CoverFormat format, bool keeps, CancellationToken ct)
+        {
             var folder = Path.Combine(options.Value.CoversPath, "external", key[..2]);
             var gate = ExternalGates[Convert.ToInt32(key[..2], 16)];
             await gate.WaitAsync(ct);
             try
             {
                 var original = Directory.Exists(folder) ? Directory.EnumerateFiles(folder, key + ".*").FirstOrDefault(path => !path.EndsWith(".partial", StringComparison.Ordinal)) : null;
+                if (original?.EndsWith(NoImage, StringComparison.Ordinal) == true)
+                {
+                    File.SetLastWriteTimeUtc(original, DateTime.UtcNow);
+                    return null;
+                }
+
                 if (original is null)
                 {
-                    byte[] bytes;
-                    string contentType;
-                    try
+                    if (await fetch(ct) is not var (bytes, contentType))
                     {
-                        (bytes, contentType) = await client.DownloadAsync(url, ct);
-                    }
-                    catch (Exception exception) when (exception is HttpRequestException or InvalidDataException || exception is OperationCanceledException && !ct.IsCancellationRequested)
-                    {
-                        logger.LogInformation("A provider image could not be fetched: {Reason}", exception.Message);
-                        throw new KeyNotFoundException("The image is not available.", exception);
+                        if (IsEnabled)
+                        {
+                            Directory.CreateDirectory(folder);
+                            await File.WriteAllBytesAsync(Path.Combine(folder, key + NoImage), [], ct);
+                        }
+
+                        return null;
                     }
 
                     // With nothing to keep, or no folder, the image is passed on as it comes.

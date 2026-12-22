@@ -37,13 +37,25 @@ public sealed class AiAdminPage(BaseSessionBridge bridge, ReadAiState readState,
         if (state.Ok) _state = state.Value;
         // the model is the connections page's own setting; an administrator without the right to it simply sees none
         var connections = await c.Run(readConnections, default);
-        if (connections.Ok && connections.Value.Level.TryGetValue(HubAi.ModelKey, out var json)) _model = JsonSerializer.Deserialize<string>(json);
+        if (connections.Ok && connections.Value.Level.TryGetValue(HubAi.ModelKey, out var json)) _model = ModelOf(json);
         var parameters = new CodexConnectionParametersV1();
         _codex = await readCodex.ExecuteAsync<CodexConnectionV1>(parameters, c.Ct);
         if (_codex.Phase != CodexPhase.Connected) return;
         _catalog = await readCatalog.ExecuteAsync<CodexCatalogV1>(parameters, c.Ct);
         _settings = await readSettings.ExecuteAsync<CodexSettingsV1>(parameters, c.Ct);
         _activity = await readActivity.ExecuteAsync<CodexActivityV1>(parameters, c.Ct);
+    }
+
+    // the stored model is a JSON text; anything else (a number, null, broken text) is no model and reads as the default
+    private static string ModelOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return "default";
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.String && document.RootElement.GetString() is { Length: > 0 } text ? text : "default";
+        }
+        catch (JsonException) { return "default"; }
     }
 
     public override void Define(PageBody page)

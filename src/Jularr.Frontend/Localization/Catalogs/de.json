@@ -6285,8 +6285,8 @@
    "Sammlung mehrerer Bücher"
   ],
   "acquisition.reason.AudiobookNotWanted": [
-   "Audiobook, not an e-book",
-   "Hörbuch, kein E-Book"
+   "This is an audiobook",
+   "Das ist ein Hörbuch"
   ],
   "acquisition.reason.MangaNotWanted": [
    "Manga or comic, not an e-book",
@@ -9400,6 +9400,10 @@
    "The library already has this. Choose it only if this file should replace the one there.",
    "Das ist schon in der Bibliothek. Nur auswählen, wenn diese Datei die vorhandene ersetzen soll."
   ],
+  "errors.validation.import_platform_required": [
+   "This game was requested without a platform. Request it again for a platform to import it.",
+   "Dieses Spiel wurde ohne Plattform angefragt. Frag es für eine Plattform neu an, um es zu importieren."
+  ],
   "errors.validation.import_source_read_only": [
    "The folder's storage connection is read-only. An import moves its files, so it cannot import from here.",
    "Die Speicherverbindung des Ordners ist schreibgeschützt. Ein Import verschiebt die Dateien, deshalb kann von hier nicht importiert werden."
@@ -9899,6 +9903,10 @@
   "work.edition.format.Audiobook": [
    "Audiobook",
    "Hörbuch"
+  ],
+  "work.edition.format.AudioPlay": [
+   "Audio play",
+   "Hörspiel"
   ],
   "work.edition.format.Comic": [
    "Comic",
@@ -10843,6 +10851,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Ein Profil behält höchstens 200 Lesezeichen pro Buch."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Ein Spiel behält höchstens 30 Spielstände. Lösche zuerst einen."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Diese Einheiten gehören bereits zu einem anderen Abschnitt."
@@ -14430,6 +14442,10 @@
   "details.editionFormat.Audiobook": [
    "Audiobook",
    "Hörbuch"
+  ],
+  "details.editionFormat.AudioPlay": [
+   "Audio play",
+   "Hörspiel"
   ],
   "details.editionFormat.Comic": [
    "Comic",
@@ -18137,6 +18153,10 @@
    "Continue Watching",
    "Weiterschauen"
   ],
+  "tv.home_row_requested": [
+   "Requested",
+   "Angefragt"
+  ],
   "tv.home_row_anime": [
    "Anime",
    "Anime"
@@ -18209,41 +18229,105 @@
    "Upcoming series",
    "Bald erscheinende Serien"
   ],
-  "tv.home_fact_season": [
-   "Season {0}",
-   "Staffel {0}"
-  ],
-  "tv.home_fact_episode": [
-   "Episode {0}",
-   "Folge {0}"
-  ],
   "tv.home_fact_minutes_left": [
    "{0} min left",
    "Noch {0} Min."
   ],
-  "tv.home_fact_in_library": [
-   "In your library",
-   "In deiner Bibliothek"
+  "tv.home_row_top_ten": [
+   "Top 10 today",
+   "Top 10 heute"
   ],
-  "tv.home_error_api": [
-   "Jularr API: {0} (HTTP {1})",
-   "Jularr-API: {0} (HTTP {1})"
+  "tv.home_row_for_you": [
+   "For you",
+   "Für dich"
   ],
-  "tv.home_error_more_api": [
-   "More media: {0} (HTTP {1})",
-   "Weitere Medien: {0} (HTTP {1})"
+  "tv.home_hero_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.home_hero_remember": [
+   "Remember",
+   "Merken"
+  ],
+  "tv.home_hero_remembered": [
+   "Remembered",
+   "Gemerkt"
+  ],
+  "tv.home_menu_continue": [
+   "Continue playing",
+   "Weiter abspielen"
+  ],
+  "tv.home_menu_remove": [
+   "Remove from this row",
+   "Aus der Reihe entfernen"
+  ],
+  "tv.home_menu_load_play": [
+   "Load and play",
+   "Laden und abspielen"
+  ],
+  "tv.home_menu_load": [
+   "Load only",
+   "Nur laden"
+  ],
+  "tv.home_ready_title": [
+   "{0} is ready",
+   "{0} ist bereit"
+  ],
+  "tv.home_ready_line": [
+   "On the home page under “Requested”",
+   "Auf der Startseite unter „Angefragt“"
+  ],
+  "tv.mark_download": [
+   "Not in your library yet",
+   "Noch nicht in deiner Bibliothek"
+  ],
+  "tv.mark_searching": [
+   "Searching",
+   "Wird gesucht"
+  ],
+  "tv.mark_downloading": [
+   "Loading, {0} %",
+   "Wird geladen, {0} %"
+  ],
+  "tv.mark_ready": [
+   "Ready to watch",
+   "Bereit"
+  ],
+  "tv.mark_audio": [
+   "Audio in {0}",
+   "Ton auf {0}"
+  ],
+  "tv.mark_subtitles": [
+   "Subtitles in {0}",
+   "Untertitel auf {0}"
+  ],
+  "tv.home_error_unreachable_stale": [
+   "Server not reachable. Showing the last known state.",
+   "Server nicht erreichbar. Du siehst den letzten Stand."
+  ],
+  "tv.home_error_unreachable": [
+   "Server not reachable.",
+   "Server nicht erreichbar."
+  ],
+  "tv.home_retry": [
+   "Try again",
+   "Erneut versuchen"
+  ],
+  "tv.home_resume_place": [
+   "S{0} E{1}",
+   "S{0} F{1}"
+  ],
+  "tv.home_format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "tv.home_format_series": [
+   "Series",
+   "Serie"
   ],
   "tv.home_error_not_allowed": [
-   "The library is not enabled for this TV profile.",
-   "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
-  ],
-  "tv.home_error_failed": [
-   "The media could not be loaded.",
-   "Die Medien konnten nicht geladen werden."
-  ],
-  "tv.home_error_more_failed": [
-   "More media could not be loaded.",
-   "Weitere Medien konnten nicht geladen werden."
+   "The library is not enabled for this account.",
+   "Die Bibliothek ist für diesen Account nicht freigegeben."
   ],
   "tv.update_hint_available": [
    "Update {0} is ready. Open to install.",
@@ -18260,6 +18344,78 @@
   "tv.home_browse": [
    "Browse library / Search",
    "Bibliothek durchsuchen"
+  ],
+  "tv.details_continue": [
+   "Continue",
+   "Fortsetzen"
+  ],
+  "tv.details_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "tv.details_load": [
+   "Load",
+   "Laden"
+  ],
+  "tv.details_searching": [
+   "Searching …",
+   "Sucht …"
+  ],
+  "tv.details_downloading": [
+   "Loading · {0} %",
+   "Lädt · {0} %"
+  ],
+  "tv.details_load_language": [
+   "Load {0}",
+   "{0} laden"
+  ],
+  "tv.details_notify": [
+   "Notify me",
+   "Benachrichtigen"
+  ],
+  "tv.details_cancel": [
+   "Cancel",
+   "Abbrechen"
+  ],
+  "tv.details_not_in_language": [
+   "Not in {0}",
+   "Nicht auf {0}"
+  ],
+  "tv.details_nowhere": [
+   "Found nowhere",
+   "Nirgends gefunden"
+  ],
+  "tv.details_request_failed": [
+   "That did not work. Please try again.",
+   "Das hat nicht geklappt. Bitte noch einmal versuchen."
+  ],
+  "tv.details_not_in_library": [
+   "This title is not in your library yet.",
+   "Dieser Titel ist noch nicht in deiner Bibliothek."
+  ],
+  "tv.details_related": [
+   "Related titles",
+   "Verwandte Titel"
+  ],
+  "tv.details_versions": [
+   "Versions",
+   "Fassungen"
+  ],
+  "tv.details_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "tv.details_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "tv.details_error": [
+   "This title could not be loaded.",
+   "Dieser Titel konnte nicht geladen werden."
+  ],
+  "tv.details_unavailable": [
+   "This kind of title is not shown on the TV yet.",
+   "Diese Art von Titel wird am Fernseher noch nicht gezeigt."
   ],
   "tv.player_skip_intro": [
    "Skip intro",
@@ -18285,53 +18441,13 @@
    "Skip section",
    "Abschnitt überspringen"
   ],
-  "tv.player_more": [
-   "More",
-   "Mehr"
-  ],
   "tv.player_settings": [
    "Settings",
    "Einstellungen"
   ],
   "tv.player_speed": [
-   "Playback speed",
+   "Speed",
    "Geschwindigkeit"
-  ],
-  "tv.player_speed_value": [
-   "Playback speed · {0}x",
-   "Geschwindigkeit · {0}x"
-  ],
-  "tv.player_scenes": [
-   "Scenes",
-   "Szenen"
-  ],
-  "tv.player_repeat_line": [
-   "Repeat current line",
-   "Aktuelle Zeile wiederholen"
-  ],
-  "tv.player_learn_line": [
-   "Learn current line",
-   "Aktuelle Zeile lernen"
-  ],
-  "tv.player_scene_seek_to": [
-   "Seek to {0}",
-   "Springe zu {0}"
-  ],
-  "tv.player_seek_hint": [
-   "Seek to {0} · OK to confirm · Back to cancel",
-   "Springe zu {0} · OK bestätigt · Zurück bricht ab"
-  ],
-  "tv.player_finished": [
-   "Episode finished",
-   "Folge beendet"
-  ],
-  "tv.player_finished_next": [
-   "Episode finished · Next: {0}",
-   "Folge beendet · Als Nächstes: {0}"
-  ],
-  "tv.player_track_unavailable": [
-   "Track unavailable on this device",
-   "Spur auf diesem Gerät nicht verfügbar"
   ],
   "tv.player_subtitles": [
    "Subtitles",
@@ -18345,17 +18461,309 @@
    "Off",
    "Aus"
   ],
-  "tv.player_default": [
-   "Default",
-   "Standard"
-  ],
   "tv.player_close": [
    "Close",
    "Schließen"
   ],
-  "tv.player_scenes_down": [
-   "Scenes · press Down to select a timestamp",
-   "Szenen · drücke Runter, um eine Stelle zu wählen"
+  "tv.settings_appearance": [
+   "Appearance",
+   "Darstellung"
+  ],
+  "tv.settings_languages": [
+   "Languages and subtitles",
+   "Sprachen und Untertitel"
+  ],
+  "tv.settings_account": [
+   "Account",
+   "Account"
+  ],
+  "tv.settings_updates": [
+   "Updates and info",
+   "Updates und Info"
+  ],
+  "tv.settings_phone": [
+   "Phone as remote",
+   "Handy als Fernbedienung"
+  ],
+  "tv.settings_phone_soon": [
+   "Coming soon.",
+   "Kommt bald."
+  ],
+  "tv.settings_mode": [
+   "Mode",
+   "Modus"
+  ],
+  "tv.settings_mode_description": [
+   "Dark is the default; light for bright rooms.",
+   "Dunkel ist Standard; hell für helle Räume."
+  ],
+  "tv.settings_mode_dark": [
+   "Dark",
+   "Dunkel"
+  ],
+  "tv.settings_mode_light": [
+   "Light",
+   "Hell"
+  ],
+  "tv.settings_accent": [
+   "Accent colour",
+   "Akzentfarbe"
+  ],
+  "tv.settings_accent_description": [
+   "For the main button, progress and focus.",
+   "Für Hauptknopf, Fortschritt und Fokus."
+  ],
+  "tv.settings_motion": [
+   "Reduce motion",
+   "Weniger Bewegung"
+  ],
+  "tv.settings_motion_description": [
+   "For slow TVs: calmer transitions.",
+   "Für langsame Fernseher: ruhigere Übergänge."
+  ],
+  "tv.settings_autoplay_next": [
+   "Play next episode automatically",
+   "Nächste Folge automatisch"
+  ],
+  "tv.settings_skip": [
+   "Intro and credits",
+   "Intro und Abspann"
+  ],
+  "tv.settings_skip_button": [
+   "Show button",
+   "Knopf zeigen"
+  ],
+  "tv.settings_skip_automatic": [
+   "Skip automatically",
+   "Automatisch überspringen"
+  ],
+  "tv.settings_skip_mixed": [
+   "Set differently",
+   "Unterschiedlich"
+  ],
+  "tv.settings_playback_speed": [
+   "Speed",
+   "Geschwindigkeit"
+  ],
+  "tv.settings_quality": [
+   "Picture quality",
+   "Bildqualität"
+  ],
+  "tv.settings_quality_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.settings_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "tv.settings_quality_high": [
+   "High",
+   "Hoch"
+  ],
+  "tv.settings_quality_saver": [
+   "Data saver",
+   "Datensparen"
+  ],
+  "tv.settings_audio_group": [
+   "Audio",
+   "Ton"
+  ],
+  "tv.settings_subtitle_group": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "tv.settings_language": [
+   "Language",
+   "Sprache"
+  ],
+  "tv.settings_original_audio": [
+   "Original audio",
+   "Originalton"
+  ],
+  "tv.settings_subtitle_when": [
+   "When",
+   "Wann"
+  ],
+  "tv.settings_subtitle_forced": [
+   "Forced only",
+   "Nur erzwungene"
+  ],
+  "tv.settings_subtitle_foreign": [
+   "Only for foreign audio",
+   "Nur bei fremder Sprache"
+  ],
+  "tv.settings_subtitle_always": [
+   "Always",
+   "Immer"
+  ],
+  "tv.settings_switch_account": [
+   "Switch account",
+   "Account wechseln"
+  ],
+  "tv.settings_accounts_here": [
+   "{0} on this TV",
+   "{0} auf diesem Fernseher"
+  ],
+  "tv.settings_sessions": [
+   "Devices and sessions",
+   "Geräte und Sitzungen"
+  ],
+  "tv.settings_sessions_active": [
+   "{0} active",
+   "{0} aktiv"
+  ],
+  "tv.settings_sessions_this_tv": [
+   "This TV",
+   "Dieser Fernseher"
+  ],
+  "tv.settings_sessions_browser": [
+   "Browser",
+   "Browser"
+  ],
+  "tv.settings_sessions_since": [
+   "Signed in since {0}.",
+   "Angemeldet seit {0}."
+  ],
+  "tv.settings_sessions_current_hint": [
+   "You can sign out other devices here.",
+   "Andere Geräte kannst du hier abmelden."
+  ],
+  "tv.settings_sessions_end_hint": [
+   "Press OK to sign this device out.",
+   "Mit OK meldest du dieses Gerät ab."
+  ],
+  "tv.settings_sessions_failed": [
+   "The sessions could not be loaded.",
+   "Die Sitzungen konnten nicht geladen werden."
+  ],
+  "tv.settings_statistics": [
+   "Statistics",
+   "Statistik"
+  ],
+  "tv.settings_statistics_failed": [
+   "The statistics could not be loaded.",
+   "Die Statistik konnte nicht geladen werden."
+  ],
+  "tv.settings_stats_week": [
+   "This week",
+   "Diese Woche"
+  ],
+  "tv.settings_stats_month": [
+   "This month",
+   "Dieser Monat"
+  ],
+  "tv.settings_stats_year": [
+   "This year",
+   "Dieses Jahr"
+  ],
+  "tv.settings_stats_hours": [
+   "{0} h",
+   "{0} h"
+  ],
+  "tv.settings_stats_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "tv.settings_stats_watched": [
+   "watched",
+   "geschaut"
+  ],
+  "tv.settings_stats_episodes": [
+   "episodes finished",
+   "Folgen fertig"
+  ],
+  "tv.settings_stats_films": [
+   "films finished",
+   "Filme fertig"
+  ],
+  "tv.settings_sign_out_question": [
+   "Sign out on this TV?",
+   "Auf diesem Fernseher abmelden?"
+  ],
+  "tv.settings_server_question": [
+   "Connect to another server?",
+   "Mit einem anderen Server verbinden?"
+  ],
+  "tv.settings_check_now": [
+   "Check now",
+   "Jetzt prüfen"
+  ],
+  "tv.settings_checked_now": [
+   "Checked just now",
+   "Gerade geprüft"
+  ],
+  "tv.settings_checked_minutes": [
+   "Checked {0} min ago",
+   "Zuletzt vor {0} Min."
+  ],
+  "tv.settings_checked_hours": [
+   "Checked {0} h ago",
+   "Zuletzt vor {0} Std."
+  ],
+  "tv.settings_checked_days": [
+   "Checked {0} days ago",
+   "Zuletzt vor {0} Tagen"
+  ],
+  "tv.settings_server": [
+   "Server",
+   "Server"
+  ],
+  "tv.settings_app_version": [
+   "Version",
+   "Version"
+  ],
+  "tv.settings_licences": [
+   "Licences",
+   "Lizenzen"
+  ],
+  "tv.settings_megabytes": [
+   "{0} MB",
+   "{0} MB"
+  ],
+  "tv.settings_update_you_have": [
+   "You have {0}",
+   "Du hast {0}"
+  ],
+  "tv.settings_update_loading": [
+   "Downloading update",
+   "Update wird geladen"
+  ],
+  "tv.settings_update_progress": [
+   "{0} · {1} of {2} MB",
+   "{0} · {1} von {2} MB"
+  ],
+  "tv.settings_update_ready": [
+   "Ready to install",
+   "Bereit zum Installieren"
+  ],
+  "tv.settings_update_permission": [
+   "Android asks once whether Jularr may install apps.",
+   "Android fragt einmal, ob Jularr Apps installieren darf."
+  ],
+  "tv.settings_update_failed": [
+   "Update failed",
+   "Update fehlgeschlagen"
+  ],
+  "tv.settings_update_check_failed": [
+   "Could not check for updates.",
+   "Die Suche nach Updates ist fehlgeschlagen."
+  ],
+  "tv.settings_update_download_failed": [
+   "The download failed.",
+   "Der Download ist fehlgeschlagen."
+  ],
+  "tv.settings_update_rejected": [
+   "Update refused: package or signature does not match this app.",
+   "Update abgelehnt: Paket oder Signatur passen nicht zu dieser App."
+  ],
+  "tv.settings_unreachable": [
+   "Settings could not be loaded.",
+   "Die Einstellungen konnten nicht geladen werden."
+  ],
+  "tv.settings_save_failed": [
+   "The setting could not be saved.",
+   "Die Einstellung konnte nicht gespeichert werden."
   ],
   "tv.search_placeholder": [
    "Search titles",
@@ -18433,22 +18841,6 @@
    "Last played {0}",
    "Zuletzt abgespielt {0}"
   ],
-  "tv.profile_title": [
-   "Profile",
-   "Profil"
-  ],
-  "tv.profile_role_owner": [
-   "Owner",
-   "Besitzer"
-  ],
-  "tv.profile_role_user": [
-   "User",
-   "Benutzer"
-  ],
-  "tv.profile_server_label": [
-   "Server",
-   "Server"
-  ],
   "tv.profile_sign_out": [
    "Sign out",
    "Abmelden"
@@ -18456,22 +18848,6 @@
   "tv.profile_change_server": [
    "Change server",
    "Server wechseln"
-  ],
-  "tv.profile_switch_account": [
-   "Switch Account",
-   "Account wechseln"
-  ],
-  "tv.profile_select_title": [
-   "Who is watching?",
-   "Wer schaut?"
-  ],
-  "tv.profile_switch_profile": [
-   "Switch profile",
-   "Profil wechseln"
-  ],
-  "tv.profile_select_unavailable": [
-   "This Jularr server does not yet provide an authorized profile list and profile switching. You can change accounts or return to your current profile.",
-   "Dieser Jularr-Server bietet noch keine Profilliste und keinen Profilwechsel. Du kannst den Account wechseln oder zu deinem Profil zurückkehren."
   ],
   "tv.account_select_title": [
    "Select account",
@@ -18529,21 +18905,9 @@
    "Could not load this episode.",
    "Diese Folge konnte nicht geladen werden."
   ],
-  "tv.update_section_title": [
-   "Updates",
-   "Aktualisierungen"
-  ],
-  "tv.update_current_version": [
-   "Current version: {0}",
-   "Aktuelle Version: {0}"
-  ],
   "tv.update_toggle_automatic_checks": [
    "Automatically check for updates",
    "Automatisch nach Aktualisierungen suchen"
-  ],
-  "tv.update_action_check_now": [
-   "Check for updates",
-   "Nach Aktualisierungen suchen"
   ],
   "tv.update_status_checking": [
    "Checking for updates…",
@@ -18553,17 +18917,9 @@
    "Jularr is up to date.",
    "Jularr ist aktuell."
   ],
-  "tv.update_status_error": [
-   "Could not check for updates: {0}",
-   "Suche nach Aktualisierungen fehlgeschlagen: {0}"
-  ],
   "tv.update_available_title": [
    "Update available: v{0}",
    "Aktualisierung verfügbar: v{0}"
-  ],
-  "tv.update_available_size": [
-   "{0} download",
-   "{0} zum Herunterladen"
   ],
   "tv.update_action_update_now": [
    "Update now",
@@ -18573,29 +18929,9 @@
    "Later",
    "Später"
   ],
-  "tv.update_downloading": [
-   "Downloading update… {0}%",
-   "Aktualisierung wird geladen … {0}%"
-  ],
-  "tv.update_downloading_indeterminate": [
-   "Downloading update…",
-   "Aktualisierung wird geladen …"
-  ],
-  "tv.update_ready_title": [
-   "Update ready to install",
-   "Aktualisierung bereit zur Installation"
-  ],
-  "tv.update_ready_body": [
-   "Jularr v{0} has been downloaded and verified.",
-   "Jularr v{0} wurde geladen und geprüft."
-  ],
   "tv.update_action_install": [
    "Install",
    "Installieren"
-  ],
-  "tv.update_permission_required": [
-   "Allow Jularr TV to install updates in the system settings that just opened, then select Install again.",
-   "Erlaube Jularr TV in den gerade geöffneten Systemeinstellungen, Aktualisierungen zu installieren, und wähle dann erneut Installieren."
   ],
   "tv.update_failed_checksum": [
    "The downloaded update failed verification. Please retry.",
@@ -18737,53 +19073,13 @@
    "Search",
    "Suche"
   ],
-  "tv.settings_description": [
-   "Adjust your TV experience.",
-   "Passe Jularr auf dem Fernseher an."
-  ],
-  "tv.settings_section_account": [
-   "Server & Account",
-   "Server & Account"
-  ],
-  "tv.settings_section_info": [
-   "Information",
-   "Informationen"
-  ],
   "tv.settings_playback": [
    "Playback",
    "Wiedergabe"
   ],
-  "tv.settings_autoplay": [
-   "Autoplay next episode",
-   "Nächste Folge automatisch abspielen"
-  ],
-  "tv.settings_on": [
-   "On",
-   "An"
-  ],
   "tv.settings_off": [
    "Off",
    "Aus"
-  ],
-  "tv.settings_subtitles": [
-   "Preferred subtitle language",
-   "Bevorzugte Untertitelsprache"
-  ],
-  "tv.settings_audio": [
-   "Preferred audio language",
-   "Bevorzugte Tonsprache"
-  ],
-  "tv.settings_speed": [
-   "Default playback speed",
-   "Standardgeschwindigkeit"
-  ],
-  "tv.settings_saving": [
-   "Saving…",
-   "Wird gespeichert …"
-  ],
-  "tv.settings_playback_unavailable": [
-   "This server did not provide playback preferences.",
-   "Dieser Server liefert keine Wiedergabe-Einstellungen."
   ],
   "tv.search_heading": [
    "Search",
@@ -18804,6 +19100,334 @@
   "tv.search_empty_library": [
    "No matching titles of this type in the TV library.",
    "Keine passenden Titel dieser Art in der TV-Bibliothek."
+  ],
+  "tv.library_title": [
+   "Library",
+   "Bibliothek"
+  ],
+  "tv.library_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.library_any_genre": [
+   "All genres",
+   "Alle Genres"
+  ],
+  "tv.library_sort_added": [
+   "Recently added",
+   "Zuletzt hinzugefügt"
+  ],
+  "tv.library_sort_title": [
+   "Title",
+   "Titel"
+  ],
+  "tv.library_sort_year": [
+   "Year",
+   "Jahr"
+  ],
+  "tv.library_seen_all": [
+   "All",
+   "Alle"
+  ],
+  "tv.library_seen_unwatched": [
+   "Unwatched",
+   "Ungesehen"
+  ],
+  "tv.library_seen_watched": [
+   "Watched",
+   "Gesehen"
+  ],
+  "tv.library_empty": [
+   "Nothing here yet.",
+   "Hier ist noch nichts."
+  ],
+  "tv.library_unreachable": [
+   "The library is not reachable right now.",
+   "Die Bibliothek ist gerade nicht erreichbar."
+  ],
+  "tv.favorites_all": [
+   "All",
+   "Alle"
+  ],
+  "tv.favorites_available": [
+   "Available",
+   "Da"
+  ],
+  "tv.favorites_missing": [
+   "Still missing",
+   "Fehlt noch"
+  ],
+  "tv.favorites_empty": [
+   "Nothing remembered yet.",
+   "Noch nichts gemerkt."
+  ],
+  "tv.favorites_filter_empty": [
+   "Nothing in this view.",
+   "In dieser Ansicht ist nichts."
+  ],
+  "tv.favorites_requested_empty": [
+   "Nothing requested.",
+   "Nichts angefragt."
+  ],
+  "tv.favorites_unreachable": [
+   "Favorites are not reachable right now.",
+   "Die Favoriten sind gerade nicht erreichbar."
+  ],
+  "tv.favorites_remove": [
+   "Remove",
+   "Entfernen"
+  ],
+  "tv.favorites_title": [
+   "Favorites",
+   "Favoriten"
+  ],
+  "tv.rail_account_switch": [
+   "Switch account",
+   "Account wechseln"
+  ],
+  "tv.search_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.search_year": [
+   "Year",
+   "Jahr"
+  ],
+  "tv.search_country": [
+   "Country",
+   "Land"
+  ],
+  "tv.search_any_genre": [
+   "All genres",
+   "Alle Genres"
+  ],
+  "tv.search_any_year": [
+   "All years",
+   "Alle Jahre"
+  ],
+  "tv.search_any_country": [
+   "All countries",
+   "Alle Länder"
+  ],
+  "tv.search_nothing": [
+   "Nothing found.",
+   "Nichts gefunden."
+  ],
+  "tv.search_reset": [
+   "Reset filters",
+   "Filter zurücksetzen"
+  ],
+  "tv.search_only_own": [
+   "The online catalog is not reachable. These are only your own titles.",
+   "Der Online-Katalog ist nicht erreichbar. Das sind nur deine eigenen Titel."
+  ],
+  "tv.search_unreachable": [
+   "Search is not reachable right now.",
+   "Die Suche ist gerade nicht erreichbar."
+  ],
+  "tv.search_sort_trending": [
+   "Trending",
+   "Trend"
+  ],
+  "tv.search_sort_popularity": [
+   "Popularity",
+   "Beliebtheit"
+  ],
+  "tv.search_sort_score": [
+   "Average score",
+   "Bewertung"
+  ],
+  "tv.search_sort_favourites": [
+   "Favorites",
+   "Favoriten"
+  ],
+  "tv.search_sort_added": [
+   "Date added",
+   "Neu hinzugefügt"
+  ],
+  "tv.search_sort_released": [
+   "Release date",
+   "Erscheinungsdatum"
+  ],
+  "tv.search_sort_title": [
+   "Title",
+   "Titel"
+  ],
+  "tv.search_country_us": [
+   "United States",
+   "USA"
+  ],
+  "tv.search_country_gb": [
+   "United Kingdom",
+   "Großbritannien"
+  ],
+  "tv.search_country_de": [
+   "Germany",
+   "Deutschland"
+  ],
+  "tv.search_country_fr": [
+   "France",
+   "Frankreich"
+  ],
+  "tv.search_country_es": [
+   "Spain",
+   "Spanien"
+  ],
+  "tv.search_country_it": [
+   "Italy",
+   "Italien"
+  ],
+  "tv.search_country_jp": [
+   "Japan",
+   "Japan"
+  ],
+  "tv.search_country_kr": [
+   "South Korea",
+   "Südkorea"
+  ],
+  "tv.search_country_cn": [
+   "China",
+   "China"
+  ],
+  "tv.search_country_in": [
+   "India",
+   "Indien"
+  ],
+  "tv.search_country_tw": [
+   "Taiwan",
+   "Taiwan"
+  ],
+  "tv.search_genre_action": [
+   "Action",
+   "Action"
+  ],
+  "tv.search_genre_adventure": [
+   "Adventure",
+   "Abenteuer"
+  ],
+  "tv.search_genre_comedy": [
+   "Comedy",
+   "Komödie"
+  ],
+  "tv.search_genre_drama": [
+   "Drama",
+   "Drama"
+  ],
+  "tv.search_genre_ecchi": [
+   "Ecchi",
+   "Ecchi"
+  ],
+  "tv.search_genre_fantasy": [
+   "Fantasy",
+   "Fantasy"
+  ],
+  "tv.search_genre_hentai": [
+   "Hentai",
+   "Hentai"
+  ],
+  "tv.search_genre_horror": [
+   "Horror",
+   "Horror"
+  ],
+  "tv.search_genre_mahou_shoujo": [
+   "Mahou Shoujo",
+   "Mahou Shoujo"
+  ],
+  "tv.search_genre_mecha": [
+   "Mecha",
+   "Mecha"
+  ],
+  "tv.search_genre_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.search_genre_mystery": [
+   "Mystery",
+   "Mystery"
+  ],
+  "tv.search_genre_psychological": [
+   "Psychological",
+   "Psychologisch"
+  ],
+  "tv.search_genre_romance": [
+   "Romance",
+   "Romantik"
+  ],
+  "tv.search_genre_science_fiction": [
+   "Science fiction",
+   "Science-Fiction"
+  ],
+  "tv.search_genre_slice_of_life": [
+   "Slice of life",
+   "Slice of Life"
+  ],
+  "tv.search_genre_sports": [
+   "Sports",
+   "Sport"
+  ],
+  "tv.search_genre_supernatural": [
+   "Supernatural",
+   "Übernatürlich"
+  ],
+  "tv.search_genre_thriller": [
+   "Thriller",
+   "Thriller"
+  ],
+  "tv.search_genre_animation": [
+   "Animation",
+   "Animation"
+  ],
+  "tv.search_genre_crime": [
+   "Crime",
+   "Krimi"
+  ],
+  "tv.search_genre_documentary": [
+   "Documentary",
+   "Dokumentarfilm"
+  ],
+  "tv.search_genre_family": [
+   "Family",
+   "Familie"
+  ],
+  "tv.search_genre_history": [
+   "History",
+   "Historie"
+  ],
+  "tv.search_genre_tv_movie": [
+   "TV movie",
+   "TV-Film"
+  ],
+  "tv.search_genre_war": [
+   "War",
+   "Krieg"
+  ],
+  "tv.search_genre_western": [
+   "Western",
+   "Western"
+  ],
+  "tv.search_genre_kids": [
+   "Kids",
+   "Kinder"
+  ],
+  "tv.search_genre_news": [
+   "News",
+   "Nachrichten"
+  ],
+  "tv.search_genre_reality": [
+   "Reality",
+   "Reality"
+  ],
+  "tv.search_genre_soap": [
+   "Soap",
+   "Seifenoper"
+  ],
+  "tv.search_genre_talk": [
+   "Talk",
+   "Talk"
+  ],
+  "tv.search_genre_politics": [
+   "Politics",
+   "Politik"
   ],
   "tv.anime_seasons_count": [
    "{0} seasons",
@@ -18836,10 +19460,6 @@
   "tv.anime_progress": [
    "Continue",
    "Weiter"
-  ],
-  "tv.chapters": [
-   "Chapters",
-   "Kapitel"
   ],
   "tv.companion_title": [
    "Phone remote",
@@ -18897,21 +19517,9 @@
    "No films or series of this person in the library.",
    "Keine Filme oder Serien dieser Person in der Bibliothek."
   ],
-  "tv.sessions_loading": [
-   "Loading sessions…",
-   "Sitzungen werden geladen …"
-  ],
-  "tv.sessions_empty": [
-   "No active sessions.",
-   "Keine aktiven Sitzungen."
-  ],
   "tv.sessions_end_confirm": [
    "End this session?",
    "Diese Sitzung wirklich beenden?"
-  ],
-  "tv.sessions_end_yes": [
-   "Yes, end session",
-   "Ja, Sitzung beenden"
   ],
   "tv.sessions_end": [
    "End session",
@@ -18920,14 +19528,6 @@
   "tv.action_refresh": [
    "Refresh",
    "Aktualisieren"
-  ],
-  "tv.settings_back": [
-   "Back to settings",
-   "Zurück zu Einstellungen"
-  ],
-  "tv.player_phone": [
-   "Phone",
-   "Handy"
   ],
   "tv.credits_title": [
    "Cast & crew",
@@ -18989,45 +19589,353 @@
    "No request language available.",
    "Keine Anfragesprache verfügbar."
   ],
-  "tv.stats_loading": [
-   "Loading statistics…",
-   "Statistik wird geladen …"
-  ],
-  "tv.stats_watch_time": [
-   "Watch time: {0}",
-   "Sehzeit: {0}"
-  ],
-  "tv.stats_sessions": [
-   "Playback sessions: {0}",
-   "Wiedergabe-Sessions: {0}"
-  ],
-  "tv.stats_game_time": [
-   "Play time: {0}",
-   "Spielzeit: {0}"
-  ],
-  "tv.stats_completed": [
-   "Finished media (type {0}): {1}",
-   "Abgeschlossene Medien (Typ {0}): {1}"
-  ],
   "tv.stats_most_watched": [
    "Most watched",
    "Am häufigsten angesehen"
   ],
-  "tv.player_repeat_short": [
-   "Repeat line",
-   "Zeile wiederholen"
+  "tv.player_season": [
+   "Season {0}",
+   "Staffel {0}"
   ],
-  "tv.player_word_known": [
-   "Known",
-   "Bekannt"
+  "tv.player_episode": [
+   "Episode {0}",
+   "Folge {0}"
   ],
-  "tv.player_word_learning": [
-   "Learning",
-   "Am Lernen"
+  "tv.player_chapter": [
+   "Chapter {0}",
+   "Kapitel {0}"
   ],
-  "tv.player_open_on_phone": [
-   "Open on phone",
-   "Auf dem Handy öffnen"
+  "tv.player_chapter_of": [
+   "Chapter {0} of {1}",
+   "Kapitel {0} von {1}"
+  ],
+  "tv.player_chapters": [
+   "Chapters",
+   "Kapitel"
+  ],
+  "tv.player_previous": [
+   "Previous episode",
+   "Vorherige Folge"
+  ],
+  "tv.player_next": [
+   "Next episode",
+   "Nächste Folge"
+  ],
+  "tv.player_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.player_pause": [
+   "Pause",
+   "Pause"
+  ],
+  "tv.player_sync": [
+   "Audio sync",
+   "Ton synchronisieren"
+  ],
+  "tv.player_sync_hint": [
+   "Is the sound out of step with the picture?",
+   "Läuft der Ton nicht mit dem Bild?"
+  ],
+  "tv.player_sync_offset": [
+   "Shift",
+   "Verschieben"
+  ],
+  "tv.player_sync_tempo": [
+   "Match tempo",
+   "Tempo angleichen"
+  ],
+  "tv.player_sync_drift": [
+   "Does the sound drift further over time?",
+   "Ton wird mit der Zeit immer schiefer?"
+  ],
+  "tv.player_sync_two": [
+   "Match at two points",
+   "An zwei Stellen abgleichen"
+  ],
+  "tv.player_sync_assistant": [
+   "Assistant",
+   "Assistent"
+  ],
+  "tv.player_sync_remember": [
+   "Remember for this file",
+   "Für diese Datei merken"
+  ],
+  "tv.player_sync_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "tv.player_tempo_25_23": [
+   "25 → 23.976 frames",
+   "25 → 23,976 Bilder"
+  ],
+  "tv.player_tempo_23_25": [
+   "23.976 → 25 frames",
+   "23,976 → 25 Bilder"
+  ],
+  "tv.player_tempo_24_25": [
+   "24 → 25 frames",
+   "24 → 25 Bilder"
+  ],
+  "tv.player_tempo_25_24": [
+   "25 → 24 frames",
+   "25 → 24 Bilder"
+  ],
+  "tv.player_tempo_pal_to_film": [
+   "PAL sound on film picture",
+   "PAL-Ton auf Kino-Bild"
+  ],
+  "tv.player_tempo_film_to_pal": [
+   "Film sound on PAL picture",
+   "Kino-Ton auf PAL-Bild"
+  ],
+  "tv.player_tempo_custom": [
+   "Own value",
+   "Eigener Wert"
+  ],
+  "tv.player_tempo_steps": [
+   "0.1 % steps",
+   "0,1 % Schritte"
+  ],
+  "tv.player_two_step1": [
+   "Point 1: shift until the sound fits",
+   "Stelle 1: verschieben, bis der Ton passt"
+  ],
+  "tv.player_two_mark": [
+   "Keep this point",
+   "Diese Stelle merken"
+  ],
+  "tv.player_two_step2": [
+   "Point 2: much later, shift again",
+   "Stelle 2: deutlich später erneut verschieben"
+  ],
+  "tv.player_two_apply": [
+   "Match with point 1",
+   "Mit Stelle 1 abgleichen"
+  ],
+  "tv.player_two_restart": [
+   "Start over",
+   "Von vorn beginnen"
+  ],
+  "tv.player_two_too_close": [
+   "Go at least a minute away from point 1",
+   "Mindestens eine Minute von Stelle 1 entfernen"
+  ],
+  "tv.player_two_no_fit": [
+   "These two points do not fit together",
+   "Diese zwei Stellen passen nicht zusammen"
+  ],
+  "tv.player_subtitle_forced": [
+   "Foreign speech only",
+   "Nur fremde Sprache"
+  ],
+  "tv.player_subtitle_sdh": [
+   "For the hard of hearing",
+   "Für Hörgeschädigte"
+  ],
+  "tv.player_quality": [
+   "Picture quality",
+   "Bildqualität"
+  ],
+  "tv.player_quality_auto": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.player_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "tv.player_quality_high": [
+   "High (1080p)",
+   "Hoch (1080p)"
+  ],
+  "tv.player_quality_saver": [
+   "Data saver (480p)",
+   "Sparsam (480p)"
+  ],
+  "tv.player_quality_value": [
+   "{0} · {1}p",
+   "{0} · {1}p"
+  ],
+  "tv.player_style": [
+   "Subtitle style",
+   "Untertitel-Stil"
+  ],
+  "tv.player_style_value": [
+   "{0}, {1}",
+   "{0}, {1}"
+  ],
+  "tv.player_style_size": [
+   "Size",
+   "Größe"
+  ],
+  "tv.player_style_color": [
+   "Colour",
+   "Farbe"
+  ],
+  "tv.player_size_small": [
+   "Small",
+   "Klein"
+  ],
+  "tv.player_size_medium": [
+   "Medium",
+   "Mittel"
+  ],
+  "tv.player_size_large": [
+   "Large",
+   "Groß"
+  ],
+  "tv.player_color_white": [
+   "White",
+   "Weiß"
+  ],
+  "tv.player_color_yellow": [
+   "Yellow",
+   "Gelb"
+  ],
+  "tv.player_skip_settings": [
+   "Intro and credits",
+   "Intro und Abspann"
+  ],
+  "tv.player_intro": [
+   "Intro",
+   "Intro"
+  ],
+  "tv.player_credits": [
+   "Credits",
+   "Abspann"
+  ],
+  "tv.player_skip_button": [
+   "Show button",
+   "Knopf zeigen"
+  ],
+  "tv.player_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.player_format": [
+   "Picture format",
+   "Bildformat"
+  ],
+  "tv.player_format_fit": [
+   "Fit",
+   "Anpassen"
+  ],
+  "tv.player_format_zoom": [
+   "Zoom",
+   "Zoomen"
+  ],
+  "tv.player_format_stretch": [
+   "Stretch",
+   "Strecken"
+  ],
+  "tv.player_phone_remote": [
+   "Phone as remote",
+   "Handy als Fernbedienung"
+  ],
+  "tv.player_next_in": [
+   "Next episode in {0} s",
+   "Nächste Folge in {0} s"
+  ],
+  "tv.player_play_now": [
+   "Play now",
+   "Jetzt abspielen"
+  ],
+  "tv.player_watch_credits": [
+   "Watch credits",
+   "Abspann ansehen"
+  ],
+  "tv.account_who": [
+   "Who is watching?",
+   "Wer schaut?"
+  ],
+  "tv.account_add": [
+   "Add account",
+   "Account hinzufügen"
+  ],
+  "tv.account_unnamed": [
+   "Account {0}",
+   "Account {0}"
+  ],
+  "tv.account_code_hint": [
+   "Open Jularr on your phone or computer, go to Settings, Pair a device, and enter this code.",
+   "Öffne Jularr auf dem Handy oder am Computer, gehe zu Einstellungen, Gerät koppeln, und gib diesen Code ein."
+  ],
+  "tv.account_code_note": [
+   "The code is valid for 10 minutes. This TV remembers the account.",
+   "Der Code gilt 10 Minuten. Dieser Fernseher merkt sich den Account."
+  ],
+  "tv.person_in_library": [
+   "In your library",
+   "In deiner Bibliothek"
+  ],
+  "tv.person_more": [
+   "More titles",
+   "Weitere Titel"
+  ],
+  "tv.person_title_in_library": [
+   "1 title in your library",
+   "1 Titel in deiner Bibliothek"
+  ],
+  "tv.person_titles_in_library": [
+   "{0} titles in your library",
+   "{0} Titel in deiner Bibliothek"
+  ],
+  "tv.person_unreachable": [
+   "This person cannot be loaded right now.",
+   "Diese Person kann gerade nicht geladen werden."
+  ],
+  "tv.person_titles_unreachable": [
+   "The titles cannot be loaded right now.",
+   "Die Titel lassen sich gerade nicht laden."
+  ],
+  "tv.person_role_actor": [
+   "Actor",
+   "Schauspiel"
+  ],
+  "tv.person_role_guest": [
+   "Guest star",
+   "Gastrolle"
+  ],
+  "tv.person_role_director": [
+   "Director",
+   "Regie"
+  ],
+  "tv.person_role_writer": [
+   "Writer",
+   "Drehbuch"
+  ],
+  "tv.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.person_role_idea": [
+   "Creator",
+   "Idee"
+  ],
+  "tv.person_role_author": [
+   "Author",
+   "Autor"
+  ],
+  "tv.person_role_illustrator": [
+   "Illustrator",
+   "Illustration"
+  ],
+  "tv.person_role_art": [
+   "Art",
+   "Kunst"
+  ],
+  "tv.person_role_developer": [
+   "Developer",
+   "Entwicklung"
+  ],
+  "tv.person_role_voice": [
+   "Voice",
+   "Stimme"
+  ],
+  "tv.person_role_translator": [
+   "Translator",
+   "Übersetzung"
   ]
  }
 }

@@ -13,8 +13,7 @@ using Jularr.Backend.Service.Core;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// Quality profiles, first tab (<c>/admin/profiles</c>): every profile with the media types it applies to (a star at the media types it is the default of), the first of its allowed qualities and whether upgrades are allowed. A row leads to the old host's editor of the
-/// profile, "New profile" to the old host's question for the media type. The data comes from <see cref="ReadAcquisitionProfilesV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
+/// Quality profiles, first tab (<c>/admin/profiles</c>): every profile with the media types it applies to (a star at the media types it is the default of), the first of its allowed qualities and whether upgrades are allowed. A row leads to the editor (<see cref="ProfileEditPage"/>), "New profile" to its question for the media type. The data comes from <see cref="ReadAcquisitionProfilesV1"/> as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 [Page(Path, DownloadsPage.Permission)]
 public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfilesV1 read) : Page
@@ -41,13 +40,13 @@ public sealed class ProfilesPage(BaseSessionBridge bridge, ReadAcquisitionProfil
     public override void Define(PageBody page)
     {
         page.Title("profiles.title");
-        page.Action(new LinkButton(ProfileViews.OldNew, "profiles.new", ButtonKind.Primary) { IconName = Ic.Plus });
+        page.Action(new LinkButton(ProfileViews.New, "profiles.new", ButtonKind.Primary) { IconName = Ic.Plus });
         page.Add(ProfileViews.Tabs(ProfileViews.Profiles));
         Column<AcquisitionProfileDetailsV1>[] columns =
         [
             new("profiles.col.name", static (ref Html h, AcquisitionProfileDetailsV1 r) => h.Text(r.Name))
             {
-                Link = static (ref Html h, AcquisitionProfileDetailsV1 r) => h.Set(Attr.Href, ProfileViews.OldEditor(r.Id))
+                Link = static (ref Html h, AcquisitionProfileDetailsV1 r) => h.Set(Attr.Href, ProfileViews.Edit(r.Id))
             },
             new("profiles.col.applies", static (ref Html h, AcquisitionProfileDetailsV1 r) =>
             {

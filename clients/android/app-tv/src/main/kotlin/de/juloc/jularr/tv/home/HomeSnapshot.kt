@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv.home
 
 import de.juloc.jularr.tv.TvJsonFiles
+import de.juloc.jularr.tv.TvLanguages
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -10,7 +11,7 @@ import org.json.JSONObject
  * It holds titles, posters and what a card opens, never a token. A text of another version or another account is no snapshot.
  */
 internal object HomeSnapshotCodec {
-    const val VERSION = 1
+    const val VERSION = 3
     const val MAX_CARDS = 20
 
     fun encode(key: String, data: HomeData): String {
@@ -22,6 +23,8 @@ internal object HomeSnapshotCodec {
             .put("library", cardsJson(capLibrary(data.library)))
             .put("continue", cardsJson(data.continueItems.take(MAX_CARDS)))
             .put("feeds", JSONArray(data.feeds.map { feedJson(it) }))
+            .put("taste", JSONArray(data.taste.map { tasteJson(it) }))
+            .put("languages", data.languages?.let { JSONObject().put("audio", it.audio).put("subtitle", it.subtitle) } ?: JSONObject.NULL)
             .toString()
     }
 
@@ -33,6 +36,8 @@ internal object HomeSnapshotCodec {
             library = cardsOf(root.getJSONArray("library")),
             continueItems = cardsOf(root.getJSONArray("continue")),
             feeds = root.getJSONArray("feeds").objects().map(::feedOf),
+            taste = root.getJSONArray("taste").objects().map(::tasteOf),
+            languages = root.optJSONObject("languages")?.let { TvLanguages(it.getString("audio"), it.getString("subtitle")) },
         )
     } catch (_: JSONException) {
         null
@@ -72,11 +77,21 @@ internal object HomeSnapshotCodec {
         cards = cardsOf(json.getJSONArray("cards")),
     )
 
+    private fun tasteJson(shelf: HomeTasteShelf) = JSONObject()
+        .put("scope", shelf.scopeSlug).put("cards", cardsJson(shelf.cards.take(MAX_CARDS)))
+
+    private fun tasteOf(json: JSONObject) = HomeTasteShelf(json.getString("scope"), cardsOf(json.getJSONArray("cards")))
+
     private fun cardsJson(cards: List<HomeCard>) = JSONArray(cards.map { card ->
         JSONObject()
             .put("key", card.key).put("title", card.title).put("image", card.imageUrl ?: JSONObject.NULL)
-            .put("format", card.format.name).put("progress", card.progress?.toDouble() ?: JSONObject.NULL)
-            .put("spotlight", spotlightJson(card.spotlight)).put("target", targetJson(card.target))
+            .put("backdrop", card.backdropUrl ?: JSONObject.NULL).put("overview", card.overview ?: JSONObject.NULL)
+            .put("year", card.year ?: JSONObject.NULL).put("rating", card.rating ?: JSONObject.NULL)
+            .put("format", card.format.name).put("library", card.inLibrary)
+            .put("progress", card.progress?.toDouble() ?: JSONObject.NULL)
+            .put("resume", card.resume?.let(::resumeJson) ?: JSONObject.NULL)
+            .put("audio", JSONArray(card.audioLanguages)).put("subs", JSONArray(card.subtitleLanguages))
+            .put("target", targetJson(card.target))
     })
 
     private fun cardsOf(array: JSONArray): List<HomeCard> = array.objects().map { json ->
@@ -84,40 +99,29 @@ internal object HomeSnapshotCodec {
             key = json.getString("key"),
             title = json.getString("title"),
             imageUrl = json.stringOrNull("image"),
+            backdropUrl = json.stringOrNull("backdrop"),
+            overview = json.stringOrNull("overview"),
+            year = json.intOrNull("year"),
+            rating = if (json.isNull("rating")) null else json.getDouble("rating"),
             format = formatOf(json.getString("format")),
-            spotlight = spotlightOf(json.getJSONObject("spotlight")),
+            inLibrary = json.getBoolean("library"),
             target = targetOf(json.getJSONObject("target")),
             progress = if (json.isNull("progress")) null else json.getDouble("progress").toFloat(),
+            resume = if (json.isNull("resume")) null else resumeOf(json.getJSONObject("resume")),
+            audioLanguages = json.getJSONArray("audio").strings(),
+            subtitleLanguages = json.getJSONArray("subs").strings(),
         )
     }
 
-    private fun spotlightJson(spotlight: HomeSpotlight) = JSONObject()
-        .put("title", spotlight.title).put("image", spotlight.imageUrl ?: JSONObject.NULL)
-        .put("overview", spotlight.overview ?: JSONObject.NULL).put("facts", JSONArray(spotlight.facts.map(::factJson)))
+    private fun resumeJson(resume: HomeResume) = JSONObject()
+        .put("season", resume.season ?: JSONObject.NULL).put("episode", resume.episode ?: JSONObject.NULL)
+        .put("minutes", resume.minutesLeft ?: JSONObject.NULL)
 
-    private fun spotlightOf(json: JSONObject) = HomeSpotlight(
-        title = json.getString("title"),
-        imageUrl = json.stringOrNull("image"),
-        facts = json.getJSONArray("facts").objects().map(::factOf),
-        overview = json.stringOrNull("overview"),
+    private fun resumeOf(json: JSONObject) = HomeResume(
+        season = json.stringOrNull("season"),
+        episode = json.stringOrNull("episode"),
+        minutesLeft = if (json.isNull("minutes")) null else json.getLong("minutes"),
     )
-
-    private fun factJson(fact: HomeFact): JSONObject = when (fact) {
-        is HomeFact.Text -> JSONObject().put("type", "text").put("value", fact.value)
-        is HomeFact.Season -> JSONObject().put("type", "season").put("value", fact.number)
-        is HomeFact.Episode -> JSONObject().put("type", "episode").put("value", fact.number)
-        is HomeFact.MinutesLeft -> JSONObject().put("type", "minutes").put("value", fact.minutes)
-        HomeFact.InLibrary -> JSONObject().put("type", "library")
-    }
-
-    private fun factOf(json: JSONObject): HomeFact = when (json.getString("type")) {
-        "text" -> HomeFact.Text(json.getString("value"))
-        "season" -> HomeFact.Season(json.getString("value"))
-        "episode" -> HomeFact.Episode(json.getString("value"))
-        "minutes" -> HomeFact.MinutesLeft(json.getLong("value"))
-        "library" -> HomeFact.InLibrary
-        else -> throw JSONException("Unknown fact.")
-    }
 
     private fun targetJson(target: HomeTarget): JSONObject = when (target) {
         is HomeTarget.Work -> JSONObject().put("type", "work").put("work", target.workId)
@@ -135,12 +139,17 @@ internal object HomeSnapshotCodec {
     private fun formatOf(name: String): HomeFormat =
         HomeFormat.entries.firstOrNull { it.name == name } ?: throw JSONException("Unknown format.")
 
+    private fun JSONArray.strings(): List<String> = List(length()) { getString(it) }
+
     private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }
 
     private fun JSONObject.stringOrNull(name: String): String? = if (isNull(name)) null else getString(name)
 
     private fun JSONObject.intOrNull(name: String): Int? = if (isNull(name)) null else getInt(name)
 }
+
+/** What the start already read from the snapshot file of [accountKey]; [data] is null when there is none. */
+internal class HomeSnapshotPreload(val accountKey: String, val data: HomeData?)
 
 /** The snapshot files in the app's private cache folder, one per server and account. */
 internal class HomeSnapshotStore(private val files: TvJsonFiles) {

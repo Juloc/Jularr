@@ -4,12 +4,18 @@ import de.juloc.jularr.core.api.catalog.TvContinueItemV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
 import java.math.BigDecimal
 
-internal fun cardOf(id: Long, format: HomeFormat = HomeFormat.SERIES, title: String = "Title $id") = HomeCard(
+internal fun cardOf(
+    id: Long, format: HomeFormat = HomeFormat.SERIES, title: String = "Title $id", inLibrary: Boolean = true,
+) = HomeCard(
     key = "anime:$id",
     title = title,
     imageUrl = "/poster/$id",
+    backdropUrl = "/backdrop/$id",
+    overview = "Story $id",
+    year = 2026,
+    rating = 7.5,
     format = format,
-    spotlight = HomeSpotlight(title, "/backdrop/$id", listOf(HomeFact.Text("2026")), null),
+    inLibrary = inLibrary,
     target = HomeTarget.Work(id),
 )
 
@@ -24,7 +30,11 @@ internal fun feedOf(scope: String, feed: Int, format: HomeFormat, vararg ids: Lo
     scopeSlug = scope,
     feedTypeId = feed,
     format = format,
-    cards = ids.map { cardOf(it, format).copy(key = "discover:$scope:$feed:$it") },
+    cards = ids.map { cardOf(it, format, inLibrary = it % 2 == 0L).copy(key = "discover:$scope:$feed:$it") },
+)
+
+internal fun tasteOf(scope: String, format: HomeFormat, vararg ids: Long) = HomeTasteShelf(
+    scope, ids.map { cardOf(it, format, inLibrary = it % 2 == 0L).copy(key = "taste:$scope:$it") },
 )
 
 internal fun workCard(id: Long, mediaType: Int = 2, subtype: Int? = null) = TvWorkCardV1(

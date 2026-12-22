@@ -79,6 +79,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND (
                                 wanted."GamePlatformId" IS NULL
                                 OR EXISTS (
@@ -108,6 +109,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             )
                     ) AS "HasMedia",
                     EXISTS (
@@ -131,7 +133,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     ) AS "ExternalIdentities",
                     ARRAY(
                         SELECT DISTINCT
-                            locale."Locale"
+                            coalesce(request."ContentLanguage", locale."Locale")
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
@@ -149,6 +151,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             creator."WorkId" = work."Id"
                     ) AS "Author",
                     platform."Abbreviation" AS "PlatformAbbreviation",
+                    platform."Name" AS "PlatformName",
                     platform."IgdbId" AS "PlatformIgdbId",
                     coalesce((
                         SELECT
@@ -161,6 +164,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             evidence."WorkId" = work."Id"
                             AND evidence."QualityKey" IS NOT NULL
+                            AND NOT (work."MediaTypeId" = 3 AND EXISTS (SELECT 1 FROM "MediaAssets" AS heard WHERE heard."Id" = installed."MediaAssetId" AND heard."MediaAssetTypeId" = 2))
                     ), '[]')::text AS "InstalledFiles",
                     ARRAY(
                         SELECT DISTINCT
@@ -227,6 +231,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
+                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
                             AND edition."IsMonitored"
                     ) AS "MonitoredEditionLanguages",
                     ARRAY(
@@ -237,6 +242,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
+                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
                             AND NOT edition."IsMonitored"
                     ) AS "UnmonitoredEditionLanguages",
                     work."OriginalLanguage",
@@ -295,7 +301,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     LEFT JOIN "GamePlatforms" AS platform ON platform."Id" = wanted."GamePlatformId"
                     LEFT JOIN LATERAL (
                         SELECT
-                            array_agg(DISTINCT lower(split_part(locale."Locale", '-', 1))) AS "Languages"
+                            array_agg(DISTINCT coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))) AS "Languages"
                         FROM
                             "RequestTargets" AS target
                             JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
@@ -392,6 +398,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                 "MediaAssets" AS asset
                             WHERE
                                 asset."WorkId" = work."Id"
+                                AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                                 AND EXISTS (
                                     SELECT
                                         1
@@ -478,6 +485,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     WHERE
                                         asset."WorkId" = unit."WorkId"
                                         AND asset."WorkUnitId" = unit."Id"
+                                        AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                                         AND EXISTS (
                                             SELECT
                                                 1
@@ -555,9 +563,25 @@ namespace Jularr.Backend.Logic.Acquisition
                 SET
                     "SearchCount" = wanted."SearchCount" + CASE WHEN @IsAnswered THEN 1 ELSE 0 END,
                     "LastSearchedAt" = CASE WHEN @IsAnswered THEN now() ELSE wanted."LastSearchedAt" END,
-                    "NextSearchAt" = CASE WHEN @SearchesAll THEN coalesce(@NextSearchAt, 'infinity') ELSE wanted."NextSearchAt" END,
+                    "NextSearchAt" = CASE
+                        WHEN NOT @SearchesAll THEN wanted."NextSearchAt"
+                        -- A requester who asked to keep searching gets every source asked again a day later, instead of waiting for an event.
+                        ELSE coalesce(@NextSearchAt, CASE WHEN EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "RequestTargets" AS target
+                                JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
+                            WHERE
+                                target."WantedItemId" = wanted."Id"
+                                AND request."KeepSearching"
+                                AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 5
+                        ) THEN now() + interval '1 day' ELSE 'infinity' END)
+                    END,
                     "PeriodicSearchAt" = @PeriodicSearchAt,
-                    "LastOutcomeKey" = @OutcomeKey
+                    "LastOutcomeKey" = @OutcomeKey,
+                    "SearchedLanguages" = CASE WHEN @IsAnswered THEN coalesce(@SearchedLanguages::varchar(3)[], wanted."SearchedLanguages") ELSE wanted."SearchedLanguages" END,
+                    "FoundLanguages" = CASE WHEN @IsAnswered THEN coalesce(@FoundLanguages::varchar(3)[], wanted."FoundLanguages") ELSE wanted."FoundLanguages" END
                 WHERE
                     wanted."Id" = @WantedItemId;
                 """;
@@ -794,6 +818,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             coverage."WorkId" = unit."WorkId"
                             AND coverage."WorkUnitId" = unit."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND EXISTS (
                                 SELECT
                                     1
@@ -872,6 +897,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id"
                         WHERE
                             asset."WorkUnitId" = unit."Id"
+                            AND asset."MediaAssetTypeId" <> 2
                             AND available."MissingSince" IS NULL
                     ) AS "HasMedia",
                     FALSE AS "IsCovered",
@@ -1934,6 +1960,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     )
                     AND NOT EXISTS (
                         SELECT
@@ -1952,6 +1979,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
+                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             )
                     );
                 """;

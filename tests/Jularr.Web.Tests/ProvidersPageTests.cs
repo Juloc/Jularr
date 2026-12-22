@@ -46,7 +46,7 @@ public sealed class ProvidersPageTests
         Assert.Contains("MusicBrainz", body);
         Assert.Contains("Schlüssel fehlt", body);
         Assert.DoesNotContain("Plex", body);
-        Assert.Contains("href=\"/Admin/Providers?view=servers\"", body);
+        Assert.Contains("href=\"/admin/integrations/servers\"", body);
         Assert.Contains("href=\"/admin/integrations/catalog\"", body);
         Assert.DoesNotContain("<style", body);
 
@@ -86,6 +86,23 @@ public sealed class ProvidersPageTests
         var (_, page) = await DownloadsPageTests.GetAsync(app, "/admin/integrations", admin);
         Assert.DoesNotContain("made-up-key-123", page);
         Assert.Contains("Leer lassen, um ihn zu behalten", page);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task APublicClientIdWithoutAKeyIsRefusedWhenNoKeyIsStoredYet()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed);
+        await db.ExecAsync("""UPDATE "Providers" SET "ProtectedSecret" = NULL WHERE "Key" = 'igdb'""");
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        var (status, _, location) = await PostAsync(app, admin, true, ("client-igdb", "made-up-client-id"), ("secret-igdb", ""));
+        Assert.NotEqual(HttpStatusCode.SeeOther, status);
+        Assert.Null(location);
+        Assert.Equal("0", await OneAsync(db, """SELECT count(*)::text FROM "Providers" WHERE "Key" = 'igdb' AND "ProtectedSecret" IS NOT NULL"""));
         await app.StopAsync();
     }
 }

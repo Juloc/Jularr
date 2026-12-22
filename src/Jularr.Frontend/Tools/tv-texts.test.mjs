@@ -14,7 +14,7 @@ const serverForm = text => decode(text)
   .replace(/%(\d+)\$[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z]/g, (_, index) => `{${Number(index) - 1}}`)
   .replace(/%%/g, "%");
 
-const app = new Map([...xml.matchAll(/<string name="tv_([a-z0-9_]+)">([^<]*)<\/string>/g)].map(m => [`tv.${m[1]}`, serverForm(m[2])]));
+const app = new Map([...xml.matchAll(/<string name="tv_([a-z0-9_]+)"[^>]*>([^<]*)<\/string>/g)].map(m => [`tv.${m[1]}`, serverForm(m[2])]));
 const server = new Map([...source.matchAll(/new\("(tv\.[a-z0-9_]+)",\s*"((?:\\.|[^"\\])*)"\)/g)].map(m => [m[1], JSON.parse(`"${m[2]}"`)]));
 
 test("every TV text is on the server with the same English", () => {

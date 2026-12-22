@@ -7,7 +7,6 @@ import de.juloc.jularr.core.api.catalog.TvPageV1
 import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
 import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
-import de.juloc.jularr.core.model.AnimeDetail
 import de.juloc.jularr.core.model.ClientLibrary
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.core.model.WatchlistItem
@@ -26,18 +25,6 @@ internal class TvV1ClientFlow(
 ) {
     data class PageSlice<T>(val items: List<T>, val hasMore: Boolean)
 
-    data class Work(
-        val title: String,
-        val isWatchlisted: Boolean,
-        val detail: AnimeDetail?,
-        val episodeByUnit: Map<Long, TvWorkEpisodeV1>,
-        val fractionalEpisodes: List<TvWorkEpisodeV1>,
-        val assetByUnit: Map<String, Long?>,
-        val availableMovieAssets: List<TvWorkAvailabilityV1>,
-        val hasMoreMovieAssets: Boolean = false,
-        val isRequestable: Boolean = false,
-    )
-
     suspend fun search(query: String): ClientLibrary {
         ensureLibrary()
         return TvV1LegacyUiModels.videoLibrary(videoPage(1, query).items)
@@ -49,15 +36,18 @@ internal class TvV1ClientFlow(
     }
 
     /** Request additional genuine server pages only when the viewer asks for them. */
-    suspend fun videoPage(page: Int, query: String? = null): PageSlice<TvWorkCardV1> {
+    suspend fun videoPage(page: Int, query: String? = null, type: TvContentFilter = TvContentFilter.ALL): PageSlice<TvWorkCardV1> {
         ensureLibrary()
         require(page >= 1)
         val result = api.libraryFiltered(
             page = page, pageSize = PageSize,
-            filters = TvCatalogV1Filters(
-                mediaTypeIds = listOf(1, 2),
-                mediaSubtypeIds = listOf(1), // Named Anime subtype is excluded by type-only SQL filters.
-            ),
+            // The server's type filter leaves anime out, so anime are named by their subtype.
+            filters = when (type) {
+                TvContentFilter.ALL -> TvCatalogV1Filters(mediaTypeIds = listOf(1, 2), mediaSubtypeIds = listOf(1))
+                TvContentFilter.MOVIES -> TvCatalogV1Filters(mediaTypeIds = listOf(1))
+                TvContentFilter.SERIES -> TvCatalogV1Filters(mediaTypeIds = listOf(2))
+                TvContentFilter.ANIME -> TvCatalogV1Filters(mediaSubtypeIds = listOf(1))
+            },
             query = query?.trim()?.ifEmpty { null },
         )
         check(result.page == page && result.pageSize == PageSize)
@@ -102,61 +92,10 @@ internal class TvV1ClientFlow(
         return PageSlice(result.items, result.items.size == PageSize)
     }
 
-    suspend fun work(workId: Long): Work {
-        ensureLibrary()
-        require(workId > 0)
-        val work = api.work(workId)
-        check(work.id == workId) { "Work response does not match the requested WorkId." }
-        if (!TvV1LegacyUiModels.isVideo(work.mediaTypeId)) {
-            return Work(
-                title = work.canonicalTitle, isWatchlisted = work.isWatchlisted,
-                detail = null, episodeByUnit = emptyMap(), fractionalEpisodes = emptyList(),
-                assetByUnit = emptyMap(), availableMovieAssets = emptyList(),
-                isRequestable = work.isRequestable,
-            )
-        }
-
-        val moviePage = if (work.mediaTypeId == TvV1LegacyUiModels.MOVIE) {
-            movieAssetsPage(workId, 1)
-        } else PageSlice(emptyList(), false)
-        val seasons = api.seasons(workId)
-        val bySeason = seasons.associate { season ->
-            season.seasonNumber to api.episodes(workId, season.seasonNumber)
-        }
-        val episodes = bySeason.values.flatten()
-        val units = episodes.associateBy { it.id }
-        check(units.size == episodes.size) { "The server returned duplicate WorkUnitIds." }
-
-        return Work(
-            title = work.canonicalTitle,
-            isWatchlisted = work.isWatchlisted,
-            detail = TvV1LegacyUiModels.detail(work, seasons, bySeason),
-            episodeByUnit = units,
-            fractionalEpisodes = episodes.filter { runCatching { it.number.intValueExact() }.isFailure },
-            assetByUnit = episodes.associate { it.id.toString() to it.mediaAssetId },
-            availableMovieAssets = moviePage.items,
-            hasMoreMovieAssets = moviePage.hasMore,
-            isRequestable = work.isRequestable,
-        )
-    }
-
     private fun ensureLibrary() {
         check(capabilities.hasModule("Library") && capabilities.hasPermission("profile.media.read")) {
-            "Die Bibliothek ist für dieses TV-Profil nicht freigegeben."
+            "Die Bibliothek ist für diesen TV-Account nicht freigegeben."
         }
-    }
-
-    /** Availability is paged independently from title metadata so a large film library never stalls Details. */
-    suspend fun movieAssetsPage(workId: Long, page: Int): PageSlice<TvWorkAvailabilityV1> {
-        ensureLibrary()
-        require(workId > 0 && page >= 1)
-        val result = api.availability(workId, page = page, pageSize = PageSize)
-        check(result.page == page && result.pageSize == PageSize)
-        check(result.items.size <= PageSize) { "Jularr returned too many movie assets in one page." }
-        return PageSlice(
-            items = result.items.filter { it.playableMediaAssetId() != null },
-            hasMore = result.items.size == PageSize,
-        )
     }
 
     private companion object {

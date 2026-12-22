@@ -20,7 +20,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="Jularr TV"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.Jularr.Tv">
         <activity
             android:name=".TvMainActivity"
             android:exported="true">

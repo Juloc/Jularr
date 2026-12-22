@@ -135,7 +135,8 @@ namespace Jularr.Backend.Logic.Library
                     SELECT
                         asset."Id",
                         asset."WorkId",
-                        asset."WorkUnitId"
+                        asset."WorkUnitId",
+                        asset."MediaAssetTypeId"
                     FROM
                         "MediaAssets" AS asset
                     WHERE
@@ -180,6 +181,8 @@ namespace Jularr.Backend.Logic.Library
                     WHERE
                         @UnmonitorsDeletedUnits
                         AND unit."Id" = emptied."WorkUnitId"
+                        -- A deleted audiobook leaves a volume monitored as it was: only a music track is wanted as audio.
+                        AND (emptied."MediaAssetTypeId" <> 2 OR unit."WorkUnitTypeId" = 5)
                 )
                 UPDATE
                     "WantedItems" AS wanted

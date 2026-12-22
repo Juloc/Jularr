@@ -174,6 +174,43 @@ namespace Jularr.Backend.Data.User.Request.V1
         public bool IsWithdrawable { get; }
     }
 
+    // What a viewer sees of the request: its state, the percent while downloading, the language searched and, when nothing was found in it, the languages the last search saw.
+    public sealed class RequestStateV1 : BaseResponse
+    {
+        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages, bool isKeptSearching = false)
+        {
+            IsKeptSearching = isKeptSearching;
+            Id = id;
+            WorkId = workId;
+            RequestStateTypeId = requestStateTypeId;
+            ProgressPercent = progressPercent;
+            SearchLanguage = searchLanguage;
+            FoundLanguages = foundLanguages;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.RequestStateTypeId))]
+        public RequestStateType RequestStateTypeId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ProgressPercent), false)]
+        public int? ProgressPercent { get; }
+
+        // Two-letter code.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage))]
+        public string SearchLanguage { get; }
+
+        // Two-letter codes, only when the state is "not found".
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.FoundLanguages))]
+        public string[] FoundLanguages { get; }
+
+        public bool IsKeptSearching { get; }
+    }
+
     public sealed class RequestParametersV1 : BaseParameters
     {
         public RequestParametersV1(long acquisitionRequestId)
@@ -183,6 +220,24 @@ namespace Jularr.Backend.Data.User.Request.V1
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
         public long AcquisitionRequestId { get; }
+    }
+
+    // Options of a running request; what is left out stays.
+    public sealed class UpdateOwnRequestDataV1 : BaseData
+    {
+        public UpdateOwnRequestDataV1(string? language = null, bool? keepSearching = null)
+        {
+            Language = language;
+            KeepSearching = keepSearching;
+        }
+
+        // A language code such as "de" or "ja".
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.ChosenLanguage), false)]
+        public string? Language { get; }
+
+        // Search every day while nothing is found, and send a notice once it is there.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsKeptSearching), false)]
+        public bool? KeepSearching { get; }
     }
 
     public sealed class SaveRequestSourceLinkDataV1 : BaseData

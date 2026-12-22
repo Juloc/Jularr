@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
 
 namespace Jularr.Backend.Logic.Playback
 {
@@ -78,6 +79,26 @@ namespace Jularr.Backend.Logic.Playback
         public static int ConversionWeight(IReadOnlyList<PlaybackTrackData> tracks, PlaybackConversion conversion) =>
             conversion.CopyVideo || Select(tracks, MediaTrackType.Video) is null ? 0 : TranscodeAdmissionLogic.Weight(ConversionHeight(tracks, conversion));
 
+        // The sync a viewer used last on a file; one row per profile and file.
+        public static async Task SaveAudioSyncAsync(this LogicContext ctx, PlaybackAudioSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackAudioSync" ("ProfileId", "StoredFileId", "AudioOffsetMs", "AudioTempo")
+                VALUES
+                    (@ProfileId, @StoredFileId, @AudioOffsetMs, @AudioTempo)
+                ON CONFLICT ("ProfileId", "StoredFileId") DO UPDATE
+                SET
+                    "AudioOffsetMs" = EXCLUDED."AudioOffsetMs",
+                    "AudioTempo" = EXCLUDED."AudioTempo",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -120,6 +141,12 @@ namespace Jularr.Backend.Logic.Playback
                     "PositionMs" = @PositionMs,
                     "StartedAt" = CASE WHEN @IsStarted THEN now() ELSE session."StartedAt" END,
                     "LastSeenAt" = now(),
+                    -- Heard is what the place moved on in about the time since the last report; a jump counts nothing.
+                    "HeardMs" = session."HeardMs" + CASE
+                        WHEN @PositionMs - session."PositionMs" BETWEEN 1 AND least(extract(epoch FROM now() - session."LastSeenAt") * 1000 + 5000, 60000)
+                        THEN @PositionMs - session."PositionMs"
+                        ELSE 0
+                    END,
                     "EndedAt" = CASE WHEN @IsEnded THEN now() END
                 WHERE
                     session."PublicId" = @PlaybackSessionId
@@ -135,10 +162,38 @@ namespace Jularr.Backend.Logic.Playback
                             AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = session."ProfileId")
                     )
                 RETURNING
-                    session."MediaAssetId" AS "Id";
+                    session."MediaAssetId" AS "Id",
+                    session."StoredFileId",
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "Works" AS work ON work."Id" = asset."WorkId" AND work."MediaTypeId" = 6
+                        WHERE
+                            asset."Id" = session."MediaAssetId"
+                    ) AS "IsSong";
                 """;
             sql.Parameters.Add(data);
-            var asset = await ctx.ReadOptionalAsync<MediaAssetIdData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
+            var session = await ctx.ReadOptionalAsync<PlaybackMovedSessionData>(sql, ct) ?? throw new KeyNotFoundException("The playback session is not active.");
+
+            // An audiobook keeps one place over all its parts, apart from the reading progress of the same book.
+            var parts = await ctx.Sql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(new PlaybackSourceParameters(session.Id, data.ProfileId)), ct);
+            if (parts.Count > 0)
+            {
+                await ctx.SaveListeningPlaceAsync(session.StoredFileId, data, parts, ct);
+                return;
+            }
+
+            // A song has no place to resume: it counts as a play, and only its completion is kept.
+            if (session.IsSong)
+            {
+                await ctx.CountPlayAsync(data, ct);
+                if (!data.IsCompleted)
+                {
+                    return;
+                }
+            }
 
             // Completion stays; a finished item restarts at zero.
             sql = new SqlStatement();
@@ -168,7 +223,60 @@ namespace Jularr.Backend.Logic.Playback
                     "UpdatedAt" = now();
                 """;
             sql.Parameters.Add(data);
-            sql.Parameters.Add(asset);
+            sql.Parameters.Add(new MediaAssetIdData(session.Id));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Once per session, when half of the song or four minutes were heard. The source is the queue's that holds the song, else its album.
+        private static async Task CountPlayAsync(this LogicContext ctx, PlaybackUpdateData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH counted AS (
+                    UPDATE
+                        "PlaybackSessions" AS session
+                    SET
+                        "IsPlayCounted" = TRUE
+                    FROM
+                        "MediaAssets" AS asset
+                        JOIN "WorkUnits" AS unit ON unit."Id" = asset."WorkUnitId" AND unit."WorkUnitTypeId" = 5,
+                        "StoredFiles" AS file
+                    WHERE
+                        session."PublicId" = @PlaybackSessionId
+                        AND asset."Id" = session."MediaAssetId"
+                        AND file."Id" = session."StoredFileId"
+                        AND NOT session."IsPlayCounted"
+                        -- An unknown length leaves the four minutes.
+                        AND session."HeardMs" >= least(240000, coalesce(file."DurationMs", unit."DurationMs", @DurationMs) / 2)
+                    RETURNING
+                        unit."WorkId",
+                        unit."Id" AS "WorkUnitId"
+                )
+                INSERT INTO
+                    "MusicPlays" ("ProfileId", "WorkId", "WorkUnitId", "SourceId")
+                SELECT
+                    @ProfileId,
+                    counted."WorkId",
+                    counted."WorkUnitId",
+                    coalesce((
+                        SELECT
+                            item."SourceId"
+                        FROM
+                            "PlayQueueItems" AS item
+                            JOIN "PlayQueues" AS queue ON queue."ProfileId" = item."ProfileId"
+                        WHERE
+                            item."ProfileId" = @ProfileId
+                            AND item."WorkUnitId" = counted."WorkUnitId"
+                        ORDER BY
+                            item."Id" IS NOT DISTINCT FROM queue."CurrentItemId" DESC,
+                            item."SortOrder"
+                        LIMIT 1
+                    ), 1)
+                FROM
+                    counted;
+                """;
+            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 

@@ -28,6 +28,7 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly IntField TrickplayFrames = new() { Minimum = 1 };
         public static readonly StringField TargetPath = new(NpgsqlDbType.Varchar) { MaximumLength = 2048, AllowBlank = false, Format = StringFormat.RelativePath };
         public static readonly StringField RenameFingerprint = new() { MinimumLength = 64, MaximumLength = 64, AllowBlank = false, Format = StringFormat.SingleLine };
+        public static readonly LongArrayField ExcludedRenameIds = new() { Minimum = 1, MaximumLength = 20000, Required = false };
         public static readonly IntField RenamedCount = new() { Minimum = 0 };
         public static readonly IntField SkippedCount = new() { Minimum = 0 };
         public static readonly StringField ReleaseGroup = new() { MaximumLength = 64, Required = false };
@@ -37,6 +38,7 @@ namespace Jularr.Backend.Data.Fields.Library
         public static readonly LongArrayField Ids = new() { Minimum = 1, MaximumLength = 500, IsSet = true };
         public static readonly BoolField IsMissing = new();
         public static readonly BoolField IsMedia = new();
+        public static readonly BoolField IsTagsChecked = new();
         public static readonly IntField DeletedCount = new() { Minimum = 0 };
         public static readonly IntField KeptCount = new() { Minimum = 0 };
         public static readonly EnumField KeptReasonId = new(typeof(FileKeptReason)) { Required = false };

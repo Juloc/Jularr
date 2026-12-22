@@ -123,6 +123,41 @@ class HttpTvCatalogV1ClientTest {
         }
     }
 
+    @Test fun discoverTastePostsTheScopesAndReadsForYouAndGenreShelves() {
+        val server = server()
+        val body = AtomicReference<String>()
+        server.createContext("/api/v1/discover/taste") { exchange ->
+            body.set(exchange.requestBody.bufferedReader().use { it.readText() })
+            exchange.reply(200, """[{"genreId":null,"scopeSlug":"movies","items":[{"mediaTypeId":1,"tmdbId":5,
+                "workId":77,"title":"Heat","releaseYear":1995,"overview":null,"posterUrl":null,"backdropUrl":null,
+                "mediaStateTypeId":3,"plexUrl":null,"rating":8.3,"trailerKey":null}],"catalogItems":[]},
+                {"genreId":18,"scopeSlug":"anime","items":[],"catalogItems":[]}]""")
+        }
+        server.start()
+        try {
+            val client = HttpTvCatalogV1Client("http://127.0.0.1:${server.address.port}", DeviceTokenStore("token"))
+            val shelves = runBlocking { client.discoverTaste(listOf("movies", "series", "anime")) }
+            assertEquals(listOf("movies", "series", "anime"), JSONObject(body.get()).getJSONArray("scopeSlugs").let { a -> List(a.length()) { a.getString(it) } })
+            assertNull(shelves[0].genreId)
+            assertEquals(77L, shelves[0].items.single().workId)
+            assertEquals(18, shelves[1].genreId)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test fun discoverTasteOfAnOlderServerGivesNoShelves() {
+        val server = server()
+        server.createContext("/api/v1/discover/taste") { it.reply(404, """{"code":"not_found"}""") }
+        server.start()
+        try {
+            val client = HttpTvCatalogV1Client("http://127.0.0.1:${server.address.port}", DeviceTokenStore("token"))
+            assertTrue(runBlocking { client.discoverTaste(listOf("movies")) }.isEmpty())
+        } finally {
+            server.stop(0)
+        }
+    }
+
     @Test fun workOpenAndRequestsUseWorkIdAndChosenLocaleWithoutCookies() {
         val server = server()
         val submitted = mutableListOf<Triple<String, String, String>>()

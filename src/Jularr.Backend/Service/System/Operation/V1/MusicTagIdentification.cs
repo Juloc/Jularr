@@ -3,9 +3,9 @@ using System.Text;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Provider;
 using Jularr.Backend.Infrastructure.Sql;
-using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Provider;
@@ -32,6 +32,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
         public async Task IdentifyAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
         {
+            await BindSongsAsync(context, libraryRootId, storage, directory, ct);
             var albums = new Dictionary<string, List<(long StoredFileId, string RelativePath, AudioTags? Tags)>>(StringComparer.Ordinal);
             var untagged = new List<(long StoredFileId, string RelativePath)>();
             for (var afterId = 0L; ;)
@@ -100,15 +101,13 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     known[album] = imported;
                 }
 
-                // In tag order, else in natural order, the files are the album's tracks when they are all of them, as an import places them.
+                // Each file takes the song it names, as an import places it; one that names none joins the album alone.
                 var match = known[album];
-                var ordered = tracks.All(track => track.Tags?.Track is not null)
-                    ? tracks.OrderBy(track => track.Tags!.Disc ?? 1).ThenBy(track => track.Tags!.Track).ToArray()
-                    : [.. tracks.OrderBy(track => ImportPlacementLogic.NaturalKey(track.RelativePath), StringComparer.OrdinalIgnoreCase)];
-                var units = ordered.Length == match.TrackCount;
-                for (var index = 0; index < ordered.Length; index++)
+                var bound = await MatchAsync(context, match.WorkId, [.. tracks.Select(track => Claim(track.RelativePath, track.Tags))], ct);
+                foreach (var track in tracks)
                 {
-                    var assignment = new StoredFileAssignmentData(ordered[index].StoredFileId, match.WorkId, null, units ? WorkUnitType.Track : null, units ? index + 1 : null, null, null, false);
+                    int? song = bound.TryGetValue(track.RelativePath, out var number) ? number : null;
+                    var assignment = new StoredFileAssignmentData(track.StoredFileId, match.WorkId, null, song is null ? null : WorkUnitType.Track, song, null, null, false);
                     try
                     {
                         await context.ExecuteBatchAsync((ctx, token) => ctx.AssignStoredFileAsync(assignment, token), ct);
@@ -120,6 +119,61 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
         }
+
+        // Files an earlier scan or import left at their album without a song are tried again; no provider is asked.
+        private async Task BindSongsAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
+        {
+            var albums = new Dictionary<long, List<(long StoredFileId, MusicFileClaim Claim)>>();
+            for (var afterId = 0L; ;)
+            {
+                var files = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadFilesWithoutSongAsync(new StoredFileCursorData(libraryRootId, afterId), token), ct);
+                if (files.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var file in files)
+                {
+                    afterId = file.Id;
+                    var claim = Claim(file.RelativePath, await ReadTagsAsync(storage, StoragePath.Combine(directory, file.RelativePath), ct));
+                    (albums.TryGetValue(file.WorkId!.Value, out var tracks) ? tracks : albums[file.WorkId.Value] = []).Add((file.Id, claim));
+                }
+            }
+
+            foreach (var (workId, tracks) in albums)
+            {
+                var bound = await MatchAsync(context, workId, [.. tracks.Select(track => track.Claim)], ct);
+                foreach (var track in tracks)
+                {
+                    if (!bound.TryGetValue(track.Claim.Path, out var song))
+                    {
+                        continue;
+                    }
+
+                    var assignment = new StoredFileAssignmentData(track.StoredFileId, workId, null, WorkUnitType.Track, song, null, null, false);
+                    try
+                    {
+                        await context.ExecuteBatchAsync(async (ctx, token) =>
+                        {
+                            await ctx.UnassignStoredFileAsync(new StoredFileParameters(track.StoredFileId), token);
+                            return await ctx.AssignStoredFileAsync(assignment, token);
+                        }, ct);
+                    }
+                    catch (DataValidationException)
+                    {
+                        // A file changed meanwhile keeps what it has.
+                    }
+                }
+            }
+        }
+
+        private static async Task<IReadOnlyDictionary<string, int>> MatchAsync(LogicContext context, long workId, IReadOnlyList<MusicFileClaim> files, CancellationToken ct)
+        {
+            var songs = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicSongsAsync(new WorkIdData(workId), token), ct);
+            return MusicTrackMatching.Match(songs, files, sharesSongs: true);
+        }
+
+        private static MusicFileClaim Claim(string path, AudioTags? tags) => new(path, tags?.Disc, tags?.Track, tags?.Title, tags?.RecordingId, tags?.DurationMs);
 
         // An unreachable file reads as untagged.
         private static async Task<AudioTags?> ReadTagsAsync(StorageFiles storage, string path, CancellationToken ct)

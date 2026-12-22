@@ -231,8 +231,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
     public sealed class PlaybackItemV1 : BaseResponse
     {
         public PlaybackItemV1(long mediaAssetId, long workId, string canonicalTitle, MediaAssetType mediaAssetTypeId, WorkUnitType? workUnitTypeId, decimal? unitNumber,
-            decimal? parentUnitNumber, string? unitTitle, long? resumePositionMs, long? previousMediaAssetId, long? nextMediaAssetId)
+            decimal? parentUnitNumber, string? unitTitle, long? resumePositionMs, long? previousMediaAssetId, long? nextMediaAssetId, long? durationMs = null)
         {
+            DurationMs = durationMs;
             UnitTitle = unitTitle;
             PreviousMediaAssetId = previousMediaAssetId;
             NextMediaAssetId = nextMediaAssetId;
@@ -279,13 +280,20 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id), false)]
         public long? NextMediaAssetId { get; }
+
+        // The whole length of an audiobook, whose resume point counts over all parts; null for all else.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.DurationMs))]
+        public long? DurationMs { get; }
     }
 
     public sealed class StartPlaybackDataV1 : BaseData
     {
-        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int audioOffsetMs = 0)
+        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null, int? partNumber = null, long? positionMs = null)
         {
+            PositionMs = positionMs;
+            PartNumber = partNumber;
             AudioOffsetMs = audioOffsetMs;
+            AudioTempo = audioTempo;
             Quality = quality;
             Containers = containers;
             VideoCodecs = videoCodecs;
@@ -306,9 +314,21 @@ namespace Jularr.Backend.Data.User.Playback.V1
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex), false)]
         public int? AudioStreamIndex { get; }
 
-        // The audio moved against the picture; any value other than zero is delivered through a conversion.
-        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs))]
-        public int AudioOffsetMs { get; }
+        // The audio sync: moved against the picture by the offset and played at the tempo. Video time v plays the file's audio time (v - offset) * tempo; anything but
+        // zero and one is delivered through a conversion. With neither given, what the profile last used on this file applies; with one given, the other is its default.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs), false)]
+        public int? AudioOffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo), false)]
+        public decimal? AudioTempo { get; }
+
+        // The part of an audiobook to play; without one the part the account is in.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PartNumber), false)]
+        public int? PartNumber { get; }
+
+        // Where a song starts; without it at its beginning. Other media go on at the account's own place.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PositionMs { get; }
 
         // This playback's own quality; the device's applies without one.
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.PlaybackQuality), false)]
@@ -535,6 +555,13 @@ namespace Jularr.Backend.Data.User.Playback.V1
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.PlaybackQuality))]
         public PlaybackQuality Quality { get; }
 
+        // The audio sync this playback applies: the request's, else the one remembered for this file, else none (0 and 1).
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs))]
+        public int AudioOffsetMs { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo))]
+        public decimal AudioTempo { get; init; } = 1m;
+
         // The server had no room for the wanted conversion and plays a lighter one.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsReduced))]
         public bool IsReduced { get; }
@@ -545,6 +572,20 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(TranscodeFields), nameof(TranscodeFields.ReconnectSeconds))]
         public int ReconnectSeconds { get; init; } = 3;
+
+        // Audiobooks only: the part that plays, its start within the whole, and the whole length when every part's is known.
+        // The resume point and the duration above are those of the part.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PartNumber), false)]
+        public int? PartNumber { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PartNumber), false)]
+        public int? PartCount { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PartOffsetMs { get; init; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.DurationMs))]
+        public long? TotalDurationMs { get; init; }
     }
 
     public sealed class UpdatePlaybackDataV1 : BaseData

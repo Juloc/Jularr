@@ -7,8 +7,8 @@ name: Backend Full
 #   build  ->  smoke (startup, schema, migrations, sessions, setup gate)  ->  gate
 #          ->  shards (7 backend x 3 lanes + 8 browser x 2 lanes, each to its end)  ->
 # `build` compiles everything once, runs the frontend unit tests, plans the shards and publishes the
-# build. Smoke and the shards start with it, set up their tools while it compiles, wait in `Require the
-# build` and then only unpack it and run beside each other. The backend shards leave out
+# build. Smoke and the shards have `needs: build`: they take no runner while it waits or compiles (a runner
+# held by a job that only waits for the build once timed out the whole run), then unpack it and run beside each other. The backend shards leave out
 # what smoke runs. No job is meant to run longer than about 10 minutes.
 # CI retry (ci-retry.yml) re-runs a run once that failed only in set-up steps; their names are listed in
 # scripts/ci-classify-failure.py: rename or add set-up steps there too.
@@ -34,11 +34,14 @@ on:
 permissions:
   contents: read
 
+# In a called workflow github.workflow is the name of the caller, so the full regression started by Backend
+# (backend-pr.yml) and the one started by the label (backend-full-label.yml) have groups of their own and never
+# cancel each other: a cancelled full-regression would leave the required `Backend / test` red.
 # Newer commits supersede older runs of the same branch or PR, and a newer manual run of a branch supersedes the
 # older one (a failing or obsolete run stops using runners). A manual run on main or a tag is a release check
 # (release.yml needs a green Backend Full of the tagged commit): it has a group of its own and is never cancelled.
 concurrency:
-  group: backend-full-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) && github.run_id || (github.event.pull_request.number || github.ref) }}
+  group: backend-full-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))) && github.run_id || (github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 env:
@@ -130,11 +133,11 @@ jobs:
   # setup gate (ci-select-backend-tests.py --boot-filter). The backend shards leave these tests out.
   smoke:
     name: smoke
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read  # Require the build reads the state of the build job
     services:
       postgres:
         image: postgres:18
@@ -159,26 +162,6 @@ jobs:
           dotnet-version: 10.0.403
       # The migration tests run the real pg_dump/pg_restore; the runner's own client is older than the test database.
       - uses: ./.github/actions/install-tools
-      # Starts without `needs: build`: the set-up above runs while the build compiles. A failed build fails here.
-      - name: Require the build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -uo pipefail
-          for _ in $(seq 1 90); do
-            state="$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name == "build" or (.name | endswith(" / build")))][0] | "\(.status) \(.conclusion)"' \
-              2>/dev/null)" || state="unknown"
-            case "${state}" in
-              "completed success") echo "The build is ready."; exit 0 ;;
-              completed*) echo "::error::The build job ended with ${state#completed }; open the build job."; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::The build was not ready after 15 minutes."
-          exit 1
       - uses: ./.github/actions/restore-build
       - name: Critical backend tests (startup, schema, migrations, sessions, setup gate)
         run: |
@@ -214,11 +197,11 @@ jobs:
   # Change a shard count in the matrix entries of that kind (1/N .. N/N) and in `Plan the test shards` together.
   shards:
     name: ${{ matrix.kind }} (${{ matrix.shard }})
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: read  # Require the build reads the state of the build job
     strategy:
       fail-fast: false
       matrix:
@@ -256,6 +239,17 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}
     steps:
+      # The lanes install the whole schema at the same time, each in one transaction; PostgreSQL's default room for
+      # locks (64 per connection) no longer holds that many tables ("out of shared memory").
+      - name: Give the test database room for locks
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U jularr_test -d jularr_test_admin -c "ALTER SYSTEM SET max_locks_per_transaction = 512"
+          docker restart "${{ job.services.postgres.id }}"
+          for _ in $(seq 1 60); do
+            if docker exec "${{ job.services.postgres.id }}" pg_isready -q -h 127.0.0.1 -U jularr_test -d jularr_test_admin; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       # Only the local actions (and the project file the browser cache key hashes) are checked out; the build
       # artifact brings the compiled workspace.
       - uses: actions/checkout@v7
@@ -289,25 +283,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/Jularr.E2E.Tests/Jularr.E2E.Tests.csproj') }}
-      - name: Require the build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          set -uo pipefail
-          for _ in $(seq 1 90); do
-            state="$(gh api "repos/${REPOSITORY}/actions/runs/${RUN_ID}/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name == "build" or (.name | endswith(" / build")))][0] | "\(.status) \(.conclusion)"' \
-              2>/dev/null)" || state="unknown"
-            case "${state}" in
-              "completed success") echo "The build is ready."; exit 0 ;;
-              completed*) echo "::error::The build job ended with ${state#completed }; open the build job."; exit 1 ;;
-            esac
-            sleep 10
-          done
-          echo "::error::The build was not ready after 15 minutes."
-          exit 1
       - uses: ./.github/actions/restore-build
       # Playwright's installer comes with the build.
       - name: Install Chromium

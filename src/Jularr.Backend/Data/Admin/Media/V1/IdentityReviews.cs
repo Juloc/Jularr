@@ -28,7 +28,7 @@ namespace Jularr.Backend.Data.Admin.Media.V1
     // A Work whose AniList match waits for a person, with its candidates.
     public sealed class IdentityReviewV1 : BaseResponse
     {
-        public IdentityReviewV1(long workId, string canonicalTitle, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, int[] candidateIds, string[] candidateLabels, bool isWebNovel)
+        public IdentityReviewV1(long workId, string canonicalTitle, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, int[] candidateIds, string[] candidateLabels, bool isWebNovel, string[]? candidateTitles = null, string[]? candidateYears = null, string[]? candidateFormats = null, string[]? candidateImages = null, string? posterUrl = null)
         {
             IsWebNovel = isWebNovel;
             WorkId = workId;
@@ -37,6 +37,11 @@ namespace Jularr.Backend.Data.Admin.Media.V1
             MediaSubtypeId = mediaSubtypeId;
             CandidateIds = candidateIds;
             CandidateLabels = candidateLabels;
+            CandidateTitles = candidateTitles ?? [];
+            CandidateYears = candidateYears ?? [];
+            CandidateFormats = candidateFormats ?? [];
+            CandidateImages = candidateImages ?? [];
+            PosterUrl = posterUrl;
         }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
@@ -57,6 +62,23 @@ namespace Jularr.Backend.Data.Admin.Media.V1
         // Title, year and format of each candidate, in the same order; for a web novel also the Japanese title and writer.
         [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.CandidateLabels))]
         public string[] CandidateLabels { get; }
+
+        // The parts of each candidate, in the same order; an empty text where AniList gave none. The picture is an address of this host's cover cache (never AniList's own); a match stored before pictures were kept has none.
+        [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.CandidateTitles))]
+        public string[] CandidateTitles { get; }
+
+        [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.CandidateYears))]
+        public string[] CandidateYears { get; }
+
+        [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.CandidateFormats))]
+        public string[] CandidateFormats { get; }
+
+        [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.CandidateImages))]
+        public string[] CandidateImages { get; }
+
+        // The Work's own poster, as the Works list has it.
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.ImageUrl))]
+        public string? PosterUrl { get; }
 
         // A Narō web novel: accepting an entry gives it the entry's titles, never the entry itself.
         [DataField(typeof(IdentityMatchFields), nameof(IdentityMatchFields.IsWebNovel))]

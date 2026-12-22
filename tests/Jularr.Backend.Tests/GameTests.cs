@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Admin.Activity.V1;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -205,6 +206,116 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, identified.StatusCode, await identified.Content.ReadAsStringAsync());
             using var details = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + work.Id);
             CollectionAssert.AreEqual(new[] { "Nintendo Switch", "PC (Microsoft Windows)" }, (await details.Content.ReadFromJsonAsync<Jularr.Backend.Data.User.Media.V1.WorkDetailsV1>())!.Platforms);
+        }
+
+        [TestMethod]
+        public async Task Game_PcInstallerDownload_IsImportedAndSurvivesAScan()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var downloads = new LibraryTests.TemporaryDirectory();
+            var igdb = new FakeIgdb();
+            await using var host = await CreateDownloadHostAsync(storage, downloads, igdb);
+            var job = await GrabPcGameAsync(host, igdb, downloads);
+            File.WriteAllBytes(Path.Combine(job, "setup.exe"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(job, "setup-1.bin"), new byte[5000]);
+            await RunAsync<MonitorDownloadsV1>(host);
+
+            await AssertGameAssetSurvivesScanAsync(host, "/setup.exe");
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\""));
+            var folder = Directory.GetFiles(Path.Combine(storage.Path, "1", "Games"), "setup-1.bin", SearchOption.AllDirectories);
+            Assert.AreEqual(1, folder.Length);
+        }
+
+        [TestMethod]
+        public async Task Game_DownloadSettledByHand_PlacesTheReleaseAndRefusesAMissingPlatform()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var downloads = new LibraryTests.TemporaryDirectory();
+            var igdb = new FakeIgdb();
+            await using var host = await CreateDownloadHostAsync(storage, downloads, igdb);
+            var job = await GrabPcGameAsync(host, igdb, downloads);
+            File.WriteAllBytes(Path.Combine(job, "start.dat"), new byte[300]);
+            File.WriteAllBytes(Path.Combine(job, "data.dat"), new byte[5000]);
+            File.WriteAllText(Path.Combine(job, "quest.nfo"), "release notes");
+            await RunAsync<MonitorDownloadsV1>(host);
+            var operationId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Operations\" WHERE \"OperationTypeId\" = 2"))!;
+            var address = "/api/v1/admin/activity/" + operationId + "/manual-import";
+
+            using var read = await host.SendAsync(HttpMethod.Post, address + "/files");
+            Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+            var files = (await read.Content.ReadFromJsonAsync<ManualImportDownloadV1>())!.Files;
+            CollectionAssert.AreEquivalent(new[] { "data.dat", "start.dat" }, files.Select(file => file.Path).ToArray());
+            Assert.IsTrue(files.All(file => file.MediaTypeId == MediaType.Game && file.WantedItemId is not null));
+            var choices = new BaseDataList<ManualImportChoiceV1>(files.Select(file => new ManualImportChoiceV1(file.Path, true, null, null)));
+
+            var platform = (long)(await host.ScalarAsync("SELECT \"GamePlatformId\" FROM \"WantedItems\""))!;
+            await host.Fixture.RunSqlAsync("UPDATE \"WantedItems\" SET \"GamePlatformId\" = NULL");
+            using var refused = await host.SendAsync(HttpMethod.Post, address, new RunManualImportDownloadDataV1(choices));
+            Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode);
+            StringAssert.Contains(await refused.Content.ReadAsStringAsync(), "import_platform_required");
+            Assert.IsTrue(File.Exists(Path.Combine(job, "start.dat")));
+            await host.Fixture.RunSqlAsync($"UPDATE \"WantedItems\" SET \"GamePlatformId\" = {platform}");
+
+            using var imported = await host.SendAsync(HttpMethod.Post, address, new RunManualImportDownloadDataV1(choices));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var result = (await imported.Content.ReadFromJsonAsync<ManualImportResultV1>())!;
+            Assert.AreEqual(1, result.Imported);
+            Assert.IsTrue(result.FinishedDownload);
+            Assert.IsTrue(result.Files.All(file => file.FailureKey is null));
+            await AssertGameAssetSurvivesScanAsync(host, "/data.dat");
+        }
+
+        private static async Task AssertGameAssetSurvivesScanAsync(Host host, string suffix)
+        {
+            var main = $"""
+                SELECT count(*) FROM "StoredFiles" AS file JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+                WHERE file."RelativePath" LIKE '%{suffix}' AND asset."MediaAssetTypeId" = 5 AND file."MissingSince" IS NULL
+                """;
+            Assert.AreEqual(1L, await host.ScalarAsync(main));
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            Assert.AreEqual(1L, await host.ScalarAsync(main));
+        }
+
+        private static async Task<Host> CreateDownloadHostAsync(LibraryTests.TemporaryDirectory storage, LibraryTests.TemporaryDirectory downloads, FakeIgdb igdb)
+        {
+            var host = await LibraryTests.CreateHostAsync(storage.Path, services: services =>
+            {
+                services.AddHttpClient<IgdbClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+                services.AddHttpClient<NewznabClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+                services.AddHttpClient<SabnzbdClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+            });
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"IsReadOnly\" = FALSE");
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Games"));
+            await LibraryTests.CreateRootAsync(host, mountId, "Games", MediaType.Game);
+            foreach (var data in new[]
+            {
+                new SaveAcquisitionConnectionDataV1("Indexer", AcquisitionConnectionType.Newznab, "https://indexer.example.test/", "indexer-key", true, 10, [], null, null, null),
+                new SaveAcquisitionConnectionDataV1("SAB", AcquisitionConnectionType.Sabnzbd, "https://sab.example.test", "client-key", true, 10, [], "games", "/downloads", downloads.Path)
+            })
+            {
+                using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", data);
+                Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            }
+
+            return host;
+        }
+
+        // A requested PC game that its download client has finished; the folder returned holds what the test puts in it.
+        private static async Task<string> GrabPcGameAsync(Host host, FakeIgdb igdb, LibraryTests.TemporaryDirectory downloads)
+        {
+            var provider = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'igdb'"))!;
+            using var saved = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + provider + "/secret", new SaveProviderSecretDataV1(ClientSecret, ClientId));
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Game, "1022"));
+            var work = (await imported.Content.ReadFromJsonAsync<Jularr.Backend.Data.Admin.Media.V1.WorkDetailsV1>())!;
+            using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + work.Id + "/platforms");
+            var pc = (await listed.Content.ReadFromJsonAsync<BaseDataList<GamePlatformV1>>())!.Single(platform => platform.Name.StartsWith("PC", StringComparison.Ordinal));
+            using var requested = await host.SendAsync(HttpMethod.Post, "/api/v1/works/" + work.Id + "/requests", new CreateRequestDataV1(1, pc.Id));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example.Quest-CODEX")).FullName;
+            igdb.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Game","status":"Completed","storage":"/downloads/Example.Quest-CODEX"}]}}""";
+            return job;
         }
 
         [TestMethod]
@@ -474,11 +585,150 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Forbidden, disabled.StatusCode);
         }
 
+        // A games library with one game and the platforms of the files below; returns the game.
+        private static async Task<long> CreateGameShelfAsync(Host host, LibraryTests.TemporaryDirectory storage)
+        {
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Games"));
+            await LibraryTests.CreateRootAsync(host, mountId, "Games", MediaType.Game);
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "GamePlatforms" ("IgdbId", "Name", "Abbreviation")
+                VALUES (18, 'Nintendo Entertainment System', 'NES'), (19, 'Super Nintendo Entertainment System', 'SNES'), (24, 'Game Boy Advance', 'GBA'), (29, 'Sega Mega Drive/Genesis', 'Genesis');
+                INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (7, 'Quest')
+                """);
+            return (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Works\""))!;
+        }
+
+        private static async Task<long> AddGameFileAsync(Host host, string relativePath, string? sha1 = null)
+        {
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "ProbedAt", "Sha1")
+                SELECT "Id", '{relativePath}', 10, now(), now(), now(), {(sha1 is null ? "NULL" : "'" + sha1 + "'")} FROM "LibraryRoots"
+                """);
+            return (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"StoredFiles\" WHERE \"RelativePath\" = '{relativePath}'"))!;
+        }
+
+        private static async Task AssignAsync(Host host, long storedFileId, long workId)
+        {
+            using var assigned = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/library/files/" + storedFileId + "/assignment", new AssignLibraryFileDataV1(workId, null, null, null, null));
+            Assert.AreEqual(HttpStatusCode.OK, assigned.StatusCode, await assigned.Content.ReadAsStringAsync());
+        }
+
+        private static async Task UnassignAsync(Host host, long storedFileId)
+        {
+            using var removed = await host.SendAsync(HttpMethod.Delete, "/api/v1/admin/library/files/" + storedFileId + "/assignment");
+            Assert.AreEqual(HttpStatusCode.OK, removed.StatusCode, await removed.Content.ReadAsStringAsync());
+        }
+
+        private static async Task<string?> PlatformAsync(Host host, long storedFileId) => await host.ScalarAsync($"""
+            SELECT platform."Abbreviation"
+            FROM "StoredFiles" AS file
+                JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+                JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
+                JOIN "GamePlatforms" AS platform ON platform."Id" = release."GamePlatformId"
+            WHERE file."Id" = {storedFileId}
+            """) as string;
+
         private static async Task<T> ReadAsync<T>(Host host, string path)
         {
             using var response = await host.SendAsync(HttpMethod.Get, path);
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
             return (await response.Content.ReadFromJsonAsync<T>())!;
+        }
+
+        [TestMethod]
+        public async Task Game_FileOfAnotherSystem_DoesNotKeepThePlatformOfTheFileTakenOff()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var workId = await CreateGameShelfAsync(host, storage);
+            var snes = await AddGameFileAsync(host, "SNES/quest.sfc");
+            var genesis = await AddGameFileAsync(host, "Genesis/quest.gen");
+
+            await AssignAsync(host, snes, workId);
+            Assert.AreEqual("SNES", await PlatformAsync(host, snes));
+            await UnassignAsync(host, snes);
+
+            // The second file takes the free version, not the first file's platform.
+            await AssignAsync(host, genesis, workId);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"WorkVersions\""));
+            Assert.AreEqual("Genesis", await PlatformAsync(host, genesis));
+        }
+
+        [TestMethod]
+        public async Task Game_ReusedVersion_TakesThePlatformOfItsNewFileOnly()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var workId = await CreateGameShelfAsync(host, storage);
+            var first = await AddGameFileAsync(host, "SNES/quest.sfc");
+            await AssignAsync(host, first, workId);
+
+            // A loose ROM is named by its extension; a file nothing names stays without a platform.
+            foreach (var (path, expected) in new (string, string?)[] { ("Retro/quest.gba", "GBA"), ("Retro/quest.iso", null), ("loose.sfc", "SNES") })
+            {
+                await UnassignAsync(host, first);
+                var next = await AddGameFileAsync(host, path);
+                await AssignAsync(host, next, workId);
+                Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"WorkVersions\""));
+                Assert.AreEqual(expected, await PlatformAsync(host, next), path);
+                await UnassignAsync(host, next);
+                await AssignAsync(host, first, workId);
+                Assert.AreEqual("SNES", await PlatformAsync(host, first));
+            }
+        }
+
+        [TestMethod]
+        public async Task Game_VerifiedDumpBeatsTheFolder_AndTheFolderBeatsTheExtension()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var libretro = new FakeLibretro("""
+                clrmamepro (
+                	name "Nintendo - Game Boy Advance"
+                )
+
+                game (
+                	name "Other Game (USA)"
+                	rom ( name "Other Game (USA).gba" size 4 crc 00000000 md5 00 sha1 0000000000000000000000000000000000000000 )
+                )
+                """);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, services: services => services.AddHttpClient<LibretroClient>().ConfigurePrimaryHttpMessageHandler(() => libretro));
+            var workId = await CreateGameShelfAsync(host, storage);
+            var sha1 = new string('a', 40);
+            await host.Fixture.RunSqlAsync($"""
+                WITH catalog AS (INSERT INTO "GameRomCatalogs" ("Name", "GamePlatformId", "Version", "ImportedAt") SELECT 'Test', "Id", '1', now() FROM "GamePlatforms" WHERE "IgdbId" = 24 RETURNING "Id")
+                INSERT INTO "GameRoms" ("Sha1", "GameRomCatalogId", "Name") SELECT '{sha1}', "Id", 'Quest' FROM catalog
+                """);
+            var dumped = await AddGameFileAsync(host, "SNES/dumped.sfc", sha1);
+            await AssignAsync(host, dumped, workId);
+            Assert.AreEqual("GBA", await PlatformAsync(host, dumped));
+
+            // A scan follows the same order: the folder names the platform of an unverified ROM before its extension does.
+            var folder = Path.Combine(storage.Path, "1", "Games", "SNES");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "homebrew.gba"), Encoding.ASCII.GetBytes("homebrew"));
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            var scanned = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StoredFiles\" WHERE \"RelativePath\" = 'SNES/homebrew.gba'"))!;
+            Assert.AreEqual("SNES", await PlatformAsync(host, scanned));
+        }
+
+        [TestMethod]
+        public async Task Game_PlatformFolder_IsReadHoweverTheSystemIsSpelled()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var workId = await CreateGameShelfAsync(host, storage);
+            foreach (var (folder, expected) in new (string, string?)[]
+            {
+                ("SuperNintendo", "SNES"), ("Super Nintendo Entertainment System", "SNES"), ("s.n.e.s", "SNES"), ("Nintendo Entertainment System", "NES"),
+                ("gba", "GBA"), ("Game-Boy Advance", "GBA"), ("Nintendo", null)
+            })
+            {
+                // A disc image's extension names no system, so only the folder can.
+                var file = await AddGameFileAsync(host, folder + "/quest.iso");
+                await AssignAsync(host, file, workId);
+                Assert.AreEqual(expected, await PlatformAsync(host, file), folder);
+            }
         }
 
         [TestMethod]
