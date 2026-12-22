@@ -25,19 +25,6 @@ internal object TvV1AppController {
         return open(current, TvV1CatalogPage.Details, workId = workId)
     }
 
-    fun episode(
-        current: TvV1NavigationState,
-        workId: Long,
-        workUnitId: Long,
-        knownWorkUnits: Set<Long>,
-    ): TvV1NavigationState {
-        require(workId > 0 && workUnitId > 0)
-        require(workUnitId in knownWorkUnits) {
-            "The selected WorkUnitId is not part of the loaded Work."
-        }
-        return open(current, TvV1CatalogPage.Episode, workId = workId, workUnitId = workUnitId)
-    }
-
     fun playback(
         current: TvV1NavigationState,
         mediaAssetId: Long,
@@ -68,7 +55,4 @@ internal object TvV1AppController {
     }
 
     fun back(current: TvV1NavigationState): TvV1NavigationState = TvV1Navigation.back(current)
-
-    /** Profile/account changes must discard routes belonging to the previous viewer. */
-    fun clearForProfileSwitch(): TvV1NavigationState = TvV1NavigationState()
 }

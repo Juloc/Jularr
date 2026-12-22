@@ -158,24 +158,6 @@ class TvV1DeviceSession(
         return claim
     }
 
-    /** Only clear this selected server's local credentials; never touch legacy cookies. */
-    fun forgetDevice() {
-        val currentOrigin = origin ?: return
-        val vault = persistence as? TvV1AccountPersistence
-        val slot = accountSlot
-        if (vault != null && slot != null) {
-            vault.storeV1AccountToken(currentOrigin, slot, null)
-        } else {
-            persistence.storeToken(currentOrigin, null)
-        }
-        // Force a new token store, so no stale bearer is retained in memory.
-        origin = null
-        accountSlot = null
-        tokens = null
-        api = null
-        selectServer(currentOrigin)
-    }
-
     private fun client(): AppApiClient =
         api ?: error("Select a Jularr server before starting TV device pairing.")
 }

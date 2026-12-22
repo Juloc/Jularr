@@ -6,7 +6,7 @@ import de.juloc.jularr.core.api.catalog.TvWorkDetailsV1
 import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.tv.TvLanguages
-import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.TvMediaTypes
 import de.juloc.jularr.tv.request.TvRequest
 import de.juloc.jularr.tv.request.toRequest
 import de.juloc.jularr.tv.home.HomeFormat
@@ -137,7 +137,7 @@ internal class DetailsRepository(
 
     private suspend fun head(workId: Long): DetailsPart = settle(DetailsPart.Source.Head) {
         val work = api.work(workId)
-        if (!TvV1LegacyUiModels.isVideo(work.mediaTypeId)) {
+        if (!TvMediaTypes.isVideo(work.mediaTypeId)) {
             DetailsPart.Failed(DetailsPart.Source.Head, DetailsError.Unavailable)
         } else DetailsPart.Head(headOf(work))
     }
@@ -198,7 +198,7 @@ internal class DetailsRepository(
 
     private suspend fun related(workId: Long): DetailsPart = settle(DetailsPart.Source.Related) {
         DetailsPart.Related(
-            api.relations(workId).filter { TvV1LegacyUiModels.isVideo(it.mediaTypeId) }.distinctBy { it.relatedWorkId }
+            api.relations(workId).filter { TvMediaTypes.isVideo(it.mediaTypeId) }.distinctBy { it.relatedWorkId }
                 .map { DetailsRelated(it.relatedWorkId, it.title, it.posterUrl, it.releaseYear, it.availabilityStateId in AVAILABLE_STATES) },
         )
     }
