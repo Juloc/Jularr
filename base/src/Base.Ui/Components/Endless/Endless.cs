@@ -56,6 +56,9 @@ public sealed class Endless(string id, string labelKey, params IComponent[] item
     /// <summary>For a phone, where a sideways view shows one day at a time: the days of the stretch as a strip to swipe and press (a <see cref="WeekStrip"/> whose addresses are the days' <c>#id</c>).</summary>
     public IComponent? Strip { get; init; }
 
+    /// <summary>A part that stands before the view, outside its scrolling (the check box <see cref="ReleaseWeek.OpenAll"/>: a control that gets the focus inside the view would make the browser scroll it).</summary>
+    public IComponent? Lead { get; init; }
+
     public string? Class { get; init; }
 
     internal static void Ends(ref Html h, string? before, string? after)
@@ -72,6 +75,7 @@ public sealed class Endless(string id, string labelKey, params IComponent[] item
         h.Use("c/Endless.js");
         h.Open(Tag.BEndless); h.Class("endless"u8); h.Class(Sideways ? "sideways"u8 : "down"u8); if (Class is not null) h.Class(Class); h.Set(Attr.Id, id); h.Set(DataAxis, Sideways ? "x" : "y");
         Ends(ref h, Before, After);
+        Lead?.Write(ref h);
         if (Strip is not null) { h.Open(Tag.Div); h.Class("endless-strips"u8); WriteStrip(ref h, Strip); h.Close(Tag.Div); }
         h.Open(Tag.Div); h.Class("endless-view"u8); h.Set(Attr.Role, "region"); h.AttrT(Attr.AriaLabel, labelKey); h.Set(Attr.Tabindex, "0");
         h.Open(Tag.Div); h.Class("endless-items"u8);

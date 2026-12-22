@@ -391,7 +391,7 @@ b-viewsize { display: contents; }
 .media-switch .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
 .shell-head:has(> .top-slot > .media-switch) > .head-brand > b { display: none; }
 .shell-head:has(> .top-slot > .media-switch) > .grow { display: none; }     /* the switch stands at the left, right after the app icon */
-.shell-head > .top-slot:has(> .media-switch) { justify-content: flex-start; }
+.shell-head > .top-slot:has(> .media-switch) { justify-content: flex-start; overflow: visible; }     /* the slot cuts what is too wide; here it cut the open menu away */
 .shell-head:has(> .top-slot > .media-switch) > .head-brand { flex: none; }
 .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back):has(> .top-slot > .media-switch) > .head-brand { flex: none; }     /* as specific as the phone rule of TopBar.css (flex: 1 1 0) plus the :has, so it wins there too */     /* just the icon: the switch follows it at once (the brand had flex 1 and pushed the switch to the middle) */
 /* the back key of a details banner: a glass pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */

@@ -119,7 +119,7 @@ internal static partial class CatalogueExamples
         var week = new ReleaseWeek(new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog"), monday.AddDays(1), [
             Day(0, new Release(Card("The Lighthouse", "17:30", MediaAvailability.Have), 1050)), Day(1, new Release(Card("Night Train", null, MediaAvailability.Missing))),
             Day(2), Day(3, new Release(Card("Paper Garden", "15:00", MediaAvailability.Upcoming), 900)), Day(4), Day(5), Day(6)]) { NoneKey = "catalog.releases.none", Now = 960 };
-        return new Endless("catalog-releases", "catalog.kp2.week", week) { Sideways = true, Class = "rw", Rail = ReleaseWeek.Hours };
+        return new Endless("catalog-releases", "catalog.kp2.week", week) { Sideways = true, Class = "rw", Rail = ReleaseWeek.Hours, Lead = ReleaseWeek.OpenAll };
         // end
     }
 

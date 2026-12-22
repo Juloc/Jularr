@@ -9,7 +9,7 @@ public readonly record struct Release(MediaCard Card, int? Minute = null);
 public sealed record ReleaseDay(DateOnly Day, IReadOnlyList<Release> Releases);
 
 /// <summary>
-/// The days of a <see cref="Stretch"/> as columns with an hour axis, for things that come out at a moment and have no length (episodes, films, books): the columns of an <see cref="Endless"/> with <c>Sideways</c>, <c>Class = "rw"</c> and <see cref="Hours"/> as its rail.
+/// The days of a <see cref="Stretch"/> as columns with an hour axis, for things that come out at a moment and have no length (episodes, films, books): the columns of an <see cref="Endless"/> with <c>Sideways</c>, <c>Class = "rw"</c>, <see cref="Hours"/> as its rail and <see cref="OpenAll"/> as its lead.
 /// It has the head, the all-day line and the line of now of the <see cref="WeekGrid"/>; the all-day line shows two cards a day and "+n", which opens the whole line (a check box, no script), so the hours stay on the screen. A row is an hour and as high as its fullest day, so the cards of one hour stand one below the other in the order of their minutes and can all be read; an hour without a release
 /// on any day is folded to a thin line. From 600 px three days, from 900 px seven; on a phone one day fills the view and scrolls by itself. Server markup and style only; each day has the id <c>d-yyyy-MM-dd</c>.
 /// </summary>
@@ -32,6 +32,9 @@ public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<R
 
     /// <summary>The hours at the left of the days.</summary>
     public static IComponent Hours { get; } = new HourRail();
+
+    /// <summary>The check box behind "all day" and "+n": ticked, the all-day line shows every card.</summary>
+    public static IComponent OpenAll { get; } = new OpenBox();
 
     public void Write(ref Html h)
     {
@@ -71,14 +74,18 @@ public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<R
 
     private static void NowLine(ref Html h) { h.Open(Tag.Div); h.Class("tg-now"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Div); }
 
+    private sealed class OpenBox : IComponent
+    {
+        public void Write(ref Html h) { h.Open(Tag.Input); h.Class("rw-open"u8); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Id, OpenId); h.AttrT(Attr.AriaLabel, "releases.all"); h.Close(Tag.Input); }
+    }
+
     private sealed class HourRail : IComponent
     {
         public void Write(ref Html h)
         {
             h.Open(Tag.Div); h.Class("rw-hours"u8);
             h.Open(Tag.Span); h.Close(Tag.Span);
-            h.Open(Tag.Label); h.Class("ad-label"u8);
-            h.Open(Tag.Input); h.Class("sr-only"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Id, OpenId); h.AttrT(Attr.AriaLabel, "releases.all"); h.Close(Tag.Input);
+            h.Open(Tag.Label); h.Class("ad-label"u8); h.Set(Attr.For, OpenId);
             h.Open(Tag.Span); h.T("time.allday"); h.Close(Tag.Span); Icon.Write(ref h, Ic.Down); h.Close(Tag.Label);
             for (var hour = 0; hour < 24; hour++) { h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true"); h.Class("rh"u8); h.Class(HourClasses[hour]); h.Text(TimeGrid.Clock(hour * 60)); h.Close(Tag.Span); }
             h.Close(Tag.Div);
