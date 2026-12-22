@@ -157,7 +157,7 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // A text subtitle stream or file as WebVTT; bounded so a stuck read never holds a request.
+        // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never holds a request.
         public async Task<bool> ConvertSubtitleAsync(string inputPath, string? inputFormat, int? streamIndex, string outputPath, CancellationToken ct, string outputFormat = "webvtt")
         {
             if (!IsAvailable)
@@ -193,7 +193,7 @@ namespace Jularr.Integrations.Logic.Media
                 start.ArgumentList.Add("0:" + stream.ToString(CultureInfo.InvariantCulture));
             }
 
-            foreach (var argument in (string[])["-f", outputFormat, outputPath])
+            foreach (var argument in (string[])[.. outputFormat == "matroska" ? (string[])["-c", "copy"] : [], "-f", outputFormat, outputPath])
             {
                 start.ArgumentList.Add(argument);
             }

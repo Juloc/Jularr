@@ -11,9 +11,12 @@ namespace Jularr.Backend.Service.User.Playback.V1
     internal static class PlaybackSubtitleSources
     {
         // The cache name of a translation of this subtitle: the file as it was probed, the stream and the target language.
-        public static string CacheKey(PlaybackSubtitleSourceData source, int? streamIndex, string language) =>
+        public static string CacheKey(PlaybackSubtitleSourceData source, int? streamIndex, string language) => ConversionKey(source, streamIndex) + "-" + language;
+
+        // The cache name of a conversion of this subtitle: the file as it was probed and the stream.
+        public static string ConversionKey(PlaybackSubtitleSourceData source, int? streamIndex) =>
             source.StoredFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-" + (streamIndex is { } stream ? PlaybackTracks.StreamKey(stream) : "file") + "-"
-            + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-" + language;
+            + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
 
         // The subtitle as WebVTT, or as ASS from a track that is ASS or SSA and asked for as it is. Ends the caller's read before the storage and FFmpeg.
         public static async Task<string> ReadAsync(LogicContext context, StorageAccess storage, PlaybackSubtitles subtitles, long mediaAssetId, long profileId, string key, bool styled, CancellationToken ct)
@@ -28,9 +31,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             await context.EndReadAsync(ct);
             var files = storage.Open(mount);
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
-            var cacheKey = source.StoredFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-" + (streamIndex is { } stream ? PlaybackTracks.StreamKey(stream) : "file") + "-"
-                + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
-            return await subtitles.ReadAsync(files, path, streamIndex, cacheKey, styled, ct);
+            return await subtitles.ReadAsync(files, path, streamIndex, ConversionKey(source, streamIndex), styled, ct);
         }
 
         public static async Task<(PlaybackSubtitleSourceData Source, int? StreamIndex)> FindAsync(Func<SqlStatement, Task<PlaybackSubtitleSourceData?>> read, long mediaAssetId, long profileId, string key,

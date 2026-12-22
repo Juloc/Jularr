@@ -231,7 +231,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 var playable = row.MediaTrackTypeId == MediaTrackType.Audio ? row.IsDefault || _subtitles.CanConvert : PlaybackTracks.IsText(row.Codec) && _subtitles.CanConvert;
                 return new PlaybackTrackV1(PlaybackTracks.StreamKey(row.StreamIndex!.Value), row.MediaTrackTypeId, row.Language, row.Title, row.Channels, row.IsDefault, row.IsForced, playable, false,
                     row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language))
-                { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
+                { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m, IsPicture = row.MediaTrackTypeId == MediaTrackType.Subtitle && PlaybackTracks.IsPicture(row.Codec) };
             }).ToList();
 
             // The profile's preferences pick one audio and at most one subtitle track among the playable ones.
@@ -281,16 +281,19 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     AND choice."ProfileId" = @ProfileId;
                 """;
             sql.Parameters.Add(new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value));
+            // A remembered choice may also be a picture track, after the text ones.
+            var choosable = described.Where(track => track.IsSupported || track.IsPicture && _subtitles.CanConvert).OrderBy(track => !track.IsSupported)
+                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced, track.IsStyled)).ToList();
             PlaybackChoiceTrack? second = null;
             if (await Context.ReadSql.ReadOptionalAsync<PlaybackSubtitleChoiceData>(sql, CancellationToken) is { } chosen)
             {
-                subtitle = !chosen.IsShown ? null : PlaybackTracks.ChooseRemembered(choices, chosen.Language, chosen.IsForced, chosen.IsStyled) ?? subtitle;
-                second = chosen.IsShown && chosen.HasSecond ? PlaybackTracks.ChooseRemembered(choices, chosen.SecondLanguage, chosen.SecondIsForced, chosen.SecondIsStyled, subtitle?.Key) : null;
+                subtitle = !chosen.IsShown ? null : PlaybackTracks.ChooseRemembered(choosable, chosen.Language, chosen.IsForced, chosen.IsStyled) ?? subtitle;
+                second = chosen.IsShown && chosen.HasSecond ? PlaybackTracks.ChooseRemembered(choosable, chosen.SecondLanguage, chosen.SecondIsForced, chosen.SecondIsStyled, subtitle?.Key) : null;
             }
 
             return new BaseDataList<PlaybackTrackV1>([.. described.Select(track => new PlaybackTrackV1(track.Key, track.MediaTrackTypeId, track.Language, track.Title, track.Channels,
                 track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode)
-            { OffsetMs = track.OffsetMs, Tempo = track.Tempo, IsSecond = track.Key == second?.Key })]);
+            { OffsetMs = track.OffsetMs, Tempo = track.Tempo, IsSecond = track.Key == second?.Key, IsPicture = track.IsPicture })]);
         }
     }
 

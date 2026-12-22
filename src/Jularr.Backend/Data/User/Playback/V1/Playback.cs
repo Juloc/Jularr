@@ -48,7 +48,7 @@ namespace Jularr.Backend.Data.User.Playback.V1
         public int Index { get; }
     }
 
-    // An audio or subtitle choice; image subtitles are listed but not yet supported.
+    // An audio or subtitle choice. Picture subtitles are not "supported": only a player that draws them takes them from their own address.
     public sealed class PlaybackTrackV1 : BaseResponse
     {
         public PlaybackTrackV1(string key, MediaTrackType mediaTrackTypeId, string? language, string? title, int? channels, bool isDefault, bool isForced, bool isSupported, bool isSelected, bool isStyled = false, string? languageCode = null)
@@ -112,6 +112,10 @@ namespace Jularr.Backend.Data.User.Playback.V1
         // The second subtitle the viewer chose to show beside the selected one.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSecond))]
         public bool IsSecond { get; init; }
+
+        // PGS or VobSub pictures, read as Matroska from the track's pictures address.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsPicture))]
+        public bool IsPicture { get; init; }
     }
 
     // The track to translate, in which language it is written and which language is wanted.

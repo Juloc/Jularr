@@ -126,6 +126,102 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackSubtitleChoice\""));
         }
 
+        [TestMethod]
+        public async Task PictureTracks_AreMarked_AndOnlyTheyHavePictures()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, tools.Path);
+            var asset = "/api/v1/playback/assets/" + await CreateFilmAsync(host, storage.Path);
+
+            var tracks = await TracksAsync(host, asset);
+            CollectionAssert.AreEqual(new[] { "s4" }, tracks.Where(track => track.IsPicture).Select(track => track.Key).ToArray());
+            Assert.IsFalse(tracks.Single(track => track.Key == "s4").IsSupported);
+            foreach (var key in new[] { "s1", "s3", tracks.Single(track => track.Key.StartsWith('f')).Key })
+            {
+                using var refused = await host.SendAsync(HttpMethod.Get, asset + "/subtitles/" + key + "/pictures");
+                Assert.AreEqual(HttpStatusCode.NotFound, refused.StatusCode, key);
+            }
+
+            await RemoveAccessAsync(host, 41);
+            using var hidden = await host.SendAsync(HttpMethod.Get, asset + "/subtitles/s4/pictures");
+            Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Pictures_OfAPgsTrack_ArriveAsMatroskaWithTheirTiming()
+        {
+            // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable; ffprobe stands beside it.
+            if (Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG") is not { Length: > 0 } ffmpeg)
+            {
+                Assert.Inconclusive("JULARR_TEST_FFMPEG is not configured.");
+                return;
+            }
+
+            var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            var sup = Path.Combine(tools.Path, "cue.sup");
+            File.WriteAllBytes(sup, PgsCue(startSeconds: 0, endSeconds: 1));
+            var mkv = Path.Combine(tools.Path, "clip.mkv");
+            await RunAsync(ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=4", "-itsoffset", "2", "-i", sup,
+                "-map", "0:v", "-map", "1:s", "-c:v", "mpeg4", "-c:s", "copy", mkv);
+
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = ffmpeg,
+                ["Media:FfprobePath"] = "",
+                ["Media:TranscodeCachePath"] = Path.Combine(tools.Path, "cache")
+            });
+            var assetId = await CreateFilmAsync(host, storage.Path);
+            File.Copy(mkv, Directory.GetFiles(storage.Path, "Film.mp4", SearchOption.AllDirectories).Single(), true);
+            await host.Fixture.RunSqlAsync("DELETE FROM \"MediaTracks\" WHERE \"StreamIndex\" <> 4; UPDATE \"MediaTracks\" SET \"StreamIndex\" = 1");
+
+            using var pictures = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetId + "/subtitles/s1/pictures");
+            Assert.AreEqual(HttpStatusCode.OK, pictures.StatusCode, await pictures.Content.ReadAsStringAsync());
+            Assert.AreEqual("video/x-matroska", pictures.Content.Headers.ContentType!.MediaType);
+            var result = Path.Combine(tools.Path, "result.mks");
+            await File.WriteAllBytesAsync(result, await pictures.Content.ReadAsByteArrayAsync());
+            var facts = await RunAsync(ffprobe, "-v", "error", "-show_entries", "stream=codec_name:packet=pts_time", "-of", "compact", result);
+            StringAssert.Contains(facts, "codec_name=hdmv_pgs_subtitle");
+            StringAssert.Contains(facts, "pts_time=2.0");
+            StringAssert.Contains(facts, "pts_time=3.0");
+        }
+
+        private static async Task<string> RunAsync(string tool, params string[] arguments)
+        {
+            var start = new global::System.Diagnostics.ProcessStartInfo(tool, arguments) { RedirectStandardOutput = true };
+            using var process = global::System.Diagnostics.Process.Start(start)!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.AreEqual(0, process.ExitCode, tool);
+            return output;
+        }
+
+        // One white 8 by 2 picture cue in the PGS stream format (.sup): a display set that shows it and one that clears it.
+        private static byte[] PgsCue(int startSeconds, int endSeconds)
+        {
+            var bytes = new List<byte>();
+            void Segment(int seconds, byte type, params byte[] data)
+            {
+                var clock = seconds * 90_000;
+                bytes.AddRange([(byte)'P', (byte)'G', (byte)(clock >> 24), (byte)(clock >> 16), (byte)(clock >> 8), (byte)clock, 0, 0, 0, 0, type, (byte)(data.Length >> 8), (byte)data.Length]);
+                bytes.AddRange(data);
+            }
+
+            byte[] window = [1, 0, 0, 4, 0, 4, 0, 8, 0, 2];
+            Segment(startSeconds, 0x16, 0, 64, 0, 64, 0x10, 0, 0, 0x80, 0, 0, 1, 0, 0, 0, 0, 0, 4, 0, 4);
+            Segment(startSeconds, 0x17, window);
+            Segment(startSeconds, 0x14, 0, 0, 1, 235, 128, 128, 255);
+            byte[] line = [0, 0x88, 1, 0, 0];
+            Segment(startSeconds, 0x15, [0, 0, 0, 0xC0, 0, 0, (byte)(4 + 2 * line.Length), 0, 8, 0, 2, .. line, .. line]);
+            Segment(startSeconds, 0x80);
+            Segment(endSeconds, 0x16, 0, 64, 0, 64, 0x10, 0, 1, 0, 0, 0, 0);
+            Segment(endSeconds, 0x17, window);
+            Segment(endSeconds, 0x80);
+            return [.. bytes];
+        }
+
         private static async Task ChooseAsync(Host host, string asset, string? key, string? secondKey = null)
         {
             using var saved = await host.SendAsync(HttpMethod.Put, asset + "/subtitle-choice", new SubtitleChoiceDataV1(key, secondKey));

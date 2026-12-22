@@ -4,10 +4,48 @@ using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Playback;
+using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
+    // A picture subtitle (PGS, VobSub) alone as Matroska, for a player that draws the pictures itself.
+    [ServiceEndpoint("GET", "/api/v1/playback/assets/{mediaAssetId:long}/subtitles/{key}/pictures")]
+    public sealed class ReadPlaybackSubtitlePicturesV1 : UserService<PlaybackSubtitleParametersV1>
+    {
+        private readonly StorageAccess _storage;
+        private readonly PlaybackSubtitles _subtitles;
+
+        internal ReadPlaybackSubtitlePicturesV1(StorageAccess storage, PlaybackSubtitles subtitles)
+        {
+            _storage = storage;
+            _subtitles = subtitles;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSubtitleParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSubtitleParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            // Only a picture stream of the played file; a subtitle file beside it is text.
+            var (source, streamIndex) = await PlaybackSubtitleSources.FindAsync(sql => Context.ReadSql.ReadOptionalAsync<PlaybackSubtitleSourceData>(sql, CancellationToken),
+                Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, PlaybackTracks.IsPicture);
+            if (streamIndex is not { } stream)
+            {
+                throw new KeyNotFoundException("The subtitle was not found.");
+            }
+
+            var mount = await Context.ReadStorageMountAsync(source.StorageMountId, CancellationToken);
+            await Context.EndReadAsync(CancellationToken);
+            var files = _storage.Open(mount);
+            var cached = await _subtitles.CachePicturesAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), stream,
+                PlaybackSubtitleSources.ConversionKey(source, stream), CancellationToken);
+            return new PlaybackStreamV1(File.OpenRead(cached), "video/x-matroska");
+        }
+    }
+
     // The subtitles a viewer chose, kept for the whole work (every episode of a series) as language, forced and styled, so it fits other files.
     [ServiceEndpoint("PUT", "/api/v1/playback/assets/{mediaAssetId:long}/subtitle-choice")]
     public sealed class SaveSubtitleChoiceV1 : UserService<MediaAssetParametersV1, SubtitleChoiceDataV1>
