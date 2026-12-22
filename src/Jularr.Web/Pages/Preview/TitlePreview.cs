@@ -13,7 +13,8 @@ public sealed class TitlePreview : Page
 {
     private PreviewWork? _w;
     private string _tab = "over", _from = "/discover";
-    private int _season = 1, _ani;
+    private int _season = 1, _ani = -1;
+    private string _al = "ok";
     private string DefaultTab => _w!.Series || _w.Kind == "musik" || (_w.Reading && _w.Kind != "buecher") ? "units" : "over";
 
     public override ValueTask Load(PageContext c)
@@ -24,7 +25,8 @@ public sealed class TitlePreview : Page
         _from = PreviewCatalog.LocalOrDefault(c.Query("from"), "/discover");
         var spot = Spot(_w);
         _season = c.QueryInt("season") ?? (spot is not null && _w.Series ? (spot.Index - 1) / 12 + 1 : 1);
-        _ani = Math.Clamp(c.QueryInt("ani") ?? Math.Max(0, (spot?.Index ?? 1) - 1 - (_w.Id % 3 == 1 ? 2 : 0)), 0, _w.Units);
+        _ani = c.QueryInt("ani") ?? -1;
+        _al = c.Query("al") is { } al && al.All(char.IsAsciiLetterLower) && al.Length < 10 ? al : "ok";
         return ValueTask.CompletedTask;
     }
 
@@ -44,13 +46,14 @@ public sealed class TitlePreview : Page
         return new Where(s, e, index, at, w.Minutes - at);
     }
 
-    private string Href(string? tab = null, int? season = null, int? ani = null)
+    private string Href(string? tab = null, int? season = null, int? ani = null, string? al = null)
     {
         var q = new List<string>();
         if ((tab ?? _tab) != DefaultTab) q.Add("tab=" + (tab ?? _tab));
         if (_from != "/discover") q.Add("from=" + Uri.EscapeDataString(_from));
         if (season is { } s) q.Add("season=" + s);
         if (ani is { } a) q.Add("ani=" + a);
+        if ((al ?? _al) is { } st && st != "ok") q.Add("al=" + st);
         return _w!.Href + (q.Count == 0 ? "" : "?" + string.Join('&', q));
     }
 
@@ -77,7 +80,7 @@ public sealed class TitlePreview : Page
                     : new LinkButton(w.Href, w.Series || w.Spot.Length > 0 ? "preview.continue_at" : "preview.continue", true) { IconName = w.Reading ? "book" : "play", Words = [("unit", w.Series ? $"S{spot.Season} F{spot.Episode}" : w.Spot)] })
                 : w.State == "ask" ? new LinkButton(w.Href, "preview.request", true) { IconName = Ic.Plus } : null,
             Secondary = spot is not null ? new LinkButton(w.Href, "preview.from_start", ButtonKind.Neutral) { IconName = Ic.Refresh } : null,
-            More = [.. MoreButtons(w, play)],
+            More = [.. MoreButtons(w, play), .. AniListAction(w, spot)],
         });
 
         // the tags (kind, year, genre, size, the state) are the hero's facts line, the AniList rating its star
@@ -94,7 +97,7 @@ public sealed class TitlePreview : Page
 
         if (_tab == "over") page.Add(new El(Tag.Div, Languages(w), Short(w)).Class("duo"));
         if (_tab == "facts") { page.Add(Languages(w)); page.Add(Facts(w)); }
-        if ((_tab == "over" || _tab == "units") && unitTab.Length > 0) { page.Add(AniList(w, spot)); page.Add(Units(w, spot)); }
+        if ((_tab == "over" || _tab == "units") && unitTab.Length > 0) { if (AniList(w, spot) is { } ani) page.Add(ani); page.Add(Units(w, spot)); }
         if (_tab is "over" or "like")
             page.Add(new MediaRow([.. PreviewCatalog.Works.Where(o => o.Id != w.Id && (o.Kind == w.Kind || o.Genre == w.Genre)).Take(10).Select(o => DiscoverBase.Card(o, row: "like-"))]) { Title = "Ähnliches" });
     }
@@ -168,26 +171,77 @@ public sealed class TitlePreview : Page
         new ListRow(null, new Text("Bewertung (AniList)"), null, new Text($"★ {w.Rating:0.0}")),
         new ListRow(null, new Text("Bei uns"), null, new Text(DiscoverBase.StateWord(w)))));
 
-    private IComponent AniList(PreviewWork w, Where? spot)
+    /// <summary>What the AniList block counts, for one state of the preview (<c>?al=</c>): the season's total, Jularr's count and AniList's count.</summary>
+    private (int Per, int Season, int Ours, int Ani) AniCounts(PreviewWork w, Where? spot)
     {
-        var ours = Math.Max(0, (spot?.Index ?? 1) - 1);
-        var diff = _ani != ours;
-        var auto = w.Id % 2 == 0;
-        var unit = w.Series ? "Folgen" : w.UnitWord;
-        var parts = new List<IComponent>
+        var per = w.Series ? Math.Min(12, w.Units) : w.Units;
+        var season = w.Series && spot is not null ? (spot.Index - 1) / 12 + 1 : 1;
+        var ours = spot is null ? 0 : w.Series ? Math.Min(per, (spot.Index - 1) - (season - 1) * 12) : Math.Max(0, spot.Index - 1);
+        var ani = Math.Clamp(_ani >= 0 ? _ani : _al switch { "off" => ours - 2, "send" => ours - 1, "take" => ours + 2, "done" => per, _ => ours }, 0, per);
+        return (per, season, ours, ani);
+    }
+
+    /// <summary>The one AniList step that waits for the person, as an action of the page (decision 21.12.: actions of a page in the pill or the bar, never a loose button in the content).</summary>
+    private IEnumerable<LinkButton> AniListAction(PreviewWork w, Where? spot)
+    {
+        if (w.Kind is not ("anime" or "manga" or "lightnovels")) yield break;
+        var (_, _, ours, _) = AniCounts(w, spot);
+        switch (_al)
         {
-            new El(Tag.P, new Text($"AniList · {_ani} von {w.Units} {unit} · " + (auto ? "gleicht automatisch ab · zuletzt vor 2 Std." : "kein automatischer Abgleich · zuletzt vor 3 Tagen"))),
+            case "none": yield return new LinkButton("/settings/anilist?state=new", "preview.ani_connect", ButtonKind.Neutral) { IconName = Ic.Link }; break;
+            case "notlist": yield return new LinkButton(Href(al: "ok", ani: ours), "preview.ani_add", ButtonKind.Neutral) { IconName = Ic.Plus }; break;
+            case "off": yield return new LinkButton(Href(ani: ours, al: "ok"), "preview.ani_send_now", ButtonKind.Neutral) { IconName = Ic.Right, Words = [("n", ours.ToString())] }; break;
+            case "expired": yield return new LinkButton("/settings/anilist?state=expired", "preview.ani_reconnect", ButtonKind.Neutral) { IconName = Ic.Link }; break;
+        }
+    }
+
+    /// <summary>
+    /// The AniList block (mock of the states the backend knows): one number for Jularr and AniList ("Gesehen bis Folge − N +"), the list state as a tag in the head,
+    /// and one quiet line for what is not in step. No notice box and no button in the content: the one step that waits is an action of the page (<see cref="AniListAction"/>).
+    /// Only for anime, manga and light novels (AniList knows nothing else). The state comes from <c>?al=</c> for the preview.
+    /// </summary>
+    private IComponent? AniList(PreviewWork w, Where? spot)
+    {
+        if (w.Kind is not ("anime" or "manga" or "lightnovels")) return null;
+        var reading = w.Kind != "anime";
+        var (per, season, ours, n) = AniCounts(w, spot);
+        var unit = reading ? "Band" : "Folge";
+        var units = reading ? "Bänden" : "Folgen";
+        var parts = new List<IComponent>();
+
+        if (_al == "none") return new Card("preview.anilist", new Muted(new Text("Nicht verbunden. Verbinde dein AniList-Konto, dann gleicht Jularr ab, was du gesehen und gelesen hast."))) { Action = Badge.OfText("Nicht verbunden", BadgeKind.No) };
+        if (_al == "notlist") return new Card("preview.anilist", new Muted(new Text($"Steht nicht auf deiner AniList. „Auf meine AniList setzen“ trägt den Titel als „{(ours > 0 ? (reading ? "Lese ich" : "Schaue ich") : "Geplant")}“ ein."))) { Action = Badge.OfText("Nicht auf der Liste", BadgeKind.No) };
+
+        var done = _al == "done" || n >= per;
+        var badge = _al switch
+        {
+            "expired" => Badge.OfText("Anmeldung abgelaufen", BadgeKind.Gone),
+            "down" => Badge.OfText("Nicht erreichbar", BadgeKind.Gone),
+            "off" => Badge.OfText("Senden aus", BadgeKind.No),
+            _ => done ? Badge.OfText("Abgeschlossen", BadgeKind.Ok) : n == 0 ? Badge.OfText("Geplant", BadgeKind.Neutral) : Badge.OfText(reading ? "Lese ich" : "Schaue ich", BadgeKind.Info),
         };
-        if (diff) parts.Add(new Notice(NoticeKind.Info, new Text($"Jularr: {ours} · AniList: {_ani}")));
+
+        // the one number: what is seen in Jularr and on AniList
+        var label = (reading ? "Gelesen bis " : "Gesehen bis ") + unit + (w.Series && season > 1 ? $" (Staffel {season})" : "");
         parts.Add(new El(Tag.Div,
-            new LinkButton(Href(ani: ours), "preview.ani_sync", ButtonKind.Neutral) { IconName = Ic.Refresh },
-            diff ? new LinkButton(Href(ani: ours), "preview.ani_push", ButtonKind.Neutral) { IconName = Ic.Right } : new Text(""),
-            new Text(w.Series ? "Gesehen bis Folge" : "Gelesen bis Band"),
-            new LinkButton(Href(ani: Math.Max(0, _ani - 1)), "preview.ani_minus", ButtonKind.Neutral) { IconName = Ic.Minus, IconOnly = true },
-            new El(Tag.Strong, new Text(_ani.ToString())),
-            new LinkButton(Href(ani: Math.Min(w.Units, _ani + 1)), "preview.ani_plus", ButtonKind.Neutral) { IconName = Ic.Plus, IconOnly = true },
-            new LinkButton(Href(), auto ? "preview.ani_auto_on" : "preview.ani_auto_off", ButtonKind.Neutral) { IconName = auto ? Ic.Check : null }).Class("cluster"));
-        return new Card(null, [.. parts]);
+            new El(Tag.Span, new Text(label)),
+            new El(Tag.Div,
+                new LinkButton(Href(ani: Math.Max(0, n - 1), al: _al == "done" ? "ok" : _al), "preview.ani_minus", ButtonKind.Neutral) { IconName = Ic.Minus, IconOnly = true },
+                new El(Tag.Strong, new Text(n.ToString())),
+                new LinkButton(Href(ani: Math.Min(per, n + 1), al: _al), "preview.ani_plus", ButtonKind.Neutral) { IconName = Ic.Plus, IconOnly = true },
+                new Muted(new Text($"von {per}")) { Inline = true }).Class("cluster")).Class("cluster spread"));
+
+        // what is not in step, in one quiet line
+        parts.Add(new Muted(new Text(_al switch
+        {
+            "send" => $"In Jularr bist du bei {unit} {ours}. Das geht in den nächsten Minuten an AniList.",
+            "off" => $"In Jularr bist du bei {unit} {ours}, auf AniList bei {n}. Senden ist in den Einstellungen ausgeschaltet.",
+            "take" => $"Auf AniList bist du schon bei {unit} {n}. Jularr markiert {units} bis {n} beim nächsten Abgleich als gesehen.",
+            "expired" => "Deine AniList-Anmeldung ist abgelaufen. Bis du neu verbindest, gleicht Jularr nichts ab.",
+            "down" => "AniList ist gerade nicht erreichbar. Jularr versucht es von selbst wieder; dein Fortschritt geht nicht verloren.",
+            _ => done ? $"Auf AniList abgeschlossen · alle {per} {units}." : "Mit AniList abgeglichen · vor 3 Min.",
+        })));
+        return new Card("preview.anilist", [.. parts]) { Action = badge };
     }
 
     private IComponent Units(PreviewWork w, Where? spot)

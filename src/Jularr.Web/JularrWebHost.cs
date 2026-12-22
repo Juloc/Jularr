@@ -44,6 +44,7 @@ public static class JularrWebHost
             new("/calendar", "preview.place.calendar", Base.Ui.Ic.Calendar, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine" },
             new("/favorites", "preview.place.favorites", "heart", Base.Service.Permissions.Session) { NavGroup = "preview.group.mine", PhoneBar = true },
             new("/requests", "preview.place.requests", Base.Ui.Ic.Inbox, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine" },
+            new("/anilist", "preview.place.anilist", Base.Ui.Ic.List, Base.Service.Permissions.Session) { NavGroup = "preview.group.mine" },
             new("/activity", "preview.place.admin", Base.Ui.Ic.Shield, Base.Service.Permissions.Session, Foot: true, Check: c => c.Role == Roles.Admin),
             new("/settings", "preview.place.settings", Base.Ui.Ic.Sliders, Base.Service.Permissions.Session, Foot: true),
         ],
