@@ -19938,6 +19938,50 @@
   "tv.person_role_translator": [
    "Translator",
    "Übersetzung"
+  ],
+  "tv.playback_not_allowed": [
+   "Playback is not enabled for this account.",
+   "Die Wiedergabe ist für diesen Account nicht freigegeben."
+  ],
+  "tv.playback_missing_title": [
+   "Nothing to play",
+   "Nichts abzuspielen"
+  ],
+  "tv.playback_missing_text": [
+   "There is no file for this title yet.",
+   "Für diesen Titel gibt es noch keine Datei."
+  ],
+  "tv.sign_out_not_allowed": [
+   "Signing out is not enabled for this session.",
+   "Das Abmelden ist für diese Sitzung nicht freigegeben."
+  ],
+  "tv.connect_failed": [
+   "Connection failed",
+   "Verbindung fehlgeschlagen"
+  ],
+  "tv.connect_server_error": [
+   "Server error {0} ({1})",
+   "Serverfehler {0} ({1})"
+  ],
+  "tv.connect_signed_out": [
+   "This TV is no longer signed in.",
+   "Dieser Fernseher ist nicht mehr angemeldet."
+  ],
+  "tv.setup_address_scheme": [
+   "The address must start with http:// or https://.",
+   "Die Adresse muss mit http:// oder https:// beginnen."
+  ],
+  "tv.setup_address_host": [
+   "The address needs a server name.",
+   "In der Adresse fehlt der Servername."
+  ],
+  "tv.setup_address_extra": [
+   "The address must not contain a password, ? or #.",
+   "Die Adresse darf kein Passwort, ? oder # enthalten."
+  ],
+  "tv.setup_address_path": [
+   "Enter the address without a path.",
+   "Gib die Adresse ohne Pfad ein."
   ]
  }
 }

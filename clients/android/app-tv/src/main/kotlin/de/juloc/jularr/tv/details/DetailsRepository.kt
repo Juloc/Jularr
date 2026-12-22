@@ -6,7 +6,7 @@ import de.juloc.jularr.core.api.catalog.TvWorkDetailsV1
 import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.tv.TvLanguages
-import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.TvMediaTypes
 import de.juloc.jularr.tv.request.TvRequest
 import de.juloc.jularr.tv.request.toRequest
 import de.juloc.jularr.tv.home.HomeFormat
@@ -30,7 +30,7 @@ internal sealed interface DetailsPart {
 
     data class Head(val head: DetailsHead) : DetailsPart
     data class Seasons(val seasons: List<DetailsSeason>) : DetailsPart
-    data class Editions(val editions: List<DetailsEdition>, val more: Boolean) : DetailsPart
+    data class Editions(val editions: List<DetailsEdition>) : DetailsPart
     data class Resume(val resume: DetailsResume?) : DetailsPart
     data class People(val people: List<DetailsPerson>) : DetailsPart
     data class Related(val related: List<DetailsRelated>) : DetailsPart
@@ -137,7 +137,7 @@ internal class DetailsRepository(
 
     private suspend fun head(workId: Long): DetailsPart = settle(DetailsPart.Source.Head) {
         val work = api.work(workId)
-        if (!TvV1LegacyUiModels.isVideo(work.mediaTypeId)) {
+        if (!TvMediaTypes.isVideo(work.mediaTypeId)) {
             DetailsPart.Failed(DetailsPart.Source.Head, DetailsError.Unavailable)
         } else DetailsPart.Head(headOf(work))
     }
@@ -187,7 +187,6 @@ internal class DetailsRepository(
         DetailsPart.Editions(
             page.items.filter { it.playableMediaAssetId() != null }
                 .map { DetailsEdition(it.id, it.height, it.audioLanguages, it.subtitleLanguages, it.sizeBytes) },
-            more = page.items.size == PAGE_SIZE,
         )
     }
 
@@ -199,7 +198,7 @@ internal class DetailsRepository(
 
     private suspend fun related(workId: Long): DetailsPart = settle(DetailsPart.Source.Related) {
         DetailsPart.Related(
-            api.relations(workId).filter { TvV1LegacyUiModels.isVideo(it.mediaTypeId) }.distinctBy { it.relatedWorkId }
+            api.relations(workId).filter { TvMediaTypes.isVideo(it.mediaTypeId) }.distinctBy { it.relatedWorkId }
                 .map { DetailsRelated(it.relatedWorkId, it.title, it.posterUrl, it.releaseYear, it.availabilityStateId in AVAILABLE_STATES) },
         )
     }

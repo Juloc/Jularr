@@ -34,7 +34,6 @@ data class TvTextsV1(val locale: String, val texts: Map<String, String>)
 
 interface TvV1ProfileClient {
     suspend fun profiles(): List<TvSelectableProfileV1>
-    suspend fun selectProfile(id: Long, pin: String? = null): Long
     suspend fun sessions(): List<TvAccountSessionV1>
     /** Returns true only if the server reports this was the current session. */
     suspend fun revokeSession(sessionId: UUID): Boolean
@@ -72,19 +71,6 @@ class HttpTvV1ProfileClient(origin: String, private val tokens: DeviceTokenStore
             if (rows.length() < 100) return result
         }
         error("Too many selectable profiles to display safely.")
-    }
-
-    override suspend fun selectProfile(id: Long, pin: String?): Long {
-        require(id > 0)
-        val response = if (pin == null) {
-            request("PUT", "/api/v1/auth/profile/$id")
-        } else {
-            require(pin.isNotBlank() && pin.length <= 20)
-            request("POST", "/api/v1/auth/profile/$id/pin", JSONObject().put("pin", pin))
-        }
-        val selectedId = JSONObject(response).getLong("profileId")
-        check(selectedId == id) { "The server selected a different profile." }
-        return selectedId
     }
 
     override suspend fun sessions(): List<TvAccountSessionV1> {
