@@ -15,7 +15,9 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
     private static readonly Attr Asset = Attr.Data("asset"), Person = Attr.Data("person"), Token = Attr.Data("token"), Core = Attr.Data("core"), File = Attr.Data("file"),
         Ratio = Attr.Data("ratio"), Root = Attr.Data("game-play"), Stage = Attr.Data("stage"), Screen = Attr.Data("screen"), Status = Attr.Data("status"),
         Act = Attr.Data("act"), Entry = Attr.Data("entry"), Notice = Attr.Data("notice"), Saves = Attr.Data("saves"), Pad = Attr.Data("pad"), Connected = Attr.Data("connected"),
-        SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume");
+        SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume"),
+        Touch = Attr.Data("touch"), Pause = Attr.Data("pause"), SheetSaves = Attr.Data("sheet-saves"), SheetSound = Attr.Data("sheet-sound"),
+        SheetKeys = Attr.Data("sheet-keys");
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -57,6 +59,10 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
             else h.T("game.play.played_minutes", ("m", time.Minutes));
         }
         h.Close(Tag.Span);
+        // a phone has no bar below the game: this opens the pause sheet
+        h.Open(Tag.Span); h.Class("play-menu"u8); h.Set(Act, "menu");
+        new Button("game.play.pause", ButtonKind.Quiet) { IconName = Ic.Pause, Disabled = true }.Write(ref h);
+        h.Close(Tag.Span);
         h.Close(Tag.Div);
 
         Banner(ref h, "unsent", Base.Ui.Notice.Warn("game.play.unsent"));
@@ -66,6 +72,9 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         h.Open(Tag.Div); h.Class("play-screen"u8); h.Flag(Screen); h.Close(Tag.Div);
         h.Open(Tag.P); h.Class("play-status"u8); h.Flag(Status); h.Set(Attr.Role, "status"); h.T("game.play.loading"); h.Close(Tag.P);
         h.Close(Tag.Div);
+
+        // the touch buttons of a phone; the script fills it
+        h.Open(Tag.Div); h.Class("play-touch"u8); h.Flag(Touch); h.Close(Tag.Div);
 
         h.Open(Tag.Div); h.Class("play-bar"u8);
         Control(ref h, "pause", "game.play.pause", Ic.Pause, ButtonKind.Primary);
@@ -200,6 +209,56 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         Dialog(ref h, "conflict", "game.play.conflict_title", "game.play.conflict_text", null, ("other", "game.play.conflict_other", ButtonKind.Outline), ("mine", "game.play.conflict_mine", ButtonKind.Primary));
         Dialog(ref h, "rename", "game.play.rename", null, "game.play.name", ("cancel", "common.cancel", ButtonKind.Quiet), ("ok", "common.save", ButtonKind.Primary));
         Dialog(ref h, "delete", "game.play.delete_title", "game.play.delete_text", null, ("cancel", "common.cancel", ButtonKind.Quiet), ("ok", "game.play.delete", ButtonKind.Danger));
+        Dialog(ref h, "restart", "game.play.restart_title", "game.play.restart_text", null, ("cancel", "common.cancel", ButtonKind.Quiet), ("ok", "game.play.restart", ButtonKind.Primary));
+        WritePauseSheet(ref h);
+    }
+
+    // The pause sheet of a phone. The saves, the sound and the keys are the ones written above for a computer: the script moves them in here.
+    private static void WritePauseSheet(ref Html h)
+    {
+        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("blocking"u8); h.Class("size-s"u8); h.Class("play-pause"u8); h.Flag(Pause); h.Set(Attr.AriaLabelledBy, "play-pause-title");
+        h.Open(Tag.Div); h.Class("sheet-head"u8);
+        h.Open(Tag.Span); h.Class("play-sheet-back"u8); h.Set(Act, "sheet-back");
+        new Button("common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
+        h.Close(Tag.Span);
+        h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, "play-pause-title");
+        h.Open(Tag.Span); h.Class("play-title-paused"u8); h.T("game.play.pause"); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("play-title-all"u8); h.T("game.play.all_saves"); h.Close(Tag.Span);
+        h.Close(Tag.H2);
+        h.Close(Tag.Div);
+
+        h.Open(Tag.Div); h.Class("sheet-body"u8);
+        h.Open(Tag.Span); h.Class("play-go"u8); h.Set(Act, "continue");
+        new Button("game.play.continue", ButtonKind.Primary) { IconName = "play" }.Write(ref h);
+        h.Close(Tag.Span);
+        h.Open(Tag.Div); h.Flag(SheetSaves); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("play-two"u8);
+        h.Open(Tag.Span); h.Set(Act, "save"); new Button("game.play.save", ButtonKind.Outline) { IconName = Ic.Disk }.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Set(Act, "all"); new Button("game.play.all_saves", ButtonKind.Outline) { IconName = Ic.List }.Write(ref h); h.Close(Tag.Span);
+        h.Close(Tag.Div);
+
+        h.Open(Tag.Div); h.Class("play-rows"u8);
+        h.Open(Tag.Label); h.Class("play-row"u8); h.Flag(SheetSound);
+        Icon.Write(ref h, Ic.Volume);
+        h.Open(Tag.Span); h.T("game.play.sound"); h.Close(Tag.Span);
+        h.Close(Tag.Label);
+        h.Open(Tag.Details);
+        h.Open(Tag.Summary); h.Class("play-row"u8); Icon.Write(ref h, Ic.Sliders); h.Open(Tag.Span); h.T("game.play.keys"); h.Close(Tag.Span); h.Close(Tag.Summary);
+        h.Open(Tag.Div); h.Flag(SheetKeys); h.Close(Tag.Div);
+        h.Close(Tag.Details);
+        Row(ref h, "restart", "game.play.restart", Ic.Refresh);
+        Row(ref h, "end", "game.play.end", Ic.Logout);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Dialog);
+    }
+
+    private static void Row(ref Html h, string act, string labelKey, string icon)
+    {
+        h.Open(Tag.Button); h.Class("play-row"u8); h.Set(Attr.Type, "button"); h.Set(Act, act);
+        Icon.Write(ref h, icon);
+        h.Open(Tag.Span); h.T(labelKey); h.Close(Tag.Span);
+        h.Close(Tag.Button);
     }
 
     private static void Dialog(ref Html h, string name, string titleKey, string? textKey, string? inputKey, params (string Value, string Key, ButtonKind Kind)[] buttons)

@@ -41,7 +41,7 @@ public static class GameFrame
         <title>Jularr</title>
         <style>
         html, body, #game { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; touch-action: none; }
-        .ejs_menu_bar, .ejs_virtualGamepad_parent, .ejs_context_menu, .ejs_start_button { display: none !important; }
+        .ejs_menu_bar, .ejs_virtualGamepad_parent, .ejs_virtualGamepad_open, .ejs_context_menu, .ejs_start_button { display: none !important; }
         </style>
         </head>
         <body>

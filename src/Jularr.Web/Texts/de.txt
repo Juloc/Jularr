@@ -1158,6 +1158,14 @@ game.play.conflict_title = Auf einem anderen Gerät weitergespielt
 game.play.conflict_text = Mit welchem Speicherstand geht es weiter? Beide bleiben in der Liste.
 game.play.conflict_other = Vom anderen Gerät
 game.play.conflict_mine = Von hier
+game.play.continue = Weiterspielen
+game.play.all_saves = Alle Stände
+game.play.sound = Ton
+game.play.keys = Tasten
+game.play.restart = Von vorne starten
+game.play.restart_title = Von vorne starten?
+game.play.restart_text = Der jetzige Stand wird vorher automatisch gespeichert.
+game.play.end = Spiel beenden
 
 settings.group.media = Medien
 anilist.title = AniList

@@ -25,6 +25,8 @@ export function readFrameMessage(event, frameWindow) {
             return { kind: "state", data: message.data, picture: bytes(message.picture, maxPicture) ? message.picture : null };
         case "paused":
             return typeof message.paused === "boolean" ? { kind: "paused", paused: message.paused, ended: message.ended === true } : null;
+        case "input":
+            return message.by === "key" || message.by === "touch" ? { kind: "input", by: message.by } : null;
         case "error":
             return errors.includes(message.code) ? { kind: "error", code: message.code } : null;
         default:
@@ -33,7 +35,7 @@ export function readFrameMessage(event, frameWindow) {
 }
 
 /**
- * Puts the emulator frame into `container`. `handlers` are optional functions by kind: started(), memory(data), state(data, picture), paused(paused), error(code).
+ * Puts the emulator frame into `container`. `handlers` are optional functions by kind: started(), memory(data), state(data, picture), paused(paused), input(by), error(code).
  * Data and picture are ArrayBuffers, the picture a PNG or null.
  */
 export function createGameFrame(container, handlers = {}) {
@@ -61,6 +63,7 @@ export function createGameFrame(container, handlers = {}) {
         else if (message.kind === "state") handlers.state?.(message.data, message.picture);
         else if (message.kind === "paused") handlers.paused?.(message.paused);
         else if (message.kind === "error") handlers.error?.(message.code);
+        else if (message.kind === "input") handlers.input?.(message.by);
         else handlers.started?.();
         if (message.ended) ended?.();
     }

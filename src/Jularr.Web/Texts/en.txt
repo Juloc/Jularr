@@ -1158,6 +1158,14 @@ game.play.conflict_title = Played on another device
 game.play.conflict_text = Which save memory do you go on with? Both stay in the list.
 game.play.conflict_other = The other device's
 game.play.conflict_mine = The one from here
+game.play.continue = Keep playing
+game.play.all_saves = All save states
+game.play.sound = Sound
+game.play.keys = Buttons
+game.play.restart = Start over
+game.play.restart_title = Start over?
+game.play.restart_text = The state of now is saved automatically first.
+game.play.end = Quit game
 
 settings.group.media = Media
 anilist.title = AniList

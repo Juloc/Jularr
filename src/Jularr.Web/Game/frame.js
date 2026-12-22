@@ -98,7 +98,8 @@
             return fail("state");
         }
         if (state.byteLength > stateLimit) return fail("state");
-        const image = await picture();
+        // a halted game draws nothing to take a picture of: the one of the moment it halted
+        const image = emulator.paused ? still?.slice(0) ?? null : await picture();
         send("state", { data: state, picture: image }, image ? [state, image] : [state]);
     }
 
@@ -108,12 +109,23 @@
         emulator.setVolume(value);
     }
 
+    // the page puts its touch buttons away for a keyboard and brings them back for a finger; here it hears neither, so the frame says it
+    addEventListener("keydown", event => { if (!event.repeat) send("input", { by: "key" }); }, true);
+    addEventListener("touchstart", () => send("input", { by: "touch" }), { capture: true, passive: true });
+
     // EmulatorJS hears keys on its own element, not on the document: whenever the frame gets the keyboard, it goes there
     const takeKeys = () => emulator?.elements?.parent?.focus({ preventScroll: true });
     addEventListener("focus", takeKeys);
 
-    function pause(on) {
+    // the picture of the halted game, and which pause or resume was asked last: one that overtakes the picture wins
+    let still = null;
+    let asks = 0;
+
+    async function pause(on) {
+        const ask = ++asks;
         if (on) {
+            if (!emulator.paused) still = document.hidden ? null : await picture();
+            if (ask !== asks) return;
             emulator.pause();
             reportMemory();
         } else {
