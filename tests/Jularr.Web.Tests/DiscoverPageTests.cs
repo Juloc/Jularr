@@ -1,0 +1,98 @@
+using System.Net;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+
+namespace Jularr.Web.Tests;
+
+public sealed class DiscoverPageTests
+{
+    // the film catalog kept whole with three made-up trending films, the first two with a backdrop
+    private const string Trending = """
+        UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('DiscoverCache', 'LocalDiscovery');
+        UPDATE "ExternalWorkSyncs" SET "CompletedAt" = now() WHERE "Namespace" = 'tmdb_movie';
+        INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "TrendingRank", "ImageUrl", "BackdropUrl") VALUES
+            (901, 1, 'A Trending Film', 'tmdb_movie', 1, 'https://images.example.com/901.jpg', 'https://images.example.com/901-wide.jpg'),
+            (902, 1, 'Another Trending Film', 'tmdb_movie', 2, 'https://images.example.com/902.jpg', 'https://images.example.com/902-wide.jpg'),
+            (903, 1, 'A Plain Trending Film', 'tmdb_movie', 3, 'https://images.example.com/903.jpg', NULL);
+        INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (901, 'tmdb_movie', '901'), (902, 'tmdb_movie', '902'), (903, 'tmdb_movie', '903');
+        """;
+
+    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db, params string[] seeds)
+    {
+        await JularrSchema.InstallAsync(db);
+        var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        foreach (var seed in seeds) await db.ExecAsync(seed);
+        return (app, member);
+    }
+
+    [Fact]
+    public async Task StoredTrendingTitlesShowAsBannerTopTenAndTrendRow()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, Trending);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("hero-carousel", body);
+        Assert.Contains("Top 10 heute", body);
+        Assert.Contains("class=\"media-rank\"", body);
+        Assert.Contains("Im Trend", body);
+        Assert.Contains("A Plain Trending Film", body);
+        Assert.Contains("/api/v1/covers/external?", body);
+        Assert.DoesNotContain("src=\"https://images.example.com", body);
+
+        var (listStatus, list) = await DownloadsPageTests.GetAsync(app, "/discover?view=liste", member);
+        Assert.Equal(HttpStatusCode.OK, listStatus);
+        Assert.Contains("class=\"media-items\"", list);
+        Assert.DoesNotContain("class=\"media-list\"", list);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AMediumShowsOnlyItsTitles()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, LibraryPageTests.Seed, Trending);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover/filme", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("A Made-Up Film", body);
+        Assert.Contains("A Trending Film", body);
+        Assert.DoesNotContain("A Made-Up Series", body);
+        var (unknown, _) = await DownloadsPageTests.GetAsync(app, "/discover/nothing", member);
+        Assert.Equal(HttpStatusCode.NotFound, unknown);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task WithNothingStoredThePageSaysTheListsAreBeingFetched()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Noch nichts zu zeigen", body);
+        Assert.DoesNotContain("hero-carousel", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AnAnonymousPersonSeesNoTitle()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, _) = await StartAsync(db, Trending);
+        await using var owner = app;
+
+        using var client = app.GetTestClient();
+        using var response = await client.GetAsync("/discover");
+        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("Trending Film", await response.Content.ReadAsStringAsync());
+        await app.StopAsync();
+    }
+}

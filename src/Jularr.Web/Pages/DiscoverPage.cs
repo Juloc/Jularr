@@ -1,0 +1,222 @@
+using System.Globalization;
+using System.Net;
+using System.Security;
+using System.Text;
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Public.Authentication.V1;
+using Jularr.Backend.Data.User.Discover.V1;
+using Jularr.Backend.Data.User.Library.V1;
+using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Profile.V1;
+using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Authentication.V1;
+using Jularr.Backend.Service.User.Discover.V1;
+using Jularr.Backend.Service.User.Library.V1;
+using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Profile.V1;
+
+namespace Jularr.Web.Pages;
+
+/// <summary>The stored lists of one medium: the service's scope name and the type its catalog titles have.</summary>
+public sealed record DiscoverMedium(LibraryKind Kind, string Scope, MediaType Type, MediaSubtype? Subtype)
+{
+    private static DiscoverMedium Of(string key, string scope, MediaType type, MediaSubtype? subtype = null) => new(LibraryKind.All.First(k => k.Key == key), scope, type, subtype);
+
+    public static readonly IReadOnlyList<DiscoverMedium> All =
+    [
+        Of("filme", "movies", MediaType.Movie), Of("serien", "series", MediaType.Series), Of("anime", "anime", MediaType.Series, MediaSubtype.Anime),
+        Of("manga", "manga", MediaType.Book, MediaSubtype.Manga), Of("lightnovels", "lightnovels", MediaType.Book, MediaSubtype.LightNovel), Of("buecher", "books", MediaType.Book),
+        Of("musik", "music", MediaType.Music), Of("spiele", "games", MediaType.Game),
+    ];
+
+    /// <summary>The media "Alles" mixes, as the old start page chose one list per way of using media (watch, anime and manga, read, hear, play).</summary>
+    public static readonly IReadOnlyList<DiscoverMedium> Mix = [.. new[] { "movies", "anime", "books", "music", "games" }.Select(scope => All.First(m => m.Scope == scope))];
+
+    /// <summary>The list that says what is in demand now: music and games have no trending list.</summary>
+    public DiscoverFeedType TopFeed => Type is MediaType.Music or MediaType.Game ? DiscoverFeedType.Popular : DiscoverFeedType.Trending;
+}
+
+/// <summary>A stored title of a Discover list: a film or series (<see cref="Item"/>) or a title of another catalog (<see cref="Catalog"/>).</summary>
+public sealed record DiscoverTitle(DiscoverMedium Medium, DiscoverItemV1? Item, DiscoverCatalogItemV1? Catalog)
+{
+    public long WorkId => Item?.WorkId ?? Catalog!.WorkId;
+
+    public static IEnumerable<DiscoverTitle> Of(DiscoverMedium medium, IReadOnlyList<DiscoverItemV1> items, IReadOnlyList<DiscoverCatalogItemV1> catalog) =>
+        items.Select(x => new DiscoverTitle(medium, x, null)).Concat(catalog.Select(x => new DiscoverTitle(medium, null, x)));
+
+    /// <summary>One title of each list in turn, so a mixed row does not start with one medium only; a title stands once.</summary>
+    public static IReadOnlyList<DiscoverTitle> Interleave(IReadOnlyList<IReadOnlyList<DiscoverTitle>> lists) =>
+        [.. Enumerable.Range(0, lists.Count == 0 ? 0 : lists.Max(l => l.Count)).SelectMany(at => lists.Where(l => l.Count > at).Select(l => l[at])).DistinctBy(t => t.WorkId)];
+}
+
+/// <summary>
+/// The person's start page: <c>/discover</c> (every medium mixed) and <c>/discover/{kind}</c>: a hero, then "continue", the top ten of today, the watchlist, the newest titles of the library and what is trending.
+/// It reads only what is stored (the library, progress, the watchlist and the lists background jobs keep) and never asks a provider while the page loads; a list that is only the provider's is not shown.
+/// With <c>?view=liste</c> every row is the first four as a list.
+/// </summary>
+public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverShelvesV1 readShelves, ReadDiscoverTasteV1 readTaste,
+    ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadWorkAvailabilityStatesV1 readStates, TextCatalog catalog) : Page
+{
+    public const string Route = "/discover";
+    private const int Heroes = 4, Top = 10, RowLength = 20;
+
+    private LibraryKind? _kind;
+    private bool _list;
+    private TextSet _texts = TextSet.Empty;
+    private IReadOnlyList<DiscoverTitle> _hero = [], _trending = [];
+    private IReadOnlyList<ContinueItemV1> _started = [];
+    private IReadOnlyList<LibraryItemV1> _watchlist = [], _recent = [];
+    private Dictionary<long, WorkAvailabilityStateV1> _states = [];
+    private string? _first, _second;
+
+    private string Path => _kind is null ? Route : Route + "/" + _kind.Key;
+
+    protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
+    {
+        _kind = kind;
+        _list = c.Query("view") == "liste";
+        _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        var medium = DiscoverMedium.All.FirstOrDefault(m => m.Kind == kind);
+
+        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
+        if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
+        try
+        {
+            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+            if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
+            try
+            {
+                var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
+                (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+            }
+            catch (SecurityException) { /* no right to the profile: no language flags */ }
+            try { await ReadTitlesAsync(medium, c.Ct); }
+            catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
+        }
+        // an account without its one profile cannot use the user services: the same answer as no account
+        catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+    }
+
+    private async ValueTask ReadTitlesAsync(DiscoverMedium? medium, CancellationToken ct)
+    {
+        MediaType[]? types = _kind?.Type is { } type ? [type] : null;
+        MediaSubtype[]? subtypes = _kind?.Subtype is { } subtype ? [subtype] : null;
+        var shelves = await readShelves.ExecuteAsync<BaseDataList<DiscoverShelfV1>>(new ReadDiscoverShelvesDataV1(medium?.Scope, [DiscoverFeedType.Trending, DiscoverFeedType.Popular]), ct);
+        var taste = await readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(medium is null ? [.. DiscoverMedium.All.Select(m => m.Scope)] : [medium.Scope]), ct);
+        _trending = DiscoverTitle.Interleave([.. (medium is null ? DiscoverMedium.Mix : [medium]).Select(m =>
+            (IReadOnlyList<DiscoverTitle>)[.. shelves.Where(s => s.ScopeSlug == m.Scope && s.DiscoverFeedTypeId == m.TopFeed).SelectMany(s => DiscoverTitle.Of(m, s.Items, s.CatalogItems))])]);
+
+        // the titles that fit the person lead the banner, else the trending ones; only a film or a series has a backdrop to show
+        var own = DiscoverTitle.Interleave([.. taste.Where(s => s.GenreId is null).Join(DiscoverMedium.All, s => s.ScopeSlug, m => m.Scope,
+            (s, m) => (IReadOnlyList<DiscoverTitle>)[.. DiscoverTitle.Of(m, s.Items, s.CatalogItems)])]);
+        _hero = [.. own.Concat(_trending).Where(t => MediaCards.Image(t.Item?.BackdropUrl) is not null).DistinctBy(t => t.WorkId).Take(Heroes)];
+
+        _started = [.. (await readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), ct)).Where(x => _kind is null
+            || (_kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == _kind.Subtype))];
+        _watchlist = (await readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes), ct)).Items;
+        _recent = (await readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes), ct)).Items;
+
+        var ids = _trending.Take(RowLength).Concat(_hero).Select(t => t.WorkId).Distinct().ToArray();
+        if (ids.Length > 0)
+            _states = (await readStates.ExecuteAsync<BaseDataList<WorkAvailabilityStateV1>>(new ReadWorkAvailabilityStatesParametersV1(ids), ct)).ToDictionary(s => s.Id);
+    }
+
+    public override void Define(PageBody page)
+    {
+        var mixed = _kind is null;
+        var word = _kind?.TextKey ?? "explore.title";
+        // no title row (the owner's choice for wide screens): the page is named for screen readers by a hidden heading
+        page.Title(word);
+        page.WithoutHead().Add(new El(Tag.H1, new Compose((ref Html h) => h.T(word))).Class("sr-only"));
+        page.Place(Route);
+        page.TopBarSlot(new MediaSwitch(WebUtility.HtmlDecode(Encoding.UTF8.GetString(_texts.Get(_kind?.TextKey ?? "mylibrary.all"))),
+        [
+            MenuItem.Link("mylibrary.all", Route, current: _kind is null),
+            .. LibraryKind.All.Select(k => MenuItem.Link(k.TextKey, Route + "/" + k.Key, current: k == _kind)),
+        ]));
+        // base's MediaListBar always has a search field, which this page does not have: its track of lists alone
+        page.Add(new Capsule("explore.lists",
+            new NavLink(Path, "explore.list.foryou", true), new NavLink(Path + "?list=trend", "explore.list.trend", false),
+            new NavLink(Path + "?list=top", "explore.list.top", false), new NavLink(Path + "?list=neu", "explore.list.new", false)));
+
+        if (_hero.Count == 0 && _trending.Count == 0 && _started.Count == 0 && _watchlist.Count == 0 && _recent.Count == 0)
+        {
+            page.Add(new EmptyState(Ic.Spark, "explore.empty", "explore.empty_text"));
+            return;
+        }
+
+        if (_hero.Count > 0) page.Add(new HeroCarousel("hero", [.. _hero.Select(Hero)]) { Seconds = 8 });
+
+        var go = _kind?.Key switch { null => "all", "manga" or "lightnovels" or "buecher" => "read", "musik" => "listen", "spiele" => "play", _ => "watch" };
+        Row(page, "explore.continue." + go, null, _started, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)),
+            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.WorkId)));
+        Row(page, "explore.top10", Path + "?list=top", [.. _trending.Take(Top)], (t, at) => Card(t, mixed, at + 1), (t, at) => Item(t, mixed, at + 1));
+        Row(page, "explore.watchlist", "/favorites", _watchlist, (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)),
+            (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)));
+        Row(page, "explore.recent", _kind is null ? MyLibraryPage.Path : MyLibraryPage.Path + "/" + _kind.Key, _recent,
+            (x, _) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)), (x, _) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x)));
+        Row(page, "explore.trending", Path + "?list=trend", [.. _trending.Take(RowLength)], (t, _) => Card(t, mixed), (t, _) => Item(t, mixed));
+    }
+
+    private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
+
+    private void Row<T>(PageBody page, string titleKey, string? allHref, IReadOnlyList<T> titles, Func<T, int, MediaCard> card, Func<T, int, MediaItem> item)
+    {
+        if (titles.Count == 0) return;
+        if (_list) page.Add(new MediaItemList([.. titles.Take(4).Select(item)]) { TitleKey = titleKey, AllHref = allHref });
+        else page.Add(new MediaRow([.. titles.Select(card)]) { TitleKey = titleKey, AllHref = allHref });
+    }
+
+    private MediaCard Card(DiscoverTitle t, bool mixed, int? rank = null)
+    {
+        var (href, state) = (MediaCards.DetailsHref(t.WorkId), _states.GetValueOrDefault(t.WorkId));
+        return t.Item is { } item ? MediaCards.Card(item, _texts, mixed, href, state, rank) : MediaCards.Card(t.Catalog!, t.Medium.Type, t.Medium.Subtype, _texts, mixed, href, state, rank);
+    }
+
+    private MediaItem Item(DiscoverTitle t, bool mixed, int? rank = null)
+    {
+        var (href, state) = (MediaCards.DetailsHref(t.WorkId), _states.GetValueOrDefault(t.WorkId));
+        return t.Item is { } item ? MediaCards.Item(item, _texts, mixed, href, state, rank) : MediaCards.Item(t.Catalog!, t.Medium.Type, t.Medium.Subtype, _texts, mixed, href, state, rank);
+    }
+
+    private MediaHero Hero(DiscoverTitle t)
+    {
+        var item = t.Item!;
+        var card = Card(t, false);
+        return new MediaHero(item.Title, "")
+        {
+            Compact = true, Image = MediaCards.Image(item.BackdropUrl), Poster = card.Image,
+            Rating = item.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
+            Facts = [.. new[] { card.Kind, card.Year }.OfType<string>()],
+            Primary = new LinkButton(MediaCards.DetailsHref(t.WorkId), "explore.details", true),
+        };
+    }
+}
+
+// the account, who it is, its profile, the two kinds of stored lists, what is started, the watchlist, the library and the state of the listed titles
+[Budget(Calls = 9, Trips = 30, Kb = 400)]
+[Page(Route, Base.Service.Permissions.Session)]
+public sealed class DiscoverPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverShelvesV1 readShelves, ReadDiscoverTasteV1 readTaste,
+    ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadWorkAvailabilityStatesV1 readStates, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readShelves, readTaste, readContinue, readWatchlist, readLibrary, readStates, catalog)
+{
+    public override ValueTask Load(PageContext c) => LoadKind(c, null);
+}
+
+[Budget(Calls = 9, Trips = 30, Kb = 400)]
+[Page(DiscoverBase.Route + "/{kind}", Base.Service.Permissions.Session)]
+public sealed class DiscoverKindPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverShelvesV1 readShelves, ReadDiscoverTasteV1 readTaste,
+    ReadContinueV1 readContinue, ReadWatchlistV1 readWatchlist, ReadLibraryV1 readLibrary, ReadWorkAvailabilityStatesV1 readStates, TextCatalog catalog)
+    : DiscoverBase(bridge, authentication, readProfile, readShelves, readTaste, readContinue, readWatchlist, readLibrary, readStates, catalog)
+{
+    public override ValueTask Load(PageContext c)
+    {
+        if (LibraryKind.All.FirstOrDefault(k => k.Key == c.Route("kind")) is { } kind) return LoadKind(c, kind);
+        c.Fail(Error.NotFound());
+        return ValueTask.CompletedTask;
+    }
+}
