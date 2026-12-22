@@ -11,7 +11,7 @@
 - `src/Jularr.Frontend`: host, pages, components, assets. `src/Jularr.Backend`: services, logic, SQL.
 - `src/Jularr.Workers`: background timers and queues. `src/Jularr.Integrations`: external providers.
 - `database`: frozen baseline and `migrations/`. `tests`: Backend tests and Playwright browser tests.
-- `clients/android`: phone and TV apps. `scripts`, `.github/workflows`: tooling and CI.
+- `clients/android`: phone and TV apps. `clients/apple`: iPhone and iPad app (SwiftUI, no packages). `scripts`, `.github/workflows`: tooling and CI.
 
 ## Commands
 
@@ -50,6 +50,8 @@ real files that play; it prints the address and sign-in, logs warnings to `~/.ca
 Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fresh copy of `eingerichtet`) or `scripts/walkthrough.sh <address>` and look at the pictures: screenshots of the main pages and every admin page at 375, 820 and 1440 px in light mode and at 375 and 1440 px in dark mode (files with `-dark`) in `~/.local/share/jularr-test/walkthrough/`, with console errors, failed requests, sideways scroll (and what sticks out) and load time per mode in `summary.md`. It stops with exit code 1 when the instance serves the maintenance or start-up page (HTTP 503), so a run never looks green when the app is not up.
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
+
+Apple (in `clients/apple`, Xcode 26): there is no Mac, so GitHub builds it (workflow `Apple`, branches `apple/**` and PRs that touch it). It runs the unit tests and takes pictures of every demo screen on an iPhone and an iPad simulator; they are in the run's artifact `pictures`. Demo data only shows with the launch argument `-demo <screen>` (`App/DemoLaunch.swift`).
 
 CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The required checks of `dev` are `test` and `authorship`; `test` is decided by one Backend run per head commit (`backend-pr.yml`, concurrency group per PR, a newer push cancels the older run). Adding `ci/full` starts a second run, `Backend (ci/full)` (`backend-full-label.yml`), that only calls the full regression. Its concurrency group in `backend.yml` includes the name of the calling workflow, so the label run and the full-regression job inside Backend never cancel each other and `test` is never left cancelled by a label; a failing test stays red. In `backend.yml` the smoke and shard jobs have `needs: build` (no polling for the artifact): they start only when the build is done and hold no runner while it waits in the queue; the `gate` still fails when the build, smoke or a shard is not `success`. Cost: a label added at once with opening the PR can run the full regression twice. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
