@@ -319,12 +319,13 @@ namespace Jularr.Backend.Data.Logic.AniList
     // A progress AniList confirmed.
     internal sealed class AniListPushedData : BaseData
     {
-        public AniListPushedData(long profileId, int mediaId, int progress, int progressVolumes, DateTime updatedAt)
+        public AniListPushedData(long profileId, int mediaId, int progress, int progressVolumes, bool isCompleted, DateTime updatedAt)
         {
             ProfileId = profileId;
             MediaId = mediaId;
             Progress = progress;
             ProgressVolumes = progressVolumes;
+            IsCompleted = isCompleted;
             UpdatedAt = updatedAt;
         }
 
@@ -339,6 +340,10 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.Progress))]
         public int ProgressVolumes { get; }
+
+        // The write completed the entry.
+        [DataField(typeof(AniListFields), nameof(AniListFields.IsCompleted))]
+        public bool IsCompleted { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.RequiredMoment))]
         public DateTime UpdatedAt { get; }
