@@ -34,8 +34,10 @@ public sealed class LogsPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.Contains("made_up_failure", body);
-        // the full message and the cause stand in the row's fold
-        Assert.Contains("IOException: made-up cause", body);
+        // the second line names the source and the cause; an error without words has a general title, its key and the whole cause stand in the fold
+        Assert.Contains("Aufgaben · IOException: made-up cause", body);
+        Assert.Contains("<strong>Mit einem Fehler ohne Beschreibung gescheitert</strong>", body);
+        Assert.DoesNotContain("<strong>made_up_failure", body);
         // the level and the source as chips; Application with the Diagnostics module (on by default)
         Assert.Contains("href=\"/maintenance/logs?level=error\"", body);
         Assert.Contains("href=\"/maintenance/logs?source=jobs\"", body);
@@ -71,7 +73,8 @@ public sealed class LogsPageTests
         // the helper asks in German
         var (_, de) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
         Assert.Contains("Ein Dienst hat beim letzten Gesundheitscheck nicht geantwortet.", de);
-        Assert.Contains("Geholt", de);
+        Assert.Contains("Aufgaben · Gesundheitsprüfung", de);
+        Assert.Contains("Medien · Geholt", de);
         Assert.DoesNotContain("health_degraded", de);
 
         using var client = app.GetTestClient();
