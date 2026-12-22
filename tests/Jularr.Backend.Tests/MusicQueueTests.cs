@@ -62,6 +62,36 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Queue_StartsAnArtist_ByTheAlbumsYear_AndAHiddenOrMissingArtistIsNone()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "Works" SET "ReleaseYear" = 2010 WHERE "Id" = 10;
+                UPDATE "Works" SET "ReleaseYear" = 2001 WHERE "Id" = 20;
+                INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position") VALUES (20, 1, 9, 1);
+                """);
+
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(artistId: 1));
+            var queue = await QueueAsync(host);
+            // The older album first; the song without a file is not queued.
+            Assert.AreEqual("201 101 102 103", Songs(queue));
+            Assert.AreEqual("2", await host.ScalarAsync("SELECT max(\"SourceId\")::text FROM \"PlayQueueItems\""));
+            await SendAsync(host, HttpMethod.Put, "/queue", new StartPlayQueueDataV1(artistId: 1, startWorkUnitId: 102, shuffle: true));
+            queue = await QueueAsync(host);
+            Assert.AreEqual(102L, queue.Items[0].Song.WorkUnitId);
+            CollectionAssert.AreEquivalent(new[] { 101L, 102L, 103L, 201L }, queue.Items.Select(item => item.Song.WorkUnitId).ToArray());
+
+            using var both = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(10, artistId: 1));
+            Assert.AreEqual(HttpStatusCode.BadRequest, both.StatusCode);
+            using var unknown = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(artistId: 99));
+            Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+            await host.Fixture.RunSqlAsync("""INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked") SELECT "Id", 6, TRUE FROM "Profiles" """);
+            using var blocked = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(artistId: 1));
+            Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
+        }
+
+        [TestMethod]
         public async Task CurrentSong_OfADeletedAlbum_IsNone_AndTheNextAddedOneTakesItsPlace()
         {
             using var storage = new TemporaryDirectory();
