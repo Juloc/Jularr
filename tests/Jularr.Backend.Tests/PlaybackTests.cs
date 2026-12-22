@@ -389,6 +389,54 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        // The chosen track, its channels, the device's codecs and channels, then what a conversion does with the sound.
+        [DataRow("ac3", 6, "ac3", 6, false, true, "aac", 2)]
+        [DataRow("eac3", 6, "ac3,eac3", 8, false, true, "aac", 2)]
+        [DataRow("eac3", 8, "ac3,eac3", 6, false, false, "ac3", 6)]
+        [DataRow("dts", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("truehd", 8, "ac3", 8, false, false, "ac3", 6)]
+        [DataRow("dts", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("dts", 6, "ac3", 4, false, false, "ac3", 4)]
+        [DataRow("aac", 6, "", 6, false, true, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("aac", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("ac3", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("dts", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("ac3", 6, "ac3", 6, true, false, "ac3", 6)]
+        [DataRow("aac", 6, "", 6, true, false, "aac", 6)]
+        // Without the field, or with two, everything is as before.
+        [DataRow("ac3", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("dts", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 2, false, true, "aac", 2)]
+        public void Plan_SurroundSound_StaysForADeviceThatTakesIt(string codec, int channels, string deviceCodecs, int maxChannels, bool synced, bool copied, string encoder, int encodedChannels)
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, "h264", true), new PlaybackTrackData(1, MediaTrackType.Audio, "aac", true, channels: 2),
+                new PlaybackTrackData(2, MediaTrackType.Audio, codec, false, channels: channels) };
+            var codecs = Hls.AudioCodecs.Concat(deviceCodecs.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
+            var conversion = PlaybackLogic.PlanConversion(tracks, Hls.Containers.ToHashSet(), Hls.VideoCodecs.ToHashSet(), codecs, 2, maxAudioChannels: maxChannels, synced: synced)!;
+            Assert.AreEqual(copied, conversion.CopyAudio);
+            Assert.AreEqual(encoder, conversion.AudioEncoder);
+            Assert.AreEqual(encodedChannels, conversion.AudioChannels);
+            Assert.AreEqual(copied ? PlaybackModeType.Remux : PlaybackModeType.Transcode, conversion.PlaybackModeTypeId);
+            int? rate = copied ? null : encodedChannels <= 2 ? 192 : encoder == "ac3" ? 640 : 448;
+            Assert.AreEqual(rate, conversion.AudioKilobits);
+        }
+
+        [TestMethod]
+        public void Subtitle_DrawingsAreNotShownAsWords()
+        {
+            // What FFmpeg makes of an ASS file: a drawing alone, words, a drawing before words, a drawing in tags and one on its own line.
+            const string vtt = "WEBVTT\n\n00:01.000 --> 00:05.000\nm -120 -100 l 2080 -100 2080 1260 -120 1260\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n"
+                + "00:06.000 --> 00:08.000\nm 0 0 b 1.5 2 3 4 5 6Hallo\nWelt\n\n00:09.000 --> 00:10.000\n<i>m 0 0 l 5 5</i>\n\n00:11.000 --> 00:12.000\nm 0 0 l 5 5 c\nEnde\n";
+            Assert.AreEqual(
+                "WEBVTT\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n00:06.000 --> 00:08.000\nHallo\nWelt\n\n00:11.000 --> 00:12.000\nEnde\n",
+                PlaybackTracks.WithoutDrawings(vtt));
+
+            const string words = "WEBVTT\n\n00:01.000 --> 00:02.000\nIch bin 5 m 20 groß, 100 m 10 5 Sekunden\n";
+            Assert.AreEqual(words, PlaybackTracks.WithoutDrawings(words));
+        }
+
+        [TestMethod]
         public void Tracks_SidecarNamesAndSubRip_BecomeLanguagesAndWebVtt()
         {
             Assert.AreEqual(("de", true), PlaybackTracks.Describe("Film (2001)/Film.de.forced.srt"));
@@ -939,6 +987,7 @@ namespace Jularr.Backend.Tests
             var fonts = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!;
             Assert.AreEqual(1, fonts.Count);
             Assert.AreEqual("Lettering.ttf", fonts[0].Name);
+            Assert.AreEqual((fonts[0].Key, (long)fontBytes.Length), (fonts[0].Index, fonts[0].SizeBytes));
             using var bytes = await host.SendAsync(HttpMethod.Get, route + "/" + fonts[0].Key);
             Assert.AreEqual(HttpStatusCode.OK, bytes.StatusCode);
             CollectionAssert.AreEqual(fontBytes, await bytes.Content.ReadAsByteArrayAsync());

@@ -16,8 +16,8 @@ namespace Jularr.Integrations.Logic.Media
         public const int MaximumBytes = 20 * 1024 * 1024;
         private const int MaximumRedirects = 4;
 
-        // The hosts of the image servers behind the metadata providers; the Internet Archive serves Open Library's and the Cover Art Archive's covers; TheTVDB's images come from artworks.thetvdb.com.
-        private static readonly string[] ProviderHosts = ["tmdb.org", "coverartarchive.org", "openlibrary.org", "archive.org", "anilist.co", "anili.st", "igdb.com", "thetvdb.com"];
+        // The hosts of the image servers behind the metadata providers; the Internet Archive serves Open Library's and the Cover Art Archive's covers; TheTVDB's images come from artworks.thetvdb.com; artist pictures come from Wikimedia.
+        private static readonly string[] ProviderHosts = ["tmdb.org", "coverartarchive.org", "openlibrary.org", "archive.org", "anilist.co", "anili.st", "igdb.com", "thetvdb.com", "upload.wikimedia.org", "thumb.wikimedia.org"];
 
         // The providers whose image servers an address belongs to (the keys of the Providers table). The Internet Archive serves the covers of two providers, so an
         // address there belongs to both: it goes through the tunnel when either one chose VPN. An address of no provider belongs to none.
@@ -29,7 +29,7 @@ namespace Jularr.Integrations.Logic.Media
             if (On("thetvdb.com")) return ["tvdb"];
             if (On("anilist.co") || On("anili.st")) return ["anilist"];
             if (On("igdb.com")) return ["igdb"];
-            if (On("coverartarchive.org")) return ["musicbrainz"];
+            if (On("coverartarchive.org") || On("upload.wikimedia.org") || On("thumb.wikimedia.org")) return ["musicbrainz"];
             if (On("openlibrary.org")) return ["openlibrary"];
             return On("archive.org") ? ["openlibrary", "musicbrainz"] : [];
         }

@@ -1871,6 +1871,24 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0099_subtitle_memory.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleSync" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleChoice" """));
+        }
+
+        [TestMethod]
         public async Task VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

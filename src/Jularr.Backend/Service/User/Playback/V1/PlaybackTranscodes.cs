@@ -32,6 +32,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
         public bool HasPriority { get; init; }
         public TranscodeEncoding? Encoding { get; init; }
 
+        // The encoder and channels of converted audio.
+        public string AudioEncoder { get; init; } = "aac";
+        public int AudioChannels { get; init; } = 2;
+
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds, and plays this many times as fast.
         public int AudioOffsetMs { get; init; }
         public decimal AudioTempo { get; init; } = 1m;
@@ -235,6 +239,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 job.Source.CopyVideo, job.Source.CopyAudio, encoding.VideoArguments, encoding.HardwareArguments)
             {
                 AudioKilobits = job.Source.AudioKilobits ?? 192,
+                AudioEncoder = job.Source.AudioEncoder,
+                AudioChannels = job.Source.AudioChannels,
                 AudioOffsetMs = job.Source.AudioOffsetMs,
                 AudioTempo = job.Source.AudioTempo,
                 MaxHeight = job.Source.MaxHeight,
