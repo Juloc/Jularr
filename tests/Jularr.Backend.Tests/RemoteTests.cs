@@ -142,12 +142,19 @@ namespace Jularr.Backend.Tests
             using var revoked = await host.SendAsync(HttpMethod.Get, Tvs);
             Assert.AreEqual(HttpStatusCode.Unauthorized, revoked.StatusCode);
 
-            // An expired TV session takes nothing and reports nothing.
+            // A TV session that expires while it waits is noticed by the next look and ends the wait.
+            var waiting = host.SendAsAppAsync(HttpMethod.Post, "/api/v1/remote/next", tvToken, new RemoteNextDataV1(true, 25));
+            await Task.Delay(500);
             await host.Fixture.RunSqlAsync("UPDATE \"AccountSessions\" SET \"CreatedAt\" = now() - interval '2 days', \"ExpiresAt\" = now() - interval '1 second' WHERE \"DevicePlatform\" = 'AndroidTV'");
+            using var ended = await waiting;
+            Assert.AreEqual(HttpStatusCode.Unauthorized, ended.StatusCode);
+
+            // Afterwards its token takes and reports nothing (a write without a valid token is refused like any foreign post).
             using var next = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/remote/next", tvToken, new RemoteNextDataV1(true, 0));
-            Assert.AreEqual(HttpStatusCode.Unauthorized, next.StatusCode);
+            Assert.IsFalse(next.IsSuccessStatusCode);
             using var report = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/remote/state", tvToken, Player("x"));
-            Assert.AreEqual(HttpStatusCode.Unauthorized, report.StatusCode);
+            Assert.IsFalse(report.IsSuccessStatusCode);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackRemoteTvs\" WHERE \"State\" IS NOT NULL"));
         }
 
         [TestMethod]
