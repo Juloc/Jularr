@@ -152,9 +152,10 @@ namespace Jularr.Backend.Tests
             using var storage = new TemporaryDirectory();
             await using var host = await MusicQueueTests.CreateAsync(storage.Path);
             var id = await CreateAsync(host, "Long");
-            // 4999 songs with a file in the playlist, two more outside it.
+            // 4999 songs with a file in the playlist, two more outside it. Without ANALYZE the foreign keys to the new songs are checked by reading the whole album for each one.
             await host.Fixture.RunSqlAsync($"""
                 INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") SELECT 1000 + n, 10, 5, 10 + n FROM generate_series(1, 5001) AS n;
+                ANALYZE "WorkUnits";
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT 1000 + n, 10, 1, 1000 + n, 2 FROM generate_series(1, 5001) AS n;
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId")
                 SELECT "LibraryRootId", 'many-' || n, 5, now(), now(), 1000 + n FROM "StoredFiles", generate_series(1, 5001) AS n WHERE "MediaAssetId" = 1;
