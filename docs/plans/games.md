@@ -15,15 +15,15 @@ The state below was read from the code, not from running it.
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
 | Pages on base | `/games/files` (a table; "Play" leads to the old host). Discover, library, details and the play screen exist on the old host only. |
 | Missing for a player | "Continue" never shows a game, no way to mark one as finished, no region or revision to tell two files apart, no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
-| Missing for the admin | Platform when assigning a file, import by hand, sets of several files, BIOS files, patches. |
+| Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
 
 ## Traps to repair first
 
 1. **Saves mix between people.** Every person in one browser shares EmulatorJS's save folder. A person who starts a game for the first time goes on with the save of whoever played before, and it is stored as their own.
-2. **Saves vanish with the file.** A save hangs on the file's asset. Taking a file off its game to correct a match, deleting a missing file, or removing and adding the library again deletes every person's saves of it. A file renamed outside Jularr leaves its saves behind.
-3. **The last save wins.** An older save sent by a second device overwrites a newer one, and there is no earlier version to go back to.
+2. **Saves vanish with the file.** Repaired (B2): a save is kept when its file, asset, game or library folder goes, and is found again when the same ROM comes back (see Model).
+3. **The last save wins.** Repaired on the server (B3): a write names the revision it was made from, an older one is kept beside the current save, and earlier versions stay. The old player sends no revision, so its writes still become current; the new play page has to send it and ask the person.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
-5. **A game download that needs a person cannot be settled.** The import by hand accepts only videos and books, so a game always ends in an error. A PC game made of `setup.exe` and `.bin`, or a loose Mega Drive `.md`, is not placed by itself either.
+5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
 6. **Sets of files fall apart.** Of two discs only the larger becomes the game; of `.cue` and `.bin` only the `.cue` is known, and deleting it leaves the rest on the disk.
 7. **Games named by their file stay bare.** They never get a cover, a year or a description, and cannot be requested, because nobody looks them up at IGDB afterwards.
 8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
@@ -33,7 +33,9 @@ The state below was read from the code, not from running it.
 
 - **Game:** the work, as today. **Release:** the work's version with its platform; new: region and revision, read from the verified name, else from the file name, so two files of one game can be told apart.
 - **File set:** a release has one or more files in order (disc 1, disc 2; `.cue` with its `.bin`). It is started, moved, renamed and deleted as one.
-- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again. The last versions are kept, and a save names the version it was made from: two devices that both went on leave both versions, and the person chooses.
+- **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again: the save linked to the asset, else one of the same platform and hash, else one of the same platform and file name where a hash is unknown, the game is the same or gone, and the save's own file is gone. The person's saves of one ROM are one set of entries:
+  - Save memory: one current entry with a revision, and the newest 10 earlier versions. An overwrite keeps the replaced content when the newest kept version is older than 10 minutes. A write that names an older revision leaves the current one and is kept as a version; the person can make any version current, and the replaced one is kept.
+  - Save states: one automatic state that is replaced, and up to 30 others with name and picture (PNG, at most 512 KiB), which only the person removes.
 - **Play session:** person, release, start and length. "Continue", "recently played" and the statistics per period come from it. Finished is set by the person.
 - **System:** the one list `GameRomMatching.Systems` says name, file types, emulator and, later, needed BIOS files. No separate runtime registry (#800): there is one runtime, and a second one would be the time to add it.
 - **BIOS files:** given by the admin, checked by hash, kept outside the libraries. Jularr never searches or downloads them.
@@ -45,10 +47,10 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | | Slice | Page |
 | --- | --- | --- |
 | B1 | Saves per person in a shared browser (trap 1) | no |
-| B2 | Saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
-| B3 | Earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
+| B2 | Built: saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
+| B3 | Built: earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
 | B4 | The platform follows the file; region and revision per release; a renamed ROM is known again by its hash (trap 4) | no |
-| A1 | Import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5) | no |
+| A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
@@ -94,8 +96,8 @@ What the frame needs:
 
 | | Slice | Page |
 | --- | --- | --- |
-| P1 | Saves hang on person, game, platform and ROM (B2) | no |
-| P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
+| P1 | Built: saves hang on person, game, platform and ROM (B2) | no |
+| P2 | Built: several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
 | P3 | `/emulator` and the frame on the new host, tried with generated test ROMs (built, see below) | no |
 | P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
 | P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |

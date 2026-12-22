@@ -6124,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Un perfil guarda como máximo 200 marcadores por libro."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Un juego conserva como máximo 30 estados guardados. Elimina uno primero."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Estas unidades ya pertenecen a otra sección."

@@ -220,18 +220,18 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            var extensions = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
-            // An .m4b a music library took before stays; a new one is left alone.
-            var audiobooks = root.MediaTypeId == MediaType.Music ? await ReadStoredAudiobookFilesAsync(root.Id) : [];
-            if (audiobooks.Count > 0)
-            {
-                extensions = extensions.Append(".m4b").ToHashSet();
-            }
-
+            // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
+            var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
+            var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
+            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
-                if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath)
-                    || root.MediaTypeId == MediaType.Music && LibraryFileTypes.Extension(file.RelativePath) == ".m4b" && !audiobooks.Contains(file.RelativePath))
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                {
+                    continue;
+                }
+
+                if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath))
                 {
                     continue;
                 }
@@ -322,7 +322,8 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return new UpdateResult(true);
         }
 
-        private async Task<HashSet<string>> ReadStoredAudiobookFilesAsync(long libraryRootId)
+        // The root's assigned files whose names the scan would pass by.
+        private async Task<HashSet<string>> ReadHeldPathsAsync(long libraryRootId, IReadOnlySet<string> scanned)
         {
             var files = await Context.ExecuteBatchAsync((ctx, ct) =>
             {
@@ -338,14 +339,13 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     FROM
                         "StoredFiles" AS file
                     WHERE
-                        file."LibraryRootId" = @LibraryRootId
-                        AND file."Id" > @AfterId
-                        AND file."RelativePath" ~* '\.m4b$';
+                        file."LibraryRootId" = @Id
+                        AND file."MediaAssetId" IS NOT NULL;
                     """;
-                sql.Parameters.Add(new StoredFileCursorData(libraryRootId, 0));
+                sql.Parameters.Add(new LibraryRootIdData(libraryRootId));
                 return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
             }, CancellationToken);
-            return files.Select(file => file.RelativePath).ToHashSet(StringComparer.Ordinal);
+            return files.Select(file => file.RelativePath).Where(path => !scanned.Contains(LibraryFileTypes.Extension(path))).ToHashSet(StringComparer.Ordinal);
         }
 
         private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
