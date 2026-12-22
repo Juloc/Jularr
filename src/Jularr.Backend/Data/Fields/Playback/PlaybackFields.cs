@@ -10,6 +10,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly EnumField ProgressPositionTypeId = new(typeof(ProgressPositionType));
         public static readonly LongField PositionMs = new() { Minimum = 0, Maximum = 864_000_000 };
         public static readonly LongField DurationMs = new() { Minimum = 1, Maximum = 864_000_000, Required = false };
+        // A part of an audiobook, and how many it has.
+        public static readonly IntField PartNumber = new() { Minimum = 1, Maximum = 1_000_000, Required = false };
         public static readonly IntField SegmentIndex = new() { Minimum = 0, Maximum = 1_000_000 };
         public static readonly BoolField IsEnded = new();
         public static readonly BoolField IsCompleted = new();
@@ -34,6 +36,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly BoolField IsReduced = new();
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds.
         public static readonly IntField AudioOffsetMs = new() { Minimum = -10_000, Maximum = 10_000 };
+        // The audio plays this many times as fast as the file says: it runs a little faster or slower than the picture, such as a PAL track (25 fps) on a 23.976 fps video.
+        public static readonly DecimalField AudioTempo = new() { Minimum = 0.90m, Maximum = 1.10m, Scale = 6 };
         // The Info pane: what a conversion does with the video and the audio.
         public static readonly BoolField CopyVideo = new() { Required = false };
         public static readonly BoolField CopyAudio = new() { Required = false };
