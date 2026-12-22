@@ -309,12 +309,12 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
 }
 
 /// <summary>The favourites of every medium in one mixed grid.</summary>
-[Page(Path, Permissions.Session, MaxBody = 16384), Budget(Trips = 5)]
+[Page(Path, Permissions.Session, MaxBody = 16384), Budget(Trips = 10)]
 public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update,
     AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist) : FavoritesPageBase(bridge, read, collections, works, create, update, add, remove, watchlist);
 
 /// <summary>The favourites of one medium (<c>/favorites/filme</c>, <c>anime</c>, …: <see cref="LibraryKind"/>).</summary>
-[Page(Path + "/{kind}", Permissions.Session, MaxBody = 16384), Budget(Trips = 5)]
+[Page(Path + "/{kind}", Permissions.Session, MaxBody = 16384), Budget(Trips = 10)]
 public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadCollectionsV1 collections, ReadCollectionWorksV1 works, CreateCollectionV1 create, UpdateCollectionV1 update,
     AddCollectionWorkV1 add, RemoveCollectionWorkV1 remove, UpdateWatchlistV1 watchlist) : FavoritesPageBase(bridge, read, collections, works, create, update, add, remove, watchlist);
 
