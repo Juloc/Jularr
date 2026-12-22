@@ -9900,6 +9900,10 @@
    "Audiobook",
    "Hörbuch"
   ],
+  "work.edition.format.AudioPlay": [
+   "Audio play",
+   "Hörspiel"
+  ],
   "work.edition.format.Comic": [
    "Comic",
    "Comic"
@@ -14430,6 +14434,10 @@
   "details.editionFormat.Audiobook": [
    "Audiobook",
    "Hörbuch"
+  ],
+  "details.editionFormat.AudioPlay": [
+   "Audio play",
+   "Hörspiel"
   ],
   "details.editionFormat.Comic": [
    "Comic",
