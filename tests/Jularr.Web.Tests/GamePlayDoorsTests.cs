@@ -148,6 +148,9 @@ public sealed class GamePlayDoorsTests
 
         var (_, own) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Member.Session);
         Assert.Contains("data-start-state=\"" + id + "\"", own);
+        Assert.Contains("<b-back>", own);
+        Assert.Contains("href=\"/title/", own);
+        Assert.DoesNotContain("href=\"/games/files\"", own);
         var (status, foreign) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Admin.Session);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.DoesNotContain("data-start-state", foreign);

@@ -1,6 +1,12 @@
 /* The title page of a game (docs/plans/games.md, G1): only the layout around the kit's parts. Colours, radii and shadows are base's. */
 .game-title { display: flex; flex-direction: column; gap: var(--s5); }
 
+/* the summary stays on the darkened side of the picture, as in the approved picture */
+.game-title .media-hero .stack > p { max-width: 68ch; }
+
+/* base's heart is an outline until a page fills its area: filled while the game is on the watchlist (the button then posts 0) */
+.game-title form[action$="/watchlist"]:has(input[name="on"][value="0"]) .btn { --icon-area: currentColor; }
+
 /* the posts stand among the banner's buttons: the form is no box of its own, and its button looks like the others on the picture */
 .game-title .media-actions > form { display: contents; }
 .game-title .media-hero.has-image .media-actions > form > .btn { background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(14px); }

@@ -562,14 +562,15 @@ function start(root) {
     });
 
     // a link of the page or of the menu: keep first, then go
+    // before the link's own handlers (b-back goes back in the history): the game is kept first, then the same link is clicked again and does what it does
     document.addEventListener("click", event => {
         const link = event.target.closest?.("a[href]");
         if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target || link.hasAttribute("download")) return;
         const target = new URL(link.href, location.href);
         if (target.origin !== location.origin || link.getAttribute("href").startsWith("#") || !started || leaving) return;
         event.preventDefault();
-        Promise.race([leave(), new Promise(resolve => setTimeout(resolve, 8000))]).finally(() => { location.href = target.href; });
-    });
+        Promise.race([leave(), new Promise(resolve => setTimeout(resolve, 8000))]).finally(() => { link.click(); });
+    }, true);
 
     one("[data-volume]").addEventListener("input", event => frame.setVolume(event.target.value / 100));
     one("[data-volume]").addEventListener("change", focusGame);

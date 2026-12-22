@@ -49,7 +49,11 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         h.Open(Tag.Div); h.Class("play-main"u8);
 
         h.Open(Tag.Div); h.Class("play-head"u8);
-        new LinkButton("/games/files", "common.back", ButtonKind.Outline) { IconName = Ic.Left }.Write(ref h);
+        // back to the game's page; who came from there goes back in the history (b-back)
+        h.Use("c/MediaBack.js");
+        h.Open(Tag.BBack);
+        new LinkButton(TitlePage.Path + N(game.WorkId), "common.back", ButtonKind.Outline) { IconName = Ic.Left }.Write(ref h);
+        h.Close(Tag.BBack);
         h.Open(Tag.H1); h.Text(game.Title); h.Close(Tag.H1);
         h.Open(Tag.Span); h.Class("play-sub"u8);
         h.Text(system.Name);
