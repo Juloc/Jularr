@@ -15,7 +15,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// The shared part of the favourites pages: the person's watchlist as one mixed grid (<see cref="FavoritesPage"/>, <c>/favorites</c>) or of one medium (<see cref="FavoritesKindPage"/>, <c>/favorites/{kind}</c>, the kind is the lower-case name of the
-/// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, an endless list by the base pager), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished),
+/// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, an endless list by the base pager), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
 /// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The heart of a card is the door <see cref="FavoriteHeartPage"/>. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
 public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read) : Page
@@ -39,7 +39,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     private int _number = 1;
     private int? _step;
     private bool _off, _more, _list;
-    private string _sort = "recent", _progress = "", _here = Path;
+    private string _sort = "recent", _progress = "", _q = "", _here = Path;
     private IReadOnlyList<LibraryItemV1> _items = [];
 
     /// <summary>The kind as it stands in the address: the lower-case name of the medium.</summary>
@@ -54,10 +54,11 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     }
 
     /// <summary>The address of the list: the kind's path and only what differs from the defaults.</summary>
-    public static string Address(MediaType? kind, string sort = "recent", string progress = "", bool list = false, int? size = null, int page = 1)
+    public static string Address(MediaType? kind, string sort = "recent", string progress = "", bool list = false, int? size = null, int page = 1, string q = "")
     {
         var path = kind is { } type ? Path + "/" + Slug(type) : Path;
         var query = new List<string>();
+        if (q.Length > 0) query.Add("q=" + Uri.EscapeDataString(q));
         if (sort != "recent") query.Add("sort=" + sort);
         if (progress.Length > 0) query.Add("progress=" + progress);
         if (list) query.Add("view=list");
@@ -79,6 +80,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         _sort = Sorts.FirstOrDefault(x => x.Slug == c.Query("sort")).Slug ?? "recent";
         _progress = Progresses.FirstOrDefault(x => x.Slug == c.Query("progress")).Slug ?? "";
         _list = c.Query("view") == "list";
+        _q = (c.Query("q") ?? "").Trim() is { Length: > 0 and <= 200 } q && !q.Any(char.IsControl) ? q : "";
         _step = MediaView.ReadSize(c.Query("size"));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
@@ -87,7 +89,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             var sort = Sorts.First(x => x.Slug == _sort).Sort;
             ProgressStateType? state = _progress.Length == 0 ? null : Progresses.First(x => x.Slug == _progress).State;
             var result = await read.ExecuteAsync<PageResult<LibraryItemV1>>(
-                new ReadWatchlistParametersV1(_number, PageSize, _kind is { } type ? [type] : null, null, null, null, state, sort), c.Ct);
+                new ReadWatchlistParametersV1(_number, PageSize, _kind is { } type ? [type] : null, null, null, null, state, sort, _q.Length > 0 ? _q : null), c.Ct);
             _items = result.Items;
             _more = result.Items.Count == PageSize;
         }
@@ -101,7 +103,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         page.WithoutHead().Add(new El(Tag.H1, new T("favorites.title")).Class("sr-only"));
         if (_off) { page.Add(new EmptyState("heart", "favorites.off", "favorites.off_text")); return; }
         var kind = _kind;
-        string To(MediaType? k) => Address(k, _sort, _progress, _list, _step);
+        string To(MediaType? k) => Address(k, _sort, _progress, _list, _step, q: _q);
         page.TopBarSlot(new Compose((ref Html h) =>
         {
             var current = h.Plain(kind is { } shown ? DownloadViews.CategoryKey(shown) : "favorites.all");
@@ -115,35 +117,38 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         if (_sort != "recent") keep.Add(("sort", _sort));
         if (_progress.Length > 0) keep.Add(("progress", _progress));
         if (_list) keep.Add(("view", "list"));
+        if (_step is { } kept) keep.Add(("size", kept.ToString(CultureInfo.InvariantCulture)));
         const string sheet = "favorites-filter";
         page.Add(new MediaListBar(action, "favorites.lists", new NavLink(Address(kind), "favorites.all", true))
         {
             Keep = keep,
             FilterHref = FilterSheet.Opener(sheet),
             FilterCount = _progress.Length > 0 ? 1 : 0,
-            SortFields = [.. Sorts.Select(x => new MediaSortField(x.Key, Address(kind, x.Slug, _progress, _list, _step), x.Slug == _sort))],
-            View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _step, Address(kind, _sort, _progress, false, _step), Address(kind, _sort, _progress, true, _step)),
+            SortFields = [.. Sorts.Select(x => new MediaSortField(x.Key, Address(kind, x.Slug, _progress, _list, _step, q: _q), x.Slug == _sort))],
+            View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _step, Address(kind, _sort, _progress, false, _step, q: _q), Address(kind, _sort, _progress, true, _step, q: _q)),
+            Query = _q,
         });
         var filterKeep = new List<(string, string)>();
         if (_sort != "recent") filterKeep.Add(("sort", _sort));
         if (_list) filterKeep.Add(("view", "list"));
         if (_step is { } step) filterKeep.Add(("size", step.ToString(CultureInfo.InvariantCulture)));
+        if (_q.Length > 0) filterKeep.Add(("q", _q));
         page.Add(new FilterSheet(sheet, "favorites.filter.title", action,
             new FilterGroup("progress", "favorites.filter.progress", [.. Progresses.Select(x => new FilterOption(x.Slug, x.Key, x.Slug == _progress))], AnyKey: "favorites.filter.any"))
         {
             Keep = filterKeep,
-            ResetHref = Address(kind, _sort, "", _list, _step),
+            ResetHref = Address(kind, _sort, "", _list, _step, q: _q),
         });
 
         if (_items.Count == 0)
         {
-            page.Add(_progress.Length > 0
+            page.Add(_progress.Length > 0 || _q.Length > 0
                 ? new EmptyState("heart", "favorites.no_match", "favorites.no_match_text", Address(kind, _sort, "", _list, _step), "favorites.filter.reset", Ic.Refresh)
                 : new EmptyState("heart", "favorites.empty", "favorites.empty_text", "/discover", "favorites.discover", Ic.Search));
             return;
         }
         page.Add(new Grid(_items, kind is null, _list, _step, _here));
-        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1) : null));
+        page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q) : null));
     }
 
     // the cards need the texts, which exist only while writing
@@ -193,8 +198,10 @@ public sealed class FavoriteHeartPage(BaseSessionBridge bridge, UpdateWatchlistV
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
-        var liked = form.Get(MediaHeart.Field) is { } sent ? sent == "true" : c.Query(MediaHeart.Field) == "true";
-        var back = Back(form.Get("back") ?? c.Query("back"));
+        // the undo of the toast posts no fields (a field not sent is empty): then both come from the address
+        string Sent(string name) => form.Get(name) is { Length: > 0 } value ? value : c.Query(name) ?? "";
+        var liked = Sent(MediaHeart.Field) == "true";
+        var back = Back(Sent("back"));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
         try { await update.ExecuteAsync<UpdateResult>(new WorkParametersV1(id), new UpdateWatchlistDataV1(liked), c.Ct); }

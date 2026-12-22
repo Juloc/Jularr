@@ -13,6 +13,7 @@ public sealed class FavoritesPagesTests
     private const string Seed = """
         UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Library';
         INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleaseYear") VALUES (801, 1, 'A Made-Up Film', 2019);
+        INSERT INTO "WorkTitles" ("WorkId", "Title", "IsManual") VALUES (801, 'A Made-Up Film', TRUE);
         """;
 
     [Fact]
@@ -72,7 +73,7 @@ public sealed class FavoritesPagesTests
         var removed = await PostAsync(app, "/favorites/heart/801", member, ("liked", "false"), ("back", "//evil.example"));
         Assert.Equal("/favorites", removed.Location);
         Assert.Contains("favorites.removed", removed.Cookies);
-        Assert.Contains("/favorites/heart/801?liked=true&back=/favorites", removed.Cookies);
+        Assert.Contains("/favorites/heart/801?liked=true&back=/favorites", Uri.UnescapeDataString(removed.Cookies));     // the back is escaped inside the link
         Assert.Contains("favorites.undo", removed.Cookies);
         Assert.Contains("|post", removed.Cookies);
         Assert.Equal("0", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
@@ -80,6 +81,12 @@ public sealed class FavoritesPagesTests
         // the undo: no form field, the query says liked=true
         var undone = await PostAsync(app, "/favorites/heart/801?liked=true&back=https%3A%2F%2Fexample.com", member);
         Assert.Equal("/favorites", undone.Location);
+        Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
+
+        // the undo goes back to the list it came from
+        await PostAsync(app, "/favorites/heart/801", member, ("liked", "false"));
+        var back = await PostAsync(app, "/favorites/heart/801?liked=true&back=%2Ffavorites%2Fmovie%3Fsort%3Dtitle", member);
+        Assert.Equal("/favorites/movie?sort=title", back.Location);
         Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
         await app.StopAsync();
     }
@@ -104,6 +111,11 @@ public sealed class FavoritesPagesTests
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/favorites", member);
         Assert.Contains("A Made-Up Film", list);
         Assert.Contains("/favorites/heart/801", list);
+        var (_, found) = await DownloadsPageTests.GetAsync(app, "/favorites?q=made-up", member);
+        Assert.Contains("A Made-Up Film", found);
+        var (_, missed) = await DownloadsPageTests.GetAsync(app, "/favorites?q=50%25_off", member);
+        Assert.DoesNotContain("A Made-Up Film", missed);
+        Assert.Contains("Keine Treffer", missed);
         var (_, none) = await DownloadsPageTests.GetAsync(app, "/favorites?progress=finished", member);
         Assert.Contains("Keine Treffer", none);
         Assert.Contains("Filter zurücksetzen", none);
