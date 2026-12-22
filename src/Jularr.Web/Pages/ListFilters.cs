@@ -9,7 +9,7 @@ internal static class ListFilters
     public static string[] Chosen(PageContext c, string name, IEnumerable<string> offered)
     {
         var given = c.QueryAll(name);
-        return given.Length == 0 ? [] : [.. offered.Where(given.Contains)];
+        return given.Length == 0 ? [] : [.. offered.Where(x => given.Contains(x))];
     }
 
     /// <summary>The address of <paramref name="path"/> with these names and values, a name once per value; a value that is null or empty is left out.</summary>
