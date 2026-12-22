@@ -1,0 +1,184 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Base.Service;
+using Jularr.Web.Game;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+
+namespace Jularr.Web.Tests;
+
+public sealed class GamePlayDoorsTests
+{
+    private const long Asset = 1;
+    private const string Root = "/api/v1/games/assets/1";
+
+    // one Game Boy Advance game with a file, seen by every profile; the file itself is never opened here
+    private const string Game = """
+        UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('Library', 'Emulation');
+        INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleaseYear") VALUES (501, 7, 'Example Quest', 2002);
+        INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (1, 501);
+        INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 501, 1);
+        INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 501, 1, 5);
+        INSERT INTO "GamePlatforms" ("Id", "Name", "IgdbId") VALUES (11, 'Game Boy Advance', 24);
+        INSERT INTO "GameReleases" ("WorkVersionId", "GamePlatformId") VALUES (1, 11);
+        INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'media', 3, '/media', FALSE);
+        INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Games', 7, 1, 'Games');
+        INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "Sha1")
+            VALUES (1, 'Example Quest (USA).gba', 4, now(), 1, now(), repeat('a', 40));
+        """;
+
+    private const string HideFromMember = """
+        INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked")
+        SELECT profile."ProfileId", 7, TRUE FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich'
+        """;
+
+    private sealed record Person(string Session, string Token);
+
+    private sealed class Host : IAsyncDisposable
+    {
+        public TestDatabase Db { get; private set; } = null!;
+        public WebApplication App { get; private set; } = null!;
+        public Person Admin { get; private set; } = null!;
+        public Person Member { get; private set; } = null!;
+
+        public static async Task<Host> StartAsync()
+        {
+            var host = new Host { Db = await TestDatabase.CreateAsync() };
+            await JularrSchema.InstallAsync(host.Db);
+            await host.Db.ExecAsync(Game);
+            host.App = await DownloadsPageTests.StartAsync(host.Db);
+            var (admin, member) = await DownloadsPageTests.PeopleAsync(host.App, host.Db);
+            await JularrSchema.ProfilesAsync(host.Db);
+            host.Admin = new(admin, await host.TokenAsync(admin));
+            host.Member = new(member, await host.TokenAsync(member));
+            return host;
+        }
+
+        // the form token of the session, as any page with a form carries it
+        private async Task<string> TokenAsync(string session)
+        {
+            var (_, body) = await DownloadsPageTests.GetAsync(App, Jularr.Web.Pages.PlaybackSettingsPage.Path, session);
+            var found = Regex.Match(body, "name=\"_token\" value=\"([^\"]+)\"");
+            Assert.True(found.Success, "no form token on the page");
+            return WebUtility.HtmlDecode(found.Groups[1].Value);
+        }
+
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, Person? who, byte[]? body = null, string? token = null, string origin = "http://localhost")
+        {
+            var client = App.GetTestClient();
+            var request = new HttpRequestMessage(method, path);
+            request.Headers.Host = "localhost";
+            if (who is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + who.Session);
+            if (method != HttpMethod.Get)
+            {
+                request.Headers.Add("Origin", origin);
+                if ((token ?? who?.Token) is { Length: > 0 } sent) request.Headers.Add(GamePlayDoors.TokenHeader, sent);
+                request.Content = new ByteArrayContent(body ?? []);
+            }
+
+            return await client.SendAsync(request);
+        }
+
+        public async Task<HttpStatusCode> StatusAsync(HttpMethod method, string path, Person? who, byte[]? body = null, string? token = null, string origin = "http://localhost")
+        {
+            using var response = await SendAsync(method, path, who, body, token, origin);
+            return response.StatusCode;
+        }
+
+        public async Task<long> CreateStateAsync(Person who, byte[] state)
+        {
+            using var response = await SendAsync(HttpMethod.Post, Root + "/states?picture=0", who, state);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return json.RootElement.GetProperty("entryId").GetInt64();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await App.DisposeAsync();
+            await Db.DisposeAsync();
+        }
+    }
+
+    private static IEnumerable<(HttpMethod Method, string Path)> Writes(long entry) =>
+    [
+        (HttpMethod.Put, Root + "/memory"),
+        (HttpMethod.Post, Root + "/states?picture=0"),
+        (HttpMethod.Put, Root + "/saves/entries/" + entry + "/name"),
+        (HttpMethod.Delete, Root + "/saves/entries/" + entry),
+        (HttpMethod.Post, Root + "/saves/entries/" + entry + "/current"),
+        (HttpMethod.Post, Root + "/play-time?seconds=60"),
+    ];
+
+    private static IEnumerable<string> Reads(long entry) =>
+        [Root + "/rom", Root + "/memory", Root + "/saves/entries/" + entry + "/data", Root + "/saves/entries/" + entry + "/picture"];
+
+    [Fact]
+    public async Task EveryDoorNeedsASessionAndEveryWriteTheTokenAndTheOwnPage()
+    {
+        await using var host = await Host.StartAsync();
+        var entry = await host.CreateStateAsync(host.Member, [1, 2, 3]);
+
+        foreach (var path in Reads(entry)) Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(HttpMethod.Get, path, null));
+        foreach (var (method, path) in Writes(entry))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, await host.StatusAsync(method, path, null, [1]));
+            Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(method, path, host.Member, [1], token: ""));
+            Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(method, path, host.Member, [1], token: host.Admin.Token));
+            Assert.Equal(HttpStatusCode.Forbidden, await host.StatusAsync(method, path, host.Member, [1], origin: "https://other.example.com"));
+        }
+    }
+
+    [Fact]
+    public async Task SaveMemoryGoesInAndOutAsBytesAndAnOlderRevisionDoesNotReplaceIt()
+    {
+        await using var host = await Host.StartAsync();
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Get, Root + "/memory", host.Member));
+
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory?basedOn=0", host.Member, [1, 0, 255]));
+        using var read = await host.SendAsync(HttpMethod.Get, Root + "/memory", host.Member);
+        Assert.Equal(new byte[] { 1, 0, 255 }, await read.Content.ReadAsByteArrayAsync());
+        Assert.True(read.Headers.CacheControl is { Private: true, NoStore: true });
+        var revision = Assert.Single(read.Headers.GetValues(GamePlayDoors.RevisionHeader));
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory?basedOn=" + revision, host.Member, [2]));
+
+        using var stale = await host.SendAsync(HttpMethod.Put, Root + "/memory?basedOn=" + revision, host.Member, [9]);
+        using var json = JsonDocument.Parse(await stale.Content.ReadAsStringAsync());
+        Assert.False(json.RootElement.GetProperty("isCurrent").GetBoolean());
+        using var after = await host.SendAsync(HttpMethod.Get, Root + "/memory", host.Member);
+        Assert.Equal(new byte[] { 2 }, await after.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task AnotherPersonsSaveAndAHiddenOrUnknownGameAreNotFound()
+    {
+        await using var host = await Host.StartAsync();
+        var entry = await host.CreateStateAsync(host.Admin, [1, 2, 3]);
+
+        // the member sees the game, but not the admin's entry
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, Root + "/saves/entries/" + entry + "/data", host.Member));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Put, Root + "/saves/entries/" + entry + "/name", host.Member, [65]));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Delete, Root + "/saves/entries/" + entry, host.Member));
+        Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Get, Root + "/saves/entries/" + entry + "/data", host.Admin));
+        Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, "/api/v1/games/assets/99/memory", host.Member));
+
+        var own = await host.CreateStateAsync(host.Member, [4]);
+        await host.Db.ExecAsync(HideFromMember);
+        foreach (var path in Reads(own)) Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(HttpMethod.Get, path, host.Member));
+        foreach (var (method, path) in Writes(own)) Assert.Equal(HttpStatusCode.NotFound, await host.StatusAsync(method, path, host.Member, path.Contains("/memory") || path.Contains("/states") || path.EndsWith("/name") ? [65] : []));
+    }
+
+    [Fact]
+    public async Task ContentOverTheBackendsLimitsIsRefused()
+    {
+        await using var host = await Host.StartAsync();
+        var memory = new byte[16 * 1024 * 1024 + 1];
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await host.StatusAsync(HttpMethod.Put, Root + "/memory", host.Member, memory));
+        const int picture = 512 * 1024 + 1;
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=" + picture, host.Member, new byte[picture + 1]));
+        Assert.Equal(HttpStatusCode.BadRequest, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=5", host.Member, [1]));
+        Assert.Equal(HttpStatusCode.BadRequest, await host.StatusAsync(HttpMethod.Post, Root + "/play-time?seconds=301", host.Member));
+        Assert.Equal(0L, Convert.ToInt64((await host.Db.ColumnAsync("SELECT count(*)::text FROM \"GameSaveEntries\""))[0]));
+    }
+}
