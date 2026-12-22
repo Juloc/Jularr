@@ -8,6 +8,7 @@ using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Backend.Service.Admin.Wanted.V1;
 using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
@@ -104,6 +105,60 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Feed_AsksForAudiobooks_OnlyWhileOneIsWishedFor()
+        {
+            using var storage = new TemporaryDirectory();
+            var sources = new FakeSources();
+            await using var host = await CreateAsync(storage, sources);
+            await host.Fixture.RunSqlAsync("""INSERT INTO "WantedItems" ("Id", "WorkId", "IsAudiobook", "IsPaused") VALUES (810, 10, FALSE, FALSE), (910, 10, TRUE, TRUE)""");
+
+            foreach (var expected in new[] { false, true })
+            {
+                sources.Categories.Clear();
+                await using (var scope = host.Services.CreateAsyncScope())
+                {
+                    await scope.ServiceProvider.GetRequiredService<SyncFeedsV1>().ExecuteAsync<UpdateResult>(new AcquisitionCycleParametersV1(), default);
+                }
+
+                Assert.IsTrue(sources.Categories.Count > 0);
+                Assert.AreEqual(expected, sources.Categories.Any(categories => categories.Contains("3030", StringComparison.Ordinal)), string.Join(" ", sources.Categories));
+                await host.Fixture.RunSqlAsync("""UPDATE "WantedItems" SET "IsPaused" = FALSE; DELETE FROM "FeedReleases" """);
+            }
+        }
+
+        [TestMethod]
+        public void Language_GermanAudiobookWords_SayGerman_UnlessALanguageIsNamed()
+        {
+            // The title is known in both languages, so it says nothing by itself.
+            var search = new BookSearch(false, new Dictionary<string, QualitySize>(), true) { WantsAudiobook = true, LanguageTitles = [("de", "Example Book"), ("en", "Example Book")] };
+            string Languages(string mark) => string.Join(',', BookReleaseJudge.Judge(["Example Book"], "Example Author",
+                new ReleaseOffer("Example Author - Example Book " + mark, 1, "Indexer", 10, mark, new Uri("https://indexer.example.test/" + Uri.EscapeDataString(mark)), null, 1, null, []) { IsAudiobook = true },
+                null, search).Languages);
+
+            foreach (var mark in new[] { "Hörbuch", "Hoerbuch MP3", "Ungekürzt M4B", "gekuerzt MP3", "Lesung", "gelesen von Example Reader", "Hörspiel" })
+            {
+                Assert.AreEqual("DE", Languages(mark), mark);
+            }
+
+            Assert.AreEqual("", Languages("M4B"));
+            Assert.AreEqual("EN", Languages("ENGLISH Ungekuerzt M4B"));
+        }
+
+        [TestMethod]
+        public async Task Monitoring_ABook_CanBeItsAudiobook_AMangaCannot()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage, new FakeSources());
+
+            using var book = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/10/monitoring?bookWantTypeId=2");
+            Assert.AreEqual(HttpStatusCode.OK, book.StatusCode, await book.Content.ReadAsStringAsync());
+            using var manga = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/12/monitoring?bookWantTypeId=2");
+            Assert.AreEqual(HttpStatusCode.BadRequest, manga.StatusCode, await manga.Content.ReadAsStringAsync());
+
+            Assert.AreEqual("10:t:f", await host.ScalarAsync("""SELECT string_agg("WorkId" || ':' || left("IsAudiobook"::text, 1) || ':' || left("IsPaused"::text, 1), ',') FROM "WantedItems" """));
+        }
+
+        [TestMethod]
         public void Feed_AnAudiobookEntry_MeetsOnlyAudiobookWishes()
         {
             FeedTargetData Target(long id, bool isAudiobook) => new(id, MediaType.Book, "Example Book", [], [], "Example Author", isAudiobook);
@@ -127,7 +182,7 @@ namespace Jularr.Backend.Tests
         private static async Task<long> ReadLocaleAsync(Host host) => (long)(await host.ScalarAsync("""SELECT "Id"::bigint FROM "UiLocales" WHERE "Locale" = 'de-DE'"""))!;
 
         // Three books without files (12 is a manga), one indexer and one client.
-        private static async Task<Host> CreateAsync(TemporaryDirectory storage, FakeSources sources)
+        internal static async Task<Host> CreateAsync(TemporaryDirectory storage, FakeSources sources, string? downloads = null)
         {
             var host = await LibraryTests.CreateHostAsync(storage.Path, services: services =>
             {
@@ -149,7 +204,7 @@ namespace Jularr.Backend.Tests
             foreach (var data in new[]
             {
                 new SaveAcquisitionConnectionDataV1("Indexer", AcquisitionConnectionType.Newznab, "https://indexer.example.test/", "indexer-key", true, 10, [], null, null, null),
-                new SaveAcquisitionConnectionDataV1("SAB", AcquisitionConnectionType.Sabnzbd, "https://sab.example.test", "client-key", true, 10, [], "books", "/downloads", storage.Path)
+                new SaveAcquisitionConnectionDataV1("SAB", AcquisitionConnectionType.Sabnzbd, "https://sab.example.test", "client-key", true, 10, [], "books", "/downloads", downloads ?? storage.Path)
             })
             {
                 using var created = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/acquisition/connections", data);
@@ -167,10 +222,11 @@ namespace Jularr.Backend.Tests
             await sql.CommitAsync();
         }
 
-        private sealed class FakeSources : HttpMessageHandler
+        internal sealed class FakeSources : HttpMessageHandler
         {
             public List<string> Grabbed { get; } = [];
             public List<string> Categories { get; } = [];
+            public string History { get; set; } = """{"history":{"slots":[]}}""";
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
@@ -201,7 +257,7 @@ namespace Jularr.Backend.Tests
                     case "queue":
                         return Json("""{"queue":{"paused":false,"slots":[]}}""");
                     case "history":
-                        return Json("""{"history":{"slots":[]}}""");
+                        return Json(History);
                     default:
                         return Json("""{"version":"4.5.0"}""");
                 }

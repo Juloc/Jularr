@@ -119,7 +119,7 @@ Slice 12, first part as built (the wish, search and judging; data and API, no pa
 
 - A plain book (no manga, no light novel) is wished for as e-book, audiobook or both (`bookWantTypeId` 1, 2, 3 on a request and on "monitor"; without it the e-book). Both make two wishes, `WantedItems.IsAudiobook`; each counts only its own kind of file, and the request completes when both are there.
 - A request asks only for the kinds no running request of the same profile and language asks for, so an approved request is never widened. Approval and limits apply as to any request.
-- Search and feed use category 3030 alone. M4B ranks first, then MP3, M4A and FLAC; "unabridged" gets points; "abridged" and audio plays (Hörspiel) wait for a person; e-book formats and their size limits do not apply.
+- Search and feed use category 3030 alone; the feed asks for it only while an audiobook wish is open. M4B ranks first, then MP3, M4A and FLAC; "unabridged" gets points; a release with German words of audiobooks (Hörbuch, Lesung, ungekürzt …) and no named language counts as German; "abridged" and audio plays (Hörspiel) wait for a person; e-book formats and their size limits do not apply.
 - Still open: the import of a finished audiobook download, narrators in the judging, LibriVox, any page.
 
 Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.

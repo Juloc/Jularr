@@ -56,6 +56,10 @@ namespace Jularr.Backend.Logic.Acquisition
         [GeneratedRegex(@"(?<![\p{L}])(?:h(?:ö|oe|o)rspiel|(?:audio|radio)[\s._-]?(?:play|drama))(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
         private static partial Regex AudioPlay();
 
+        // Words of German audiobook names: without a named language they say German.
+        [GeneratedRegex(@"(?<![\p{L}])(?:h(?:ö|oe)rbuch|h(?:ö|oe)rspiel|(?:un)?gek(?:ü|ue)rzte?|lesung|gelesen[\s._-]+von)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex GermanAudioWord();
+
         // A language code alone in brackets, as "(EN)".
         private static readonly Dictionary<string, string> LanguageTags = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -197,11 +201,12 @@ namespace Jularr.Backend.Logic.Acquisition
             var coverage = name.VolumeCount is { } count and > 1 ? new SelectionCoverage(1, 1, count - 1) : SelectionCoverage.Single;
             // A release that names no language is in the language its title is known in (an edition's title, a localized title, the original title).
             var titleOnly = wantsAudiobook ? string.Join(' ', ReleaseWords.Tokens(name.Title).Where(word => !AudioWords.Contains(word))) : name.Title;
-            var fromTitle = name.Languages.Count == 0 ? InferLanguages(titleOnly, author, search) : [];
+            var german = wantsAudiobook && name.Languages.Count == 0 && GermanAudioWord().IsMatch(offer.Title) && !titles.Any(title => GermanAudioWord().IsMatch(title));
+            var fromTitle = name.Languages.Count == 0 && !german ? InferLanguages(titleOnly, author, search) : [];
             return new ReleaseJudgement<BookIdentityMatch>(rejection is not null ? BookIdentityMatch.WrongKind
                 : identity.Confidence == IdentityConfidence.Ambiguous ? BookIdentityMatch.AmbiguousTitle : BookIdentityMatch.Matches, parsed, identity, coverage, null)
             {
-                Languages = fromTitle.Count > 0 ? fromTitle : name.Languages,
+                Languages = german ? ["DE"] : fromTitle.Count > 0 ? fromTitle : name.Languages,
                 LanguagesFromTitle = fromTitle.Count > 0,
                 Points = points,
                 Rejection = rejection ?? (automatic ? size : null),

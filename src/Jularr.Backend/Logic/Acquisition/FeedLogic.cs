@@ -70,6 +70,34 @@ namespace Jularr.Backend.Logic.Acquisition
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // Whether a wish for an audiobook waits for one: not paused and no audio of the book here.
+        public static async Task<bool> HasOpenAudiobookWishAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    wanted."Id" AS "WantedItemId"
+                FROM
+                    "WantedItems" AS wanted
+                WHERE
+                    wanted."IsAudiobook"
+                    AND NOT wanted."IsPaused"
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL
+                        WHERE
+                            asset."WorkId" = wanted."WorkId"
+                            AND asset."MediaAssetTypeId" = 2
+                    )
+                LIMIT 1;
+                """;
+            return await ctx.ReadSql.ReadOptionalAsync<WantedItemParameters>(sql, ct) is not null;
+        }
+
         public static Task<IReadOnlyList<FeedTargetData>> ReadFeedTargetsAsync(this LogicContext ctx, FeedTargetQueryData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
