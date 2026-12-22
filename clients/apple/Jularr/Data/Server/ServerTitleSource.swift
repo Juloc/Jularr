@@ -171,7 +171,7 @@ struct ServerTitleSource: TitleSource {
                 return (key, nil, true)
             }
         }
-        let all = pairs.compactMap { pair in
+        let all = pairs.compactMap { pair -> Feed? in
             let key = "\(pair.scope.slug):\(pair.type)"
             return known.first { $0.key == key } ?? answers.first { $0.key == key }?.feed
         }

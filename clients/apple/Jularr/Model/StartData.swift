@@ -158,9 +158,9 @@ enum StartRows {
     static func includes(_ title: Title, _ filter: TitleKind?) -> Bool {
         switch filter {
         case nil: true
-        case .anime: title.kind == .anime
-        case .series: !title.isMovie
-        case .movie: title.isMovie
+        case .anime?: title.kind == .anime
+        case .series?: !title.isMovie
+        case .movie?: title.isMovie
         }
     }
 
