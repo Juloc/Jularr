@@ -64,7 +64,7 @@ struct FilterSheet: View {
         return chosen + options.languages
     }
 
-    private func binding<Value>(_ part: WritableKeyPath<LibraryFilter, Value>) -> Binding<Value> {
+    private func binding<Value: Sendable>(_ part: WritableKeyPath<LibraryFilter, Value> & Sendable) -> Binding<Value> {
         Binding(get: { model.libraryFilter[keyPath: part] }, set: {
             var next = model.libraryFilter
             next[keyPath: part] = $0

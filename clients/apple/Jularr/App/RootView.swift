@@ -53,7 +53,7 @@ private struct DemoRootView: View {
         case .libraryEmpty: model.library.seed(none)
         case .watchlistEmpty: model.watchlist.seed(none)
         case .search: model.search.seed(recents: ["Frieren", "Dune"])
-        case .searchHits: model.search.seed(query: "de", results: DemoSource().searchResults("de", kind: nil))
+        case .searchHits: model.search.seed(query: "di", results: DemoSource().searchResults("di", kind: nil))
         case .searchNothing: model.search.seed(query: "qqq", results: SearchResults())
         default: break
         }
