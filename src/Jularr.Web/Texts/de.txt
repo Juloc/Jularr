@@ -2361,3 +2361,4 @@ mylibrary.empty = Noch nichts da
 mylibrary.empty_text = Titel erscheinen hier, sobald ihre Dateien da sind.
 mylibrary.none = Keine Treffer
 mylibrary.none_text = Kein Titel der Bibliothek passt zu dieser Suche.
+mylibrary.reset = Filter zurücksetzen
