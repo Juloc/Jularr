@@ -25,6 +25,9 @@ public sealed class WorksPageTests
         Assert.Contains("Another Made-Up Series", body);
         Assert.Contains("href=\"/works/701\"", body);
         Assert.Contains("href=\"/Details/702\"", body);
+        // "View" is an icon button of the row, not an entry of a menu
+        Assert.Contains("aria-label=\"Ansehen\"", body);
+        Assert.DoesNotContain("Weitere Aktionen für diese Zeile", body);
         Assert.Contains("href=\"/works?type=movie\"", body);
         Assert.Contains("href=\"/works?type=series\"", body);
         // only the types that hold titles get a chip
