@@ -22,7 +22,7 @@ The state below was read from the code, not from running it.
 
 ## Model
 
-- **Artist:** the person that exists already (role Artist, MusicBrainz id). New table `MusicArtists`: picture, kind, whether new releases are followed and which kinds. New table `MusicArtistReleases`: the discography as MusicBrainz names it, with the work once it is imported. So the artist page shows albums we lack without importing them.
+- **Artist:** the person that exists already (role Artist, MusicBrainz id). New table `MusicArtists`: picture, kind (following new releases comes with A2). New table `MusicArtistReleases`: the discography as MusicBrainz names it; the work we have is found by its MusicBrainz id. So the artist page shows albums we lack without importing them.
 - **Album:** the work, plus kind (album, EP, single; live, compilation, soundtrack), genres, and the edition whose tracklist is used.
 - **Song:** the unit, plus length and recording id. A file is bound by recording id, else disc and number, else title and length; what stays unclear is shown to the admin. An incomplete album plays what is there.
 - **Listening:** a song has no resume place. A play counts from half its length or four minutes (`MusicPlays`). "Recently played" shows albums, artists and playlists.
@@ -54,6 +54,8 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 B1, so far: a file is bound to a song by its recording id, else by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file. Category 3030 is no music in the album search, RSS and judging (a release filed there is refused), and `.m4b` is no music in import and in a music library's scan; what was taken before stays.
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
+
+B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist is not built (open).
 
 B4, as built (all under `/api/v1/music`, the profile's own data):
 

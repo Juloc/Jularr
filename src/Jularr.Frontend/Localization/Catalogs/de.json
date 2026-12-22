@@ -13048,6 +13048,8 @@
    "Missing metadata",
    "Fehlende Metadaten"
   ],
+  "jobs.job.musicArtists": ["Music artists", "Interpreten"],
+  "jobs.about.musicArtists": ["Reads the discography and picture of the library's artists from MusicBrainz and Wikimedia, a few at a time, each again after 30 days.", "Lädt Diskografie und Bild der Interpreten der Bibliothek von MusicBrainz und Wikimedia, einige auf einmal, jeden nach 30 Tagen erneut."],
   "jobs.job.discoverTaste": ["For you", "Für dich"],
   "jobs.about.discoverTaste": ["Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.", "Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest."],
   "jobs.job.autoTags": ["Automatic tags", "Automatische Tags"],
