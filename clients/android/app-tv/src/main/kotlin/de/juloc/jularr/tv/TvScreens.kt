@@ -18,7 +18,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.model.DiscoveredJularrServer
 
-/** Reused manual V1 server address form; the obsolete cookie login and episode UI were removed. */
+/** Choosing the server: the ones found on the network, or an address typed in. */
 @Composable
 fun TvSetupScreen(
     initialOrigin: String,
@@ -30,7 +30,7 @@ fun TvSetupScreen(
     onDiscoverAgain: (() -> Unit)? = null,
 ) {
     var origin by rememberSaveable(initialOrigin) { mutableStateOf(initialOrigin) }
-    var localError by remember { mutableStateOf<String?>(null) }
+    var localError by remember { mutableStateOf<Throwable?>(null) }
 
     TvCenteredPanel(
         title = tvString(R.string.tv_setup_title),
@@ -89,7 +89,8 @@ fun TvSetupScreen(
             placeholder = tvString(R.string.tv_setup_placeholder_server),
         )
 
-        (localError ?: error)?.let {
+        val refused = localError?.let { failure -> if (failure is TvServerOrigin.Refused) tvString(failure.textRes) else failure.message }
+        (refused ?: error)?.let {
             Text(
                 text = it,
                 color = MaterialTheme.colorScheme.error,
@@ -102,7 +103,7 @@ fun TvSetupScreen(
             onClick = {
                 val normalized = runCatching { TvServerOrigin.normalize(origin) }
                 if (normalized.isFailure) {
-                    localError = normalized.exceptionOrNull()?.message
+                    localError = normalized.exceptionOrNull()
                 } else {
                     localError = null
                     onConnect(normalized.getOrThrow())
