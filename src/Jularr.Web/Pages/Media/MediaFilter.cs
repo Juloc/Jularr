@@ -19,7 +19,8 @@ public enum MediaFilterParts
 /// </summary>
 public sealed record MediaFilter
 {
-    private const int FirstYear = 1900, MostChoices = 100;
+    // the year slider starts here; it ends at the current year. A slider at its end limits nothing.
+    private const int FirstYear = 1960, MostChoices = 100;
 
     public MediaFilterParts Parts { get; init; }
     /// <summary>"" (the page's own default), "da" (here) or "mine" (requested by the person).</summary>
@@ -35,6 +36,8 @@ public sealed record MediaFilter
     public string Progress { get; init; } = "";
     /// <summary>The page lists what is here anyway (the library): "da" then changes nothing and is not kept.</summary>
     public bool HereIsDefault { get; init; }
+    /// <summary>The address carried a slider at its end, as the sheet's form sends it: the page redirects to its address without it.</summary>
+    public bool HasSliderEnds { get; init; }
 
     private static readonly (string Word, ProgressStateType State)[] ProgressWords =
         [("neu", ProgressStateType.NotStarted), ("angefangen", ProgressStateType.InProgress), ("fertig", ProgressStateType.Finished)];
@@ -47,6 +50,10 @@ public sealed record MediaFilter
             : [];
         int? Number(MediaFilterParts part, string name, int low, int high) => Has(part) && c.QueryInt(name) is { } v && v >= low && v <= high ? v : null;
 
+        var yearFrom = Number(MediaFilterParts.Years, "yfrom", 1900, 2200);
+        var yearTo = Number(MediaFilterParts.Years, "yto", 1900, 2200);
+        var last = DateTime.UtcNow.Year;
+        var ends = yearFrom <= FirstYear || yearTo >= last || Number(MediaFilterParts.Rating, "rmin", 0, 0) is not null;
         var have = Has(MediaFilterParts.Availability) ? c.Query("have") : null;
         var progress = Has(MediaFilterParts.Progress) ? c.Query("progress") : null;
         string[] ForAll(string name) => [.. Many(MediaFilterParts.Genres, name, 200).Where(word => !GenreWords.IsAdult(word))];
@@ -58,7 +65,7 @@ public sealed record MediaFilter
             // a genre sent both ways counts as without
             Genres = [.. ForAll("genre").Except(not, StringComparer.Ordinal)], NotGenres = not,
             Sound = Many(MediaFilterParts.Sound, "ton", 16), Subtitles = Many(MediaFilterParts.Subtitles, "sub", 16),
-            YearFrom = Number(MediaFilterParts.Years, "yfrom", FirstYear, 2200), YearTo = Number(MediaFilterParts.Years, "yto", FirstYear, 2200),
+            YearFrom = yearFrom > FirstYear ? yearFrom : null, YearTo = yearTo < last ? yearTo : null, HasSliderEnds = ends,
             RatingFrom = Number(MediaFilterParts.Rating, "rmin", 1, 10),
             Progress = ProgressWords.Any(p => p.Word == progress) ? progress! : "",
         };
@@ -94,9 +101,9 @@ public sealed record MediaFilter
 
     /// <summary>
     /// The sections of the filter sheet. The choices of genres and languages are those of the list (a chosen one that is not among them stays offered), the person's <paramref name="own"/> languages first.
-    /// A medium page adds its own sections in <paramref name="more"/>.
+    /// <paramref name="href"/> gives the page's address for a filter (the quick picks of years and rating); a medium page adds its own sections in <paramref name="more"/>.
     /// </summary>
-    public FilterSection[] Sections(IReadOnlyList<string> genres, IReadOnlyList<string> sound, IReadOnlyList<string> subtitles, string?[] own, int currentYear, params FilterSection[] more)
+    public FilterSection[] Sections(IReadOnlyList<string> genres, IReadOnlyList<string> sound, IReadOnlyList<string> subtitles, string?[] own, int currentYear, Func<MediaFilter, string> href, params FilterSection[] more)
     {
         var state = FormState.Empty;
         var sections = new List<FilterSection>();
@@ -126,9 +133,23 @@ public sealed record MediaFilter
         if (languages.Count > 0) sections.Add(new("languages", "mediafilter.languages", new FilterRow([.. languages])));
 
         if (Parts.HasFlag(MediaFilterParts.Years))
-            sections.Add(new("years", "mediafilter.year", new FilterRange("yfrom", "yto", "mediafilter.year", FirstYear, currentYear + 1, YearFrom, YearTo)));
+        {
+            Chip Years(string word, int? from, int? to) => new(href(this with { YearFrom = from, YearTo = to }), "mediafilter.years." + word, On: YearFrom == from && YearTo == to);
+            int Slider(int? year, int end) => Math.Clamp(year ?? end, FirstYear, currentYear);
+            sections.Add(new("years", "mediafilter.year", new FormRange("yfrom", "yto", "mediafilter.year", state, FirstYear, currentYear, Slider(YearFrom, FirstYear), Slider(YearTo, currentYear)))
+            {
+                Quick =
+                [
+                    Years("this", currentYear, null), Years("last", currentYear - 1, currentYear - 1), Years("five", currentYear - 4, null), Years("2020", 2020, null),
+                    Years("2010", 2010, 2019), Years("2000", 2000, 2009), Years("1990", 1990, 1999), Years("older", null, 1989),
+                ],
+            });
+        }
         if (Parts.HasFlag(MediaFilterParts.Rating))
-            sections.Add(new("rating", "mediafilter.rating", new FilterRange("rmin", null, "mediafilter.rating", 1, 10, RatingFrom)));
+            sections.Add(new("rating", "mediafilter.rating", new FormSlider("rmin", "mediafilter.rating", state, 0, 10, RatingFrom ?? 0))
+            {
+                Quick = [.. new[] { 7, 8, 9 }.Select(n => new Chip(href(this with { RatingFrom = n }), "mediafilter.rating." + Text(n), On: RatingFrom == n))],
+            });
         if (Parts.HasFlag(MediaFilterParts.Progress))
             sections.Add(new("progress", "mediafilter.progress", new FormSegmented("progress", "mediafilter.progress", state,
                 [new("", "mediafilter.all"), .. ProgressWords.Select(p => new Choice(p.Word, "mediafilter.progress." + p.Word))], Progress)));

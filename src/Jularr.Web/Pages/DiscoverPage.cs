@@ -151,6 +151,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = DiscoverQuery.Read(c, kind);
+        if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         _year = DateTime.UtcNow.Year;
@@ -256,7 +257,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new FilterSheet(SheetId, "mediafilter.title", query.Path)
         {
             Keep = query.SheetKeep, ResetHref = query.FilterHref(query.Filter.Cleared),
-            Sections = query.Filter.Sections(_genres, _sound, _subtitles, [_first, _second], _year),
+            Sections = query.Filter.Sections(_genres, _sound, _subtitles, [_first, _second], _year, query.FilterHref),
         });
         var chips = query.Filter.Chips(_texts, query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));

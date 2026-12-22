@@ -85,6 +85,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, hereIsDefault: true);
+        if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
         _year = DateTime.UtcNow.Year;
         _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
@@ -118,7 +119,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         page.Add(new FilterSheet(SheetId, "mediafilter.title", _query.Path)
         {
             Keep = _query.SheetKeep, ResetHref = _query.FilterHref(_query.Filter.Cleared),
-            Sections = _query.Filter.Sections(GenreWords.Order(_texts, titles.Choices.Genres), titles.Choices.AudioLanguages, titles.Choices.SubtitleLanguages, [titles.FirstLanguage, titles.SecondLanguage], _year),
+            Sections = _query.Filter.Sections(GenreWords.Order(_texts, titles.Choices.Genres), titles.Choices.AudioLanguages, titles.Choices.SubtitleLanguages, [titles.FirstLanguage, titles.SecondLanguage], _year, _query.FilterHref),
         });
         var chips = _query.Filter.Chips(_texts, _query.FilterHref);
         if (chips.Length > 0) page.Add(new Chips("mediafilter.set", chips));
