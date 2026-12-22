@@ -119,8 +119,8 @@ struct Shelf<Content: View>: View {
     }
 }
 
-/// The title picture: under the status bar and, on iPad, under the sidebar. It fades into the page, so the
-/// text on its lower part has the page's own colors; a light shade at the top keeps the status bar readable.
+/// The title picture: under the status bar and, on iPad, under the sidebar. A mask lets it fade into whatever
+/// lies behind the page, so no edge shows; a light shade at the top keeps the status bar readable.
 struct HeroPicture<Content: View>: View {
     let url: URL?
     let height: CGFloat
@@ -129,22 +129,20 @@ struct HeroPicture<Content: View>: View {
     var body: some View {
         RemoteImage(url: url)
             .frame(height: height)
-            .overlay { fade.allowsHitTesting(false) }
+            .overlay {
+                LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.22)],
+                               startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .black.opacity(0.3), location: 0.62),
+                                       .init(color: .black.opacity(0.1), location: 0.78), .init(color: .clear, location: 0.98)],
+                               startPoint: .top, endPoint: .bottom)
+            }
             .backgroundExtensionEffect()
             .overlay(alignment: .bottomLeading) {
                 content.padding(20)
             }
-    }
-
-    private var fade: some View {
-        let page = Color(.systemBackground)
-        return ZStack {
-            LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.22)],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: page.opacity(0), location: 0.32), .init(color: page.opacity(0.72), location: 0.62),
-                                   .init(color: page.opacity(0.92), location: 0.78), .init(color: page, location: 0.98)],
-                           startPoint: .top, endPoint: .bottom)
-        }
     }
 }
 

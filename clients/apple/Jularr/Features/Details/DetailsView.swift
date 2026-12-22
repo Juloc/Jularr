@@ -39,6 +39,7 @@ struct DetailsView: View {
         }
         .ignoresSafeArea(edges: .top)
         .overHeroBar(heroHeight: heroHeight)
+        .background { PageBackdrop(url: title.backdropURL) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -97,7 +98,7 @@ struct DetailsView: View {
                             .font(.title2)
                             .foregroundStyle(.secondary)
                             .frame(width: 76, height: 76)
-                            .background(Color(.secondarySystemBackground), in: Circle())
+                            .background(Color(.tertiarySystemFill), in: Circle())
                             .accessibilityHidden(true)
                         Text(name).font(.caption).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
                     }
