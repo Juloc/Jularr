@@ -20089,6 +20089,286 @@
    "More actions",
    "Weitere Aktionen"
   ],
+  "mobile.player_skip_intro": [
+   "Skip intro",
+   "Intro überspringen"
+  ],
+  "mobile.player_skip_recap": [
+   "Skip recap",
+   "Rückblick überspringen"
+  ],
+  "mobile.player_skip_credits": [
+   "Skip credits",
+   "Abspann überspringen"
+  ],
+  "mobile.player_skip_preview": [
+   "Skip preview",
+   "Vorschau überspringen"
+  ],
+  "mobile.player_chapters": [
+   "Chapters",
+   "Kapitel"
+  ],
+  "mobile.player_chapter": [
+   "Chapter {0}",
+   "Kapitel {0}"
+  ],
+  "mobile.player_audio": [
+   "Audio",
+   "Ton"
+  ],
+  "mobile.player_subtitles": [
+   "Subtitles",
+   "Untertitel"
+  ],
+  "mobile.player_next_episode": [
+   "Next episode",
+   "Nächste Folge"
+  ],
+  "mobile.player_next_in": [
+   "Next episode in {0}",
+   "Nächste Folge in {0}"
+  ],
+  "mobile.player_play_now": [
+   "Play now",
+   "Jetzt abspielen"
+  ],
+  "mobile.player_watch_credits": [
+   "Watch credits",
+   "Abspann ansehen"
+  ],
+  "mobile.player_season": [
+   "Season {0}",
+   "Staffel {0}"
+  ],
+  "mobile.player_episode": [
+   "Episode {0}",
+   "Folge {0}"
+  ],
+  "mobile.player_episodes": [
+   "Episodes",
+   "Folgen"
+  ],
+  "mobile.player_playing": [
+   "Playing now",
+   "Läuft gerade"
+  ],
+  "mobile.player_minutes": [
+   "{0} min",
+   "{0} Min."
+  ],
+  "mobile.player_seconds": [
+   "{0} sec",
+   "{0} Sek."
+  ],
+  "mobile.player_sync": [
+   "Adjust audio",
+   "Ton angleichen"
+  ],
+  "mobile.player_off": [
+   "Off",
+   "Aus"
+  ],
+  "mobile.player_forced": [
+   "foreign parts only",
+   "nur fremde Sprache"
+  ],
+  "mobile.player_look": [
+   "Appearance",
+   "Aussehen"
+  ],
+  "mobile.player_look_title": [
+   "Subtitle appearance",
+   "Aussehen der Untertitel"
+  ],
+  "mobile.player_size": [
+   "Size",
+   "Größe"
+  ],
+  "mobile.player_size_small": [
+   "Small",
+   "Klein"
+  ],
+  "mobile.player_size_medium": [
+   "Medium",
+   "Mittel"
+  ],
+  "mobile.player_size_large": [
+   "Large",
+   "Groß"
+  ],
+  "mobile.player_color": [
+   "Colour",
+   "Farbe"
+  ],
+  "mobile.player_color_white": [
+   "White",
+   "Weiß"
+  ],
+  "mobile.player_color_yellow": [
+   "Yellow",
+   "Gelb"
+  ],
+  "mobile.player_background": [
+   "Background",
+   "Hintergrund"
+  ],
+  "mobile.player_background_shadow": [
+   "Shadow",
+   "Schatten"
+  ],
+  "mobile.player_background_box": [
+   "Box",
+   "Kasten"
+  ],
+  "mobile.player_shift": [
+   "Shift",
+   "Verschieben"
+  ],
+  "mobile.player_tempo": [
+   "Tempo",
+   "Tempo"
+  ],
+  "mobile.player_two_points": [
+   "Adjust at two places",
+   "An zwei Stellen angleichen"
+  ],
+  "mobile.player_two_step1": [
+   "Shift until the sound fits, then mark this place.",
+   "Verschiebe, bis der Ton passt, und merke dann diese Stelle."
+  ],
+  "mobile.player_two_mark": [
+   "Mark this place",
+   "Diese Stelle merken"
+  ],
+  "mobile.player_two_step2": [
+   "Go at least a minute further, shift until it fits, then apply.",
+   "Spring mindestens eine Minute weiter, verschiebe, bis es passt, und übernimm."
+  ],
+  "mobile.player_two_apply": [
+   "Apply",
+   "Übernehmen"
+  ],
+  "mobile.player_two_restart": [
+   "Start over",
+   "Neu beginnen"
+  ],
+  "mobile.player_two_too_close": [
+   "The two places are too close together.",
+   "Die beiden Stellen liegen zu nah beieinander."
+  ],
+  "mobile.player_two_no_fit": [
+   "These two places do not fit together.",
+   "Die beiden Stellen passen nicht zusammen."
+  ],
+  "mobile.player_remember": [
+   "Remember for this file",
+   "Für diese Datei merken"
+  ],
+  "mobile.player_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "mobile.player_speed_quality": [
+   "Speed and quality",
+   "Tempo und Qualität"
+  ],
+  "mobile.player_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "mobile.player_quality_original_note": [
+   "like the file",
+   "wie die Datei"
+  ],
+  "mobile.player_quality_high": [
+   "High",
+   "Hoch"
+  ],
+  "mobile.player_quality_saver": [
+   "Saver",
+   "Sparsam"
+  ],
+  "mobile.player_quality_saver_note": [
+   "little data",
+   "wenig Daten"
+  ],
+  "mobile.player_unlock": [
+   "Hold to unlock",
+   "Zum Entsperren halten"
+  ],
+  "mobile.player_error_title": [
+   "This video cannot be played",
+   "Das Video lässt sich nicht abspielen"
+  ],
+  "mobile.player_error_offline": [
+   "The server does not answer. Your place is saved.",
+   "Der Server antwortet nicht. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_error_storage": [
+   "The server cannot reach its media storage. Your place is saved.",
+   "Der Server erreicht seinen Medienspeicher nicht. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_error_other": [
+   "The server cannot play this file. Your place is saved.",
+   "Der Server kann diese Datei nicht abspielen. Deine Stelle ist gemerkt."
+  ],
+  "mobile.player_waking": [
+   "Waking the storage, try {0} of {1}",
+   "Speicher wird geweckt, Versuch {0} von {1}"
+  ],
+  "mobile.player_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "mobile.player_pause": [
+   "Pause",
+   "Pause"
+  ],
+  "mobile.player_rewind": [
+   "Back 10 seconds",
+   "10 Sekunden zurück"
+  ],
+  "mobile.player_forward": [
+   "Forward 10 seconds",
+   "10 Sekunden vor"
+  ],
+  "mobile.player_lock": [
+   "Lock the screen",
+   "Bildschirm sperren"
+  ],
+  "mobile.player_pip": [
+   "Picture in picture",
+   "Bild im Bild"
+  ],
+  "mobile.player_rotate": [
+   "Turn the screen",
+   "Bildschirm drehen"
+  ],
+  "mobile.player_close": [
+   "Close the player",
+   "Player schließen"
+  ],
+  "mobile.player_seek": [
+   "Position",
+   "Stelle"
+  ],
+  "mobile.player_brightness": [
+   "Brightness",
+   "Helligkeit"
+  ],
+  "mobile.player_volume": [
+   "Volume",
+   "Lautstärke"
+  ],
+  "mobile.player_less": [
+   "Less",
+   "Weniger"
+  ],
+  "mobile.player_more": [
+   "More",
+   "Mehr"
+  ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
    "Die Wiedergabe ist für diesen Account nicht freigegeben."
