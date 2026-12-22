@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Acquisition;
@@ -340,13 +341,21 @@ namespace Jularr.Backend.Data.Logic.Library
 
     internal sealed class LibraryFileFilterData : BaseData
     {
-        public LibraryFileFilterData(long? libraryRootId, bool onlyUnmatched, string? search = null, int presence = 0)
+        public LibraryFileFilterData(long? libraryRootId, bool onlyUnmatched, string? search, int presence, long[] libraryRootIds, LibraryFileStateType[] libraryFileStateTypeIds)
         {
+            LibraryRootIds = libraryRootIds;
+            LibraryFileStateTypeIds = libraryFileStateTypeIds;
             LibraryRootId = libraryRootId;
             OnlyUnmatched = onlyUnmatched;
             Search = search;
             Presence = presence;
         }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Ids))]
+        public long[] LibraryRootIds { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.LibraryFileStateTypeIds))]
+        public LibraryFileStateType[] LibraryFileStateTypeIds { get; }
 
         // A part of the path or of the work's title; empty reads all.
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Search), false)]

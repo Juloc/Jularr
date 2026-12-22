@@ -109,4 +109,44 @@ public sealed class LibraryPagesTests
         Assert.DoesNotContain("gone.mkv", memberBody);
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task FilesStatesAreAUnionTheFiltersAnIntersectionAndACrossDropsOnlyItsOwn()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""
+            INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") SELECT 2, 'Made-Up Series', 2, "Id", 'series' FROM "StorageMounts";
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MissingSince") VALUES (2, 'Other Show/other.mkv', 1, now(), now(), now());
+            """);
+
+        var (_, both) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/files?state=present&state=missing", admin);
+        Assert.Contains("present.mkv", both);
+        Assert.Contains("gone.mkv", both);
+        Assert.Contains("other.mkv", both);
+
+        var (_, one) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/files?root=1&state=missing", admin);
+        Assert.Contains("gone.mkv", one);
+        Assert.DoesNotContain("present.mkv", one);
+        Assert.DoesNotContain("other.mkv", one);
+        // the x of the library keeps the state, the x of the state keeps the library
+        Assert.Contains("href=\"/admin/libraries/files?state=missing\"", one);
+        Assert.Contains("href=\"/admin/libraries/files?root=1\"", one);
+
+        var (_, two) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/files?root=1&root=2&state=missing", admin);
+        Assert.Contains("gone.mkv", two);
+        Assert.Contains("other.mkv", two);
+        Assert.DoesNotContain("present.mkv", two);
+
+        var (_, unknown) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/files?state=all&root=999", admin);
+        Assert.Contains("present.mkv", unknown);
+        Assert.Contains("gone.mkv", unknown);
+
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/files?q=nothing-like-it&state=missing", admin);
+        Assert.Contains("name=\"state\"", none);
+        Assert.Contains("Keine Treffer", none);
+        Assert.Contains("Filter zurücksetzen", none);
+        await app.StopAsync();
+    }
 }

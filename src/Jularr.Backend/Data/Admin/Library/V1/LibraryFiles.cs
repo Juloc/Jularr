@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
@@ -7,8 +8,11 @@ namespace Jularr.Backend.Data.Admin.Library.V1
 {
     public sealed class ReadLibraryFilesParametersV1 : BaseParameters
     {
-        public ReadLibraryFilesParametersV1(long? libraryRootId = null, bool onlyUnmatched = true, int page = 1, int pageSize = 25, string? search = null, int presence = 0)
+        public ReadLibraryFilesParametersV1(long? libraryRootId = null, bool onlyUnmatched = true, int page = 1, int pageSize = 25, string? search = null, int presence = 0,
+            long[]? libraryRootIds = null, LibraryFileStateType[]? libraryFileStateTypeIds = null)
         {
+            LibraryRootIds = libraryRootIds ?? [];
+            LibraryFileStateTypeIds = libraryFileStateTypeIds ?? [];
             Search = search;
             Presence = presence;
             LibraryRootId = libraryRootId;
@@ -29,6 +33,14 @@ namespace Jularr.Backend.Data.Admin.Library.V1
         // 0 all, 1 present, 2 missing.
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Presence))]
         public int Presence { get; }
+
+        // Files of one of these libraries; none lets every library through.
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Ids))]
+        public long[] LibraryRootIds { get; }
+
+        // Files in one of these states; none lets every state through.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.LibraryFileStateTypeIds))]
+        public LibraryFileStateType[] LibraryFileStateTypeIds { get; }
 
         public int Page { get; }
         public int PageSize { get; }
