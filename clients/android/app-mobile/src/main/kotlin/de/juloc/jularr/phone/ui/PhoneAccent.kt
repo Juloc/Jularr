@@ -21,7 +21,7 @@ internal object PhoneAccent {
         val color = Color(0xFF000000L or hex.removePrefix("#").toLong(16))
         if (!light) return color
         if (hex == Accents.first()) return OnLight
-        return LightShades.map(color::shaded).firstOrNull { contrast(it, Color.White) >= READABLE } ?: color.shaded(BRIGHT_SHADE)
+        return LightShades.map { color.shaded(it) }.firstOrNull { contrast(it, Color.White) >= READABLE } ?: color.shaded(BRIGHT_SHADE)
     }
 
     /** White on a dark fill, dark on a bright one. */
