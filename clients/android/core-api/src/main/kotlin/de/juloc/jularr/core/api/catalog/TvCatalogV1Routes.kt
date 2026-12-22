@@ -23,6 +23,8 @@ object TvCatalogV1Routes {
     const val DiscoverSearch = "$base/discover/search"
     const val DiscoverCatalogSearch = "$base/discover/catalog/search"
     const val DiscoverCatalogFeed = "$base/discover/catalog/feed"
+    const val DiscoverFiltered = "$base/discover/filtered"
+    const val DiscoverFilterOptions = "$base/discover/filter-options"
     const val DiscoverSuggestions = "$base/discover/suggestions"
     const val RequestLocales = "$base/localization/locales"
 
@@ -32,6 +34,7 @@ object TvCatalogV1Routes {
     fun seasons(workId: Long): String = "${work(workId)}/seasons"
     fun editions(workId: Long): String = "${work(workId)}/editions"
     fun credits(workId: Long): String = "${work(workId)}/credits"
+    fun relations(workId: Long): String = "${work(workId)}/relations"
     fun person(personId: Long): String = "$base/people/${positiveId(personId)}"
     fun personWorks(personId: Long, page: Int, pageSize: Int): String =
         "${person(personId)}/works${pageQuery(page, pageSize)}"

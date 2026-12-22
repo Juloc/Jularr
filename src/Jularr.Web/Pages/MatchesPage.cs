@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// AniList matches (de "AniList-Treffer"): the titles whose AniList entry is unsure, a card per title under Works (beside Unidentified), 25 per page. A card has the title (a link to its work page, its cover as the Works list has it) and its candidates as rows
-/// (picture, name, year, format and the AniList number as separate parts; the picture comes through the cover cache of this host) each with "Use this entry"; a small form takes another AniList number; "No AniList entry" asks first (<see cref="MatchesNonePage"/>). The data is
+/// (picture, name, year, format and the AniList number as separate parts; the picture comes through the cover cache of this host) each with "Use this entry" in its ⋮; the title's ⋮ has "Other AniList number" (a small dialog, <see cref="MatchesOtherPage"/>) and "No AniList entry", which asks first (<see cref="MatchesNonePage"/>). The data is
 /// <see cref="ReadIdentityReviewsV1"/> (the same as the old page), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>); the decisions go through <see cref="ResolveIdentityReviewV1"/>.
 /// </summary>
 // four trips: the mapped account, the module check and the page of matches (as Unidentified)
@@ -45,7 +45,7 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
         page.Title("matches.title");
         if (_off) { page.Add(new EmptyState(Ic.Inbox, "matches.off", "matches.off_text")); return; }
         if (_items.Count == 0) { page.Add(new EmptyState(Ic.Check, "matches.empty", "matches.empty_text")); return; }
-        foreach (var item in _items) page.Add(new Card(null, new Compose((ref Html h) => Body(ref h, item, Form))));
+        foreach (var item in _items) page.Add(new Card(null, new Compose((ref Html h) => Body(ref h, item))));
         page.Add(new Pager(_items.Count == PageSize ? Address(_number + 1) : null));
     }
 
@@ -53,14 +53,16 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
 
     private static string? Local(string? url) => url is not null && url.StartsWith("/api/v1/covers/", StringComparison.Ordinal) ? url : null;
 
-    private static void Body(ref Html h, IdentityReviewV1 item, FormState state)
+    private static void Body(ref Html h, IdentityReviewV1 item)
     {
         var id = Number(item.WorkId);
         var title = new Compose((ref Html w) => { w.Open(Tag.A); w.Set(Attr.Href, "/works/" + id); w.Text(item.CanonicalTitle); w.Close(Tag.A); });
         var kind = item.IsWebNovel ? "matches.web_novel" : WorkPage.KindKey(item.MediaTypeId);
         // a picture is shown only from this host's own address (the page's images are 'self' only)
         var cover = new Avatar(item.CanonicalTitle) { Square = true, Image = Local(item.PosterUrl) };
-        var rows = new List<IComponent> { new ListRow(cover, title, new Compose((ref Html w) => w.T(kind))) };
+        // the title's ⋮: another AniList number (a small dialog) and "No AniList entry" (asks first)
+        var titleMenu = new Menu("table.row_menu", MenuItem.Link("matches.other", MatchesOtherPage.Start + id, Ic.Edit, dialog: true), MenuItem.Link("matches.none", MatchesNonePage.Start + id, Ic.X, danger: true));
+        var rows = new List<IComponent> { new ListRow(cover, title, new Compose((ref Html w) => w.T(kind)), titleMenu) };
         for (var i = 0; i < item.CandidateIds.Length; i++)
         {
             var number = Number(item.CandidateIds[i]);
@@ -74,12 +76,33 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
                 w.T("matches.anilist", ("number", number));
             });
             rows.Add(new ListRow(new Avatar(name) { Square = true, Image = Local(Part(item.CandidateImages, i)) }, new Compose((ref Html w) => w.Text(name)), line,
-                new PostButton(MatchesUsePage.Start + id, "matches.use") { Kind = ButtonKind.Primary, Fields = [("anilist", number)] }));
+                new Menu("table.row_menu", MenuItem.Post("matches.use", MatchesUsePage.Start + id, Ic.Check, false, ("anilist", number)))));
         }
         new RowList(rows).Write(ref h);
-        new Form(MatchesUsePage.Start + id,
-            new FormControl("anilist", "matches.other", state, ControlKind.Number, 9).Id("anilist-" + id).Required(),
-            new ActionBar(null, null, new LinkButton(MatchesNonePage.Start + id, "matches.none", ButtonKind.QuietDanger) { IconName = Ic.X }, new Button("matches.use", ButtonKind.Primary))).Write(ref h);
+    }
+}
+
+/// <summary>The small dialog "Other AniList number" (from the title's ⋮): a get shows the field, its post goes to <see cref="MatchesUsePage"/>.</summary>
+[Page(Start + "{id}", WorkPage.Permission, MaxBody = 1024)]
+public sealed class MatchesOtherPage : Page
+{
+    public const string Start = "/works/matches/other/";
+
+    private long _id;
+
+    public override ValueTask Load(PageContext c)
+    {
+        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out _id) || _id <= 0) c.Fail(Error.NotFound("work_not_found", "No such title."));
+        return ValueTask.CompletedTask;
+    }
+
+    public override void Define(PageBody page)
+    {
+        var form = Form;
+        page.Title("matches.other").AddDialog(new FormDialog<object>("matches.other", MatchesUsePage.Start + Number(_id), MatchesPage.Path, new object(), _ =>
+        [
+            new FormControl("anilist", "matches.other", form, ControlKind.Number, 9).Required(),
+        ]) { SubmitKey = "matches.use", SubmitIcon = Ic.Check });
     }
 }
 

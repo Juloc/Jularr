@@ -1876,6 +1876,37 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "VpnTrafficSamples" """));
         }
 
+        [TestMethod]
+        public async Task AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                BEGIN;
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'reader', 'reader@example.test', 'Reader', 1);
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES (101, 41, 'Reader', 1);
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 101);
+                COMMIT;
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0083_audiobooks.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkEditions" WHERE "EditionFormatId" = 3"""));
+            Assert.AreEqual("AudioPlay", await ScalarAsync(cs, """SELECT "Key" FROM "EditionFormats" WHERE "Id" = 5"""));
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name IN ('PartNumber', 'PartTitle')"""));
+
+            // One place per profile, edition and volume, also without a volume; it goes with the edition.
+            await ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 5)""");
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 6)"""));
+            Assert.AreEqual("UX_ListeningProgress_Target", twice.ConstraintName);
+            await ExecuteAsync(cs, """DELETE FROM "WorkEditions" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()

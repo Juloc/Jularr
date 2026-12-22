@@ -41,6 +41,8 @@ public sealed class RequestReviewPageTests
         // the filters with their counts, Open first and on
         Assert.Contains("Offen", body);
         Assert.Contains("Abgelehnt", body);
+        // one ⋮ on the row holds Approve and Reject
+        Assert.Contains("Weitere Aktionen für diese Zeile", body);
         Assert.Contains("/admin/requests/approve/1", body);
         Assert.Contains("/admin/requests/reject/1?version=1", body);
         Assert.DoesNotContain("<style", body);
