@@ -12,7 +12,8 @@ using static Jularr.Web.Pages.DownloadViews;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// Requests: the queue of what people asked for, by state (Open first and the default, then Approved, Running, Done, Rejected, each with its count) as filter chips in a row of their own. Per request: its title (a link to the work page), the kind, the language asked for,
+/// Requests: the queue of what people asked for, filtered in base's <see cref="FilterBar"/> by a search (the title) and by state (Open, Approved, Running, Done, Rejected, several at once, each with its count; the counts follow the search).
+/// With no state in the address the open requests are listed and Open stands as the chosen filter; <c>state=all</c> (kept by every link and by the form) says that nothing is chosen, so taking the filter off lists everything. Per request: its title (a link to the work page), the kind, the language asked for,
 /// who asked and when; an open one has Approve and Reject on its row (Reject asks first, <see cref="RequestRejectPage"/>), a decided one its state chip under the name, a stuck or failed one its cause at the start of the second line. 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
 /// (<see cref="BaseSessionBridge"/>). The list has no cover, no season or volumes and no person id of the requester yet (the backend's row carries only the name), so the row shows the name as plain text.
 /// </summary>
@@ -32,28 +33,38 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
 
     private IReadOnlyList<RequestDetailsV1> _items = [];
     private RequestsSummaryV1? _summary;
-    private string _state = "open", _here = Path;
+    private string[] _states = [];
+    private string _q = "", _here = Path;
     private int _number = 1;
-    private bool _off;
+    private bool _off, _filtered;
 
-    /// <summary>The address of a filter and page: Open on page 1 is the bare address.</summary>
-    public static string Address(string state, int page)
+    // says in the address that no state is chosen, unless states stand beside it
+    private const string All = "all";
+
+    /// <summary>The address of the states, search and page: Open alone on page 1 is the bare address, no state at all is <c>state=all</c>.</summary>
+    public static string Address(string[] states, string q, int page)
     {
-        var query = string.Join('&', new[] { state == "open" ? null : "state=" + state, page > 1 ? "page=" + page : null }.OfType<string>());
-        return query.Length == 0 ? Path : Path + "?" + query;
+        var chosen = states.Length == 0 ? [All] : states is ["open"] ? [] : states;
+        return ListFilters.Address(Path, [.. chosen.Select(x => ("state", (string?)x)), ("q", q), ("page", page > 1 ? Number(page) : null)]);
     }
 
     public override async ValueTask Load(PageContext c)
     {
-        _state = States.Any(x => x.Key == c.Query("state")) ? c.Query("state")! : "open";
+        _states = ListFilters.Chosen(c, "state", States.Select(x => x.Key));
+        _filtered = c.QueryAll("state").Length > 0;
+        if (_states.Length == 0 && !c.QueryAll("state").Contains(All)) _states = ["open"];
+        _q = (c.Query("q") ?? "").Trim();
+        if (_q.Length > 100) _q = _q[..100];
         _number = Math.Clamp(c.QueryInt("page") ?? 1, 1, 1000);
         _here = c.Here;
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
         {
-            _summary = await readSummary.ExecuteAsync<RequestsSummaryV1>(new ReadRequestsSummaryParametersV1(), c.Ct);
-            _items = (await readRequests.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize, States.First(x => x.Key == _state).Tab), c.Ct)).Items;
+            var search = _q.Length == 0 ? null : _q;
+            _summary = await readSummary.ExecuteAsync<RequestsSummaryV1>(new ReadRequestsSummaryParametersV1(search: search), c.Ct);
+            _items = (await readRequests.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(_number, PageSize,
+                requestTabTypeIds: [.. States.Where(x => _states.Contains(x.Key)).Select(x => x.Tab)], search: search), c.Ct)).Items;
         }
         catch (System.Security.SecurityException) { _off = true; /* the Requests module is off */ }
     }
@@ -67,12 +78,27 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
     {
         page.Title("review.title");
         if (_off) { page.Add(new EmptyState(Ic.Inbox, "review.off", "review.off_text")); return; }
-        page.Add(new FilterChips("review.filters", [.. States.Select(x => new CountChip(Address(x.Key, 1), "review.filter." + x.Key, CountOf(x.Key), x.Key == _state))]));
-        if (_items.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "review.empty." + _state, "review.empty_text")); return; }
+        page.Add(new Compose((ref Html h) =>
+        {
+            var rows = new CheckRow[States.Length];
+            for (var i = 0; i < States.Length; i++)
+                rows[i] = new CheckRow(States[i].Key, null, _states.Contains(States[i].Key), h.Plain("review.filter." + States[i].Key) + " (" + Number(CountOf(States[i].Key)) + ")");
+            new FilterBar("review.filters", Path, [FilterItem.Multi("state", "review.filter_state", rows)]) { SearchPlaceholderKey = "review.search", SearchValue = _q, Keep = [("state", All)] }.Write(ref h);
+        }));
+        if (_items.Count == 0)
+        {
+            // the plain view says that nothing is open; a chosen filter or a search that matches nothing says so with the way back
+            var plain = _q.Length == 0 && _states is ["open"] && !_filtered;
+            if (plain) page.Add(new EmptyState(Ic.Inbox, "review.empty.open", "review.empty_text"));
+            else if (_q.Length == 0 && _states.Length == 0) page.Add(new EmptyState(Ic.Inbox, "review.empty.all", "review.empty_text"));
+            else page.Add(ListFilters.NoMatches(Address([], "", 1)));
+            return;
+        }
+
         var here = _here;
         var rows = _items.Select(item => (IComponent)new Compose((ref Html h) => Row(ref h, item, here))).ToArray();
         page.Add(new Card(null, new RowList(rows)) { Flush = true });
-        page.Add(new Pager(_items.Count == PageSize ? Address(_state, _number + 1) : null));
+        page.Add(new Pager(_items.Count == PageSize ? Address(_states, _q, _number + 1) : null));
     }
 
     // ---- a row ----

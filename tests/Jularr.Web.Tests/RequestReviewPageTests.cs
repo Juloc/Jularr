@@ -38,9 +38,10 @@ public sealed class RequestReviewPageTests
         Assert.Contains("A Made-Up Film", body);
         Assert.Contains("href=\"/works/1\"", body);
         Assert.Contains("ulrich", body);
-        // the filters with their counts, Open first and on
-        Assert.Contains("Offen", body);
-        Assert.Contains("Abgelehnt", body);
+        // the states in the filter bar with their counts; Open is the chosen one and can be taken off
+        Assert.Contains("Offen (1)", body);
+        Assert.Contains("Abgelehnt (0)", body);
+        Assert.Contains("href=\"/admin/requests?state=all\"", body);
         // Approve and Reject stand in the row itself, no menu
         Assert.DoesNotContain("Weitere Aktionen für diese Zeile", body);
         Assert.Contains("action=\"/admin/requests/approve/1\"", body);
@@ -49,9 +50,11 @@ public sealed class RequestReviewPageTests
         Assert.Contains("/admin/requests/reject/1?version=1", body);
         Assert.DoesNotContain("<style", body);
 
-        // another filter has its own empty state, and no buttons
+        // another state matches nothing: the bar stays, with the way back
         var (_, rejected) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=rejected", admin);
-        Assert.Contains("Keine abgelehnten Anfragen", rejected);
+        Assert.Contains("Keine Treffer", rejected);
+        Assert.Contains("Filter zurücksetzen", rejected);
+        Assert.Contains("name=\"state\"", rejected);
         Assert.DoesNotContain("/admin/requests/approve/1", rejected);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/requests", member);
@@ -148,6 +151,39 @@ public sealed class RequestReviewPageTests
         Assert.Equal(HttpStatusCode.SeeOther, rejected);
         Assert.Equal("/admin/requests", back);
         Assert.Equal(["7"], await db.ColumnAsync(StatusOfTheRequest));
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TwoStatesListTheirUnionTheSearchNarrowsItAndNoChosenStateListsAll()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+        // a second request, rejected
+        await db.ExecAsync("""
+            INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle") VALUES (1, 'Another Made-Up Story');
+            INSERT INTO "AcquisitionRequests" ("WorkId", "RequestedByAccountId", "UiLocaleId", "AcquisitionRequestStatusTypeId", "DecidedByAccountId", "DecidedAt")
+                SELECT work."Id", request."RequestedByAccountId", request."UiLocaleId", 7, request."RequestedByAccountId", now() FROM "Works" work, "AcquisitionRequests" request
+                WHERE work."CanonicalTitle" = 'Another Made-Up Story' AND request."Id" = 1;
+            """);
+
+        var (_, open) = await DownloadsPageTests.GetAsync(app, "/admin/requests", admin);
+        Assert.DoesNotContain("Another Made-Up Story", open);
+
+        foreach (var address in new[] { "/admin/requests?state=all", "/admin/requests?state=open&state=rejected" })
+        {
+            var (_, both) = await DownloadsPageTests.GetAsync(app, address, admin);
+            Assert.Contains("A Made-Up Film", both);
+            Assert.Contains("Another Made-Up Story", both);
+        }
+
+        var (_, found) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=open&state=rejected&q=story", admin);
+        Assert.Contains("Another Made-Up Story", found);
+        Assert.DoesNotContain("A Made-Up Film", found);
+        // the counts follow the search; the x of the state keeps the search and leaves no state chosen
+        Assert.Contains("Offen (0)", found);
+        Assert.Contains("href=\"/admin/requests?state=all&amp;q=story\"", found);
         await app.StopAsync();
     }
 }
