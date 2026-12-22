@@ -12,19 +12,18 @@ final class PictureTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func open(_ screen: String, appearance: XCUIDevice.Appearance = .dark, landscape: Bool = false) {
-        XCUIDevice.shared.appearance = appearance
+    private func open(_ screen: String, appearance: String = "dark", landscape: Bool = false) {
         XCUIDevice.shared.orientation = landscape || isPad ? .landscapeLeft : .portrait
         app = XCUIApplication()
-        app.launchArguments = ["-demo", screen, "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        app.launchArguments = ["-demo", screen, "-appearance", appearance, "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
         app.launch()
-        XCTAssertTrue(app.staticTexts["pending"].waitForExistence(timeout: 60), "app did not start")
+        XCTAssertTrue(app.staticTexts["pending"].firstMatch.waitForExistence(timeout: 60), "app did not start")
         waitUntilLoaded()
     }
 
     /// Loaded means: nothing on its way for two looks in a row.
     private func waitUntilLoaded() {
-        let pending = app.staticTexts["pending"]
+        let pending = app.staticTexts["pending"].firstMatch
         var quiet = 0
         let end = Date().addingTimeInterval(60)
         while quiet < 3 && Date() < end {
@@ -47,7 +46,7 @@ final class PictureTests: XCTestCase {
         app.swipeUp()
         waitUntilLoaded()
         picture("start-unten-dark")
-        open("start", appearance: .light)
+        open("start", appearance: "light")
         picture("start-light")
     }
 
@@ -64,7 +63,7 @@ final class PictureTests: XCTestCase {
     func testDetails() {
         open("film")
         picture("film-dark")
-        open("film", appearance: .light)
+        open("film", appearance: "light")
         picture("film-light")
         open("series")
         picture("serie-dark")
@@ -83,9 +82,8 @@ final class PictureTests: XCTestCase {
     }
 
     func testDownloadParts() {
-        for appearance in [XCUIDevice.Appearance.dark, .light] {
-            let suffix = appearance == .dark ? "dark" : "light"
-            open("download-parts", appearance: appearance)
+        for suffix in ["dark", "light"] {
+            open("download-parts", appearance: suffix)
             picture("teile-\(suffix)")
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)

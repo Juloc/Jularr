@@ -87,13 +87,22 @@ jobs:
           test -d result.xcresult || exit 0
           xcrun xcresulttool export attachments --path result.xcresult --output-path attachments
           python3 - <<'PY'
-          import json, os, re, shutil
+          import json, os, re, shutil, subprocess
           os.makedirs("pictures", exist_ok=True)
           for test in json.load(open("attachments/manifest.json")):
               for item in test.get("attachments", []):
                   name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", item["suggestedHumanReadableName"])
                   if name.startswith(("iphone-", "ipad-")) and name.endswith(".png"):
                       shutil.copy(os.path.join("attachments", item["exportedFileName"]), os.path.join("pictures", name))
+          # Landscape screenshots come in the screen's portrait frame; turn them upright.
+          for name in os.listdir("pictures"):
+              if not (name.startswith("ipad-") or "-player-" in name):
+                  continue
+              path = os.path.join("pictures", name)
+              with open(path, "rb") as png:
+                  head = png.read(24)
+              if int.from_bytes(head[20:24], "big") > int.from_bytes(head[16:20], "big"):
+                  subprocess.run(["sips", "-r", "270", path], check=True, capture_output=True)
           print(sorted(os.listdir("pictures")))
           PY
 

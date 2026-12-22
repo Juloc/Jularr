@@ -4,7 +4,9 @@ import SwiftUI
 struct JularrApp: App {
     var body: some Scene {
         WindowGroup {
-            RootView(launch: DemoLaunch(arguments: ProcessInfo.processInfo.arguments))
+            let launch = DemoLaunch(arguments: ProcessInfo.processInfo.arguments)
+            RootView(launch: launch)
+                .preferredColorScheme(launch.appearance)
                 .tint(Theme.accent)
         }
     }
