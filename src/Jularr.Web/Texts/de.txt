@@ -841,7 +841,6 @@ schedule.every_seconds = Alle {count} Sek.
 schedule.state.idle = Bereit
 schedule.state.running = Läuft
 schedule.state.waiting = Wartet
-schedule.state.pending = Noch nicht gelaufen
 schedule.state.paused = Pausiert
 schedule.state.failed = Fehlgeschlagen
 schedule.state.off = Aus

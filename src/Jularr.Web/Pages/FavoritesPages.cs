@@ -6,10 +6,14 @@ using Base.Ui;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Profile.V1;
 
 namespace Jularr.Web.Pages;
 
@@ -18,7 +22,7 @@ namespace Jularr.Web.Pages;
 /// <see cref="MediaType"/>; an unknown one is 404). 48 to a page (<c>?page=</c>, a link to the next ones), sorted by <c>?sort=</c> (recent, title, year, progress; recent by default), filtered by <c>?progress=</c> (notstarted, inprogress, finished) and the search <c>?q=</c> (a part of a title),
 /// as tiles or a list (<c>?view=list</c>, <c>?size=</c>). The heart of a card is <see cref="FavoriteHearts"/>: a title taken out keeps its place, with an empty heart, until the page is opened again, so a wrong tap is undone by a second one. The data is <see cref="ReadWatchlistV1"/> as the person's own account (<see cref="BaseSessionBridge"/>); with the module Library off the page says so.
 /// </summary>
-public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read) : Page
+public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : Page
 {
     public const string Path = "/favorites";
     public const int PageSize = 48;
@@ -44,6 +48,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     private bool _off, _more, _list;
     private string _sort = "recent", _progress = "", _q = "", _here = Path;
     private IReadOnlyList<LibraryItemV1> _items = [];
+    private ReadProfileResultV1? _profile;
 
     /// <summary>The kind as it stands in the address: the lower-case name of the medium.</summary>
     public static string Slug(MediaType type) => type.ToString().ToLowerInvariant();
@@ -92,8 +97,12 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
             var sort = Sorts.First(x => x.Slug == _sort).Sort;
             ProgressStateType? state = _progress.Length == 0 ? null : Progresses.First(x => x.Slug == _progress).State;
             var result = await read.ExecuteAsync<PageResult<LibraryItemV1>>(
-                new ReadWatchlistParametersV1(_number, PageSize, _kind is { } type ? [type] : null, null, null, null, state, sort, _q.Length > 0 ? _q : null), c.Ct);
+                new ReadWatchlistParametersV1(_number, PageSize, _kind is { } type ? [type] : null, null, null, null, state, sort, _q.Length > 0 ? _q : null, includeDetails: _list), c.Ct);
             _items = result.Items;
+            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
+            if (who.ProfileId is { } id && _items.Count > 0)
+                try { _profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct); }
+                catch (SecurityException) { /* no right to the profile: no language flags */ }
             _more = result.Items.Count == PageSize && _number < LastPage;
         }
         catch (SecurityException) { _off = true; }
@@ -151,33 +160,34 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
                 : new EmptyState("heart", "favorites.empty", "favorites.empty_text", "/discover", "favorites.discover", Ic.Search));
             return;
         }
-        page.Add(new Grid(_items, kind is null, _list, _step, _here)).Add(FavoriteHearts.Script);
+        page.Add(new Grid(_items, kind is null, _list, _step, _here, _profile)).Add(FavoriteHearts.Script);
         page.Add(new Pager(_more ? Address(kind, _sort, _progress, _list, _step, _number + 1, _q) : null));
     }
 
     // the cards need the texts, which exist only while writing
-    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int? size, string here) : IComponent
+    private sealed class Grid(IReadOnlyList<LibraryItemV1> items, bool mixed, bool list, int? size, string here, ReadProfileResultV1? profile) : IComponent
     {
         public void Write(ref Html h)
         {
             var texts = h.Texts;     // a lambda cannot hold the ref parameter
+            LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage);
             if (list)
             {
-                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, FavoriteHearts.Of(x, here)))]).Write(ref h);
+                new MediaItemList([.. items.Select(x => MediaCards.Item(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here)))]).Write(ref h);
                 return;
             }
-            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), null, FavoriteHearts.Of(x, here)))]) { Wrap = true, Size = size }.Write(ref h);
+            new MediaRow([.. items.Select(x => MediaCards.Card(x, texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, here)))]) { Wrap = true, Size = size }.Write(ref h);
         }
     }
 }
 
 /// <summary>The favourites of every medium in one mixed grid.</summary>
-[Page(Path, Permissions.Session), Budget(Trips = 4, Kb = 250)]
-public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read) : FavoritesPageBase(bridge, read);
+[Page(Path, Permissions.Session), Budget(Calls = 4, Trips = 10, Kb = 250)]
+public sealed class FavoritesPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : FavoritesPageBase(bridge, read, authentication, readProfile);
 
 /// <summary>The favourites of one medium (<c>/favorites/movie</c>, <c>series</c>, <c>book</c>, <c>music</c>, <c>game</c>).</summary>
-[Page(Path + "/{kind}", Permissions.Session), Budget(Trips = 4, Kb = 250)]
-public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read) : FavoritesPageBase(bridge, read);
+[Page(Path + "/{kind}", Permissions.Session), Budget(Calls = 4, Trips = 10, Kb = 250)]
+public sealed class FavoritesKindPage(BaseSessionBridge bridge, ReadWatchlistV1 read, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile) : FavoritesPageBase(bridge, read, authentication, readProfile);
 
 /// <summary>
 /// The post door of the heart: puts a title into the person's favourites or takes it out (<c>liked</c> of the form, else of the query, which is how the undo of the toast posts), then back to the page it came from (<c>back</c>, a path of this server, else
