@@ -23,3 +23,8 @@
   .calbar-date > .calbar-short { display: inline; }
   .calbar-extra { display: none; }
 }
+/* the views as a track of words (CalendarBar.Segments) from 900 px, the menu below */
+.calbar.segs .calbar-extra { gap: var(--s2); }
+.calbar-segs { display: none; }
+span.calbar-date:hover { background: none; }
+@media (min-width: 900px) { .calbar.segs .calbar-segs { display: inline-flex; } .calbar-segs > .capsule { min-width: 0; width: auto; } .calbar.segs .calbar-end > b-menu { display: none; } }

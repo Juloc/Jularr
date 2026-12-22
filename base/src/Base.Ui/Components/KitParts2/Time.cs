@@ -318,6 +318,9 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
 {
     private static readonly string[] WeekdayKeys = ["", "fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
 
+    /// <summary>The text key of the count in words for a screen reader (with <c>.one</c> and <c>.other</c>).</summary>
+    public string DueKey { get; init; } = "strip.due";
+
     /// <summary>How many dots a day with <paramref name="due"/> things shows: none, one, two or three.</summary>
     public static int Dots(int due) => Math.Clamp(due, 0, 3);
 
@@ -334,7 +337,7 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
             h.Open(Tag.Span); h.Class("ws-dots"u8); h.Set(Attr.AriaHidden, "true");
             for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
             h.Close(Tag.Span);
-            if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("strip.due", d.Due); h.Close(Tag.Span); }
+            if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural(DueKey, d.Due); h.Close(Tag.Span); }
             h.Close(link ? Tag.A : Tag.Div);
         }
         h.Close(Tag.Nav);

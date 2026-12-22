@@ -32,3 +32,7 @@ a.se:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .se.is-done > b, .se.is-skipped > b { color: var(--text-2); }
   .se-list { gap: 0; }
 }
+/* cards in the place of entries (AgendaDay.Cards): as many columns as fit, over the whole width; the days then stay in one column at every width */
+.se-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: var(--s2); }
+.se-none { margin: 0; padding: var(--s2) 0; color: var(--text-2); }
+.sched.has-cards { columns: auto; }

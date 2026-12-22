@@ -8,6 +8,7 @@ const TOAST = '.toasts:not(b-notify)';        // the toast of a redirect (b-noti
 const PART = (name) => `[data-swap="${name}"]`;
 const members = new Set();
 let busy = false;
+let left = false;                               // a part went away (data-swap-gone): its undo needs the whole page
 let say = null;
 
 // the menu's counts are not in a part; each link's badge is taken over from the answer, and a count that fell to nothing has no badge there, so the old one goes
@@ -70,13 +71,14 @@ function keepFocus(place, swapped) {
   }
 }
 
-function swapIn(next, names, form, had) {
-  const pairs = [];
+function swapIn(next, names, form, had, own) {
+  const pairs = [], gone = [];
   for (const name of names) {
     const fresh = next.querySelector(PART(name)), old = document.querySelector(PART(name));
     if (fresh && old) pairs.push({ fresh, old });
+    else if (old && own && old.hasAttribute('data-swap-gone')) gone.push(old);      // the page no longer shows it (a title taken off the list): it leaves here too
   }
-  if (!pairs.length) return false;
+  if (!pairs.length && !gone.length) return false;
   // a sheet around the form is closed before anything is replaced, so a new copy of it never opens again
   form.closest('b-sheet')?.close?.();
   const active = had ?? document.activeElement;           // taken before the button was disabled: a disabled button loses the focus
@@ -89,10 +91,11 @@ function swapIn(next, names, form, had) {
     if (path) place = { copy, path, id: active.id, key: active.getAttribute?.('data-swap-focus'), action: active.form?.getAttribute('action') };
     swapped.push(copy);
   }
+  for (const old of gone) { old.remove(); left = true; }
   syncBadges(next);
   showToast(next);
   if (place) keepFocus(place, swapped);
-  (form.isConnected ? form : swapped[0]).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
+  (form.isConnected ? form : swapped[0] ?? document).dispatchEvent(new CustomEvent('base-swapped', { bubbles: true }));
   return true;
 }
 
@@ -120,7 +123,7 @@ async function post(form, submitter, names) {
       ? new DOMParser().parseFromString(await answer.text(), 'text/html') : null;
     const x = scrollX, y = scrollY;
     const target = replaceTarget(answer.url, location.href);
-    if (!next || !swapIn(next, names, form, had)) throw new Error('not swapped');
+    if (!next || !swapIn(next, names, form, had, answer.ok && new URL(answer.url).pathname === location.pathname)) throw new Error('not swapped');
     button?.removeAttribute('disabled');
     // the button kept its place outside the parts: it gets the focus back that disabling took from it
     if (had === button && button?.isConnected && (document.activeElement === document.body || !document.activeElement)) button.focus({ preventScroll: true });
@@ -145,7 +148,7 @@ function onSubmit(event, names) {
 
 // the undo button of a toast stands outside the element: it swaps the parts of the page too
 function onToast(event) {
-  if (!(event.target instanceof HTMLFormElement) || !event.target.matches('.toast-form')) return;
+  if (left || !(event.target instanceof HTMLFormElement) || !event.target.matches('.toast-form')) return;
   const names = [...new Set([...members].flatMap((m) => partNames(m.dataset.parts)))];
   if (names.length) onSubmit(event, names);
 }

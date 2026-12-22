@@ -78,6 +78,7 @@ filter-dialog
 filter-sheet
 flag
 flash
+floating-window
 folding-card
 foot-bar-of-a-step-flow
 form-dialog
@@ -225,6 +226,7 @@ values-box-and-quiet-line
 video
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
+week-of-releases
 week-square-year-grid
 weekday-chips
 widget-grid
