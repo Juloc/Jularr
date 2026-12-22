@@ -5,6 +5,7 @@ import { connectedPad, createControls } from "./game-controls.js";
 import { padName } from "./game-controls-logic.js";
 import { createGameFrame } from "./game-frame-host.js";
 import { createMemoryKeeper, createPlayClock, isGzip, keptKey, maxPictureBytes, maxStateBytes, shouldKeepAutomaticState } from "./game-play-logic.js";
+import { sizeKey, sizeOf } from "./game-pad-logic.js";
 import { createTouchPad } from "./game-touch.js";
 
 const root = document.querySelector("[data-game-play]");
@@ -427,8 +428,58 @@ function start(root) {
     if (coarse) {
         one("[data-sheet-saves]").append(one("[data-saves]"));
         one("[data-sheet-sound]").append(one("[data-volume]"));
-        one("[data-sheet-keys]").append(one("[data-pad]"), one(".play-keys"));
     }
+
+    // ---- the size of the touch buttons ----
+
+    const sizes = one("[data-play-dialog=\"size\"]");
+
+    // a browser that keeps nothing still plays, in the middle size
+    function keptSize() {
+        try {
+            return sizeOf(localStorage.getItem(sizeKey(person)));
+        } catch {
+            return "medium";
+        }
+    }
+
+    function showSize(size) {
+        root.dataset.padSize = size;
+        for (const choice of sizes.querySelectorAll("[data-size]")) choice.setAttribute("aria-pressed", String(choice.dataset.size === size));
+        one("[data-size-name]").textContent = one(`[data-size="${size}"]`, sizes).textContent;
+    }
+
+    const showPadKeys = () => { one("[data-act=\"pad-keys\"]", sizes).hidden = !connectedPad(); };
+
+    // from the pause sheet and back to it; the game stays halted
+    function openSize() {
+        closeSheet(false);
+        showPadKeys();
+        sizes.showModal();
+    }
+
+    showSize(keptSize());
+    sizes.addEventListener("click", async event => {
+        const size = event.target.closest("[data-size]")?.dataset.size;
+        if (size) {
+            showSize(size);
+            try {
+                localStorage.setItem(sizeKey(person), size);
+            } catch {
+                // kept for this visit only
+            }
+        }
+
+        const act = event.target.closest("[data-act]")?.dataset.act;
+        if (act === "size-done") sizes.close();
+        else if (act === "pad-keys") {
+            await controls.open(true);
+            showPadKeys();
+        }
+    });
+    sizes.addEventListener("close", () => { if (!leaving) openSheet(); });
+    window.addEventListener("gamepadconnected", showPadKeys);
+    window.addEventListener("gamepaddisconnected", showPadKeys);
 
     root.addEventListener("click", async event => {
         const pressed = event.target.closest("[data-act]");
@@ -457,6 +508,7 @@ function start(root) {
             case "menu": openSheet(); break;
             case "keys": changeControls(false); break;
             case "continue": closeSheet(true); break;
+            case "size": openSize(); break;
             case "all": showAll(true); break;
             case "sheet-back": showAll(false); break;
             case "restart": restart(); break;

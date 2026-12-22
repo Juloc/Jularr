@@ -1196,6 +1196,11 @@ game.play.key_home = Pos1
 game.play.key_end = Ende
 game.play.key_page_up = Bild ↑
 game.play.key_page_down = Bild ↓
+game.play.size = Größe der Knöpfe
+game.play.size_small = Klein
+game.play.size_medium = Mittel
+game.play.size_large = Groß
+game.play.pad_keys = Gamepad-Tasten
 
 settings.group.media = Medien
 anilist.title = AniList

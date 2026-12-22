@@ -1196,6 +1196,11 @@ game.play.key_home = Home
 game.play.key_end = End
 game.play.key_page_up = Page ↑
 game.play.key_page_down = Page ↓
+game.play.size = Size of the buttons
+game.play.size_small = Small
+game.play.size_medium = Medium
+game.play.size_large = Large
+game.play.pad_keys = Gamepad buttons
 
 settings.group.media = Media
 anilist.title = AniList

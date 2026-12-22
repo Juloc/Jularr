@@ -18,7 +18,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         Act = Attr.Data("act"), Entry = Attr.Data("entry"), Notice = Attr.Data("notice"), Saves = Attr.Data("saves"), Pad = Attr.Data("pad"), Connected = Attr.Data("connected"),
         SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume"),
         Touch = Attr.Data("touch"), Pause = Attr.Data("pause"), SheetSaves = Attr.Data("sheet-saves"), SheetSound = Attr.Data("sheet-sound"),
-        SheetKeys = Attr.Data("sheet-keys"), Buttons = Attr.Data("buttons"), Words = Attr.Data("words"), Rows = Attr.Data("rows"), Note = Attr.Data("note");
+        SizeName = Attr.Data("size-name"), Size = Attr.Data("size"), Buttons = Attr.Data("buttons"), Words = Attr.Data("words"), Rows = Attr.Data("rows"), Note = Attr.Data("note");
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -251,9 +251,33 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         Dialog(ref h, "delete", "game.play.delete_title", "game.play.delete_text", null, ("cancel", "common.cancel", ButtonKind.Quiet), ("ok", "game.play.delete", ButtonKind.Danger));
         Dialog(ref h, "restart", "game.play.restart_title", "game.play.restart_text", null, ("cancel", "common.cancel", ButtonKind.Quiet), ("ok", "game.play.restart", ButtonKind.Primary));
         WritePauseSheet(ref h);
+        WriteSizeSheet(ref h);
     }
 
-    // The pause sheet of a phone. The saves, the sound and the keys are the ones written above for a computer: the script moves them in here.
+    // The small sheet of a phone behind "Tasten": the buttons behind it change at once.
+    private static void WriteSizeSheet(ref Html h)
+    {
+        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("blocking"u8); h.Class("play-size"u8); h.Set(PlayDialog, "size"); h.Set(Attr.AriaLabelledBy, "play-size-title");
+        h.Open(Tag.Div); h.Class("sheet-head"u8); h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, "play-size-title"); h.T("game.play.keys"); h.Close(Tag.H2); h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-body"u8);
+        h.Open(Tag.P); h.Class("play-sub"u8); h.Set(Attr.Id, "play-size-label"); h.T("game.play.size"); h.Close(Tag.P);
+        h.Open(Tag.Div); h.Class("play-sizes"u8); h.Set(Attr.Role, "group"); h.Set(Attr.AriaLabelledBy, "play-size-label");
+        foreach (var (size, key) in new[] { ("small", "game.play.size_small"), ("medium", "game.play.size_medium"), ("large", "game.play.size_large") })
+        {
+            h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Set(Size, size); h.T(key); h.Close(Tag.Button);
+        }
+        h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("play-go"u8); h.Set(Act, "pad-keys"); h.Flag(Attr.Hidden);
+        new Button("game.play.pad_keys", ButtonKind.Outline).Write(ref h);
+        h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("play-go"u8); h.Set(Act, "size-done");
+        new Button("game.play.done", ButtonKind.Primary).Write(ref h);
+        h.Close(Tag.Span);
+        h.Close(Tag.Div);
+        h.Close(Tag.Dialog);
+    }
+
+    // The pause sheet of a phone. The saves and the sound are the ones written above for a computer: the script moves them in here.
     private static void WritePauseSheet(ref Html h)
     {
         h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("blocking"u8); h.Class("size-s"u8); h.Class("play-pause"u8); h.Flag(Pause); h.Set(Attr.AriaLabelledBy, "play-pause-title");
@@ -282,10 +306,12 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         Icon.Write(ref h, Ic.Volume);
         h.Open(Tag.Span); h.T("game.play.sound"); h.Close(Tag.Span);
         h.Close(Tag.Label);
-        h.Open(Tag.Details);
-        h.Open(Tag.Summary); h.Class("play-row"u8); Icon.Write(ref h, Ic.Sliders); h.Open(Tag.Span); h.T("game.play.keys"); h.Close(Tag.Span); h.Close(Tag.Summary);
-        h.Open(Tag.Div); h.Flag(SheetKeys); h.Close(Tag.Div);
-        h.Close(Tag.Details);
+        // the size of the touch buttons; the script writes the one of this device at the end
+        h.Open(Tag.Button); h.Class("play-row"u8); h.Set(Attr.Type, "button"); h.Set(Act, "size");
+        Icon.Write(ref h, Ic.Sliders);
+        h.Open(Tag.Span); h.T("game.play.keys"); h.Close(Tag.Span);
+        h.Open(Tag.Em); h.Flag(SizeName); h.T("game.play.size_medium"); h.Close(Tag.Em);
+        h.Close(Tag.Button);
         Row(ref h, "restart", "game.play.restart", Ic.Refresh);
         Row(ref h, "end", "game.play.end", Ic.Logout);
         h.Close(Tag.Div);
