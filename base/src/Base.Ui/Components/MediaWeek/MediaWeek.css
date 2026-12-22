@@ -41,7 +41,3 @@
   .mweek-bar .period-name { min-width: 0; padding-inline: var(--s1); }
   .mweek-bar > .mweek-only { padding-inline: var(--s3); }
 }
-/* a cover that posts (MediaCard.CoverPost): the key is the cover */
-.media-cover-form { display: contents; }
-button.media-cover { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
-.media-pic > .media-cover-form:has(> .media-cover:is(:hover, :focus-visible)) ~ :is(.media-play, .media-plus) > span { background: var(--accent); color: var(--on-accent); }

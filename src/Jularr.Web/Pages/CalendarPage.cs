@@ -8,12 +8,10 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Calendar.V1;
 using Jularr.Backend.Data.User.Profile.V1;
-using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Calendar.V1;
 using Jularr.Backend.Service.User.Profile.V1;
-using Jularr.Backend.Service.User.Request.V1;
 
 namespace Jularr.Web.Pages;
 
@@ -73,7 +71,7 @@ public sealed record CalendarRelease(CalendarEntryV1 First, CalendarEntryV1 Last
 
 /// <summary>
 /// The calendar: seven days from today (<c>?week=</c> steps a week), the person's own titles (on the watchlist or requested) or everything (<c>?list=all</c>), all media or one (<c>?kind=</c>), as base's <see cref="MediaWeek"/>: a board of seven columns or
-/// rows (<c>?v=b</c>). A cover plays or reads what is here and requests what is missing (<see cref="CalendarRequestPage"/>), the title leads to the details, the heart is <see cref="FavoriteHeartPage"/>. The data has days but no times of day, so none is shown.
+/// rows (<c>?v=b</c>). A cover plays or reads what is here and requests what is missing (<see cref="TitleRequest"/>), the title leads to the details, the heart is <see cref="FavoriteHeartPage"/>. The data has days but no times of day, so none is shown.
 /// </summary>
 // the account, who it is, its profile (the languages) and the releases
 [Page(Path, Base.Service.Permissions.Session), Budget(Calls = 4, Trips = 12)]
@@ -162,42 +160,9 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
             Year = release.Unit(_texts) ?? MediaCards.KindWord(_texts, e.MediaTypeId, e.MediaSubtypeId), Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second), Availability = state,
             // a game is requested for one of its platforms, which is chosen on its details
             CoverHref = e.MediaAssetId is { } file ? (reads ? "/Read/" : "/Player/") + file.ToString(CultureInfo.InvariantCulture) : asks && !posts ? details : null, OverlayIcon = reads ? Ic.Book : "play",
-            CoverPost = posts ? (CalendarRequestPage.Door(e.WorkId), [("back", back)]) : null,
+            CoverPost = posts ? new MediaPost(TitleRequest.Door(e.WorkId), TitleRequest.Fields(back)) : null,
             CoverKey = asks ? "media.cover.request" : "media.cover.play",
             Heart = new MediaHeart(FavoriteHeartPage.Door(e.WorkId), e.IsWatchlisted, ("back", back)),
         };
     }
-}
-
-/// <summary>The post door of a cover that is not here: requests the title for the person and returns to the card (<c>back</c>, a path of this server).</summary>
-[Page(Start + "{id}", Base.Service.Permissions.Session, MaxBody = 1024, PostOnly = true), Budget(Calls = 3, Trips = 40)]
-public sealed class CalendarRequestPage(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, CreateRequestV1 create) : Page
-{
-    public const string Start = CalendarPage.Path + "/request/";
-
-    public static string Door(long id) => Start + id.ToString(CultureInfo.InvariantCulture);
-
-    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
-
-    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
-    {
-        if (!long.TryParse(c.Route("id"), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0) return PageResult.Fail(Error.NotFound("work_not_found", "No such title."));
-        var back = RequestChecks.LocalOrNull(form.Get("back")) is { Length: <= 200 } local ? local : CalendarPage.Path;
-        await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null) return PageResult.Fail(Error.Forbidden("no_account"));
-        try
-        {
-            var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
-            if (who.UiLocaleId is not { } locale) return PageResult.Fail(Error.Forbidden("no_account"));
-            await create.ExecuteAsync<CreateRequestResultV1>(new CreateRequestParametersV1(id), new CreateRequestDataV1(locale), c.Ct);
-        }
-        // the request rules refuse: a medium that is blocked, or too many requests in the rule's days
-        catch (DataValidationException e) when (e.Code is "request_limit" or "request_media_blocked") { return PageResult.Redirect(back, "calendar." + e.Code); }
-        catch (KeyNotFoundException) { return PageResult.Fail(Error.NotFound("work_not_found", "No such title.")); }
-        catch (SecurityException) { return PageResult.Fail(Error.Forbidden("module_off", "Requests are off.")); }
-        catch (UnauthorizedAccessException) { return PageResult.Fail(Error.Forbidden("no_account")); }
-        return PageResult.Redirect(back, "calendar.requested");
-    }
-
-    public override void Define(PageBody page) { }
 }
