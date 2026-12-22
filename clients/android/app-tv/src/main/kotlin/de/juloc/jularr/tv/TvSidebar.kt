@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +42,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -56,13 +61,28 @@ private data class TvSidebarItem(
     val memoryKey: String,
 )
 
+/** Three books on a shelf, the last one leaning, drawn like the approved picture; Material has no such icon. */
+private val LibraryBooksIcon: ImageVector = ImageVector.Builder("LibraryBooks", 24.dp, 24.dp, 24f, 24f).apply {
+    listOf("M5 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M11 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M16.5 5.5l3.5 14")
+        .forEach { path ->
+            addPath(
+                pathData = PathParser().parsePathString(path).toNodes(),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+}.build()
+
 // Every entry the app can draw. Which of them show, and in which order, is the server's (TvMenu).
 private val sidebarItems = listOf(
     TvSidebarItem(TvRoute.Search, R.string.tv_sidebar_search, Icons.Outlined.Search, "search"),
     TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Outlined.Home, "home"),
+    TvSidebarItem(TvRoute.Library, R.string.tv_library_title, LibraryBooksIcon, "library"),
     TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.BookmarkBorder, "watchlist"),
-    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_profile_switch_profile, Icons.Outlined.AccountCircle, "profile_select"),
-    TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Settings, "settings"),
+    TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_rail_account_switch, Icons.Outlined.AccountCircle, "profile_select"),
+    TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Tune, "settings"),
 ).associateBy { it.route }
 
 /** Width the rail takes from the layout; when focused it widens over the content instead of pushing it. */
@@ -73,15 +93,19 @@ private val RailSlot = 36.dp
 private val RailPadding = (TvRailWidth - RailSlot) / 2
 private val RailGap = 14.dp
 private const val SOFT_FILL = 0.12f
+private val AccountCircleSize = 28.dp
+private val AccountLetterSize = 13.sp
 
 /**
- * A slim icon rail like the system launcher's: icons only while browsing, labels only while the remote is in it.
+ * A slim icon rail like the system launcher's: icons only while browsing, labels only while the remote is in it. The pages stand
+ * in the middle, the account at the bottom as a circle with its first letter.
  */
 @Composable
 fun TvSidebar(
     selected: TvRoute,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
+    accountName: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     // Entering the rail lands on the current page (then on whatever was last focused in it), not the nearest icon.
@@ -114,8 +138,11 @@ fun TvSidebar(
         ) {
             Spacer(Modifier.weight(1f))
             val layout = TvMenu.layout
-            (layout.main + layout.footer).mapNotNull(sidebarItems::get).forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
+            val entries = (layout.main + layout.footer).mapNotNull(sidebarItems::get)
+            val (account, pages) = entries.partition { it.route == TvRoute.ProfileSelect }
+            pages.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect) }
             Spacer(Modifier.weight(1f))
+            account.forEach { TvSidebarLink(it, selected, expanded, current, focusMemory, onSelect, accountName?.trim()?.take(1)?.uppercase()) }
         }
     }
 }
@@ -128,6 +155,8 @@ private fun TvSidebarLink(
     current: FocusRequester,
     focusMemory: TvFocusMemory,
     onSelect: (TvRoute) -> Unit,
+    /** The account's first letter; drawn in its circle instead of the icon. */
+    letter: String? = null,
 ) {
     var focused by remember(item.route) { mutableStateOf(false) }
     val selectedHere = selected == item.route
@@ -158,7 +187,13 @@ private fun TvSidebarLink(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(RailSlot), contentAlignment = Alignment.Center) {
-            Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(TvPillSize.Icon))
+            if (letter.isNullOrEmpty()) {
+                Icon(item.icon, contentDescription = tvString(item.labelRes), tint = content, modifier = Modifier.size(TvPillSize.Icon))
+            } else {
+                Box(Modifier.size(AccountCircleSize).clip(CircleShape).background(TvPalette.Account), contentAlignment = Alignment.Center) {
+                    Text(letter, color = TvPalette.OnSurface, style = tvCenteredStyle(AccountLetterSize))
+                }
+            }
         }
         AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
             Text(tvString(item.labelRes), color = content, style = tvCenteredStyle(TvPillSize.TextSize), maxLines = 1, modifier = Modifier.padding(start = 2.dp, end = 16.dp))
