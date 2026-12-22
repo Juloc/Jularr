@@ -592,14 +592,16 @@ namespace Jularr.Backend.Service.User.Media.V1
                         SELECT 1 FROM "WorkTitles" AS title WHERE title."WorkId" = work."Id"
                             AND title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
                     ))
+                    {{WorkCardFilters.Where(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating)}}
                 ORDER BY
                     {{orderBy}}
                 LIMIT @PageSize
                 OFFSET @Offset
                 """,
-                "TRUE");
+                "TRUE", Parameters.IncludeDetails);
             sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId,
                 string.IsNullOrWhiteSpace(Parameters.Query) ? null : Parameters.Query.Trim()));
+            sql.Parameters.Add(new WorkFactFilterData(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.DisableJit = true;
