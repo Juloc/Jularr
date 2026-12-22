@@ -2,14 +2,7 @@ package de.juloc.jularr.tv
 
 import de.juloc.jularr.core.api.tvlegacy.TvV1PlaybackAssetInfo
 
-/**
- * Navigation/identity boundary for the clean-start TV entry.
- *
- * The original TvAppController/TvClientFlow are based on /api/client/v1 cookie
- * sessions. Never reuse that flow with a /api/v1 bearer token. This controller
- * keeps only real backend identities and original-TV navigation semantics.
- * IO remains in the existing V1 API clients, not in this navigation layer.
- */
+/** The navigation steps that must carry real server ids: open a work, play an asset, move to its neighbour. */
 internal object TvV1AppController {
     fun open(
         current: TvV1NavigationState,

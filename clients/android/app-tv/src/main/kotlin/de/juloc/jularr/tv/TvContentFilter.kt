@@ -12,8 +12,7 @@ enum class TvContentFilter(val labelRes: Int) {
             animeFormat.equals("ANIME_MOVIE", ignoreCase = true)
         return when (this) {
             ALL -> true
-            // Legacy TV formats (TV/OVA) were all anime. Clean-start distinguishes
-            // ordinary series from anime using its real MediaSubtypeId.
+            // TV and OVA are anime formats; an ordinary series is named SERIES.
             ANIME -> animeFormat == "ANIME" || animeFormat == "ANIME_MOVIE" ||
                 animeFormat == "TV" || animeFormat == "OVA"
             SERIES -> !movie

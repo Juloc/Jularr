@@ -30,11 +30,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Clean-start authentication gate for the original TV app. Reuses the original setup and
- * centered-panel components. It does not enter the legacy controller after pairing: that
- * controller still requests /api/client/v1 and must only be reconnected with the v1 catalog.
+ * The sign-in gate: server choice, device pairing and the account picker.
  *
- * [onAuthenticated] renders the live V1 catalog after device authentication.
+ * [onAuthenticated] renders the app once the device is signed in.
  */
 @Composable
 internal fun TvV1EntryHost(

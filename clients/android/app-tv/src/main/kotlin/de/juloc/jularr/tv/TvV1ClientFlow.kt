@@ -5,14 +5,7 @@ import de.juloc.jularr.core.api.catalog.TvCatalogV1Filters
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
 import de.juloc.jularr.core.model.InstanceCapabilities
 
-/**
- * API-v1 data flow for the existing Android TV UI.
- *
- * Replaces the active read operations of the old cookie-based TvClientFlow.
- * The legacy models produced here are *presentation-only*: a WorkId remains
- * a WorkId, a WorkUnitId remains a WorkUnitId, and only a genuine MediaAssetId
- * can open a playback session. No /api/client/v1 calls or invented fields.
- */
+/** Reads the Library's video works page by page. */
 internal class TvV1ClientFlow(
     private val api: TvCatalogV1Client,
     private val capabilities: InstanceCapabilities,

@@ -68,11 +68,7 @@ import de.juloc.jularr.tv.settings.TvSettingsScreen
 import de.juloc.jularr.tv.settings.TvStatisticsScreen
 import kotlinx.coroutines.launch
 
-/**
- * Transitional data host for the *original* TV Compose screens, not a replacement TV design.
- * /api/v1 never goes through the old cookie-based TvAppController or TvClientFlow.
- * Media3 playback is owned by TvV1PlaybackHost; this host only navigates between surfaces.
- */
+/** The signed-in app: loads what the screens share and navigates between them; playback belongs to TvV1PlaybackHost. */
 @Composable
 internal fun TvV1CatalogHost(
     serverOrigin: String,

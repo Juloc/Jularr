@@ -18,7 +18,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.model.DiscoveredJularrServer
 
-/** Reused manual V1 server address form; the obsolete cookie login and episode UI were removed. */
+/** Choosing the server: the ones found on the network, or an address typed in. */
 @Composable
 fun TvSetupScreen(
     initialOrigin: String,
