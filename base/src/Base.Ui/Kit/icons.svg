@@ -264,4 +264,6 @@
 <symbol id="skip-forward-filled" viewBox="0 0 24 24"><path d="M18.500 5v14"/><path d="M5.500 5.500v13L15 12z" fill="currentColor"/></symbol>
 <symbol id="playing" viewBox="0 0 24 24"><path stroke-width="3" d="M6 19.500v-6M12 19.500V5M18 19.500v-9"/></symbol>
 <symbol id="playing-filled" viewBox="0 0 24 24"><path stroke-width="3" d="M6 19.500v-6M12 19.500V5M18 19.500v-9"/></symbol>
+<symbol id="headphones" viewBox="0 0 24 24"><path d="M4 16v-4a8 8 0 0 1 16 0v4M4 14h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM20 14h-2a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1z"/></symbol>
+<symbol id="headphones-filled" viewBox="0 0 24 24"><path d="M4 16v-4a8 8 0 0 1 16 0v4M4 14h2a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM20 14h-2a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1z"/></symbol>
 </svg>

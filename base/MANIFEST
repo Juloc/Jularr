@@ -1,4 +1,4 @@
-8b0abda079c9a6a63b6f07dfc6aaa623fa5860277eea8c681c70e22998a6725d  COMMIT
+7a83838ae5316391b6b98f278b8580132a26965bd58900da6e62ee80c284a8b9  COMMIT
 c25864c50f373be9c494a42c7fb62a5e5d917b6bcc9f638608a5e846c49a76ec  GUIDE-CONTENTS.md
 f1106471ab7e5bb9aeac603d98c1b1a158b04d031ef0ab5dcb0ab90996aa9ce8  GUIDE.md
 adc0089d9732e3646b6af5fbce51ec346868419c08b523c5258f40e28b426f55  LESSONS.md
@@ -450,7 +450,7 @@ aec2f61790f9ae73e3bb5271e4375ffce45d80426055c01b0e1e64ff5802ad89  src/Base.Ui/Fo
 18cb9a69bd91eed1e85e73e9091b3d1e6efc0404862772467e87a90a26a3cf04  src/Base.Ui/HintCookie.cs
 6b727d26af2889e90f49f1095e2bae5a0cd3f8739297be6355b47b88931d28c9  src/Base.Ui/HintNames.cs
 2e7f4a3468dcbfc5d4f2ed1ff4bac8b34752393ffb07f74ec8e3efd791a5f511  src/Base.Ui/Html.cs
-4faafa0ad4f32f34dafd3bba19d2928767e2feeee5b783cce8c9e80f5a9b4f3f  src/Base.Ui/Icons.cs
+2395e2d215bafb33504058a2bc73cd6fc55f7d9b33265c5c9bd997b126e1c164  src/Base.Ui/Icons.cs
 d57ee2271b8be61958f9026ac65a3ea3ba51f658282b28e161d161812d039bc3  src/Base.Ui/Kit/VERSION
 c4fa34bdaae94fb32191fabc17ba0af0aa5e99c82167fcda4116256176f5725e  src/Base.Ui/Kit/dock.js
 8f1195d55a2fd315a07d812328470ca9ba2abb78c8d317ff19619d5125e00cea  src/Base.Ui/Kit/flags/LICENSE-flag-icons.txt
@@ -716,7 +716,7 @@ e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470  src/Base.Ui/Ki
 d73e2b4445fa11e5e79336748354f6b0832d15600c42b80893870803bf8c9e16  src/Base.Ui/Kit/fonts/InterTightVariable.woff2
 638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21  src/Base.Ui/Kit/fonts/Manrope-OFL.txt
 8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e  src/Base.Ui/Kit/fonts/ManropeVariable.woff2
-fbc13874959a082ef49c836690923221e48a9a075bf96fffd96a4112a1c899ab  src/Base.Ui/Kit/icons.svg
+2d59592f8e397e47d358baa8b790eb092c48f81b773a1e50cb7198d0fbd165cb  src/Base.Ui/Kit/icons.svg
 25272e7bc00f5bd0637a8e789a6c4917fa902df63449d9ad499eb82a99fed85a  src/Base.Ui/Kit/kit.js
 2d420de35680e51033cd351dad1a24c8eebf48a5b943fcb3a12c881aa81ef296  src/Base.Ui/Kit/tokens.css
 5f5e827b027ac14328d19198475b352796f85cbe198d9f87756a82e6dd3356f9  src/Base.Ui/KitCss.cs
