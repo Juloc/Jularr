@@ -131,7 +131,7 @@ struct APIClientTests {
 
     @Test func renewedTokenIsKept() async throws {
         let kept = Locked<[String]>([])
-        let token = SessionToken("old") { renewed in kept.change { $0 + [renewed] } }
+        let token = SessionToken("old") { _, renewed in kept.change { $0 + [renewed] } }
         let session = Stub.session([.init(headers: [APIClient.tokenHeader: "new"]), .init()])
         let client = APIClient(origin: home, token: token, session: session)
         _ = try await client.send("/a")
@@ -346,6 +346,25 @@ struct AccountStoreTests {
         store.remove(mira.id)
         token.renew("c")
         #expect(try secrets.read(mira.id.uuidString) == nil)
+    }
+
+    @Test func renewalIsSeenThroughEveryLookUp() throws {
+        let store = store()
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let first = try #require(store.token(for: mira.id))
+        let second = try #require(store.token(for: mira.id))
+        first.renew("b")
+        #expect(second.value == "b")
+    }
+
+    @Test func aReplacedTokenCannotOverwriteANewSignIn() throws {
+        let store = store()
+        let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")
+        let old = try #require(store.token(for: mira.id))
+        try store.add(server: home, remoteID: 1, name: "Mira", token: "c")
+        old.renew("b")
+        #expect(try secrets.read(mira.id.uuidString) == "c")
+        #expect(store.token(for: mira.id)?.value == "c")
     }
 
     @Test func survivesARestartWithoutTokensInTheSettings() throws {

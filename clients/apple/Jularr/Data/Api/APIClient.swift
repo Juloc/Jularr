@@ -4,9 +4,9 @@ import Synchronization
 /// The device token of one account. The server may renew it with any answer.
 final class SessionToken: Sendable {
     private let stored: Mutex<String>
-    private let onRenew: @Sendable (String) -> Void
+    private let onRenew: @Sendable (_ previous: String, _ renewed: String) -> Void
 
-    init(_ token: String, onRenew: @escaping @Sendable (String) -> Void = { _ in }) {
+    init(_ token: String, onRenew: @escaping @Sendable (_ previous: String, _ renewed: String) -> Void = { _, _ in }) {
         stored = Mutex(token)
         self.onRenew = onRenew
     }
@@ -14,12 +14,13 @@ final class SessionToken: Sendable {
     var value: String { stored.withLock { $0 } }
 
     func renew(_ token: String) {
-        let changed: Bool = stored.withLock { current in
-            if current == token { return false }
+        let previous: String? = stored.withLock { current in
+            if current == token { return nil }
+            let previous = current
             current = token
-            return true
+            return previous
         }
-        if changed { onRenew(token) }
+        if let previous { onRenew(previous, token) }
     }
 }
 

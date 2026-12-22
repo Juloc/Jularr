@@ -26,6 +26,8 @@ final class AccountStore {
 
     private(set) var accounts: [Account] = []
     private(set) var activeID: UUID?
+    /// One per account, so a renewal reaches everybody who holds it.
+    @ObservationIgnored private var tokens: [UUID: SessionToken] = [:]
     private let secrets: any SecretStoring
     private let defaults: UserDefaults?
 
@@ -55,6 +57,7 @@ final class AccountStore {
         let account = Account(id: index.map { accounts[$0].id } ?? UUID(), server: server, remoteID: remoteID,
                               name: name ?? index.map { accounts[$0].name } ?? server.host)
         try secrets.write(token, for: account.id.uuidString)
+        tokens[account.id] = nil
         if let index { accounts[index] = account } else { accounts.append(account) }
         activeID = account.id
         save()
@@ -63,13 +66,16 @@ final class AccountStore {
 
     /// The token of an account; renewals go back into the secret store.
     func token(for id: UUID) -> SessionToken? {
+        if let known = tokens[id] { return known }
         let key = id.uuidString
         guard let stored = try? secrets.read(key) else { return nil }
         let secrets = secrets
-        return SessionToken(stored) { renewed in
-            // Not for an account signed out meanwhile.
-            if (try? secrets.read(key)) != nil { try? secrets.write(renewed, for: key) }
+        let token = SessionToken(stored) { previous, renewed in
+            // Not over a newer sign-in, and not for an account signed out meanwhile.
+            if (try? secrets.read(key)) == previous { try? secrets.write(renewed, for: key) }
         }
+        tokens[id] = token
+        return token
     }
 
     func activate(_ id: UUID) {
@@ -105,12 +111,14 @@ final class AccountStore {
         guard let index = accounts.firstIndex(where: { $0.id == id }),
               (try? secrets.read(id.uuidString)) == refused else { return }
         try? secrets.delete(id.uuidString)
+        tokens[id] = nil
         accounts[index].isSignedOut = true
         save()
     }
 
     func remove(_ id: UUID) {
         try? secrets.delete(id.uuidString)
+        tokens[id] = nil
         accounts.removeAll { $0.id == id }
         if activeID == id { activeID = accounts.first?.id }
         save()
