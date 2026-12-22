@@ -43,6 +43,56 @@ namespace Jularr.Backend.Logic.Library
 
         public static AudiobookTimeline Timeline(IReadOnlyList<AudiobookPlaceRowData> parts) => new([.. parts.Select(part => part.DurationMs)]);
 
+        // Heard puts the place at the end; starting over forgets it.
+        public static async Task SetListeningCompletedAsync(this LogicContext ctx, long profileId, IReadOnlyList<AudiobookPlaceRowData> parts, bool isCompleted, CancellationToken ct)
+        {
+            var timeline = Timeline(parts);
+            var sql = new SqlStatement();
+            sql.Statement = isCompleted
+                ? """
+                  INSERT INTO
+                      "ListeningProgress" AS place ("ProfileId", "WorkId", "WorkEditionId", "WorkUnitId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                  VALUES
+                      (@ProfileId, @WorkId, @WorkEditionId, @WorkUnitId, @PositionMs, @DurationMs, TRUE, now())
+                  ON CONFLICT ("ProfileId", "WorkEditionId", "WorkUnitId") DO UPDATE
+                  SET
+                      "PositionMs" = EXCLUDED."PositionMs",
+                      "DurationMs" = EXCLUDED."DurationMs",
+                      "IsCompleted" = TRUE,
+                      "CompletedAt" = COALESCE(place."CompletedAt", EXCLUDED."CompletedAt"),
+                      "UpdatedAt" = now();
+                  """
+                : """
+                  DELETE FROM
+                      "ListeningProgress"
+                  WHERE
+                      "ProfileId" = @ProfileId
+                      AND "WorkEditionId" = @WorkEditionId
+                      AND "WorkUnitId" IS NOT DISTINCT FROM @WorkUnitId;
+                  """;
+            sql.Parameters.Add(new ListeningPlaceData(profileId, parts[0].WorkId, parts[0].WorkEditionId, parts[0].WorkUnitId, timeline.TotalMs ?? timeline.KnownMs, timeline.TotalMs, isCompleted, false));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Takes the audiobook out of "continue listening"; the place stays and playing on brings it back.
+        public static async Task HideListeningAsync(this LogicContext ctx, long profileId, AudiobookPlaceRowData part, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "ListeningProgress"
+                SET
+                    "ContinueHiddenAt" = now()
+                WHERE
+                    "ProfileId" = @ProfileId
+                    AND "WorkEditionId" = @WorkEditionId
+                    AND "WorkUnitId" IS NOT DISTINCT FROM @WorkUnitId;
+                """;
+            sql.Parameters.Add(new ListeningPlaceData(profileId, part.WorkId, part.WorkEditionId, part.WorkUnitId, 0, null, false, false));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         // Writes the place in the whole audiobook for the part the session played.
         public static async Task SaveListeningPlaceAsync(this LogicContext ctx, long storedFileId, PlaybackUpdateData data, IReadOnlyList<AudiobookPlaceRowData> parts, CancellationToken ct)
         {
