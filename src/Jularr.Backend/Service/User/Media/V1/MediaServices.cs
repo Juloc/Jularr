@@ -588,13 +588,15 @@ namespace Jularr.Backend.Service.User.Media.V1
                     AND (@ReleaseYearFrom::integer IS NULL OR work."ReleaseYear" >= @ReleaseYearFrom)
                     AND (@ReleaseYearTo::integer IS NULL OR work."ReleaseYear" <= @ReleaseYearTo)
                     {{(Parameters.ProgressStateId is null ? "" : "AND workProgress.\"ProgressStateId\" = @ProgressStateId")}}
+                    {{WorkCardFilters.Where(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating)}}
                 ORDER BY
                     {{orderBy}}
                 LIMIT @PageSize
                 OFFSET @Offset
                 """,
-                "TRUE");
+                "TRUE", Parameters.IncludeDetails);
             sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId));
+            sql.Parameters.Add(new WorkFactFilterData(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.DisableJit = true;

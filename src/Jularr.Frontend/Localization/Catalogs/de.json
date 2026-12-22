@@ -19217,6 +19217,10 @@
    "Reset filters",
    "Filter zurücksetzen"
   ],
+  "tv.search_only_own": [
+   "The online catalog is not reachable. These are only your own titles.",
+   "Der Online-Katalog ist nicht erreichbar. Das sind nur deine eigenen Titel."
+  ],
   "tv.search_unreachable": [
    "Search is not reachable right now.",
    "Die Suche ist gerade nicht erreichbar."
@@ -19485,6 +19489,22 @@
    "Disconnect remote",
    "Fernbedienung trennen"
   ],
+  "tv.companion_pair_failed": [
+   "The phone could not be connected.",
+   "Das Handy konnte nicht verbunden werden."
+  ],
+  "tv.companion_disconnect_failed": [
+   "The phone could not be disconnected.",
+   "Das Handy konnte nicht getrennt werden."
+  ],
+  "tv.companion_ended": [
+   "The connection to the phone has ended. Connect it again.",
+   "Die Verbindung zum Handy ist beendet. Verbinde es neu."
+  ],
+  "tv.companion_unreachable": [
+   "The phone remote is not reachable right now.",
+   "Die Fernbedienung ist gerade nicht erreichbar."
+  ],
   "tv.account_pair_another": [
    "Pair another account",
    "Weiteren Account koppeln"
@@ -19557,10 +19577,6 @@
    "Load more versions",
    "Weitere Filmversionen laden"
   ],
-  "tv.playback_exit_unsaved": [
-   "Stop without saving",
-   "Ohne Speicherung beenden"
-  ],
   "tv.playback_error_title": [
    "Playback failed",
    "Wiedergabe fehlgeschlagen"
@@ -19568,6 +19584,22 @@
   "tv.playback_error_text": [
    "This title could not be played on this TV. Try again or go back.",
    "Dieser Titel lässt sich auf diesem Fernseher nicht abspielen. Versuche es erneut oder gehe zurück."
+  ],
+  "tv.playback_preparing": [
+   "Preparing playback…",
+   "Wiedergabe wird vorbereitet …"
+  ],
+  "tv.playback_waking": [
+   "Waking the media storage, try {0} of {1}…",
+   "Medienspeicher wird geweckt, Versuch {0} von {1} …"
+  ],
+  "tv.playback_storage_waking": [
+   "The server is still waking the media storage. Try again in a moment.",
+   "Der Server weckt den Medienspeicher noch. Versuche es gleich noch einmal."
+  ],
+  "tv.playback_storage_unavailable": [
+   "The media storage is not reachable. Check it and try again.",
+   "Der Medienspeicher ist nicht erreichbar. Prüfe ihn und versuche es erneut."
   ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",
@@ -19932,6 +19964,202 @@
   "tv.person_role_translator": [
    "Translator",
    "Übersetzung"
+  ],
+  "mobile.connect_title": [
+   "Connect Jularr",
+   "Jularr verbinden"
+  ],
+  "mobile.connect_network": [
+   "In your network",
+   "In deinem Netzwerk"
+  ],
+  "mobile.connect_address": [
+   "Server address",
+   "Serveradresse"
+  ],
+  "mobile.connect_button": [
+   "Connect",
+   "Verbinden"
+  ],
+  "mobile.connect_unreachable": [
+   "Server not reachable. Is the address right?",
+   "Server nicht erreichbar. Stimmt die Adresse?"
+  ],
+  "mobile.sign_in_title": [
+   "Sign in",
+   "Anmelden"
+  ],
+  "mobile.sign_in_browser": [
+   "Sign in with the browser",
+   "Im Browser anmelden"
+  ],
+  "mobile.sign_in_or": [
+   "or",
+   "oder"
+  ],
+  "mobile.sign_in_code_hint": [
+   "On a computer, open Settings, Pair a device, and enter this code",
+   "Am Computer unter Einstellungen, Gerät koppeln diesen Code eingeben"
+  ],
+  "mobile.sign_in_waiting": [
+   "Waiting for confirmation",
+   "Warte auf Bestätigung"
+  ],
+  "mobile.account_who": [
+   "Who is watching?",
+   "Wer schaut?"
+  ],
+  "mobile.account_add": [
+   "Account",
+   "Account"
+  ],
+  "mobile.account_unnamed": [
+   "Account {0}",
+   "Account {0}"
+  ],
+  "mobile.tab_home": [
+   "Home",
+   "Start"
+  ],
+  "mobile.tab_search": [
+   "Search",
+   "Suche"
+  ],
+  "mobile.tab_library": [
+   "Library",
+   "Bibliothek"
+  ],
+  "mobile.tab_watchlist": [
+   "Watchlist",
+   "Merkliste"
+  ],
+  "mobile.filter_all": [
+   "All",
+   "Alle"
+  ],
+  "mobile.filter_movies": [
+   "Movies",
+   "Filme"
+  ],
+  "mobile.filter_series": [
+   "Series",
+   "Serien"
+  ],
+  "mobile.filter_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "mobile.settings_title": [
+   "Settings",
+   "Einstellungen"
+  ],
+  "mobile.settings_switch": [
+   "Switch",
+   "Wechseln"
+  ],
+  "mobile.settings_sign_out": [
+   "Sign out",
+   "Abmelden"
+  ],
+  "mobile.back": [
+   "Back",
+   "Zurück"
+  ],
+  "mobile.state_offline": [
+   "No connection to the server",
+   "Keine Verbindung zum Server"
+  ],
+  "mobile.state_retry": [
+   "Try again",
+   "Erneut versuchen"
+  ],
+  "mobile.mark_download": [
+   "Not in your library yet",
+   "Noch nicht in deiner Bibliothek"
+  ],
+  "mobile.mark_searching": [
+   "Searching",
+   "Wird gesucht"
+  ],
+  "mobile.mark_downloading": [
+   "Loading, {0} %",
+   "Wird geladen, {0} %"
+  ],
+  "mobile.mark_ready": [
+   "Ready to watch",
+   "Bereit"
+  ],
+  "mobile.mark_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "mobile.mark_audio": [
+   "Audio in {0}",
+   "Ton auf {0}"
+  ],
+  "mobile.mark_subtitles": [
+   "Subtitles in {0}",
+   "Untertitel auf {0}"
+  ],
+  "mobile.mark_missing": [
+   "Not in {0}",
+   "Nicht auf {0}"
+  ],
+  "mobile.card_play": [
+   "{0}, play",
+   "{0}, abspielen"
+  ],
+  "mobile.card_details": [
+   "{0}, details",
+   "{0}, Details"
+  ],
+  "mobile.card_menu": [
+   "More actions",
+   "Weitere Aktionen"
+  ],
+  "tv.playback_not_allowed": [
+   "Playback is not enabled for this account.",
+   "Die Wiedergabe ist für diesen Account nicht freigegeben."
+  ],
+  "tv.playback_missing_title": [
+   "Nothing to play",
+   "Nichts abzuspielen"
+  ],
+  "tv.playback_missing_text": [
+   "There is no file for this title yet.",
+   "Für diesen Titel gibt es noch keine Datei."
+  ],
+  "tv.sign_out_not_allowed": [
+   "Signing out is not enabled for this session.",
+   "Das Abmelden ist für diese Sitzung nicht freigegeben."
+  ],
+  "tv.connect_failed": [
+   "Connection failed",
+   "Verbindung fehlgeschlagen"
+  ],
+  "tv.connect_server_error": [
+   "Server error {0} ({1})",
+   "Serverfehler {0} ({1})"
+  ],
+  "tv.connect_signed_out": [
+   "This TV is no longer signed in.",
+   "Dieser Fernseher ist nicht mehr angemeldet."
+  ],
+  "tv.setup_address_scheme": [
+   "The address must start with http:// or https://.",
+   "Die Adresse muss mit http:// oder https:// beginnen."
+  ],
+  "tv.setup_address_host": [
+   "The address needs a server name.",
+   "In der Adresse fehlt der Servername."
+  ],
+  "tv.setup_address_extra": [
+   "The address must not contain a password, ? or #.",
+   "Die Adresse darf kein Passwort, ? oder # enthalten."
+  ],
+  "tv.setup_address_path": [
+   "Enter the address without a path.",
+   "Gib die Adresse ohne Pfad ein."
   ]
  }
 }

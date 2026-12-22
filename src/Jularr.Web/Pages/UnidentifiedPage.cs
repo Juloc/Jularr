@@ -12,7 +12,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Unidentified (de "Nicht erkannt"): the library files that belong to no work, a slim list under Works, 25 per page. Per row the file name with its folder, the library, the size, present or missing, the suggested work (a link to its page when the service
-/// knows one, else the suggested title as text) and Assign in the row's ⋮. The data is <see cref="ReadLibraryFilesV1"/> (only unmatched files), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>). Assign links to the old host's assign for that file
+/// knows one, else the suggested title as text), present or missing as a chip under the name, and Assign as a link button on the row. The data is <see cref="ReadLibraryFilesV1"/> (only unmatched files), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>). Assign links to the old host's assign for that file
 /// until the shared title search exists (the next step); nothing is changed here.
 /// </summary>
 // four trips: the mapped account, the module check and the page of files (as measured)
@@ -68,6 +68,7 @@ public sealed class UnidentifiedPage(BaseSessionBridge bridge, ReadLibraryFilesV
             else w.Text(item.SuggestedTitle);
         });
         var state = item.MissingSince is null ? new StateChip("unidentified.present", "ok") : new StateChip("unidentified.missing", "fail");
-        new ListRow(null, title, line, state, new Menu("table.row_menu", MenuItem.Link("unidentified.assign", OldAssign + Number(item.Id), Ic.Edit))).Write(ref h);
+        var assign = new LinkButton(OldAssign + Number(item.Id), "unidentified.assign", ButtonKind.Quiet) { Mini = true };
+        new ListRow(null, title, line, assign) { Extra = [state] }.Write(ref h);
     }
 }

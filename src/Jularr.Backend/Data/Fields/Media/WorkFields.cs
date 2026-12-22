@@ -35,6 +35,10 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly EnumField AvailabilityStateId = new(typeof(MediaAvailabilityState));
         public static readonly IntField AvailableUnits = new() { Minimum = 0 };
         public static readonly IntField MonitoredUnits = new() { Minimum = 0 };
+        public static readonly IntField SeasonCount = new() { Minimum = 1, Required = false };
+        public static readonly IntField UnitCount = new() { Minimum = 1, Required = false };
+        // When the first present file of a title came.
+        public static readonly DateTimeField AddedAt = new();
         public static readonly StringArrayField Titles = new() { ItemMaximumLength = 500 };
     }
 }

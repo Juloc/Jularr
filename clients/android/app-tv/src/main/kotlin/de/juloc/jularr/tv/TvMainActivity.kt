@@ -15,10 +15,7 @@ import de.juloc.jularr.tv.settings.ThemeChoice
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 
-/**
- * The clean-start entry point starts with device pairing, not the legacy cookie login.
- * The original Compose screens and Media3 player are routed through the active V1 catalog host.
- */
+/** The TV app's one activity: it starts with device pairing and hosts every screen. */
 class TvMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
