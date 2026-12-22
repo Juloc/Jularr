@@ -40,8 +40,8 @@ public sealed class LibraryPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.Contains("A Made-Up Series", body);
-        Assert.Contains("/api/v1/covers/801/poster?v=ab12cd", body);
-        Assert.Contains("/api/v1/covers/802/poster?v=ab12cd", body);
+        Assert.Contains("/api/v1/covers/801/poster-500?v=ab12cd", body);
+        Assert.Contains("/api/v1/covers/802/poster-500?v=ab12cd", body);
         await app.StopAsync();
     }
 
@@ -56,6 +56,10 @@ public sealed class LibraryPageTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.DoesNotContain("A Made-Up Series", body);
+        // a search without a hit offers the same list without the search
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/library/filme?q=nowhere&view=liste", member);
+        Assert.DoesNotContain("A Made-Up Film", none);
+        Assert.Contains("href=\"/library/filme?view=liste\"", none);
         var (unknown, _) = await DownloadsPageTests.GetAsync(app, "/library/nothing", member);
         Assert.Equal(HttpStatusCode.NotFound, unknown);
         await app.StopAsync();

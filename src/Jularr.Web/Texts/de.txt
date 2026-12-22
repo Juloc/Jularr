@@ -2379,3 +2379,4 @@ explore.trending = Im Trend
 explore.details = Details
 explore.empty = Noch nichts zu zeigen
 explore.empty_text = Die Listen werden gerade geholt. Titel stehen hier, sobald sie da sind.
+mylibrary.reset = Filter zurücksetzen
