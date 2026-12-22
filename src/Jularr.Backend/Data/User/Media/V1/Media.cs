@@ -12,9 +12,11 @@ namespace Jularr.Backend.Data.User.Media.V1
     public sealed class ReadWatchlistParametersV1 : BaseParameters
     {
         public ReadWatchlistParametersV1(int page = 1, int pageSize = 25, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
-            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded)
+            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded,
+            string? query = null)
         {
             ProgressStateId = progressStateId;
+            Query = query;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
             ReleaseYearFrom = releaseYearFrom;
@@ -47,6 +49,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // Recently added means added to the watchlist.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId))]
         public LibrarySortType LibrarySortTypeId { get; }
+
+        // Only titles with a name that holds this text, like the library's search.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
     }
 
     public sealed class ReadWatchlistCountParametersV1 : BaseParameters

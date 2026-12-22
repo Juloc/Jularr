@@ -588,13 +588,18 @@ namespace Jularr.Backend.Service.User.Media.V1
                     AND (@ReleaseYearFrom::integer IS NULL OR work."ReleaseYear" >= @ReleaseYearFrom)
                     AND (@ReleaseYearTo::integer IS NULL OR work."ReleaseYear" <= @ReleaseYearTo)
                     {{(Parameters.ProgressStateId is null ? "" : "AND workProgress.\"ProgressStateId\" = @ProgressStateId")}}
+                    AND (@Query::text IS NULL OR EXISTS (
+                        SELECT 1 FROM "WorkTitles" AS title WHERE title."WorkId" = work."Id"
+                            AND title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                    ))
                 ORDER BY
                     {{orderBy}}
                 LIMIT @PageSize
                 OFFSET @Offset
                 """,
                 "TRUE");
-            sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId));
+            sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId,
+                string.IsNullOrWhiteSpace(Parameters.Query) ? null : Parameters.Query.Trim()));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.DisableJit = true;
