@@ -96,10 +96,17 @@ What the frame needs:
 | --- | --- | --- |
 | P1 | Saves hang on person, game, platform and ROM (B2) | no |
 | P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
-| P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
+| P3 | `/emulator` and the frame on the new host, tried with generated test ROMs (built, see below) | no |
 | P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
 | P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
 | P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
+
+P3 as built: the new host serves `/emulator/**` (the old host's built folder, or the folder of the setting `JULARR_EMULATOR`), `/game-frame` with its script `/game-frame.js`, and the page's module `Assets/game-frame-host.js` (`createGameFrame`). No page uses them yet. The messages, each with a `kind`:
+
+- page to frame: `start` (ROM bytes, file name, core, language, save memory, volume), `pause`, `resume`, `save-state`, `load-state`, `restore-memory`, `volume`, `fast-forward`, `button-down`, `button-up`, `end`;
+- frame to page: `ready`, `started`, `memory` (the changed save memory), `state` (bytes and a small PNG), `paused` (after `end` with `ended`, once the last memory is out), `error` (a short code).
+
+The page takes a message only from its own frame and drops save data over 16 MiB and pictures over 512 KiB.
 
 "Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
 
