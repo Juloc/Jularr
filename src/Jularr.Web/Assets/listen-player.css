@@ -9,7 +9,12 @@
 .listen-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); }
 .listen-open { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: var(--s3); min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; border-radius: var(--r-l); }
 .listen-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.listen-ring { display: block; box-sizing: border-box; width: 50px; height: 50px; padding: 3px; border-radius: 50%; background: radial-gradient(closest-side, var(--surface-2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(var(--accent-fill) var(--p, 0%), var(--track) 0); }
+.listen-ring { box-sizing: border-box; width: 50px; height: 50px; padding: 3px; border-radius: 50%; background: radial-gradient(closest-side, var(--surface-2) calc(100% - 3px), transparent calc(100% - 2px)), conic-gradient(var(--accent-fill) var(--p, 0%), var(--track) 0); }
+/* the picture lies over the headphones; a book without one leaves them to be seen */
+.listen-ring, .listen-picture { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+.listen-ring > *, .listen-picture > * { grid-area: 1 / 1; }
+.listen-ring > .icon { width: 22px; height: 22px; color: var(--text-2); }
+.listen-picture > .icon { width: 30%; height: 30%; color: var(--text-2); }
 .listen-ring > img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .listen-names { display: grid; min-width: 0; line-height: 1.3; }
 .listen-names > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -18,6 +23,7 @@
 .listen-keys { display: flex; align-items: center; justify-content: center; gap: var(--s2); }
 .listen-bar .listen-keys .wide-only, .listen-line, .listen-more { display: none; }
 
+.listen-play .icon { --icon-area: currentColor; }
 .listen-play .icon + .icon { display: none; }
 .listen[data-playing] .listen-play .icon { display: none; }
 .listen[data-playing] .listen-play .icon + .icon { display: inline-block; }
@@ -52,7 +58,7 @@
 .listen-book > span { display: none; }
 .listen-stage { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .listen-now { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 430px; padding: 0 var(--s5) calc(var(--s4) + env(safe-area-inset-bottom)); }
-.listen-picture { display: block; flex: none; width: 100%; max-width: min(100%, 46dvh); align-self: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xl); box-shadow: var(--plate-float); background: var(--surface-2); }
+.listen-picture { flex: none; width: 100%; max-width: min(100%, 46dvh); align-self: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xl); box-shadow: var(--plate-float); background: var(--surface-2); }
 .listen-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .listen-chapter { margin: var(--s5) 0 0; font: 700 22px/1.25 var(--font-head); overflow-wrap: anywhere; }
 .listen-of { margin: 2px 0 var(--s4); color: var(--text-2); }
@@ -72,13 +78,14 @@
   .listen-top > .btn:first-child, .listen-book { --own: var(--picture-key); }
   .listen-label { visibility: hidden; }
   .listen-book > span { display: inline; }
-  .listen-stage { grid-template-columns: minmax(0, 430px) minmax(0, 520px); justify-content: center; align-content: start; justify-items: stretch; column-gap: 72px; padding: var(--s4) var(--s6); min-height: 0; }
+  /* cover, seek bar and keys share one width: the picture's, which a low window makes narrower */
+  .listen-stage { grid-template-columns: minmax(0, min(430px, 46dvh)) minmax(0, 520px); justify-content: center; align-content: start; justify-items: stretch; column-gap: 72px; padding: var(--s4) var(--s6); min-height: 0; }
   .listen-now { padding: 0; }
-  .listen-picture { max-width: min(100%, 44dvh); }
+  .listen-picture { max-width: 100%; }
   .listen-now > .listen-keys { margin: 0; }
   .listen-now .listen-keys .listen-play { --own: var(--picture-ink); --btn-ink: var(--screen-bg); width: 60px; height: 60px; }
   .listen-pill { display: none; }
-  .listen-now .rng { accent-color: var(--picture-ink); }
+  .listen-now .rng { --accent: var(--picture-ink); }
   .listen-side { display: flex; flex-direction: column; gap: var(--s3); min-height: 0; }
   .listen-side-head { display: flex; align-items: center; gap: var(--s2); }
   .listen-side-head > h2 { flex: 1; margin: 0; font-size: 16px; }
@@ -88,9 +95,10 @@
 
 /* ---- the sheets ---- */
 .listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }
-.listen-sheet .sheet-head .sheet-title { margin: 0; }
+.listen-sheet .sheet-head .sheet-title { margin: 0; flex: 1 0 auto; }
+.listen-titles { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s3); }
+.listen-titles > .muted { margin: 0; }
 .listen-sheet .sheet-body { max-height: 65dvh; overflow: auto; padding-bottom: var(--s5); }
-.listen-sheet .sheet-body > .muted { margin: 0 0 var(--s2); }
 .listen-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .listen-grid > .btn { min-width: 0; white-space: normal; }
 .listen-grid > .wide { grid-column: span 2; }

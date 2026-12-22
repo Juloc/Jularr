@@ -60,3 +60,12 @@ test('times', () => {
     assert.deepEqual(logic.hoursMinutes(34000000), { h: 9, m: 26 });
     assert.deepEqual(logic.hoursMinutes(1000), { h: 0, m: 1 });
 });
+
+test('the place to start at: the young note of this tab, else the server', () => {
+    const note = { id: '7', place: 50000, time: 1000000 };
+    assert.equal(logic.resumePlace(note, '7', 20000, 1030000, 200000), 50000);
+    assert.equal(logic.resumePlace(note, '7', 20000, 1060000, 200000), 20000);
+    assert.equal(logic.resumePlace(note, '8', 20000, 1030000, 200000), 20000);
+    assert.equal(logic.resumePlace(null, '7', 20000, 1030000, 200000), 20000);
+    assert.equal(logic.resumePlace({ ...note, place: 199500 }, '7', 0, 1030000, 200000), 0);
+});

@@ -1,7 +1,7 @@
 // The player in the frame's bar (Components/ListenPlayer.cs): one audio, a queue of items with a kind, the small bar, the big player and its sheets. The calls are those of the old player:
 // a playback session per part, its stream, the place every 15 s, on pause, when the page hides and on the way out. What differs between audiobooks and music stands in listen-logic.js.
 import { onPage } from './c/dom.js';
-import { chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextPart, partAt, queueOf, sleepLeft, sleepOf, wholeAt } from './listen-logic.js';
+import { chapterAt, chapterEnd, chapterTarget, clampPlace, clock, current, fade, hoursMinutes, kindOf, nextPart, partAt, queueOf, resumePlace, sleepLeft, sleepOf, wholeAt } from './listen-logic.js';
 
 const root = document.querySelector('[data-listen-root]');
 if (root) start(root);
@@ -199,7 +199,7 @@ function start(root) {
         audio.pause();
         audio.removeAttribute('src');
         state.queue = queueOf([next]);
-        state.place = at ?? (book.isCompleted ? 0 : resumed);
+        state.place = at ?? resumePlace(note(), next.assetId, book.isCompleted ? 0 : resumed, Date.now(), next.totalMs);
         state.chapter = -2;
         sessionStorage.setItem('jularr.listen', next.assetId);
         buildLists();
@@ -209,6 +209,9 @@ function start(root) {
         if (play) await goTo(state.place, true);
         else if (!state.prefs) await preferences().catch(() => {});
     }
+
+    const NOTE = 'jularr.listen.left';
+    function note() { try { return JSON.parse(sessionStorage.getItem(NOTE)); } catch { return null; } }
 
     function show() {
         bar.hidden = false;
@@ -311,7 +314,7 @@ function start(root) {
         const from = chapter ? chapter.startMs : 0, to = chapter ? chapterEnd(now.chapters, at, now.totalMs) : now.totalMs;
         const span = Math.max(1, to - from), into = Math.min(span, Math.max(0, state.place - from));
         set('title', now.title);
-        set('sub', chapter ? chapter.title : now.authors);
+        set('sub', chapter ? now.title : now.authors);
         set('chapter', chapter ? chapter.title : now.title);
         set('elapsed', clock(into));
         set('length', clock(span));
@@ -455,7 +458,12 @@ function start(root) {
     audio.addEventListener('error', () => { if (audio.getAttribute('src')) probe(); });
 
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') report(); });
-    addEventListener('pagehide', () => report(false, false, true));
+    addEventListener('pagehide', () => {
+        // the report below may arrive after the next page has asked for the place: the tab keeps its own note for that moment
+        const now = item();
+        if (now) sessionStorage.setItem(NOTE, JSON.stringify({ id: now.assetId, place: Math.round(state.place), time: Date.now() }));
+        report(false, false, true);
+    });
 
     // ---- the pages: the play keys and the chapter lines of a page turn on; data-listen names the recording, data-at the place ----
 

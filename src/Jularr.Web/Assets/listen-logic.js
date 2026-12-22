@@ -67,6 +67,15 @@ export function sleepLeft(sleep, nowMs, wholeMs, rate) {
 /** The share of the person's volume while the last seconds run out. */
 export const fade = secondsLeft => secondsLeft >= FADE_SECONDS ? 1 : Math.max(0, secondsLeft / FADE_SECONDS);
 
+/** How long the note a tab left on its way out counts more than the server: the page can ask for the place before the last report is stored. */
+export const LEFT_MS = 60000;
+
+/** The place to start a recording at: the tab's own note ({ id, place, time }) when it is of this recording, young and inside the whole; else the server's. */
+export function resumePlace(note, assetId, serverMs, nowMs, totalMs) {
+    const own = note && note.id === assetId && Number.isFinite(note.place) && note.place >= 0 && nowMs - note.time >= 0 && nowMs - note.time < LEFT_MS;
+    return own && !(totalMs && note.place >= totalMs - 1000) ? note.place : serverMs;
+}
+
 /** 29:46 or 1:02:03. */
 export function clock(ms) {
     const total = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = String(total % 60).padStart(2, "0");

@@ -23,9 +23,8 @@ public sealed class ListenPlayer : IComponent
         Big(ref h);
         Sheet(ref h, "listen-chapters", "listen.tab.chapters", static (ref Html w) =>
         {
-            w.Open(Tag.P); w.Class("muted"u8); w.Set(Attr.Data("f"), "chapters-sum"); w.Close(Tag.P);
             new TrackList("listen.tab.chapters", []) { Id = "listen-chapter-list" }.Write(ref w);
-        });
+        }, "chapters-sum");
         Sheet(ref h, "listen-sleep", "listen.sleep", static (ref Html w) =>
         {
             w.Open(Tag.Div); w.Class("listen-grid"u8);
@@ -51,9 +50,9 @@ public sealed class ListenPlayer : IComponent
     {
         h.Open(Tag.Div); h.Class("listen-bar"u8);
         h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("listen-open"u8); h.Set(Attr.Data("act"), "open"); h.AttrT(Attr.AriaLabel, "listen.open");
-        h.Open(Tag.Span); h.Class("listen-ring"u8); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("listen-ring"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("listen-names"u8);
-        Field(ref h, Tag.B, "title");
+        Field(ref h, Tag.B, "chapter");
         Field(ref h, Tag.Span, "sub");
         h.Close(Tag.Span);
         h.Close(Tag.Button);
@@ -98,7 +97,7 @@ public sealed class ListenPlayer : IComponent
 
         h.Open(Tag.Div); h.Class("listen-stage"u8);
         h.Open(Tag.Div); h.Class("listen-now"u8);
-        h.Open(Tag.Span); h.Class("listen-picture"u8); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);    // the plate stays when a book has no picture
+        h.Open(Tag.Span); h.Class("listen-picture"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);    // without a picture the plate and its headphones stay
         h.Open(Tag.H2); h.Class("listen-chapter"u8); h.Set(Attr.Data("f"), "chapter"); h.Close(Tag.H2);
         h.Open(Tag.P); h.Class("listen-of"u8); h.Set(Attr.Data("f"), "title"); h.Close(Tag.P);
         Seek(ref h);
@@ -177,11 +176,15 @@ public sealed class ListenPlayer : IComponent
 
     private delegate void Body(ref Html h);
 
-    private static void Sheet(ref Html h, string id, string titleKey, Body body)
+    private static void Sheet(ref Html h, string id, string titleKey, Body body, string? sum = null)
     {
         h.Open(Tag.Dialog); h.Class("sheet blocking size-s listen-sheet"u8); h.Set(Attr.Id, id); h.Set(Attr.AriaLabelledBy, id + "-title");
         h.Open(Tag.Div); h.Class("sheet-head"u8);
+        // the sum stands at the right of the title's line, and under the title when it does not fit there
+        h.Open(Tag.Div); h.Class("listen-titles"u8);
         h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, id + "-title"); h.T(titleKey); h.Close(Tag.H2);
+        if (sum is not null) { h.Open(Tag.P); h.Class("muted"u8); h.Set(Attr.Data("f"), sum); h.Close(Tag.P); }
+        h.Close(Tag.Div);
         Key(ref h, "close-sheet", "listen.close", Ic.X);
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("sheet-body"u8); body(ref h); h.Close(Tag.Div);

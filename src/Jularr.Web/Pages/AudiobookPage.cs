@@ -66,6 +66,7 @@ public sealed class AudiobookPage(BaseSessionBridge bridge, ReadAudiobookV1 read
         page.TitleOf(detail.Audiobook.Title);
         page.WithoutHead();
         page.Add(Head(detail, id));
+        page.Add(new Compose(static (ref Html h) => { h.Open(Tag.Template); h.Set(Attr.Id, "listen-mark"); Icon.Write(ref h, Ic.Headphones); h.Close(Tag.Template); }));
         page.Add(new Tabs("listen.tabs",
             new NavLink(Path + id, "listen.tab.chapters", _tab == "chapters"),
             new NavLink(Path + id + "?tab=editions", "listen.tab.editions", _tab == "editions"),
@@ -146,7 +147,14 @@ public sealed class AudiobookPage(BaseSessionBridge bridge, ReadAudiobookV1 read
 
     // ---- the editions and the details ----
 
-    private IComponent Editions(AudiobookDetailV1 detail) => new RowList(_editions.Select(edition => (IComponent)new Compose((ref Html h) =>
+    private IComponent Editions(AudiobookDetailV1 detail) => new Compose((ref Html list) =>
+    {
+        list.Open(Tag.Div); list.Class("listen-editions"u8);
+        EditionRows(detail).Write(ref list);
+        list.Close(Tag.Div);
+    });
+
+    private IComponent EditionRows(AudiobookDetailV1 detail) => new RowList(_editions.Select(edition => (IComponent)new Compose((ref Html h) =>
     {
         var name = edition.Narrators.Count > 0 ? Narrators(edition) : edition.EditionName ?? edition.Title;
         var line = new List<string>();
