@@ -88,6 +88,15 @@ struct DemoSource: TitleSource {
 
     func watchlist(page: Int) async throws -> TitlePage { watchlistPage() }
 
+    /// Every demo title whose name has the text.
+    func searchResults(_ text: String, kind: TitleKind?) -> SearchResults {
+        let titles = ((try? catalog().titles) ?? []).filter { StartRows.includes($0, kind) && $0.name.localizedCaseInsensitiveContains(text) }
+        return SearchOrder.join(library: titles.filter { $0.state == .available }, outside: [titles.filter { $0.state != .available }])
+    }
+
+    func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { searchResults(text, kind: kind).all }
+    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { searchResults(text, kind: kind) }
+
     var options: FilterOptions {
         FilterOptions(genres: Set(Self.genres.values).sorted(), languages: LanguageChoice.group(["de", "en", "ja"]))
     }

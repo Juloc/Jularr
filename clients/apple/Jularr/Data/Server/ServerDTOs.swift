@@ -185,6 +185,16 @@ enum DTO {
         let profileLanguage: String?
     }
 
+    struct Suggestion: Decodable {
+        let scopeSlug: String
+        let title: String
+        let releaseYear: Int?
+        let posterUrl: String?
+        let workId: Int64
+        let mediaStateTypeId: Int?
+        let rating: Double?
+    }
+
     struct FilterOptions: Decodable {
         let genres: [String]
         let audioLanguages: [String]

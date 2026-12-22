@@ -30,6 +30,8 @@ enum Texts {
     static var movies: String { text("Filme", "Movies", key: "tv.home_filter_movies") }
     static var series: String { text("Serien", "Series", key: "tv.home_filter_series") }
     static var anime: String { text("Anime", "Anime", key: "tv.home_filter_anime") }
+    static var oneMovie: String { text("Film", "Film") }
+    static var oneSeries: String { text("Serie", "Series") }
     static var filter: String { text("Anzeigen", "Show", key: "tv.home_button_filter") }
 
     static var continueWatching: String { text("Weiterschauen", "Continue watching", key: "tv.home_row_continue_watching") }
@@ -171,5 +173,19 @@ enum Texts {
         text("Die Merkliste ist gerade nicht erreichbar.", "The watchlist is not reachable right now.")
     }
 
-    static var comingSoon: String { text("Kommt bald", "Coming soon") }
+    static var searchPrompt: String { text("Titel suchen", "Search titles", key: "tv.search_placeholder") }
+    static var nothingFound: String { text("Nichts gefunden.", "Nothing found.", key: "tv.search_nothing") }
+    static var searchUnreachable: String {
+        text("Die Suche ist gerade nicht erreichbar.", "Search is not reachable right now.", key: "tv.search_unreachable")
+    }
+    static var onlyOwn: String {
+        text("Der Online-Katalog ist nicht erreichbar. Das sind nur deine eigenen Titel.",
+             "The online catalog is not reachable. These are only your own titles.", key: "tv.search_only_own")
+    }
+    static var inLibrary: String { text("In deiner Bibliothek", "In your library") }
+    static var notYetThere: String { text("Noch nicht da", "Not there yet") }
+    static var popular: String { text("Gerade beliebt", "Popular right now") }
+    static var recentSearches: String { text("Letzte Suchen", "Recent searches") }
+    static var clear: String { text("Löschen", "Clear") }
+    static var remove: String { text("Entfernen", "Remove", key: "tv.favorites_remove") }
 }

@@ -32,6 +32,7 @@ final class AppModel {
     private(set) var data = StartData()
     let library: TitleList
     let watchlist: TitleList
+    let search: SearchModel
     var watchlistView = WatchlistView.Choice.all
     /// Marks on their way to the server; a page read meanwhile does not undo them.
     @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
@@ -47,11 +48,13 @@ final class AppModel {
     @ObservationIgnored var onUnauthorized: () -> Void = {}
     @ObservationIgnored var now: () -> Date = { .now }
 
-    init(source: any TitleSource) {
+    init(source: any TitleSource, recents: RecentSearches = RecentSearches()) {
         self.source = source
+        search = SearchModel(source: source, recents: recents)
         let filter = LibraryFilter()
         library = TitleList { try await source.library(filter, page: $0) }
         watchlist = TitleList { try await source.watchlist(page: $0) }
+        search.onUnauthorized = { [weak self] in self?.onUnauthorized() }
         for list in [library, watchlist] {
             list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
             list.adjust = { [weak self] title in
@@ -97,6 +100,13 @@ final class AppModel {
         case .missing: watchlisted.filter { shown($0).state != .available }
         case .requested: data.requested
         }
+    }
+
+    // MARK: Search
+
+    /// What the search page offers before anything is typed: the start page's Top 10.
+    func popular(_ kind: TitleKind?) -> [Title] {
+        (data.ranked ?? StartRows.topTen(data.feeds)).filter { StartRows.includes($0, kind) }
     }
 
     // MARK: Start
@@ -150,6 +160,7 @@ final class AppModel {
     func title(_ id: String) -> Title? {
         let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
             ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
+            ?? search.results.all.first { $0.id == id } ?? search.suggestions.first { $0.id == id }
         return details[id]?.merged(into: card) ?? card
     }
 
@@ -168,6 +179,7 @@ final class AppModel {
         data.update(id, change)
         library.update(id, change)
         watchlist.update(id, change)
+        search.update(id, change)
     }
 
     func openDetails(_ id: String) async {

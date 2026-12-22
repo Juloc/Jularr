@@ -129,3 +129,8 @@ struct WatchlistSyncTests {
         #expect(model.watchlistShown == model.data.requested)
     }
 }
+
+extension RefusingSource {
+    func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { [] }
+    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { SearchResults() }
+}

@@ -71,7 +71,7 @@ struct MainTabs: View {
                 stack(.watchlist) { WatchlistView() }
             }
             Tab(value: AppTab.search, role: .search) {
-                Placeholder(title: Texts.search, image: "magnifyingglass")
+                stack(.search) { SearchView() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -93,18 +93,6 @@ struct MainTabs: View {
                     case .requested: RequestedView()
                     }
                 }
-        }
-    }
-}
-
-private struct Placeholder: View {
-    let title: String
-    let image: String
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(title, systemImage: image, description: Text(Texts.comingSoon))
-                .navigationTitle(title)
         }
     }
 }
