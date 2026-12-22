@@ -40,6 +40,7 @@ class HttpTvPlaybackV1Client(
             .put("containers", JSONArray(capabilities.containers))
             .put("videoCodecs", JSONArray(capabilities.videoCodecs))
             .put("audioCodecs", JSONArray(capabilities.audioCodecs))
+            .apply { capabilities.maxAudioChannels?.let { put("maxAudioChannels", it) } }
             .apply { if (audioStreamIndex != null) put("audioStreamIndex", audioStreamIndex) }
             .apply { if (quality != null) put("quality", quality) }
             .putAudioSync(audioSync)

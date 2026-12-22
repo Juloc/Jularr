@@ -117,6 +117,8 @@ internal fun TvV1PlaybackHost(
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
     var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
+    /** The running session asked for surround sound. */
+    var surround by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
@@ -226,10 +228,12 @@ internal fun TvV1PlaybackHost(
             // The same video may just have been left: its position must be on the server before it is read.
             TvPlaybackSaves.await(mediaAssetId)
             // The codec list and the failed files take a while on a slow TV.
-            val capabilities = withContext(Dispatchers.IO) {
+            val (decodable, output) = withContext(Dispatchers.IO) {
                 TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
-                TvV1PlaybackCapabilities.read()
+                TvV1PlaybackCapabilities.read() to TvV1PlaybackCapabilities.readOutput(context)
             }
+            val capabilities = TvV1PlaybackCapabilities.claim(decodable, output, TvV1PlaybackFallback.stereoOnly(mediaAssetId))
+            surround = capabilities.maxAudioChannels != null || capabilities.audioCodecs.any { it in output.passthrough }
             val current = retryWhileStorageWaking(
                 start = {
                     api.start(
@@ -751,9 +755,20 @@ internal fun TvV1PlaybackHost(
             savePosition(positionMs, durationMs)
         }
 
+        override fun soundUnplayable() {
+            // Nothing on this TV takes the sound and no error comes: the film would run silent.
+            if (!surround) return
+            surround = false
+            TvV1PlaybackFallback.rememberStereo(mediaAssetId)
+            retry += 1
+        }
+
         override fun failed(failure: TvPlaybackFailure) {
-            val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
-            if (next is TvPlaybackFallback.RetryWithout) {
+            val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce, surround = surround)
+            if (next == TvPlaybackFallback.RetryStereo) {
+                TvV1PlaybackFallback.rememberStereo(mediaAssetId)
+                retry += 1
+            } else if (next is TvPlaybackFallback.RetryWithout) {
                 // The server converts what this TV cannot decode; the new session resumes at the same second.
                 TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next, mediaAssetId)
                 convertedOnce = true

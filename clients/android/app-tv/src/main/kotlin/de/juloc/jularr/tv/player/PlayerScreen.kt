@@ -77,6 +77,7 @@ internal interface PlayerHost {
     fun nextEpisode(completed: Boolean)
     fun ended()
     fun failed(failure: TvPlaybackFailure)
+    fun soundUnplayable()
     fun position(positionMs: Long, durationMs: Long)
     fun speedChanged()
     fun activate(action: RowAction, positionMs: Long)
@@ -142,6 +143,8 @@ internal fun PlayerScreen(
         var refused: Uri? = null
         // A picture no decoder takes (Dolby Vision profile 5) raises no error: the sound would run over a black screen.
         fun checkPicture(tracks: Tracks) {
+            // Sound that no decoder and no output takes raises no error either.
+            if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)) currentHost.soundUnplayable()
             if (!tracks.containsType(C.TRACK_TYPE_VIDEO) || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return
             val stream = player.player.currentMediaItem?.localConfiguration?.uri ?: return
             if (stream == refused) return
