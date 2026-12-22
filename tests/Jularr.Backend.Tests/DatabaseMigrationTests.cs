@@ -1854,6 +1854,23 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0085_playback_audio_sync.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackAudioSync" """));
+        }
+
+        [TestMethod]
         public async Task VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
@@ -1874,6 +1891,69 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("VpnTrafficSamples_ReceivedBytes_check", negative.ConstraintName);
             await ExecuteAsync(cs, """DELETE FROM "VpnProfiles" WHERE "Id" = 1""");
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "VpnTrafficSamples" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobooksMigration_AddsPartsAndListeningProgress_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                BEGIN;
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Book');
+                INSERT INTO "WorkEditions" ("Id", "WorkId", "EditionFormatId") VALUES (1, 501, 3);
+                INSERT INTO "Accounts" ("Id", "Username", "Email", "DisplayName", "AccountRoleTypeId") VALUES (41, 'reader', 'reader@example.test', 'Reader', 1);
+                INSERT INTO "Profiles" ("Id", "OwnerAccountId", "DisplayName", "UiLocaleId") VALUES (101, 41, 'Reader', 1);
+                INSERT INTO "AccountProfiles" ("AccountId", "ProfileId") VALUES (41, 101);
+                COMMIT;
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0083_audiobooks.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkEditions" WHERE "EditionFormatId" = 3"""));
+            Assert.AreEqual("AudioPlay", await ScalarAsync(cs, """SELECT "Key" FROM "EditionFormats" WHERE "Id" = 5"""));
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name IN ('PartNumber', 'PartTitle')"""));
+
+            // One place per profile, edition and volume, also without a volume; it goes with the edition.
+            await ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 5)""");
+            var twice = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "ListeningProgress" ("ProfileId", "WorkId", "WorkEditionId", "PositionMs") VALUES (101, 501, 1, 6)"""));
+            Assert.AreEqual("UX_ListeningProgress_Target", twice.ConstraintName);
+            await ExecuteAsync(cs, """DELETE FROM "WorkEditions" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
+        }
+
+        [TestMethod]
+        public async Task PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes") VALUES (now() - interval '1 minute', 5, 100)""");
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0089_performance_samples_network.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+
+            // The sample of before stays, with no network figure; a figure is never negative.
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "PerformanceSamples" WHERE "NetworkBytesPerSecond" IS NULL"""));
+            await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now(), 6, 200, 1500)""");
+            var negative = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" VALUES (now() + interval '1 minute', 6, 200, -1)"""));
+            Assert.AreEqual("PerformanceSamples_NetworkBytesPerSecond_check", negative.ConstraintName);
         }
 
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.

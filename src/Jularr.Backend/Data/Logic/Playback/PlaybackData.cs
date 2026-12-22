@@ -30,11 +30,65 @@ namespace Jularr.Backend.Data.Logic.Playback
         public Guid? SessionPublicId { get; }
     }
 
+    internal sealed class PlaybackAudioSyncData : BaseData
+    {
+        public PlaybackAudioSyncData(long profileId, long storedFileId, int audioOffsetMs, decimal audioTempo)
+        {
+            ProfileId = profileId;
+            StoredFileId = storedFileId;
+            AudioOffsetMs = audioOffsetMs;
+            AudioTempo = audioTempo;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs))]
+        public int AudioOffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo))]
+        public decimal AudioTempo { get; }
+    }
+
+    // The part of an audiobook to open; without one the asset's first file.
+    internal sealed class PlaybackFileChoiceData : BaseData
+    {
+        public PlaybackFileChoiceData(long? storedFileId)
+        {
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id), false)]
+        public long? StoredFileId { get; }
+    }
+
+    // The session an update moved.
+    internal sealed class PlaybackMovedSessionData : BaseData
+    {
+        public PlaybackMovedSessionData(long id, long storedFileId)
+        {
+            Id = id;
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+    }
+
     internal sealed class PlaybackSourceData : BaseData
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
-            string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long? durationMs, long? resumePositionMs, long? bitRate, PlaybackQuality playbackQuality)
+            string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long? durationMs, long? resumePositionMs, long? bitRate, PlaybackQuality playbackQuality,
+            int? audioOffsetMs, decimal? audioTempo)
         {
+            AudioOffsetMs = audioOffsetMs;
+            AudioTempo = audioTempo;
             BitRate = bitRate;
             PlaybackQuality = playbackQuality;
             StoredFileId = storedFileId;
@@ -77,6 +131,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.BitRate))]
         public long? BitRate { get; }
+
+        // The profile's remembered audio sync of this file, none without one.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioOffsetMs), false)]
+        public int? AudioOffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.AudioTempo), false)]
+        public decimal? AudioTempo { get; }
 
         // The playing device's music quality.
         [DataField(typeof(Fields.Account.AccountSessionFields), nameof(Fields.Account.AccountSessionFields.PlaybackQuality))]

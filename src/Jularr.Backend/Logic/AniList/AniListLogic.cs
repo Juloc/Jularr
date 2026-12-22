@@ -27,6 +27,7 @@ namespace Jularr.Backend.Logic.AniList
             return ctx.ReadSql.ReadOptionalAsync<AniListApplicationData>(sql, ct);
         }
 
+        // Sending is on from the moment an AniList user is connected (only progress made from then on goes out); the same user connected again keeps the profile's choice.
         public static async Task SaveAniListConnectionAsync(this LogicContext ctx, AniListConnectionSaveData data, CancellationToken ct)
         {
             // One AniList user belongs to one profile.
@@ -67,12 +68,12 @@ namespace Jularr.Backend.Logic.AniList
             sql.Statement =
                 """
                 INSERT INTO
-                    "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken", "ExpiresAt")
+                    "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken", "ExpiresAt", "PushEnabledAt")
                 VALUES
-                    (@ProfileId, @ViewerId, @ViewerName, @ProtectedToken, @ExpiresAt)
+                    (@ProfileId, @ViewerId, @ViewerName, @ProtectedToken, @ExpiresAt, now())
                 ON CONFLICT ("ProfileId") DO UPDATE
                 SET
-                    "PushEnabledAt" = CASE WHEN "AniListConnections"."ViewerId" = EXCLUDED."ViewerId" THEN "AniListConnections"."PushEnabledAt" END,
+                    "PushEnabledAt" = CASE WHEN "AniListConnections"."ViewerId" = EXCLUDED."ViewerId" THEN "AniListConnections"."PushEnabledAt" ELSE now() END,
                     "SyncedAt" = CASE WHEN "AniListConnections"."ViewerId" = EXCLUDED."ViewerId" THEN "AniListConnections"."SyncedAt" END,
                     "ViewerId" = EXCLUDED."ViewerId",
                     "ViewerName" = EXCLUDED."ViewerName",

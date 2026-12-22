@@ -6,11 +6,12 @@ namespace Jularr.Backend.Data.Logic.Instance
     // A processor and memory sample as the database keeps it.
     internal sealed class PerformanceSampleRowData : BaseData
     {
-        public PerformanceSampleRowData(DateTime sampledAt, decimal processorPercent, long memoryBytes)
+        public PerformanceSampleRowData(DateTime sampledAt, decimal processorPercent, long memoryBytes, long? networkBytesPerSecond)
         {
             SampledAt = sampledAt;
             ProcessorPercent = processorPercent;
             MemoryBytes = memoryBytes;
+            NetworkBytesPerSecond = networkBytesPerSecond;
         }
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.At))]
@@ -21,6 +22,9 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.MemoryBytes))]
         public long MemoryBytes { get; }
+
+        [DataField(typeof(PerformanceFields), nameof(PerformanceFields.BytesPerSecond))]
+        public long? NetworkBytesPerSecond { get; }
     }
 
     // One hour of one service as the database keeps it.
@@ -58,12 +62,13 @@ namespace Jularr.Backend.Data.Logic.Instance
     // New samples and changed slices for one write, as parallel lists: row n of a kind is the n-th entry of each of its lists.
     internal sealed class PerformanceSaveData : BaseData
     {
-        public PerformanceSaveData(long[] sampleSeconds, long[] sampleTenths, long[] sampleMemory, string[] services, long[] sliceSeconds, long[] calls, long[] errors, long[] totalMilliseconds,
+        public PerformanceSaveData(long[] sampleSeconds, long[] sampleTenths, long[] sampleMemory, long[] sampleNetwork, string[] services, long[] sliceSeconds, long[] calls, long[] errors, long[] totalMilliseconds,
             long[] maximumMilliseconds)
         {
             SampleSeconds = sampleSeconds;
             SampleTenths = sampleTenths;
             SampleMemory = sampleMemory;
+            SampleNetwork = sampleNetwork;
             Services = services;
             SliceSeconds = sliceSeconds;
             Calls = calls;
@@ -81,6 +86,10 @@ namespace Jularr.Backend.Data.Logic.Instance
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.Numbers))]
         public long[] SampleMemory { get; }
+
+        // Bytes per second of the network, -1 where unknown.
+        [DataField(typeof(PerformanceFields), nameof(PerformanceFields.OptionalNumbers))]
+        public long[] SampleNetwork { get; }
 
         [DataField(typeof(PerformanceFields), nameof(PerformanceFields.Services))]
         public string[] Services { get; }

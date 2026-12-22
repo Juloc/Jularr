@@ -97,6 +97,7 @@ public static class JularrWebHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapCovers();
         return app;
     }
 

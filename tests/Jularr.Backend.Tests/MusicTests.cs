@@ -222,7 +222,7 @@ namespace Jularr.Backend.Tests
             sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
             await RunAsync<MonitorDownloadsV1>(host);
             var folder = Path.Combine(storage.Path, "1", "Music", "Example Artist", "Example Album (2019) {mbid-" + Album + "}");
-            CollectionAssert.AreEquivalent(new[] { "01 - Opening {mbid-" + Album + "}.flac", "02 - Middle Song {mbid-" + Album + "}.flac", "03 - Closing {mbid-" + Album + "}.flac" }, Directory.GetFiles(folder).Select(Path.GetFileName).ToArray());
+            CollectionAssert.AreEquivalent(new[] { "01-01 - Opening {mbid-" + Album + "}.flac", "01-02 - Middle Song {mbid-" + Album + "}.flac", "02-01 - Closing {mbid-" + Album + "}.flac" }, Directory.GetFiles(folder).Select(Path.GetFileName).ToArray());
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"MediaAssetTypeId\" = 2"));
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
         }
@@ -241,13 +241,15 @@ namespace Jularr.Backend.Tests
                 new ReleaseOffer(release, 1, "Indexer", 25, "guid", new Uri("https://indexer.example.test/guid"), null, 1_000_000, DateTimeOffset.UtcNow, ["title"])).Match.ToString());
 
         [TestMethod]
-        public void Music_Placement_KeepsNaturalOrderAndTiesTracksOnlyWhenCountsAgree()
+        public void Music_Placement_KeepsNaturalOrderAndTiesTheTracksThatNameASong()
         {
             var files = new[] { "10 - Ten.flac", "2 - Two.flac", "1 - One.flac" }.Select(name => new Jularr.Integrations.Data.Storage.StorageFile(name, 1000, DateTime.UtcNow)).ToArray();
-            var tied = ImportPlacementLogic.Plan(MediaType.Music, null, "Album", 2019, "FLAC", files, NamingPatternTests.DefaultSet, null, author: "Artist", trackCount: 3);
-            CollectionAssert.AreEqual(new[] { "Artist/Album (2019)/01 - One", "Artist/Album (2019)/02 - Two", "Artist/Album (2019)/03 - Ten" }, tied.Select(placement => placement.TargetStem).ToArray());
-            Assert.IsTrue(tied.All(placement => placement.WorkUnitTypeId == WorkUnitType.Track));
-            Assert.IsTrue(ImportPlacementLogic.Plan(MediaType.Music, null, "Album", 2019, "FLAC", files, NamingPatternTests.DefaultSet, null, author: "Artist", trackCount: 4).All(placement => placement.WorkUnitTypeId is null));
+            TargetUnit[] songs = [new(0, 1, 1, false, title: "One"), new(0, 1, 2, false, title: "Two"), new(0, 2, 3, false, title: "Three"), new(0, 2, 4, false, title: "Ten")];
+            var placed = ImportPlacementLogic.Plan(MediaType.Music, null, "Album", 2019, "FLAC", files, NamingPatternTests.DefaultSet, null, author: "Artist", episodes: songs);
+
+            // The album lacks a song; each file takes its song's number on the song's disc.
+            CollectionAssert.AreEqual(new[] { "Artist/Album (2019)/01 - One", "Artist/Album (2019)/02 - Two", "Artist/Album (2019)/02 - Ten" }, placed.Select(placement => placement.TargetStem).ToArray());
+            CollectionAssert.AreEqual(new decimal?[] { 1, 2, 4 }, placed.Select(placement => (decimal?)placement.UnitNumber).ToArray());
         }
 
         [TestMethod]
@@ -286,6 +288,38 @@ namespace Jularr.Backend.Tests
                 """));
             Assert.AreEqual("Example Album", await host.ScalarAsync("SELECT \"CanonicalTitle\" FROM \"Works\""));
             Assert.AreEqual(DBNull.Value, await host.ScalarAsync("SELECT \"MediaAssetId\" FROM \"StoredFiles\" WHERE \"RelativePath\" = 'Unsorted/loose.flac'"));
+        }
+
+        [TestMethod]
+        public async Task Music_LibraryScan_BindsAnIncompleteAlbum_AndTriesFilesWithoutASongAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, new FakeMusicSources());
+            var mountId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StorageMounts\""))!;
+            var rootId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!;
+            var folder = Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Music", "Unsorted")).FullName;
+            foreach (var (name, title, track) in new[] { ("a.flac", "Opening", 1u), ("b.flac", "Closing", 3u), ("c.flac", "Bonus", 2u), ("d.flac", "Extra", 4u) })
+            {
+                WriteTaggedFlac(Path.Combine(folder, name), title, track, Album);
+            }
+
+            const string Bound = """
+                SELECT string_agg(file."RelativePath" || '=' || COALESCE(unit."Number"::integer::text, '-'), ' ' ORDER BY file."RelativePath")
+                FROM "StoredFiles" AS file JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId" LEFT JOIN "WorkUnits" AS unit ON unit."Id" = asset."WorkUnitId"
+                """;
+            await LibraryTests.ScanAsync(host, rootId);
+            Assert.AreEqual("Unsorted/a.flac=1 Unsorted/b.flac=3 Unsorted/c.flac=- Unsorted/d.flac=-", await host.ScalarAsync(Bound));
+            using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + await host.ScalarAsync("SELECT \"Id\" FROM \"Works\"") + "/missing-tracks");
+            var missing = (await read.Content.ReadFromJsonAsync<BaseDataList<Jularr.Backend.Data.User.Media.V1.WorkMissingTrackV1>>())!;
+            Assert.AreEqual("Middle Song", missing.Single().Title);
+
+            // Both extras now name the missing song; the one a person assigned is left as it is.
+            await host.Fixture.RunSqlAsync("UPDATE \"MediaAssets\" SET \"IsProtected\" = TRUE WHERE \"Id\" = (SELECT \"MediaAssetId\" FROM \"StoredFiles\" WHERE \"RelativePath\" = 'Unsorted/d.flac')");
+            WriteTaggedFlac(Path.Combine(folder, "c.flac"), "Middle Song", 2, Album);
+            WriteTaggedFlac(Path.Combine(folder, "d.flac"), "Middle Song", 2, Album);
+            await LibraryTests.ScanAsync(host, rootId);
+            Assert.AreEqual("Unsorted/a.flac=1 Unsorted/b.flac=3 Unsorted/c.flac=2 Unsorted/d.flac=-", await host.ScalarAsync(Bound));
         }
 
         [TestMethod]

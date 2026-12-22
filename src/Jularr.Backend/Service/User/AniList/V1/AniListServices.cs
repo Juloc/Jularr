@@ -25,7 +25,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
         }
 
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<AniListConnectionV1>()];
-        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListParametersV1 parameters, Type resultType) => new("profile.self.update");
 
         protected override async Task<IServiceOutput> OnRead()
@@ -71,7 +71,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
-        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListParametersV1 parameters, Type resultType) => new("profile.self.update");
 
         protected override async Task<IServiceOutput> OnExecute()
@@ -92,7 +92,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
-        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListParametersV1 parameters, Type resultType) => new("profile.self.update");
 
         protected override async Task<IServiceOutput> OnDelete()
@@ -108,7 +108,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
     {
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
-        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListParametersV1 parameters, Type resultType) => new("profile.self.update");
 
         protected override async Task<IServiceOutput> OnUpdate()
@@ -123,7 +123,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
     public sealed class ReadWorkAniListV1 : UserService<WorkParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkAniListV1>()];
-        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.media.read");
 
         protected override async Task<IServiceOutput> OnRead() => await ReadAsync(Context, Auth.ProfileId!.Value, Parameters, CancellationToken);
@@ -297,7 +297,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
     public sealed class ReadAniListListsV1 : UserService<AniListParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<AniListStatusCountV1>>()];
-        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListParametersV1 parameters, Type resultType) => new("profile.media.read");
 
         protected override async Task<IServiceOutput> OnRead()
@@ -325,7 +325,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
     public sealed class ReadAniListEntriesV1 : UserService<AniListEntriesParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PageResult<AniListEntryV1>>()];
-        protected override ModuleRequirement GetInstanceModules(AniListEntriesParametersV1 parameters) => ModuleRequirement.All("Library", "ProgressSync", "AniList");
+        protected override ModuleRequirement GetInstanceModules(AniListEntriesParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
         protected override ServicePermission GetPermission(AniListEntriesParametersV1 parameters, Type resultType) => new("profile.media.read");
         protected override PageRequest GetPageRequest(AniListEntriesParametersV1 parameters) => new(parameters.Page, parameters.PageSize);
 
