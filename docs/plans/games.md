@@ -79,11 +79,29 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | #1253 | Popular, New, Top, Upcoming and Retro exist for games; a real trending list is missing (L2). |
 | #776, #777, #1331 | Not built; later. |
 
+## The play screen (W1)
+
+The look is the one of the approved pictures (outside the repository, notes folder `games-play-screen`). Wide: the menu stays, the game large in the middle, one bar below it (pause, save, faster, sound, full screen), at the right the game, its saves with picture and time, and the controls with the connected gamepad. Phone: upright the picture on top and the buttons below, sideways the buttons left and right; "Pause" opens a sheet with go on, saves, save, sound, button size, start over, end.
+
+The emulator runs in a frame of its own that holds nothing else. EmulatorJS needs scripts from blobs and WebAssembly, which base's security rule forbids for a page, so only the frame's answer gets a wider rule. To be tried first: a sandboxed frame without the origin, so the emulator reaches neither the session nor the browser's storage; the page hands it the ROM and the save, and takes saves back by messages. Then nothing of a person stays in a shared browser. If EmulatorJS cannot run that way, the frame keeps the origin and the rule is written down here.
+
+| | Slice | Page |
+| --- | --- | --- |
+| P1 | Saves hang on person, game, platform and ROM (B2) | no |
+| P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
+| P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
+| P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
+| P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
+| P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
+
+"Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
+
 ## Decisions
 
 - 2026-12-22, the owner: retro games in the browser matter most. PC games and newer consoles come after them.
+- 2026-12-22, the owner: the play screen looks like the pictures of that day and is built first; the games pages (W2, W3) come after it, with pictures of their own.
 
 ## Open (the owner's choice)
 
-- What comes first after the repairs: the play screen (proposed), the games pages, or PlayStation 1 with BIOS files.
-- The look of the play screen and the games pages (pictures first).
+- The look of the games start and the details page of a game (pictures first).
+- After them: PlayStation 1 with BIOS files, or something else.
