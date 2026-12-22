@@ -149,6 +149,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             creator."WorkId" = work."Id"
                     ) AS "Author",
                     platform."Abbreviation" AS "PlatformAbbreviation",
+                    platform."Name" AS "PlatformName",
                     platform."IgdbId" AS "PlatformIgdbId",
                     coalesce((
                         SELECT

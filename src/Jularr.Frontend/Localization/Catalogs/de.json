@@ -9400,6 +9400,10 @@
    "The library already has this. Choose it only if this file should replace the one there.",
    "Das ist schon in der Bibliothek. Nur auswählen, wenn diese Datei die vorhandene ersetzen soll."
   ],
+  "errors.validation.import_platform_required": [
+   "This game was requested without a platform. Request it again for a platform to import it.",
+   "Dieses Spiel wurde ohne Plattform angefragt. Frag es für eine Plattform neu an, um es zu importieren."
+  ],
   "errors.validation.import_source_read_only": [
    "The folder's storage connection is read-only. An import moves its files, so it cannot import from here.",
    "Die Speicherverbindung des Ordners ist schreibgeschützt. Ein Import verschiebt die Dateien, deshalb kann von hier nicht importiert werden."
