@@ -247,6 +247,9 @@ internal fun TvV1PlaybackHost(
             val credential = checkNotNull(tokenStore.current) { "The device token is no longer valid." }
             val uri = Uri.parse(current.streamUrl)
             check(uri.scheme == "http" || uri.scheme == "https")
+            // A moment for the profile's subtitle, so the stream is not opened a second time for it. It waits before the plan
+            // is set: with a plan, a subtitle that arrives opens the stream itself.
+            if (!started) withTimeoutOrNull(1_000L) { firstSubtitle.await() }
             // Every playback session has its own invitation and command revision.
             // A retry or audio-track change must not reuse a remote from the old session.
             companionEnabled = false
@@ -257,8 +260,6 @@ internal fun TvV1PlaybackHost(
             current.audioStreamIndex?.let { selectedAudioKey = "s$it" }
             sync.started(current.audioOffsetMs, current.audioTempo)
             if (audioSync != null && !sync.remember) forgetSync(api, mediaAssetId)
-            // A moment for the profile's subtitle, so the stream is not opened a second time for it.
-            if (!started) withTimeoutOrNull(1_000L) { firstSubtitle.await() }
             val startAt = restartAt?.first ?: current.resumePositionMs
             positionMs = startAt
             durationMs = current.durationMs

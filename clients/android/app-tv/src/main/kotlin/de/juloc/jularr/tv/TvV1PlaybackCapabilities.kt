@@ -52,7 +52,7 @@ internal object TvV1PlaybackCapabilities {
         val hardware = decoders.filterNot { it.softwareOnly }.flatMap { it.types }.toSet()
         val all = decoders.flatMap { it.types }.toSet()
         val fast = if (videoCodecs.values.any { it in hardware }) hardware else all
-        val video = videoCodecs.filter { (codec, type) -> type in if (codec == "h264") all else fast }.keys.toList()
+        val video = videoCodecs.filter { (codec, type) -> type in (if (codec == "h264") all else fast) }.keys.toList()
         val audio = audioCodecs.filterValues { it in all }.keys.toList()
         val containers = listOf("mp4", "mkv", "webm", "ts") +
             if ("h264" in video && "aac" in audio) listOf("hls") else emptyList()
