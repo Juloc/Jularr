@@ -44,7 +44,7 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
     /// <summary>The address of the states, search and page: Open alone on page 1 is the bare address, no state at all is <c>state=all</c>.</summary>
     public static string Address(string[] states, string q, int page)
     {
-        var chosen = states.Length == 0 ? [All] : states is ["open"] ? [] : states;
+        string[] chosen = states.Length == 0 ? [All] : states is ["open"] ? [] : states;
         return ListFilters.Address(Path, [.. chosen.Select(x => ("state", (string?)x)), ("q", q), ("page", page > 1 ? Number(page) : null)]);
     }
 
