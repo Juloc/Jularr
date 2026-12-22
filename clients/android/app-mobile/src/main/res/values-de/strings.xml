@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mobile_connect_title">Jularr verbinden</string>
+    <string name="mobile_connect_network">In deinem Netzwerk</string>
+    <string name="mobile_connect_address">Serveradresse</string>
+    <string name="mobile_connect_button">Verbinden</string>
+    <string name="mobile_connect_unreachable">Server nicht erreichbar. Stimmt die Adresse?</string>
+    <string name="mobile_sign_in_title">Anmelden</string>
+    <string name="mobile_sign_in_browser">Im Browser anmelden</string>
+    <string name="mobile_sign_in_or">oder</string>
+    <string name="mobile_sign_in_code_hint">Am Computer unter Einstellungen, Gerät koppeln diesen Code eingeben</string>
+    <string name="mobile_sign_in_waiting">Warte auf Bestätigung</string>
+    <string name="mobile_account_who">Wer schaut?</string>
+    <string name="mobile_account_add">Account</string>
+    <string name="mobile_account_unnamed">Account %1$d</string>
+    <string name="mobile_tab_home">Start</string>
+    <string name="mobile_tab_search">Suche</string>
+    <string name="mobile_tab_library">Bibliothek</string>
+    <string name="mobile_tab_watchlist">Merkliste</string>
+    <string name="mobile_filter_all">Alle</string>
+    <string name="mobile_filter_movies">Filme</string>
+    <string name="mobile_filter_series">Serien</string>
+    <string name="mobile_filter_anime">Anime</string>
+    <string name="mobile_settings_title">Einstellungen</string>
+    <string name="mobile_settings_switch">Wechseln</string>
+    <string name="mobile_settings_sign_out">Abmelden</string>
+    <string name="mobile_back">Zurück</string>
+    <string name="mobile_state_offline">Keine Verbindung zum Server</string>
+    <string name="mobile_state_retry">Erneut versuchen</string>
+    <string name="mobile_mark_download">Noch nicht in deiner Bibliothek</string>
+    <string name="mobile_mark_searching">Wird gesucht</string>
+    <string name="mobile_mark_downloading">Wird geladen, %1$d %%</string>
+    <string name="mobile_mark_ready">Bereit</string>
+    <string name="mobile_mark_requested">Angefragt</string>
+    <string name="mobile_mark_audio">Ton auf %1$s</string>
+    <string name="mobile_mark_subtitles">Untertitel auf %1$s</string>
+    <string name="mobile_mark_missing">Nicht auf %1$s</string>
+    <string name="mobile_card_play">%1$s, abspielen</string>
+    <string name="mobile_card_details">%1$s, Details</string>
+    <string name="mobile_card_menu">Weitere Aktionen</string>
+</resources>

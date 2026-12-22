@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The start window of the phone app: the dark page, before the first picture. -->
+    <style name="Theme.JularrPhone" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1013</item>
+    </style>
+</resources>
