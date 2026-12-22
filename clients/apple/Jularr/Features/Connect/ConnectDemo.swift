@@ -58,10 +58,14 @@ struct DemoGateway: ServerGateway {
 }
 
 struct ConnectDemoView: View {
-    let screen: ConnectDemo
+    @State private var model: ConnectModel
+
+    init(screen: ConnectDemo) {
+        _model = State(initialValue: screen.makeModel())
+    }
 
     var body: some View {
-        ConnectRootView(model: screen.makeModel())
+        ConnectRootView(model: model)
             .overlay(alignment: .topLeading) { ImageStatus() }
     }
 }
