@@ -162,8 +162,8 @@ class DetailsRepository(
             imageUrl = episode.imageUrl,
             runtimeMinutes = episode.runtimeMinutes?.takeIf { it > 0 },
             mediaAssetId = episode.playableMediaAssetId(),
-            progress = if (started) (position!!.toFloat() / total!!).coerceIn(0f, 1f) else null,
-            minutesLeft = if (started) minutesLeft(position!!, total) else null,
+            progress = if (started) (position.toFloat() / total).coerceIn(0f, 1f) else null,
+            minutesLeft = if (started) minutesLeft(position, total) else null,
             completed = episode.isCompleted,
         )
     }

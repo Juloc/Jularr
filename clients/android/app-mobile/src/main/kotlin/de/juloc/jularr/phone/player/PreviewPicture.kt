@@ -19,7 +19,7 @@ internal fun PreviewPicture(sheets: PreviewSheets?, positionMs: Long, modifier: 
     val tile = sheets?.let { PreviewPictures.tile(it.trickplay, positionMs) }
     val sheet by produceState<Pair<Int, Bitmap>?>(null, sheets, tile?.sheetIndex) {
         val index = tile?.sheetIndex ?: return@produceState
-        value = sheets?.sheet(index)?.let { index to it }
+        value = sheets.sheet(index)?.let { index to it }
     }
     Canvas(modifier.background(Phone.colors.high)) {
         if (tile == null) return@Canvas

@@ -65,7 +65,7 @@ private fun Header(binding: PlayerBinding) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) {
         val unitTitle = asset?.unitTitle?.takeIf { it.isNotBlank() && it != asset.canonicalTitle }
         Text(unitTitle ?: asset?.canonicalTitle.orEmpty(), fontSize = 20.sp, fontWeight = FontWeight.Medium, lineHeight = 25.sp)
-        if (unitTitle != null) Text(asset?.canonicalTitle.orEmpty(), color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 5.dp))
+        if (unitTitle != null) Text(asset.canonicalTitle, color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 5.dp))
         val line = unitLine(asset, name = false)
         if (line.isNotEmpty()) Text(line, color = Phone.colors.meta, fontSize = 14.5.sp, modifier = Modifier.padding(top = 3.dp))
     }
