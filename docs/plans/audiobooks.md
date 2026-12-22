@@ -33,7 +33,7 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 - **People:** the narrators as `WorkPeople` of the edition, role `Narrator`; in an audio play `Credit` is the figure.
 - **Asset:** one `MediaAssets` row (type Audio) is one whole audiobook, for the work or for one volume. All its files belong to it: `StoredFiles.PartNumber` (1, 2, 3 …) and `PartTitle`. One M4B is an audiobook with one part.
 - **Chapters:** the chapters inside the files, moved by the length of the parts before; a part without chapters is one chapter with its title. Computed when read, never stored twice.
-- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there.
+- **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there. A part is completed only as a part (the place moves to the next); a completed audiobook played again stays completed within its first and last minute. With a part of unknown length the whole length stays unknown and such a part counts as nothing.
 - **Cover:** the picture in the first part, else the work's poster. It is kept in the existing cover cache, with its widths and its limits.
 
 ## Which files belong together
@@ -41,8 +41,10 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 1. Files of one folder; the folders `CD 1`, `Disc 2`, `Teil 3` below it count as the same folder. A file directly in the library is on its own.
 2. Within the folder the files with the same album tag; without albums, the files with the same volume number.
 3. Order: disc and track tag when every file has one and none is double, else the natural order of the paths (2 before 10).
-4. The book: the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books.
-5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays.
+4. The book: a file a person placed (protected) keeps its work and volume, else the ids in the tags (ISBN, AniList), then a work already assigned to one of the files, then the title and author of the tags as the scan matches books today (known works first, then the catalog), then the folder's name. No single hit: the files stay unassigned for a person, as with books. A work found by ids or title is not taken when the tags name an author and no last name agrees with the work's.
+5. A file assigned earlier as a plain edition is moved into its audiobook by the next scan; its work stays unless an id in the tags names another.
+6. A folder is read again only when a file in it is new, changed or not yet part of an audiobook; a folder of more than 1000 audio files is left alone.
+7. When the narrators, language, format or volume of a recording change, the listening places move with it (the newer one stays where both have one) and the emptied audio edition is removed.
 
 ## The contract with Novel Studio (and any other tool)
 
@@ -77,7 +79,7 @@ All under the modules `Library` and `Playback`, for the signed-in account.
 - `GET /api/v1/audiobooks/{mediaAssetId}`: one of them with its parts, its chapters over the whole length, the cast and the place to go on.
 - `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=`: its cover.
 - `GET /api/v1/listening/continue`: the started ones, latest first.
-- `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change.
+- `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change. Another part than the one the account is in starts at its beginning; the answer also names the part, the part count, the part's start and the whole length. Tracks, chapters, markers and fonts of the playback API are still those of the first part.
 
 ## Slices
 

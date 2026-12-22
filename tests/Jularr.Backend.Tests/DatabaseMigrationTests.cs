@@ -1908,6 +1908,19 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
+        }
+
+        [TestMethod]
         public async Task PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
@@ -1916,7 +1929,7 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes") VALUES (now() - interval '1 minute', 5, 100)""");
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_performance_samples_network.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0085_performance_samples_network.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
 
             // The sample of before stays, with no network figure; a figure is never negative.
