@@ -271,8 +271,11 @@ namespace Jularr.Backend.Service.User.AniList.V1
         protected override async Task<IServiceOutput> OnExecute()
         {
             var profileId = Auth.ProfileId!.Value;
-            await Context.RequireAniListWorkAsync(new ProfileParameters(profileId), Parameters.WorkId, CancellationToken);
-            var entry = await ReadWorkAniListV1.ReadEntryAsync(Context, profileId, Parameters, CancellationToken) ?? throw new KeyNotFoundException("The title is not on the AniList list.");
+            var entry = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.RequireAniListWorkAsync(new ProfileParameters(profileId), Parameters.WorkId, ct);
+                return await ReadWorkAniListV1.ReadEntryAsync(ctx, profileId, Parameters, ct);
+            }, CancellationToken, mode: SqlAccessMode.ReadOnly) ?? throw new KeyNotFoundException("The title is not on the AniList list.");
             var push = AniListSyncRules.PlanSet(entry, Data.Progress);
             var saved = await _accounts.SetProgressAsync(Context, profileId, push, CancellationToken);
             var ids = JsonSerializer.Serialize(new[] { entry.MediaId });
@@ -285,7 +288,7 @@ namespace Jularr.Backend.Service.User.AniList.V1
                 await ctx.SetAniListProgressAsync(new AniListSetData(profileId, entry.MediaId, saved.Progress, saved.ProgressVolumes, AniListSyncRules.StatusAfter(entry.Status, push), saved.UpdatedAt.UtcDateTime, undone), ct);
                 return true;
             }, CancellationToken);
-            return await ReadWorkAniListV1.ReadAsync(Context, profileId, Parameters, CancellationToken);
+            return await Context.ExecuteBatchAsync((ctx, ct) => ReadWorkAniListV1.ReadAsync(ctx, profileId, Parameters, ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
         }
     }
 
