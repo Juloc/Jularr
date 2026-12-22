@@ -24,7 +24,7 @@ public sealed class LogsPageTests
     }
 
     [Fact]
-    public async Task AdminSeesBothMessagesWithTheirChipsAndAMemberIsRefused()
+    public async Task AdminSeesBothMessagesWithTheirFiltersAndAMemberIsRefused()
     {
         await using var db = await TestDatabase.CreateAsync();
         var (app, admin, member) = await StartAsync(db);
@@ -38,21 +38,21 @@ public sealed class LogsPageTests
         Assert.Contains("Aufgaben · IOException: made-up cause", body);
         Assert.Contains("<strong>Mit einem Fehler ohne Beschreibung gescheitert</strong>", body);
         Assert.DoesNotContain("<strong>made_up_failure", body);
-        // the level and the source as chips; Application with the Diagnostics module (on by default)
-        Assert.Contains("href=\"/maintenance/logs?level=error\"", body);
-        Assert.Contains("href=\"/maintenance/logs?source=jobs\"", body);
-        Assert.Contains("href=\"/maintenance/logs?source=application\"", body);
+        // level and source as dropdowns of the filter bar; Application with the Diagnostics module (on by default)
+        Assert.Contains("name=\"level\"", body);
+        Assert.Contains("name=\"source\"", body);
+        Assert.Contains("value=\"application\"", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("A Made-Up Film", memberBody);
 
-        // with the Diagnostics module off there is no Application chip
+        // with the Diagnostics module off there is no Application choice
         await db.ExecAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Diagnostics'");
         var (_, off) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
         Assert.Contains("made_up_failure", off);
-        Assert.DoesNotContain("source=application", off);
+        Assert.DoesNotContain("value=\"application\"", off);
         await app.StopAsync();
     }
 
@@ -90,7 +90,7 @@ public sealed class LogsPageTests
     }
 
     [Fact]
-    public async Task TheLevelChipNarrowsTheList()
+    public async Task OneLevelValueOfTheAddressNarrowsTheList()
     {
         await using var db = await TestDatabase.CreateAsync();
         var (app, admin, _) = await StartAsync(db);
@@ -107,7 +107,7 @@ public sealed class LogsPageTests
     }
 
     [Fact]
-    public async Task TheSourceChipAndTheSearchNarrowTheList()
+    public async Task TheSourceFilterAndTheSearchNarrowTheList()
     {
         await using var db = await TestDatabase.CreateAsync();
         var (app, admin, _) = await StartAsync(db);
@@ -129,6 +129,34 @@ public sealed class LogsPageTests
         var (partStatus, part) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs/more?source=media", admin);
         Assert.Equal(HttpStatusCode.OK, partStatus);
         Assert.Contains("A Made-Up Film", part);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TwoValuesListTheirUnionAndACrossDropsOnlyItsOwnFilter()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+
+        var (_, both) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=error&level=info", admin);
+        Assert.Contains("A Made-Up Film", both);
+        Assert.Contains("made_up_failure", both);
+
+        var (_, one) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=error&level=info&source=jobs", admin);
+        Assert.Contains("made_up_failure", one);
+        Assert.DoesNotContain("A Made-Up Film", one);
+        Assert.Contains("href=\"/maintenance/logs?source=jobs\"", one);
+        Assert.Contains("href=\"/maintenance/logs?level=error&amp;level=info\"", one);
+
+        var (_, part) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs/more?level=info&level=warning&source=media&source=jobs&page=1", admin);
+        Assert.Contains("A Made-Up Film", part);
+        Assert.DoesNotContain("made_up_failure", part);
+
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=warning&level=nothing", admin);
+        Assert.Contains("name=\"level\"", none);
+        Assert.Contains("Keine Treffer", none);
+        Assert.Contains("Filter zurücksetzen", none);
         await app.StopAsync();
     }
 }
