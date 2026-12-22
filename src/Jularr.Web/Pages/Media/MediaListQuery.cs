@@ -1,0 +1,82 @@
+using System.Globalization;
+using Base.Ui;
+using Jularr.Backend.Data.Enums.Media;
+
+namespace Jularr.Web.Pages;
+
+/// <summary>
+/// What the address of a list of media asks for: the medium (<see cref="Kind"/> null is every medium mixed), search, sort, view, size, page, filter and the fields of the page's own it keeps (<see cref="Extra"/>).
+/// Every address it writes keeps the rest; a change of search, sort, view or filter starts at the first page.
+/// </summary>
+public sealed record MediaListQuery(string BasePath, LibraryKind? Kind, string Search, LibrarySortType Sort, bool List, int? Size, int Number, MediaFilter Filter)
+{
+    public const int PageSize = 48;
+
+    // the service refuses an offset above PageRequest.MaximumOffset
+    private const int LastNumber = (int)(Jularr.Backend.Data.PageRequest.MaximumOffset / PageSize);
+
+    private static readonly (LibrarySortType Sort, string Word)[] Sorts =
+        [(LibrarySortType.RecentlyAdded, "added"), (LibrarySortType.Title, "title"), (LibrarySortType.Year, "year"), (LibrarySortType.Progress, "progress")];
+
+    public (string Name, string Value)[] Extra { get; init; } = [];
+
+    /// <param name="keep">The names of the page's own fields that every address keeps.</param>
+    public static MediaListQuery Read(PageContext c, string basePath, LibraryKind? kind, MediaFilterParts parts, bool hereIsDefault = false, params string[] keep)
+    {
+        var search = new string([.. (c.Query("q") ?? "").Where(ch => !char.IsControl(ch))]).Trim();
+        var sort = Sorts.FirstOrDefault(x => x.Word == c.Query("sort")).Sort;
+        return new(basePath, kind, search.Length > 200 ? search[..200] : search, sort == default ? LibrarySortType.RecentlyAdded : sort,
+            c.Query("view") == "liste", MediaView.ReadSize(c.Query("size")), Math.Clamp(c.QueryInt("p") ?? 1, 1, LastNumber), MediaFilter.Read(c, parts, hereIsDefault))
+        {
+            Extra = [.. keep.SelectMany(name => c.QueryAll(name).Select(value => (name, value)))],
+        };
+    }
+
+    public string Path => Kind is null ? BasePath : BasePath + "/" + Kind.Key;
+
+    public bool HasNext(int count) => count == PageSize && Number < LastNumber;
+
+    private IEnumerable<(string Name, string Value)> Pairs(bool search = true, bool size = true, bool filter = true)
+    {
+        foreach (var pair in Extra) yield return pair;
+        if (Sort != LibrarySortType.RecentlyAdded) yield return ("sort", Sorts.First(x => x.Sort == Sort).Word);
+        if (List) yield return ("view", "liste");
+        if (size && Size is { } step) yield return ("size", step.ToString(CultureInfo.InvariantCulture));
+        if (search && Search.Length > 0) yield return ("q", Search);
+        if (filter) foreach (var pair in Filter.Pairs()) yield return pair;
+    }
+
+    /// <summary>The hidden fields of the bar's form: the search field and the size slider send their own.</summary>
+    public (string Name, string Value)[] Keep => [.. Pairs(search: false, size: false)];
+
+    /// <summary>The hidden fields of the filter sheet's form: everything but the filter it sends itself.</summary>
+    public (string Name, string Value)[] SheetKeep => [.. Pairs(filter: false)];
+
+    private static string Join(string path, IEnumerable<(string Name, string Value)> pairs)
+    {
+        var query = string.Join('&', pairs.Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value)));
+        return query.Length == 0 ? path : path + "?" + query;
+    }
+
+    public string Href => Join(Path, Pairs());
+
+    /// <summary>The same list without search and filter.</summary>
+    public string ResetHref => (this with { Search = "", Filter = Filter.Cleared, Number = 1 }).Href;
+
+    public string FilterHref(MediaFilter filter) => (this with { Filter = filter, Number = 1 }).Href;
+
+    public string SortHref(LibrarySortType sort) => (this with { Sort = sort, Number = 1 }).Href;
+
+    public string ViewHref(bool list) => (this with { List = list, Number = 1 }).Href;
+
+    public static IEnumerable<(LibrarySortType Sort, string Word)> SortFields => Sorts;
+
+    private IEnumerable<(string, string)> Paged(int number) => Pairs().Append(("p", number.ToString(CultureInfo.InvariantCulture)));
+
+    /// <summary>The next titles: the page's own address (without script) and the part at <paramref name="route"/> that adds them to the list <paramref name="listId"/> in place; the part gets the medium as <c>kind</c>.</summary>
+    public Pager Next(int count, string route, string listId) => new(HasNext(count) ? Join(Path, Paged(Number + 1)) : null)
+    {
+        Part = HasNext(count) ? Join(route, Kind is null ? Paged(Number + 1) : Paged(Number + 1).Prepend(("kind", Kind.Key))) : null,
+        Into = listId,
+    };
+}
