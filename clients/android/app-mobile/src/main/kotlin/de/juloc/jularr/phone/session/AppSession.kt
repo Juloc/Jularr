@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.juloc.jularr.core.app.home.HomeSnapshotStore
+import de.juloc.jularr.core.app.search.RecentSearches
 import de.juloc.jularr.core.app.server.ServerSettings
 import de.juloc.jularr.core.app.session.AccountSlots
 import de.juloc.jularr.core.app.session.DeviceSession
@@ -33,6 +34,7 @@ internal class AppSession(private val context: Context, private val scope: Corou
     val device = DeviceSession(AccountSlots(SessionStore(context)), Build.MODEL, DevicePlatform.Android)
     private val capabilityStore = CapabilitiesStore(JsonFiles(File(context.filesDir, "mobile-capabilities")))
     private val homeSnapshots = HomeSnapshotStore(JsonFiles(File(context.cacheDir, "mobile-home")))
+    private val recentSearches = RecentSearches(JsonFiles(File(context.filesDir, "mobile-searches")))
     private var refresh: Job? = null
 
     var current by mutableStateOf<CurrentAccount?>(null)
@@ -47,7 +49,9 @@ internal class AppSession(private val context: Context, private val scope: Corou
         val origin = requireNotNull(device.origin)
         val slot = requireNotNull(device.accountKey)
         current?.close()
-        val account = CurrentAccount(origin, slot, device.authenticatedTokenStore(), homeSnapshots, accountFileKey(origin, slot))
+        val account = CurrentAccount(
+            origin, slot, device.authenticatedTokenStore(), homeSnapshots, accountFileKey(origin, slot), recentSearches,
+        )
         val saved = accounts()
         account.name = saved.firstOrNull { it.id == slot }?.let(::accountName).orEmpty()
         account.colorIndex = saved.indexOfFirst { it.id == slot }.coerceAtLeast(0)
@@ -66,8 +70,12 @@ internal class AppSession(private val context: Context, private val scope: Corou
 
     fun forgetCapabilities() = capabilityStore.deleteAll()
 
-    /** Nothing of Home stays on the phone for an account that leaves it. */
-    fun forgetHome(account: CurrentAccount) = homeSnapshots.delete(accountFileKey(account.origin, account.accountKey))
+    /** Nothing of Home and no search stays on the phone for an account that leaves it. */
+    fun forgetHome(account: CurrentAccount) {
+        val key = accountFileKey(account.origin, account.accountKey)
+        homeSnapshots.delete(key)
+        recentSearches.forget(key)
+    }
 
     /** Asks the server again after it did not answer. */
     fun reload() {
