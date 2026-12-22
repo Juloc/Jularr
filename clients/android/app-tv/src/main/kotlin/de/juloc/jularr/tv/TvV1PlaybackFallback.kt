@@ -42,8 +42,28 @@ internal object TvV1PlaybackFallback {
         "audio/eac3" to "eac3",
     )
 
-    /** Codecs that failed in this app run; the next session requests do not claim them. */
+    /** Codecs that failed on this TV; session requests do not claim them, so a later start is converted at once. */
     val failedCodecs: MutableSet<String> = linkedSetOf()
+    private var loaded = false
+
+    /** Reads the codecs that failed on this TV in earlier runs, once per app run. */
+    fun load(files: TvJsonFiles) {
+        if (loaded) return
+        loaded = true
+        failedCodecs += parseFailed(files.read(FAILED_FILE))
+    }
+
+    /** Keeps [codec] out of later requests, also after a restart of the app. */
+    fun remember(files: TvJsonFiles, codec: String) {
+        failedCodecs += codec
+        files.write(FAILED_FILE, failedCodecs.joinToString("\n"))
+    }
+
+    /** Only known codec names count, so a damaged file cannot hide anything else. */
+    fun parseFailed(text: String?): Set<String> =
+        text?.lineSequence()?.map { it.trim() }?.filter { it in codecByMime.values }?.toSet().orEmpty()
+
+    private const val FAILED_FILE = "failed-codecs.txt"
 
     fun decide(failure: TvPlaybackFailure, alreadyRetried: Boolean): TvPlaybackFallback {
         if (alreadyRetried || failure.errorCode !in decoderErrors) return TvPlaybackFallback.ShowError

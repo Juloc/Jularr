@@ -63,4 +63,10 @@ class TvV1PlaybackFallbackTest {
         assertEquals(listOf("aac"), result.audioCodecs)
         assertEquals(listOf("mp4"), result.containers)
     }
+
+    @Test
+    fun failedCodecsFromAnEarlierRunAreReadBackAndUnknownLinesAreIgnored() {
+        assertEquals(setOf("hevc", "eac3"), TvV1PlaybackFallback.parseFailed("hevc\n eac3 \nrm -rf\n\n"))
+        assertEquals(emptySet<String>(), TvV1PlaybackFallback.parseFailed(null))
+    }
 }

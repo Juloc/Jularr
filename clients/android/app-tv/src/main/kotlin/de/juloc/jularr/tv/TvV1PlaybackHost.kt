@@ -84,6 +84,7 @@ internal fun TvV1PlaybackHost(
     },
 ) {
     val context = LocalContext.current
+    val failedCodecFiles = remember(context) { TvJsonFiles(File(context.filesDir, "playback")) }
     val player = remember(context) { JularrMedia3Player(context.applicationContext) }
     val api = remember(origin, tokenStore) { createClient(origin, tokenStore) }
     val extras: TvV1PlaybackExtrasClient = remember(origin, tokenStore) {
@@ -169,6 +170,7 @@ internal fun TvV1PlaybackHost(
             val audioSync = sync.request()
             // Back to the file's own sync, or not to be remembered: the server forgets what it kept for this file.
             if (audioSync != null && sync.shown.isNeutral) forgetSync(api, mediaAssetId)
+            TvV1PlaybackFallback.load(failedCodecFiles)
             val current = retryWhileStorageWaking(
                 start = {
                     api.start(
@@ -727,7 +729,7 @@ internal fun TvV1PlaybackHost(
             val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
             if (next is TvPlaybackFallback.RetryWithout) {
                 // The server converts what this TV cannot decode; the new session resumes at the same second.
-                TvV1PlaybackFallback.failedCodecs += next.codec
+                TvV1PlaybackFallback.remember(failedCodecFiles, next.codec)
                 convertedOnce = true
                 retry += 1
             } else {
