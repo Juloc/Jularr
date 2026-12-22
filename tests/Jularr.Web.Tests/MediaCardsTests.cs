@@ -12,9 +12,9 @@ public sealed class MediaCardsTests
     private static readonly TextSet De = Texts.Load(typeof(Html).Assembly, typeof(MediaCards).Assembly)["de"];
 
     private static LibraryItemV1 Title(MediaType type, ProgressStateType progress, string? overview = null, string[]? genres = null, int? runtime = null, int? seasons = null, int? units = null,
-        long? asset = null, MediaAssetType? assetType = null, long? position = null, long? duration = null) =>
+        long? asset = null, MediaAssetType? assetType = null, long? position = null, long? duration = null, DateTime? added = null) =>
         new(7, type, null, "Made Up", 2020, null, null, MediaStateType.Available, false, MediaAvailabilityState.Available, 1, 1, [], [], progress, 10,
-            overview, genres, runtime, seasons, units, null, asset, assetType, assetType is null || seasons is null ? null : WorkUnitType.Episode, seasons is null ? null : 5, seasons, position, duration, null);
+            overview, genres, runtime, seasons, units, added, asset, assetType, assetType is null || seasons is null ? null : WorkUnitType.Episode, seasons is null ? null : 5, seasons, position, duration, null);
 
     [Fact]
     public void ARowShowsWhatIsKnownAndTheKeyThatGoesOn()
@@ -23,6 +23,8 @@ public sealed class MediaCardsTests
         Assert.Equal(("About it", "Drama, Crime"), (film.Text, film.Genre));
         Assert.Equal(["1 Std. 41 Min."], film.Facts);
         Assert.NotNull(film.Primary);
+        var dated = Title(MediaType.Movie, ProgressStateType.NotStarted, added: new DateTime(2026, 12, 12, 10, 0, 0, DateTimeKind.Utc));
+        Assert.Equal(["Bei uns seit 12.12.2026"], MediaCards.Item(dated, De, false, "/Details/7", null).Facts);
 
         var series = MediaCards.Item(Title(MediaType.Series, ProgressStateType.InProgress, runtime: 24, seasons: 1, units: 24, asset: 9, assetType: MediaAssetType.Video, position: 780_000, duration: 1_440_000), De, false, "/Details/7", null);
         Assert.Equal(["24 Min.", "1 Staffel", "24 Folgen"], series.Facts);
@@ -170,6 +172,6 @@ public sealed class MediaCardsTests
         Assert.Equal(["12 Folgen"], MediaCards.Item(Lib(MediaType.Series, 12), De, false, "/Details/1", null).Facts);
         Assert.Equal(["8 Bände"], MediaCards.Item(Lib(MediaType.Book, 8), De, false, "/Details/1", null).Facts);
         Assert.Empty(MediaCards.Item(Lib(MediaType.Movie, 1), De, false, "/Details/1", null).Facts);
-        Assert.Equal("7.8", MediaCards.Item(Lib(MediaType.Movie, 1), De, false, "/Details/1", null).Rating);
+        Assert.Equal("7,8", MediaCards.Item(Lib(MediaType.Movie, 1), De, false, "/Details/1", null).Rating);
     }
 }

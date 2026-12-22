@@ -135,12 +135,21 @@ public static class MediaCards
         Count(x.SeasonCount, "season");
         Count(x.UnitCount, x.MediaTypeId switch { MediaType.Book => "volume", MediaType.Music => "track", _ => "episode" });
         if (x.SeasonCount is null && x.UnitCount is null) facts.AddRange(UnitFact(texts, x.MediaTypeId, x.MonitoredUnits));
-        if (x.AddedAt is { } added)
-        {
-            var day = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(added, DateTimeKind.Utc), zone);
-            facts.Add(Fill(texts, "card.fact.since", day.ToString(Plain(texts, day.Year == DateTime.UtcNow.Year ? "card.date.short" : "card.date.long"), CultureInfo.InvariantCulture)));
-        }
+        if (x.AddedAt is { } added) facts.Add(Fill(texts, "card.fact.since", Day(texts, added, zone)));
         return [.. facts];
+    }
+
+    // base's own formats: the app has no culture data
+    private static string Day(TextSet texts, DateTime utc, TimeZoneInfo zone)
+    {
+        Span<char> buffer = stackalloc char[Format.BufferSize];
+        return new string(buffer[..Format.Date(buffer, new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), zone, texts.Format)]);
+    }
+
+    private static string OneDecimal(TextSet texts, decimal number)
+    {
+        Span<char> buffer = stackalloc char[Format.BufferSize];
+        return new string(buffer[..Format.Number(buffer, (double)number, 1, texts.Format)]);
     }
 
     // the one key of a row: play, read or listen by the type of the file that is next; none without a file
@@ -179,7 +188,7 @@ public static class MediaCards
         };
     }
 
-    /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal), genres, description, facts, how far the person is and the key that goes on.
+    /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal in the language's form), genres, description, facts, how far the person is and the key that goes on.
     /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units; <paramref name="zone"/> is the person's, for the day it came.</summary>
     public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, TimeZoneInfo? zone = null)
     {
@@ -188,7 +197,7 @@ public static class MediaCards
         return new MediaItem(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
-            Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
+            Rating = x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null,
             Genre = x.Genres is { Length: > 0 } genres ? string.Join(", ", genres.Take(3)) : null, Text = x.Overview,
             Facts = Facts(x, texts, zone ?? TimeZoneInfo.Utc), Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
