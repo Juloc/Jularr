@@ -9,6 +9,8 @@ using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.User.Playback.V1;
+using Jularr.Integrations.Logic.Storage;
+using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -173,6 +175,115 @@ namespace Jularr.Backend.Tests
             await RemoveAccessAsync(host, 41);
             using var hidden = await host.SendAsync(HttpMethod.Get, asset + "/subtitles/s4/pictures");
             Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Windows_AnswerAtOnceWithTheFilmsOwnTimes_AndSayWhereTheyEnd()
+        {
+            // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable; ffprobe stands beside it.
+            if (Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG") is not { Length: > 0 } ffmpeg)
+            {
+                Assert.Inconclusive("JULARR_TEST_FFMPEG is not configured.");
+                return;
+            }
+
+            var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            var srt = Path.Combine(tools.Path, "cues.srt");
+            var ass = Path.Combine(tools.Path, "cues.ass");
+            var sup = Path.Combine(tools.Path, "cues.sup");
+            int[] cues = [0, 575, 600, 1150];
+            File.WriteAllText(srt, string.Concat(cues.Select((x, i) => $"{i + 1}\n{TimeSpan.FromSeconds(x):hh\\:mm\\:ss},250 --> {TimeSpan.FromSeconds(x + 4):hh\\:mm\\:ss},250\nline {x}\n\n")));
+            File.WriteAllText(ass, "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\n"
+                + "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                + string.Concat(cues.Select(x => $"Dialogue: 0,{TimeSpan.FromSeconds(x):h\\:mm\\:ss}.50,{TimeSpan.FromSeconds(x + 4):h\\:mm\\:ss}.50,Default,,0,0,0,,{{\\i1}}line {x}\n")));
+            File.WriteAllBytes(sup, [.. cues.SelectMany(x => PgsCue(x, x + 4))]);
+            var mkv = Path.Combine(tools.Path, "clip.mkv");
+            await RunAsync(ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=2:d=1200", "-f", "lavfi", "-i", "anullsrc=r=8000:cl=mono",
+                "-i", srt, "-i", ass, "-i", sup, "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map", "3:s", "-map", "4:s", "-c:v", "mpeg4", "-g", "20", "-c:a", "aac",
+                "-c:s:0", "srt", "-c:s:1", "ass", "-c:s:2", "copy", "-t", "1200", mkv);
+
+            var cache = Path.Combine(tools.Path, "cache");
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = ffmpeg,
+                ["Media:FfprobePath"] = "",
+                ["Media:TranscodeCachePath"] = cache
+            });
+            await host.Fixture.RunSqlAsync("INSERT INTO \"AccountPasswords\" (\"AccountId\", \"PasswordHash\") SELECT 42, \"PasswordHash\" FROM \"AccountPasswords\" WHERE \"AccountId\" = 41");
+
+            // A job belongs to the server: a caller that gives up does not stop it, and the next one joins it.
+            var extractions = host.Services.GetRequiredService<SubtitleExtractions>();
+            var alone = Path.Combine(cache, "subtitles", "alone.vtt");
+            var job = extractions.ConvertAsync(new LocalStorageFiles(tools.Path), "clip.mkv", 2, alone, "webvtt");
+            Assert.AreSame(job, extractions.ConvertAsync(new LocalStorageFiles(tools.Path), "clip.mkv", 2, alone, "webvtt"));
+            await Assert.ThrowsExactlyAsync<TaskCanceledException>(() => job.WaitAsync(new CancellationToken(true)));
+            await job;
+            StringAssert.Contains(await File.ReadAllTextAsync(alone), "line 1150");
+
+            var assetId = await CreateFilmAsync(host, storage.Path);
+            File.Copy(mkv, Directory.GetFiles(storage.Path, "Film.mp4", SearchOption.AllDirectories).Single(), true);
+            await host.Fixture.RunSqlAsync("""
+                DELETE FROM "MediaTracks";
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced")
+                    SELECT file."Id", track.index, track.type, track.codec, 'ger', FALSE, FALSE
+                    FROM "StoredFiles" AS file, (VALUES (0, 1, 'mpeg4'), (2, 3, 'subrip'), (3, 3, 'ass'), (4, 3, 'hdmv_pgs_subtitle')) AS track(index, type, codec)
+                    WHERE file."RelativePath" LIKE '%.mp4';
+                """);
+            var asset = "/api/v1/playback/assets/" + assetId + "/subtitles/";
+
+            foreach (var (path, query) in new[] { ("s2", ""), ("s3", "styled=true"), ("s3", ""), ("s4/pictures", "") })
+            {
+                // Nothing cached yet, so a position is answered with a window.
+                var folder = Path.Combine(cache, "subtitles");
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                var (window, until) = await ReadAsync(asset + path + "?positionMs=600000&" + query);
+                Assert.AreEqual("960000", until, path);
+                var (whole, none) = await ReadAsync(asset + path + "?" + query);
+                Assert.IsNull(none, path);
+                var (cached, still) = await ReadAsync(asset + path + "?positionMs=600000&" + query);
+                Assert.IsNull(still, path);
+
+                var part = await CuesAsync(window, path);
+                var all = await CuesAsync(whole, path);
+                CollectionAssert.IsSubsetOf(part, all, path + ": " + string.Join('|', part) + " / " + string.Join('|', all));
+                Assert.IsTrue(part.Length < all.Length && part.Length >= 2, path + ": " + string.Join('|', part));
+                CollectionAssert.AreEqual(all, await CuesAsync(cached, path), path);
+            }
+
+            // Another account gets nothing, window or not.
+            await RemoveAccessAsync(host, 42);
+            await SignInAsync(host, "b@example.test");
+            foreach (var path in new[] { "s2?positionMs=600000", "s2", "s4/pictures?positionMs=600000" })
+            {
+                using var refused = await host.SendAsync(HttpMethod.Get, asset + path);
+                Assert.AreEqual(HttpStatusCode.NotFound, refused.StatusCode, path);
+                Assert.IsFalse(refused.Headers.Contains("Jularr-Subtitle-Until"));
+            }
+
+            async Task<(byte[] Body, string? Until)> ReadAsync(string url)
+            {
+                using var response = await host.SendAsync(HttpMethod.Get, url);
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return (await response.Content.ReadAsByteArrayAsync(), response.Headers.TryGetValues("Jularr-Subtitle-Until", out var values) ? values.Single() : null);
+            }
+
+            // Every cue with its times: WebVTT blocks, ASS events, or the packet times of the pictures.
+            async Task<string[]> CuesAsync(byte[] body, string path)
+            {
+                if (path.EndsWith("pictures", StringComparison.Ordinal))
+                {
+                    var file = Path.Combine(tools.Path, "pictures.mks");
+                    await File.WriteAllBytesAsync(file, body);
+                    return (await RunAsync(ffprobe, "-v", "error", "-show_entries", "packet=pts_time,size", "-of", "compact", file)).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                }
+
+                var text = global::System.Text.Encoding.UTF8.GetString(body).ReplaceLineEndings("\n");
+                return text.Contains("[Events]", StringComparison.Ordinal)
+                    ? [.. text.Split('\n').Where(x => x.StartsWith("Dialogue:", StringComparison.Ordinal))]
+                    : [.. text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Where(x => x.Contains("-->", StringComparison.Ordinal)).Select(x => x.Trim())];
+            }
         }
 
         [TestMethod]
