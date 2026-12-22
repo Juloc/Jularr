@@ -107,6 +107,10 @@ public static class MediaCards
 
     private static string KindIcon(MediaType type) => type switch { MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video };
 
+    // "12 Folgen", "8 Bände", "10 Titel": the monitored units in their plural; a film (no units, no length in the data) has no fact
+    private static string[] UnitFact(TextSet texts, MediaType type, int units) => units > 1 && type switch { MediaType.Series => "episodes", MediaType.Book => "volumes", MediaType.Music => "tracks", _ => null } is { } word
+        ? [Fill(texts, "card.fact." + word, units)] : [];
+
     private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.</summary>
@@ -133,7 +137,7 @@ public static class MediaCards
         };
     }
 
-    /// <summary>The same title as a list item, with its rating (scale 10, one decimal) and its facts (how many units are monitored, when more than one).</summary>
+    /// <summary>The same title as a list item, with its rating (scale 10, one decimal) and its facts (how many units are monitored, as the unit word in the plural, when more than one).</summary>
     public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
@@ -141,7 +145,7 @@ public static class MediaCards
         {
             Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
-            Facts = x.MonitoredUnits > 1 ? [Fill(texts, "card.fact.units", x.MonitoredUnits)] : [],
+            Facts = UnitFact(texts, x.MediaTypeId, x.MonitoredUnits),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
         };

@@ -2,6 +2,7 @@ using Base.Ui;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Discover.V1;
+using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Web.Pages;
 
 namespace Jularr.Web.Tests;
@@ -122,5 +123,15 @@ public sealed class MediaCardsTests
         Assert.Equal("book", read.OverlayIcon);
         Assert.True(read.KindAsIcon);
         Assert.Null(read.Genre);
+    }
+
+    [Fact]
+    public void ItemFactsUseThePluralUnitWord()
+    {
+        LibraryItemV1 Lib(MediaType type, int monitored) => new(1, type, null, "T", 2020, null, 7.84m, MediaStateType.Available, false, MediaAvailabilityState.Available, monitored, monitored, [], [], ProgressStateType.NotStarted, 0);
+        Assert.Equal(["12 Folgen"], MediaCards.Item(Lib(MediaType.Series, 12), De, false, "/Details/1", null).Facts);
+        Assert.Equal(["8 Bände"], MediaCards.Item(Lib(MediaType.Book, 8), De, false, "/Details/1", null).Facts);
+        Assert.Empty(MediaCards.Item(Lib(MediaType.Movie, 1), De, false, "/Details/1", null).Facts);
+        Assert.Equal("7.8", MediaCards.Item(Lib(MediaType.Movie, 1), De, false, "/Details/1", null).Rating);
     }
 }
