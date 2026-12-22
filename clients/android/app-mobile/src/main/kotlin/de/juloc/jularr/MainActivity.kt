@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import de.juloc.jularr.core.app.texts.Texts
 import de.juloc.jularr.phone.AppViewModel
 import de.juloc.jularr.phone.PhoneApp
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.phone.ui.PhoneTheme
 import de.juloc.jularr.phone.ui.ThemeChoice
 import de.juloc.jularr.phone.ui.isLightLook
@@ -25,6 +26,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeChoice.restore(this)
         Texts.restore(this)
+        PhoneSettings.restore(this)
         super.onCreate(savedInstanceState)
         setContent {
             val light = isLightLook(ThemeChoice.look)

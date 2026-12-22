@@ -20590,12 +20590,12 @@
    "Pause"
   ],
   "mobile.player_rewind": [
-   "Back 10 seconds",
-   "10 Sekunden zurück"
+   "Back {0} seconds",
+   "{0} Sekunden zurück"
   ],
   "mobile.player_forward": [
-   "Forward 10 seconds",
-   "10 Sekunden vor"
+   "Forward {0} seconds",
+   "{0} Sekunden vor"
   ],
   "mobile.player_lock": [
    "Lock the screen",
@@ -20632,6 +20632,26 @@
   "mobile.player_more": [
    "More",
    "Mehr"
+  ],
+  "mobile.look_less_motion": [
+   "Less motion",
+   "Weniger Bewegung"
+  ],
+  "mobile.playback_player": [
+   "Player",
+   "Player"
+  ],
+  "mobile.playback_double_tap": [
+   "Double tap jumps",
+   "Doppeltipp springt"
+  ],
+  "mobile.playback_swipe": [
+   "Swipe for brightness and volume",
+   "Wischen für Helligkeit und Ton"
+  ],
+  "mobile.playback_pip": [
+   "Picture in picture when leaving",
+   "Bild-in-Bild beim Verlassen"
   ],
   "mobile.accent_amber": [
    "Amber",

@@ -10,15 +10,16 @@ import androidx.compose.ui.unit.dp
 import de.juloc.jularr.R
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.phone.ui.Spinner
 import de.juloc.jularr.phone.ui.phoneString
 
-/** Back 10 s, play or pause, forward 10 s; a waiting video shows the spinner in the middle. */
+/** Back, play or pause, forward; a waiting video shows the spinner in the middle. */
 @Composable
 internal fun CenterButtons(binding: PlayerBinding, side: Dp, main: Dp, gap: Dp, modifier: Modifier = Modifier) {
     val state = binding.state
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-        SkipButton(forward = false, side) { binding.use { binding.controller.seekBy(-10_000) } }
+        SkipButton(forward = false, side) { binding.use { binding.controller.seekBy(-PhoneSettings.skipMs) } }
         if (state.buffering) {
             Spinner(size = main, color = Phone.colors.text)
         } else {
@@ -29,6 +30,6 @@ internal fun CenterButtons(binding: PlayerBinding, side: Dp, main: Dp, gap: Dp, 
                 size = main, iconSize = main * 0.44f, fill = Phone.colors.accent, tint = Phone.colors.onAccent,
             )
         }
-        SkipButton(forward = true, side) { binding.use { binding.controller.seekBy(10_000) } }
+        SkipButton(forward = true, side) { binding.use { binding.controller.seekBy(PhoneSettings.skipMs) } }
     }
 }

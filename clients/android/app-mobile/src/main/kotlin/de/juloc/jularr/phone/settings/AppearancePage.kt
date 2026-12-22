@@ -25,6 +25,8 @@ import de.juloc.jularr.phone.ui.Accents
 import de.juloc.jularr.phone.ui.GroupLabel
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneAccent
+import de.juloc.jularr.phone.ui.PhoneCard
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.phone.ui.SegmentedChoice
 import de.juloc.jularr.phone.ui.ThemeChoice
 import de.juloc.jularr.phone.ui.ThemeMode
@@ -79,6 +81,11 @@ internal fun AppearancePage(onBack: () -> Unit) {
                             .padding(5.dp).clip(CircleShape).background(color).border(1.dp, Phone.colors.soft, CircleShape),
                     )
                 }
+            }
+        }
+        PhoneCard {
+            SwitchRow(phoneString(R.string.mobile_look_less_motion), PhoneSettings.lessMotion) {
+                PhoneSettings.chooseLessMotion(context, it)
             }
         }
     }

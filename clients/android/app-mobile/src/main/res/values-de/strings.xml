@@ -156,8 +156,8 @@
     <string name="mobile_player_waking">Speicher wird geweckt, Versuch %1$d von %2$d</string>
     <string name="mobile_player_play">Abspielen</string>
     <string name="mobile_player_pause">Pause</string>
-    <string name="mobile_player_rewind">10 Sekunden zurück</string>
-    <string name="mobile_player_forward">10 Sekunden vor</string>
+    <string name="mobile_player_rewind">%1$d Sekunden zurück</string>
+    <string name="mobile_player_forward">%1$d Sekunden vor</string>
     <string name="mobile_player_lock">Bildschirm sperren</string>
     <string name="mobile_player_pip">Bild im Bild</string>
     <string name="mobile_player_rotate">Bildschirm drehen</string>
@@ -298,4 +298,9 @@
     <string name="mobile_watchlist_missing">Fehlt noch</string>
     <string name="mobile_watchlist_requested">Angefragt</string>
     <string name="mobile_year">Jahr</string>
+    <string name="mobile_look_less_motion">Weniger Bewegung</string>
+    <string name="mobile_playback_player">Player</string>
+    <string name="mobile_playback_double_tap">Doppeltipp springt</string>
+    <string name="mobile_playback_swipe">Wischen für Helligkeit und Ton</string>
+    <string name="mobile_playback_pip">Bild-in-Bild beim Verlassen</string>
 </resources>

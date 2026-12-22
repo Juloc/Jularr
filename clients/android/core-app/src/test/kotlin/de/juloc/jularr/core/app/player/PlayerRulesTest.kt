@@ -122,4 +122,14 @@ class PlayerRulesTest {
         assertEquals("Deutsch", name("deu"))
         assertEquals("Japanisch", name("ja"))
     }
+
+    @Test
+    fun theSkipStepFollowsTheSetting() {
+        var step = 5_000L
+        val taps = SkipTaps { step }
+        assertEquals(5_000L, taps.add(1, 0))
+        assertEquals(10_000L, taps.add(1, 100))
+        step = 30_000L
+        assertEquals(30_000L, taps.add(-1, 200))
+    }
 }

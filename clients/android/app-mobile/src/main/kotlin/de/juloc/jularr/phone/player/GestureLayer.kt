@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import de.juloc.jularr.core.app.player.Gestures
 import de.juloc.jularr.core.app.player.SkipTaps
+import de.juloc.jularr.phone.ui.PhoneSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,7 +31,7 @@ private class Touches(
     private val window: PlayerWindow,
     private val scope: CoroutineScope,
 ) : PictureTouches {
-    private val taps = SkipTaps()
+    private val taps = SkipTaps { PhoneSettings.skipMs }
     private var single: Job? = null
     private var singleSide = 0
     private var startMs = 0L
@@ -55,7 +56,7 @@ private class Touches(
     }
 
     private fun skip(side: Int, totalMs: Long) {
-        binding.controller.seekBy(side * Gestures.DOUBLE_TAP_STEP_MS)
+        binding.controller.seekBy(side * PhoneSettings.skipMs)
         binding.screen.skip = SkipFlash(side, totalMs)
     }
 
@@ -75,6 +76,7 @@ private class Touches(
     }
 
     override fun levelStart(volume: Boolean) {
+        if (!PhoneSettings.swipeLevels) return
         startLevel = if (volume) window.volume() else window.brightness()
         binding.screen.level = LevelSwipe(volume, startLevel)
     }

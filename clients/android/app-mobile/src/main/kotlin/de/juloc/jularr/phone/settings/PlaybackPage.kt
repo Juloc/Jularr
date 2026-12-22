@@ -6,7 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import de.juloc.jularr.R
+import de.juloc.jularr.phone.ui.DoubleTapChoices
+import de.juloc.jularr.phone.ui.GroupLabel
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.core.app.settings.SkipModes
 import de.juloc.jularr.core.app.settings.commonSkipMode
 import de.juloc.jularr.core.app.settings.speedLabel
@@ -16,7 +20,7 @@ import de.juloc.jularr.phone.ui.PhoneCard
 import de.juloc.jularr.phone.ui.phoneString
 import de.juloc.jularr.phone.ui.textLocale
 
-private enum class PlaybackSheet { SKIP, SPEED, QUALITY }
+private enum class PlaybackSheet { SKIP, SPEED, QUALITY, DOUBLE_TAP }
 
 @Composable
 internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
@@ -24,10 +28,11 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
     val sessions by model.sessions.collectAsState()
     var sheet by rememberSaveable { mutableStateOf<PlaybackSheet?>(null) }
     val locale = textLocale()
+    val context = LocalContext.current
     val quality = sessions?.firstOrNull { it.isCurrent }?.playbackQuality
     SettingsPage(phoneString(R.string.mobile_settings_playback), onBack) {
-        val value = preferences ?: return@SettingsPage LoadingCard(model)
-        PhoneCard {
+        val value = preferences
+        if (value == null) LoadingCard(model) else PhoneCard {
             SwitchRow(phoneString(R.string.mobile_playback_autoplay), value.autoplayNext) { on ->
                 model.change({ it.copy(autoplayNext = on) }, { it.copy(autoplayNext = on) })
             }
@@ -38,9 +43,18 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
                 ValueRow(phoneString(R.string.mobile_playback_quality), phoneString(qualityName(quality)), { sheet = PlaybackSheet.QUALITY })
             }
         }
+        PlayerGroup { sheet = PlaybackSheet.DOUBLE_TAP }
+    }
+    val close = { sheet = null }
+    if (sheet == PlaybackSheet.DOUBLE_TAP) {
+        return ChoiceSheet(
+            phoneString(R.string.mobile_playback_double_tap),
+            DoubleTapChoices.map { phoneString(R.string.mobile_player_seconds, it) },
+            DoubleTapChoices.indexOf(PhoneSettings.doubleTapSeconds),
+            { PhoneSettings.chooseDoubleTap(context, DoubleTapChoices[it]) }, close,
+        )
     }
     val value = preferences ?: return
-    val close = { sheet = null }
     when (sheet) {
         PlaybackSheet.SKIP -> ChoiceSheet(
             phoneString(R.string.mobile_playback_skip), SkipModes.map { phoneString(skipName(it)) },
@@ -67,6 +81,25 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
             phoneString(R.string.mobile_playback_quality), Qualities.map { phoneString(qualityName(it)) },
             Qualities.indexOf(quality), { model.setQuality(Qualities[it]) }, close,
         )
-        null -> Unit
+        PlaybackSheet.DOUBLE_TAP, null -> Unit
+    }
+}
+
+/** What this phone's player does with touches and when the app is left. */
+@Composable
+private fun PlayerGroup(onDoubleTap: () -> Unit) {
+    val context = LocalContext.current
+    GroupLabel(phoneString(R.string.mobile_playback_player))
+    PhoneCard {
+        ValueRow(
+            phoneString(R.string.mobile_playback_double_tap),
+            phoneString(R.string.mobile_player_seconds, PhoneSettings.doubleTapSeconds), onDoubleTap,
+        )
+        SwitchRow(phoneString(R.string.mobile_playback_swipe), PhoneSettings.swipeLevels) {
+            PhoneSettings.chooseSwipeLevels(context, it)
+        }
+        SwitchRow(phoneString(R.string.mobile_playback_pip), PhoneSettings.pipOnLeave) {
+            PhoneSettings.choosePipOnLeave(context, it)
+        }
     }
 }

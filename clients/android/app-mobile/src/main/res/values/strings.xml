@@ -183,8 +183,8 @@
     <string name="mobile_player_waking">Waking the storage, try %1$d of %2$d</string>
     <string name="mobile_player_play">Play</string>
     <string name="mobile_player_pause">Pause</string>
-    <string name="mobile_player_rewind">Back 10 seconds</string>
-    <string name="mobile_player_forward">Forward 10 seconds</string>
+    <string name="mobile_player_rewind">Back %1$d seconds</string>
+    <string name="mobile_player_forward">Forward %1$d seconds</string>
     <string name="mobile_player_lock">Lock the screen</string>
     <string name="mobile_player_pip">Picture in picture</string>
     <string name="mobile_player_rotate">Turn the screen</string>
@@ -325,4 +325,9 @@
     <string name="mobile_watchlist_missing">Still missing</string>
     <string name="mobile_watchlist_requested">Requested</string>
     <string name="mobile_year">Year</string>
+    <string name="mobile_look_less_motion">Less motion</string>
+    <string name="mobile_playback_player">Player</string>
+    <string name="mobile_playback_double_tap">Double tap jumps</string>
+    <string name="mobile_playback_swipe">Swipe for brightness and volume</string>
+    <string name="mobile_playback_pip">Picture in picture when leaving</string>
 </resources>

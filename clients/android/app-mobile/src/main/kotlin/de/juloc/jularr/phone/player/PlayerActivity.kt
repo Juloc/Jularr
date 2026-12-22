@@ -23,6 +23,7 @@ import de.juloc.jularr.MainActivity
 import de.juloc.jularr.core.app.texts.Texts
 import de.juloc.jularr.phone.ui.ArtworkServer
 import de.juloc.jularr.phone.ui.LocalArtworkServer
+import de.juloc.jularr.phone.ui.PhoneSettings
 import de.juloc.jularr.phone.ui.PhoneTheme
 import de.juloc.jularr.phone.ui.ThemeChoice
 import de.juloc.jularr.phone.ui.isLightLook
@@ -41,7 +42,9 @@ class PlayerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeChoice.restore(this)
         Texts.restore(this)
+        PhoneSettings.restore(this)
         super.onCreate(savedInstanceState)
+        fadeOnly()
         val account = PlayerAccount.current.value
         // The process was ended: the app starts again and signs in.
         if (account == null) return backToApp()
@@ -121,7 +124,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         // Android 12 and later enter by themselves.
-        if (Build.VERSION.SDK_INT < 31 && model.controller?.state?.playing == true) pip.enter()
+        if (Build.VERSION.SDK_INT < 31 && PhoneSettings.pipOnLeave && model.controller?.state?.playing == true) pip.enter()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -135,10 +138,21 @@ class PlayerActivity : ComponentActivity() {
     private fun onPip(action: PipAction) {
         val controller = model.controller ?: return
         when (action) {
-            PipAction.BACK -> controller.seekBy(-SKIP_MS)
+            PipAction.BACK -> controller.seekBy(-PhoneSettings.skipMs)
             PipAction.PLAY_PAUSE -> controller.togglePlayback()
-            PipAction.FORWARD -> controller.seekBy(SKIP_MS)
+            PipAction.FORWARD -> controller.seekBy(PhoneSettings.skipMs)
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        fadeOnly()
+    }
+
+    /** With less motion this window comes and goes with a short fade instead of the system's slide or zoom. */
+    @Suppress("DEPRECATION")
+    private fun fadeOnly() {
+        if (PhoneSettings.lessMotion) overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     private fun close() {
@@ -150,9 +164,5 @@ class PlayerActivity : ComponentActivity() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         model.release()
         finish()
-    }
-
-    private companion object {
-        const val SKIP_MS = 10_000L
     }
 }
