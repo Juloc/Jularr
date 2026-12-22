@@ -24,7 +24,8 @@ internal class RemoteSteer(private val tv: RemoteTv, private val board: RemoteBo
                 tv.home()
             }
             is RemoteAction.Player -> board.player?.run(action)
-            is RemoteAction.Type, RemoteAction.SubmitText -> Unit
+            is RemoteAction.Type -> board.textField?.type(action.text)
+            RemoteAction.SubmitText -> board.textField?.submit()
         }
     }
 }

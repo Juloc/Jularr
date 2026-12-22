@@ -64,8 +64,8 @@ private fun playerState(media: PlayerMedia, data: PanelData, isPlaying: Boolean,
 
     @Composable
     fun tracks(panel: PanelId, keyOf: (RowAction) -> String?): List<TvRemoteTrackV1> =
-        PlayerPanels.rows(panel, data).mapNotNull { row ->
-            val key = keyOf(row.action) ?: return@mapNotNull null
+        PlayerPanels.rows(panel, data).filter { keyOf(it.action) != null }.map { row ->
+            val key = keyOf(row.action).orEmpty()
             val name = listOfNotNull(row.label.resolve(), row.value?.resolve()).joinToString(" · ")
             TvRemoteTrackV1(key, name, twoLetterLanguage(languages[key]), row.checked)
         }

@@ -62,6 +62,29 @@ class RemoteCommandsTest {
         assertEquals(PlayerEffect.SeekTo(5), playerEffect(RemoteAction.SeekTo(5), emptyList()))
     }
 
+    @Test fun typingReachesOnlyAFieldThatHasOffered() {
+        val tv = Tv()
+        val board = RemoteBoard()
+        val steer = RemoteSteer(tv, board)
+        val field = object : RemoteTextPort {
+            override fun type(text: String) { tv.done += "type $text" }
+            override fun submit() { tv.done += "submit" }
+        }
+        val type = TvRemoteCommandV1("id", "text", text = "dune")
+
+        steer.run(type)
+        assertNull(board.state.value.textInput)
+        board.showText(field, "du")
+        assertEquals("du", board.state.value.textInput)
+        steer.run(type)
+        steer.run(command("submitText"))
+        board.leaveText(field)
+        steer.run(type)
+
+        assertEquals(listOf("type dune", "submit"), tv.done)
+        assertNull(board.state.value.textInput)
+    }
+
     @Test fun unknownOrIncompleteCommandsAreSkippedAndTheRestKeepsItsOrder() {
         listOf(command("dance"), command("key", "volume"), command("seek"), command("audio"), command("text"))
             .forEach { assertNull(remoteAction(it)) }
