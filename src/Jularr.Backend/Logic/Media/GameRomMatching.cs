@@ -12,7 +12,7 @@ namespace Jularr.Backend.Logic.Media
         public static readonly IReadOnlyList<RetroSystem> Systems =
         [
             new("Nintendo - Nintendo Entertainment System", 18, "Nintendo Entertainment System", "NES", ".nes") { Emulator = "fceumm" },
-            new("Nintendo - Super Nintendo Entertainment System", 19, "Super Nintendo Entertainment System", "SNES", ".sfc", ".smc") { CopierHeader = 512, Emulator = "snes9x" },
+            new("Nintendo - Super Nintendo Entertainment System", 19, "Super Nintendo Entertainment System", "SNES", ".sfc", ".smc") { CopierHeader = 512, Emulator = "snes9x", ShortName = "Super Nintendo" },
             new("Nintendo - Nintendo 64", 4, "Nintendo 64", "N64", ".z64", ".n64", ".v64") { Emulator = "mupen64plus_next" },
             new("Nintendo - Game Boy", 33, "Game Boy", "GB", ".gb") { Emulator = "gambatte" },
             new("Nintendo - Game Boy Color", 22, "Game Boy Color", "GBC", ".gbc") { Emulator = "gambatte" },
@@ -49,6 +49,13 @@ namespace Jularr.Backend.Logic.Media
         private static partial Regex Separators();
 
         public static RetroSystem? System(string fileName) => ByExtension.GetValueOrDefault(Path.GetExtension(fileName));
+
+        // A platform folder names a system by its name or abbreviation, however it spells them: "SuperNintendo", "game-boy".
+        public static RetroSystem? Folder(string folder)
+        {
+            var key = Key(folder);
+            return Systems.FirstOrDefault(system => Key(system.Name) == key || Key(system.Abbreviation) == key || system.ShortName is { } name && Key(name) == key);
+        }
 
         // Platforms the browser plays; a game's platform decides, never its file name.
         public static readonly int[] EmulatedPlatforms = [.. Systems.Select(system => system.IgdbId)];
@@ -95,6 +102,9 @@ namespace Jularr.Backend.Logic.Media
         public string Abbreviation { get; }
         public IReadOnlyList<string> Extensions { get; }
         public int CopierHeader { get; init; }
+
+        // What people call the system beside its name and abbreviation.
+        public string? ShortName { get; init; }
 
         // What EmulatorJS starts: its system name where that selects a bundled core, otherwise the core itself.
         public required string Emulator { get; init; }
