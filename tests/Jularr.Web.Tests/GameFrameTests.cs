@@ -1,0 +1,91 @@
+using System.Net;
+using Jularr.Web.Game;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+
+namespace Jularr.Web.Tests;
+
+public sealed class GameFrameTests
+{
+    // made-up value for tests only
+    private static readonly string Key = Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray());
+
+    /// <summary>The host with a small made-up emulator folder and a secret file beside it.</summary>
+    private sealed class Host : IAsyncDisposable
+    {
+        private TestDatabase _db = null!;
+        private string _folder = "";
+        public WebApplication App { get; private set; } = null!;
+        public HttpClient Client { get; private set; } = null!;
+
+        public static async Task<Host> StartAsync()
+        {
+            var host = new Host { _db = await TestDatabase.CreateAsync(), _folder = Directory.CreateTempSubdirectory("jularr-frame").FullName };
+            var emulator = Path.Combine(host._folder, "emulator");
+            Directory.CreateDirectory(Path.Combine(emulator, "data", "cores"));
+            await File.WriteAllTextAsync(Path.Combine(emulator, "data", "loader.js"), "// loader");
+            await File.WriteAllTextAsync(Path.Combine(emulator, "data", "cores", "x.data"), "core");
+            await File.WriteAllTextAsync(Path.Combine(host._folder, "secret.txt"), "secret");
+            host.App = JularrWebHost.Build([], b =>
+            {
+                b.Configuration["BASE_DB"] = host._db.Connection;
+                b.Configuration["BASE_SECRET_KEY"] = Key;
+                b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
+                b.Configuration[GameFrame.FolderSetting] = emulator;
+                b.WebHost.UseTestServer();
+            });
+            await JularrWebHost.StartAsync(host.App);
+            host.Client = host.App.GetTestClient();
+            return host;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Client.Dispose();
+            await App.DisposeAsync();
+            await _db.DisposeAsync();
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EmulatorFilesArePublicTaggedAndWithoutCookie()
+    {
+        await using var host = await Host.StartAsync();
+
+        var script = await host.Client.GetAsync("/emulator/data/loader.js");
+        Assert.Equal(HttpStatusCode.OK, script.StatusCode);
+        Assert.Equal("text/javascript", script.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("*", Assert.Single(script.Headers.GetValues("Access-Control-Allow-Origin")));
+        Assert.False(script.Headers.Contains("Set-Cookie"));
+
+        var core = await host.Client.GetAsync("/emulator/data/cores/x.data");
+        Assert.Equal("application/octet-stream", core.Content.Headers.ContentType?.MediaType);
+
+        var again = new HttpRequestMessage(HttpMethod.Get, "/emulator/data/loader.js");
+        again.Headers.IfNoneMatch.Add(script.Headers.ETag!);
+        Assert.Equal(HttpStatusCode.NotModified, (await host.Client.SendAsync(again)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await host.Client.PostAsync("/emulator/data/loader.js", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task EmulatorServesNothingOutsideItsFolder()
+    {
+        await using var host = await Host.StartAsync();
+
+        // the paths as the server may see them: an HttpClient would take dot segments out before sending
+        foreach (var path in new[] { "/emulator/../secret.txt", "/emulator/data/../../secret.txt", "/emulator/..%2fsecret.txt", "/emulator/..\\secret.txt", "/emulator/%2e%2e/secret.txt", "/emulator/data", "/emulator/" })
+        {
+            var response = await host.App.GetTestServer().SendAsync(ctx =>
+            {
+                ctx.Request.Method = "GET";
+                ctx.Request.Host = new HostString("localhost");
+                ctx.Request.Path = new PathString(path);
+            });
+
+            Assert.True(response.Response.StatusCode == StatusCodes.Status404NotFound, path + ": " + response.Response.StatusCode);
+            Assert.DoesNotContain("secret", await new StreamReader(response.Response.Body).ReadToEndAsync());
+        }
+    }
+}
