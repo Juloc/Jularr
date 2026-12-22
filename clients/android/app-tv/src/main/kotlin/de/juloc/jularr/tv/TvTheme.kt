@@ -42,6 +42,8 @@ internal object TvPalette {
     val Surface = Color(0xFF16191F)
     val SurfaceHigh = Color(0xFF24262C)
     val OnSurface = Color(0xFFF2F2F4)
+    /** The circle of the account at the foot of the side menu. */
+    val Account = Color(0xFF5B6BD6)
 }
 
 @Composable

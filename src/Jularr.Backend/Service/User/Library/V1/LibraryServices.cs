@@ -191,7 +191,7 @@ namespace Jularr.Backend.Service.User.Library.V1
 
         protected override async Task<IServiceOutput> OnRead()
         {
-            // Started, unfinished items with a file that can be played now, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
+            // Started, unfinished items with a file that can be played now, and the next episode after a finished one, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
             var sql = new SqlStatement { DisableJit = true };
             sql.Statement =
                 """
@@ -212,6 +212,26 @@ namespace Jularr.Backend.Service.User.Library.V1
                         AND (progress."PositionMs" > 0 OR progress."Locator" IS NOT NULL)
                         -- A title the profile took out of the row returns with its next progress.
                         AND (progress."ContinueHiddenAt" IS NULL OR progress."UpdatedAt" > progress."ContinueHiddenAt")
+                ), finished AS MATERIALIZED (
+                    -- The episode of each series the profile finished last: what follows it is the next one to watch.
+                    SELECT DISTINCT ON (progress."WorkId")
+                        progress."Id",
+                        progress."WorkId",
+                        progress."UpdatedAt",
+                        season."Number" AS "SeasonNumber",
+                        unit."Number" AS "UnitNumber"
+                    FROM
+                        "MediaProgress" AS progress
+                        JOIN "WorkUnits" AS unit ON unit."Id" = progress."WorkUnitId" AND unit."WorkUnitTypeId" = 2
+                        JOIN "WorkUnits" AS season ON season."Id" = unit."ParentWorkUnitId"
+                    WHERE
+                        progress."ProfileId" = @ProfileId
+                        AND progress."IsCompleted"
+                        AND (progress."ContinueHiddenAt" IS NULL OR progress."UpdatedAt" > progress."ContinueHiddenAt")
+                    ORDER BY
+                        progress."WorkId",
+                        progress."UpdatedAt" DESC,
+                        progress."Id" DESC
                 ), startedWorks AS MATERIALIZED (
                     SELECT
                         visible."WorkId",
@@ -222,7 +242,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     WHERE
                         visible."ProfileId" = @ProfileId
                         AND NOT visible."IsHidden"
-                        AND visible."WorkId" = ANY(ARRAY(SELECT started."WorkId" FROM started))
+                        AND visible."WorkId" = ANY(ARRAY(SELECT started."WorkId" FROM started UNION SELECT finished."WorkId" FROM finished))
                 ), playable AS MATERIALIZED (
                     SELECT DISTINCT ON (candidate."WorkId", candidate."WorkUnitId")
                         candidate."Id",
@@ -239,30 +259,66 @@ namespace Jularr.Backend.Service.User.Library.V1
                             WHEN candidate."MediaAssetTypeId" IN (3, 4) THEN 'Reading'
                             WHEN candidate."MediaAssetTypeId" IN (1, 2) THEN 'Playback'
                         END AND module."IsEnabled"
+                    -- The audio of a book is listened to, not read: it keeps its own place (ListeningProgress).
+                    WHERE
+                        candidate."MediaAssetTypeId" <> 2
+                        OR NOT EXISTS (SELECT 1 FROM "Works" AS book WHERE book."Id" = candidate."WorkId" AND book."MediaTypeId" = 3)
                     ORDER BY
                         candidate."WorkId",
                         candidate."WorkUnitId",
                         candidate."Id"
                 ), playableStarted AS MATERIALIZED (
-                    SELECT DISTINCT ON (progress."WorkId")
-                        progress."Id",
-                        progress."WorkId",
-                        progress."PositionMs",
-                        progress."DurationMs",
-                        progress."Progression",
-                        progress."UpdatedAt",
-                        progress."WorkUnitId",
-                        asset."MediaSubtypeId",
-                        asset."Title",
-                        asset."Id" AS "AssetId",
-                        asset."MediaAssetTypeId"
+                    -- A begun unit, or the first unfinished episode after the one finished last (specials left out); the one the profile touched last wins per title.
+                    SELECT DISTINCT ON (candidate."WorkId")
+                        candidate.*
                     FROM
-                        started AS progress
-                        JOIN playable AS asset ON asset."WorkId" = progress."WorkId" AND coalesce(asset."WorkUnitId", 0) = coalesce(progress."WorkUnitId", 0)
+                        (
+                            SELECT
+                                progress."Id",
+                                progress."WorkId",
+                                progress."PositionMs",
+                                progress."DurationMs",
+                                progress."Progression",
+                                progress."UpdatedAt",
+                                progress."WorkUnitId",
+                                asset."MediaSubtypeId",
+                                asset."Title",
+                                asset."Id" AS "AssetId",
+                                asset."MediaAssetTypeId"
+                            FROM
+                                started AS progress
+                                JOIN playable AS asset ON asset."WorkId" = progress."WorkId" AND coalesce(asset."WorkUnitId", 0) = coalesce(progress."WorkUnitId", 0)
+                            UNION ALL
+                            (SELECT DISTINCT ON (done."WorkId")
+                                done."Id",
+                                done."WorkId",
+                                begun."PositionMs",
+                                begun."DurationMs",
+                                begun."Progression",
+                                done."UpdatedAt",
+                                asset."WorkUnitId",
+                                asset."MediaSubtypeId",
+                                asset."Title",
+                                asset."Id",
+                                asset."MediaAssetTypeId"
+                            FROM
+                                finished AS done
+                                JOIN playable AS asset ON asset."WorkId" = done."WorkId"
+                                JOIN "WorkUnits" AS unit ON unit."Id" = asset."WorkUnitId" AND unit."WorkUnitTypeId" = 2
+                                JOIN "WorkUnits" AS season ON season."Id" = unit."ParentWorkUnitId" AND season."Number" > 0
+                                LEFT JOIN started AS begun ON begun."WorkUnitId" = unit."Id"
+                            WHERE
+                                (season."Number", unit."Number") > (done."SeasonNumber", done."UnitNumber")
+                                AND NOT EXISTS (SELECT 1 FROM "MediaProgress" AS seen WHERE seen."ProfileId" = @ProfileId AND seen."WorkUnitId" = unit."Id" AND seen."IsCompleted")
+                            ORDER BY
+                                done."WorkId",
+                                season."Number",
+                                unit."Number")
+                        ) AS candidate
                     ORDER BY
-                        progress."WorkId",
-                        progress."UpdatedAt" DESC,
-                        progress."Id" DESC
+                        candidate."WorkId",
+                        candidate."UpdatedAt" DESC,
+                        candidate."Id" DESC
                 )
                 SELECT
                     progress."WorkId",
