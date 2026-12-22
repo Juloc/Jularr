@@ -135,6 +135,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public IReadOnlyList<string> IndexerFlags { get; init; } = [];
         public DownloadTransport Transport { get; init; } = DownloadTransport.Usenet;
 
+        // The indexer files it as an audiobook.
+        public bool IsAudiobook { get; init; }
+
         // The file is one part of a work; the rest of it is elsewhere.
         public bool IsPart { get; init; }
 

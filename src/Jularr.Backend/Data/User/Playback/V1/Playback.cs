@@ -288,8 +288,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
     public sealed class StartPlaybackDataV1 : BaseData
     {
-        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null, int? partNumber = null)
+        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null, int? partNumber = null, long? positionMs = null)
         {
+            PositionMs = positionMs;
             PartNumber = partNumber;
             AudioOffsetMs = audioOffsetMs;
             AudioTempo = audioTempo;
@@ -324,6 +325,10 @@ namespace Jularr.Backend.Data.User.Playback.V1
         // The part of an audiobook to play; without one the part the account is in.
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PartNumber), false)]
         public int? PartNumber { get; }
+
+        // Where a song starts; without it at its beginning. Other media go on at the account's own place.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PositionMs { get; }
 
         // This playback's own quality; the device's applies without one.
         [DataField(typeof(AccountSessionFields), nameof(AccountSessionFields.PlaybackQuality), false)]

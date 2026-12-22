@@ -268,7 +268,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                     tracks."Height",
                     tracks."AudioLanguages",
                     tracks."SubtitleLanguages",
-                    CASE WHEN progress."ProgressPositionTypeId" = 1 THEN progress."PositionMs" END AS "ResumePositionMs",
+                    CASE WHEN progress."ProgressPositionTypeId" = 1 AND unit."WorkUnitTypeId" IS DISTINCT FROM 5 THEN progress."PositionMs" END AS "ResumePositionMs",
                     coalesce(progress."IsCompleted", FALSE) AS "IsCompleted",
                     EXISTS (
                         SELECT

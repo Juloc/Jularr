@@ -6285,8 +6285,8 @@
    "Sammlung mehrerer Bücher"
   ],
   "acquisition.reason.AudiobookNotWanted": [
-   "Audiobook, not an e-book",
-   "Hörbuch, kein E-Book"
+   "This is an audiobook",
+   "Das ist ein Hörbuch"
   ],
   "acquisition.reason.MangaNotWanted": [
    "Manga or comic, not an e-book",

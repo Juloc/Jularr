@@ -68,8 +68,9 @@ namespace Jularr.Backend.Data.Logic.Playback
     // The session an update moved.
     internal sealed class PlaybackMovedSessionData : BaseData
     {
-        public PlaybackMovedSessionData(long id, long storedFileId)
+        public PlaybackMovedSessionData(long id, long storedFileId, bool isSong)
         {
+            IsSong = isSong;
             Id = id;
             StoredFileId = storedFileId;
         }
@@ -79,6 +80,22 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
         public long StoredFileId { get; }
+
+        // The session plays music: no place to resume is kept for it.
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
+        public bool IsSong { get; }
+    }
+
+    // The place a player asks a song to start at.
+    internal sealed class PlaybackStartPlaceData : BaseData
+    {
+        public PlaybackStartPlaceData(long? positionMs)
+        {
+            PositionMs = positionMs;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PositionMs), false)]
+        public long? PositionMs { get; }
     }
 
     internal sealed class PlaybackSourceData : BaseData
