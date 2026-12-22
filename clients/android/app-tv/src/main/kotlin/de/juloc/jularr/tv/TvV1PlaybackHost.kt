@@ -755,7 +755,7 @@ internal fun TvV1PlaybackHost(
             val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
             if (next is TvPlaybackFallback.RetryWithout) {
                 // The server converts what this TV cannot decode; the new session resumes at the same second.
-                TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next.codec, mediaAssetId)
+                TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next, mediaAssetId)
                 convertedOnce = true
                 retry += 1
             } else {
