@@ -19932,6 +19932,146 @@
   "tv.person_role_translator": [
    "Translator",
    "Übersetzung"
+  ],
+  "mobile.connect_title": [
+   "Connect Jularr",
+   "Jularr verbinden"
+  ],
+  "mobile.connect_network": [
+   "In your network",
+   "In deinem Netzwerk"
+  ],
+  "mobile.connect_address": [
+   "Server address",
+   "Serveradresse"
+  ],
+  "mobile.connect_button": [
+   "Connect",
+   "Verbinden"
+  ],
+  "mobile.connect_unreachable": [
+   "Server not reachable. Is the address right?",
+   "Server nicht erreichbar. Stimmt die Adresse?"
+  ],
+  "mobile.sign_in_title": [
+   "Sign in",
+   "Anmelden"
+  ],
+  "mobile.sign_in_browser": [
+   "Sign in with the browser",
+   "Im Browser anmelden"
+  ],
+  "mobile.sign_in_or": [
+   "or",
+   "oder"
+  ],
+  "mobile.sign_in_code_hint": [
+   "On a computer, open Settings, Pair a device, and enter this code",
+   "Am Computer unter Einstellungen, Gerät koppeln diesen Code eingeben"
+  ],
+  "mobile.sign_in_waiting": [
+   "Waiting for confirmation",
+   "Warte auf Bestätigung"
+  ],
+  "mobile.account_who": [
+   "Who is watching?",
+   "Wer schaut?"
+  ],
+  "mobile.account_add": [
+   "Account",
+   "Account"
+  ],
+  "mobile.account_unnamed": [
+   "Account {0}",
+   "Account {0}"
+  ],
+  "mobile.tab_home": [
+   "Home",
+   "Start"
+  ],
+  "mobile.tab_search": [
+   "Search",
+   "Suche"
+  ],
+  "mobile.tab_library": [
+   "Library",
+   "Bibliothek"
+  ],
+  "mobile.tab_watchlist": [
+   "Watchlist",
+   "Merkliste"
+  ],
+  "mobile.filter_all": [
+   "All",
+   "Alle"
+  ],
+  "mobile.filter_movies": [
+   "Movies",
+   "Filme"
+  ],
+  "mobile.filter_series": [
+   "Series",
+   "Serien"
+  ],
+  "mobile.filter_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "mobile.settings_title": [
+   "Settings",
+   "Einstellungen"
+  ],
+  "mobile.settings_switch": [
+   "Switch",
+   "Wechseln"
+  ],
+  "mobile.settings_sign_out": [
+   "Sign out",
+   "Abmelden"
+  ],
+  "mobile.back": [
+   "Back",
+   "Zurück"
+  ],
+  "mobile.state_offline": [
+   "No connection to the server",
+   "Keine Verbindung zum Server"
+  ],
+  "mobile.state_retry": [
+   "Try again",
+   "Erneut versuchen"
+  ],
+  "mobile.mark_download": [
+   "Not in your library yet",
+   "Noch nicht in deiner Bibliothek"
+  ],
+  "mobile.mark_searching": [
+   "Searching",
+   "Wird gesucht"
+  ],
+  "mobile.mark_downloading": [
+   "Loading, {0} %",
+   "Wird geladen, {0} %"
+  ],
+  "mobile.mark_ready": [
+   "Ready to watch",
+   "Bereit"
+  ],
+  "mobile.mark_requested": [
+   "Requested",
+   "Angefragt"
+  ],
+  "mobile.mark_audio": [
+   "Audio in {0}",
+   "Ton auf {0}"
+  ],
+  "mobile.mark_subtitles": [
+   "Subtitles in {0}",
+   "Untertitel auf {0}"
+  ],
+  "mobile.mark_missing": [
+   "Not in {0}",
+   "Nicht auf {0}"
   ]
  }
 }
