@@ -1,0 +1,10 @@
+/* The audiobook page: what is its own on top of the base's parts. */
+/* without the bar's script there is nothing to start: the play key shows once the script says it is there */
+html:not([data-listening]) .cover-head-actions [data-listen] { display: none; }
+/* a phone has the editions in a tab of their own, a wide screen beside the chapters */
+.listen-beside { display: none; }
+@media (min-width: 900px) {
+  .listen-beside { display: grid; gap: var(--s2); }
+  .tabbar-item[href$="tab=editions"] { display: none; }
+}
+.listen-beside .ct { margin: 0; }

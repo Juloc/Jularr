@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- the two text files every app brings (the base reads texts/de.txt and texts/en.txt of the app's assembly; both must hold the same keys) -->
+    <EmbeddedResource Include="Assets\**\*.css;Assets\**\*.js" LogicalName="assets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Texts\*.txt" LogicalName="texts/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
