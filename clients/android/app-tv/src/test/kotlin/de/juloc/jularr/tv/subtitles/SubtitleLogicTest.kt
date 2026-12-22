@@ -48,8 +48,8 @@ class SubtitleLogicTest {
 
     @Test fun lineStartsNowAndResetChangeTheTiming() {
         val lines = CueTimeline(listOf(TimedCue(20_000, 21_000, Unit)))
-        val moved = SubtitleSync().lineStartsNow(lines, 20_800)
-        assertEquals(800, moved.timing.offsetMs)
+        val moved = SubtitleSync().lineStartsNow(lines, 19_200)
+        assertEquals(-800, moved.timing.offsetMs)
         assertEquals(SubtitleTiming(), moved.reset().timing)
     }
 
