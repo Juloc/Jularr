@@ -15,13 +15,21 @@ import androidx.compose.ui.unit.IntSize
 import de.juloc.jularr.core.api.playbackextras.TvV1Trickplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The server's preview pictures of one video: a few decoded sheets, shared by the seek preview and the chapter row. */
 internal class PlayerThumbnails(val trickplay: TvV1Trickplay, private val load: suspend (sheet: Int) -> ByteArray) {
     private val sheets = LruCache<Int, Bitmap>(3)
 
-    suspend fun sheet(index: Int): Bitmap? = sheets.get(index) ?: try {
+    // The preview and the chapter cards ask for the same sheet at once; one loads it for all.
+    private val loading = HashMap<Int, Mutex>()
+
+    suspend fun sheet(index: Int): Bitmap? = sheets.get(index)
+        ?: loading.getOrPut(index) { Mutex() }.withLock { sheets.get(index) ?: fetch(index) }
+
+    private suspend fun fetch(index: Int): Bitmap? = try {
         val bytes = load(index)
         withContext(Dispatchers.Default) {
             val options = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
