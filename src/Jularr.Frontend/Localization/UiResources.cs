@@ -5322,6 +5322,7 @@ namespace Jularr.Frontend.Localization
             new("tv.search_any_country", "All countries"),
             new("tv.search_nothing", "Nothing found."),
             new("tv.search_reset", "Reset filters"),
+            new("tv.search_only_own", "The online catalog is not reachable. These are only your own titles."),
             new("tv.search_unreachable", "Search is not reachable right now."),
             new("tv.search_sort_trending", "Trending"),
             new("tv.search_sort_popularity", "Popularity"),

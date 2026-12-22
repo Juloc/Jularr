@@ -284,6 +284,7 @@
     <string name="tv_search_any_country">All countries</string>
     <string name="tv_search_nothing">Nothing found.</string>
     <string name="tv_search_reset">Reset filters</string>
+    <string name="tv_search_only_own">The online catalog is not reachable. These are only your own titles.</string>
     <string name="tv_search_unreachable">Search is not reachable right now.</string>
     <string name="tv_search_sort_trending">Trending</string>
     <string name="tv_search_sort_popularity">Popularity</string>

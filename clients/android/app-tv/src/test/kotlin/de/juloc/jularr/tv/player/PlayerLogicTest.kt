@@ -84,20 +84,27 @@ class PlayerLogicTest {
         assertEquals(PlayerFocus.PLAY, ui.focus)
         ui = ui.press(PlayerKey.LEFT, context).ui
         assertEquals(PlayerFocus.PLAY, ui.focus)
-        val order = generateSequence(ui) { it.press(PlayerKey.RIGHT, context).ui }.take(6).map { it.focus }.toList()
+        val order = generateSequence(ui) { it.press(PlayerKey.RIGHT, context).ui }.take(5).map { it.focus }.toList()
         assertEquals(
-            listOf(PlayerFocus.PLAY, PlayerFocus.NEXT, PlayerFocus.CHAPTERS, PlayerFocus.AUDIO, PlayerFocus.SUBTITLES, PlayerFocus.SETTINGS),
+            listOf(PlayerFocus.PLAY, PlayerFocus.NEXT, PlayerFocus.AUDIO, PlayerFocus.SUBTITLES, PlayerFocus.SETTINGS),
             order,
         )
-        assertFalse(PlayerFocus.CHAPTERS in PlayerLogic.bottomRow(hasPrevious = false, hasNext = false, hasChapters = false))
     }
 
-    @Test fun chapterButtonOpensTheRowOnTheRunningChapterAndOkSeeksThere() {
-        val open = PlayerUi(controls = true, focus = PlayerFocus.CHAPTERS).press(PlayerKey.OK).ui
+    @Test fun downFromTheButtonsOpensTheRowOnTheRunningChapterAndOkSeeksThere() {
+        val open = PlayerUi(controls = true, focus = PlayerFocus.AUDIO).press(PlayerKey.DOWN).ui
         assertEquals(1, open.chapter)
+        val closed = open.press(PlayerKey.UP).ui
+        assertNull(closed.chapter)
+        assertEquals(PlayerFocus.AUDIO, closed.focus)
         val step = open.press(PlayerKey.RIGHT).ui.press(PlayerKey.OK)
         assertEquals(listOf(PlayerEffect.SeekTo(500_000)), step.effects)
         assertNull(step.ui.chapter)
+    }
+
+    @Test fun downFromTheButtonsDoesNothingWithoutChapters() {
+        val ui = PlayerUi(controls = true, focus = PlayerFocus.PLAY)
+        assertEquals(ui, ui.press(PlayerKey.DOWN, film.copy(chapterStarts = emptyList())).ui)
     }
 
     @Test fun aSubListStacksOnItsPanelAndATrackClosesIt() {
