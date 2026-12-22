@@ -15,6 +15,9 @@ namespace Jularr.Integrations.Logic.Media
         // A read from the loopback stream server (a file on a direct share) that stalls this long, such as on a NAS that stopped answering, ends the run.
         internal static readonly TimeSpan DefaultInputTimeout = TimeSpan.FromSeconds(30);
 
+        // A large file on a slow share is read whole for its embedded subtitles.
+        private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
+
         public string? ExecutablePath { get; set; }
         public bool IsAvailable => !string.IsNullOrWhiteSpace(ExecutablePath);
         public TimeSpan InputTimeout { get; set; } = DefaultInputTimeout;
@@ -157,7 +160,7 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never holds a request.
+        // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never runs for good.
         public async Task<bool> ConvertSubtitleAsync(string inputPath, string? inputFormat, int? streamIndex, string outputPath, CancellationToken ct, string outputFormat = "webvtt")
         {
             if (!IsAvailable)
@@ -199,7 +202,7 @@ namespace Jularr.Integrations.Logic.Media
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            timeout.CancelAfter(SubtitleTimeout);
             try
             {
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();

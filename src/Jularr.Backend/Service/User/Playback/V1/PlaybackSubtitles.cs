@@ -3,17 +3,13 @@ using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Storage;
-using Microsoft.Extensions.Options;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
     // Subtitles as WebVTT: SubRip and WebVTT files directly, everything else once through FFmpeg into the playback cache. Styled (ASS) subtitles keep their ASS text.
-    internal sealed class PlaybackSubtitles(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options)
+    internal sealed class PlaybackSubtitles(MediaTranscoder transcoder, SubtitleExtractions extractions)
     {
         private const string PicturesExtension = ".mks";
-
-        // Embedded subtitles read the whole media file; few conversions run at once.
-        private static readonly SemaphoreSlim Conversions = new(2, 2);
 
         public bool CanConvert => transcoder.IsAvailable;
 
@@ -57,40 +53,16 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 ? await CacheAsync(files, path, streamIndex, cacheKey, PicturesExtension, "matroska", ct)
                 : throw new ServiceUnavailableException("playback_conversion_unavailable");
 
-        // The conversion's file in the playback cache, made once.
+        // The conversion's file in the playback cache, made once by a job that outlives the request.
         private async Task<string> CacheAsync(StorageFiles files, string path, int? streamIndex, string cacheKey, string extension, string format, CancellationToken ct)
         {
-            var folder = Path.Combine(options.Value.TranscodeCachePath, "subtitles");
-            var cached = Path.Combine(folder, cacheKey + extension);
-            if (File.Exists(cached))
+            var cached = extractions.Cached(cacheKey + extension);
+            if (!File.Exists(cached))
             {
-                return cached;
+                await extractions.ConvertAsync(files, path, streamIndex, cached, format).WaitAsync(ct);
             }
 
-            Directory.CreateDirectory(folder);
-            var pending = Path.Combine(folder, cacheKey + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            await Conversions.WaitAsync(ct);
-            try
-            {
-                if (File.Exists(cached))
-                {
-                    return cached;
-                }
-
-                using var input = storage.Input(files, path);
-                if (!await transcoder.ConvertSubtitleAsync(input.Location, streamIndex is null ? "ass" : null, streamIndex, pending, ct, format))
-                {
-                    throw new ServiceUnavailableException("playback_subtitle_unavailable");
-                }
-
-                File.Move(pending, cached, true);
-                return cached;
-            }
-            finally
-            {
-                Conversions.Release();
-                File.Delete(pending);
-            }
+            return cached;
         }
     }
 }

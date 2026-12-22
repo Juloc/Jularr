@@ -468,6 +468,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<AudioFingerprinter>();
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddSingleton<SubtitleExtractions>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
