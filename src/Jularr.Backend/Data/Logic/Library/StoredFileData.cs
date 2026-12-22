@@ -190,8 +190,9 @@ namespace Jularr.Backend.Data.Logic.Library
     internal sealed class StoredFileAssignmentData : BaseData
     {
         public StoredFileAssignmentData(long storedFileId, long? workId, string? title, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber, long? gamePlatformId,
-            bool isProtected)
+            bool isProtected, MediaAssetType? assetType = null)
         {
+            AssetType = assetType;
             IsProtected = isProtected;
             GamePlatformId = gamePlatformId;
             StoredFileId = storedFileId;
@@ -219,6 +220,10 @@ namespace Jularr.Backend.Data.Logic.Library
 
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
         public decimal? ParentUnitNumber { get; }
+
+        // What the file is when its name alone does not say so: an import knows that it placed a game.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.MediaAssetTypeId), false)]
+        public MediaAssetType? AssetType { get; }
 
         // A game's platform; without one its platform folder names it.
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Id), false)]
