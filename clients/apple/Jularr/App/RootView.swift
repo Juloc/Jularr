@@ -32,7 +32,31 @@ private struct DemoRootView: View {
         }
         if let detail { model.path = [.details(detail)] }
         if screen == .requested { model.path = [.requested] }
+        Self.prepare(model, for: screen)
         _model = State(initialValue: model)
+    }
+
+    /// The tab and what is on it for the screens of library, watchlist and search.
+    private static func prepare(_ model: AppModel, for screen: DemoScreen) {
+        let none = TitlePage(titles: [], hasMore: false)
+        switch screen {
+        case .library, .libraryFilter, .libraryFiltered, .libraryNothing, .libraryEmpty: model.tab = .library
+        case .watchlist, .watchlistEmpty: model.tab = .watchlist
+        case .search, .searchHits, .searchNothing: model.tab = .search
+        default: break
+        }
+        switch screen {
+        case .libraryFilter: model.showsFilter = true
+        case .libraryFiltered:
+            model.setLibraryFilter(LibraryFilter(kind: .series, language: LanguageChoice(code: "de", raw: ["de"]), seen: .unwatched))
+        case .libraryNothing: model.setLibraryFilter(LibraryFilter(kind: .movie, genre: "Fantasy"))
+        case .libraryEmpty: model.library.seed(none)
+        case .watchlistEmpty: model.watchlist.seed(none)
+        case .search: model.search.seed(recents: ["Frieren", "Dune"])
+        case .searchHits: model.search.seed(query: "de", results: DemoSource().searchResults("de", kind: nil))
+        case .searchNothing: model.search.seed(query: "qqq", results: SearchResults())
+        default: break
+        }
     }
 
     var body: some View {

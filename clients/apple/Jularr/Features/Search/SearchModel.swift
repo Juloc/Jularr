@@ -83,6 +83,10 @@ final class SearchModel {
         phase = results.isEmpty ? .nothing : .results
     }
 
+    func seed(recents texts: [String]) {
+        for text in texts.reversed() { recents.add(text) }
+    }
+
     private func ask(after wait: Duration, suggesting: Bool) {
         generation += 1
         task?.cancel()
