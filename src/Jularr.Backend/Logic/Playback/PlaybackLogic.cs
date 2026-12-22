@@ -10,6 +10,9 @@ namespace Jularr.Backend.Logic.Playback
 {
     internal static class PlaybackLogic
     {
+        // FFmpeg's AC-3 and AAC conversions go up to 5.1.
+        private const int MaxEncodedChannels = 6;
+
         // What a device's quality allows at most; a limit of the instance can only lower it.
         public static PlaybackQualityTarget QualityTarget(PlaybackQuality quality, PlaybackQualityTarget? limit = null)
         {
@@ -47,9 +50,11 @@ namespace Jularr.Backend.Logic.Playback
             target.AudioKilobits is { } kilobits && Select(tracks, MediaTrackType.Video) is null && bitRate > kilobits * 1200L ? kilobits : null;
 
         public static PlaybackConversion? PlanConversion(IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
-            IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null)
+            IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null,
+            int maxAudioChannels = 2, bool synced = false)
         {
             // HLS delivers H.264 and AAC; matching streams within the target are copied, a chosen audio track replaces the default.
+            // For a device that takes more than two channels, surround sound stays: AC-3 and E-AC-3 are copied, the rest becomes AC-3 or AAC.
             var video = Select(tracks, MediaTrackType.Video);
             var audio = audioStreamIndex is { } chosen ? tracks.FirstOrDefault(track => track.StreamIndex == chosen) : Select(tracks, MediaTrackType.Audio);
             if (tracks.Count == 0 || !containers.Contains("hls") || video is not null && !videoCodecs.Contains("h264") || audio is not null && !audioCodecs.Contains("aac"))
@@ -58,11 +63,21 @@ namespace Jularr.Backend.Logic.Playback
             }
 
             var copyVideo = video is null || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
-            var copyAudio = audio is null || audioKilobits is null && audio.Codec is "aac" or "mp3" && audioCodecs.Contains(audio.Codec);
+            var channels = audio?.Channels ?? 0;
+            var surround = audioKilobits is null && maxAudioChannels > 2 && channels > 2;
+            var toAc3 = surround && audioCodecs.Contains("ac3");
+            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && codec switch
+            {
+                "ac3" or "eac3" => surround && channels <= maxAudioChannels,
+                "aac" or "mp3" => !surround || !toAc3 && channels <= Math.Min(maxAudioChannels, MaxEncodedChannels),
+                _ => false
+            });
             var mode = copyVideo && copyAudio ? PlaybackModeType.Remux : PlaybackModeType.Transcode;
             return new PlaybackConversion(mode, video?.StreamIndex, audio?.StreamIndex, copyVideo, copyAudio)
             {
-                AudioKilobits = copyAudio ? null : audioKilobits ?? 192,
+                AudioKilobits = copyAudio ? null : audioKilobits ?? (!surround ? 192 : toAc3 ? 640 : 448),
+                AudioEncoder = !copyAudio && toAc3 ? "ac3" : "aac",
+                AudioChannels = !copyAudio && surround ? Math.Min(Math.Min(channels, maxAudioChannels), MaxEncodedChannels) : 2,
                 MaxHeight = copyVideo ? null : target?.MaxHeight,
                 VideoKilobits = copyVideo ? null : target?.VideoKilobits
             };
