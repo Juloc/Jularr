@@ -220,9 +220,18 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            await foreach (var file in storage.EnumerateFilesAsync(directory, LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId), state, CancellationToken))
+            var extensions = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
+            // An .m4b a music library took before stays; a new one is left alone.
+            var audiobooks = root.MediaTypeId == MediaType.Music ? await ReadStoredAudiobookFilesAsync(root.Id) : [];
+            if (audiobooks.Count > 0)
             {
-                if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath))
+                extensions = extensions.Append(".m4b").ToHashSet();
+            }
+
+            await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
+            {
+                if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath)
+                    || root.MediaTypeId == MediaType.Music && LibraryFileTypes.Extension(file.RelativePath) == ".m4b" && !audiobooks.Contains(file.RelativePath))
                 {
                     continue;
                 }
@@ -311,6 +320,32 @@ namespace Jularr.Backend.Service.System.Operation.V1
             }
 
             return new UpdateResult(true);
+        }
+
+        private async Task<HashSet<string>> ReadStoredAudiobookFilesAsync(long libraryRootId)
+        {
+            var files = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        file."Id",
+                        file."RelativePath",
+                        file."SizeBytes",
+                        file."ModifiedAt",
+                        NULL::bigint AS "WorkId"
+                    FROM
+                        "StoredFiles" AS file
+                    WHERE
+                        file."LibraryRootId" = @LibraryRootId
+                        AND file."Id" > @AfterId
+                        AND file."RelativePath" ~* '\.m4b$';
+                    """;
+                sql.Parameters.Add(new StoredFileCursorData(libraryRootId, 0));
+                return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+            }, CancellationToken);
+            return files.Select(file => file.RelativePath).ToHashSet(StringComparer.Ordinal);
         }
 
         private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
