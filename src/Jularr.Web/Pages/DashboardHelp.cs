@@ -34,6 +34,9 @@ public sealed record JobRetry(string Key, int Count = 0, bool Soon = false)
 /// <summary>Where a service that does not answer is set up, the word of the button that leads there and the word for its kind.</summary>
 public sealed record ServiceHelp(string Href, string ActionKey, string KindKey)
 {
+    // the old host's pages, as the list of the download settings has them, until they are on base
+    private const string NewsServers = "/Admin/Downloads/Servers", DownloadPrograms = "/Admin/Downloads/Clients";
+
     /// <summary>Without these Jularr cannot keep or fetch files; they are what fails the health check (the workers' own rule), so they are what needs help.</summary>
     public static bool NeedsHelp(HealthServiceV1 service) => service is { HealthStateTypeId: HealthStateType.Unavailable, HealthServiceTypeId: HealthServiceType.Database or HealthServiceType.Storage or HealthServiceType.DownloadClient };
 
@@ -47,8 +50,8 @@ public sealed record ServiceHelp(string Href, string ActionKey, string KindKey)
             HealthServiceType.Indexer => new(id > 0 ? SourceEditPage.Address(id) : SourcesPage.Path, "dashboard.check_connection", "dashboard.service.indexer"),
             // an external download program (SABnzbd) has a page of its own; every other one is a news server of Jularr's own downloads
             HealthServiceType.DownloadClient when clients.Any(client => client.AcquisitionConnectionId == id && client.DownloadClientKindId is DownloadClientKind.Sabnzbd or DownloadClientKind.Qbittorrent)
-                => new(DownloadSettingsPage.Clients, "dashboard.check_connection", "dashboard.service.client"),
-            HealthServiceType.DownloadClient => new(DownloadSettingsPage.Servers, "dashboard.check_connection", "dashboard.service.newsserver"),
+                => new(DownloadPrograms, "dashboard.check_connection", "dashboard.service.client"),
+            HealthServiceType.DownloadClient => new(NewsServers, "dashboard.check_connection", "dashboard.service.newsserver"),
             HealthServiceType.MediaServer => new(MediaServersPage.Path, "dashboard.check_connection", "dashboard.service.mediaserver"),
             HealthServiceType.Provider => new(ProvidersPage.Path, "dashboard.check_connection", "dashboard.service.provider"),
             _ => new(ServerPage.Path, "dashboard.look_at_server", "dashboard.service.database"),

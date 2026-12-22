@@ -153,7 +153,7 @@ public sealed class LogsPageTests
         Assert.Contains("A Made-Up Film", part);
         Assert.DoesNotContain("made_up_failure", part);
 
-        var (_, none) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=warning&level=nothing", admin);
+        var (_, none) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs?level=warning&level=nothing&source=media", admin);
         Assert.Contains("name=\"level\"", none);
         Assert.Contains("Keine Treffer", none);
         Assert.Contains("Filter zurücksetzen", none);
