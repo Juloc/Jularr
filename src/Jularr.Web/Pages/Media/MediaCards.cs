@@ -67,16 +67,19 @@ public static class MediaCards
     }
 
     /// <summary>The line over a started title: "S1 · F5 · noch 11 Min." (an episode), "noch 44 Min." (a film or audio), "Band 16" or "57 %" (reading); null when nothing is known.</summary>
-    public static string? ContinueText(ContinueItemV1 item, TextSet texts)
+    public static string? ContinueText(ContinueItemV1 item, TextSet texts) =>
+        ContinueText(texts, item.MediaAssetTypeId, item.WorkUnitTypeId, item.UnitNumber, item.ParentUnitNumber, item.PositionMs, item.DurationMs, item.Progression);
+
+    private static string? ContinueText(TextSet texts, MediaAssetType asset, WorkUnitType? unitType, decimal? unitNumber, decimal? parentNumber, long position, long? length, decimal? progression)
     {
         string Fill(string key, params object[] args) => MediaCards.Fill(texts, key, args);
         string? unit = null, left = null;
-        if (item.MediaAssetTypeId != MediaAssetType.Audio && item.WorkUnitTypeId is { } type && item.UnitNumber is { } number)
+        if (asset != MediaAssetType.Audio && unitType is { } type && unitNumber is { } number)
         {
             var n = number.ToString("0.###", CultureInfo.InvariantCulture);
             unit = type switch
             {
-                WorkUnitType.Episode when item.ParentUnitNumber is { } season => Fill("calendar.unit.episode_of", season.ToString("0.###", CultureInfo.InvariantCulture), n),
+                WorkUnitType.Episode when parentNumber is { } season => Fill("calendar.unit.episode_of", season.ToString("0.###", CultureInfo.InvariantCulture), n),
                 WorkUnitType.Episode => Fill("calendar.unit.episode", n),
                 WorkUnitType.Volume => Fill("calendar.unit.volume", n),
                 WorkUnitType.Chapter => Fill("calendar.unit.chapter", n),
@@ -84,13 +87,13 @@ public static class MediaCards
                 _ => null,
             };
         }
-        if (item.DurationMs is > 0 and { } duration && item.PositionMs > 0 && duration > item.PositionMs)
+        if (length is > 0 and { } duration && position > 0 && duration > position)
         {
             // whole minutes round up, so a title is never "0 min left" while something remains
-            var minutes = (long)Math.Ceiling((duration - item.PositionMs) / 60000d);
+            var minutes = (long)Math.Ceiling((duration - position) / 60000d);
             left = minutes < 60 ? Fill("card.left.minutes", minutes) : minutes % 60 == 0 ? Fill("card.left.hours", minutes / 60) : Fill("card.left.hours_minutes", minutes / 60, minutes % 60);
         }
-        else if (unit is null && item.Progression is > 0 and { } share) left = Fill("card.read_percent", (int)Math.Round(Math.Clamp(share, 0, 1) * 100, MidpointRounding.AwayFromZero));
+        else if (unit is null && progression is > 0 and { } share) left = Fill("card.read_percent", (int)Math.Round(Math.Clamp(share, 0, 1) * 100, MidpointRounding.AwayFromZero));
         return unit is null ? left : left is null ? unit : unit + " · " + left;
     }
 
@@ -116,15 +119,45 @@ public static class MediaCards
 
     private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.</summary>
-    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null)
+    // the facts of a row: its length, how much there is of it and since when it is here; without the details only the monitored units
+    private static string[] Facts(LibraryItemV1 x, TextSet texts, TimeZoneInfo zone)
     {
-        var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
+        var facts = new List<string>(4);
+        if (x.RuntimeMinutes is { } minutes)
+            facts.Add(minutes < 60 ? Fill(texts, "card.fact.minutes", minutes) : minutes % 60 == 0 ? Fill(texts, "card.fact.hours", minutes / 60) : Fill(texts, "card.fact.hours_minutes", minutes / 60, minutes % 60));
+        void Count(int? count, string one) { if (count is { } n) facts.Add(Fill(texts, "card.fact." + one + (n == 1 ? "" : "s"), n)); }
+        Count(x.SeasonCount, "season");
+        Count(x.UnitCount, x.MediaTypeId switch { MediaType.Book => "volume", MediaType.Music => "track", _ => "episode" });
+        if (x.SeasonCount is null && x.UnitCount is null) facts.AddRange(UnitFact(texts, x.MediaTypeId, x.MonitoredUnits));
+        if (x.AddedAt is { } added)
+        {
+            var day = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(added, DateTimeKind.Utc), zone);
+            facts.Add(Fill(texts, "card.fact.since", day.ToString(Plain(texts, day.Year == DateTime.UtcNow.Year ? "card.date.short" : "card.date.long"), CultureInfo.InvariantCulture)));
+        }
+        return [.. facts];
+    }
+
+    // the one key of a row: play, read or listen by the type of the file that is next; none without a file
+    private static LinkButton? Primary(LibraryItemV1 x)
+    {
+        if (x.PlayAssetId is not { } asset || x.PlayAssetTypeId is not { } type) return null;
+        var reading = type is MediaAssetType.Ebook or MediaAssetType.Comic;
+        var started = x.ProgressStateId == ProgressStateType.InProgress;
+        var word = reading ? started ? "card.action.continue_reading" : "card.action.read" : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
+        return new LinkButton((reading ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture), word, ButtonKind.Primary) { IconName = reading ? Ic.Book : "play" };
+    }
+
+    /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
+    /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.</summary>
+    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null)
+    {
+        var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
         return new MediaCard(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
+            SelectName = selected is null ? null : "id", Value = x.Id.ToString(CultureInfo.InvariantCulture), Selecting = selected is not null, Selected = selected == true,
         };
     }
 
@@ -140,17 +173,22 @@ public static class MediaCards
         };
     }
 
-    /// <summary>The same title as a list item, with its rating (scale 10, one decimal) and its facts (how many units are monitored, as the unit word in the plural, when more than one).</summary>
-    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null)
+    /// <summary>The same title as a list item with everything known about it: rating (scale 10, one decimal), genres, description, facts, how far the person is and the key that goes on.
+    /// The title needs its details (<c>includeDetails</c>) for more than the rating and the monitored units; <paramref name="zone"/> is the person's, for the day it came.</summary>
+    public static MediaItem Item(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, TimeZoneInfo? zone = null)
     {
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
+        var started = x.ProgressStateId == ProgressStateType.InProgress;
         return new MediaItem(x.Title, detailsHref)
         {
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
-            Facts = UnitFact(texts, x.MediaTypeId, x.MonitoredUnits),
+            Genre = x.Genres is { Length: > 0 } genres ? string.Join(", ", genres.Take(3)) : null, Text = x.Overview,
+            Facts = Facts(x, texts, zone ?? TimeZoneInfo.Utc), Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
-            Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
+            Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
+            ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
+            Heart = heart,
         };
     }
 }
