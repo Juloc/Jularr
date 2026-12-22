@@ -69,6 +69,7 @@ namespace Jularr.Backend.Logic.Library
                 .Take(MaximumNarrators)
                 .Select((narrator, index) => new { Position = index + 1, narrator.Name, narrator.Credit });
             await ctx.SaveNarratorsAsync(new AudiobookNarratorsData(workId, editionId, JsonSerializer.Serialize(narrators)), ct);
+            await ctx.FollowAudiobookAsync(earlier, workId, editionId, unitId, ct);
             return assetId;
         }
 
@@ -327,8 +328,13 @@ namespace Jularr.Backend.Logic.Library
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
 
-            // People nobody credits any more and no catalog knows go.
-            sql = new SqlStatement();
+            await ctx.DeleteUncreditedPeopleAsync(before, ct);
+        }
+
+        // People nobody credits any more and no catalog knows go.
+        internal static async Task DeleteUncreditedPeopleAsync(this LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 DELETE FROM
@@ -338,7 +344,7 @@ namespace Jularr.Backend.Logic.Library
                     AND NOT EXISTS (SELECT 1 FROM "PersonExternalIdentities" AS identity WHERE identity."PersonId" = person."Id")
                     AND NOT EXISTS (SELECT 1 FROM "WorkPeople" AS credit WHERE credit."PersonId" = person."Id");
                 """;
-            sql.Parameters.Add(before);
+            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
     }
