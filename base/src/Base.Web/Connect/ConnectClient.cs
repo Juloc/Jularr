@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using Base.Accounts;
 using Base.Core;
-using Base.Web.Net;
 
 namespace Base.Web;
 
@@ -47,7 +46,7 @@ public static class ConnectOutcome
 
 /// <summary>
 /// The calls from this server to a granter of connect (CONTRACT-03, the asking half): the exchange of the code (<c>POST {granter}/api/connect/token</c>) and the unlink (<c>DELETE {base}/api/connect/me</c>). The guards are the hub's, one copy
-/// (<see cref="Outbound"/>, with the rules of <see cref="HubDirectory.Rules"/>): five seconds to connect, no redirect, no proxy, no cookie, an answer of at most 128 KiB, https (plain http only to this machine or, judged on what the name resolves to, a private network) and never
+/// (<see cref="HubDirectory.GuardedConnectAsync"/>): five seconds to connect, no redirect, no proxy, no cookie, an answer of at most 128 KiB, https (plain http only to this machine or, judged on what the name resolves to, a private network) and never
 /// to a link-local or metadata address. The key travels only in a body or in <c>Authorization</c>, never in an address. A failure is a code of <see cref="ConnectOutcome"/>, never the granter's text.
 /// </summary>
 public sealed class ConnectClient : IDisposable
@@ -62,7 +61,7 @@ public sealed class ConnectClient : IDisposable
     public ConnectClient(HttpMessageHandler? handler = null, TimeSpan? limit = null)
     {
         _limit = limit ?? TimeSpan.FromSeconds(10);
-        _http = new HttpClient(handler ?? HubDirectory.CreateHandler())
+        _http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false, ConnectCallback = HubDirectory.GuardedConnectAsync, ConnectTimeout = TimeSpan.FromSeconds(5) })
         { Timeout = Timeout.InfiniteTimeSpan };
     }
 

@@ -32,9 +32,8 @@ internal static class JsonDoor
         scope.SetClient(ctx.RequestServices.GetRequiredService<IClientReader>().Read(ctx));
         if (!person) return scope;
         var app = ctx.RequestServices.GetRequiredService<AppId>();
-        var read = Cookies.ReadSession(app, request);
-        var caller = await scope.ResolveCallerAsync(read.Value, ctx.RequestAborted);
-        if (scope.NewSessionToken is { } fresh) Cookies.WriteSession(ctx.Response, request, app, fresh, read.Framed);
+        var caller = await scope.ResolveCallerAsync(request.Cookies[Cookies.SessionName(app, request.IsHttps)], ctx.RequestAborted);
+        if (scope.NewSessionToken is { } fresh) ctx.Response.Cookies.Append(Cookies.SessionName(app, request.IsHttps), fresh, Cookies.Options(request, TimeSpan.FromDays(Cookies.SessionDays)));
         if (caller is null) { await HttpErrors.WriteAsync(ctx, Error.Unauthorized()); return null; }
         return scope;
     }

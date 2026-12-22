@@ -96,11 +96,9 @@ class BDays extends HTMLElement {
     }
     const row = e.target.closest('.day-row');
     if (!row || !this.classList.contains('selecting')) return;
-    const box = row.closest('li')?.querySelector('input.t-check');
-    if (!box) return;                                                             // a row that cannot be chosen is only a link
     e.preventDefault();                                                           // while choosing, a click on a row chooses it and does not leave the page
-    box.checked = !box.checked;
-    this.#changed();
+    const box = row.closest('li')?.querySelector('input.t-check');
+    if (box) { box.checked = !box.checked; this.#changed(); }
   }
 
   async #more(link, fallback = false) {

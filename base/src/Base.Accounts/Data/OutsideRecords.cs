@@ -3,14 +3,10 @@ namespace Base.Accounts;
 // The rows of the outside accounts (decision 367). Layer Data: records only. Every secret in them is opened by the store for server code and never goes into a response, a log or a history.
 
 /// <summary>The installation's OAuth client of one provider, the secret opened. Server code only.</summary>
-public sealed record OutsideClientRow(string ClientId, string ClientSecret)
-{
-    /// <summary>Never the secret (a record prints every field).</summary>
-    public override string ToString() => $"OutsideClientRow {{ ClientId = {ClientId}, ClientSecret = ... }}";
-}
+public sealed record OutsideClientRow(string ClientId, string ClientSecret);
 
 /// <summary>A flow that is ready to finish: the code came back, the verifier and the code are opened. Only the session that began the flow gets it, once.</summary>
-public sealed record OutsideFlowRow(Guid UserId, string Provider, string Verifier, string RedirectUri, string Code, string? ClientId = null);
+public sealed record OutsideFlowRow(Guid UserId, string Provider, string Verifier, string RedirectUri, string Code);
 
 public static class OutsideState
 {
@@ -18,7 +14,7 @@ public static class OutsideState
 }
 
 /// <summary>The connection of a person at a provider with its tokens opened. Server code only (the token worker and the finish step); a token is never shown, logged or put in an address.</summary>
-public sealed record OutsideAccountRow(Guid UserId, string Provider, string Label, string? RefreshToken, string? AccessToken, DateTimeOffset? AccessExpiresAt, string Scopes, string State, string? StateReason, DateTimeOffset ConnectedAt, DateTimeOffset? RejectedAt, long Generation, string? ClientId = null)
+public sealed record OutsideAccountRow(Guid UserId, string Provider, string Label, string? RefreshToken, string? AccessToken, DateTimeOffset? AccessExpiresAt, string Scopes, string State, string? StateReason, DateTimeOffset ConnectedAt, DateTimeOffset? RejectedAt, long Generation)
 {
     public bool Usable => State == OutsideState.Connected && RefreshToken is { Length: > 0 };
 }

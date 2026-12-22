@@ -12,8 +12,7 @@ public sealed class SessionCookie(AppInfo app)
     // the rules live in Base.Service (the pages of 1.0 use the same ones)
     public string Name(bool https) => Base.Service.Cookies.SessionName(new Base.Service.AppId(app.Id), https);
 
-    /// <summary>The session cookie of the request by the one rule (the normal cookie first, the framed one only as <see cref="Base.Service.Cookies.ReadSession"/> says, decision 759).</summary>
-    public string? Read(HttpRequest request) => Base.Service.Cookies.ReadSession(new Base.Service.AppId(app.Id), request).Value;
+    public string? Read(HttpRequest request) => request.Cookies.TryGetValue(Name(request.IsHttps), out var v) ? v : null;
 
     public void Write(HttpContext ctx, string token) => ctx.Response.Cookies.Append(Name(ctx.Request.IsHttps), token, Options(ctx, TimeSpan.FromDays(Days)));
 

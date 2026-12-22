@@ -46,8 +46,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'lang'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone'),
                (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'zone_device'),
-               t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes',
-               (select value #>> '{Root}' from user_settings where user_id = u.id and key = 'ai.tools')
+               t.last_used_at is null or t.last_used_at < now() - interval '{AccessTokenStore.TouchMinutes} minutes'
         from access_tokens t join users u on u.id = t.user_id
         where t.hash = $1 and t.revoked_at is null and t.expires_at > now() and {AccessTokenStore.PersonUsable}
         """;
@@ -69,7 +68,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
     /// <summary>
     /// The caller of a token. <paramref name="token"/> is the token itself (without <c>Bearer </c>). A string that cannot be a token of ours is answered without asking the database. This does not count failures: <see cref="ReadBearerAsync"/> does.
     /// </summary>
-    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string token, bool renew, CancellationToken ct)
+    public async ValueTask<CallerRead> ReadAsync(SqlScope sql, string token, CancellationToken ct)
     {
         if (!AccessTokenStore.LooksLikeToken(token)) return default;
         var rows = await sql.QueryAsync(CallerSql, Read, ct, AccessTokenStore.Hash(token));
@@ -82,7 +81,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
     private static (Caller Caller, bool Touch) Read(NpgsqlDataReader r) =>
         (new Caller(UserId: r.GetGuid(1), Role: r.GetString(2), Name: r.GetString(3), Language: r.TextOrNull(6) ?? Caller.DefaultLanguage, Theme: Caller.DefaultTheme, Accent: null,
             SessionId: r.GetGuid(0), FormToken: "", ViaHub: false, ConfirmedAt: null, Zone: r.TextOrNull(7) ?? Zones.Device, DeviceZone: r.TextOrNull(8),
-            Via: Via.Token, Client: r.GetString(4), Approved: false, ReadOnly: r.GetBoolean(5)) { AiTools = r.TextOrNull(10) },
+            Via: Via.Token, Client: r.GetString(4), Approved: false, ReadOnly: r.GetBoolean(5)),
          r.GetBoolean(9));
 
     /// <summary>
@@ -94,7 +93,7 @@ public sealed class TokenCallerReader(NpgsqlDataSource write, LoginLimiter limit
         if (authorization is null || !authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return new BearerRead(null, BearerOutcome.NoCredentials);
         var token = authorization["Bearer ".Length..].Trim();
         var key = LimitKey(clientKey);
-        if (token.Length > 0 && (await ReadAsync(sql, token, false, ct)).Caller is { } caller) return new BearerRead(caller, BearerOutcome.Accepted);
+        if (token.Length > 0 && (await ReadAsync(sql, token, ct)).Caller is { } caller) return new BearerRead(caller, BearerOutcome.Accepted);
         limiter.Fail(key);
         var wait = limiter.WaitSeconds(key);
         return wait > 0 ? new BearerRead(null, BearerOutcome.Locked, wait) : new BearerRead(null, BearerOutcome.Refused);
