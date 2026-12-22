@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Libraries: the figures (libraries, files, unidentified, the last scan) and one row per library root (name, type, storage and folder, titles, files linking to <see cref="LibraryFilesPage"/> for that library, size, what needs attention, last scan)
-/// with a Scan button (<see cref="LibraryScanPage"/>); while a scan runs the row says so. The scan also shows in Activity. Live progress and the result on the row are a later step. Adding a library stays on the old host (a link).
+/// with Scan in the row's ⋮ (<see cref="LibraryScanPage"/>); while a scan runs the row says so. The scan also shows in Activity. Live progress and the result on the row are a later step. Adding a library stays on the old host (a link).
 /// The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // two trips: the mapped account, the overview
@@ -60,13 +60,14 @@ public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 
             new("library.col.size", static (ref Html h, LibraryOverviewV1 r) => h.Text(Fmt.Bytes(ref h, r.TotalBytes))) { From = ColumnFrom.M },
             new("library.col.attention", static (ref Html h, LibraryOverviewV1 r) => Attention(ref h, r)) { From = ColumnFrom.L },
             new("library.col.scanned", static (ref Html h, LibraryOverviewV1 r) => { if (r.LastScanAt is { } at) h.Ago(At(at)); else h.T("library.never"); }) { From = ColumnFrom.L },
-            new("library.col.scan", (ref Html h, LibraryOverviewV1 r) =>
-            {
-                if (r.IsScanning) new StateChip("library.scanning").Write(ref h);
-                else PostButton.Write(ref h, LibraryScanPage.Start + Number(r.Id), "library.scan", ButtonKind.Quiet, Ic.Refresh, false, ("next", here));
-            }) { End = true },
+            new("library.col.scan", static (ref Html h, LibraryOverviewV1 r) => { if (r.IsScanning) new StateChip("library.scanning").Write(ref h); }) { State = true },
         ];
-        page.Add(new Table<LibraryOverviewV1>(_roots, columns, "library.empty") { Explorer = true, Key = "libraries" });
+        // one ⋮ per row (ENTSCHEIDUNGEN 21.12.): Scan, off while a scan runs
+        page.Add(new Table<LibraryOverviewV1>(_roots, columns, "library.empty")
+        {
+            Explorer = true, Key = "libraries",
+            Actions = (ref Html h, LibraryOverviewV1 r) => new Menu("table.row_menu", r.IsScanning ? MenuItem.Post("library.scan", LibraryScanPage.Start + Number(r.Id), Ic.Refresh).Off() : MenuItem.Post("library.scan", LibraryScanPage.Start + Number(r.Id), Ic.Refresh, false, ("next", here))).Write(ref h),
+        });
     }
 
     private static DateTimeOffset At(DateTime time) => new(DateTime.SpecifyKind(time, DateTimeKind.Utc));

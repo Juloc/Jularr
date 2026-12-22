@@ -100,9 +100,13 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
     // Retry runs a failed scan, backup, import or search again (a background job is run from the Schedule); Dismiss puts a failure aside once seen.
     private static void Actions(ref Html h, ActivityItemV1 item)
     {
+        // one ⋮ per row, never loose buttons in a list row (the owner's rule for all apps, ENTSCHEIDUNGEN 21.12.)
+        if (!item.CanRetry) return;
         var id = Number(item.Id);
-        if (item.CanRetry && item.OperationTypeId != OperationType.Job) PostButton.Write(ref h, ActivityRetryPage.Start + id, "activity.retry", ButtonKind.Quiet, Ic.Refresh);
-        if (item.CanRetry) PostButton.Write(ref h, ActivityDismissPage.Start + id, "activity.dismiss", ButtonKind.Quiet, Ic.X);
+        var entries = new List<MenuItem>();
+        if (item.OperationTypeId != OperationType.Job) entries.Add(MenuItem.Post("activity.retry", ActivityRetryPage.Start + id, Ic.Refresh, false));
+        entries.Add(MenuItem.Post("activity.dismiss", ActivityDismissPage.Start + id, Ic.X, false));
+        new Menu("table.row_menu", [.. entries]).Write(ref h);
     }
 
     private static void RunningRow(ref Html h, ActivityItemV1 item)
