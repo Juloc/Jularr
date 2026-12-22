@@ -10,6 +10,7 @@ using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
+using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Media;
 using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
@@ -180,7 +181,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Cover_ComesFromThePictureBesideTheParts_AndAChangedOneHasANewAddress()
+        public async Task Cover_ComesFromThePictureBesideTheParts_ListedOnceADay_AndReadsLeaveTheStorageAlone()
         {
             using var storage = new TemporaryDirectory();
             await using var host = await CreateAsync(storage);
@@ -208,17 +209,46 @@ namespace Jularr.Backend.Tests
             using var cover = await host.SendAsync(HttpMethod.Get, url);
             Assert.AreEqual(HttpStatusCode.OK, cover.StatusCode, await cover.Content.ReadAsStringAsync());
             CollectionAssert.AreEqual(Png, await cover.Content.ReadAsByteArrayAsync());
-            StringAssert.Contains(cover.Headers.CacheControl!.ToString(), "max-age=31536000");
+            // It can change, so the browser keeps it only until it asks again.
+            StringAssert.Contains(cover.Headers.CacheControl!.ToString(), "no-cache");
+            using var revalidated = new HttpRequestMessage(HttpMethod.Get, url);
+            revalidated.Headers.IfNoneMatch.Add(cover.Headers.ETag!);
+            revalidated.Headers.Add("Cookie", string.Join("; ", host.Cookies.Select(cookie => cookie.Key + "=" + cookie.Value)));
+            using var same = await host.Client.SendAsync(revalidated);
+            Assert.AreEqual(HttpStatusCode.NotModified, same.StatusCode);
             using var none = await host.SendAsync(HttpMethod.Get, $"/api/v1/audiobooks/{loose}/cover");
             Assert.AreEqual(HttpStatusCode.NotFound, none.StatusCode);
 
-            File.WriteAllBytes(picture, [.. Png, 1]);
+            // Without the storage the reads answer, and within the day the cover does too.
             await ListenAsync(host, asset, 1, 5_000);
-            var changed = (await ReadAsync<PageResult<ListeningContinueItemV1>>(host, "/api/v1/listening/continue")).Items.Single().CoverUrl;
-            Assert.AreNotEqual(url, changed);
-            Assert.AreEqual(changed, (await ReadAsync<BaseDataList<AudiobookV1>>(host, "/api/v1/works/10/audiobooks")).Single(item => item.MediaAssetId == asset).CoverUrl);
-            using var next = await host.SendAsync(HttpMethod.Get, changed);
-            CollectionAssert.AreEqual((byte[])[.. Png, 1], await next.Content.ReadAsByteArrayAsync());
+            var away = library + ".away";
+            Directory.Move(library, away);
+            Assert.AreEqual(url, (await ReadAsync<AudiobookDetailV1>(host, "/api/v1/audiobooks/" + asset)).Audiobook.CoverUrl);
+            Assert.AreEqual(url, (await ReadAsync<BaseDataList<AudiobookV1>>(host, "/api/v1/works/10/audiobooks")).Single(item => item.MediaAssetId == asset).CoverUrl);
+            Assert.AreEqual(url, (await ReadAsync<PageResult<ListeningContinueItemV1>>(host, "/api/v1/listening/continue")).Items.Single().CoverUrl);
+            using var kept = await host.SendAsync(HttpMethod.Get, url);
+            CollectionAssert.AreEqual(Png, await kept.Content.ReadAsByteArrayAsync());
+            Directory.Move(away, library);
+
+            // A changed picture: the folder is not listed again within the day.
+            File.WriteAllBytes(picture, [.. Png, 1]);
+            using var within = await host.SendAsync(HttpMethod.Get, url);
+            CollectionAssert.AreEqual(Png, await within.Content.ReadAsByteArrayAsync());
+
+            // After the day the last one is answered once more while the folder is looked at.
+            host.Services.GetRequiredService<BesideCoverLooks>().LookTime = TimeSpan.Zero;
+            var changed = Png;
+            var tag = cover.Headers.ETag;
+            for (var attempt = 0; attempt < 100 && changed.Length == Png.Length; attempt++)
+            {
+                await Task.Delay(50);
+                using var next = await host.SendAsync(HttpMethod.Get, url);
+                changed = await next.Content.ReadAsByteArrayAsync();
+                tag = next.Headers.ETag;
+            }
+
+            CollectionAssert.AreEqual((byte[])[.. Png, 1], changed);
+            Assert.AreNotEqual(cover.Headers.ETag, tag);
         }
 
         private static void WritePicture(string path, byte[] picture)
