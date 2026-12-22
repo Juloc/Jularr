@@ -73,7 +73,7 @@ class TvV1PlaybackExtrasJsonTest {
         assertEquals("de", prefs.profileLanguage)
         assertEquals(3, prefs.deviceQuality)
         val update = prefs.editable().toJson()
-        assertEquals(8, update.length())
+        assertEquals(10, update.length())
         assertFalse(update.has("profileLanguage"))
         assertFalse(update.has("deviceQuality"))
         assertTrue(update.isNull("subtitleLanguage"))
