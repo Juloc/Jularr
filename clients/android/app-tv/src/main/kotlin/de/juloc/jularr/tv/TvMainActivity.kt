@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
+import de.juloc.jularr.tv.account.AccountReturn
 import de.juloc.jularr.tv.home.HOME_SNAPSHOT_FOLDER
 import de.juloc.jularr.tv.home.HomeSnapshotStore
 import de.juloc.jularr.tv.settings.ThemeChoice
@@ -30,6 +31,7 @@ class TvMainActivity : ComponentActivity() {
             lifecycleScope, Dispatchers.IO, applicationContext, settings, deviceSession, capabilityStore,
             HomeSnapshotStore(TvJsonFiles(File(cacheDir, HOME_SNAPSHOT_FOLDER))),
         )
+        val accountReturn = AccountReturn()
         val firstDraw = TvFirstDraw(findViewById(android.R.id.content))
         TvTexts.restore(applicationContext)
         TvMenu.restore(applicationContext)
@@ -44,7 +46,7 @@ class TvMainActivity : ComponentActivity() {
                         origin, capabilities, onExpired, onSignOut, onChangeServer, onSwitchAccount ->
                     TvV1CatalogHost(
                         origin, capabilities, deviceSession, onExpired,
-                        onSignOut, onChangeServer, onSwitchAccount,
+                        onSignOut, onChangeServer, onSwitchAccount, accountReturn,
                         homeSnapshot = remember { startup.consumeHomeSnapshot() },
                     )
                 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import de.juloc.jularr.tv.account.AccountReturn
 import de.juloc.jularr.tv.account.accountName
 import de.juloc.jularr.tv.account.pickerAccounts
 import de.juloc.jularr.tv.person.PersonData
@@ -85,6 +86,7 @@ internal fun TvV1CatalogHost(
     onSignedOut: () -> Unit,
     onChangeServer: () -> Unit,
     onSwitchAccount: () -> Unit,
+    accountReturn: AccountReturn,
     homeSnapshot: HomeSnapshotPreload?,
 ) {
     val catalog: TvCatalogV1Client = remember(serverOrigin, deviceSession) {
@@ -183,8 +185,9 @@ internal fun TvV1CatalogHost(
     }
     // The phone request ("Play on TV") behind the current playback, if a phone started it.
     var launchId by remember(serverOrigin) { mutableStateOf<String?>(null) }
-    val focusMemory = remember(serverOrigin) { TvFocusMemory() }
-    var navigation by remember(serverOrigin) { mutableStateOf(TvV1NavigationState()) }
+    val returned = remember(serverOrigin) { accountReturn.take(deviceSession.accountKey) }
+    val focusMemory = remember(serverOrigin) { returned?.focus ?: TvFocusMemory() }
+    var navigation by remember(serverOrigin) { mutableStateOf(returned?.navigation ?: TvV1NavigationState()) }
     val page = navigation.page
     fun openPage(
         next: TvV1CatalogPage,
@@ -280,6 +283,11 @@ internal fun TvV1CatalogHost(
             if (asked) detailModels.of(workId).playWhenReady()
             openWork(workId.toString())
         }
+    }
+
+    fun switchAccount() {
+        accountReturn.keep(deviceSession.accountKey, AccountReturn.Place(navigation, focusMemory))
+        onSwitchAccount()
     }
 
     fun back() {
@@ -378,7 +386,7 @@ internal fun TvV1CatalogHost(
                 accountName = accountName,
                 accountColor = TvPalette.accountColor(accountIndex),
                 onSelect = { route ->
-                    if (route == TvRoute.ProfileSelect) onSwitchAccount() else openPage(
+                    if (route == TvRoute.ProfileSelect) switchAccount() else openPage(
                         when (route) {
                             TvRoute.Home -> TvV1CatalogPage.Home
                             TvRoute.Search -> TvV1CatalogPage.Search
@@ -456,7 +464,7 @@ internal fun TvV1CatalogHost(
                 canReadSessions = capabilities.hasPermission("session.self.read"),
                 canManageSessions = capabilities.hasPermission("session.self.manage"),
                 onUnauthorized = expireSession,
-                onSwitchAccount = onSwitchAccount,
+                onSwitchAccount = ::switchAccount,
                 onOpenStatistics = if (capabilities.hasModule("Statistics") &&
                     capabilities.hasPermission("profile.media.read")
                 ) {{ openPage(TvV1CatalogPage.Statistics) }} else null,
