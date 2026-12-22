@@ -24,7 +24,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
     public const int PageSize = 48;
 
     // the service refuses an offset above PageRequest.MaximumOffset
-    private const int LastPage = (int)(PageRequest.MaximumOffset / PageSize);
+    private const int LastPage = (int)(Jularr.Backend.Data.PageRequest.MaximumOffset / PageSize);
 
     private static readonly (string Slug, LibrarySortType Sort, string Key)[] Sorts =
     [
