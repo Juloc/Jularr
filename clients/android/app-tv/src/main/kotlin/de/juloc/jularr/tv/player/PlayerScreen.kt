@@ -48,6 +48,7 @@ import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvLoadingCircle
 import de.juloc.jularr.tv.TvPlaybackFailure
 import de.juloc.jularr.tv.TvPlayerDesignLoader
+import de.juloc.jularr.tv.subtitles.TvSubtitles
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.delay
 
@@ -94,7 +95,7 @@ internal fun PlayerScreen(
     player: JularrMedia3Player,
     media: PlayerMedia,
     panelData: PanelData,
-    subtitlesOn: Boolean,
+    subtitles: TvSubtitles,
     restarting: Boolean,
     speeds: List<Float>,
     /** The viewer's speed, else the profile's; null until it is known. */
@@ -212,7 +213,7 @@ internal fun PlayerScreen(
     val skipSegment = PlayerLogic.activeSkipSegment(media.skipSegments, positionMs)
     val chapterStarts = remember(media.chapters) { media.chapters.map { it.startMs } }
     val data = panelData.copy(positionMs = positionMs, videoHeight = videoHeight, speed = speed, speeds = speeds,
-        size = prefs.size, color = prefs.color, format = prefs.format)
+        format = prefs.format)
     fun panelRows() = ui.panel?.let { PlayerPanels.rows(it.id, data) }.orEmpty()
 
     fun play() {
@@ -244,8 +245,6 @@ internal fun PlayerScreen(
                         player.player.setPlaybackParameters(PlaybackParameters(action.speed))
                         currentHost.speedChosen(action.speed)
                     }
-                    is RowAction.Size -> prefs.chooseSize(action.size)
-                    is RowAction.Color -> prefs.chooseColor(action.color)
                     is RowAction.Format -> prefs.chooseFormat(action.format)
                     else -> currentHost.activate(action, player.player.currentPosition.coerceAtLeast(0))
                 }
@@ -306,6 +305,11 @@ internal fun PlayerScreen(
             apply(PlayerLogic.commitPreview(ui))
         }
     }
+    // A downloaded track is on screen: the search has done its work.
+    val downloadedBefore = remember { subtitles.downloaded }
+    LaunchedEffect(subtitles.downloaded) {
+        if (subtitles.downloaded > downloadedBefore) ui = ui.copy(panels = emptyList())
+    }
     LaunchedEffect(companionVisible) { if (!companionVisible) runCatching { root.requestFocus() } }
 
     BackHandler {
@@ -351,11 +355,14 @@ internal fun PlayerScreen(
             .focusRequester(root)
             .focusable(),
     ) {
+        // Beside a subtitle panel the controls give way, so that the lines show where they will be.
+        val subtitlePanel = ui.panel?.id?.takeIf { it.isAboutSubtitles }
         PlayerVideo(
             player = player,
-            subtitlesOn = subtitlesOn,
-            prefs = prefs,
-            subtitleBottom = if (ui.controls) PlayerDimens.SubtitleBottomWithControls else PlayerDimens.SubtitleBottom,
+            subtitles = subtitles,
+            format = prefs.format,
+            subtitleFloor = if (ui.controls && subtitlePanel == null) PlayerDimens.SubtitleBottomWithControls else 0.dp,
+            subtitleEnd = subtitlePanel?.let(::panelWidth) ?: 0.dp,
             onHeight = { videoHeight = it },
         )
 
@@ -364,7 +371,7 @@ internal fun PlayerScreen(
         val card = ui.endCard
         when {
             card != null -> PlayerEndCard(media.nextLine, countdown, NEXT_EPISODE_SECONDS, media.nextThumbnails, card)
-            ui.controls -> {
+            ui.controls && subtitlePanel == null -> {
                 val idle = ui.panels.isEmpty() && ui.chapter == null
                 val focus = ui.focus.takeIf { idle }
                 val shownPosition = ui.previewMs

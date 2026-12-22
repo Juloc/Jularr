@@ -37,7 +37,12 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // TVs are ARM; the preview also runs on an x86_64 emulator.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
         getByName("release") {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             // R8 makes Compose noticeably faster on TV hardware and shrinks the APK.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -77,6 +82,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.tv.material)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.ass.kt)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.5.0")

@@ -57,7 +57,7 @@ object AudioSyncMath {
      * Each point says which audio time belongs to its video time: (v - offset) * tempo. The line through both gives the tempo
      * and offset that hold for the whole film.
      */
-    fun twoPoint(first: SyncPoint, second: SyncPoint): TwoPointResult {
+    fun twoPoint(first: SyncPoint, second: SyncPoint, maxOffsetMs: Int = MAX_OFFSET_MS): TwoPointResult {
         val distance = second.videoMs - first.videoMs
         if (abs(distance) < MIN_POINT_DISTANCE_MS) return TwoPointResult.TooClose
         val firstAudio = (first.videoMs - first.sync.offsetMs) * first.sync.tempo
@@ -65,7 +65,7 @@ object AudioSyncMath {
         val tempo = ((secondAudio - firstAudio) / distance * 1_000_000).roundToLong() / 1_000_000.0
         if (tempo < MIN_TEMPO || tempo > MAX_TEMPO) return TwoPointResult.DoesNotFit
         val offset = (first.videoMs - firstAudio / tempo).roundToInt()
-        if (abs(offset) > MAX_OFFSET_MS) return TwoPointResult.DoesNotFit
+        if (abs(offset) > maxOffsetMs) return TwoPointResult.DoesNotFit
         return TwoPointResult.Matched(AudioSync(offset, tempo))
     }
 
