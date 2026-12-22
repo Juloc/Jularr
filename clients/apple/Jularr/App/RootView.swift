@@ -44,9 +44,8 @@ private struct DemoRootView: View {
     @ViewBuilder private var content: some View {
         switch screen {
         case .downloadParts: DownloadPartsDemo()
-        case .playerA: PlayerAView(title: model.title("devil"))
-        case .playerB: PlayerBView(title: model.title("devil"), scrubbing: false)
-        case .playerScrub: PlayerBView(title: model.title("devil"), scrubbing: true)
+        case .player: PlayerView(title: model.title("devil"), scrubbing: false)
+        case .playerScrub: PlayerView(title: model.title("devil"), scrubbing: true)
         default: MainTabs()
         }
     }
@@ -82,7 +81,7 @@ struct MainTabs: View {
         .tabViewStyle(.sidebarAdaptable)
         .defaultAdaptableTabBarPlacement(.sidebar)
         .fullScreenCover(item: $model.playing) { title in
-            PlayerAView(title: title)
+            PlayerView(title: title, scrubbing: false)
         }
     }
 }

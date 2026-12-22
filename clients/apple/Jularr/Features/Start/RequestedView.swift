@@ -39,7 +39,7 @@ struct RequestRow<Trailing: View>: View {
         HStack(spacing: 12) {
             RemoteImage(url: posterURL)
                 .frame(width: 40, height: 60)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .clipShape(Theme.rowShape)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).lineLimit(2)
                 Text(detail).font(.footnote).foregroundStyle(.secondary)

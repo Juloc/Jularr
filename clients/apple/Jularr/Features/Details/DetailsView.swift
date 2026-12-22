@@ -38,14 +38,13 @@ struct DetailsView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
-        .overHeroBar(heroHeight: heroHeight)
+        .background { PageBackdrop(url: title.backdropURL) }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(Texts.remember, systemImage: model.watchlist.contains(id) ? "bookmark.fill" : "bookmark") {
                     model.toggleWatchlist(title)
                 }
-                .tint(.primary)
             }
         }
     }
@@ -69,10 +68,10 @@ struct DetailsView: View {
                             .frame(width: 128, height: 72)
                             .overlay(alignment: .bottom) {
                                 if episode.progress > 0 {
-                                    ProgressView(value: episode.progress).tint(.white).padding(6)
+                                    ProgressView(value: episode.progress).tint(.white).padding(.horizontal, 10).padding(.bottom, 8)
                                 }
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .clipShape(Theme.episodeShape)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: "\(episode.number). \(episode.name)").font(.subheadline.weight(.medium)).lineLimit(2)
                             Text(verbatim: "\(episode.minutes) \(Texts.minutes)").font(.footnote).foregroundStyle(.secondary)
@@ -98,7 +97,7 @@ struct DetailsView: View {
                             .font(.title2)
                             .foregroundStyle(.secondary)
                             .frame(width: 76, height: 76)
-                            .background(Color(.secondarySystemBackground), in: Circle())
+                            .background(Color(.tertiarySystemFill), in: Circle())
                             .accessibilityHidden(true)
                         Text(name).font(.caption).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
                     }

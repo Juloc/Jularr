@@ -6,7 +6,7 @@ enum DemoScreen: String, Sendable {
     case filmMissing = "film-missing", filmSearching = "film-searching", filmLoading = "film-loading"
     case filmNotGerman = "film-notgerman", filmNowhere = "film-nowhere"
     case downloadParts = "download-parts"
-    case playerA = "player-a", playerB = "player-b", playerScrub = "player-b-scrub"
+    case player, playerScrub = "player-scrub"
 }
 
 struct DemoLaunch: Sendable {

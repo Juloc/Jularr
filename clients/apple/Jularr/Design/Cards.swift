@@ -32,8 +32,8 @@ struct TitleCard: View {
                 if inContinueWatching, let resume = title.resume {
                     ProgressView(value: resume.progress)
                         .tint(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
                         .background(alignment: .bottom) {
                             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 34)
@@ -119,8 +119,9 @@ struct Shelf<Content: View>: View {
     }
 }
 
-/// The title picture: under the status bar and, on iPad, under the sidebar. It fades into the page, so the
-/// text on its lower part has the page's own colors; a light shade at the top keeps the status bar readable.
+/// The title picture: under the status bar and, on iPad, under the sidebar. A mask lets it fade into whatever
+/// lies behind the page, so no edge shows. A shade in the page colour at the top keeps the status bar, which
+/// follows the system, readable.
 struct HeroPicture<Content: View>: View {
     let url: URL?
     let height: CGFloat
@@ -129,45 +130,20 @@ struct HeroPicture<Content: View>: View {
     var body: some View {
         RemoteImage(url: url)
             .frame(height: height)
-            .overlay { fade.allowsHitTesting(false) }
+            .overlay {
+                LinearGradient(stops: [.init(color: Color(.systemBackground).opacity(0.55), location: 0),
+                                       .init(color: Color(.systemBackground).opacity(0), location: 0.22)],
+                               startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0.3), .init(color: .black.opacity(0.3), location: 0.62),
+                                       .init(color: .black.opacity(0.1), location: 0.78), .init(color: .clear, location: 0.98)],
+                               startPoint: .top, endPoint: .bottom)
+            }
             .backgroundExtensionEffect()
             .overlay(alignment: .bottomLeading) {
                 content.padding(20)
             }
     }
-
-    private var fade: some View {
-        let page = Color(.systemBackground)
-        return ZStack {
-            LinearGradient(stops: [.init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.22)],
-                           startPoint: .top, endPoint: .bottom)
-            LinearGradient(stops: [.init(color: page.opacity(0), location: 0.32), .init(color: page.opacity(0.72), location: 0.62),
-                                   .init(color: page.opacity(0.92), location: 0.78), .init(color: page, location: 0.98)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-    }
-}
-
-/// While the title picture is under the navigation bar, the status bar and the bar's symbols are light; once
-/// the page has scrolled past it they follow the system again.
-private struct OverHeroBar: ViewModifier {
-    let heroHeight: CGFloat
-    @State private var past = false
-
-    func body(content: Content) -> some View {
-        content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > heroHeight - 110
-            } action: { _, isPast in
-                past = isPast
-            }
-            // A color scheme for the bar only counts while it has a background, so it gets a clear one.
-            .toolbarBackground(.clear, for: .navigationBar)
-            .toolbarBackgroundVisibility(past ? .automatic : .visible, for: .navigationBar)
-            .toolbarColorScheme(past ? nil : .dark, for: .navigationBar)
-    }
-}
-
-extension View {
-    func overHeroBar(heroHeight: CGFloat) -> some View { modifier(OverHeroBar(heroHeight: heroHeight)) }
 }

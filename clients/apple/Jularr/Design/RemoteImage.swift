@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 import UIKit
 
@@ -9,9 +10,10 @@ final class LoadCounter {
 }
 
 @MainActor
-private final class ImageStore {
+final class ImageStore {
     static let shared = ImageStore()
     private let cache = NSCache<NSURL, UIImage>()
+    private let blurredCache = NSCache<NSURL, UIImage>()
 
     func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
@@ -26,6 +28,24 @@ private final class ImageStore {
             try? await Task.sleep(for: .seconds(attempt))
         }
         return nil
+    }
+
+    /// A small, strongly blurred copy for the back of a page. Made once, so scrolling blurs nothing.
+    func blurred(_ url: URL) async -> UIImage? {
+        if let image = blurredCache.object(forKey: url as NSURL) { return image }
+        guard let source = await load(url) else { return nil }
+        let image = await Task.detached { Self.blur(source) }.value
+        if let image { blurredCache.setObject(image, forKey: url as NSURL) }
+        return image
+    }
+
+    private nonisolated static func blur(_ image: UIImage) -> UIImage? {
+        guard let source = CIImage(image: image), source.extent.width > 0 else { return nil }
+        let scale = 120 / source.extent.width
+        let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let soft = small.clampedToExtent().applyingGaussianBlur(sigma: 8)
+        guard let picture = CIContext().createCGImage(soft, from: small.extent) else { return nil }
+        return UIImage(cgImage: picture)
     }
 }
 

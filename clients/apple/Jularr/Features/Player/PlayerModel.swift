@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// One player for both variants. Demo data plays Apple's public HLS example stream.
+/// Demo data plays Apple's public HLS example stream.
 @MainActor @Observable
 final class PlayerModel {
     static let stream = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8")!
@@ -14,12 +14,8 @@ final class PlayerModel {
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var waiting = false
 
-    init(title: Title) {
+    init() {
         let item = AVPlayerItem(url: Self.stream)
-        item.externalMetadata = [
-            Self.metadata(.commonIdentifierTitle, title.name),
-            Self.metadata(.iTunesMetadataTrackSubTitle, title.resume?.label ?? String(title.year)),
-        ]
         player = AVPlayer(playerItem: item)
     }
 
@@ -63,13 +59,5 @@ final class PlayerModel {
         guard waiting else { return }
         waiting = false
         LoadCounter.shared.pending -= 1
-    }
-
-    private static func metadata(_ identifier: AVMetadataIdentifier, _ value: String) -> AVMetadataItem {
-        let item = AVMutableMetadataItem()
-        item.identifier = identifier
-        item.value = value as NSString
-        item.extendedLanguageTag = "und"
-        return item
     }
 }
