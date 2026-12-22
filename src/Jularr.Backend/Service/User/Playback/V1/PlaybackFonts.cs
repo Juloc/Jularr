@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Jularr.Backend.Data.Common;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Logic.Media;
@@ -52,22 +53,45 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 }
 
                 using var input = storage.Input(files, path);
-                var fonts = (await probe.AttachmentsAsync(input.Location, ct)).Where(IsFont).Take(MaximumFonts).ToList();
+                IReadOnlyList<MediaAttachment> attachments;
+                try
+                {
+                    attachments = await probe.AttachmentsAsync(input.Location, ct);
+                }
+                catch (InvalidDataException)
+                {
+                    throw new ServiceUnavailableException("playback_subtitle_unavailable");
+                }
+
+                var fonts = attachments.Where(IsFont).Take(MaximumFonts).ToList();
                 Directory.CreateDirectory(folder);
                 var found = new Dictionary<int, string>();
-                var total = 0L;
-                foreach (var font in fonts)
+                var dumps = fonts.Select(x => (x.Index, Path: Path.Combine(folder, x.Index.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ".font"))).ToList();
+                if (dumps.Count > 0)
                 {
-                    var target = Path.Combine(folder, font.Index.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ".font");
-                    await transcoder.DumpAttachmentAsync(input.Location, font.Index, target, ct);
-                    if (File.Exists(target) && new FileInfo(target).Length is var size && Fits(size, total))
+                    foreach (var dump in dumps)
+                    {
+                        File.Delete(dump.Path);
+                    }
+
+                    // A font the file lists but did not give is a run to repeat, not a file with fewer fonts.
+                    if (!await transcoder.DumpAttachmentsAsync(input.Location, dumps, ct) || dumps.Any(x => !File.Exists(x.Path)))
+                    {
+                        throw new ServiceUnavailableException("playback_subtitle_unavailable");
+                    }
+                }
+
+                var total = 0L;
+                foreach (var (font, dump) in fonts.Zip(dumps))
+                {
+                    if (new FileInfo(dump.Path).Length is var size && Fits(size, total))
                     {
                         total += size;
                         found[font.Index] = Path.GetFileName(font.FileName ?? "font") ?? "font";
                     }
                     else
                     {
-                        File.Delete(target);
+                        File.Delete(dump.Path);
                     }
                 }
 
