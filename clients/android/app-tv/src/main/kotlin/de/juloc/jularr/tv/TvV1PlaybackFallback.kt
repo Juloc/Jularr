@@ -42,32 +42,61 @@ internal object TvV1PlaybackFallback {
         "audio/eac3" to "eac3",
     )
 
-    /** Codecs that failed on this TV; session requests do not claim them, so a later start is converted at once. */
-    val failedCodecs: MutableSet<String> = linkedSetOf()
+    /** What the server converts to. Leaving one of these out would leave nothing it could send. */
+    private val conversionTargets = setOf("h264", "aac")
+
+    /** Files that failed per codec. In this run one failure counts for the codec, later only [FILES_FOR_A_CODEC]. */
+    private var remembered: Map<String, Set<Long>> = emptyMap()
+    private val failedInThisRun: MutableSet<String> = linkedSetOf()
     private var loaded = false
 
-    /** Reads the codecs that failed on this TV in earlier runs, once per app run. */
-    fun load(files: TvJsonFiles) {
+    /** Reads what failed on this TV in earlier runs, once per app run. */
+    fun load(files: TvJsonFiles, appVersion: Long) {
         if (loaded) return
         loaded = true
-        failedCodecs += parseFailed(files.read(FAILED_FILE))
+        remembered = parse(files.read(FAILED_FILE), appVersion)
     }
 
-    /** Keeps [codec] out of later requests, also after a restart of the app. */
-    fun remember(files: TvJsonFiles, codec: String) {
-        failedCodecs += codec
-        files.write(FAILED_FILE, failedCodecs.joinToString("\n"))
+    fun remember(files: TvJsonFiles, appVersion: Long, codec: String, mediaAssetId: Long) {
+        failedInThisRun += codec
+        remembered = remembered + (codec to remembered[codec].orEmpty() + mediaAssetId)
+        files.write(FAILED_FILE, format(remembered, appVersion))
     }
 
-    /** Only known codec names count, so a damaged file cannot hide anything else. */
-    fun parseFailed(text: String?): Set<String> =
-        text?.lineSequence()?.map { it.trim() }?.filter { it in codecByMime.values }?.toSet().orEmpty()
+    /** The server could not play with what was left: what was remembered is worth less than a new try. */
+    fun forget(files: TvJsonFiles, appVersion: Long) {
+        failedInThisRun.clear()
+        remembered = emptyMap()
+        files.write(FAILED_FILE, format(remembered, appVersion))
+    }
 
-    private const val FAILED_FILE = "failed-codecs.txt"
+    /** The codecs a request for this file does not claim. */
+    fun excluded(mediaAssetId: Long): Set<String> = failedInThisRun + excluded(remembered, mediaAssetId)
+
+    fun excluded(remembered: Map<String, Set<Long>>, mediaAssetId: Long): Set<String> =
+        remembered.filterValues { mediaAssetId in it || it.size >= FILES_FOR_A_CODEC }.keys
+
+    /** First line the app version (an update tries again), then one "codec file" per line; anything else is ignored. */
+    fun parse(text: String?, appVersion: Long): Map<String, Set<Long>> {
+        val lines = text?.lines().orEmpty()
+        if (lines.firstOrNull()?.toLongOrNull() != appVersion) return emptyMap()
+        return lines.drop(1).mapNotNull { line ->
+            val codec = line.substringBefore(' ')
+            val file = line.substringAfter(' ', "").toLongOrNull()
+            if (file == null || codec !in codecByMime.values || codec in conversionTargets) null else codec to file
+        }.groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    fun format(remembered: Map<String, Set<Long>>, appVersion: Long): String =
+        (listOf("$appVersion") + remembered.flatMap { (codec, ids) -> ids.map { "$codec $it" } }).joinToString("\n")
+
+    private const val FAILED_FILE = "failed-files.txt"
+    private const val FILES_FOR_A_CODEC = 3
 
     fun decide(failure: TvPlaybackFailure, alreadyRetried: Boolean): TvPlaybackFallback {
         if (alreadyRetried || failure.errorCode !in decoderErrors) return TvPlaybackFallback.ShowError
         val codec = failure.mimeType?.lowercase()?.let(codecByMime::get) ?: return TvPlaybackFallback.ShowError
+        if (codec in conversionTargets) return TvPlaybackFallback.ShowError
         return TvPlaybackFallback.RetryWithout(codec)
     }
 

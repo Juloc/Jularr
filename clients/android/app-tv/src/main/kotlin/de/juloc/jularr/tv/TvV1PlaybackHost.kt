@@ -85,6 +85,8 @@ internal fun TvV1PlaybackHost(
 ) {
     val context = LocalContext.current
     val failedCodecFiles = remember(context) { TvJsonFiles(File(context.filesDir, "playback")) }
+    // The time of the last update, so that every new build tries the formats again.
+    val appVersion = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }
     val player = remember(context) { JularrMedia3Player(context.applicationContext) }
     val api = remember(origin, tokenStore) { createClient(origin, tokenStore) }
     val extras: TvV1PlaybackExtrasClient = remember(origin, tokenStore) {
@@ -170,12 +172,12 @@ internal fun TvV1PlaybackHost(
             val audioSync = sync.request()
             // Back to the file's own sync, or not to be remembered: the server forgets what it kept for this file.
             if (audioSync != null && sync.shown.isNeutral) forgetSync(api, mediaAssetId)
-            TvV1PlaybackFallback.load(failedCodecFiles)
+            TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
             val current = retryWhileStorageWaking(
                 start = {
                     api.start(
                         mediaAssetId,
-                        TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.failedCodecs),
+                        TvV1PlaybackFallback.without(TvV1PlaybackCapabilities.read(), TvV1PlaybackFallback.excluded(mediaAssetId)),
                         audioStreamIndex,
                         audioSync,
                         quality,
@@ -221,7 +223,12 @@ internal fun TvV1PlaybackHost(
                     "Der Medienspeicher wird vom Server aufgeweckt. Versuche es anschließend erneut."
                 failure.code == "storage_unavailable" -> error =
                     "Der Medienspeicher ist derzeit nicht erreichbar. NAS-Verbindung prüfen und erneut versuchen."
-                else -> error = PLAIN_PLAYBACK_ERROR
+                else -> {
+                    if (failure.code == "playback_conversion_unavailable") {
+                        TvV1PlaybackFallback.forget(failedCodecFiles, appVersion)
+                    }
+                    error = PLAIN_PLAYBACK_ERROR
+                }
             }
             // A sync the server cannot play with must not come back with "retry".
             sync.discard()
@@ -729,7 +736,7 @@ internal fun TvV1PlaybackHost(
             val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
             if (next is TvPlaybackFallback.RetryWithout) {
                 // The server converts what this TV cannot decode; the new session resumes at the same second.
-                TvV1PlaybackFallback.remember(failedCodecFiles, next.codec)
+                TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next.codec, mediaAssetId)
                 convertedOnce = true
                 retry += 1
             } else {
