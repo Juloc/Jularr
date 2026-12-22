@@ -143,7 +143,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Unauthorized, revoked.StatusCode);
 
             // An expired TV session takes nothing and reports nothing.
-            await host.Fixture.RunSqlAsync("UPDATE \"AccountSessions\" SET \"ExpiresAt\" = now() - interval '1 second' WHERE \"DevicePlatform\" = 'AndroidTV'");
+            await host.Fixture.RunSqlAsync("UPDATE \"AccountSessions\" SET \"CreatedAt\" = now() - interval '2 days', \"ExpiresAt\" = now() - interval '1 second' WHERE \"DevicePlatform\" = 'AndroidTV'");
             using var next = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/remote/next", tvToken, new RemoteNextDataV1(true, 0));
             Assert.AreEqual(HttpStatusCode.Unauthorized, next.StatusCode);
             using var report = await host.SendAsAppAsync(HttpMethod.Put, "/api/v1/remote/state", tvToken, Player("x"));
