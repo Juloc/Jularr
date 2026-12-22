@@ -1907,6 +1907,33 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
         }
 
+        [TestMethod]
+        public async Task MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(MusicFactsMigration_AddsSongFactsAndAlbumKinds_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 6, 'Album');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title") VALUES (1, 501, 5, 1, 'Song'), (2, 501, 5, 2, 'Other');
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_music_facts.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(2L, await ScalarAsync(cs, """SELECT count(*) FROM "WorkUnits" WHERE "DurationMs" IS NULL AND "RecordingId" IS NULL"""));
+
+            // A recording lies on several songs; a length is positive and an id has a uuid's shape.
+            await ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 1000, "RecordingId" = '11111111-0000-0000-0000-000000000001'""");
+            var length = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "DurationMs" = 0"""));
+            Assert.AreEqual("WorkUnits_DurationMs_check", length.ConstraintName);
+            var shape = await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "WorkUnits" SET "RecordingId" = 'x'"""));
+            Assert.AreEqual("WorkUnits_RecordingId_check", shape.ConstraintName);
+            await ExecuteAsync(cs, """INSERT INTO "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds") VALUES (501, 2, '{1,3}')""");
+            await ExecuteAsync(cs, """DELETE FROM "Works" """);
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "MusicAlbums" """));
+        }
+
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
         [TestMethod]
         public void VpnPerSourceMigration_CheckMatchesTheLanOnlyList()
