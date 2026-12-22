@@ -374,7 +374,7 @@ internal fun PlayerScreen(
                     )
                 } else {
                     PlayerButtons(
-                        row = PlayerLogic.bottomRow(media.hasPrevious, media.hasNext, chapterStarts.isNotEmpty()),
+                        row = PlayerLogic.bottomRow(media.hasPrevious, media.hasNext),
                         focus = focus,
                         isPlaying = isPlaying,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PlayerDimens.ButtonsCentre - PlayerDimens.PlaySize / 2),

@@ -19219,6 +19219,10 @@
    "Reset filters",
    "Filter zurücksetzen"
   ],
+  "tv.search_only_own": [
+   "The online catalog is not reachable. These are only your own titles.",
+   "Der Online-Katalog ist nicht erreichbar. Das sind nur deine eigenen Titel."
+  ],
   "tv.search_unreachable": [
    "Search is not reachable right now.",
    "Die Suche ist gerade nicht erreichbar."
