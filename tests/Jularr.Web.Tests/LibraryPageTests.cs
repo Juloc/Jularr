@@ -19,7 +19,7 @@ public sealed class LibraryPageTests
         INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 1, "Id" || '.mkv', 100, now(), now(), "Id" FROM "MediaAssets";
         """;
 
-    private static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db)
+    internal static async Task<(WebApplication App, string Member)> StartAsync(TestDatabase db)
     {
         await JularrSchema.InstallAsync(db);
         var app = await DownloadsPageTests.StartAsync(db);
