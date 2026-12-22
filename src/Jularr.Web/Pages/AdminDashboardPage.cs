@@ -124,7 +124,10 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
 
     private static string CauseKey(ActivityItemV1 item) => "activity.reason." + (item.ReasonKey is { Length: > 0 } key ? key : item.IsWaiting ? "waiting" : "failed");
 
-    private static void Cause(ref Html h, ActivityItemV1 item) => h.T(h.Texts.Has(CauseKey(item)) ? CauseKey(item) : item.IsWaiting ? "activity.reason.waiting" : "activity.reason.failed");
+    // a cause without words of its own is not known: then the title names the task and "failed" stands under it
+    private static bool IsKnown(ref Html h, ActivityItemV1 item) => item.ReasonKey is { Length: > 0 } && h.Texts.Has(CauseKey(item));
+
+    private static string UnknownKey(ActivityItemV1 item) => item.IsWaiting ? "activity.reason.waiting" : "activity.reason.failed";
 
     private static void Since(ref Html h, ActivityItemV1[] items) => h.Ago(ActivityPage.At(items.Max(item => item.FinishedAt ?? item.CreatedAt)));
 
@@ -133,7 +136,7 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
         // a row that needs nobody is one link to its job; in every other one each job's name is
         var whole = way == Way.Soon && items.Length == 1;
         var retry = items.Select(item => (Next: JobOf(item)?.NextRunAt ?? DateTime.MaxValue, Retry: RetryOf(item))).Where(x => x.Retry is not null).OrderBy(x => x.Next).Select(x => x.Retry).FirstOrDefault();
-        var line = new Compose((ref Html w) =>
+        void Names(ref Html w)
         {
             for (var i = 0; i < items.Length; i++)
             {
@@ -143,10 +146,15 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
                 ActivityPage.NameOf(items[i]).Write(ref w);
                 if (linked) w.Close(Tag.A);
             }
+        }
+        var title = new Compose((ref Html w) => { if (IsKnown(ref w, items[0])) w.T(CauseKey(items[0])); else Names(ref w); });
+        var line = new Compose((ref Html w) =>
+        {
+            if (IsKnown(ref w, items[0])) Names(ref w); else w.T(UnknownKey(items[0]));
             w.Text(" · "); Since(ref w, items);
             if (retry is not null) { w.Text(" · "); w.T(retry.Key, ("count", Number(retry.Count))); }
         });
-        return new ListRow(new Lead(Ic.Alert, way == Way.Soon ? "warn" : "d"), new Compose((ref Html w) => Cause(ref w, items[0])), line, [.. Actions(items, way)]) { Href = whole ? SchedulePage.Address(items[0].Title) : null };
+        return new ListRow(new Lead(Ic.Alert, way == Way.Soon ? "warn" : "d"), title, line, [.. Actions(items, way)]) { Href = whole ? SchedulePage.Address(items[0].Title) : null };
     }
 
     // One row per service that does not answer: its name, what it is, and the page where it is set up. When every service answers again the failure is only history: then the server page.
@@ -248,9 +256,9 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
         if (health.Services.Count > 0)
         {
             var reachable = health.Services.Count(service => service.HealthStateTypeId == HealthStateType.Available);
-            var down = health.Services.FirstOrDefault(service => service.HealthStateTypeId == HealthStateType.Unavailable);
+            var down = health.Services.Where(service => service.HealthStateTypeId == HealthStateType.Unavailable).ToArray();
             // a service that is down leads to where it is set up
-            boxes.Add(new NumberBox(Ic.Link, reachable + " / " + health.Services.Count, "dashboard.services", down is null ? ServerPage.Path : ServiceHelp.Of(down, _clients ?? []).Href) { ShowIcon = true, Sub = down is null ? null : h.Plain("dashboard.down") + ": " + (down.Name ?? down.Key) });
+            boxes.Add(new NumberBox(Ic.Link, reachable + " / " + health.Services.Count, "dashboard.services", down.Length == 0 ? ServerPage.Path : ServiceHelp.Of(down[0], _clients ?? []).Href) { ShowIcon = true, Sub = down.Length == 0 ? null : h.Plain("dashboard.down") + ": " + string.Join(", ", down.Select(service => service.Name ?? service.Key)) });
         }
 
         if (boxes.Count > 0) new NumberStrip("dashboard.tiles", [.. boxes]) { Many = true, Raised = true }.Write(ref h);

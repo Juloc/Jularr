@@ -122,14 +122,15 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, ReadWatchlistV
         if (_list) keep.Add(("view", "list"));
         if (_step is { } kept) keep.Add(("size", kept.ToString(CultureInfo.InvariantCulture)));
         const string sheet = "favorites-filter";
-        page.Add(new MediaListBar(action, "favorites.lists", new NavLink(Address(kind), "favorites.all", true))
+        page.Add(new MediaListBar(action, "favorites.lists")
         {
+            TopBarSearch = true,
             Keep = keep,
             FilterHref = FilterSheet.Opener(sheet),
             FilterCount = _progress.Length > 0 ? 1 : 0,
             SortFields = [.. Sorts.Select(x => new MediaSortField(x.Key, Address(kind, x.Slug, _progress, _list, _step, q: _q), x.Slug == _sort))],
             View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _step, Address(kind, _sort, _progress, false, _step, q: _q), Address(kind, _sort, _progress, true, _step, q: _q)),
-            Query = _q,
+            Query = _q.Length > 0 ? _q : null,
         });
         var filterKeep = new List<(string, string)>();
         if (_sort != "recent") filterKeep.Add(("sort", _sort));

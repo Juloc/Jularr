@@ -29,6 +29,9 @@ public sealed class MediaCardsTests
 
         var series = MediaCards.Item(Title(MediaType.Series, ProgressStateType.InProgress, runtime: 24, seasons: 1, units: 24, asset: 9, assetType: MediaAssetType.Video, position: 780_000, duration: 1_440_000), De, false, "/Details/7", null);
         Assert.Equal(["24 Folgen"], series.Facts);
+        var half = new LibraryItemV1(7, MediaType.Series, null, "Made Up", 2020, null, null, MediaStateType.Available, false, MediaAvailabilityState.Partial, 6, 12, [], [], ProgressStateType.NotStarted, 0);
+        Assert.Equal((6, 12), MediaCards.Item(half, De, false, "/Details/7", null).AvailabilityCount);
+        Assert.Empty(MediaCards.Item(half, De, false, "/Details/7", null).Facts);     // "6 / 12" has said it
         Assert.Equal("S1 · F5 · noch 11 Min.", series.ProgressText);
         Assert.NotNull(series.Primary);
 
@@ -185,6 +188,7 @@ public sealed class MediaCardsTests
         Assert.Equal("/Player/9", play.CoverHref);
         Assert.Equal("play", play.OverlayIcon);
         Assert.Equal(10, play.Progress);
+        Assert.NotNull(MediaCards.Item(Item(MediaType.Movie, MediaAssetType.Video, null, null, null, 10, 100, null), De, false, "/Details/1").Primary);
         var read = MediaCards.Card(Item(MediaType.Book, MediaAssetType.Ebook, null, null, null, 0, null, 0.5m), De, true, MediaCards.DetailsHref(1));
         Assert.Equal("/Read/9", read.CoverHref);
         Assert.Equal("book", read.OverlayIcon);

@@ -151,8 +151,12 @@ public static class MediaCards
     internal static LinkButton? Primary(LibraryItemV1 x)
     {
         if (x.PlayAssetId is not { } asset || x.PlayAssetTypeId is not { } type) return null;
+        return Key(type, asset, x.ProgressStateId == ProgressStateType.InProgress);
+    }
+
+    private static LinkButton Key(MediaAssetType type, long asset, bool started)
+    {
         var reading = type is MediaAssetType.Ebook or MediaAssetType.Comic;
-        var started = x.ProgressStateId == ProgressStateType.InProgress;
         var word = reading ? started ? "card.action.continue_reading" : "card.action.read" : type == MediaAssetType.Audio ? "card.action.listen" : started ? "card.action.continue_watching" : "card.action.play";
         return new LinkButton((reading ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture), word, ButtonKind.Primary) { IconName = reading ? Ic.Book : "play" };
     }
@@ -194,7 +198,8 @@ public static class MediaCards
             Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = Rating(x, texts),
             Rank = rank, Genre = string.Join(", ", GenreWords.Shown(texts, x.Genres ?? genres ?? []).Take(MostGenres)) is { Length: > 0 } named ? named : null, Text = TitleHead.Synopsis(x.Overview) is { Length: > 0 } text ? text : null,
-            Facts = Facts(x, texts), Primary = Primary(x),
+            // "6 of 12" on the tag has said how much there is
+            Facts = count is null ? Facts(x, texts) : [], Primary = Primary(x),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
@@ -234,10 +239,10 @@ public static class MediaCards
 
     private static string? Rating(LibraryItemV1 x, TextSet texts) => x.Rating is > 0 and { } rating ? OneDecimal(texts, rating) : null;
 
-    /// <summary>A started title as a list item, with the same line and share as its card.</summary>
+    /// <summary>A started title as a list item, with the same line and share as its card and the key that goes on.</summary>
     public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref, MediaHeart? heart = null) => new(x.Title, detailsHref)
     {
         Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
-        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts), Heart = heart,
+        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts), Primary = Key(x.MediaAssetTypeId, x.MediaAssetId, true), Heart = heart,
     };
 }
