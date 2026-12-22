@@ -105,6 +105,24 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Calendar", "Week of releases", "A view that goes on without an end (Endless), here sideways with the days of a calendar of releases: a release with a time stands in its hour, one without in the all-day line, an hour without any is folded. The bar above names the week on the screen. The cards are the slim form of the media card with its keys in the lower corners.", typeof(Endless), typeof(EndlessItem), typeof(EndlessMore), typeof(Stretch), typeof(ReleaseWeek), typeof(ReleaseDay), typeof(Release), typeof(SwapCard), typeof(ReleaseCards), typeof(ReleaseDays))]
+    private static IComponent KitReleaseWeekExample()
+    {
+        // show
+        MediaCard Card(string title, string? time, MediaAvailability state) => new(title, "/base/catalog")
+        {
+            Corners = true, Slim = true, When = time, Kind = "Series", KindAsIcon = true, Year = "S1 · E5", Availability = state,
+            CoverHref = "/base/catalog", CoverKey = state == MediaAvailability.Have ? "media.cover.play" : "media.cover.request"
+        };
+        var monday = new DateOnly(2026, 12, 21);
+        ReleaseDay Day(int i, params Release[] releases) => new(monday.AddDays(i), releases);
+        var week = new ReleaseWeek(new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog"), monday.AddDays(1), [
+            Day(0, new Release(Card("The Lighthouse", "17:30", MediaAvailability.Have), 1050)), Day(1, new Release(Card("Night Train", null, MediaAvailability.Missing))),
+            Day(2), Day(3, new Release(Card("Paper Garden", "15:00", MediaAvailability.Upcoming), 900)), Day(4), Day(5), Day(6)]) { NoneKey = "catalog.releases.none", Now = 960 };
+        return new Endless("catalog-releases", "catalog.kp2.week", week) { Sideways = true, Class = "rw", Rail = ReleaseWeek.Hours, Lead = ReleaseWeek.OpenAll };
+        // end
+    }
+
     [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries, today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
     private static IComponent KitYearMonthsExample()
     {

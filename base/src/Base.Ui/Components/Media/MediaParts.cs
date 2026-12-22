@@ -11,11 +11,18 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     public string? AllHref { get; init; }
     public string AllKey { get; init; } = "media.all";
 
+    /// <summary>The forms of a card (the heart, a request) post in the background and swap this card alone (<see cref="SwapCard"/>).</summary>
+    public bool SwapCards { get; init; }
+
     /// <summary>The cards wrap into a grid instead of one sideways row (a full list page): the same cards and gaps. The default is the one row that scrolls sideways at every width.</summary>
     public bool Wrap { get; init; }
 
-    /// <summary>The size of the cards as a step from 1 (small) to <see cref="MediaView.Steps"/> (large), from the page's <c>?size=N</c> (<see cref="MediaView.ReadSize"/>): the row gets the class <c>media-size-N</c>, which sets the card width (no style attribute). Null: the cards take the row's own columns.</summary>
+    /// <summary>The size of the cards from 0 (small) to 100 (large), the one <see cref="MediaView.SizeOf"/> gives (the slider of the "View" panel). It is written into the page (no style attribute) and the card width follows it, so nothing moves after loading;
+    /// a phone has its own range (from four covers in a row to one). Null: the cards take the row's own columns until the slider moves.</summary>
     public int? Size { get; init; }
+
+    /// <summary>How many of the first cards load their pictures at once (<see cref="MediaLoad.Eager"/>), for a row that is seen when the page opens; the others are lazy. A card with its own <c>Load</c> keeps it.</summary>
+    public int EagerFirst { get; init; }
 
     /// <summary>The id of the inner list (1 to 80 characters of a-z, 0-9, dash, like <see cref="MediaCard.Id"/>), so a page can add rows with a <see cref="Pager"/> whose <see cref="Pager.Into"/> names it (which takes at most 40); null for none.</summary>
     public string? ListId { get; init; }
@@ -24,10 +31,10 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     {
         MediaStyles.Use(ref h);
         MediaCard.CheckId(ListId, nameof(ListId));
-        if (Size is { } size && (size < 1 || size > MediaView.Steps)) throw new ArgumentOutOfRangeException(nameof(Size), "A size is a step from 1 to " + MediaView.Steps + ".");
+        MediaView.CheckSize(Size, nameof(Size));
         h.Use("c/MediaBack.js");        // the page notes where the person is, so a details page can go back to it
         h.Open(Tag.Section); h.Class("media-row"u8); h.Class("stack"u8); h.Class("s"u8);
-        if (Size is { } step) { h.Class("sized"u8); h.Class(SizeClass[step - 1]); }
+        if (Size is { } size) { h.Class("sized"u8); PercentClass.Write(ref h, size); }
         if (Title is not null || TitleKey is not null || AllHref is not null)
         {
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
@@ -41,15 +48,14 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
         if (!Wrap) h.Use("c/Swipe.js");
         h.Open(Tag.Div); if (Wrap) h.Class("media-wrap"u8); else { h.Class("swipe"u8); h.Class("media-scroll"u8); }
         h.Open(Tag.Ul); h.Class("media-list"u8); if (ListId is not null) h.Set(Attr.Id, ListId);
-        foreach (var c in cards) { h.Open(Tag.Li); c.Write(ref h); h.Close(Tag.Li); }
+        var room = MediaPicture.CardRoom(Size, Wrap);
+        for (var i = 0; i < cards.Length; i++) { h.Open(Tag.Li); var load = i < EagerFirst ? MediaLoad.Eager : MediaLoad.Lazy; if (SwapCards) new SwapCard(cards[i]).WriteIn(ref h, load, room); else cards[i].WriteIn(ref h, load, room); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         if (!Wrap) { h.Open(Tag.BSwipe); h.Close(Tag.BSwipe); }
         h.Close(Tag.Div);
         if (!Wrap) { h.Open(Tag.BRowScroll); h.Close(Tag.BRowScroll); }
         h.Close(Tag.Section);
     }
-
-    internal static readonly string[] SizeClass = ["media-size-1", "media-size-2", "media-size-3", "media-size-4", "media-size-5", "media-size-6", "media-size-7"];
 
     // a round button that scrolls the row by a page; hidden until the script is there (without script the row scrolls by hand)
     private static void WriteArrow(ref Html h, string key, string icon, string step)
@@ -85,7 +91,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
             h.Open(Tag.Li); h.Class("media-card"u8); h.Class("ranked"u8);
             h.Open(Tag.Span); h.Class("media-rank"u8); h.Set(Attr.AriaHidden, "true"); h.Text(n.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span);
             h.Open(Tag.Div); h.Class("media-pic"u8);
-            if (it.Image is not null) { h.Open(Tag.Img); h.Set(Attr.Src, it.Image); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Close(Tag.Img); }
+            if (it.Image is not null) MediaPicture.Write(ref h, it.Image, MediaLoad.Lazy, [], "68px");
             else Icon.Write(ref h, it.KindIcon);
             h.Close(Tag.Div);
             h.Open(Tag.Div); h.Class("media-body"u8);
@@ -104,12 +110,12 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
     }
 }
 
-/// <summary>The colour of the dot in front of a <see cref="MediaTag"/>: none, or one of the family's tones (in the library, accent, waiting, busy, quiet).</summary>
+/// <summary>The state sign of a <see cref="MediaTag"/>: a small round sign in the state's colour with an icon (Ok a tick, Warn a minus for partly, Info a plus, Accent an arrow down, Quiet an x).</summary>
 public enum MediaDot { None, Ok, Accent, Warn, Info, Quiet }
 
 /// <summary>
-/// One small glass pill of a details banner (<see cref="MediaHero.Tags"/>): <paramref name="Text"/>, optionally behind <paramref name="Lead"/> and an icon ("AniList" star "7,9"), optionally with a coloured <paramref name="Dot"/> in front ("Available 16 of 24"),
-/// optionally a link (<paramref name="Href"/>). Words of the data; they are written escaped.
+/// One fact in the line of a details banner (<see cref="MediaHero.Tags"/>), plain words with a middle dot between them: <paramref name="Text"/>, optionally behind <paramref name="Lead"/> and an icon ("AniList" star "7,9"), optionally with a state sign (<paramref name="Dot"/>) in front,
+/// optionally a link (<paramref name="Href"/>). Words of the data; they are written escaped. What is there of the title is <see cref="MediaHero.Availability"/>, not a tag.
 /// </summary>
 public sealed record MediaTag(string Text, string? Lead = null, string? IconName = null, MediaDot Dot = MediaDot.None, string? Href = null);
 
@@ -121,18 +127,25 @@ public sealed record MediaHeroProgress(string Title, string? Detail, int Percent
 /// white on it in both schemes, stay legible); without a picture the banner is the plain card. Words of the data (title, text) are written escaped.
 /// The start page's look: <see cref="Compact"/> (a lower banner, the title at most two lines), <see cref="Rating"/> and <see cref="Facts"/> (one line under the title, the star first), <see cref="Poster"/> (the cover at the right, turned a little and raised;
 /// at the top right on a phone). The text may be empty: then there is no paragraph. A banner that is not compact is a details page's head: with a picture its scrim is strong under the text column (white words read on a bright picture) and fades out to the picture side;
-/// <see cref="Back"/> puts a glass pill with the arrow and the word "Back" inside the banner at the top left; on a phone (under 600 px) the poster is not drawn and the banner is lower, the text keeps all its lines.
+/// In a compact banner the text is a description of at most three lines (two on a phone; the rest ends in "..."). <see cref="Back"/> puts a white 3D pill with the arrow and the word "Back" inside the banner at the top left; on a phone (under 600 px) the poster is not drawn and the banner is lower, the text keeps all its lines.
 /// </summary>
 public sealed class MediaHero(string title, string text) : IComponent
 {
     public string? Image { get; init; }
+
+    /// <summary>Smaller files of <see cref="Image"/> and of <see cref="Poster"/> (<see cref="MediaSource"/>), for a phone and for the small poster. Empty: only the one file.</summary>
+    public MediaSource[] Sources { get; init; } = [];
+    public MediaSource[] PosterSources { get; init; } = [];
+
+    /// <summary>When the pictures of the banner are loaded; null: <see cref="MediaLoad.Eager"/>, and in a <see cref="HeroCarousel"/> the first slide <see cref="MediaLoad.High"/> and the others <see cref="MediaLoad.Low"/>. A banner further down a page may be <see cref="MediaLoad.Lazy"/>.</summary>
+    public MediaLoad? Load { get; init; }
     public LinkButton? Primary { get; init; }
     public LinkButton? Secondary { get; init; }
 
     /// <summary>A lower banner for a start page (about two poster widths high, a little lower on a phone) with the title at its size and at most two lines (three on a phone).</summary>
     public bool Compact { get; init; }
 
-    /// <summary>The address of the glass pill with the arrow and "Back" at the top left INSIDE the banner, for a details page whose head is the banner (the page then writes no head of its own); null for none. Without script (or with no history) the pill follows this address (the app passes the list); with script, when the person came from exactly that address in one step (the pages note it in sessionStorage; base sends no referrer), it goes back in the history, so the list shows as it was at the same scroll place (<c>MediaBack.js</c>, loaded by the rows, the bar and the banner).</summary>
+    /// <summary>The address of the white pill with the arrow and "Back" at the top left INSIDE the banner, for a details page whose head is the banner (the page then writes no head of its own); null for none. Without script (or with no history) the pill follows this address (the app passes the list); with script, when the person came from exactly that address in one step (the pages note it in sessionStorage; base sends no referrer), it goes back in the history, so the list shows as it was at the same scroll place (<c>MediaBack.js</c>, loaded by the rows, the bar and the banner).</summary>
     public string? Back { get; init; }
 
     /// <summary>The address of the poster drawn at the right of the banner (decoration, empty alt: the buttons lead on); null for none.</summary>
@@ -141,8 +154,17 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>The rating shown first in the facts line behind a star ("7,9"); null for none.</summary>
     public string? Rating { get; init; }
 
-    /// <summary>The details form: the facts as small glass pills (<see cref="MediaTag"/>) instead of the facts line (it then replaces <see cref="Rating"/> and <see cref="Facts"/>).</summary>
+    /// <summary>The details form: the facts (<see cref="MediaTag"/>) in one line that wraps, each may be a link (it then replaces <see cref="Rating"/> and <see cref="Facts"/>).</summary>
     public MediaTag[] Tags { get; init; } = [];
+
+    /// <summary>What is there of the title, at the end of <see cref="Tags"/>, in the same form as on a <see cref="MediaItem"/> ("Available", "16 / 25"); None for nothing.</summary>
+    public MediaAvailability Availability { get; init; }
+
+    /// <summary>Whole percent of <see cref="Availability"/>, as <see cref="MediaCard.AvailabilityPercent"/>.</summary>
+    public int? AvailabilityPercent { get; init; }
+
+    /// <summary>How many of how many are there, as <see cref="MediaCard.AvailabilityCount"/>.</summary>
+    public (int Have, int Of)? AvailabilityCount { get; init; }
 
     /// <summary>The details form: the progress block inside the banner above the buttons; null for none.</summary>
     public MediaHeroProgress? Progress { get; init; }
@@ -153,14 +175,29 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>More buttons after the second (a banner with more than two): the first is the main one, every other is a secondary.</summary>
     public LinkButton[] More { get; init; } = [];
 
-    public void Write(ref Html h)
+    /// <summary>The main button as a post (ask for a title that is not there); it stands in the place of <see cref="Primary"/>.</summary>
+    public PostButton? PrimaryPost { get; init; }
+
+    /// <summary>More keys after <see cref="More"/> in the order given, links and buttons that post mixed (from the start, trailer, put on the list, mark as seen): <see cref="LinkButton"/> and <see cref="PostButton"/> in the full size.</summary>
+    public IComponent[] Actions { get; init; } = [];
+
+    /// <summary>The details form on a phone: a long text shows four lines and a "More" key opens the rest (a details element, no script); wide the whole text stands. Off: the whole text everywhere.</summary>
+    public bool ShortOnPhone { get; init; }
+
+    /// <summary>From this many characters a text is long enough to be cut on a phone (four lines of about 40).</summary>
+    internal const int ShortFrom = 160;
+
+    public void Write(ref Html h) => WriteIn(ref h, MediaLoad.Eager);
+
+    /// <summary>The banner as a slide: when its pictures are loaded unless it says so itself.</summary>
+    internal void WriteIn(ref Html h, MediaLoad load)
     {
         MediaStyles.Use(ref h);
         h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (Image is not null) h.Class("has-image"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8);
         if (Image is not null)
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
-            h.Open(Tag.Img); h.Set(Attr.Src, Image); h.Set(Attr.Alt, ""); h.Close(Tag.Img);
+            MediaPicture.Write(ref h, Image, Load ?? load, Sources, "100vw");
             h.Close(Tag.Div);
         }
         if (Back is not null)
@@ -175,12 +212,12 @@ public sealed class MediaHero(string title, string text) : IComponent
         if (Poster is not null)
         {
             h.Open(Tag.Div); h.Class("media-hero-poster"u8); h.Set(Attr.AriaHidden, "true");
-            h.Open(Tag.Img); h.Set(Attr.Src, Poster); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Close(Tag.Img);
+            MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px");
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("stack"u8);
         h.Open(Tag.H2); h.Class("h1"u8); h.Text(title); h.Close(Tag.H2);
-        if (Tags.Length > 0) WriteTags(ref h);
+        if (Tags.Length > 0 || Availability != MediaAvailability.None) WriteTags(ref h);
         else if (Rating is not null || Facts.Length > 0)
         {
             h.Open(Tag.P); h.Class("media-facts"u8);
@@ -188,7 +225,20 @@ public sealed class MediaHero(string title, string text) : IComponent
             if (Facts.Length > 0) { h.Open(Tag.Span); h.Text((Rating is not null ? " \u00b7 " : "") + string.Join(" \u00b7 ", Facts)); h.Close(Tag.Span); }
             h.Close(Tag.P);
         }
-        if (text.Length > 0) { h.Open(Tag.P); h.Text(text); h.Close(Tag.P); }
+        if (text.Length > 0)
+        {
+            var cut = ShortOnPhone && text.Length >= ShortFrom;
+            h.Open(Tag.P); if (cut) h.Class("media-text-cut"u8); h.Text(text); h.Close(Tag.P);
+            if (cut)
+            {
+                h.Open(Tag.Details); h.Class("media-more"u8);
+                h.Open(Tag.Summary);
+                h.Open(Tag.Span); h.Class("more"u8); h.T("media.more"); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("less"u8); h.T("media.less"); h.Close(Tag.Span);
+                h.Close(Tag.Summary);
+                h.Close(Tag.Details);
+            }
+        }
         if (Progress is { } pr)
         {
             if (pr.Percent < 0 || pr.Percent > 100) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
@@ -197,12 +247,14 @@ public sealed class MediaHero(string title, string text) : IComponent
             new Meter(pr.Percent, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (Primary is not null || Secondary is not null || More.Length > 0)
+        if (Primary is not null || PrimaryPost is not null || Secondary is not null || More.Length > 0 || Actions.Length > 0)
         {
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-actions"u8);
             Primary?.Write(ref h);
+            PrimaryPost?.Write(ref h);
             Secondary?.Write(ref h);
             foreach (var b in More) b.Write(ref h);
+            foreach (var b in Actions) b.Write(ref h);
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
@@ -216,12 +268,18 @@ public sealed class MediaHero(string title, string text) : IComponent
         {
             var link = t.Href is not null;
             h.Open(link ? Tag.A : Tag.Span); h.Class("media-tag"u8); if (link) h.Set(Attr.Href, t.Href!);
-            if (t.Dot != MediaDot.None) { h.Open(Tag.I); h.Class("media-dot"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.I); }
+            if (t.Dot != MediaDot.None)     // the state as a small round sign with an icon, never a bare dot (the owner, 21 Dec: no dots as a sign for a state)
+            {
+                h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
+                Icon.Write(ref h, t.Dot switch { MediaDot.Ok => Ic.Check, MediaDot.Accent => Ic.Down, MediaDot.Warn => Ic.Minus, MediaDot.Info => Ic.Plus, _ => Ic.X });
+                h.Close(Tag.Span);
+            }
             if (t.Lead is not null) h.Text(t.Lead + (t.IconName is null ? " " : ""));
             if (t.IconName is not null) Icon.Write(ref h, t.IconName);
             h.Text(t.Text);
             h.Close(link ? Tag.A : Tag.Span);
         }
+        if (Availability != MediaAvailability.None) MediaState.Write(ref h, Availability, AvailabilityPercent, AvailabilityCount);
         h.Close(Tag.Div);
     }
 }

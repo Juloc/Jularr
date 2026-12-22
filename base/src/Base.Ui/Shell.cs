@@ -54,6 +54,12 @@ public sealed record Place(string Path, string TextKey, string Icon, string Perm
     public string? Under { get; init; }
 
     /// <summary>
+    /// Opt-in for the head of a group (decision 942): a click on the closed head always leads to a page instead of only folding the group open, and it keeps the place of the group the person is in: from <c>/discover/films</c> the head
+    /// <c>/library</c> leads to <c>/library/films</c> when it has that place, else to its first place. For groups with the same places under each (one list per medium). False: the head opens and closes, as decision 876 says.
+    /// </summary>
+    public bool KeepsPlace { get; init; }
+
+    /// <summary>
     /// The address of the settings area this one stands under (decision 488): the area is listed on that page, not in the list of the settings, and its way back leads there. "Connections" holds the pages of linking to the hub, of the apps that may use this one and of outside accounts.
     /// </summary>
     public string? Parent { get; init; }
@@ -717,7 +723,7 @@ internal static class ShellFrame
             {
                 var subs = GroupPlaces(info, scope, p);
                 if (subs.Count == 0) continue;
-                href = subs[0].Path;
+                href = NavGroups.Lead(p, subs, current >= 0 ? info.Places[current] : null).Path;
                 held = current >= 0 && info.Places[current].Under == p.Path;
             }
             h.Open(Tag.A); h.Class("tab"u8); h.Set(Attr.Href, href); h.Set(Attr.DataNav, href); if (held) h.Set(Attr.AriaCurrent, "page");

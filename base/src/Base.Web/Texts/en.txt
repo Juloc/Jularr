@@ -1055,6 +1055,7 @@ catalog.kp2.rollback = Roll back
 catalog.kp2.verify_failed = The site does not answer.
 catalog.kp2.apply_label = Steps of the change
 catalog.kp2.day = Thursday, 3 December
+catalog.releases.none = Nothing
 catalog.calbar.day = Day
 catalog.calbar.three = 3 days
 catalog.calbar.week = Week

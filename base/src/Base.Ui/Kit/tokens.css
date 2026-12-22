@@ -112,6 +112,16 @@
   --income: light-dark(oklch(0.51 0.19 152), oklch(0.85 0.25 152));
   --warn: light-dark(oklch(0.74 0.18 68), oklch(0.85 0.18 82));
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
+  /* media: a title that is there, and one that is partly there: vivid fills, the same in light and dark, with a dark ink of their hue (7:1; owner, 22 Dec) */
+  --have: oklch(0.79 0.2 151);
+  --on-have: oklch(0.26 0.065 152);
+  --partly: oklch(0.82 0.165 77);
+  --on-partly: oklch(0.31 0.075 62);
+  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* the outline of a top ten's number and its one soft shadow */
+  --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
+  /* the ground of a picture that is not there yet, never white; the dark one under white words */
+  --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
+  --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
   /* info (look polish, 14 Dec): a clear blue for hints and neutral notices */
   --info: light-dark(oklch(0.55 0.21 255), oklch(0.78 0.16 250));
@@ -281,6 +291,7 @@
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
   --switch-on: light-dark(color-mix(in oklab, var(--accent) 38%, oklch(from var(--accent-base) 0.93 min(c, 0.02) h)), color-mix(in oklab, var(--accent) 45%, oklch(0.16 0 0)));     /* on: the track takes the accent too (a deep tint), the knob is the full accent key */
   --knob: light-dark(oklch(1 0 0), oklch(0.62 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
+  --slider-knob: light-dark(oklch(1 0 0), oklch(0.92 0 0));                         /* the knob of a slider: white, and nearly so in dark (it is what the finger looks for) */
   --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
   /* the arrow of a select (Field.css): a picture is an address, and a part file holds no address, so the two pictures stand here */
   --badge-sheen: rgba(255, 255, 255, 0.08);     /* the dark sheen of a badge (Badge.css) */
