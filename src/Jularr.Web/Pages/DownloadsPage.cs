@@ -124,7 +124,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         var remaining = _clients.Sum(client => client.RemainingBytes);
         var eta = speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none");
         var series = _statistics?.Speeds.ToDictionary(x => x.Key, x => x.BytesPerSecond, StringComparer.OrdinalIgnoreCase) ?? [];
-        var all = series.Count == 0 ? null : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
+        var all = series.Count == 0 ? Steps([]) : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
         var boxes = new List<NumberBox>
         {
             new("download", Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
@@ -147,7 +147,7 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
                 LabelText = name,
                 Badge = new Compose((ref Html w) => Badge.Text(ref w, mark.Text, KindName(mark.Kind), tagIcon)),
                 Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                Spark = series.TryGetValue(key, out var own) ? Steps(own) : null,
+                Spark = Steps(series.TryGetValue(key, out var own) ? own : []),
                 SparkLabel = name,
                 Selected = selected,
             });
@@ -155,10 +155,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new NumberStrip("downloads.tiles", [.. boxes]) { Many = true, Raised = true }.Write(ref h);
     }
 
-    // a day of 5-minute speeds as half-hour steps for a tile's small graph; a day without a byte has no graph
-    private static double[]? Steps(long[] values)
+    // a day of 5-minute speeds as half-hour steps for a tile's small graph; every tile has one (the owner, 22 Dec): a client without a byte that day gets the flat line at 0
+    private static double[] Steps(long[] values)
     {
-        if (values.Length == 0 || values.All(v => v <= 0)) return null;
+        if (values.Length == 0) return new double[48];
         var steps = new double[(values.Length + 5) / 6];
         for (var k = 0; k < values.Length; k++) steps[k / 6] += values[k] / 6.0;
         return steps;
