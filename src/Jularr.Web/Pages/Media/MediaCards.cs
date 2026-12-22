@@ -227,7 +227,7 @@ public static class MediaCards
             ? new LinkButton(detailsHref, "card.action.request", ButtonKind.Primary) { IconName = Ic.Plus } : null);
         return new MediaHero(x.Title, Short(TitleHead.Synopsis(x.Overview), BannerText))
         {
-            Compact = true, Image = Image(x.BackdropUrl, 1280), Poster = Image(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
+            Compact = true, Image = Image(x.BackdropUrl, BannerWidth), Poster = Image(x.PosterUrl, PosterWidth), Rating = Rating(x, texts),
             Facts = [.. new[] { KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), Year(x.ReleaseYear) }.OfType<string>(), .. GenreWords.Shown(texts, x.Genres ?? GenreWords.Of(x.GenreIds)).Take(MostGenres)],
             Primary = main ?? new LinkButton(detailsHref, "explore.details", ButtonKind.Primary), Secondary = main is null ? null : new LinkButton(detailsHref, "explore.details", ButtonKind.Neutral),
         };

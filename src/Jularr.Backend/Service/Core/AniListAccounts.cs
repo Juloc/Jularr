@@ -120,6 +120,25 @@ namespace Jularr.Backend.Service.Core
             return outage is null ? true : throw outage;
         }
 
+        // A person's own progress goes to AniList at once, never held back by a wait or the pass; a refusal is the caller's, and nothing else changes.
+        public async Task<AniListSavedEntry> SetProgressAsync(LogicContext context, long profileId, AniListPush push, CancellationToken ct)
+        {
+            var connection = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAniListConnectionAsync(new AniListProfileData(profileId), token), ct, mode: SqlAccessMode.ReadOnly);
+            if (connection.ExpiresAt is { } expiresAt && expiresAt <= _time.GetUtcNow().UtcDateTime)
+            {
+                throw new ServiceUnavailableException("anilist_token_expired");
+            }
+
+            try
+            {
+                return await _client.SaveProgressAsync(Unprotect(connection.ProtectedToken), push.ListEntryId, push.IsVolume, push.Progress, push.StartsTracking, push.Completes, _time.GetUtcNow(), ct, push.Reopens);
+            }
+            catch (AniListException exception)
+            {
+                throw Translate(exception);
+            }
+        }
+
         private async Task SyncProfileAsync(LogicContext context, AniListSyncConnectionData connection, CancellationToken ct)
         {
             var accessToken = Unprotect(connection.ProtectedToken);

@@ -84,12 +84,12 @@ public sealed class DownloadsPageTests
         var (status, body) = await GetAsync(app, "/downloads", admin);
         Assert.Equal(HttpStatusCode.OK, status);
         var flat = body.ReplaceLineEndings(" ");
-        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag above its name as the label (the torrent engine without a tunnel is the amber one)
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"trio many\""));
+        // the tiles stand in one strip: the whole and one per client, each client with its path as a tag (written before its name) and its name as the label (the torrent engine without a tunnel is the amber one)
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(flat, "class=\"trio many raised\""));
         Assert.Contains("Gesamt", body);
-        Assert.Matches("<a [^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*<span>Jularr Usenet</span>", flat);
-        Assert.Matches("<a [^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*<span>Direkte Quellen</span>", flat);
-        Assert.Matches("<a [^>]*>(?:(?!</a>).)*kein VPN-Tunnel(?:(?!</a>).)*<span>Jularr Torrent</span>", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*Jularr Usenet", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*direkt(?:(?!</a>).)*Direkte Quellen", flat);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*kein Tunnel(?:(?!</a>).)*Jularr Torrent", flat);
         Assert.Contains("href=\"/downloads?client=Torrent\"", body);
         Assert.Contains("1 aktiv", body);
         // the old warning notice and the chips are gone; the one main action is pause all, the rest is behind the dots
@@ -106,7 +106,7 @@ public sealed class DownloadsPageTests
         var (_, torrent) = await GetAsync(app, "/downloads?client=Torrent", admin);
         Assert.Contains("Another Made-Up Film", torrent);
         Assert.DoesNotContain("A Made-Up Film", torrent);
-        Assert.Matches("aria-current=\"true\"[^>]*href=\"/downloads\"|href=\"/downloads\"[^>]*aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
+        Assert.Matches("<a class=\"has-icon selected\" href=\"/downloads\" aria-current=\"true\"", torrent.ReplaceLineEndings(" "));
 
         var (memberStatus, memberBody) = await GetAsync(app, "/downloads", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
@@ -198,9 +198,9 @@ public sealed class DownloadsPageTests
 
         var (_, body) = await GetAsync(app, "/downloads", admin);
         var tiles = body.ReplaceLineEndings(" ");
-        Assert.Matches("<a [^>]*>(?:(?!</a>).)*gemischt(?:(?!</a>).)*<span>Jularr Usenet</span>", tiles);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*gemischt(?:(?!</a>).)*Jularr Usenet", tiles);
         // Anna's Archive is the only direct source: all of them on the VPN, and no tunnel exists
-        Assert.Matches("<a [^>]*>(?:(?!</a>).)*kein VPN-Tunnel(?:(?!</a>).)*<span>Direkte Quellen</span>", tiles);
+        Assert.Matches("<a [^>]*class=\"has-icon[^>]*>(?:(?!</a>).)*kein Tunnel(?:(?!</a>).)*Direkte Quellen", tiles);
         // the row of the download of Anna's Archive says VPN (no tunnel here), the one of the first Usenet server says direct
         Assert.Matches("A Third Made-Up Film.{0,2000}kein Tunnel", body.ReplaceLineEndings(" "));
         Assert.Matches("A Made-Up Film.{0,2000}direkt", body.ReplaceLineEndings(" "));
@@ -233,7 +233,7 @@ public sealed class DownloadsPageTests
 
         var (_, page) = await GetAsync(app, "/downloads/queue", admin);
         Assert.Contains("value=\"pause\"", page);
-        Assert.Contains("/downloads/remove/1", page);
+        Assert.Contains("value=\"remove\"", page);
 
         var (status, _, location) = await PostAsync(app, "/downloads/queue", admin, ("do", "pause"), ("id", "1"), ("next", "/downloads/queue?client=Usenet"));
         Assert.Equal(HttpStatusCode.SeeOther, status);
@@ -290,11 +290,9 @@ public sealed class DownloadsPageTests
         row = row[..row.IndexOf("</tr>", StringComparison.Ordinal)];
         Assert.DoesNotContain("value=\"pause\"", row);
         Assert.DoesNotContain("value=\"top\"", row);
-        Assert.Contains("/downloads/remove/", row);
-        // a Usenet download offers pause and put first
+        // a Usenet download offers pause in its row; put first and remove are actions for the chosen rows (base: at most one action in a row)
         var (_, usenet) = await GetAsync(app, "/downloads/queue?client=Usenet", admin);
         Assert.Contains("value=\"pause\"", usenet);
-        Assert.Contains("value=\"top\"", usenet);
         await app.StopAsync();
     }
 
