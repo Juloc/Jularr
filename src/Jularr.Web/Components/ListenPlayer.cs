@@ -123,9 +123,13 @@ public sealed class ListenPlayer : IComponent
         h.Open(Tag.Div); h.Class("listen-stage"u8);
         h.Open(Tag.Div); h.Class("listen-now"u8);
         h.Open(Tag.Span); h.Class("listen-picture"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Set(Attr.Data("f"), "cover"); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);    // without a picture the plate and its headphones stay
+        h.Open(Tag.Div); h.Class("listen-head"u8);
+        h.Open(Tag.Div); h.Class("listen-head-names"u8);
         h.Open(Tag.H2); h.Class("listen-chapter"u8); h.Set(Attr.Data("f"), "chapter"); h.Close(Tag.H2);
         h.Open(Tag.P); h.Class("listen-of"u8); h.Set(Attr.Data("f"), "title"); h.Close(Tag.P);
+        h.Close(Tag.Div);
         LikeKey(ref h, "listen-like-big");
+        h.Close(Tag.Div);
         Seek(ref h);
         h.Open(Tag.P); h.Class("listen-times"u8); Field(ref h, Tag.Span, "elapsed"); Field(ref h, Tag.Span, "to-go"); Field(ref h, Tag.Span, "remaining"); h.Close(Tag.P);
         h.Open(Tag.Div); h.Class("listen-keys"u8);

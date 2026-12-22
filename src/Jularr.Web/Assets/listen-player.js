@@ -14,7 +14,7 @@ function start(root) {
     audio.preload = 'auto';
     root.append(audio);
 
-    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null, turn: 0, starting: false };
+    const state = { queue: queueOf([]), place: 0, session: null, loading: false, wanted: false, generation: 0, rate: 1, volume: 1, sleep: null, sleepTimer: 0, token: '', prefs: false, chapter: -2, retried: false, music: { version: 0, shuffled: false, repeat: REPEAT.none }, failed: new Set(), skips: 0, prepared: null, turn: 0, starting: false, claim: false };
     const isMusic = () => item()?.kind === 'music';
     const queueLine = root.querySelector('#listen-queue-line');
     const item = () => current(state.queue);
@@ -275,7 +275,7 @@ function start(root) {
             try { state.music.version = (await api('/api/v1/music/queue/state', { method: 'PUT', body: next })).version; }
             catch (error) {
                 // a save of the queue this tab has itself just replaced is nothing to act on
-                if (error.key === 'outdated') { if (!state.starting && next.version === state.music.version && item()?.kind === 'music') await loadQueue({}); }
+                if (error.key === 'outdated') { if (!state.starting && next.version === state.music.version && item()?.kind === 'music') await loadQueue({ lost: true }); }
                 else if (error.key === 'signed_out') fail(error.key);
             }
         });
@@ -288,7 +288,7 @@ function start(root) {
     }
 
     /** Takes over the queue of the server, paused at its place unless it is to play. False when there is none. */
-    async function loadQueue({ play = false }) {
+    async function loadQueue({ play = false, lost = false }) {
         // what is asked for later wins: a slow answer never replaces what the person has started meanwhile
         const turn = ++state.turn;
         let queue;
@@ -303,7 +303,9 @@ function start(root) {
         const index = Math.max(0, found);
         const next = queue.items[index];
         const place = found < 0 ? 0 : queue.positionMs;
-        take(queueOf(queue.items, index), play ? place : resumePlace(note(), noteId(next), place, Date.now(), next.totalMs));
+        take(queueOf(queue.items, index), play || lost ? place : resumePlace(note(), noteId(next), place, Date.now(), next.totalMs));
+        // the next time this device starts to play the queue, it takes it over from any other
+        state.claim = true;
         state.music = { version: queue.version, shuffled: queue.isShuffled, repeat: queue.repeat };
         sessionStorage.setItem('jularr.listen', 'music');
         render();
@@ -825,7 +827,11 @@ function start(root) {
         if (isMusic()) prepare(item());
         render();
     });
-    audio.addEventListener('play', () => { saved = Date.now(); state.wanted = true; render(); });
+    audio.addEventListener('play', () => {
+        saved = Date.now(); state.wanted = true; render();
+        // starting to play tells the server where; after a load or a loss it also takes the queue over, so another device stops
+        if (isMusic()) { saveQueue(false, state.claim ? { takeOver: true } : null); state.claim = false; }
+    });
     audio.addEventListener('pause', () => { if (!state.loading && !audio.ended && !audio.error) { state.wanted = false; report(); } render(); });
     audio.addEventListener('ended', () => {
         const now = item(), session = state.session;

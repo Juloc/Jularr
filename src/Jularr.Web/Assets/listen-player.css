@@ -61,8 +61,10 @@
 .listen-now { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 430px; padding: 0 var(--s5) calc(var(--s4) + env(safe-area-inset-bottom)); }
 .listen-picture { flex: none; width: 100%; max-width: min(100%, 46dvh); align-self: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-xl); box-shadow: var(--plate-float); background: var(--surface-2); }
 .listen-picture > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.listen-chapter { margin: var(--s5) 0 0; font: 700 22px/1.25 var(--font-head); overflow-wrap: anywhere; }
-.listen-of { margin: 2px 0 var(--s4); color: var(--text-2); }
+.listen-head { display: flex; align-items: center; gap: var(--s3); margin: var(--s5) 0 var(--s4); }
+.listen-head-names { flex: 1; min-width: 0; }
+.listen-chapter { margin: 0; font: 700 22px/1.25 var(--font-head); overflow-wrap: anywhere; }
+.listen-of { margin: 2px 0 0; color: var(--text-2); }
 .listen-times { display: flex; justify-content: space-between; gap: var(--s2); margin: var(--s2) 0 0; color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .listen-now > .listen-keys { justify-content: space-between; margin: auto 0; padding: var(--s4) 0; }
 .listen-now .listen-keys .btn.icon-only { width: 56px; height: 56px; }
@@ -102,6 +104,9 @@
 .listen-repeat .icon + .icon, .listen-repeat[data-repeat="3"] .icon { display: none; }
 .listen-repeat[data-repeat="3"] .icon + .icon { display: inline-block; }
 .listen-side-body { overflow: hidden auto; max-height: calc(100dvh - 160px); }
+/* the base lets a row reach out into its plate; here nothing is around it to reach into */
+.listen-side-body .queue .sort-row > .row,
+#listen-queue .queue .sort-row > .row { margin-inline: 0; }
 
 /* a heart: filled once the song is liked */
 .like-key[aria-pressed="true"] .icon { --icon-area: currentColor; }
@@ -112,8 +117,6 @@
 .listen-new { display: flex; gap: var(--s2); margin-top: var(--s3); }
 .listen-new > .input { flex: 1; min-width: 0; }
 #listen-queue .sheet-body > [data-act="add-queue"] { display: flex; width: max-content; margin-inline-start: auto; }
-.listen-now .listen-like-big { align-self: flex-end; margin-top: -48px; }
-.listen-now .listen-of { padding-inline-end: 48px; }
 
 /* ---- the sheets ---- */
 .listen-sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-inline: var(--s5); }
