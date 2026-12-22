@@ -8,4 +8,13 @@ namespace Jularr.Backend.Data.Enums.Media
         Artist = 3,
         Year = 4
     }
+
+    // The orders of the library's songs.
+    public enum MusicSongOrder : byte
+    {
+        Title = 1,
+        Artist = 2,
+        Album = 3,
+        Newest = 4
+    }
 }

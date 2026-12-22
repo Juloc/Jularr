@@ -29,6 +29,27 @@ namespace Jularr.Backend.Data.User.Music.V1
         public MusicAlbumOrder Order { get; }
     }
 
+    // Search is over title, album and artists.
+    public sealed class ReadMusicSongsParametersV1 : BaseParameters
+    {
+        public ReadMusicSongsParametersV1(int page = 1, int pageSize = 100, string? search = null, MusicSongOrder order = MusicSongOrder.Title)
+        {
+            Page = page;
+            PageSize = pageSize;
+            Search = search;
+            Order = order;
+        }
+
+        public int Page { get; }
+        public int PageSize { get; }
+
+        [DataField(typeof(MusicLibraryFields), nameof(MusicLibraryFields.Search))]
+        public string? Search { get; }
+
+        [DataField(typeof(MusicLibraryFields), nameof(MusicLibraryFields.SongOrder))]
+        public MusicSongOrder Order { get; }
+    }
+
     public sealed class MusicArtistRefV1(long id, string name) : BaseResponse
     {
         public long Id { get; } = id;

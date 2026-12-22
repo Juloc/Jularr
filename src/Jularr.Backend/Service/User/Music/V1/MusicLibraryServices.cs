@@ -3,9 +3,11 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Integrations.Logic.Media;
@@ -163,6 +165,73 @@ namespace Jularr.Backend.Service.User.Music.V1
                 """;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             return new BaseDataList<MusicGenreV1>([.. await Context.ReadSql.ReadListAsync<MusicGenreV1>(sql, CancellationToken)]);
+        }
+    }
+
+    // The songs with a file of the library's albums. The page is taken before the songs are read in full.
+    [ServiceEndpoint("GET", "/api/v1/music/songs")]
+    public sealed class ReadMusicSongsV1 : UserService<ReadMusicSongsParametersV1>
+    {
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PageResult<SongV1>>()];
+        protected override ModuleRequirement GetInstanceModules(ReadMusicSongsParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(ReadMusicSongsParametersV1 parameters, Type resultType) => new("profile.media.read");
+        protected override PageRequest GetPageRequest(ReadMusicSongsParametersV1 parameters) => new(parameters.Page, parameters.PageSize);
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var sql = new SqlStatement();
+            sql.Statement = MusicQueueLogic.Songs(Wanted(Parameters.Order, Parameters.Search is { Length: > 0 }));
+            sql.Parameters.Add(new MusicAlbumFilterData(Parameters.Search, null));
+            sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Page = Page;
+            var rows = (await Context.ReadSql.ReadPageAsync<SongRowData>(sql, CancellationToken)).Items;
+            return new PageResult<SongV1>([.. rows.Select(row => MusicQueueLogic.Song(row with { CoverUrl = MusicLibrarySql.Cover(row.CoverUrl) }))], Page);
+        }
+
+        // The songs of one page, as MusicQueueLogic.Songs takes them.
+        internal static string Wanted(MusicSongOrder order, bool searched)
+        {
+            var sorted = order switch
+            {
+                MusicSongOrder.Artist => """lower(album."Artists") NULLS LAST, lower(album."Title"), album."WorkId", unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
+                MusicSongOrder.Album => """lower(album."Title"), album."WorkId", unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
+                MusicSongOrder.Newest => """added."AddedAt" DESC, album."WorkId" DESC, unit."DiscNumber" NULLS FIRST, unit."Number", unit."Id" """,
+                _ => """lower(unit."Title") NULLS LAST, unit."Id" """
+            };
+            // Only the order by arrival needs the time of each song's file.
+            var present = order == MusicSongOrder.Newest
+                ? """JOIN LATERAL (SELECT min(file."CreatedAt") AS "AddedAt" FROM "MediaAssets" AS asset JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle" WHERE asset."WorkId" = unit."WorkId" AND asset."WorkUnitId" = unit."Id" AND asset."MediaAssetTypeId" = 2) AS added ON added."AddedAt" IS NOT NULL"""
+                : "";
+            var search = searched
+                ? $"""AND ({MusicLibrarySql.Contains("""unit."Title" """)} OR {MusicLibrarySql.Contains("""album."Title" """)} OR {MusicLibrarySql.Contains("""album."Artists" """)})"""
+                : "";
+            return $"""
+                WITH album AS MATERIALIZED (
+                    SELECT
+                        visible."WorkId",
+                        visible."Title",
+                        nullif(array_to_string(ARRAY(SELECT person."Name" {MusicLibrarySql.Credits} ORDER BY credit."Position"), ', '), '') AS "Artists"
+                    FROM
+                        "ProfileWorks" AS visible
+                    WHERE
+                        {MusicLibrarySql.Visible}
+                )
+                SELECT
+                    unit."Id" AS "WorkUnitId",
+                    0::bigint AS "ItemId",
+                    row_number() OVER (ORDER BY {sorted}) AS "Place"
+                FROM
+                    album
+                    JOIN "WorkUnits" AS unit ON unit."WorkId" = album."WorkId" AND unit."WorkUnitTypeId" = 5
+                    {present}
+                WHERE
+                    {(order == MusicSongOrder.Newest ? "TRUE" : $"EXISTS ({MusicQueueLogic.PresentFile})")}
+                    {search}
+                ORDER BY
+                    "Place"
+                LIMIT @PageSize
+                OFFSET @Offset
+                """;
         }
     }
 

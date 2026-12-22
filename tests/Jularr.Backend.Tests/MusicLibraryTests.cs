@@ -49,6 +49,35 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, (await ReadAsync<BaseDataList<MusicGenreV1>>(host, "/albums/genres")).Count);
         }
 
+        [TestMethod]
+        public async Task Songs_ArePagedSearchedAndOrdered_AndAreNoneForAProfileWithoutMusic()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path);
+
+            // Equal titles keep one order across pages; a song without a file is none.
+            var pages = new List<long>();
+            for (var page = 1; page <= 4; page++)
+            {
+                pages.AddRange((await ReadAsync<PageResult<SongV1>>(host, $"/songs?pageSize=1&page={page}")).Items.Select(song => song.WorkUnitId));
+            }
+
+            CollectionAssert.AreEqual(new[] { 102L, 111L, 101L, 121L }, pages);
+            var songs = await ReadAsync<PageResult<SongV1>>(host, "/songs?order=Album");
+            Assert.AreEqual("101 102 111 121", SongIds(songs));
+            Assert.AreEqual((10L, "Alpha", true), (songs.Items[0].AlbumWorkId, songs.Items[0].AlbumTitle, songs.Items[0].IsPlayable));
+            StringAssert.StartsWith(songs.Items[0].CoverUrl, "/api/v1/covers/external?");
+            Assert.AreEqual("121 111 102 101", SongIds(await ReadAsync<PageResult<SongV1>>(host, "/songs?order=Newest")));
+            Assert.AreEqual("111 101 102 121", SongIds(await ReadAsync<PageResult<SongV1>>(host, "/songs?order=Artist")));
+            Assert.AreEqual("101", SongIds(await ReadAsync<PageResult<SongV1>>(host, "/songs?search=" + Uri.EscapeDataString("üBER"))));
+            Assert.AreEqual("102 101", SongIds(await ReadAsync<PageResult<SongV1>>(host, "/songs?search=" + Uri.EscapeDataString("ÄRZTE"))));
+
+            await host.Fixture.RunSqlAsync("""INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked") SELECT "Id", 6, TRUE FROM "Profiles" """);
+            Assert.AreEqual("", SongIds(await ReadAsync<PageResult<SongV1>>(host, "/songs")));
+        }
+
+        private static string SongIds(PageResult<SongV1> songs) => string.Join(' ', songs.Items.Select(song => song.WorkUnitId));
+
         private static string Ids(PageResult<MusicAlbumItemV1> albums) => string.Join(' ', albums.Items.Select(item => item.WorkId));
 
         private static async Task<T> ReadAsync<T>(Host host, string path)
