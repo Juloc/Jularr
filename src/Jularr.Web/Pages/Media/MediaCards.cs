@@ -220,7 +220,7 @@ public static class MediaCards
     }
 
     /// <summary>The start of a text in whole words: up to the last sentence that fits when that is more than half of it, else cut with "…".</summary>
-    internal static string Short(string text, int longest)
+    public static string Short(string text, int longest)
     {
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (text.Length <= longest) return text;

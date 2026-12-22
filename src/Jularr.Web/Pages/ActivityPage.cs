@@ -111,11 +111,14 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
         new Menu("table.row_menu", [.. entries]).Write(ref h);
     }
 
-    internal static void RunningRow(ref Html h, ActivityItemV1 item)
+    /// <param name="tag">False where the card already says that it runs.</param>
+    internal static void RunningRow(ref Html h, ActivityItemV1 item, bool tag = true)
     {
         var meter = item.ProgressPercent is { } percent ? new Meter(Math.Clamp(percent, 0, 100), 100) : null;
-        new ListRow(new Lead(IconOf(item), "accent"), NameOf(item), KindOf(item), new StateChip("activity.state.running")) { Extra = meter is null ? null : [meter] }.Write(ref h);
+        new ListRow(new Lead(IconOf(item), "accent"), NameOf(item), KindOf(item), RunningTag(tag)) { Extra = meter is null ? null : [meter] }.Write(ref h);
     }
+
+    private static IComponent[] RunningTag(bool tag) => tag ? [new StateChip("activity.state.running")] : [];
 
     private static void QueuedRow(ref Html h, ActivityItemV1 item) =>
         new ListRow(new Lead(IconOf(item), null), NameOf(item), new Compose((ref Html w) => { KindOf(item).Write(ref w); w.Text(" · "); w.Ago(At(item.CreatedAt)); }), new StateChip("activity.state.queued")).Write(ref h);
@@ -130,10 +133,10 @@ public sealed class ActivityPage(BaseSessionBridge bridge, ReadActivityV1 readAc
     }
 
     // ONE row per download client with running downloads, never one per download: the whole row leads to Downloads.
-    internal static void ClientRow(ref Html h, DownloadClientV1 client)
+    internal static void ClientRow(ref Html h, DownloadClientV1 client, bool tag = true)
     {
         var line = new Compose((ref Html w) => w.T("activity.client.line", ("count", Number(client.ActiveCount)), ("speed", Fmt.Rate(ref w, client.BytesPerSecond))));
-        new ListRow(new Lead(Ic.Down, "accent"), new Compose((ref Html w) => w.Text(ClientName(ref w, client))), line, new StateChip("activity.state.running")) { Href = DownloadViews.Overview }.Write(ref h);
+        new ListRow(new Lead(Ic.Down, "accent"), new Compose((ref Html w) => w.Text(ClientName(ref w, client))), line, RunningTag(tag)) { Href = DownloadViews.Overview }.Write(ref h);
     }
 }
 
