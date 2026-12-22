@@ -75,6 +75,10 @@ B5, as built (under `/api/v1/music`; reading needs `profile.media.read`, changin
 - Somebody else's private playlist is 404; changing a shared one of somebody else is 403.
 - `PUT /queue` also takes `playlistId` or `liked: true` (source playlist, only songs with a file). More than 2000 songs: a stretch holding the start song, shuffled a random choice.
 
+B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `profile.media.read`, only albums with a file that the profile's library shows):
+
+- `GET /albums?page=&pageSize=&search=&genre=&order=`: `workId`, `title`, `artists` (`id`, `name`), `year`, `albumKindId`, `coverUrl`, `songCount` (songs with a file). `order`: `Newest` (default: arrived in the library), `Title`, `Artist`, `Year` (latest first). `search` is over title and artists. `GET /albums/genres`: `genre`, `count`, the most used first.
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
