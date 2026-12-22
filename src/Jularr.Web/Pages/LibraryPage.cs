@@ -153,7 +153,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
         var list = new El(Tag.Ul, titles.Entries(_texts, _query)).Class(_query.List ? "media-items" : "media-list").Set(Attr.Id, LibraryRows.ListId);
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
         if (_query.List) section.Class("media-item-list");
-        else if (_query.Size is { } size) section.Class("sized").Class("media-size-" + size.ToString(CultureInfo.InvariantCulture));
+        else if (_query.Size is { } size) section.Class("sized").Class("pt-" + (size / 10).ToString(CultureInfo.InvariantCulture)).Class("po-" + (size % 10).ToString(CultureInfo.InvariantCulture));      // a size from 0 to 100, as base writes it
         // the head of the grid like the head of a row above it (base's MediaRow writes the same)
         if (started) section.Add(new El(Tag.Div, new El(Tag.H2, new Compose((ref Html h) => h.T("mylibrary.all"))).Class("ct")).Class("cluster").Class("between"));
         section.Add(_query.List ? list : new El(Tag.Div, list).Class("media-wrap"));

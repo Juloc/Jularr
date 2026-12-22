@@ -9,6 +9,9 @@ namespace Jularr.Web.Pages;
 /// <summary>What the main button of a title opens. <paramref name="Started"/>: the person was in the middle of it; <paramref name="Done"/>: everything here is finished, so it begins again.</summary>
 public sealed record TitleNext(long AssetId, MediaAssetType Asset, WorkUnitType? Unit, decimal? Number, decimal? Parent, string? UnitTitle, long? PositionMs, long? DurationMs, bool Started, bool Done)
 {
+    /// <summary>The episode, volume or track itself; null for a title that is one file.</summary>
+    public long? UnitId { get; init; }
+
     public bool Reads => Asset is MediaAssetType.Ebook or MediaAssetType.Comic;
 
     public string Href => (Asset == MediaAssetType.Game ? "/play/" : Reads ? "/Read/" : "/Player/") + AssetId.ToString(CultureInfo.InvariantCulture);
@@ -35,7 +38,7 @@ public static partial class TitleHead
         for (var i = 0; i < episodes.Count; i++) if (episodes[i].IsCompleted) last = i;
         var here = episodes.Where(episode => episode.MediaAssetId is not null).ToArray();
         var next = here.FirstOrDefault(Started) ?? episodes.Skip(last + 1).FirstOrDefault(Open) ?? here.FirstOrDefault(Open) ?? here.FirstOrDefault();
-        return next is null ? null : new TitleNext(next.MediaAssetId!.Value, MediaAssetType.Video, WorkUnitType.Episode, next.Number, next.SeasonNumber, next.Title, next.ResumePositionMs, next.DurationMs, Started(next), next.IsCompleted);
+        return next is null ? null : new TitleNext(next.MediaAssetId!.Value, MediaAssetType.Video, WorkUnitType.Episode, next.Number, next.SeasonNumber, next.Title, next.ResumePositionMs, next.DurationMs, Started(next), next.IsCompleted) { UnitId = next.Id };
 
         static bool Open(WorkEpisodeV1 episode) => episode.MediaAssetId is not null && !episode.IsCompleted;
         static bool Started(WorkEpisodeV1 episode) => Open(episode) && episode.ResumePositionMs is > 0;
@@ -46,7 +49,7 @@ public static partial class TitleHead
     {
         var here = files.Where(file => file.IsAvailable && (file.MediaAssetTypeId != MediaAssetType.Game || file.IsEmulated)).ToArray();
         var next = here.FirstOrDefault(Started) ?? here.FirstOrDefault(file => !file.IsCompleted) ?? here.FirstOrDefault();
-        return next is null ? null : new TitleNext(next.Id, next.MediaAssetTypeId, next.WorkUnitTypeId, next.UnitNumber, next.ParentUnitNumber, next.UnitTitle, next.ResumePositionMs, next.DurationMs, Started(next), next.IsCompleted);
+        return next is null ? null : new TitleNext(next.Id, next.MediaAssetTypeId, next.WorkUnitTypeId, next.UnitNumber, next.ParentUnitNumber, next.UnitTitle, next.ResumePositionMs, next.DurationMs, Started(next), next.IsCompleted) { UnitId = next.WorkUnitId };
 
         static bool Started(WorkAvailabilityV1 file) => !file.IsCompleted && (file.HasProgress || file.ResumePositionMs is > 0);
     }
@@ -57,42 +60,32 @@ public static partial class TitleHead
     [GeneratedRegex(@"(\s*[\(\[]\s*(source|quelle|written by)\b[^\)\]]*[\)\]])+\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CatalogNote();
 
-    /// <summary>The small tags under the name: kind, year, first genre, size, rating with its catalog, what is here, and a German dub.</summary>
-    public static IEnumerable<MediaTag> Tags(WorkDetailsV1 work, int episodes, TextSet texts)
+    /// <summary>The line of facts under the name: kind, year, first genre, size, rating with its catalog (a link to the title on AniList where it is known there) and a German dub. What is there of it is the banner's own part.</summary>
+    public static IEnumerable<MediaTag> Tags(WorkDetailsV1 work, int units, TextSet texts)
     {
         yield return new MediaTag(MediaCards.KindWord(texts, work.MediaTypeId, work.MediaSubtypeId));
         if (work.ReleaseYear is { } year) yield return new MediaTag(year.ToString(CultureInfo.InvariantCulture));
         if (work.Genres?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault(word => !GenreWords.IsAdult(word)) is { } genre) yield return new MediaTag(GenreWords.Shown(texts, genre));
-        if (work.MediaTypeId == MediaType.Movie && work.RuntimeMinutes is > 0 and { } minutes) yield return new MediaTag(Length(texts, minutes));
-        else if (MediaCards.UnitFact(texts, work.MediaTypeId, episodes > 0 ? episodes : work.MonitoredUnits) is [{ } size]) yield return new MediaTag(size);
-        if (work.Rating is > 0 and { } rating) yield return new MediaTag(rating.ToString("0.0", CultureInfo.GetCultureInfo(texts.Language)), Catalog(work.RatingSource), Ic.Star);
-        yield return State(work, texts);
+        if (Size(work, units, texts) is { } size) yield return new MediaTag(size);
+        if (work.Rating is > 0 and { } rating) yield return new MediaTag(MediaCards.OneDecimal(texts, rating), Catalog(work.RatingSource), Ic.Star, Href: work.RatingSource == "anilist" ? AniListHref(work) : null);
         if (work.HasGermanDub) yield return new MediaTag(MediaCards.Plain(texts, "title.german"));
     }
 
-    private static MediaTag State(WorkDetailsV1 work, TextSet texts)
-    {
-        var (state, _, _) = MediaCards.Availability(work.AvailabilityStateId, work.IsRequestable ? MediaStateType.NotRequested : null, work.AvailableUnits, work.MonitoredUnits);
-        var have = work.MonitoredUnits > 1
-            ? MediaCards.Fill(texts, "title.have_count", Math.Clamp(work.AvailableUnits, 0, work.MonitoredUnits), work.MonitoredUnits) : MediaCards.Plain(texts, "title.have");
-        return state switch
-        {
-            MediaAvailability.Have => new MediaTag(have, Dot: MediaDot.Ok),
-            MediaAvailability.Partial => new MediaTag(have, Dot: MediaDot.Warn),
-            MediaAvailability.Requestable => new MediaTag(MediaCards.Plain(texts, "media.state.requestable"), Dot: MediaDot.Info),
-            MediaAvailability.Downloading => new MediaTag(MediaCards.Plain(texts, "media.state.downloading"), Dot: MediaDot.Accent),
-            MediaAvailability.Searching => new MediaTag(MediaCards.Plain(texts, "media.state.searching"), Dot: MediaDot.Accent),
-            MediaAvailability.Requested => new MediaTag(MediaCards.Plain(texts, "media.state.requested"), Dot: MediaDot.Accent),
-            _ => new MediaTag(MediaCards.Plain(texts, "media.state.missing"), Dot: MediaDot.Quiet),
-        };
-    }
+    /// <summary>How long or how much a title is: "1 Std. 41 Min.", "25 Folgen", "18 Bände"; null when nobody says.</summary>
+    public static string? Size(WorkDetailsV1 work, int units, TextSet texts) =>
+        work.MediaTypeId == MediaType.Movie ? work.RuntimeMinutes is > 0 and { } minutes ? Length(texts, minutes) : null
+            : MediaCards.UnitFact(texts, work.MediaTypeId, units > 0 ? units : work.MonitoredUnits) is [{ } size] ? size : null;
 
-    private static string? Catalog(string? source) => source switch
+    /// <summary>The title's page on AniList; null when AniList does not know it.</summary>
+    public static string? AniListHref(WorkDetailsV1 work) => work.AniListId is not { } id ? null
+        : "https://anilist.co/" + (work.MediaTypeId == MediaType.Book ? "manga/" : "anime/") + id.ToString(CultureInfo.InvariantCulture);
+
+    internal static string? Catalog(string? source) => source switch
     {
         "tmdb_movie" or "tmdb_tv" => "TMDB", "tvdb" => "TVDB", "anilist" => "AniList", "openlibrary" => "Open Library", "musicbrainz" => "MusicBrainz", "igdb" => "IGDB", _ => null,
     };
 
-    private static string Length(TextSet texts, int minutes) => minutes < 60 ? MediaCards.Fill(texts, "title.minutes", minutes)
+    internal static string Length(TextSet texts, int minutes) => minutes < 60 ? MediaCards.Fill(texts, "title.minutes", minutes)
         : minutes % 60 == 0 ? MediaCards.Fill(texts, "title.hours", minutes / 60) : MediaCards.Fill(texts, "title.hours_minutes", minutes / 60, minutes % 60);
 
     /// <summary>"S1 F4" (as on the main button), "Band 3", or the place in a film as a clock ("0:57"); null when there is nothing to name.</summary>

@@ -62,6 +62,52 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Marks_UpToAnEpisode_FinishThoseBeforeItAndAreTakenBackAlone()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (show, unit) = await CreateSeriesAsync(host);
+            async Task<WorkMarkV1> MarkAsync(long? unitId, bool isUpTo)
+            {
+                using var marked = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks", new MarkWorkDataV1(unitId, isUpTo));
+                Assert.AreEqual(HttpStatusCode.OK, marked.StatusCode, await marked.Content.ReadAsStringAsync());
+                return (await marked.Content.ReadFromJsonAsync<WorkMarkV1>())!;
+            }
+
+            // The first was finished long ago, the second is in the middle; "up to" the first of season 2 takes season 1's aired episodes with it, not the specials and not the unaired one.
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                SELECT {ProfileSql}, {show}, entry.* FROM (VALUES ({unit["1x1"]}::bigint, 1, 0, 60000, TRUE, now() - interval '9 days'), ({unit["1x2"]}, 1, 5000, 60000, FALSE, NULL)) AS entry;
+                """);
+            var mark = await MarkAsync(unit["2x1"], true);
+            Assert.IsTrue(mark.HadStarted);
+            Assert.AreEqual((unit["1x2"], 5000L), (mark.StartedUnitId!.Value, mark.StartedPositionMs!.Value));
+            Assert.AreEqual(3L, await CountAsync(host, $"\"IsCompleted\" AND \"WorkUnitId\" IN ({unit["1x1"]}, {unit["1x2"]}, {unit["2x1"]})"));
+            Assert.AreEqual(3L, await CountAsync(host, $"\"WorkId\" = {show}"));
+
+            // Taken back: what was finished before stays, the place in the second returns, the third is open.
+            using var undone = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks/undo",
+                new UndoWorkMarkDataV1(mark.MarkedAt, mark.HadStarted, mark.StartedUnitId, mark.StartedPositionMs, mark.StartedProgression));
+            Assert.AreEqual(HttpStatusCode.OK, undone.StatusCode, await undone.Content.ReadAsStringAsync());
+            Assert.AreEqual(1L, await CountAsync(host, "\"IsCompleted\" AND \"WorkUnitId\" = " + unit["1x1"]));
+            Assert.AreEqual(1L, await CountAsync(host, "NOT \"IsCompleted\" AND \"PositionMs\" = 5000 AND \"WorkUnitId\" = " + unit["1x2"]));
+            Assert.AreEqual(2L, await CountAsync(host, $"\"WorkId\" = {show}"));
+
+            // A volume is read without a page of it opened here; a film is the title itself; a unit of another title is not found.
+            var book = await CreateWorkAsync(host, MediaType.Book, "Book");
+            await host.Fixture.RunSqlAsync($"""INSERT INTO "WorkUnits" ("WorkId", "WorkUnitTypeId", "Number") VALUES ({book}, 3, 1), ({book}, 3, 2), ({book}, 3, 3);""");
+            var second = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"WorkUnits\" WHERE \"WorkId\" = {book} AND \"Number\" = 2"))!;
+            using var foreign = await host.SendAsync(HttpMethod.Put, "/api/v1/works/" + show + "/marks", new MarkWorkDataV1(second));
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+            (show, _) = (book, unit);
+            Assert.IsFalse((await MarkAsync(second, false)).HadStarted);
+            Assert.AreEqual(1L, await CountAsync(host, $"\"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 AND \"Progression\" = 1 AND \"WorkUnitId\" = {second}"));
+            show = await CreateWorkAsync(host, MediaType.Movie, "Film");
+            await MarkAsync(null, false);
+            Assert.AreEqual(1L, await CountAsync(host, $"\"IsCompleted\" AND \"WorkUnitId\" IS NULL AND \"WorkId\" = {show}"));
+        }
+
+        [TestMethod]
         public async Task Progress_FilmsBooksAndGames_FollowTheirOwnRules()
         {
             using var storage = new LibraryTests.TemporaryDirectory();

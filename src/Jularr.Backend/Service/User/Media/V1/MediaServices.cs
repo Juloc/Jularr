@@ -194,7 +194,17 @@ namespace Jularr.Backend.Service.User.Media.V1
                     ) AS "IsTitleLocalized",
                     ({{AnimeDubLogic.WorkHasGermanDub}}) AS "HasGermanDub",
                     music."AlbumKindId",
-                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds"
+                    music."SecondaryKindIds" AS "AlbumSecondaryKindIds",
+                    (
+                        SELECT
+                            min(anilist."Value"::integer)
+                        FROM
+                            "WorkExternalIdentities" AS anilist
+                        WHERE
+                            anilist."WorkId" = work."Id"
+                            AND anilist."Namespace" = 'anilist'
+                            AND anilist."Value" ~ '^[0-9]{1,9}$'
+                    ) AS "AniListId"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"

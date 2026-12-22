@@ -44,6 +44,10 @@ public sealed record DiscoverQuery(MediaListQuery Query)
 
     private static readonly string[] Mix = ["movies", "anime", "books", "music", "games"];
 
+    /// <summary>The scope of the stored lists a title belongs to.</summary>
+    public static string? ScopeOf(MediaType type, MediaSubtype? subtype) =>
+        LibraryKind.All.FirstOrDefault(k => subtype is null ? k.Type == type : k.Subtype == subtype) is { } kind ? Scopes.GetValueOrDefault(kind.Key) : null;
+
     public static string[] AllScopes => [.. Scopes.Values];
 
     // the last page the service answers
@@ -299,7 +303,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         var list = new El(Tag.Ul, DiscoverEntries.Of(_titles, _query, _texts, _first, _second)).Class(query.List ? "media-items" : "media-list").Set(Attr.Id, DiscoverEntries.Id);
         var section = new El(Tag.Section).Class("media-row").Class("stack").Class("s");
         if (query.List) section.Class("media-item-list");
-        else if (query.Size is { } size) section.Class("sized").Class("media-size-" + size.ToString(CultureInfo.InvariantCulture));
+        else if (query.Size is { } size) section.Class("sized").Class("pt-" + (size / 10).ToString(CultureInfo.InvariantCulture)).Class("po-" + (size % 10).ToString(CultureInfo.InvariantCulture));      // a size from 0 to 100, as base writes it
         section.Add(query.List ? list : new El(Tag.Div, list).Class("media-wrap"));
         page.Add(section);
         page.Add(DiscoverEntries.Next(_query, _read));
