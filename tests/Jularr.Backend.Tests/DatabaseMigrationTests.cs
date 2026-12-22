@@ -1881,7 +1881,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
                 """);
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0098_subtitle_memory.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0099_subtitle_memory.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
             Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleSync" """));
