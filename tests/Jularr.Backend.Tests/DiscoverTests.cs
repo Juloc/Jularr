@@ -663,41 +663,6 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task Shelves_WithKeptLists_AnswerThemInTheirOrder_WithoutHiddenOrDisabledTitles()
-        {
-            var aniList = new FakeAniList();
-            await using var host = await CreateHostAsync(anime: aniList);
-            // AniList's trending list as the refresh keeps it, however old: the second title first, and an anime the list of another type would not hold.
-            await host.Fixture.RunSqlAsync("""
-                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "CatalogNamespace") VALUES
-                    (961, 2, 1, 'Kept second', 'anilist'), (962, 2, 1, 'Kept first', 'anilist'), (963, 3, 3, 'Kept novel', 'openlibrary'), (964, 3, NULL, 'Kept book', 'openlibrary');
-                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (961, 'anilist', '961'), (962, 'anilist', '962'), (963, 'openlibrary', 'OL963W'), (964, 'openlibrary', 'OL964W');
-                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt") VALUES
-                    ('kept:anime', 'anilist', 2, 1, 1, 1, now() - interval '30 days'), ('kept:books', 'openlibrary', 3, NULL, 1, 1, now());
-                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
-                SELECT feed."Id", item."Position", item."WorkId" FROM "ExternalWorkFeeds" AS feed
-                    JOIN (VALUES ('kept:anime', 1, 962), ('kept:anime', 2, 961), ('kept:books', 1, 963), ('kept:books', 2, 964)) AS item ("Key", "Position", "WorkId") ON item."Key" = feed."Key";
-                """);
-            async Task<DiscoverShelfV1[]> ShelvesAsync(string scope, bool includeKept)
-            {
-                using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1(scope, [DiscoverFeedType.Trending], includeKept));
-                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
-                return (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!.ToArray();
-            }
-
-            Assert.IsEmpty(await ShelvesAsync("anime", false));
-            CollectionAssert.AreEqual(new long[] { 962, 961 }, (await ShelvesAsync("anime", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-            CollectionAssert.AreEqual(new long[] { 963, 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-
-            // A title of a category the profile hides leaves the list; a disabled medium gives nothing.
-            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsHidden\") VALUES (101, 3, TRUE)");
-            CollectionAssert.AreEqual(new long[] { 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
-            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsBlocked\") VALUES (101, 1, TRUE)");
-            Assert.IsEmpty(await ShelvesAsync("anime", true));
-            Assert.AreEqual(0, aniList.Variables.Count, "A shelf never asks a provider.");
-        }
-
-        [TestMethod]
         public async Task Catalog_ReadWhole_AnswersEveryShelfAndSuggestsWhileTyping()
         {
             var tmdb = new FakeTmdb();

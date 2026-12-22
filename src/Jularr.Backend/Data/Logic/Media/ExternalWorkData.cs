@@ -478,7 +478,7 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     // A catalog title on a shelf or among the suggestions, with the profile's Work when it already is one.
-    internal class ExternalWorkShelfItemData : BaseData
+    internal sealed class ExternalWorkShelfItemData : BaseData
     {
         public ExternalWorkShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
             string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId)
@@ -552,20 +552,6 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(PlexFields), nameof(PlexFields.Url))]
         public string? PlexUrl { get; }
-    }
-
-    // An entry of a kept list, which also names the season it stands for.
-    internal sealed class ExternalKeptShelfItemData : ExternalWorkShelfItemData
-    {
-        public ExternalKeptShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
-            string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId, int? seasonNumber)
-            : base(shelf, @namespace, value, title, releaseYear, overview, creator, imageUrl, backdropUrl, rating, workId, mediaStateTypeId, plexUrl, catalogFormatId)
-        {
-            SeasonNumber = seasonNumber;
-        }
-
-        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.SeasonNumber), false)]
-        public int? SeasonNumber { get; }
     }
 
     // A typed search over the scopes of kept catalogs: Shelf numbers each scope.
