@@ -24,6 +24,7 @@ struct StartView: View {
         }
         .ignoresSafeArea(edges: .top)
         .overHeroBar(heroHeight: heroHeight)
+        .background { PageBackdrop(url: model.title(model.catalog.hero).backdropURL, runsOut: true) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
