@@ -106,7 +106,7 @@ What the frame needs:
 P3 as built: the new host serves `/emulator/**` (the old host's built folder, or the folder of the setting `JULARR_EMULATOR`), `/game-frame` with its script `/game-frame.js`, and the page's module `Assets/game-frame-host.js` (`createGameFrame`). No page uses them yet. The messages, each with a `kind`:
 
 - page to frame: `start` (ROM bytes, file name, core, language, save memory, volume), `pause`, `resume`, `save-state`, `load-state`, `restore-memory`, `volume`, `fast-forward`, `button-down`, `button-up`, `end`;
-- frame to page: `ready`, `started`, `memory` (the changed save memory), `state` (bytes and a small PNG), `paused` (after `end` with `ended`, once the last memory is out), `error` (a short code).
+- frame to page: `ready`, `started`, `memory` (the changed save memory), `state` (bytes and a small PNG), `paused` (after `end` with `ended`, once the last memory is out), `input` (a key or a finger reached the frame), `error` (a short code).
 
 The page takes a message only from its own frame and drops save memory over 16 MiB, states over 32 MiB (it packs them before they are stored) and pictures over 512 KiB.
 
