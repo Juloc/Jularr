@@ -61,6 +61,8 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 - `PUT /queue` starts one from `albumWorkId` (its songs with a file) or `workUnitIds`, with `startWorkUnitId`, `shuffle`, `source`. `POST /queue/items` adds (`next` or at the end), `PUT /queue/items/{itemId}` moves before `beforeItemId`, `DELETE` takes out, `DELETE /queue` empties.
 - `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins.
 - `GET /albums/{workId}/songs`: every song, with or without a file. `GET /recent?page=&pageSize=`: albums played, latest first.
+- A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
+- A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 

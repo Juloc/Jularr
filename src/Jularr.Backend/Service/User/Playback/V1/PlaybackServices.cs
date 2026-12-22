@@ -42,7 +42,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     unit."Number" AS "UnitNumber",
                     parent."Number" AS "ParentUnitNumber",
                     unit."Title" AS "UnitTitle",
-                    progress."PositionMs" AS "ResumePositionMs",
+                    -- A song starts at its beginning.
+                    CASE WHEN work."MediaTypeId" <> 6 THEN progress."PositionMs" END AS "ResumePositionMs",
                     (
                         SELECT
                             other."Id"
@@ -336,7 +337,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         mount."WakeBroadcastAddress",
                         mount."WakeOnDemand",
                         file."DurationMs",
-                        progress."PositionMs" AS "ResumePositionMs",
+                        -- A song starts at its beginning unless the player asks for a place.
+                        CASE WHEN EXISTS (SELECT 1 FROM "Works" AS music WHERE music."Id" = asset."WorkId" AND music."MediaTypeId" = 6) THEN @PositionMs ELSE progress."PositionMs" END AS "ResumePositionMs",
                         file."BitRate",
                         COALESCE((
                             SELECT
@@ -369,6 +371,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     LIMIT 1;
                     """;
                 sql.Parameters.Add(lookup);
+                sql.Parameters.Add(new PlaybackStartPlaceData(Data.PositionMs));
                 sql.Parameters.Add(new PlaybackFileChoiceData(partIndex < 0 ? null : parts[partIndex].StoredFileId));
                 var source = await ctx.ReadSql.ReadOptionalAsync<PlaybackSourceData>(sql, ct) ?? throw new KeyNotFoundException("No playable file is available.");
                 if (Data.PartNumber is not null && partIndex < 0)
