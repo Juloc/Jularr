@@ -105,6 +105,22 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Save_WithoutAHash_IsNotTakenByItsName_WhileItsOwnFileIsThere()
+        {
+            await using var games = await Games.StartAsync();
+            File.WriteAllBytes(games.PathOf("Second.sfc"), Encoding.ASCII.GetBytes("another cartridge"));
+            await games.ScanAsync();
+            var asset = await games.AssetAsync("eq.sfc");
+            await games.SaveAsync(asset, Memory);
+            await games.Host.Fixture.RunSqlAsync("UPDATE \"GameSaves\" SET \"RomSha1\" = NULL, \"WorkId\" = NULL, \"FileName\" = 'Second.sfc'");
+
+            var second = await games.AssetAsync("Second.sfc");
+            await games.AssertNoSaveAsync(second);
+            await games.Host.Fixture.RunSqlAsync("UPDATE \"StoredFiles\" SET \"MissingSince\" = now() WHERE \"MediaAssetId\" = " + asset);
+            CollectionAssert.AreEqual(Memory, await games.ReadSaveAsync(second));
+        }
+
+        [TestMethod]
         public async Task Save_WithoutAHash_TheSameNameInAnotherGame_GetsNothing()
         {
             await using var games = await Games.StartAsync();

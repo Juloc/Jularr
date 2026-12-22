@@ -7,7 +7,8 @@ namespace Jularr.Backend.Logic.Playback
     internal static class GamePlayLogic
     {
         // The one rule for which of the profile's saves belongs to an asset, read by reading and writing: the save linked to it, else one of the
-        // same platform and ROM hash, else one of the same platform and file name whose hash or the file's is unknown and whose game is this one or gone.
+        // same platform and ROM hash, else one of the same platform and file name whose hash or the file's is unknown, whose game is this one or gone
+        // and whose own file is gone.
         // Gives "target" (the asset the profile sees, with its served file) and "fitting" (the save, if any).
         internal const string SaveOfAsset =
             """
@@ -53,7 +54,9 @@ namespace Jularr.Backend.Logic.Playback
                                 AND (candidate."RomSha1" = target."Sha1"
                                     OR ((candidate."RomSha1" IS NULL OR target."Sha1" IS NULL)
                                         AND lower(candidate."FileName") = lower(target."FileName")
-                                        AND (candidate."WorkId" IS NULL OR candidate."WorkId" = target."WorkId")))))
+                                        AND (candidate."WorkId" IS NULL OR candidate."WorkId" = target."WorkId")
+                                        AND NOT EXISTS (
+                                            SELECT 1 FROM "StoredFiles" AS own WHERE own."MediaAssetId" = candidate."MediaAssetId" AND own."MissingSince" IS NULL)))))
                 ORDER BY
                     CASE
                         WHEN candidate."MediaAssetId" = target."MediaAssetId" THEN 1
