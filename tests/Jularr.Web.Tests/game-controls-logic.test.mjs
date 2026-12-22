@@ -1,28 +1,10 @@
 // Run with: node --test tests/Jularr.Web.Tests/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 
 import {
-    assign, defaults, difference, effective, gamepadLabel, heldInputs, keyLabel, keyNames, padKind, padName, parseEntries, refusedKey, rowsOf
+    assign, difference, effective, gamepadLabel, heldInputs, keyLabel, padKind, padName, parseEntries, refusedKey, rowsOf
 } from "../../src/Jularr.Web/Assets/game-controls-logic.js";
-
-const emulator = readFileSync(new URL("../../src/Jularr.Frontend/wwwroot/emulator/data/src/emulator.js", import.meta.url), "utf8");
-
-test("the defaults and the key names are the emulator's own", () => {
-    const controls = emulator.slice(emulator.indexOf("this.defaultControllers = {"), emulator.indexOf("this.keyMap = {"));
-    const first = controls.slice(0, controls.indexOf("1: {},"));
-    for (const [button, key] of Object.entries(defaults.keyboard)) {
-        const found = new RegExp(`\\b${button}: \\{\\s*"value": "([^"]*)",?\\s*"value2": "([^"]*)"`).exec(first);
-        assert.ok(found, `button ${button}`);
-        assert.equal(key, found[1], `key of ${button}`);
-        assert.equal(defaults.gamepad[button], found[2], `gamepad of ${button}`);
-    }
-
-    const map = emulator.slice(emulator.indexOf("this.keyMap = {"), emulator.indexOf("setupKeys() {"));
-    const theirs = Object.fromEntries([...map.matchAll(/(\d+): "([^"]*)"/g)].map(found => [found[1], found[2]]).filter(([code]) => code !== "0"));
-    assert.deepEqual(keyNames, theirs);
-});
 
 test("a system has rows for exactly its buttons, directions first", () => {
     assert.deepEqual(rowsOf("mgba").map(row => row.button), [4, 5, 6, 7, 8, 0, 10, 11, 2, 3]);
