@@ -41,6 +41,9 @@ public sealed class CoverEndpointsTests : IDisposable
         return await client.SendAsync(request);
     }
 
+    // the header's directives in a fixed order: the client lists them in its own
+    private static string[] Directives(HttpResponseMessage response) => [.. response.Headers.CacheControl!.ToString().Split(', ').Order(StringComparer.Ordinal)];
+
     [Fact]
     public async Task AnonymousIsRefusedOnBothCoverAddresses()
     {
@@ -66,12 +69,12 @@ public sealed class CoverEndpointsTests : IDisposable
         Assert.Equal("image/jpeg", versioned.Content.Headers.ContentType?.MediaType);
         Assert.Equal([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4], await versioned.Content.ReadAsByteArrayAsync());
         Assert.StartsWith("\"ab12cdo", versioned.Headers.ETag?.Tag);
-        Assert.Equal("private,max-age=31536000,immutable", versioned.Headers.CacheControl?.ToString().Replace(", ", ","));
+        Assert.Equal(["immutable", "max-age=31536000", "private"], Directives(versioned));
         // an address without the version is revalidated, not kept for good
         using var plain = await GetAsync(app, "/api/v1/covers/701/poster", member);
         Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
         Assert.Equal(versioned.Headers.ETag, plain.Headers.ETag);
-        Assert.Equal("private,no-cache", plain.Headers.CacheControl?.ToString().Replace(", ", ","));
+        Assert.Equal(["no-cache", "private"], Directives(plain));
         await app.StopAsync();
     }
 
