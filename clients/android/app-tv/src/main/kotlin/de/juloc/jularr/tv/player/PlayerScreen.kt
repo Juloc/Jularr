@@ -35,6 +35,8 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.tv.material3.Text
@@ -94,7 +96,6 @@ internal fun PlayerScreen(
     restarting: Boolean,
     speeds: List<Float>,
     defaultSpeed: Float,
-    preferredAudioLanguage: String?,
     host: PlayerHost,
     companionVisible: Boolean = false,
     onCloseCompanion: () -> Unit = {},
@@ -120,14 +121,15 @@ internal fun PlayerScreen(
     var videoHeight by remember { mutableIntStateOf(player.player.videoSize.height) }
     var countdown by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(player, defaultSpeed, preferredAudioLanguage) {
+    LaunchedEffect(player, defaultSpeed) {
         val wanted = defaultSpeed.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
         player.player.setPlaybackParameters(PlaybackParameters(wanted))
         speed = wanted
-        val tracks = player.player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-        preferredAudioLanguage?.takeIf { it.isNotBlank() }?.let { tracks.setPreferredAudioLanguage(it) }
-        player.player.trackSelectionParameters = tracks.build()
     }
+    // The server's session names the sound track. A file that carries several is switched to it here.
+    val audioKeys = panelData.tracks.filter { it.isAudio }.map { it.key }
+    val audio by rememberUpdatedState(audioKeys to panelData.selectedAudio)
+    LaunchedEffect(player, audio) { selectAudio(player.player, audio.first, audio.second) }
 
     DisposableEffect(player) {
         fun read() {
@@ -165,6 +167,8 @@ internal fun PlayerScreen(
                 durationMs = player.player.duration.takeIf { it > 0 } ?: durationMs
                 currentHost.position(positionMs, durationMs)
             }
+
+            override fun onTracksChanged(tracks: Tracks) = selectAudio(player.player, audio.first, audio.second)
 
             override fun onPlayerError(error: PlaybackException) {
                 val format = (error as? ExoPlaybackException)?.rendererFormat
@@ -412,4 +416,15 @@ internal fun PlayerScreen(
             Box(Modifier.align(Alignment.Center)) { overlay() }
         }
     }
+}
+
+@OptIn(UnstableApi::class)
+private fun selectAudio(player: Player, serverKeys: List<String>, chosen: String?) {
+    val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+    PlayerLogic.audioGroup(serverKeys, chosen, groups.size)?.let {
+        builder.addOverride(TrackSelectionOverride(groups[it].mediaTrackGroup, 0))
+    }
+    val wanted = builder.build()
+    if (wanted != player.trackSelectionParameters) player.trackSelectionParameters = wanted
 }

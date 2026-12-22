@@ -231,6 +231,7 @@ internal fun TvV1PlaybackHost(
             companionInvitation = null
             companionError = null
             plan = current
+            current.audioStreamIndex?.let { selectedAudioKey = "s$it" }
             sync.started(current.audioOffsetMs, current.audioTempo)
             if (audioSync != null && !sync.remember) forgetSync(api, mediaAssetId)
             val startAt = restartAt?.first ?: current.resumePositionMs
@@ -239,7 +240,7 @@ internal fun TvV1PlaybackHost(
             player.open(
                 uri = uri,
                 startPositionMs = startAt,
-                playWhenReady = onScreen() && restartAt?.second ?: true,
+                playWhenReady = onScreen() && (restartAt?.second ?: true),
                 requestHeaders = mapOf("Authorization" to "Bearer $credential"),
                 metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
                 subtitleConfigurations = selectedSubtitleConfig?.let(::listOf).orEmpty(),
@@ -921,7 +922,6 @@ internal fun TvV1PlaybackHost(
                 restarting = loading || plan == null,
                 speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f),
                 defaultSpeed = playbackPreferences?.speed?.toFloat() ?: 1f,
-                preferredAudioLanguage = playbackPreferences?.audioLanguage,
                 host = host,
                 companionVisible = companionVisible,
                 onCloseCompanion = { companionVisible = false },
