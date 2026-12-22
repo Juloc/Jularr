@@ -302,11 +302,9 @@ namespace Jularr.Backend.Tests
             using var off = await host.SendAsync(HttpMethod.Get, Route);
             Assert.AreEqual(HttpStatusCode.Forbidden, off.StatusCode);
 
-            // The account part also needs the progress sync: AniList alone offers no account.
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'AniList'");
-            using var withoutSync = await host.SendAsync(HttpMethod.Get, Route);
-            Assert.AreEqual(HttpStatusCode.Forbidden, withoutSync.StatusCode);
-            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('ProgressSync', 'AniList', 'Library')");
+            // The AniList module with the library is enough: the progress sync of Jellyfin and Emby stays off and is not needed.
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" IN ('AniList', 'Library')");
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'ProgressSync'");
             var unset = await ReadAsync(host);
             Assert.IsFalse(unset.IsConfigured);
             Assert.IsNull(unset.AuthorizationUrl);
@@ -338,7 +336,7 @@ namespace Jularr.Backend.Tests
             using var connected = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
             Assert.AreEqual(HttpStatusCode.OK, connected.StatusCode, await connected.Content.ReadAsStringAsync());
             var account = await ReadAsync(host);
-            Assert.AreEqual((true, "Fan", false), (account.IsConnected, account.ViewerName, account.IsPushEnabled));
+            Assert.AreEqual((true, "Fan", true), (account.IsConnected, account.ViewerName, account.IsPushEnabled), "Sending is on from the connection on.");
             using var raw = await host.SendAsync(HttpMethod.Get, Route);
             var body = await raw.Content.ReadAsStringAsync();
             Assert.IsFalse(body.Contains(FakeAniList.Token, StringComparison.Ordinal) || body.Contains(FakeAniList.Secret, StringComparison.Ordinal));
@@ -441,11 +439,11 @@ namespace Jularr.Backend.Tests
                 Assert.IsNull(reconnected.FailureCode);
                 Assert.IsTrue(reconnected.IsPushEnabled, "The same AniList user keeps its choice.");
 
-                // Another AniList user starts over without sending; the list of the first is gone.
+                // Another AniList user starts over, sending from now on; the list of the first is gone.
                 anilist.ViewerId = 77;
                 using var other = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
                 Assert.AreEqual(HttpStatusCode.OK, other.StatusCode, await other.Content.ReadAsStringAsync());
-                Assert.IsFalse((await ReadAsync(host)).IsPushEnabled);
+                Assert.IsTrue((await ReadAsync(host)).IsPushEnabled);
                 Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AniListEntries\""));
 
                 // Disconnecting removes the connection and the list; progress in Jularr stays.
