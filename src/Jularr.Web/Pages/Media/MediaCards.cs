@@ -10,7 +10,7 @@ using Jularr.Backend.Data.User.Library.V1;
 namespace Jularr.Web.Pages;
 
 /// <summary>
-/// The one place that turns Jularr's title data (<see cref="LibraryItemV1"/>, <see cref="ContinueItemV1"/>) into the media parts of the base (<see cref="MediaCard"/>, <see cref="MediaItem"/>), so Discover, Library, Favorites, Calendar and the details
+/// The one place that turns Jularr's title data (<see cref="LibraryItemV1"/>, <see cref="ContinueItemV1"/>, the titles of the Discover lists) into the media parts of the base (<see cref="MediaCard"/>, <see cref="MediaItem"/>), so Discover, Library, Favorites, Calendar and the details
 /// map a card the same way: the cover address (the page's CSP allows only its own address), the availability tag, the person's own language flags, the line over a started title and the addresses. It builds no action: the heart is a part the caller gives.
 /// </summary>
 public static class MediaCards
@@ -204,6 +204,57 @@ public static class MediaCards
             Progress = started ? Math.Clamp(x.ProgressPercent, 0, 100) : null,
             ProgressText = started && x.PlayAssetTypeId is { } asset ? ContinueText(texts, asset, x.PlayUnitTypeId, x.PlayUnitNumber, x.PlayParentUnitNumber, x.PositionMs ?? 0, x.DurationMs, x.Progression) : null,
             Heart = heart,
+        };
+    }
+
+    /// <summary>A card of a film or series of a Discover list; <paramref name="state"/> is what the library holds of it, null for nothing.</summary>
+    public static MediaCard Card(DiscoverItemV1 x, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state, int? rank = null) =>
+        Listed(x.Title, x.ReleaseYear, x.PosterUrl, x.MediaTypeId, null, x.MediaStateTypeId, state, texts, mixed, detailsHref, rank);
+
+    /// <summary>The same for a title of another catalog (anime, manga, books, music, games), whose data does not say its type.</summary>
+    public static MediaCard Card(DiscoverCatalogItemV1 x, MediaType type, MediaSubtype? subtype, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state, int? rank = null) =>
+        Listed(x.Title, x.ReleaseYear, x.PosterUrl, type, subtype, x.MediaStateTypeId, state, texts, mixed, detailsHref, rank);
+
+    public static MediaItem Item(DiscoverItemV1 x, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state, int? rank = null) =>
+        ListedItem(x.Title, x.ReleaseYear, x.PosterUrl, x.MediaTypeId, null, x.MediaStateTypeId, x.Rating, state, texts, mixed, detailsHref, rank);
+
+    public static MediaItem Item(DiscoverCatalogItemV1 x, MediaType type, MediaSubtype? subtype, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state, int? rank = null) =>
+        ListedItem(x.Title, x.ReleaseYear, x.PosterUrl, type, subtype, x.MediaStateTypeId, x.Rating, state, texts, mixed, detailsHref, rank);
+
+    /// <summary>A title found by Discover's search.</summary>
+    public static MediaCard Card(DiscoverSuggestionV1 x, MediaType type, MediaSubtype? subtype, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state) =>
+        Listed(x.Title, x.ReleaseYear, x.PosterUrl, type, subtype, x.MediaStateTypeId ?? MediaStateType.NotRequested, state, texts, mixed, detailsHref, null);
+
+    public static MediaItem Item(DiscoverSuggestionV1 x, MediaType type, MediaSubtype? subtype, TextSet texts, bool mixed, string detailsHref, WorkAvailabilityStateV1? state) =>
+        ListedItem(x.Title, x.ReleaseYear, x.PosterUrl, type, subtype, x.MediaStateTypeId ?? MediaStateType.NotRequested, x.Rating, state, texts, mixed, detailsHref, null);
+
+    /// <summary>A started title as a list item, with the same line and share as its card.</summary>
+    public static MediaItem Item(ContinueItemV1 x, TextSet texts, bool mixed, string detailsHref) => new(x.Title, detailsHref)
+    {
+        Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+        Progress = ContinuePercent(x), ProgressText = ContinueText(x, texts),
+    };
+
+    private static MediaCard Listed(string title, int? year, string? poster, MediaType type, MediaSubtype? subtype, MediaStateType requestState, WorkAvailabilityStateV1? state, TextSet texts,
+        bool mixed, string detailsHref, int? rank)
+    {
+        var (availability, percent, count) = Availability(state?.AvailabilityStateId ?? MediaAvailabilityState.Missing, requestState, state?.AvailableUnits ?? 0, state?.MonitoredUnits ?? 0);
+        return new MediaCard(title, detailsHref)
+        {
+            Image = Image(poster, PosterWidth), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
+            Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count,
+        };
+    }
+
+    private static MediaItem ListedItem(string title, int? year, string? poster, MediaType type, MediaSubtype? subtype, MediaStateType requestState, decimal? rating,
+        WorkAvailabilityStateV1? state, TextSet texts, bool mixed, string detailsHref, int? rank)
+    {
+        var (availability, percent, count) = Availability(state?.AvailabilityStateId ?? MediaAvailabilityState.Missing, requestState, state?.AvailableUnits ?? 0, state?.MonitoredUnits ?? 0);
+        return new MediaItem(title, detailsHref)
+        {
+            Image = Image(poster, PosterWidth), Kind = KindWord(texts, type, subtype), KindIcon = KindIcon(type), KindAsIcon = mixed, Year = Year(year), Rank = rank,
+            Rating = rating is > 0 and { } value ? value.ToString("0.0", CultureInfo.InvariantCulture) : null,
+            Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count,
         };
     }
 }
