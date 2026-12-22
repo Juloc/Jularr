@@ -103,13 +103,17 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
   The TV side menu comes from `/api/v1/tv/menu` (`ReadTvMenuV1`): an entry whose module is off or whose permission is missing is left out. The app always keeps home and settings. It also puts the Library before Favorites (the server names no Library entry yet) and draws the profiles entry as the account circle at the foot.
   The TV's look (dark or light, accent, reduced motion) is chosen on the TV itself and kept there (`settings/ThemeChoice.kt`); all colours come from `TvTheme.kt`, where the accent is the scheme's inverse pair. The player is always dark. `/api/v1/tv/look` stays for older apps.
   Raise `ReadTvAppV1.MinimumVersion` when the server sends something older TV apps cannot show: they then show "update needed" on their home.
-- Covers keep only their widths (`CoverPaths.Widths`): the downloaded original leaves once every width is made, to keep the data volume small; a browser without the stored format gets a copy made from the width itself.
+- Covers keep only their widths (`CoverPaths.Widths`): the downloaded original leaves once every width is made, to keep the data volume small; a browser without the stored format (JPEG XL: Edge, older browsers) gets a copy
+  made once from the width itself and kept in the cache of external images, bounded by the Owner's days and size. What Discover shows first is made ready by the job `covers`
+  (`PrepareDiscoverCoversV1`), so nobody waits for a download or an encoder there.
 - Trickplay sheets exist only for videos played within `GenerateTrickplayV1.KeepDays` (90); the job removes the others first, to keep the data volume small.
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.
 - Personal rankings such as "For you" are precomputed: a background job (`RefreshDiscoverTasteV1`, job `discoverTaste`) stores them (`ProfileTaste*`), the request only
   reads the stored rows, and the job's own query is bounded (`ExternalWorkLogic.TasteCandidates`). Never rank or sort a catalog inside a request.
+- A page's reads that need nothing of each other run together (`Task.WhenAll`; every service call has its own connection). A statement keeps one text for one shape: the web lane
+  prepares it, and a value written into the text would be planned anew each time.
 - Speed budget: a page answers in 0.03 s server time, a part loaded afterwards in 0.1 s. A part that cannot is a `DeferredSection` (skeleton of
   fixed height, loaded right after the page); a click always answers at once, and a page slower than 0.1 s shows the wait bar and a skeleton.
 

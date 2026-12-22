@@ -34,21 +34,35 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
         {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return null; }
-            try { profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct); }
-            catch (SecurityException) { /* no right to the profile: no language flags */ }
-            try
+            // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
+            await Task.WhenAll(ReadLanguagesAsync(), ReadTitlesAsync());
+
+            async Task ReadLanguagesAsync()
             {
-                MediaType[]? types = query.Kind?.Type is { } type ? [type] : null;
-                MediaSubtype[]? subtypes = query.Kind?.Subtype is { } subtype ? [subtype] : null;
-                var f = query.Filter;
-                var parameters = new ReadLibraryParametersV1(types, query.Search.Length > 0 ? query.Search : null, query.Sort, query.Number, MediaListQuery.PageSize, subtypes, f.YearFrom, f.YearTo,
-                    f.AvailabilityTypeIds, f.ProgressStateId, f.Genres, f.Sound, f.Subtitles, f.MinimumRating, f.NotGenres, includeDetails: query.List);
-                items = (await read.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(parameters, c.Ct)).Items;
-                // the choices are those of the medium, not narrowed by what is chosen already
-                if (options is not null) choices = await options.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes, availabilityTypeIds: f.AvailabilityTypeIds), c.Ct);
-                if (continueReader is not null) started = [.. await continueReader.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), c.Ct)];
+                try { profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct); }
+                catch (SecurityException) { /* no right to the profile: no language flags */ }
             }
-            catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
+
+            async Task ReadTitlesAsync()
+            {
+                try
+                {
+                    MediaType[]? types = query.Kind?.Type is { } type ? [type] : null;
+                    MediaSubtype[]? subtypes = query.Kind?.Subtype is { } subtype ? [subtype] : null;
+                    var f = query.Filter;
+                    var parameters = new ReadLibraryParametersV1(types, query.Search.Length > 0 ? query.Search : null, query.Sort, query.Number, MediaListQuery.PageSize, subtypes, f.YearFrom, f.YearTo,
+                        f.AvailabilityTypeIds, f.ProgressStateId, f.Genres, f.Sound, f.Subtitles, f.MinimumRating, f.NotGenres, includeDetails: query.List);
+                    var titles = read.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(parameters, c.Ct);
+                    // the choices are those of the medium, not narrowed by what is chosen already
+                    var choosing = options?.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes, availabilityTypeIds: f.AvailabilityTypeIds), c.Ct);
+                    var continuing = continueReader?.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), c.Ct);
+                    await Task.WhenAll(titles, choosing ?? Task.CompletedTask, continuing ?? Task.CompletedTask);
+                    items = (await titles).Items;
+                    if (choosing is not null) choices = await choosing;
+                    if (continuing is not null) started = [.. await continuing];
+                }
+                catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
+            }
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); return null; }

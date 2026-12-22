@@ -161,51 +161,77 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
-            try
-            {
-                var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
-                (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
-            }
-            catch (SecurityException) { /* no right to the profile: no language flags */ }
-            try
-            {
-                if (_query.IsGrid)
-                {
-                    var read = await ReadStoredAsync(_query.Grid(), c.Ct);
-                    _read = read.Count;
-                    _titles = _query.Cut(read);
-                }
-                else await ReadStartAsync(c.Ct);
-                await ReadChoicesAsync(c.Ct);
-            }
-            catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
+            // the reads need nothing of each other and each has its own connection, so the page waits for the slowest one and not for all of them in a row
+            await Task.WhenAll(ReadLanguagesAsync(id, c.Ct), ReadTitlesAsync(c.Ct));
         }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
     }
 
-    private async ValueTask<IReadOnlyList<DiscoverStoredItemV1>> ReadStoredAsync(ReadDiscoverStoredDataV1 data, CancellationToken ct) =>
+    private async Task ReadLanguagesAsync(long profileId, CancellationToken ct)
+    {
+        try
+        {
+            var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(profileId), ct);
+            (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+        }
+        catch (SecurityException) { /* no right to the profile: no language flags */ }
+    }
+
+    private async Task ReadTitlesAsync(CancellationToken ct)
+    {
+        try { await Task.WhenAll(_query.IsGrid ? ReadGridAsync(ct) : ReadStartAsync(ct), ReadChoicesAsync(ct)); }
+        catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
+    }
+
+    private async Task ReadGridAsync(CancellationToken ct)
+    {
+        var read = await ReadStoredAsync(_query.Grid(), ct);
+        _read = read.Count;
+        _titles = _query.Cut(read);
+    }
+
+    private async Task<IReadOnlyList<DiscoverStoredItemV1>> ReadStoredAsync(ReadDiscoverStoredDataV1 data, CancellationToken ct) =>
         (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(data, ct)).Items;
 
     // the filter's choices: the genres of the stored titles, and the languages of the library's (only its titles can match one)
-    private async ValueTask ReadChoicesAsync(CancellationToken ct)
+    private async Task ReadChoicesAsync(CancellationToken ct)
     {
         var kind = _query.Query.Kind;
-        var genres = await readGenres.ExecuteAsync<DiscoverStoredOptionsV1>(new ReadDiscoverStoredOptionsDataV1(_query.ScopesOf(false)), ct);
-        _genres = GenreWords.Order(_texts, GenreWords.Of(genres.GenreIds));
-        var languages = await readLanguages.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(kind?.Type is { } type ? [type] : null,
+        var readingGenres = readGenres.ExecuteAsync<DiscoverStoredOptionsV1>(new ReadDiscoverStoredOptionsDataV1(_query.ScopesOf(false)), ct);
+        var readingLanguages = readLanguages.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(kind?.Type is { } type ? [type] : null,
             mediaSubtypeIds: kind?.Subtype is { } subtype ? [subtype] : null), ct);
+        await Task.WhenAll(readingGenres, readingLanguages);
+        _genres = GenreWords.Order(_texts, GenreWords.Of((await readingGenres).GenreIds));
+        var languages = await readingLanguages;
         (_sound, _subtitles) = (languages.AudioLanguages, languages.SubtitleLanguages);
     }
 
-    private async ValueTask ReadStartAsync(CancellationToken ct)
+    private async Task ReadStartAsync(CancellationToken ct)
     {
         var kind = _query.Query.Kind;
+        MediaType[]? types = kind?.Type is { } type ? [type] : null;
+        MediaSubtype[]? subtypes = kind?.Subtype is { } subtype ? [subtype] : null;
+        var continuing = readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), ct);
+        var watchlist = readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes, includeDetails: _query.Query.List), ct);
+        var recent = readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes, includeDetails: _query.Query.List), ct);
+        await Task.WhenAll(ReadBannerAsync(ct), continuing, watchlist, recent);
+        _started = [.. (await continuing).Where(x => kind is null || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
+        _watchlist = (await watchlist).Items;
+        _recent = (await recent).Items;
+    }
+
+    // the trending titles and the banner
+    private async Task ReadBannerAsync(CancellationToken ct)
+    {
         var scopes = _query.ScopesOf(true);
-        _titles = await ReadStoredAsync(new ReadDiscoverStoredDataV1(scopes, DiscoverFeedType.Trending, includeDetails: true), ct);
+        var trending = ReadStoredAsync(new ReadDiscoverStoredDataV1(scopes, DiscoverFeedType.Trending, includeDetails: true), ct);
+        var fitting = readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(_query.Query.Kind is null ? DiscoverQuery.AllScopes : scopes), ct);
+        await Task.WhenAll(trending, fitting);
+        _titles = await trending;
 
         // the titles that fit the person lead the banner, else the trending ones; only a title with a backdrop is shown there
-        var taste = await readTaste.ExecuteAsync<BaseDataList<DiscoverTasteShelfV1>>(new ReadDiscoverTasteDataV1(kind is null ? DiscoverQuery.AllScopes : scopes), ct);
+        var taste = await fitting;
         var own = taste.Where(s => s.GenreId is null).SelectMany(s => s.Items.Where(x => MediaCards.Image(x.BackdropUrl) is not null).Take(Heroes).Select((x, at) => (At: at, x.WorkId)))
             .OrderBy(x => x.At).Select(x => x.WorkId).Distinct().Take(Heroes).ToArray();
         var known = _titles.ToDictionary(x => x.Id);
@@ -213,13 +239,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         if (missing.Length > 0)
             foreach (var x in await ReadStoredAsync(new ReadDiscoverStoredDataV1(includeDetails: true, workIds: missing), ct)) known[x.Id] = x;
         _hero = [.. own.Where(known.ContainsKey).Select(workId => known[workId]).Concat(_titles).Where(x => MediaCards.Image(x.BackdropUrl) is not null).DistinctBy(x => x.Id).Take(Heroes)];
-
-        MediaType[]? types = kind?.Type is { } type ? [type] : null;
-        MediaSubtype[]? subtypes = kind?.Subtype is { } subtype ? [subtype] : null;
-        _started = [.. (await readContinue.ExecuteAsync<BaseDataList<ContinueItemV1>>(new ReadContinueParametersV1(), ct)).Where(x => kind is null
-            || (kind.Type is { } t ? x.MediaTypeId == t && x.MediaSubtypeId is null : x.MediaSubtypeId == kind.Subtype))];
-        _watchlist = (await readWatchlist.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadWatchlistParametersV1(1, Top, types, subtypes, includeDetails: _query.Query.List), ct)).Items;
-        _recent = (await readLibrary.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(new ReadLibraryParametersV1(types, pageSize: Top, mediaSubtypeIds: subtypes, includeDetails: _query.Query.List), ct)).Items;
     }
 
     public override void Define(PageBody page)
@@ -380,19 +399,28 @@ public sealed class DiscoverRows(BaseSessionBridge bridge, ReadAuthenticationV1 
         {
             var who = await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct);
             if (who.ProfileId is not { } id) { c.Fail(Error.Forbidden("no_account")); return; }
-            try
+            await Task.WhenAll(ReadLanguagesAsync(), ReadTitlesAsync());
+
+            async Task ReadLanguagesAsync()
             {
-                var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
-                (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+                try
+                {
+                    var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
+                    (_first, _second) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+                }
+                catch (SecurityException) { /* no right to the profile: no language flags */ }
             }
-            catch (SecurityException) { /* no right to the profile: no language flags */ }
-            try
+
+            async Task ReadTitlesAsync()
             {
-                var read = (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(_query.Grid(), c.Ct)).Items;
-                _read = read.Count;
-                _titles = _query.Cut(read);
+                try
+                {
+                    var read = (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(_query.Grid(), c.Ct)).Items;
+                    _read = read.Count;
+                    _titles = _query.Cut(read);
+                }
+                catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
             }
-            catch (SecurityException) { /* the Library module is off or the right is missing: nothing comes */ }
         }
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
     }
