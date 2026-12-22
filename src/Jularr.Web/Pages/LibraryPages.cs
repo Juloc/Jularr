@@ -14,7 +14,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Libraries: the figures (libraries, files, unidentified, the last scan) and one row per library root (name, type, storage and folder, titles, files linking to <see cref="LibraryFilesPage"/> for that library, size, what needs attention, last scan)
-/// with Scan in the row's ⋮ (<see cref="LibraryScanPage"/>); while a scan runs the row says so. The scan also shows in Activity. Live progress and the result on the row are a later step. Adding a library stays on the old host (a link).
+/// with a Scan button in the row (<see cref="LibraryScanPage"/>); while a scan runs the row says so and has no button. A phone row shows the files, the size and what needs attention under the name. The scan also shows in Activity. Live progress and the result on the row are a later step. Adding a library stays on the old host (a link).
 /// The data comes from the backend's services (no SQL here), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>).
 /// </summary>
 // two trips: the mapped account, the overview
@@ -53,20 +53,24 @@ public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 
         Column<LibraryOverviewV1>[] columns =
         [
             new("library.col.name", static (ref Html h, LibraryOverviewV1 r) => h.Text(r.Name)),
-            new("library.col.type", static (ref Html h, LibraryOverviewV1 r) => Kind(ref h, r.MediaTypeId)) { From = ColumnFrom.M },
-            new("library.col.place", static (ref Html h, LibraryOverviewV1 r) => h.Text(r.StorageMountName + " / " + r.RelativePath)) { From = ColumnFrom.L },
-            new("library.col.titles", static (ref Html h, LibraryOverviewV1 r) => h.Text(Number(r.WorkCount))) { From = ColumnFrom.M },
+            new("library.col.type", static (ref Html h, LibraryOverviewV1 r) => Kind(ref h, r.MediaTypeId)) { From = ColumnFrom.M, PhoneHide = true },
+            new("library.col.place", static (ref Html h, LibraryOverviewV1 r) => h.Text(r.StorageMountName + " / " + r.RelativePath)) { From = ColumnFrom.L, PhoneHide = true },
+            new("library.col.titles", static (ref Html h, LibraryOverviewV1 r) => h.Text(Number(r.WorkCount))) { From = ColumnFrom.M, PhoneHide = true },
             new("library.col.files", static (ref Html h, LibraryOverviewV1 r) => { h.Open(Tag.A); h.Set(Attr.Href, LibraryFilesPage.Address(r.Id, "all", "", 1)); h.Text(Number(r.FileCount)); h.Close(Tag.A); }),
             new("library.col.size", static (ref Html h, LibraryOverviewV1 r) => h.Text(Fmt.Bytes(ref h, r.TotalBytes))) { From = ColumnFrom.M },
-            new("library.col.attention", static (ref Html h, LibraryOverviewV1 r) => Attention(ref h, r)) { From = ColumnFrom.L },
-            new("library.col.scanned", static (ref Html h, LibraryOverviewV1 r) => { if (r.LastScanAt is { } at) h.Ago(At(at)); else h.T("library.never"); }) { From = ColumnFrom.L },
+            new("library.col.attention", static (ref Html h, LibraryOverviewV1 r) => Attention(ref h, r)) { From = ColumnFrom.L, OwnLine = true },
+            new("library.col.scanned", static (ref Html h, LibraryOverviewV1 r) => { if (r.LastScanAt is { } at) h.Ago(At(at)); else h.T("library.never"); }) { From = ColumnFrom.L, PhoneHide = true },
             new("library.col.scan", static (ref Html h, LibraryOverviewV1 r) => { if (r.IsScanning) new StateChip("library.scanning").Write(ref h); }) { State = true },
         ];
-        // one ⋮ per row (ENTSCHEIDUNGEN 21.12.): Scan, off while a scan runs
+        // Scan stands in the row (the main action); while a scan runs the chip says so and there is no button
         page.Add(new Table<LibraryOverviewV1>(_roots, columns, "library.empty")
         {
             Explorer = true, Key = "libraries",
-            Actions = (ref Html h, LibraryOverviewV1 r) => new Menu("table.row_menu", r.IsScanning ? MenuItem.Post("library.scan", LibraryScanPage.Start + Number(r.Id), Ic.Refresh).Off() : MenuItem.Post("library.scan", LibraryScanPage.Start + Number(r.Id), Ic.Refresh, false, ("next", here))).Write(ref h),
+            Actions = (ref Html h, LibraryOverviewV1 r) =>
+            {
+                if (r.IsScanning) RowAction.Gap(ref h);
+                else RowAction.Post(ref h, LibraryScanPage.Start, Number(r.Id), "", "library.scan", Ic.Refresh, RowKind.Main, "do", "scan", here);
+            },
         });
     }
 
