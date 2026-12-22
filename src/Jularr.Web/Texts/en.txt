@@ -2363,3 +2363,4 @@ mylibrary.empty = Nothing here yet
 mylibrary.empty_text = Titles show here as soon as their files are there.
 mylibrary.none = No matches
 mylibrary.none_text = No title of the library matches this search.
+mylibrary.reset = Reset filters
