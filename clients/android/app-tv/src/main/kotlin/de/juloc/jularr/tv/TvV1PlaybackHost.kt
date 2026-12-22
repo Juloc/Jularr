@@ -110,7 +110,6 @@ internal fun TvV1PlaybackHost(
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
     var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
-    var closeFailed by remember(mediaAssetId) { mutableStateOf(false) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
@@ -152,6 +151,21 @@ internal fun TvV1PlaybackHost(
         }
     }
 
+    // Outlives the screen, so leaving never waits for the server.
+    fun saveInBackground(session: String, position: Long, duration: Long?, isEnded: Boolean, isCompleted: Boolean) =
+        TvPlaybackSaves.save(mediaAssetId) {
+            try {
+                api.update(session, position, duration, isEnded, isCompleted)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: AppApiException) {
+                // A revoked session must return to device pairing.
+                if (failure.statusCode == 401) onUnauthorized()
+            } catch (_: Exception) {
+                // The position of the last heartbeat stays.
+            }
+        }
+
     // HOME and standby leave the app without leaving the player: nothing may play or move on unseen.
     val owner = LocalLifecycleOwner.current
     fun onScreen() = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -159,19 +173,13 @@ internal fun TvV1PlaybackHost(
         player.player.pause()
         val current = plan
         if (current != null && started && !finishing) {
-            val position = player.player.currentPosition.coerceAtLeast(0L)
-            val duration = player.player.duration.takeIf { it > 0 } ?: current.durationMs
-            scope.launch {
-                try {
-                    api.update(current.playbackSessionId, position, duration, isEnded = false, isCompleted = false)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: AppApiException) {
-                    if (failure.statusCode == 401) onUnauthorized()
-                } catch (_: Exception) {
-                    // The next heartbeat or the way out saves again.
-                }
-            }
+            saveInBackground(
+                current.playbackSessionId,
+                player.player.currentPosition.coerceAtLeast(0L),
+                player.player.duration.takeIf { it > 0 } ?: current.durationMs,
+                isEnded = false,
+                isCompleted = false,
+            )
         }
     }
     DisposableEffect(owner) {
@@ -183,7 +191,6 @@ internal fun TvV1PlaybackHost(
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
-        closeFailed = false
         storageWakeMessage = null
         try {
             val oldPlan = plan
@@ -204,6 +211,8 @@ internal fun TvV1PlaybackHost(
             val audioSync = sync.request()
             // Back to the file's own sync, or not to be remembered: the server forgets what it kept for this file.
             if (audioSync != null && sync.shown.isNeutral) forgetSync(api, mediaAssetId)
+            // The same video may just have been left: its position must be on the server before it is read.
+            TvPlaybackSaves.await(mediaAssetId)
             TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
             val current = retryWhileStorageWaking(
                 start = {
@@ -265,11 +274,8 @@ internal fun TvV1PlaybackHost(
             }
             // A sync the server cannot play with must not come back with "retry".
             sync.discard()
-            // A plan that is still set means the old session could not be closed: offer leaving without saving.
-            closeFailed = plan != null
         } catch (failure: Exception) {
             error = PLAIN_PLAYBACK_ERROR
-            closeFailed = plan != null
         } finally {
             loading = false
         }
@@ -668,56 +674,18 @@ internal fun TvV1PlaybackHost(
         }
     }
 
-    fun completePlayback(
-        completed: Boolean,
-        navigateTo: TvV1PlaybackAssetInfo? = null,
-        leaveUnsavedIfCloseFails: Boolean = false,
-    ) {
+    fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
         if (finishing) return
         finishing = true
         val current = plan
         val finalPosition = player.player.currentPosition.coerceAtLeast(0L)
         val finalDuration = player.player.duration.takeIf { it > 0 } ?: durationMs
-        scope.launch {
-            if (current != null) {
-                try {
-                    api.update(
-                        current.playbackSessionId,
-                        finalPosition,
-                        finalDuration,
-                        isEnded = true,
-                        isCompleted = completed,
-                    )
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (failure: AppApiException) {
-                    // A revoked session must return to device pairing.
-                    if (failure.statusCode == 401) {
-                        onUnauthorized()
-                        return@launch
-                    }
-                    error = PLAIN_PLAYBACK_ERROR
-                    finishing = false
-                    closeFailed = true
-                    if (leaveUnsavedIfCloseFails) {
-                        player.player.stop()
-                        onExit()
-                    }
-                    return@launch
-                } catch (failure: Exception) {
-                    error = PLAIN_PLAYBACK_ERROR
-                    finishing = false
-                    closeFailed = true
-                    if (leaveUnsavedIfCloseFails) {
-                        player.player.stop()
-                        onExit()
-                    }
-                    return@launch
-                }
-            }
-            player.player.stop()
-            if (navigateTo != null) onNavigateAsset(navigateTo) else onExit()
+        player.player.pause()
+        player.player.stop()
+        if (current != null) {
+            saveInBackground(current.playbackSessionId, finalPosition, finalDuration, isEnded = true, isCompleted = completed)
         }
+        if (navigateTo != null) onNavigateAsset(navigateTo) else onExit()
     }
 
     fun savePlaybackPreferences(change: (TvV1PlaybackPreferencesUpdate) -> TvV1PlaybackPreferencesUpdate) {
@@ -839,11 +807,7 @@ internal fun TvV1PlaybackHost(
 
     // The loading and error pages are not the player: BACK there must never leave the app.
     BackHandler(enabled = error != null || !started) {
-        if (error != null) {
-            if (plan == null) onExit() else completePlayback(completed = false, leaveUnsavedIfCloseFails = true)
-        } else {
-            completePlayback(completed = false)
-        }
+        completePlayback(completed = false)
     }
 
     val seasonText = tvString(R.string.tv_player_season, NUMBER)
@@ -861,17 +825,7 @@ internal fun TvV1PlaybackHost(
                     onClick = { retry += 1 },
                     modifier = Modifier.focusRequester(firstButton),
                 ) { Text(tvString(R.string.tv_action_retry)) }
-                Button(onClick = {
-                    if (plan != null) completePlayback(completed = false) else onExit()
-                }) { Text(tvString(R.string.tv_action_back)) }
-                if (closeFailed) {
-                    Button(onClick = {
-                        // Explicit escape route when session close is blocked by a network error.
-                        // Do not mark the media completed or claim that progress was saved.
-                        player.player.stop()
-                        onExit()
-                    }) { Text(tvString(R.string.tv_playback_exit_unsaved)) }
-                }
+                Button(onClick = { completePlayback(completed = false) }) { Text(tvString(R.string.tv_action_back)) }
             }
         }
         !started -> TvCenteredPanel(

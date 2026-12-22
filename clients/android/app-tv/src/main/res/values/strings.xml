@@ -364,7 +364,6 @@
     <string name="tv_movie_version_none">No playable versions on this page.</string>
     <string name="tv_movie_version_loading">Loading more versions…</string>
     <string name="tv_movie_version_more">Load more versions</string>
-    <string name="tv_playback_exit_unsaved">Stop without saving</string>
     <string name="tv_playback_error_title">Playback failed</string>
     <string name="tv_playback_error_text">This title could not be played on this TV. Try again or go back.</string>
     <string name="tv_request_created">Request created. You can follow it under Requests.</string>
