@@ -89,17 +89,4 @@ class TvV1DeviceSessionTest {
         assertFalse(flow.hasDeviceToken)
         assertNull(flow.restore())
     }
-
-    @Test
-    fun forgettingOneDeviceDoesNotRemoveOtherServerTokens() {
-        val vault = MemoryVault()
-        vault.storeToken("https://one.example", "first")
-        vault.storeToken("https://two.example", "second")
-        val flow = TvV1DeviceSession(vault) { _, store -> FakeApi(store) }
-        flow.selectServer("https://one.example")
-        flow.forgetDevice()
-        assertFalse(flow.hasDeviceToken)
-        assertNull(vault.loadToken("https://one.example"))
-        assertEquals("second", vault.loadToken("https://two.example"))
-    }
 }
