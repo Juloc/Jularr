@@ -74,6 +74,7 @@ private struct DemoRootView: View {
         case .playerFailed: player(.failed)
         case .playerDisk: player(.waitingForDisk)
         case .playerSubtitles: player(.subtitles)
+        case .playerTwoSubtitles: player(.twoSubtitles)
         default: MainTabs()
         }
     }

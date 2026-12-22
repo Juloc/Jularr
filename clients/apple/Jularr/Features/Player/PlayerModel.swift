@@ -16,6 +16,7 @@ final class PlayerModel {
     let title: Title
     let source: any PlaybackSource
     let subtitles = SubtitleStream()
+    let secondSubtitles = SubtitleStream()
     let sheets = PreviewSheets()
 
     var state = State.loading
@@ -34,6 +35,22 @@ final class PlayerModel {
     var audioKey: String?
     var subtitleKey: String?
     var speed = 1.0
+    var secondSubtitleKey: String?
+    var quality = PictureQuality.automatic
+    var format: VideoFormat = VideoFormat.stored(in: .standard) {
+        didSet { format.store(in: .standard) }
+    }
+    var subtitleStyle: SubtitleStyle = SubtitleStyle.stored(in: .standard) {
+        didSet { subtitleStyle.store(in: .standard) }
+    }
+    /// What the viewer set for this file's sound; nil leaves it to the server.
+    var syncChoice: AudioSync?
+    /// What the running session applies.
+    var appliedSync = AudioSync()
+    var sessionID: String?
+    var facts: PlaybackFacts?
+    /// Held down: twice as fast until let go.
+    var isHolding = false
     var ended = false
     var cardDismissed = false
     var countdown: Double?
@@ -41,6 +58,14 @@ final class PlayerModel {
     var isDone = false
 
     @ObservationIgnored let sessions: PlaybackSessions
+    @ObservationIgnored let nowPlaying = NowPlaying()
+    /// The restart that waits for the last touch.
+    @ObservationIgnored var restart: Task<Void, Never>?
+    /// The last save on its way; the next one waits for it.
+    @ObservationIgnored var saving: Task<Void, Never>?
+    /// Subtitle tracks whose timing is not saved yet.
+    @ObservationIgnored var shiftedKeys: Set<String> = []
+    @ObservationIgnored var shiftSave: Task<Void, Never>?
     @ObservationIgnored let onClosed: @MainActor () async -> Void
     @ObservationIgnored let onUnauthorized: @MainActor () -> Void
     @ObservationIgnored var audioStreamIndex: Int?
@@ -90,16 +115,39 @@ final class PlayerModel {
             positionMs: positionMs, dismissed: cardDismissed)
     }
 
+    /// The episode that plays, else where the viewer stopped, else the year.
+    var line: String {
+        if let item, let season = item.season, let episode = item.episode {
+            return Texts.episodeLine(item, season: season, episode: episode)
+        }
+        if let label = title.resume?.label, !label.isEmpty { return label }
+        return title.year.map { String($0) } ?? ""
+    }
+
     // MARK: Viewer
 
     func toggle() {
-        if state == .paused {
-            if ended { seek(to: 0) }
-            wantsPlay = true
-            player.play()
-        } else {
-            wantsPlay = false
-            player.pause()
+        if state == .paused { play() } else { pause() }
+    }
+
+    func play() {
+        if ended { seek(to: 0) }
+        wantsPlay = true
+        player.play()
+    }
+
+    func pause() {
+        wantsPlay = false
+        player.pause()
+    }
+
+    func holdFast(_ hold: Bool) {
+        guard hold != isHolding, !hold || state == .playing else { return }
+        isHolding = hold
+        if hold {
+            player.rate = 2
+        } else if state == .playing || state == .buffering {
+            player.rate = Float(speed)
         }
     }
 
@@ -135,21 +183,6 @@ final class PlayerModel {
         audioKey = key
         audioStreamIndex = index
         Task { await open(at: position > 0 ? position : nil) }
-    }
-
-    func chooseSubtitle(_ key: String?) {
-        guard key != subtitleKey, let assetID else { return }
-        subtitleKey = key
-        subtitles.show(tracks.subtitles.first { $0.key == key }, of: assetID, from: source, atMs: positionMs)
-        let source = source
-        let second = tracks.subtitles.first { $0.isSecond && $0.key != key }?.key
-        Task { try? await source.chooseSubtitle(assetID, key: key, second: second) }
-    }
-
-    func chooseSpeed(_ value: Double) {
-        speed = value
-        player.defaultRate = Float(value)
-        if state == .playing { player.rate = Float(value) }
     }
 
     func cancelNext() {

@@ -12,6 +12,10 @@ struct PlayerView: View {
     @State private var dragging = false
     /// Counts the viewer's touches, so the controls stay while they are used.
     @State private var touches = 0
+    @State private var settingsShown = false
+    /// The app was in the background, so the small window may be open.
+    @State private var wasAway = false
+    @Environment(\.imageStore) private var pictures
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var height
@@ -26,12 +30,14 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoLayer(player: model.player, pictureInPicture: pictureInPicture)
+            VideoLayer(player: model.player, pictureInPicture: pictureInPicture, format: model.format)
                 .ignoresSafeArea()
-                .onTapGesture { controlsShown.toggle() }
+            TouchLayer(model: model, toggleControls: { controlsShown.toggle() }, close: { dismiss() })
             if shown { Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false) }
-            if let text = model.subtitles.text(atMs: model.positionMs) {
-                SubtitleOverlay(text: text)
+            let first = model.subtitles.text(atMs: model.positionMs)
+            let second = model.secondSubtitles.text(atMs: model.positionMs)
+            if first != nil || second != nil {
+                SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, !shown ? 24 : height == .compact ? 90 : 130)
             }
@@ -48,17 +54,33 @@ struct PlayerView: View {
         .tint(.white)
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
-        .onAppear { model.start() }
+        .onAppear { model.start(pictures: pictures) }
         .onDisappear { model.close() }
         .onChange(of: model.isDone) { if model.isDone { dismiss() } }
-        .onChange(of: scenePhase) { if scenePhase == .background { model.leave() } }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background {
+                wasAway = true
+                model.leave()
+            } else if scenePhase == .active, wasAway {
+                wasAway = false
+                pictureInPicture.stop()
+            }
+        }
         // Hidden after three seconds of playing without a touch.
         .task(id: [controlsShown ? 1 : 0, model.state == .playing ? 1 : 0, dragging ? 1 : 0, touches]) {
-            guard model.source.autoHidesControls, controlsShown, model.state == .playing, !dragging else { return }
+            // With VoiceOver the controls stay, because a touch on the video cannot bring them back.
+            guard model.source.autoHidesControls, !UIAccessibility.isVoiceOverRunning,
+                  controlsShown, model.state == .playing, !dragging else { return }
             do {
                 try await Task.sleep(for: .seconds(3))
                 controlsShown = false
             } catch {}
+        }
+        .sheet(isPresented: $settingsShown) {
+            PlayerSettingsView(model: model)
+                .presentationDetents([.medium, .large])
+                .presentationSizing(.form)
+                .preferredColorScheme(.dark)
         }
     }
 
@@ -97,7 +119,7 @@ struct PlayerView: View {
             round(Texts.close, "xmark") { dismiss() }
             VStack(alignment: .leading) {
                 Text(model.title.name).font(.headline)
-                Text(verbatim: line).font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: model.line).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
             RoutePicker()
@@ -105,15 +127,6 @@ struct PlayerView: View {
                 .glassEffect(.regular.interactive(), in: Circle())
             round(Texts.pip, "pip.enter") { pictureInPicture.start() }
         }
-    }
-
-    /// The episode that plays, else where the viewer stopped, else the year.
-    private var line: String {
-        if let item = model.item, let season = item.season, let episode = item.episode {
-            return Texts.episodeLine(item, season: season, episode: episode)
-        }
-        if let label = model.title.resume?.label, !label.isEmpty { return label }
-        return model.title.year.map { String($0) } ?? ""
     }
 
     private var nextLine: String {
@@ -162,6 +175,7 @@ struct PlayerView: View {
                 HStack(spacing: 10) {
                     Text(verbatim: "\(clock(dragged ?? model.position)) / \(clock(model.duration))")
                         .font(.subheadline.monospacedDigit())
+                        .accessibilityIdentifier("player-time")
                     Spacer()
                     menus
                 }
@@ -197,7 +211,7 @@ struct PlayerView: View {
             if !model.chapters.isEmpty { chapterMenu }
             if model.tracks.audio.count > 1 { audioMenu }
             if !model.tracks.subtitles.isEmpty { subtitleMenu }
-            speedMenu
+            settingsButton
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
@@ -235,14 +249,11 @@ struct PlayerView: View {
         } label: { symbol(Texts.subtitles, "captions.bubble") }
     }
 
-    private var speedMenu: some View {
-        let usual = [0.5, 1.0, 1.25, 1.5, 2.0]
-        let speeds = usual.contains(model.speed) ? usual : (usual + [model.speed]).sorted()
-        return Menu {
-            Picker(Texts.speed, selection: Binding(get: { model.speed }, set: { model.chooseSpeed($0) })) {
-                ForEach(speeds, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
-            }
-        } label: { symbol(Texts.speed, "speedometer") }
+    private var settingsButton: some View {
+        Button {
+            settingsShown = true
+        } label: { symbol(Texts.settings, "gearshape") }
+        .accessibilityIdentifier("player-settings")
     }
 
     /// The server's preview picture while scrubbing; without one only the time.

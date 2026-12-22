@@ -11,7 +11,7 @@ enum DemoScreen: String, Sendable {
     case watchlist, watchlistEmpty = "watchlist-empty"
     case search, searchHits = "search-hits", searchNothing = "search-nothing"
     case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
-    case playerDisk = "player-disk", playerSubtitles = "player-subtitles"
+    case playerDisk = "player-disk", playerSubtitles = "player-subtitles", playerTwoSubtitles = "player-two-subtitles"
 }
 
 struct DemoLaunch: Sendable {

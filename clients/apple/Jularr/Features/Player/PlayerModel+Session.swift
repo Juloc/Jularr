@@ -3,9 +3,17 @@ import UIKit
 
 /// Start, watching the player, recovery and the end.
 extension PlayerModel {
-    func start() {
+    func start(pictures: ImageStore) {
         guard ticker == nil, !closed else { return }
         countLoading()
+        nowPlaying.attach(self)
+        if let url = title.backdropURL {
+            Task { [weak self] in
+                if let image = await pictures.load(url, size: CGSize(width: 640, height: 360)), self?.closed == false {
+                    self?.nowPlaying.setPicture(image)
+                }
+            }
+        }
         let audio = AVAudioSession.sharedInstance()
         try? audio.setCategory(.playback, mode: .moviePlayback)
         try? audio.setActive(true)
@@ -62,13 +70,20 @@ extension PlayerModel {
         state = .loading
         let channels = StartRequest.channels(output: AVAudioSession.sharedInstance().maximumOutputNumberOfChannels)
         do {
-            let request = StartRequest(audioStreamIndex: audioStreamIndex, maxAudioChannels: channels)
+            let request = StartRequest(audioStreamIndex: audioStreamIndex, maxAudioChannels: channels, quality: quality.requested,
+                                       audioOffsetMs: syncChoice?.offsetMs, audioTempo: syncChoice?.tempo)
             let opened = try await sessions.open(asset, request) { attempt, maximum in
                 state = .waiting(attempt: attempt, maximum: maximum)
                 countLoaded()
             }
             guard let opened, number == openNumber, !closed else { return }
             attach(opened, at: seconds ?? Double(opened.plan.resumeMs) / 1000)
+        } catch APIError.server(_, "playback_conversion_unavailable"?)
+                    where number == openNumber && !closed && (syncChoice != nil || quality != .automatic) {
+            // A server that cannot convert plays the file without the viewer's sound shift and quality.
+            syncChoice = nil
+            quality = .automatic
+            await open(at: seconds)
         } catch {
             if number == openNumber, !closed { failed(error) }
         }
@@ -78,6 +93,9 @@ extension PlayerModel {
         state = .loading
         if let length = opened.plan.durationMs { duration = Double(length) / 1000 }
         if let index = opened.plan.audioStreamIndex { audioKey = "s\(index)" }
+        appliedSync = AudioSync(offsetMs: opened.plan.audioOffsetMs, tempo: opened.plan.audioTempo)
+        sessionID = opened.plan.sessionID
+        facts = nil
         startSecond = seconds
         seekSent = false
         player.replaceCurrentItem(with: AVPlayerItem(url: opened.url))
@@ -101,7 +119,7 @@ extension PlayerModel {
         item = newItem
         if let newPreferences {
             preferences = newPreferences
-            chooseSpeed(newPreferences.speed)
+            applySpeed(newPreferences.speed)
         }
         let newTracks = await foundTracks
         let newMarkers = await foundMarkers
@@ -116,6 +134,8 @@ extension PlayerModel {
         if let chosen = tracks.subtitles.first(where: \.isSelected) {
             subtitleKey = chosen.key
             subtitles.show(chosen, of: asset, from: source, atMs: positionMs)
+            secondSubtitleKey = SecondSubtitle.kept(tracks.subtitles.first(where: \.isSecond)?.key, first: chosen.key)
+            showSecond(of: asset)
         }
         if let next = newItem?.next {
             let following = try? await source.item(next)
@@ -166,6 +186,8 @@ extension PlayerModel {
         if before == .playing, state == .paused { report() }
         if hasStarted, ContinuousClock.now - lastReport >= PlaybackRules.reportEvery { report() }
         subtitles.follow(atMs: positionMs)
+        secondSubtitles.follow(atMs: positionMs)
+        publishNowPlaying()
         if state == .playing, settled,
            let found = PlaybackRules.marker(at: positionMs, in: markers, preferences), found.mode == .automatic,
            skipped.insert(found.marker.startMs).inserted {
@@ -268,6 +290,8 @@ extension PlayerModel {
     func goNext(fromCard: Bool) async {
         guard let next = item?.next, !closed else { return }
         let completed = PlaybackRules.isCompleted(ended: ended, nextFromCard: fromCard)
+        restart?.cancel()
+        flushShifts()
         // Cleared first, so the card cannot ask a second time.
         item = nil
         countdown = nil
@@ -282,10 +306,12 @@ extension PlayerModel {
         guard !closed else { return }
         (assetID, nextItem, audioKey, audioStreamIndex, subtitleKey) = (next, nil, nil, nil, nil)
         (tracks, markers, chapters, preview) = (PlaybackTracks(), [], [], .none)
+        (secondSubtitleKey, syncChoice, appliedSync, sessionID, facts) = (nil, nil, AudioSync(), nil, nil)
         (position, duration, ended, cardDismissed, wantsPlay) = (0, 0, false, false, true)
         budget = PlaybackRules.RestartBudget()
         skipped = []
         subtitles.show(nil, of: next, from: source, atMs: 0)
+        secondSubtitles.show(nil, of: next, from: source, atMs: 0)
         sheets.reset()
         await begin()
     }
@@ -295,11 +321,15 @@ extension PlayerModel {
         closed = true
         if hasStarted { sessions.update(positionMs: positionMs, durationMs: durationMs) }
         ticker?.cancel()
+        restart?.cancel()
+        flushShifts()
+        nowPlaying.detach()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
         player.pause()
         player.replaceCurrentItem(with: nil)
         subtitles.show(nil, of: 0, from: source, atMs: 0)
+        secondSubtitles.show(nil, of: 0, from: source, atMs: 0)
         UIApplication.shared.isIdleTimerDisabled = false
         countLoaded()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)

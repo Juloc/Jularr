@@ -1,19 +1,46 @@
 import SwiftUI
 
-/// Our own subtitle lines; they are not part of the small window or AirPlay.
+/// Our own subtitle lines; they are not part of the small window or AirPlay. A second language stands above, smaller.
 struct SubtitleOverlay: View {
-    let text: String
+    let first: String?
+    let second: String?
+    let style: SubtitleStyle
 
     var body: some View {
+        VStack(spacing: 4) {
+            if let second { line(second, secondFont).accessibilityIdentifier("subtitles-second") }
+            if let first { line(first, firstFont).accessibilityIdentifier("subtitles") }
+        }
+        .padding(.horizontal, 24)
+        .allowsHitTesting(false)
+    }
+
+    private var firstFont: Font {
+        switch style.size {
+        case .small: .body
+        case .medium: .title3
+        case .large: .title
+        }
+    }
+
+    private var secondFont: Font {
+        switch style.size {
+        case .small: .footnote
+        case .medium: .subheadline
+        case .large: .title3
+        }
+    }
+
+    private func line(_ text: String, _ font: Font) -> some View {
         Text(verbatim: text)
-            .font(.title3.weight(.semibold))
+            .font(font.weight(.semibold))
+            .foregroundStyle(style.colour == .yellow ? Color.yellow : Color.white)
+            // Without a box the letters need an edge to stand out on a bright picture.
+            .shadow(color: style.background ? .clear : .black, radius: 2)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
-            .background(.black.opacity(0.55), in: Theme.rowShape)
-            .padding(.horizontal, 24)
-            .accessibilityIdentifier("subtitles")
-            .allowsHitTesting(false)
+            .background(.black.opacity(style.background ? 0.55 : 0), in: Theme.rowShape)
     }
 }
 
