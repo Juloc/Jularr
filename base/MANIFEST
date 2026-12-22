@@ -1,4 +1,4 @@
-f2a039dbc5683801c4f588db6f9db23c860e23fc8fcb8f9baf859c48e8b7311b  COMMIT
+b3e220135ccd9a7c71e4c4ebfe881901942fafeed245767e24075d9bbf73a582  COMMIT
 1f02bd9cc5eba9e93929d5fbb572d06eb1ed6544e9f6cfe8ef608e732d888530  GUIDE-CONTENTS.md
 8c120f70af84261cdce8e2c43038336872255daede1cf1f6c89f92e37a53cdb3  GUIDE.md
 adc0089d9732e3646b6af5fbce51ec346868419c08b523c5258f40e28b426f55  LESSONS.md
@@ -364,7 +364,7 @@ dea1bf4f67d293a06ee2446b1062c8636a40302634f52e895dac593da1be5e44  src/Base.Ui/Co
 5d1f68f2797a7a922d23a2af0e5b00f6ee2bf298354cb74bb5d5c51666a72957  src/Base.Ui/Components/Media/EpisodeCard.cs
 e573163ad1d4feeffbce676bcef0068cb3203d67fb31885e64187166234223c6  src/Base.Ui/Components/Media/HeroCarousel.cs
 3a44cf0f30d219ea6de9f7f50abca60de8ca3091b68ac12c64ca102b928e8126  src/Base.Ui/Components/Media/HeroCarousel.js
-88daf8477cb1af8fa051467ef1a4fe0721fd127a8cb4ce67cec0864a5cc0a4b3  src/Base.Ui/Components/Media/Media.css
+ae609fce166369a83ddb1034a4082934e2c2e25034e1d9f4acaf6a88b9a7d2df  src/Base.Ui/Components/Media/Media.css
 6f7041a9dba65528d520874b6ca68b415caf386f7f59a66d983b2c751a2c4ce4  src/Base.Ui/Components/Media/MediaBack.js
 ab5e83d5e800a81cd1b14446e2b9350c675629f8074793b5a156cb6d703bc9a6  src/Base.Ui/Components/Media/MediaCard.cs
 e4d9ce32d252d57ef054b04fd9617311af2a7768cd8f54751f6bdc51c3c9e73c  src/Base.Ui/Components/Media/MediaItem.cs
@@ -755,7 +755,7 @@ d73e2b4445fa11e5e79336748354f6b0832d15600c42b80893870803bf8c9e16  src/Base.Ui/Ki
 638bcd49dc65d44e9b7c427147ace7929dce7f1b51ea36c841c00c1fd500df21  src/Base.Ui/Kit/fonts/Manrope-OFL.txt
 8c2def024c1bf31aacf3624ae3c4d701269b4ec3dc765c04830839f0d36b2d9e  src/Base.Ui/Kit/fonts/ManropeVariable.woff2
 ccb072a2001a2c0c6d49bc3b6b0dd217c1db05a111100faed514e0fbc8cd9e2b  src/Base.Ui/Kit/icons.svg
-f663c84125947c9944db3fd6f141c1d24efd48adce3e8102c4fa5413f7580804  src/Base.Ui/Kit/kit.css
+773c0cd863acf1067eb5437f57258752b522d72f093efc3b92dffb8358725989  src/Base.Ui/Kit/kit.css
 334c89b8da7c7bb38e138efa64ab45db2793d1c3d831ad1af30167722c4c1158  src/Base.Ui/Kit/kit.js
 a79e043c9440f2ca59658f23393f652706ae69fc400e8f682cd4879f3209d2b0  src/Base.Ui/Kit/tokens.css
 0fec4c9c8e238bc205634fc3c801d69a275577cc225dc6664446af1493125a32  src/Base.Ui/Look.cs

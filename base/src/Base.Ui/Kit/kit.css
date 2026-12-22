@@ -2754,7 +2754,7 @@ a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transpa
 .media-card.corners .media-mark-words { display: none; }
 .media-card.corners .media-mark { background: color-mix(in oklab, var(--tone) 16%, var(--surface)); backdrop-filter: none; }     /* readable on every picture */
 .media-mark.gone { --tone: var(--danger); } .media-mark.soon { --tone: var(--info); }
-.media-when { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.media-when { flex: none; white-space: nowrap; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* the compact card (MediaCard.Slim) of a narrow column: a small cover, the time and the info line beside it, the title below over the whole width; from 200 px the title stands beside the cover too */
 .media-card.slim { container-type: inline-size; }
 :root .media-card.slim .media-plate.card { display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: auto auto; gap: var(--s1) var(--s2); padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised-small); }
