@@ -602,7 +602,7 @@ namespace Jularr.Backend.Tests
             }
         }
 
-        private static void ResetRateLimit() =>
+        internal static void ResetRateLimit() =>
             typeof(AniListClient).GetField("_blockedUntilTicks", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, 0L);
 
         private static AniListUnitData Unit(int number, bool completed, DateTime? at = null, bool volume = false) => new(1, 1, number, number, completed, completed ? at ?? DateTime.UtcNow : null, volume);

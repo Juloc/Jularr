@@ -23,6 +23,14 @@ internal static class DownloadViews
 
     // ---- the tab row: one part for every page of the area ----
 
+    /// <summary>The start of every tab: no visible heading (the owner, 22 Dec: none on a computer), the page is named for a screen reader and the browser tab, then the tabs.</summary>
+    public static void Head(PageBody page, string current)
+    {
+        page.Title("downloads.title");
+        page.WithoutHead().Add(new El(Tag.H1, new T("downloads.title")).Class("sr-only"));
+        page.Add(Tabs(current));
+    }
+
     /// <summary>The tabs of the Downloads area (the owner, 21 Dec): the overview, the downloads, the history, the blocked releases, the VPN, and one tab "Einstellungen" that leads to the download settings
     /// (servers, speed and schedule, external clients, download storage; still the old host's pages until they are rebuilt).</summary>
     public static IComponent Tabs(string current) => new Base.Ui.Tabs("downloads.tabs",
@@ -71,9 +79,9 @@ internal static class DownloadViews
     };
 
     /// <summary>"VPN · NL", "mixed", "direct" or "own network": where this client's traffic goes.</summary>
-    internal static PathMark PathOf(ref Html h, DownloadClientV1 client) => client.NetworkPath switch
+    internal static PathMark PathOf(ref Html h, DownloadClientV1 client, bool brief = false) => client.NetworkPath switch
     {
-        NetworkPathType.Vpn => TunnelMark(ref h, client),
+        NetworkPathType.Vpn => TunnelMark(ref h, client, brief),
         NetworkPathType.Mixed => new(h.Plain("downloads.path.mixed"), BadgeKind.Neutral),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.OwnVpn => new(h.Plain("downloads.path.own_vpn"), BadgeKind.Ok),
         NetworkPathType.External when client.ExternalExit == ExternalExitCheck.SameAsHost => new(h.Plain("downloads.path.same_as_host"), BadgeKind.Danger),
@@ -131,7 +139,7 @@ internal static class DownloadViews
             ("fail", _) => ("blocked", Ic.X),
             ("ok", _) => ("ok", Ic.CheckCircle),
             ("paused", _) => ("hidden", Ic.Pause),
-            (_, DownloadStateType.Downloading) => ("ok", Ic.Down),
+            (_, DownloadStateType.Downloading) => ("ok", Ic.Download),
             (_, DownloadStateType.PostProcessing or DownloadStateType.Verifying or DownloadStateType.Repairing or DownloadStateType.Extracting or DownloadStateType.Moving) => ("waiting", Ic.Refresh),
             _ => ("waiting", Ic.Clock),
         };
@@ -158,8 +166,21 @@ internal static class DownloadViews
     /// <summary>One cell: the path badge of a download.</summary>
     public static void PathCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {
-        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.OfText(mark.Text, mark.Kind).Write(ref h);
+        if (PathOf(ref h, item, ClientOf(clients, item), brief: true) is { } mark) Badge.Text(ref h, mark.Text, KindName(mark.Kind), PathIcon(mark.Kind));
     }
+
+    // the way's tag always carries an icon, never a dot (the owner, 21 Dec: no dots as a sign of a state): a shield for the VPN, a warning for a fault, a globe for direct
+    internal static string PathIcon(BadgeKind kind) => kind switch
+    {
+        BadgeKind.Ok => Ic.Shield,
+        BadgeKind.Neutral => Ic.Globe,
+        _ => Ic.Alert,
+    };
+
+    internal static string KindName(BadgeKind kind) => kind switch
+    {
+        BadgeKind.Ok => "ok", BadgeKind.Wait => "wait", BadgeKind.Danger => "danger", BadgeKind.Gone => "gone", BadgeKind.No => "no", BadgeKind.Fail => "fail", BadgeKind.Info => "info", _ => "",
+    };
 
     public static void ClientCell(ref Html h, ActivityItemV1 item, IReadOnlyList<DownloadClientV1> clients)
     {
@@ -238,41 +259,19 @@ internal static class DownloadViews
     };
 
     /// <summary>
-    /// The one bar of a list (UI-20): the search, then one filter button each for the client, the category (and the status of the history), and the chips of the filters that are on, with a link that takes each off. A filter button is a menu of
-    /// links with the chosen entry marked, so the choice lives in the address and works without script.
+    /// The one bar of a list: base's <see cref="FilterBar"/> with the search and one named choice each for the client and the category (and the status of the history). On a phone, or when the bar is narrow, the choices stand
+    /// behind one button "Filter". The choice lives in the address and works without script.
     /// </summary>
     public static IComponent Bar(string path, string barKey, IReadOnlyList<DownloadClientV1> clients, string? client, MediaType? category, string q, string? status, bool withStatus = false)
     {
-        var keep = new List<(string, string)>();
-        if (client is not null) keep.Add(("client", client));
-        if (category is { } kept) keep.Add(("category", ((int)kept).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        if (status is not null) keep.Add(("status", status));
-
-        var clientItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, null, category, q, status), current: client is null) };
-        foreach (var c in clients)
-            clientItems.Add(MenuItem.Link(ClientKeyOf(c) is { } kind ? "downloads.client." + kind : null, Address(path, ClientKey(c), category, q, status), current: string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase), text: c.Name));
-        var categoryItems = new List<MenuItem> { MenuItem.Link("downloads.all", Address(path, client, null, q, status), current: category is null) };
-        foreach (var t in Categories) categoryItems.Add(MenuItem.Link(CategoryKey(t), Address(path, client, t, q, status), current: category == t));
-        var buttons = new List<IComponent>
+        var filters = new List<FilterItem>
         {
-            new Menu("downloads.filter.client", [MenuItem.Heading("downloads.filter.client"), .. clientItems]) { IconName = Ic.Cpu },
-            new Menu("downloads.filter.category", [MenuItem.Heading("downloads.filter.category"), .. categoryItems]) { IconName = Ic.Grid },
+            FilterItem.Select("client", "downloads.filter.client", [new("", "downloads.all"), .. clients.Select(c => ClientKeyOf(c) is { } kind ? new Choice(ClientKey(c), "downloads.client." + kind) : new Choice(ClientKey(c), "", Text: c.Name))], client ?? ""),
+            FilterItem.Select("category", "downloads.filter.category", [new("", "downloads.all"), .. Categories.Select(t => new Choice(((int)t).ToString(System.Globalization.CultureInfo.InvariantCulture), CategoryKey(t)))],
+                category is { } kept ? ((int)kept).ToString(System.Globalization.CultureInfo.InvariantCulture) : ""),
         };
-        if (withStatus)
-            buttons.Add(new Menu("downloads.filter.status", [MenuItem.Heading("downloads.filter.status"), MenuItem.Link("downloads.all", Address(path, client, category, q), current: status is null),
-                .. Statuses.Select(x => MenuItem.Link(StatusKey(x), Address(path, client, category, q, x), current: status == x))]) { IconName = Ic.List });
-
-        var chips = new List<ToolbarChip>();
-        if (clients.FirstOrDefault(c => string.Equals(ClientKey(c), client, StringComparison.OrdinalIgnoreCase)) is { } on)
-            chips.Add(ClientKeyOf(on) is { } kindKey ? new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client." + kindKey)
-                : new ToolbarChip("", Address(path, null, category, q, status), "downloads.chip.client", [("name", on.Name)]));
-        if (category is { } shown) chips.Add(new ToolbarChip("", Address(path, client, null, q, status), "downloads.chip.category." + shown.ToString().ToLowerInvariant()));
-        if (status is not null) chips.Add(new ToolbarChip("", Address(path, client, category, q), "downloads.chip.status." + status));
-        return new Toolbar(barKey, path)
-        {
-            SearchPlaceholderKey = "downloads.search", SearchValue = q, Keep = keep, Chips = [.. chips],
-            Menu = new El(Tag.Span, [.. buttons]),
-        };
+        if (withStatus) filters.Add(FilterItem.Select("status", "downloads.filter.status", [new("", "downloads.all"), .. Statuses.Select(x => new Choice(x, StatusKey(x)))], status ?? ""));
+        return new FilterBar(barKey, path, [.. filters]) { SearchPlaceholderKey = "downloads.search", SearchValue = q };
     }
 
     // ---- one read of the list ----
@@ -301,18 +300,18 @@ internal static class DownloadViews
 
     /// <summary>
     /// The columns of the open downloads: the queue tab writes all of them, the overview's small table only the few that <see cref="OverviewQueueKeys"/> names. The widths are chosen so the fixed ones leave the work (the title column) room on a table of about
-    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px.
+    /// 1100 px: the others stand from a width on (<see cref="ColumnFrom"/>), the ones of least use only from 1200 px. The release name and the reason start hidden (the table's column menu shows them), else they squeeze the work on a wide screen.
     /// </summary>
     public static Column<ActivityItemV1>[] QueueColumns(IReadOnlyList<DownloadClientV1> clients) =>
     [
         new("downloads.col.work", static (ref Html h, ActivityItemV1 r) => WorkCell(ref h, r)) { KeepWide = true },
-        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.release", static (ref Html h, ActivityItemV1 r) => h.Text(r.Title)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true, Hidden = true },
         new("downloads.col.client", (ref Html h, ActivityItemV1 r) => ClientCell(ref h, r, clients)) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.L, Priority = ColumnPriority.Medium },
         new("downloads.col.path", (ref Html h, ActivityItemV1 r) => PathCell(ref h, r, clients)) { Width = ColumnWidth.Narrow, PhoneHide = true },
         new("downloads.col.quality", static (ref Html h, ActivityItemV1 r) => h.Text(r.QualityKey ?? "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.language", static (ref Html h, ActivityItemV1 r) => h.Text(r.Languages.Length > 0 ? string.Join(", ", r.Languages) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, From = ColumnFrom.Xl },
         new("downloads.col.state", static (ref Html h, ActivityItemV1 r) => StateTagOf(ref h, r)) { State = true },
-        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true },
+        new("downloads.col.reason", static (ref Html h, ActivityItemV1 r) => ReasonCell(ref h, r)) { PhoneHide = true, From = ColumnFrom.Xl, Priority = ColumnPriority.Low, Hideable = true, Hidden = true },
         new("downloads.col.progress", static (ref Html h, ActivityItemV1 r) => ProgressCell(ref h, r)) { PhoneText = static r => Math.Clamp(r.ProgressPercent ?? 0, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture) + " %", Width = ColumnWidth.Medium },
         new("downloads.col.speed", static (ref Html h, ActivityItemV1 r) => h.Text(r.BytesPerSecond is > 0 and var rate ? Fmt.Rate(ref h, rate) : "–")) { Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.L },
         new("downloads.col.rest", static (ref Html h, ActivityItemV1 r) => h.Text(r.EtaSeconds is > 0 and var eta ? Fmt.Duration(ref h, TimeSpan.FromSeconds(eta)) : "–")) { PhoneHide = true, Width = ColumnWidth.Narrow, End = true, From = ColumnFrom.Xl },
@@ -337,33 +336,27 @@ internal static class DownloadViews
         }) { Width = ColumnWidth.Medium, From = ColumnFrom.M },
     ];
 
+    /// <summary>
+    /// The one action a queue row shows (base's rule: at most one action in a row; the others are done by choosing rows and the bar at the bottom): pause a running download, resume a paused one.
+    /// Priority, retrying the import and removing stand in the bar for the chosen rows.
+    /// </summary>
     public static void QueueRowActions(ref Html h, ActivityItemV1 item, string here)
     {
         var id = Number(item.Id);
-        if (item.CanPause)
-        {
-            if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", PlayIcon, RowKind.Quiet, "do", "resume", here);
-            else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
-        }
-        else RowAction.Gap(ref h);
-        if (item.DownloadClientKindId is not null) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.top", Ic.Sort, RowKind.Quiet, "do", "top", here);
-        else RowAction.Gap(ref h);
-        if (item.CanRetryImport) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.retry_import", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
-        else RowAction.Gap(ref h);
-        RowAction.Link(ref h, "/downloads/remove/", id, "?back=" + Uri.EscapeDataString(here), "downloads.remove", Ic.Trash, RowKind.Danger);
+        if (!item.CanPause) { RowAction.Gap(ref h); return; }
+        if (item.DownloadStateTypeId == DownloadStateType.Paused) RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.resume", PlayIcon, RowKind.Quiet, "do", "resume", here);
+        else RowAction.Post(ref h, Queue + "?id=", id, "", "downloads.pause", Ic.Pause, RowKind.Quiet, "do", "pause", here);
     }
 
-    // Retry stands in the first column of icons and only a failed download (or one whose import can be tried again) has it; remove is in the second (UI-19).
+    /// <summary>The one action a history row shows: try a failed download or its import again. Removing stands in the bar for the chosen rows.</summary>
     public static void HistoryRowActions(ref Html h, ActivityItemV1 item, string here)
     {
         var id = Number(item.Id);
         if (item.CanRetry) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry", here);
         else if (item.CanRetryImport) RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.retry", Ic.Refresh, RowKind.Quiet, "do", "retry_import", here);
         else RowAction.Gap(ref h);
-        RowAction.Post(ref h, DownloadViews.History + "?id=", id, "", "downloads.remove_history", Ic.Trash, RowKind.Danger, "do", "remove", here);
     }
 
-    /// <summary>The ids of a post (the query's one id of a row button, the form's ids of a selection), each a positive number, at most 500.</summary>
     public static long[] Ids(PageContext c, FormData form) =>
         [.. form.GetAll("id").Append(c.Query("id") ?? "").Select(x => long.TryParse(x, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0).Where(n => n > 0).Distinct().Take(500)];
 

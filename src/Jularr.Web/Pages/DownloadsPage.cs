@@ -66,12 +66,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(Overview));
+        DownloadViews.Head(page, Overview);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // pause all (or resume all when everything stands): the one main action, the other and the old page behind the "⋮" (UI-30)
-        foreach (var form in PauseForms(Overview, _client)) page.Add(form);
         var allPaused = _clients.Sum(client => client.QueueCount) > 0 && _clients.Sum(client => client.PausedCount) == _clients.Sum(client => client.QueueCount);
         var pause = new Button("downloads.pause_all", allPaused ? ButtonKind.Quiet : ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause };
         var resume = new Button("downloads.resume_all", allPaused ? ButtonKind.Primary : ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon };
@@ -79,28 +77,34 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
 
         page.Add(new Compose((ref Html h) => Tiles(ref h)));
         page.Add(new PanelRow((2, new Compose((ref Html h) => SpeedPanel(ref h))), (1, new Compose((ref Html h) => WeekPanel(ref h)))));
-        if (_statistics is { } stats && (stats.Storages.Any() || stats.Tunnels.Any()))
-        {
-            var panels = new List<(int, IComponent)>();
-            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
-            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
-            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
-        }
-
         var clients = _clients;
         var here = _here;
-        page.Add(new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
+        // the two short tables are cards like the panels above (the owner, 22 Dec): the title above the card, "show all" at its right, no bar or foot inside the table
+        page.Add(new Card("downloads.tab.queue", new Table<ActivityItemV1>(_queue.Items, OverviewQueueColumns(clients), "downloads.empty")
         {
-            Explorer = true, Key = "downloads-overview", Head = new BlockTitle(new T("downloads.tab.queue")), Foot = new MoreLink(Queue, "downloads.overview.all_queue"),
-            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
+            Key = "downloads-overview", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => QueueRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.empty", "downloads.empty_text"),
-        });
-        page.Add(new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
+        }) { Flush = true, Action = new MoreLink(Queue, "downloads.overview.all_queue") });
+        var history = new Card("downloads.tab.history", new Table<ActivityItemV1>(_history.Items, HistoryColumns(clients), "downloads.history_empty")
         {
-            Explorer = true, Key = "downloads-overview-history", Head = new BlockTitle(new T("downloads.tab.history")), Foot = new MoreLink(History, "downloads.overview.all_history"),
-            ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
+            Key = "downloads-overview-history", ShowActionsOnPhone = true, Actions = (ref Html h, ActivityItemV1 r) => HistoryRowActions(ref h, r, here),
             Empty = new EmptyState(Ic.Inbox, "downloads.history_empty", "downloads.history_empty_text"),
-        });
+        }) { Flush = true, Action = new MoreLink(History, "downloads.overview.all_history") };
+        // a computer uses its width (the owner, 22 Dec): one side panel stands beside the history, two make a row of their own under it
+        var panels = new List<(int, IComponent)>();
+        if (_statistics is { } stats)
+        {
+            if (stats.Storages.Any(s => s.TotalBytes is > 0)) panels.Add((1, new Compose((ref Html h) => StoragePanel(ref h, stats))));
+            if (stats.Tunnels.Any()) panels.Add((1, new Compose((ref Html h) => TunnelPanel(ref h, stats))));
+        }
+        if (panels.Count == 1) page.Add(new PanelRow((2, history), panels[0]));
+        else
+        {
+            page.Add(history);
+            if (panels.Count > 0) page.Add(new PanelRow([.. panels]));
+        }
+        // the two forms of pause all and resume all stand last: empty forms in the page's stack would each add a gap under the tabs (the owner, 21 Dec)
+        foreach (var form in PauseForms(Overview, _client)) page.Add(form);
     }
 
     // ---- the tiles: the whole, then one per client ----
@@ -112,32 +116,72 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         return text;
     }
 
+    /// <summary>
+    /// The tiles: the whole, then one per client (the owner, 21 Dec: "tempo big"). Base's number tiles with their opt-in options: the white raised tile (<see cref="NumberStrip.Raised"/>),
+    /// the small icon at the left and the way as a tag with an icon at the right in the first row (<see cref="NumberBox.ShowIcon"/>), the speed as the big number, the client's name, one line
+    /// with the counts and a small graph of its speed over the last day (<see cref="NumberBox.Spark"/>). A client's tile filters the tables below; the chosen one leads back to all.
+    /// </summary>
     private void Tiles(ref Html h)
     {
         var speed = _clients.Sum(client => client.BytesPerSecond);
         var remaining = _clients.Sum(client => client.RemainingBytes);
         var eta = speed > 0 && remaining > 0 ? Fmt.Duration(ref h, TimeSpan.FromSeconds(remaining / speed)) : h.Plain("downloads.eta_none");
+        var series = _statistics?.Speeds.ToDictionary(x => x.Key, x => x.BytesPerSecond, StringComparer.OrdinalIgnoreCase) ?? [];
+        var all = series.Count == 0 ? Steps([]) : Steps(Enumerable.Range(0, series.Values.Max(v => v.Length)).Select(k => series.Values.Sum(v => k < v.Length ? v[k] : 0)).ToArray());
         var boxes = new List<NumberBox>
         {
-            new(Ic.Down, Fmt.Rate(ref h, speed), "downloads.tile.total") { Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)) },
+            new(Ic.Download, Fmt.Rate(ref h, speed), "downloads.tile.total", _client is null ? null : Overview)
+            {
+                ShowIcon = true, Sub = Say(ref h, "downloads.tile.total_sub", ("remaining", Fmt.Bytes(ref h, remaining)), ("eta", eta)),
+                Spark = all, SparkLabel = h.Plain("downloads.chart.speed"),
+            },
         };
         foreach (var client in _clients)
         {
             var key = ClientKey(client);
             var selected = string.Equals(key, _client, StringComparison.OrdinalIgnoreCase);
             var name = ClientName(ref h, client);
-            var mark = PathOf(ref h, client);
+            var mark = PathOf(ref h, client, brief: true);
             var waiting = Math.Max(0, client.QueueCount - client.ActiveCount - client.PausedCount);
-            boxes.Add(new NumberBox(Ic.Down, Fmt.Rate(ref h, client.BytesPerSecond), "", Address(Overview, selected ? null : key))
+            var tagIcon = TagIcon(client, mark.Kind);
+            boxes.Add(new NumberBox(ClientIcon(client), Fmt.Rate(ref h, client.BytesPerSecond), "", Address(Overview, selected ? null : key))
             {
+                ShowIcon = true,
                 LabelText = name,
-                Badge = Badge.OfText(mark.Text, mark.Kind),
+                Badge = new Compose((ref Html w) => Badge.Text(ref w, mark.Text, KindName(mark.Kind), tagIcon)),
                 Sub = Say(ref h, "downloads.tile.counts", ("active", client.ActiveCount.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("waiting", waiting.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                Spark = Steps(series.TryGetValue(key, out var own) ? own : []),
+                SparkLabel = name,
                 Selected = selected,
             });
         }
-        new NumberStrip("downloads.tiles", [.. boxes]) { Many = true }.Write(ref h);
+        new NumberStrip("downloads.tiles", [.. boxes]) { Many = true, Raised = true }.Write(ref h);
     }
+
+    // a day of 5-minute speeds as half-hour steps for a tile's small graph; every tile has one (the owner, 22 Dec): a client without a byte that day gets the flat line at 0
+    private static double[] Steps(long[] values)
+    {
+        if (values.Length == 0) return new double[48];
+        var steps = new double[(values.Length + 5) / 6];
+        for (var k = 0; k < values.Length; k++) steps[k / 6] += values[k] / 6.0;
+        return steps;
+    }
+
+    private static string ClientIcon(DownloadClientV1 client) => client.DownloadClientKindId switch
+    {
+        DownloadClientKind.Usenet => "cloud",
+        DownloadClientKind.Torrent => Ic.Share,
+        DownloadClientKind.Direct => Ic.Globe,
+        _ => Ic.Download,
+    };
+
+    // the tag's icon says the way without its colour (UI-08): a shield for the VPN, a warning without a tunnel, a globe for direct
+    private static string TagIcon(DownloadClientV1 client, BadgeKind kind) => kind switch
+    {
+        BadgeKind.Gone or BadgeKind.Danger => Ic.Alert,
+        _ when client.NetworkPath is NetworkPathType.Vpn or NetworkPathType.Mixed => Ic.Shield,
+        _ => Ic.Globe,
+    };
 
     // ---- the graphs ----
 
@@ -224,6 +268,10 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
         new Card("downloads.storage.title", [.. meters]).Write(ref h);
     }
 
+    /// <summary>
+    /// The VPN tunnels (the owner, 21 Dec: "flag with a graph"): per tunnel its exit country as a flag at the left, the name, one line with the country, how long it runs and what it moved
+    /// (received and sent), its state at the right, and under it a small graph of what it moved in the last 24 hours (received and sent together, half-hour steps).
+    /// </summary>
     private static void TunnelPanel(ref Html h, DownloadStatisticsV1 stats)
     {
         var rows = new List<IComponent>();
@@ -236,10 +284,27 @@ public sealed class DownloadsPage(BaseSessionBridge bridge, ReadDownloadClientsV
                 VpnTunnelPhase.Failed => ("vpn.phase.failed", "fail"),
                 _ => ("vpn.phase.stopped", "paused"),
             };
+            var country = t.ExitCountryCode is { Length: 2 } code ? code : null;
             var line = Say(ref h, "downloads.tunnel.line", ("uptime", t.UptimeSeconds is { } up ? Fmt.Duration(ref h, TimeSpan.FromSeconds(up)) : "–"),
                 ("received", Fmt.Bytes(ref h, t.ReceivedBytes)), ("sent", Fmt.Bytes(ref h, t.SentBytes)));
-            rows.Add(new ListRow(null, new Text(t.Name), new Text(line), new StateChip(key, tone)));
+            if (country is not null) line = country + " · " + line;
+            var moved = TrafficSteps(t.Traffic);
+            IComponent? lead = country is not null ? new Flag(country) { Width = 28 } : new Lead(Ic.Shield, null);
+            rows.Add(new ListRow(lead, new Text(t.Name), new Text(line), new StateChip(key, tone))
+            {
+                Extra = moved.Any(v => v > 0) ? [new Spark(moved) { Label = Say(ref h, "downloads.tunnel.spark", ("name", t.Name)) }] : null,
+            });
         }
         new Card("downloads.tunnel.title", new RowList([.. rows])) { Flush = true }.Write(ref h);
+    }
+
+    // what a tunnel moved per half hour of the last day: the 5-minute buckets (received and sent) added up in steps of six
+    internal static double[] TrafficSteps(DownloadTrafficV1? traffic)
+    {
+        if (traffic is null) return [];
+        var n = Math.Min(traffic.ReceivedBytes.Length, traffic.SentBytes.Length);
+        var steps = new double[(n + 5) / 6];
+        for (var k = 0; k < n; k++) steps[k / 6] += traffic.ReceivedBytes[k] + traffic.SentBytes[k];
+        return steps;
     }
 }

@@ -12,8 +12,11 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 {
     internal sealed class AcquisitionRequestCreationData : BaseData
     {
-        public AcquisitionRequestCreationData(long workId, long requestedByProfileId, long requestedByAccountId, long uiLocaleId, long? gamePlatformId, long? acquisitionProfileId, bool isOwner)
+        public AcquisitionRequestCreationData(long workId, long requestedByProfileId, long requestedByAccountId, long uiLocaleId, long? gamePlatformId, long? acquisitionProfileId, bool isOwner,
+            bool isEbookWanted = true, bool isAudiobookWanted = false)
         {
+            IsEbookWanted = isEbookWanted;
+            IsAudiobookWanted = isAudiobookWanted;
             WorkId = workId;
             RequestedByProfileId = requestedByProfileId;
             RequestedByAccountId = requestedByAccountId;
@@ -45,6 +48,48 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The session's role: a device paired to the Owner requests like a normal user.
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsOwner))]
         public bool IsOwner { get; }
+
+        // A book is asked for as e-book, audiobook or both; everything else is what e-book stands for.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsEbookWanted))]
+        public bool IsEbookWanted { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsAudiobookWanted))]
+        public bool IsAudiobookWanted { get; }
+    }
+
+    // The kinds the running requests of one profile for one title already ask for.
+    internal sealed class ActiveRequestKindData : BaseData
+    {
+        public ActiveRequestKindData(long id, bool isEbookWanted, bool isAudiobookWanted)
+        {
+            Id = id;
+            IsEbookWanted = isEbookWanted;
+            IsAudiobookWanted = isAudiobookWanted;
+        }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsEbookWanted))]
+        public bool IsEbookWanted { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsAudiobookWanted))]
+        public bool IsAudiobookWanted { get; }
+    }
+
+    internal sealed class WantedKindData : BaseData
+    {
+        public WantedKindData(long id, bool isAudiobook)
+        {
+            Id = id;
+            IsAudiobook = isAudiobook;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
     }
 
     internal sealed class AcquisitionRequestData : BaseData
@@ -212,16 +257,20 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
     internal sealed class WantedTakeoverData : BaseData
     {
-        public WantedTakeoverData(long workId, long? acquisitionProfileId, long? libraryRootId = null, bool isPaused = true)
+        public WantedTakeoverData(long workId, long? acquisitionProfileId, long? libraryRootId = null, bool isPaused = true, bool isAudiobook = false)
         {
             WorkId = workId;
             AcquisitionProfileId = acquisitionProfileId;
             LibraryRootId = libraryRootId;
             IsPaused = isPaused;
+            IsAudiobook = isAudiobook;
         }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
 
         [DataField(typeof(AcquisitionProfileFields), nameof(AcquisitionProfileFields.Id), false)]
         public long? AcquisitionProfileId { get; }
@@ -338,8 +387,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
     internal sealed class RequestPlatformCheckData : BaseData
     {
-        public RequestPlatformCheckData(bool isGame, bool isPlatformListed)
+        public RequestPlatformCheckData(bool isGame, bool isPlatformListed, bool isPlainBook)
         {
+            IsPlainBook = isPlainBook;
             IsGame = isGame;
             IsPlatformListed = isPlatformListed;
         }
@@ -349,5 +399,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsPlatformListed))]
         public bool IsPlatformListed { get; }
+
+        // A book that is neither manga nor light novel: the only one an audiobook is wished of.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsPlainBook))]
+        public bool IsPlainBook { get; }
     }
 }

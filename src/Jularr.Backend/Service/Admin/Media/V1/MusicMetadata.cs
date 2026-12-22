@@ -99,7 +99,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             return saved;
         }
 
-        private static AlbumKind? Kind(string? primaryType) => primaryType switch
+        internal static AlbumKind? Kind(string? primaryType) => primaryType switch
         {
             null => null,
             "Album" => AlbumKind.Album,
@@ -109,7 +109,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             _ => AlbumKind.Other
         };
 
-        private static AlbumSecondaryKind SecondaryKind(string type) => type switch
+        internal static AlbumSecondaryKind SecondaryKind(string type) => type switch
         {
             "Live" => AlbumSecondaryKind.Live,
             "Compilation" => AlbumSecondaryKind.Compilation,

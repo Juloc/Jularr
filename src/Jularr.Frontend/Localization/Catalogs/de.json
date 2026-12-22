@@ -6288,6 +6288,18 @@
    "This is an audiobook",
    "Das ist ein Hörbuch"
   ],
+  "acquisition.reason.EbookNotWanted": [
+   "This is not an audiobook",
+   "Das ist kein Hörbuch"
+  ],
+  "acquisition.reason.Abridged": [
+   "Abridged reading",
+   "Gekürzte Lesung"
+  ],
+  "acquisition.reason.AudioPlay": [
+   "Audio play, not a reading of the book",
+   "Hörspiel, keine Lesung des Buchs"
+  ],
   "acquisition.reason.MangaNotWanted": [
    "Manga or comic, not an e-book",
    "Manga oder Comic, kein E-Book"
@@ -6323,6 +6335,10 @@
   "acquisition.points.FormatNotNamed": [
    "Format not named",
    "Format nicht genannt"
+  ],
+  "acquisition.points.Unabridged": [
+   "Unabridged",
+   "Ungekürzt"
   ],
   "acquisition.points.Illustrated": [
    "Illustrated edition",
@@ -10879,6 +10895,18 @@
    "The data has changed. Please reload and try again.",
    "Die Daten haben sich geändert. Bitte lade neu und versuche es erneut."
   ],
+  "errors.remote_queue_full": [
+   "The TV does not answer. Please try again shortly.",
+   "Der Fernseher antwortet nicht. Bitte versuche es gleich noch einmal."
+  ],
+  "errors.remote_tv_closed": [
+   "Jularr is not open on this TV.",
+   "Jularr ist auf diesem Fernseher nicht geöffnet."
+  ],
+  "errors.remote_tv_not_allowed": [
+   "This TV does not allow steering by phone. Switch it on in the TV's settings.",
+   "Dieser Fernseher erlaubt keine Steuerung per Handy. Schalte sie in den Einstellungen des Fernsehers ein."
+  ],
   "errors.validation.invalid_transition": [
    "This change is not available.",
    "Diese Änderung ist nicht möglich."
@@ -13048,6 +13076,8 @@
    "Missing metadata",
    "Fehlende Metadaten"
   ],
+  "jobs.job.musicArtists": ["Music artists", "Interpreten"],
+  "jobs.about.musicArtists": ["Reads the discography and picture of the library's artists from MusicBrainz and Wikimedia, a few at a time, each again after 30 days.", "Lädt Diskografie und Bild der Interpreten der Bibliothek von MusicBrainz und Wikimedia, einige auf einmal, jeden nach 30 Tagen erneut."],
   "jobs.job.discoverTaste": ["For you", "Für dich"],
   "jobs.about.discoverTaste": ["Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them.", "Berechnet die Für-dich-Titel jedes Profils vorab aus dem, was es gesehen und gemocht hat, damit Entdecken sie nur liest."],
   "jobs.job.autoTags": ["Automatic tags", "Automatische Tags"],
@@ -19985,6 +20015,94 @@
    "Server not reachable. Is the address right?",
    "Server nicht erreichbar. Stimmt die Adresse?"
   ],
+  "mobile.remote_close": [
+   "Close the remote",
+   "Fernbedienung schließen"
+  ],
+  "mobile.remote_control": [
+   "Control",
+   "Steuern"
+  ],
+  "mobile.remote_down": [
+   "Down",
+   "Nach unten"
+  ],
+  "mobile.remote_hits": [
+   "Results",
+   "Treffer"
+  ],
+  "mobile.remote_left": [
+   "Left",
+   "Nach links"
+  ],
+  "mobile.remote_no_answer": [
+   "The TV did not answer. Is the Jularr app open there?",
+   "Der Fernseher hat nicht geantwortet. Ist die Jularr-App dort geöffnet?"
+  ],
+  "mobile.remote_not_open": [
+   "Jularr is not open there",
+   "Jularr ist dort nicht offen"
+  ],
+  "mobile.remote_nothing": [
+   "Nothing is playing right now",
+   "Es läuft gerade nichts"
+  ],
+  "mobile.remote_open": [
+   "Open the remote",
+   "Fernbedienung öffnen"
+  ],
+  "mobile.remote_pad_hint": [
+   "Tap or swipe on the pad",
+   "Tippen oder über die Fläche wischen"
+  ],
+  "mobile.remote_play_on": [
+   "Play on",
+   "Abspielen auf"
+  ],
+  "mobile.remote_playback": [
+   "Playback",
+   "Wiedergabe"
+  ],
+  "mobile.remote_previous": [
+   "Previous episode",
+   "Vorherige Folge"
+  ],
+  "mobile.remote_ready": [
+   "Ready",
+   "Bereit"
+  ],
+  "mobile.remote_right": [
+   "Right",
+   "Nach rechts"
+  ],
+  "mobile.remote_search_on_tv": [
+   "Search on the TV",
+   "Suche auf dem Fernseher"
+  ],
+  "mobile.remote_switch": [
+   "Choose a TV",
+   "Fernseher wählen"
+  ],
+  "mobile.remote_this_phone": [
+   "This phone",
+   "Dieses Handy"
+  ],
+  "mobile.remote_turned_off": [
+   "Turned off on the TV",
+   "Am Fernseher ausgeschaltet"
+  ],
+  "mobile.remote_type": [
+   "Type",
+   "Tippen"
+  ],
+  "mobile.remote_unreachable": [
+   "TV not reachable",
+   "Fernseher nicht erreichbar"
+  ],
+  "mobile.remote_up": [
+   "Up",
+   "Nach oben"
+  ],
   "mobile.sign_in_title": [
    "Sign in",
    "Anmelden"
@@ -20723,7 +20841,7 @@
   ],
   "mobile.genre_comedy": [
    "Comedy",
-   "Comedy"
+   "Komödie"
   ],
   "mobile.genre_crime": [
    "Crime",
@@ -20803,7 +20921,7 @@
   ],
   "mobile.genre_science_fiction": [
    "Sci-Fi",
-   "Sci-Fi"
+   "Science-Fiction"
   ],
   "mobile.genre_slice_of_life": [
    "Slice of life",
@@ -20811,7 +20929,7 @@
   ],
   "mobile.genre_soap": [
    "Soap",
-   "Soap"
+   "Seifenoper"
   ],
   "mobile.genre_sports": [
    "Sports",

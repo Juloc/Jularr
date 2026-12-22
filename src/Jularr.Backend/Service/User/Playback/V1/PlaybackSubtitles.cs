@@ -3,19 +3,25 @@ using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Storage;
-using Microsoft.Extensions.Options;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
     // Subtitles as WebVTT: SubRip and WebVTT files directly, everything else once through FFmpeg into the playback cache. Styled (ASS) subtitles keep their ASS text.
-    internal sealed class PlaybackSubtitles(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options)
+    internal sealed class PlaybackSubtitles(MediaTranscoder transcoder, SubtitleExtractions extractions)
     {
-        // Embedded subtitles read the whole media file; few conversions run at once.
-        private static readonly SemaphoreSlim Conversions = new(2, 2);
+        private const string PicturesExtension = ".mks";
 
         public bool CanConvert => transcoder.IsAvailable;
 
-        public async Task<string> ReadAsync(StorageFiles files, string path, int? streamIndex, string cacheKey, bool styled, CancellationToken ct)
+        public async Task<(string Text, long? UntilMs)> ReadAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, bool styled, long? positionMs,
+            CancellationToken ct)
+        {
+            var (text, untilMs) = await ReadTextAsync(files, path, media, streamIndex, cacheKey, styled, positionMs, ct);
+            return (styled ? text : PlaybackTracks.WithoutDrawings(text), untilMs);
+        }
+
+        private async Task<(string Text, long? UntilMs)> ReadTextAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, bool styled, long? positionMs,
+            CancellationToken ct)
         {
             var extension = Path.GetExtension(path).ToLowerInvariant();
             if (streamIndex is null && (await files.GetAsync(path, ct))?.Length > PlaybackTracks.MaximumSubtitleBytes)
@@ -28,7 +34,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 await using var stream = await files.OpenReadAsync(path, ct);
                 using var bytes = new MemoryStream();
                 await stream.CopyToAsync(bytes, ct);
-                return PlaybackTracks.Decode(bytes.ToArray());
+                return (PlaybackTracks.Decode(bytes.ToArray()), null);
             }
 
             if (streamIndex is null && extension is ".srt" or ".vtt")
@@ -37,7 +43,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 using var bytes = new MemoryStream();
                 await stream.CopyToAsync(bytes, ct);
                 var text = PlaybackTracks.Decode(bytes.ToArray());
-                return extension == ".vtt" ? text : PlaybackTracks.SrtToVtt(text);
+                return (extension == ".vtt" ? text : PlaybackTracks.SrtToVtt(text), null);
             }
 
             if (!transcoder.IsAvailable)
@@ -45,36 +51,87 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 throw new ServiceUnavailableException("playback_conversion_unavailable");
             }
 
-            var folder = Path.Combine(options.Value.TranscodeCachePath, "subtitles");
-            var cached = Path.Combine(folder, cacheKey + (styled ? ".ass" : ".vtt"));
+            var (answer, untilMs) = await CacheAsync(files, path, media, streamIndex, cacheKey, styled ? ".ass" : ".vtt", styled ? "ass" : "webvtt", positionMs, ct);
+            return (await File.ReadAllTextAsync(answer, ct), untilMs);
+        }
+
+        // What the cache keeps of one embedded track: ASS and SSA both as they are and as WebVTT, other text as WebVTT, pictures as their own Matroska.
+        public IEnumerable<SubtitleOutput> Outputs(int streamIndex, string? codec, string cacheKey)
+        {
+            SubtitleOutput Output(string extension, string format) => new(streamIndex, format, extractions.Cached(cacheKey + extension));
+            if (PlaybackTracks.IsStyled(codec))
+            {
+                yield return Output(".ass", "ass");
+            }
+
+            if (PlaybackTracks.IsText(codec))
+            {
+                yield return Output(".vtt", "webvtt");
+            }
+
+            if (PlaybackTracks.IsPicture(codec))
+            {
+                yield return Output(PicturesExtension, "matroska");
+            }
+        }
+
+        // One picture subtitle stream of the media file alone in Matroska, copied as it is.
+        public async Task<(string Path, long? UntilMs)> CachePicturesAsync(StorageFiles files, string path, SubtitleMedia media, int streamIndex, string cacheKey, long? positionMs,
+            CancellationToken ct) =>
+            transcoder.IsAvailable
+                ? await CacheAsync(files, path, media, streamIndex, cacheKey, PicturesExtension, "matroska", positionMs, ct)
+                : throw new ServiceUnavailableException("playback_conversion_unavailable");
+
+        // The conversion's file in the playback cache, made once by a job that outlives the request. A player that names its position does not wait for it:
+        // it gets a window around that position, and how far the window reaches.
+        private async Task<(string Path, long? UntilMs)> CacheAsync(StorageFiles files, string path, SubtitleMedia? media, int? streamIndex, string cacheKey, string extension,
+            string format, long? positionMs, CancellationToken ct)
+        {
+            var cached = extractions.Cached(cacheKey + extension);
             if (File.Exists(cached))
             {
-                return await File.ReadAllTextAsync(cached, ct);
+                return (cached, null);
             }
 
-            Directory.CreateDirectory(folder);
-            var pending = Path.Combine(folder, cacheKey + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            await Conversions.WaitAsync(ct);
-            try
+            Task whole;
+            if (positionMs is { } position && media?.Outputs.FirstOrDefault(x => x.Path == cached) is { } output)
             {
-                if (File.Exists(cached))
-                {
-                    return await File.ReadAllTextAsync(cached, ct);
-                }
+                // Copied where the track already has the wanted format, so no cue waits for an encoder.
+                var (window, job) = extractions.StartWindow(files, path, output, format != "webvtt", media.HasVideo, position);
 
-                using var input = storage.Input(files, path);
-                if (!await transcoder.ConvertSubtitleAsync(input.Location, streamIndex is null ? "ass" : null, streamIndex, pending, ct, styled ? "ass" : "webvtt"))
+                // The whole file is read only after the window, so both do not share the bandwidth; also when the window failed or this player left.
+                whole = job.ContinueWith(_ => WholeAsync(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
+                _ = whole.ContinueWith(failed => _ = failed.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                try
                 {
-                    throw new ServiceUnavailableException("playback_subtitle_unavailable");
+                    await job.WaitAsync(ct);
+                    return (window, (long)extractions.Reach(window).TotalMilliseconds);
                 }
-
-                File.Move(pending, cached, true);
-                return await File.ReadAllTextAsync(cached, ct);
+                catch (ServiceUnavailableException)
+                {
+                    // Without a window the player waits for the whole track.
+                }
             }
-            finally
+            else
             {
-                Conversions.Release();
-                File.Delete(pending);
+                whole = WholeAsync();
+            }
+
+            await whole.WaitAsync(ct);
+            return (cached, null);
+
+            // Embedded tracks come all at once; the asked one alone if that did not work out.
+            async Task WholeAsync()
+            {
+                if (media is not null)
+                {
+                    await extractions.ExtractAsync(files, path, media);
+                }
+
+                if (!File.Exists(cached))
+                {
+                    await extractions.ConvertAsync(files, path, streamIndex, cached, format);
+                }
             }
         }
     }

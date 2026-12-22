@@ -186,7 +186,7 @@
     <string name="mobile_genre_action">Action</string>
     <string name="mobile_genre_adventure">Abenteuer</string>
     <string name="mobile_genre_animation">Animation</string>
-    <string name="mobile_genre_comedy">Comedy</string>
+    <string name="mobile_genre_comedy">Komödie</string>
     <string name="mobile_genre_crime">Krimi</string>
     <string name="mobile_genre_documentary">Doku</string>
     <string name="mobile_genre_drama">Drama</string>
@@ -206,9 +206,9 @@
     <string name="mobile_genre_psychological">Psychologie</string>
     <string name="mobile_genre_reality">Reality</string>
     <string name="mobile_genre_romance">Romantik</string>
-    <string name="mobile_genre_science_fiction">Sci-Fi</string>
+    <string name="mobile_genre_science_fiction">Science-Fiction</string>
     <string name="mobile_genre_slice_of_life">Slice of Life</string>
-    <string name="mobile_genre_soap">Soap</string>
+    <string name="mobile_genre_soap">Seifenoper</string>
     <string name="mobile_genre_sports">Sport</string>
     <string name="mobile_genre_supernatural">Übernatürlich</string>
     <string name="mobile_genre_talk">Talk</string>
@@ -303,4 +303,26 @@
     <string name="mobile_playback_double_tap">Doppeltipp springt</string>
     <string name="mobile_playback_swipe">Wischen für Helligkeit und Ton</string>
     <string name="mobile_playback_pip">Bild-in-Bild beim Verlassen</string>
+    <string name="mobile_remote_play_on">Abspielen auf</string>
+    <string name="mobile_remote_this_phone">Dieses Handy</string>
+    <string name="mobile_remote_ready">Bereit</string>
+    <string name="mobile_remote_not_open">Jularr ist dort nicht offen</string>
+    <string name="mobile_remote_turned_off">Am Fernseher ausgeschaltet</string>
+    <string name="mobile_remote_no_answer">Der Fernseher hat nicht geantwortet. Ist die Jularr-App dort geöffnet?</string>
+    <string name="mobile_remote_unreachable">Fernseher nicht erreichbar</string>
+    <string name="mobile_remote_playback">Wiedergabe</string>
+    <string name="mobile_remote_control">Steuern</string>
+    <string name="mobile_remote_nothing">Es läuft gerade nichts</string>
+    <string name="mobile_remote_pad_hint">Tippen oder über die Fläche wischen</string>
+    <string name="mobile_remote_type">Tippen</string>
+    <string name="mobile_remote_search_on_tv">Suche auf dem Fernseher</string>
+    <string name="mobile_remote_hits">Treffer</string>
+    <string name="mobile_remote_open">Fernbedienung öffnen</string>
+    <string name="mobile_remote_close">Fernbedienung schließen</string>
+    <string name="mobile_remote_switch">Fernseher wählen</string>
+    <string name="mobile_remote_up">Nach oben</string>
+    <string name="mobile_remote_down">Nach unten</string>
+    <string name="mobile_remote_left">Nach links</string>
+    <string name="mobile_remote_right">Nach rechts</string>
+    <string name="mobile_remote_previous">Vorherige Folge</string>
 </resources>

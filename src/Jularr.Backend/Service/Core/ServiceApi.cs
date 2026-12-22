@@ -28,6 +28,7 @@ using Jularr.Integrations.Logic.Djvu;
 using Jularr.Integrations.Logic.Igdb;
 using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
@@ -86,6 +87,8 @@ namespace Jularr.Backend.Service.Core
         public const string DevicePairingRateLimit = "device-pairing";
         // A cast device fetches a segment every few seconds, and several at once after a seek.
         public const string CastRateLimit = "cast";
+        // Generous, for several phones and TVs behind one address; a phone's commands are also counted on their own (RemoteSignals).
+        public const string RemoteRateLimit = "remote";
         public const string DeviceApprovalRateLimit = "device-approval";
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
@@ -315,6 +318,14 @@ namespace Jularr.Backend.Service.Core
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));
+                options.AddPolicy(RemoteRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 3000,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
                 // A TV page asks every few seconds until a phone confirms it; several may share one address.
                 options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                     DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
@@ -414,6 +425,7 @@ namespace Jularr.Backend.Service.Core
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
             services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
             services.TryAddSingleton<LiveChanges>();
+            services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
             services.TryAddSingleton<WorkSignals>();
@@ -456,6 +468,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<AudioFingerprinter>();
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddSingleton<SubtitleExtractions>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
@@ -489,6 +502,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
             services.TryAddTransient<HealthProbes>();
             services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<SubtitleHandSearch>();
+            services.TryAddSingleton<SubtitleSearchBudget>();
             services.TryAddTransient<DownloadImport>();
             services.TryAddSingleton<UsenetDownloader>();
             services.TryAddSingleton<DownloadSpeeds>();
@@ -554,6 +569,9 @@ namespace Jularr.Backend.Service.Core
             services.AddSingleton<TrustedProxies>();
 
 
+            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
+            services.AddSingleton(covers);
+
             // Bound external communication; pasted source links reach public addresses only. Files and long lists keep coming for a long time,
             // as long as data keeps coming; answers arrive whole within their time.
             AddClient<PlexClient>(services, ExternalCallLimits.Answer(10), 1);
@@ -574,6 +592,9 @@ namespace Jularr.Backend.Service.Core
             AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
+            AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
+                publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
             AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
             AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
@@ -594,8 +615,6 @@ namespace Jularr.Backend.Service.Core
                 routing: new ClientRouting([NarouMetadata.Namespace], ScopedOnly: true, PublicOnly: true));
 
             // Covers come from the providers' image hosts only, over public addresses.
-            var covers = new CoverMirrors(new Dictionary<string, Uri>(providers.Images, StringComparer.OrdinalIgnoreCase));
-            services.AddSingleton(covers);
             AddClient<CoverClient>(services, ExternalCallLimits.Answer(30), null, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 routing: new ClientRouting([], FailsAsHttp: true, PublicOnly: true));
             services.TryAddTransient<CoverStore>();
@@ -771,6 +790,11 @@ namespace Jularr.Backend.Service.Core
                 {
                     http.Response.Headers["Access-Control-Allow-Origin"] = "*";
                     http.Response.Headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges";
+                }
+
+                if (result is IWindowOutput { UntilMs: { } until })
+                {
+                    http.Response.Headers["Jularr-Subtitle-Until"] = until.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
                 }
 
                 // Authorized files stream after the service committed.

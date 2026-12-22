@@ -2,7 +2,7 @@
 
 A short hand-over page. History is in git and the GitHub releases.
 
-- Released: `0.2.94` (14 Dec, S1 sign-in fix; image `ghcr.io/juloc/jularr:0.2.94`), live on the Cubi since 14 Dec (deployed by hand by the coordinator, healthy). Before it, live was `0.2.93` in the stack `jularr` (image `ghcr.io/juloc/jularr:latest`, own PostgreSQL 18). The stack `arr` beside it is not Jularr's.
+- Released: `0.2.95` (22 Dec, migrations 0074 to 0094; tried on a copy of a large library: 90 s backup, 17 s migrations, all counts and game saves unchanged) and the TV app `tv-v0.4.0`. Before it: `0.2.94` (14 Dec, S1 sign-in fix), live on the Cubi since 14 Dec (deployed by hand by the coordinator, healthy), and `0.2.93` in the stack `jularr` (image `ghcr.io/juloc/jularr:latest`, own PostgreSQL 18). The stack `arr` beside it is not Jularr's.
 - Branches: chats work on `dev` (see `AGENTS.md`); `main` is the last release.
 - Not on `base` yet; the plan is `docs/BASE-MIGRATION.md`. Not in the JulOS store: Jularr keeps its own database server and needs the media folders (docker-app `docs/SCOPE.md`).
 - Open work: GitHub issues; the backlog is issue 1988.
