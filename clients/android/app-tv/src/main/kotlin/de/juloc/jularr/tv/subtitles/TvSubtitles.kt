@@ -44,7 +44,7 @@ private const val NO_LINE_SHOWN_MS = 2_000L
 @OptIn(UnstableApi::class)
 internal class TvSubtitles(
     context: Context,
-    player: JularrMedia3Player,
+    private val player: JularrMedia3Player,
     private val mediaAssetId: Long,
     private val extras: TvV1PlaybackExtrasClient,
     private val server: TvV1SubtitleClient,
