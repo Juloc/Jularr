@@ -281,7 +281,9 @@ namespace Jularr.Backend.Tests
             File.WriteAllBytes(Path.Combine(folder, "old.m4b"), new byte[100]);
             File.WriteAllBytes(Path.Combine(folder, "new.m4b"), new byte[100]);
             await host.Fixture.RunSqlAsync($"""
-                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt") VALUES ({rootId}, 'Unsorted/old.m4b', 100, now(), now() - interval '1 day')
+                INSERT INTO "Works" ("Id", "MediaTypeId", "OriginalLanguage", "ReleaseYear", "WorkStatusId") VALUES (10, 6, 'en', 1991, 2);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "MediaAssetTypeId") VALUES (1, 10, 2);
+                INSERT INTO "StoredFiles" ("LibraryRootId", "MediaAssetId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt") VALUES ({rootId}, 1, 'Unsorted/old.m4b', 100, now(), now() - interval '1 day')
                 """);
 
             await LibraryTests.ScanAsync(host, rootId);
