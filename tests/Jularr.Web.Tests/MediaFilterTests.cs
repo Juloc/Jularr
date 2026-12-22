@@ -45,7 +45,7 @@ public sealed class MediaFilterTests
         Assert.Contains("A Made-Up Film", body);
         Assert.DoesNotContain("A Made-Up Series", body);
         Assert.DoesNotContain("nonsense", body);
-        Assert.DoesNotContain("yfrom=", body);
+        Assert.DoesNotContain("abc", body);
         // the chip takes the genre off and keeps the view; the views, the sorts and the sheet's form keep the genre
         Assert.Contains("href=\"/library?view=liste\"", body);
         Assert.Contains("view=liste&amp;genre=Drama", body);
@@ -61,6 +61,29 @@ public sealed class MediaFilterTests
         Assert.DoesNotContain("A Made-Up", none);
         Assert.Contains("media-bar-filter", none);
         Assert.Contains("yfrom", none);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ASliderAtItsEndIsNoLimitAndLeavesTheAddress()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await LibraryPageTests.StartAsync(db);
+        await using var owner = app;
+
+        // what the sheet's form sends with the sliders untouched
+        var (ends, _) = await DownloadsPageTests.GetAsync(app, "/library?yfrom=1960&yto=" + DateTime.UtcNow.Year + "&rmin=0", member);
+        Assert.Equal(HttpStatusCode.SeeOther, ends);
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/library", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("name=\"yfrom\"", body);
+        Assert.Contains("name=\"rmin\"", body);
+        // the quick picks lead to the list with that preset
+        Assert.Contains("href=\"/library?yfrom=2020\"", body);
+        Assert.Contains("href=\"/library?yfrom=2010&amp;yto=2019\"", body);
+        Assert.Contains("href=\"/library?yto=1989\"", body);
+        Assert.Contains("href=\"/library?rmin=8\"", body);
         await app.StopAsync();
     }
 

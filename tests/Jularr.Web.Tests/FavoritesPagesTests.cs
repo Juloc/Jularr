@@ -91,6 +91,37 @@ public sealed class FavoritesPagesTests
         await app.StopAsync();
     }
 
+    // the hearts of Discover, Library and Favorites are one part: the same door, the state of the person, the script that keeps the person on the page
+    [Fact]
+    public async Task TheHeartStandsOnEveryCardAndRowOfLibraryAndDiscoverAndKnowsItsState()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await LibraryPageTests.StartAsync(db);
+        await using var owner = app;
+        // the script's own post: saved, and no toast is kept for the next page
+        var quiet = await PostAsync(app, "/favorites/heart/801", member, ("liked", "true"), ("back", "/library"), ("quiet", "1"));
+        Assert.Equal((HttpStatusCode.SeeOther, "/library"), (quiet.Status, quiet.Location));
+        Assert.DoesNotContain("favorites.added", quiet.Cookies);
+        Assert.Equal("1", (await db.ColumnAsync("""SELECT count(*)::text FROM "WatchlistEntries" WHERE "WorkId" = 801""")).Single());
+
+        foreach (var path in new[] { "/library", "/library?view=liste", "/discover", "/discover?view=liste", "/favorites", "/favorites?view=list" })
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(app, path, member);
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Contains("heart.js", body);
+            Assert.Contains("A Made-Up Film aus den Favoriten nehmen", body);
+            Assert.Contains("name=\"back\" value=\"" + path + "\"", body);
+            if (path.StartsWith("/favorites", StringComparison.Ordinal)) continue;
+            Assert.Contains("action=\"/favorites/heart/802\"", body);
+            Assert.Contains("A Made-Up Series zu den Favoriten", body);
+        }
+        // the titles the pager adds have it too, and lead back to the page they are of, not to the part
+        var (_, rows) = await DownloadsPageTests.GetAsync(app, "/library-rows?kind=filme", member);
+        Assert.Contains("action=\"/favorites/heart/801\"", rows);
+        Assert.Contains("name=\"back\" value=\"/library/filme\"", rows);
+        await app.StopAsync();
+    }
+
     [Fact]
     public async Task AnUnknownKindIsNotFoundAndTheKnownOnesOpen()
     {
