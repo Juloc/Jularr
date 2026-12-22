@@ -444,6 +444,31 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"WorkMetadataFacts\" WHERE \"FactKey\" = 'Poster' AND \"WorkId\" = 20"));
         }
 
+        [TestMethod]
+        public async Task AlbumFileCovers_TakeThePictureBesideTheTracks_WhereTheFilesCarryNone()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var mountId = await LibraryTests.CreateMountAsync(host);
+            var rootId = await LibraryTests.CreateRootAsync(host, mountId, "Music", MediaType.Music);
+            var album = Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Music", "Album");
+            Directory.CreateDirectory(Path.Combine(album, "CD 1"));
+            WriteFlac(Path.Combine(album, "CD 1", "01.flac"), null);
+            File.WriteAllBytes(Path.Combine(album, "Folder.PNG"), FakeImages.Png);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 6, 'Album');
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (1, 10);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 10, 1);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 10, 1, 2);
+                INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") VALUES ({rootId}, 'Album/CD 1/01.flac', 1, now(), now(), 1);
+                """);
+
+            await RunAsync(host, scope => scope.ServiceProvider.GetRequiredService<StoreAlbumFileCoversV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default));
+            using var served = await host.SendAsync(HttpMethod.Get, "/api/v1/covers/10/poster");
+            Assert.AreEqual(HttpStatusCode.OK, served.StatusCode);
+            CollectionAssert.AreEqual(FakeImages.Png, await served.Content.ReadAsByteArrayAsync());
+        }
+
         // A FLAC stream header without audio, with a front cover where one is given.
         private static void WriteFlac(string path, byte[]? picture)
         {

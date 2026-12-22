@@ -1,9 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Logic.Storage;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Storage;
+using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.Nas;
 
 namespace Jularr.Backend.Logic.Library
 {
@@ -36,7 +41,10 @@ namespace Jularr.Backend.Logic.Library
                     first."ModifiedAt" AS "FirstModifiedAt",
                     place."PositionMs",
                     COALESCE(place."IsCompleted", FALSE) AS "IsCompleted",
-                    place."UpdatedAt"
+                    place."UpdatedAt",
+                    root."StorageMountId",
+                    root."RelativePath" AS "RootRelativePath",
+                    first."RelativePath" AS "FirstRelativePath"
                 FROM
                     "MediaAssets" AS asset
                     JOIN "Works" AS work ON work."Id" = asset."WorkId" AND work."MediaTypeId" = 3
@@ -58,6 +66,7 @@ namespace Jularr.Backend.Logic.Library
                             file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
                     ) AS parts ON parts."PartCount" > 0
                     JOIN "StoredFiles" AS first ON first."Id" = parts."FirstFileId"
+                    JOIN "LibraryRoots" AS root ON root."Id" = first."LibraryRootId"
                     LEFT JOIN "ListeningProgress" AS place ON place."ProfileId" = @ProfileId
                         AND place."WorkId" = asset."WorkId"
                         AND place."WorkEditionId" = version."WorkEditionId"
@@ -72,7 +81,8 @@ namespace Jularr.Backend.Logic.Library
             return sql;
         }
 
-        public static async Task<IReadOnlyList<AudiobookV1>> ReadAudiobooksAsync(this LogicContext ctx, IReadOnlyList<AudiobookRowData> rows, CancellationToken ct)
+        // The last read of a request: it ends the read to look at the storage for the pictures beside the parts.
+        public static async Task<IReadOnlyList<AudiobookV1>> ReadAudiobooksAsync(this LogicContext ctx, IReadOnlyList<AudiobookRowData> rows, StorageAccess storage, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
@@ -94,13 +104,14 @@ namespace Jularr.Backend.Logic.Library
                 """;
             sql.Parameters.Add(new AudiobookIdsData([.. rows.Select(row => row.WorkEditionId).Distinct()]));
             var narrators = (await ctx.ReadSql.ReadListAsync<AudiobookNarratorRowData>(sql, ct)).ToLookup(narrator => narrator.WorkEditionId);
+            var versions = await ctx.ReadCoverVersionsAsync(rows, storage, ct);
             return [.. rows.Select(row =>
             {
                 // A completed audiobook that got a new part is unfinished again.
                 var isCompleted = row.IsCompleted && !(row.PositionMs is { } place && AudiobookTimeline.HasGrown(row.KnownMs, place));
                 return new AudiobookV1(row.MediaAssetId, row.EditionFormatId, row.EditionTitle ?? row.BookTitle, row.EditionName, row.LanguageCode,
                     [.. narrators[row.WorkEditionId].Select(narrator => new AudiobookNarratorV1(narrator.Name, narrator.Credit))], row.Publisher, row.ReleaseYear, row.VolumeNumber,
-                    TotalMs(row), row.PartCount, row.PositionMs, isCompleted, row.UpdatedAt, CoverUrl(row));
+                    TotalMs(row), row.PartCount, row.PositionMs, isCompleted, row.UpdatedAt, CoverUrl(row, versions[row.MediaAssetId]));
             })];
         }
 
@@ -110,9 +121,47 @@ namespace Jularr.Backend.Logic.Library
         public static string CoverKey(AudiobookRowData row) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             FormattableString.Invariant($"audiobook:{row.FirstFileId}:{row.FirstSizeBytes}:{row.FirstModifiedAt.Ticks}"))))[..32];
 
-        public static string CoverVersion(AudiobookRowData row) => CoverKey(row)[..12];
+        // The version of a cover: the file, and with a picture beside the parts that too, so a changed one brings a new address.
+        public static string CoverVersion(AudiobookRowData row, IReadOnlyList<BesidePicture> pictures) => pictures.Count == 0 ? CoverKey(row)[..12]
+            : CoverKey(row)[..12] + "-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(BesidePictures.Identity(pictures))))[..8];
 
-        public static string CoverUrl(AudiobookRowData row) => FormattableString.Invariant($"/api/v1/audiobooks/{row.MediaAssetId}/cover?v={CoverVersion(row)}");
+        public static string BesideCoverKey(AudiobookRowData row, IReadOnlyList<BesidePicture> pictures) =>
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CoverKey(row) + BesidePictures.Identity(pictures))))[..32];
+
+        public static string CoverUrl(AudiobookRowData row, string version) => FormattableString.Invariant($"/api/v1/audiobooks/{row.MediaAssetId}/cover?v={version}");
+
+        // The cover version of each row. Ends the read, so no connection is held while the storage is asked; a storage out of reach is asked once and leaves the file's version.
+        public static async Task<Dictionary<long, string>> ReadCoverVersionsAsync(this LogicContext ctx, IReadOnlyList<AudiobookRowData> rows, StorageAccess storage, CancellationToken ct)
+        {
+            var mounts = new Dictionary<long, StorageMountData>();
+            foreach (var id in rows.Select(row => row.StorageMountId).Distinct())
+            {
+                mounts[id] = await ctx.ReadStorageMountAsync(id, ct);
+            }
+
+            await ctx.EndReadAsync(ct);
+            var unreachable = new HashSet<long>();
+            var versions = new Dictionary<long, string>();
+            foreach (var row in rows)
+            {
+                IReadOnlyList<BesidePicture> pictures = [];
+                if (!unreachable.Contains(row.StorageMountId))
+                {
+                    try
+                    {
+                        pictures = await BesidePictures.FindAsync(storage.Open(mounts[row.StorageMountId]), row.RootRelativePath, row.FirstRelativePath, ct);
+                    }
+                    catch (Exception exception) when (exception is NasMountException or ServiceUnavailableException or IOException)
+                    {
+                        unreachable.Add(row.StorageMountId);
+                    }
+                }
+
+                versions[row.MediaAssetId] = CoverVersion(row, pictures);
+            }
+
+            return versions;
+        }
 
         // The parts and the chapters over the whole length of each asset. A part without chapters of its own is one chapter with its title.
         public static async Task<Dictionary<long, (IReadOnlyList<AudiobookPartV1> Parts, IReadOnlyList<AudiobookChapterV1> Chapters)>> ReadContentsAsync(this LogicContext ctx,

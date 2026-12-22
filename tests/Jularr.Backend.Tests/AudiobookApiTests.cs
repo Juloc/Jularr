@@ -179,6 +179,48 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
         }
 
+        [TestMethod]
+        public async Task Cover_ComesFromThePictureBesideTheParts_AndAChangedOneHasANewAddress()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage);
+            var asset = await SaveAsync(host, storage, "de", null, [], [("Saga/CD 1/a.mp3", 100_000)]);
+            var loose = await SaveAsync(host, storage, "en", null, [], [("b.mp3", 100_000)]);
+            var book = Path.GetDirectoryName(Path.GetDirectoryName(Directory.EnumerateFiles(storage.Path, "a.mp3", SearchOption.AllDirectories).Single()))!;
+            var library = Path.GetDirectoryName(book)!;
+
+            // None of these is taken: no picture, a too large one, a link out of the library, and one in the library folder itself.
+            File.WriteAllText(Path.Combine(book, "CD 1", "cover.png"), "not a picture");
+            using (var large = File.Create(Path.Combine(book, "cover.jpg")))
+            {
+                large.Write(Png);
+                large.SetLength(CoverClient.MaximumBytes + 1);
+            }
+
+            var outside = Path.Combine(storage.Path, "outside.png");
+            File.WriteAllBytes(outside, [.. Png, 9]);
+            File.CreateSymbolicLink(Path.Combine(book, "cover.webp"), outside);
+            File.WriteAllBytes(Path.Combine(library, "cover.jpg"), Png);
+            var picture = Path.Combine(book, "front.png");
+            File.WriteAllBytes(picture, Png);
+
+            var url = (await ReadAsync<AudiobookDetailV1>(host, "/api/v1/audiobooks/" + asset)).Audiobook.CoverUrl;
+            using var cover = await host.SendAsync(HttpMethod.Get, url);
+            Assert.AreEqual(HttpStatusCode.OK, cover.StatusCode, await cover.Content.ReadAsStringAsync());
+            CollectionAssert.AreEqual(Png, await cover.Content.ReadAsByteArrayAsync());
+            StringAssert.Contains(cover.Headers.CacheControl!.ToString(), "max-age=31536000");
+            using var none = await host.SendAsync(HttpMethod.Get, $"/api/v1/audiobooks/{loose}/cover");
+            Assert.AreEqual(HttpStatusCode.NotFound, none.StatusCode);
+
+            File.WriteAllBytes(picture, [.. Png, 1]);
+            await ListenAsync(host, asset, 1, 5_000);
+            var changed = (await ReadAsync<PageResult<ListeningContinueItemV1>>(host, "/api/v1/listening/continue")).Items.Single().CoverUrl;
+            Assert.AreNotEqual(url, changed);
+            Assert.AreEqual(changed, (await ReadAsync<BaseDataList<AudiobookV1>>(host, "/api/v1/works/10/audiobooks")).Single(item => item.MediaAssetId == asset).CoverUrl);
+            using var next = await host.SendAsync(HttpMethod.Get, changed);
+            CollectionAssert.AreEqual((byte[])[.. Png, 1], await next.Content.ReadAsByteArrayAsync());
+        }
+
         private static void WritePicture(string path, byte[] picture)
         {
             File.WriteAllBytes(path, new byte[2048]);
@@ -207,6 +249,7 @@ namespace Jularr.Backend.Tests
             var parts = new List<AudiobookPartData>();
             foreach (var (name, duration) in files)
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(directory, name))!);
                 File.WriteAllText(Path.Combine(directory, name), "audio");
                 var id = (long?)await host.ScalarAsync($"""SELECT "Id" FROM "StoredFiles" WHERE "RelativePath" = '{name}'""")
                     ?? (long)(await host.ScalarAsync($"""

@@ -24,6 +24,13 @@ namespace Jularr.Backend.Service.User.Listening.V1
     [ServiceEndpoint("GET", "/api/v1/works/{workId:long}/audiobooks")]
     public sealed class ReadWorkAudiobooksV1 : UserService<WorkParametersV1>
     {
+        private readonly StorageAccess _storage;
+
+        internal ReadWorkAudiobooksV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<AudiobookV1>>()];
         protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.media.read");
@@ -40,7 +47,7 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 LIMIT 1000
                 """);
             var rows = await Context.ReadSql.ReadListAsync<AudiobookRowData>(sql, CancellationToken);
-            return new BaseDataList<AudiobookV1>(await Context.ReadAudiobooksAsync(rows, CancellationToken));
+            return new BaseDataList<AudiobookV1>(await Context.ReadAudiobooksAsync(rows, _storage, CancellationToken));
         }
     }
 
@@ -48,6 +55,13 @@ namespace Jularr.Backend.Service.User.Listening.V1
     [ServiceEndpoint("GET", "/api/v1/audiobooks/{mediaAssetId:long}")]
     public sealed class ReadAudiobookV1 : UserService<MediaAssetParametersV1>
     {
+        private readonly StorageAccess _storage;
+
+        internal ReadAudiobookV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<AudiobookDetailV1>()];
         protected override ModuleRequirement GetInstanceModules(MediaAssetParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
         protected override ServicePermission GetPermission(MediaAssetParametersV1 parameters, Type resultType) => new("profile.media.read");
@@ -56,8 +70,6 @@ namespace Jularr.Backend.Service.User.Listening.V1
         {
             var sql = AudiobookReadLogic.Statement(new AudiobookQueryData(Auth.ProfileId!.Value, mediaAssetId: Parameters.MediaAssetId), """asset."Id" = @MediaAssetId""", """asset."Id" """);
             var row = await Context.ReadSql.ReadOptionalAsync<AudiobookRowData>(sql, CancellationToken) ?? throw new KeyNotFoundException("The audiobook was not found.");
-            var audiobook = (await Context.ReadAudiobooksAsync([row], CancellationToken))[0];
-
             sql = new SqlStatement();
             sql.Statement =
                 """
@@ -85,13 +97,14 @@ namespace Jularr.Backend.Service.User.Listening.V1
             var book = await Context.ReadSql.ReadRequiredAsync<AudiobookBookRowData>(sql, CancellationToken);
 
             var (parts, chapters) = (await Context.ReadContentsAsync([row.MediaAssetId], CancellationToken))[row.MediaAssetId];
+            var audiobook = (await Context.ReadAudiobooksAsync([row], _storage, CancellationToken))[0];
             var (index, position) = new AudiobookTimeline([.. parts.Select(part => part.DurationMs)]).Resume(row.PositionMs, row.IsCompleted);
             return new AudiobookDetailV1(audiobook, new AudiobookBookV1(row.WorkId, row.BookTitle, book.Authors, book.SeriesName, book.SeriesPosition), parts, chapters,
                 new AudiobookResumeV1(parts[index].Number, position));
         }
     }
 
-    // The picture inside the first part, kept in the cover cache; a file without one is answered with the book's poster.
+    // The picture inside the first part, else the one beside the parts, kept in the cover cache; with neither the book's poster.
     [ServiceEndpoint("GET", "/api/v1/audiobooks/{mediaAssetId:long}/cover")]
     public sealed class ReadAudiobookCoverV1 : UserService<AudiobookCoverParametersV1>
     {
@@ -125,22 +138,6 @@ namespace Jularr.Backend.Service.User.Listening.V1
             sql.Statement =
                 """
                 SELECT
-                    root."StorageMountId",
-                    root."RelativePath" AS "RootRelativePath",
-                    file."RelativePath"
-                FROM
-                    "StoredFiles" AS file
-                    JOIN "LibraryRoots" AS root ON root."Id" = file."LibraryRootId"
-                WHERE
-                    file."Id" = @Id;
-                """;
-            sql.Parameters.Add(new StoredFileIdData(row.FirstFileId));
-            var file = await Context.ReadSql.ReadRequiredAsync<AudiobookFileRowData>(sql, CancellationToken);
-
-            sql = new SqlStatement();
-            sql.Statement =
-                """
-                SELECT
                     (SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1) AS "PosterUrl",
                     cover."ContentType",
                     cover."Version"
@@ -152,7 +149,7 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 """;
             sql.Parameters.Add(new AudiobookQueryData(profileId, workId: row.WorkId));
             var poster = await Context.ReadSql.ReadRequiredAsync<AudiobookPosterRowData>(sql, CancellationToken);
-            var mount = await Context.ReadStorageMountAsync(file.StorageMountId, CancellationToken);
+            var mount = await Context.ReadStorageMountAsync(row.StorageMountId, CancellationToken);
             var settings = await Context.ReadCoverCacheSettingsAsync(CancellationToken);
             // The storage and the image server are asked after the read gives its connection back.
             await Context.EndReadAsync(CancellationToken);
@@ -160,20 +157,34 @@ namespace Jularr.Backend.Service.User.Listening.V1
             var accepts = CoverPaths.Accepts(_http.HttpContext?.Request.Headers.Accept.ToString());
             var keeps = settings.MaximumMegabytes > 0;
             var key = AudiobookReadLogic.CoverKey(row);
-            var path = StoragePath.Combine(file.RootRelativePath, file.RelativePath);
+            var path = StoragePath.Combine(row.RootRelativePath, row.FirstRelativePath);
             ExternalCoverFile? found = null;
+            var isCurrent = false;
             try
             {
+                // The picture inside the first part; only a file without one is asked for a picture beside it.
                 found = await _covers.ReadCachedAsync(key, token => ReadPictureAsync(mount, path, token), Parameters.W, accepts, settings.FormatId, keeps, CancellationToken);
+                isCurrent = Parameters.V?.Split('-')[0] == key[..12];
+                if (found is null)
+                {
+                    var files = _storage.Open(mount);
+                    var pictures = await BesidePictures.FindAsync(files, row.RootRelativePath, row.FirstRelativePath, CancellationToken);
+                    if (pictures.Count > 0)
+                    {
+                        found = await _covers.ReadCachedAsync(AudiobookReadLogic.BesideCoverKey(row, pictures), token => BesidePictures.ReadAsync(files, pictures, token), Parameters.W,
+                            accepts, settings.FormatId, keeps, CancellationToken);
+                        isCurrent = Parameters.V == AudiobookReadLogic.CoverVersion(row, pictures);
+                    }
+                }
             }
-            catch (Exception exception) when (exception is NasMountException or ServiceUnavailableException)
+            catch (Exception exception) when (exception is NasMountException or ServiceUnavailableException or IOException)
             {
                 // Storage out of reach says nothing about the file: it is asked again.
             }
 
             if (found is not null)
             {
-                return Answer(found.Path, found.Bytes, found.ContentType, found.ETag, found.LastModified, Parameters.V == key[..12]);
+                return Answer(found.Path, found.Bytes, found.ContentType, found.ETag, found.LastModified, isCurrent);
             }
 
             // The poster can change while the file does not, so the browser asks again each time.
@@ -248,6 +259,13 @@ namespace Jularr.Backend.Service.User.Listening.V1
     [ServiceEndpoint("GET", "/api/v1/listening/continue")]
     public sealed class ReadListeningContinueV1 : UserService<ReadListeningContinueParametersV1>
     {
+        private readonly StorageAccess _storage;
+
+        internal ReadListeningContinueV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PageResult<ListeningContinueItemV1>>()];
         protected override ModuleRequirement GetInstanceModules(ReadListeningContinueParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
         protected override ServicePermission GetPermission(ReadListeningContinueParametersV1 parameters, Type resultType) => new("profile.media.read");
@@ -286,13 +304,14 @@ namespace Jularr.Backend.Service.User.Listening.V1
             sql.Page = Page;
             var rows = (await Context.ReadSql.ReadPageAsync<AudiobookRowData>(sql, CancellationToken)).Items;
             var contents = await Context.ReadContentsAsync([.. rows.Select(row => row.MediaAssetId)], CancellationToken);
+            var versions = await Context.ReadCoverVersionsAsync(rows, _storage, CancellationToken);
             return new PageResult<ListeningContinueItemV1>([.. rows.Select(row =>
             {
                 // A border belongs to the next chapter.
                 var chapters = contents[row.MediaAssetId].Chapters;
                 var chapter = chapters.LastOrDefault(item => item.StartMs <= row.PositionMs) ?? chapters[0];
                 return new ListeningContinueItemV1(row.MediaAssetId, row.WorkId, row.BookTitle, row.VolumeNumber, row.EditionName, chapter.Number, chapter.Title, row.PositionMs!.Value,
-                    AudiobookReadLogic.TotalMs(row), row.UpdatedAt!.Value, AudiobookReadLogic.CoverUrl(row));
+                    AudiobookReadLogic.TotalMs(row), row.UpdatedAt!.Value, AudiobookReadLogic.CoverUrl(row, versions[row.MediaAssetId]));
             })], Page);
         }
     }
