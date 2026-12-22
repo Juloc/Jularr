@@ -88,7 +88,7 @@ public sealed class MusicAlbumPage(BaseSessionBridge bridge, ReadWorkV1 readWork
             actions.Add(new LinkButton("#songs", "music.shuffle", ButtonKind.Neutral) { IconName = Ic.Shuffle, Data = [("data-listen-album", id), ("data-shuffle", "")], Size = ButtonSize.Large });
         }
         actions.Add(new LinkButton("#songs", "music.to_playlist", ButtonKind.Neutral) { IconName = Ic.Plus, Data = [("data-playlist-album", id)], Size = ButtonSize.Large });
-        new CoverHead(AudiobookPage.Cover(work.PosterUrl), work.CanonicalTitle) { BackHref = "/calendar", Sub = string.Join(", ", _songs.FirstOrDefault()?.Artists ?? []), Tags = tags, WideTags = wide, Actions = actions }.Write(ref h);
+        new CoverHead(AudiobookPage.Cover(work.PosterUrl), work.CanonicalTitle) { BackHref = MusicPage.Path, Sub = string.Join(", ", _songs.FirstOrDefault()?.Artists ?? []), Tags = tags, WideTags = wide, Actions = actions }.Write(ref h);
     });
 
     private IComponent Songs(WorkDetailsV1 work) => new Compose((ref Html h) =>

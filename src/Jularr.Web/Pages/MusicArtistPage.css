@@ -1,0 +1,8 @@
+/* The artist page: what is its own on top of the base's parts. */
+/* a person is round, a cover is square */
+.artist-head .cover-head-picture, .artist-head .cover-head-picture > img { border-radius: 50%; aspect-ratio: 1; object-fit: cover; }
+.music-albums .media-pic { aspect-ratio: 1; }
+/* a release the library lacks is paler; its plus leads to where it is asked for */
+.music-albums [id^="missing-"] .media-pic > :is(img, .icon) { opacity: .45; }
+.music-albums [id^="missing-"] .media-pic > .media-plus { opacity: 1; }     /* also with a mouse, without pointing at it first */
+.artist-credit { margin-top: var(--s5); font-size: var(--text-s); }
