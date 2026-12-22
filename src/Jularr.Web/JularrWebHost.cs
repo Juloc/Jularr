@@ -98,6 +98,7 @@ public static class JularrWebHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapCovers();
         app.MapGameFrame();       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         return app;
     }

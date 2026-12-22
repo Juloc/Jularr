@@ -34,6 +34,7 @@ using Jularr.Integrations.Logic.Storage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OperationKind = Jularr.Backend.Data.Enums.Operation.OperationType;
 
 namespace Jularr.Backend.Service.System.Acquisition.V1
@@ -48,8 +49,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
         private readonly WantedAcquisition _acquisition;
         private readonly TimeProvider _time;
 
-        internal SearchDueWantedV1(WantedAcquisition acquisition, TimeProvider time)
+        private readonly BaseNotices _notices;
+
+        internal SearchDueWantedV1(WantedAcquisition acquisition, TimeProvider time, BaseNotices notices)
         {
+            _notices = notices;
             _acquisition = acquisition;
             _time = time;
         }
@@ -65,6 +69,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var (due, connections, clients) = await Context.ExecuteBatchAsync(async (ctx, ct) => (await ctx.ReadDueWantedItemsAsync(new WantedDueData(now, BatchSize), ct),
                 await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, ct), await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Download, ct)),
                 CancellationToken);
+            await SendNoticesAsync();
             if (connections.Count == 0)
             {
                 return new UpdateResult(due.Count == 0);
@@ -89,6 +94,29 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
 
             return new UpdateResult(true);
+        }
+
+        // "Tell me": the requesters who asked to keep searching hear once their title is there. A failed send (base's tables missing) is tried again in the next cycle.
+        private async Task SendNoticesAsync()
+        {
+            var notices = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadDueRequestNoticesAsync(ct), CancellationToken);
+            foreach (var notice in notices.Where(_ => _notices.IsAvailable))
+            {
+                try
+                {
+                    await _notices.SendAvailableAsync(notice, CancellationToken);
+                }
+                catch (NpgsqlException)
+                {
+                    return;
+                }
+
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.MarkRequestNoticeSentAsync(notice, ct);
+                    return true;
+                }, CancellationToken);
+            }
         }
 
         // Which sources a due title asks: all on an event or a retry, else the sources without a feed whose rhythm came round; and when those are next due.
@@ -132,9 +160,10 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
 
             var result = await _acquisition.SearchAsync(Context, target, connections, SearchDepth.Normal, automatic: true, CancellationToken, only: plan.Only);
+            var languages = new SearchLanguages(RequestStateLogic.SearchedLanguages(target), RequestStateLogic.FoundLanguages(result.Selection.Ranked));
             if (result.Selection.Winner is not { } winner)
             {
-                await RecordAsync(target.WantedItemId, plan, result.OutcomeKey, result.IndexersUnavailable);
+                await RecordAsync(target.WantedItemId, plan, result.OutcomeKey, result.IndexersUnavailable, languages: languages);
                 return;
             }
 
@@ -150,11 +179,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             catch (DataValidationException exception) when (exception.Code == InUseKey)
             {
                 // A running download holds the target; what it does not bring comes from the feed or the next event.
-                await RecordAsync(target.WantedItemId, plan, InUseKey, false);
+                await RecordAsync(target.WantedItemId, plan, InUseKey, false, languages: languages);
                 return;
             }
 
-            await RecordAsync(target.WantedItemId, plan, "grabbed", false);
+            await RecordAsync(target.WantedItemId, plan, "grabbed", false, languages: languages);
         }
 
         // As Sonarr's season search: a season with nothing yet is searched as a pack first, then episode by episode; every season with something missing in one pass,
@@ -164,6 +193,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             var grabbed = 0;
             var unavailable = false;
             string? outcome = null;
+            var found = new SortedSet<string>(StringComparer.Ordinal);
             foreach (var parentNumber in units.Where(unit => unit.NeedsSearch).Select(unit => unit.ParentNumber).Distinct().ToArray())
             {
                 var size = units.Count(unit => unit.ParentNumber == parentNumber);
@@ -177,6 +207,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     var indexers = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, ct), CancellationToken);
                     var result = await _acquisition.SearchAsync(Context, target, indexers, SearchDepth.Normal, automatic: true, CancellationToken, scope, only: plan.Only);
                     unavailable = result.IndexersUnavailable;
+                    found.UnionWith(RequestStateLogic.FoundLanguages(result.Selection.Ranked));
                     if (result.Selection.Winner is not { } winner)
                     {
                         outcome ??= result.OutcomeKey;
@@ -209,20 +240,24 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 }
             }
 
-            await RecordAsync(target.WantedItemId, plan, grabbed > 0 ? "grabbed" : outcome ?? "no_candidates", unavailable && grabbed == 0);
+            await RecordAsync(target.WantedItemId, plan, grabbed > 0 ? "grabbed" : outcome ?? "no_candidates", unavailable && grabbed == 0,
+                languages: new SearchLanguages(RequestStateLogic.SearchedLanguages(target), [.. found]));
         }
 
         // A search no source could answer is tried again after a while; any other waits for the next event, and the sources without a feed for their rhythm.
-        private Task RecordAsync(long wantedItemId, SearchPlan plan, string outcomeKey, bool unavailable, DateTime? retryAt = null)
+        private Task RecordAsync(long wantedItemId, SearchPlan plan, string outcomeKey, bool unavailable, DateTime? retryAt = null, SearchLanguages? languages = null)
         {
             var retry = retryAt ?? (unavailable ? plan.Now + Retry : null);
             var periodic = !plan.SearchesAll && retry is not null ? retry : plan.NextPeriodic;
             return Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
-                await ctx.RecordWantedSearchAsync(new WantedSearchOutcomeData(wantedItemId, outcomeKey, retry, periodic, plan.SearchesAll, !unavailable), ct);
+                await ctx.RecordWantedSearchAsync(new WantedSearchOutcomeData(wantedItemId, outcomeKey, retry, periodic, plan.SearchesAll, !unavailable)
+                    { SearchedLanguages = languages?.Searched, FoundLanguages = languages?.Found }, ct);
                 return true;
             }, CancellationToken);
         }
+
+        private sealed record SearchLanguages(string[] Searched, string[] Found);
 
         // Only: the sources asked (null: every automatic one); NextPeriodic: the next moment of the rhythm of the sources without a feed (null: there are none).
         internal sealed record SearchPlan(bool SearchesAll, IReadOnlySet<long>? Only, DateTime? NextPeriodic, DateTime Now);
