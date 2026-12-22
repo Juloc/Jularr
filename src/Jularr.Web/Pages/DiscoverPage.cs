@@ -56,7 +56,7 @@ public sealed record DiscoverTitle(DiscoverMedium Medium, DiscoverItemV1? Item, 
 /// <summary>
 /// The person's start page: <c>/discover</c> (every medium mixed) and <c>/discover/{kind}</c>: a hero, then "continue", the top ten of today, the watchlist, the newest titles of the library and what is trending.
 /// <c>?list=trend|top|neu</c> is one stored list as a grid; the shelves service answers one batch per list and does not page.
-/// It reads only what is stored (the library, progress, the watchlist and the lists background jobs keep) and never asks a provider while the page loads; a list that is only the provider's is not shown.
+/// It reads only what is stored (the library, progress, the watchlist and the lists background jobs keep) and never asks a provider while the page loads; a list nobody stored is not shown.
 /// With <c>?view=liste</c> every row is the first four as a list.
 /// </summary>
 public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, ReadDiscoverShelvesV1 readShelves, ReadDiscoverTasteV1 readTaste,
@@ -147,7 +147,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     // the stored shelves of one list: of the medium, or one title of each mixed medium in turn; music and games say "in demand" with their popular list
     private async ValueTask<IReadOnlyList<DiscoverTitle>> ReadShelvesAsync(DiscoverMedium? medium, DiscoverFeedType[] feeds, CancellationToken ct)
     {
-        var shelves = await readShelves.ExecuteAsync<BaseDataList<DiscoverShelfV1>>(new ReadDiscoverShelvesDataV1(medium?.Scope, feeds), ct);
+        var shelves = await readShelves.ExecuteAsync<BaseDataList<DiscoverShelfV1>>(new ReadDiscoverShelvesDataV1(medium?.Scope, feeds, includeKept: true), ct);
         return DiscoverTitle.Interleave([.. (medium is null ? DiscoverMedium.Mix : [medium]).Select(m =>
             (IReadOnlyList<DiscoverTitle>)[.. shelves.Where(s => s.ScopeSlug == m.Scope && (feeds[0] != DiscoverFeedType.Trending || s.DiscoverFeedTypeId == m.TopFeed))
                 .SelectMany(s => DiscoverTitle.Of(m, s.Items, s.CatalogItems))])]);

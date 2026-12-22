@@ -83,6 +83,25 @@ public sealed class DiscoverPageTests
     }
 
     [Fact]
+    public async Task AnimeShowsItsTopTenFromTheKeptTrendingList()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db, """
+            INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "CatalogNamespace") VALUES (951, 2, 1, 'A Kept Anime', 'anilist');
+            INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (951, 'anilist', '951');
+            INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt") VALUES ('kept-anime', 'anilist', 2, 1, 1, 1, now() - interval '30 days');
+            INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId") SELECT "Id", 1, 951 FROM "ExternalWorkFeeds" WHERE "Key" = 'kept-anime';
+            """);
+        await using var owner = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/discover/anime", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Top 10 heute", body);
+        Assert.Contains("A Kept Anime", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task AListShowsItsStoredTitlesAsAGrid()
     {
         await using var db = await TestDatabase.CreateAsync();
