@@ -23,6 +23,8 @@ struct StartView: View {
             .padding(.bottom, 24)
         }
         .ignoresSafeArea(edges: .top)
+        // Scrolled text fades out under the clock and the buttons.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .background { PageBackdrop(url: model.title(model.catalog.hero).backdropURL, runsOut: true) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
