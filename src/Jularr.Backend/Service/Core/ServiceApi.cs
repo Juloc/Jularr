@@ -733,6 +733,21 @@ namespace Jularr.Backend.Service.Core
             if (profile.RouteHandler() is { } route) client.AddHttpMessageHandler(route);
         }
 
+        // The one writer of a stored image for every host: entity tag and last change (a matching If-None-Match or If-Modified-Since answers 304), the cache time, and the headers that keep it a picture.
+        public static IResult WriteCacheableFile(HttpContext http, ICacheableFileOutput stored)
+        {
+            http.Response.Headers.CacheControl = stored.IsVersioned ? "private,max-age=31536000,immutable"
+                : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) : "private,no-cache";
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            http.Response.Headers.Vary = "Accept";
+            if (stored.ContentType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase))
+            {
+                http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+            }
+
+            return Results.Stream(stored.Content, stored.ContentType, null, stored.LastModified, new Microsoft.Net.Http.Headers.EntityTagHeaderValue(stored.ETag), true);
+        }
+
         private static Delegate CreateParameterHandler<TService, TParameters, TData>() where TService : Service<TParameters, TData> =>
             async ([AsParameters] TParameters parameters, [FromServices] TService service, HttpContext http,
                 [FromServices] IAntiforgery antiforgery, CancellationToken cancellationToken) =>
@@ -754,16 +769,7 @@ namespace Jularr.Backend.Service.Core
                 // Authorized files stream after the service committed.
                 if (result is ICacheableFileOutput stored)
                 {
-                    http.Response.Headers.CacheControl = stored.IsVersioned ? "private,max-age=31536000,immutable"
-                        : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) : "private,no-cache";
-                    http.Response.Headers.XContentTypeOptions = "nosniff";
-                    http.Response.Headers.Vary = "Accept";
-                    if (stored.ContentType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase))
-                    {
-                        http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
-                    }
-
-                    return Results.Stream(stored.Content, stored.ContentType, null, stored.LastModified, new Microsoft.Net.Http.Headers.EntityTagHeaderValue(stored.ETag), true);
+                    return WriteCacheableFile(http, stored);
                 }
 
                 if (result is IFileOutput file)
