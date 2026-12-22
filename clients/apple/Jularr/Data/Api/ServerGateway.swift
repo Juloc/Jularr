@@ -43,8 +43,12 @@ struct LiveGateway: ServerGateway {
         do {
             let locales = try await client(origin).get([Locale].self, "/api/v1/localization/locales")
             if locales.isEmpty { throw APIError.invalidResponse }
-        } catch APIError.notFound, APIError.unauthorized, APIError.forbidden, APIError.server {
-            throw APIError.invalidResponse
+        } catch let error as APIError {
+            // Unreachable, insecure and busy say something of their own; every other answer is not Jularr's.
+            switch error {
+            case .unreachable, .insecure, .busy: throw error
+            default: throw APIError.invalidResponse
+            }
         }
     }
 
