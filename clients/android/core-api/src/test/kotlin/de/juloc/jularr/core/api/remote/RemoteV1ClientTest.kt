@@ -6,6 +6,7 @@ import de.juloc.jularr.core.api.DeviceTokenStore
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,13 +43,22 @@ class RemoteV1ClientTest {
     }) { client, seen ->
         assertTrue(client.tvs().single().hasPlayer)
         val state = client.state(tv, after = 6, waitSeconds = 25)
-        assertEquals("GET /api/v1/remote/tvs/$tv/state?after=6&waitSeconds=25", seen.last().first)
+        assertEquals("GET /api/v1/remote/tvs/$tv/state?waitSeconds=25&after=6", seen.last().first)
         assertEquals(1f, state.speed)
         assertNull(state.durationMs)
         assertNull(state.audioTracks.single().language)
         assertEquals("en", state.subtitleTracks.single().language)
         assertNull(state.chapters.single().title)
         assertNull(state.textValue)
+    }
+
+    @Test fun aTvWithoutANameAndWithoutAStateYetIsRead() = withServer({ line ->
+        if (line.endsWith("/tvs")) 200 to """[{"id":"$tv","name":null,"isOpen":true,"isAllowed":true,"hasPlayer":false}]"""
+        else 200 to """{"revision":0,"reportedAt":null,"screen":null,"isPlaying":false,"speed":1,"audioTracks":[],"chapters":[]}"""
+    }) { client, seen ->
+        assertEquals("TV", client.tvs().single().name)
+        assertFalse(client.state(tv, after = null, waitSeconds = 25).onPlayer)
+        assertEquals("GET /api/v1/remote/tvs/$tv/state?waitSeconds=25", seen.last().first)
     }
 
     @Test fun sendsSubtitleOffAsNullAndKeepsTypedTextOutOfToString() = withServer({ 200 to """{"success":true}""" }) { client, seen ->
@@ -60,7 +70,7 @@ class RemoteV1ClientTest {
         assertTrue("secret" !in typed.toString())
     }
 
-    @Test fun aRefusalKeepsItsCode() = withServer({ 409 to """{"code":"remote_tv_closed"}""" }) { client, _ ->
+    @Test fun aRefusalKeepsItsCode() = withServer({ 503 to """{"code":"remote_tv_closed"}""" }) { client, _ ->
         val code = try {
             client.send(tv, RemoteCommandV1("a", "play"))
             null

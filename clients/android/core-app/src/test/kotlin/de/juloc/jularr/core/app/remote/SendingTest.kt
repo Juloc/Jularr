@@ -34,7 +34,7 @@ class SendingTest {
             sent += c.id
             delay(50)
             time += 4_000
-            throw AppApiException(409, TV_CLOSED_CODE, "", null, "")
+            throw AppApiException(503, TV_CLOSED_CODE, "", null, "")
         }, { _, code -> failed += code })
         queue.offer("tv", command("1"))
         queue.offer("tv", command("2"))

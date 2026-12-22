@@ -38,16 +38,17 @@ class RemoteRulesTest {
         assertEquals(1_000, TimedState("a", state(1, playing = false), 100).positionAt(600))
     }
 
-    @Test fun olderAndSameRevisionsChangeNothingAndCommandsShowAtOnce() {
+    @Test fun theSameRevisionChangesNothingAndCommandsShowAtOnce() {
         var session = RemoteSession(tvs = listOf(tv("a", player = true))).received("a", state(5), 0)
         session = session.sent("a", RemoteCommandV1("1", "pause"), 500)
         assertFalse(session.playback!!.state.isPlaying)
         assertEquals(2_000, session.playback!!.positionAt(9_000))
         assertEquals(session, session.received("a", state(5), 600))
-        assertEquals(session, session.received("a", state(4), 600))
         session = session.sent("a", RemoteCommandV1("2", "seek", positionMs = 7_000), 700)
         assertEquals(7_000, session.playback!!.positionAt(700))
         assertTrue(session.failed("a", null).playback!!.state.isPlaying)
+        assertEquals(1L, session.received("a", state(1), 800).revisionOf("a"))
+        assertNull(session.revisionOf("b"))
         assertEquals(3_000, session.received("a", state(6, position = 3_000), 800).playback!!.positionAt(800))
     }
 

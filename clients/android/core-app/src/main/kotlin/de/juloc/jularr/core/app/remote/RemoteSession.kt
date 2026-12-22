@@ -41,7 +41,8 @@ data class RemoteSession(
     val unreachable: Boolean
         get() = connectionLost || (followedId != null && (closedTvId == followedId || followed?.isOpen == false))
 
-    fun revisionOf(tvId: String): Long = reported?.takeIf { it.tvId == tvId }?.state?.revision ?: 0
+    /** Null until the TV said something, so the first question is answered at once. */
+    fun revisionOf(tvId: String): Long? = reported?.takeIf { it.tvId == tvId }?.state?.revision
 
     fun withTvs(list: List<RemoteTvV1>): RemoteSession = copy(
         supported = true,
@@ -55,11 +56,14 @@ data class RemoteSession(
 
     fun close(): RemoteSession = copy(pageOpen = false)
 
-    /** A state older than the known one is ignored; the same one again changes nothing, so the position keeps counting. */
+    /**
+     * The same state again changes nothing, so the position keeps counting. Any other revision counts, also a smaller one:
+     * the questions follow one another, so an answer is never overtaken.
+     */
     fun received(tvId: String, state: RemoteStateV1, nowMs: Long): RemoteSession {
         val answered = copy(connectionLost = false)
         val known = reported?.takeIf { it.tvId == tvId }
-        if (known != null && state.revision <= known.state.revision) return answered
+        if (known != null && state.revision == known.state.revision) return answered
         val next = TimedState(tvId, state, nowMs)
         return answered.copy(reported = next, shown = next)
     }

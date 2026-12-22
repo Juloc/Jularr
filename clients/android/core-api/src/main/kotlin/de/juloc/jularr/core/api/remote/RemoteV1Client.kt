@@ -59,12 +59,15 @@ data class RemoteStateV1(
 
 data class RemoteLaunchV1(val isDelivered: Boolean, val isExpired: Boolean)
 
+/** Shown for a TV that never told its name. */
+private const val UNNAMED = "TV"
+
 interface RemoteV1Client {
     suspend fun tvs(): List<RemoteTvV1>
     suspend fun send(tvId: String, command: RemoteCommandV1)
 
-    /** Answers at once when the TV's state is newer than [after], else after [waitSeconds] with the same revision. */
-    suspend fun state(tvId: String, after: Long, waitSeconds: Int): RemoteStateV1
+    /** Answers at once unless the TV's state still has the revision [after], else when it changes or after [waitSeconds]. */
+    suspend fun state(tvId: String, after: Long?, waitSeconds: Int): RemoteStateV1
 
     /** Starts a file on an open TV ("Play on TV") and returns the launch to follow. */
     suspend fun startLaunch(tvId: String, mediaAssetId: Long): String
@@ -84,7 +87,7 @@ class HttpRemoteV1Client(origin: String, private val tokens: DeviceTokenStore) :
 
     override suspend fun tvs(): List<RemoteTvV1> = request("GET", "/api/v1/remote/tvs") { body ->
         JSONArray(body).objects { RemoteTvV1(
-            getString("id"), getString("name"), getBoolean("isOpen"), optBoolean("isAllowed", true), optBoolean("hasPlayer"),
+            getString("id"), text("name") ?: UNNAMED, getBoolean("isOpen"), optBoolean("isAllowed", true), optBoolean("hasPlayer"),
         ) }
     }
 
@@ -99,8 +102,8 @@ class HttpRemoteV1Client(origin: String, private val tokens: DeviceTokenStore) :
         request("POST", "${tvRoute(tvId)}/commands", body) { }
     }
 
-    override suspend fun state(tvId: String, after: Long, waitSeconds: Int): RemoteStateV1 = request(
-        "GET", "${tvRoute(tvId)}/state?after=$after&waitSeconds=$waitSeconds", readTimeoutMs = (waitSeconds + 10) * 1000,
+    override suspend fun state(tvId: String, after: Long?, waitSeconds: Int): RemoteStateV1 = request(
+        "GET", "${tvRoute(tvId)}/state?waitSeconds=$waitSeconds${after?.let { "&after=$it" }.orEmpty()}", readTimeoutMs = (waitSeconds + 10) * 1000,
     ) { JSONObject(it).state() }
 
     override suspend fun startLaunch(tvId: String, mediaAssetId: Long): String = request(
