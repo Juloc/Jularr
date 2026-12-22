@@ -26,11 +26,11 @@ struct TitleCard: View {
     }
 
     private var cover: some View {
-        RemoteImage(url: format == .wide ? title.backdropURL : title.posterURL)
+        RemoteImage(url: format == .wide ? title.backdropURL ?? title.posterURL : title.posterURL)
             .aspectRatio(format == .wide ? 16 / 9 : 2 / 3, contentMode: .fit)
             .overlay(alignment: .bottom) {
-                if inContinueWatching, let resume = title.resume {
-                    ProgressView(value: resume.progress)
+                if inContinueWatching, let progress = title.resume?.progress {
+                    ProgressView(value: progress)
                         .tint(.white)
                         .padding(.horizontal, 12)
                         .padding(.bottom, 10)
@@ -56,9 +56,11 @@ struct TitleCard: View {
 
     private var subtitle: String {
         if inContinueWatching, let resume = title.resume {
-            return TimeText.resumeLine(label: resume.label, seconds: resume.secondsLeft)
+            let line = Texts.resumeLine(resume)
+            if !line.isEmpty { return line }
         }
-        return title.stateText ?? String(title.year)
+        // A space keeps the caption two lines high.
+        return title.stateText ?? title.year.map(String.init) ?? " "
     }
 }
 
@@ -78,7 +80,9 @@ struct TitleMenu: View {
                 case .load: Label(Texts.load, systemImage: "icloud.and.arrow.down")
                 case .cancelLoad: Label(Texts.cancel, systemImage: "xmark")
                 case .details: Label(Texts.details, systemImage: "info.circle")
-                case .watchlist: Label(Texts.remember, systemImage: "bookmark")
+                case .watchlist:
+                    Label(title.watchlisted == true ? Texts.remembered : Texts.remember,
+                          systemImage: title.watchlisted == true ? "bookmark.fill" : "bookmark")
                 case .removeFromContinue: Label(Texts.removeFromContinue, systemImage: "minus.circle")
                 }
             }

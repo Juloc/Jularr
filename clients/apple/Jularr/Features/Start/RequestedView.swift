@@ -4,12 +4,12 @@ struct RequestedView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(model.titles(model.requestedIDs + ["panem"])) { title in
+        List(model.requestedList) { title in
             Button { model.tap(.text, on: title) } label: { row(title) }
                 .buttonStyle(.plain)
                 .swipeActions {
                     if title.state != .available {
-                        Button(Texts.cancel, systemImage: "xmark", role: .destructive) { model.cancel(title) }
+                        Button(Texts.cancel, systemImage: "xmark", role: .destructive) { Task { await model.cancelLoad(title) } }
                     }
                 }
                 .contextMenu { TitleMenu(title: title, inContinueWatching: false) }
@@ -21,7 +21,9 @@ struct RequestedView: View {
         RequestRow(posterURL: title.posterURL, name: title.name, detail: title.stateText ?? Texts.ready) {
             switch title.state {
             case .searching: ProgressView()
-            case .downloading(let percent): LoadRing(percent: percent).small()
+            case .downloading(let percent?): LoadRing(percent: percent).small()
+            case .downloading: ProgressView()
+            case .requested: Image(systemName: "clock").foregroundStyle(.secondary)
             case .available: Image(systemName: "play.circle").font(.title2).foregroundStyle(.tint)
             default: Image(systemName: "chevron.right").foregroundStyle(.tertiary)
             }

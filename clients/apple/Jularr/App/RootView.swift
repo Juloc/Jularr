@@ -4,8 +4,8 @@ struct RootView: View {
     let launch: DemoLaunch
 
     var body: some View {
-        if let screen = launch.screen, let catalog = try? DemoSource().catalog() {
-            DemoRootView(screen: screen, model: AppModel(catalog: catalog))
+        if let screen = launch.screen, let model = try? AppModel(demo: DemoSource()) {
+            DemoRootView(screen: screen, model: model)
         } else if let screen = ConnectDemo.requested(in: ProcessInfo.processInfo.arguments) {
             ConnectDemoView(screen: screen)
         } else {
@@ -44,10 +44,14 @@ private struct DemoRootView: View {
     @ViewBuilder private var content: some View {
         switch screen {
         case .downloadParts: DownloadPartsDemo()
-        case .player: PlayerView(title: model.title("devil"), scrubbing: false)
-        case .playerScrub: PlayerView(title: model.title("devil"), scrubbing: true)
+        case .player: player(scrubbing: false)
+        case .playerScrub: player(scrubbing: true)
         default: MainTabs()
         }
+    }
+
+    @ViewBuilder private func player(scrubbing: Bool) -> some View {
+        if let title = model.title("devil") { PlayerView(title: title, scrubbing: scrubbing) }
     }
 }
 
@@ -82,6 +86,9 @@ struct MainTabs: View {
         .defaultAdaptableTabBarPlacement(.sidebar)
         .fullScreenCover(item: $model.playing) { title in
             PlayerView(title: title, scrubbing: false)
+        }
+        .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            Button(Texts.ok, role: .cancel) {}
         }
     }
 }

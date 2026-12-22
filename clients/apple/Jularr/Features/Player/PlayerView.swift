@@ -54,7 +54,7 @@ struct PlayerView: View {
             round(Texts.close, "xmark") { dismiss() }
             VStack(alignment: .leading) {
                 Text(title.name).font(.headline)
-                Text(title.resume?.label ?? String(title.year)).font(.subheadline).foregroundStyle(.secondary)
+                Text(title.resume?.label ?? title.year.map(String.init) ?? "").font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
             RoutePicker()
