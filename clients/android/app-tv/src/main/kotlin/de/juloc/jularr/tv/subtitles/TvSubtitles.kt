@@ -203,16 +203,19 @@ internal class TvSubtitles(
 
     private fun chooseFirst(key: String?) {
         if (key == null || key == slots[1].key) show(1, null)
-        show(0, key) { saveChoice() }
+        show(0, key, isChosen = true)
     }
 
     private fun chooseSecond(key: String?) {
         if (key != null && key == slots[0].key) return
-        show(1, key) { saveChoice() }
+        show(1, key, isChosen = true)
     }
 
-    /** Puts [key] into a slot. The newest choice counts, however slowly the one before arrives. */
-    private fun show(index: Int, key: String?, shown: () -> Unit = {}) {
+    /**
+     * Puts [key] into a slot. The newest choice counts, however slowly the one before arrives. A choice made by hand
+     * ([isChosen]) is saved at once, since a track may take long and the player may be left before.
+     */
+    private fun show(index: Int, key: String?, isChosen: Boolean = false) {
         val slot = slots[index]
         slot.job?.cancel()
         slot.isLoading = false
@@ -225,9 +228,10 @@ internal class TvSubtitles(
         }
         if (track == null) {
             replace(slot, null)
-            shown()
+            if (isChosen) saveChoice()
             return
         }
+        if (isChosen) saveChoice()
         slot.job = scope.launch {
             var isShown = false
             val refresh = SubtitleRefresh<SubtitleLayer>(
@@ -248,7 +252,6 @@ internal class TvSubtitles(
                     if (isShown) slot.layer?.let(layer::takeOver)
                     layer.show(player.player.currentPosition.coerceAtLeast(0))
                     replace(slot, layer)
-                    if (!isShown) shown()
                     isShown = true
                 }
             } catch (cancel: CancellationException) {
@@ -259,6 +262,7 @@ internal class TvSubtitles(
                 if (failure is AppApiException && failure.statusCode == 401) onUnauthorized() else showFailed()
                 if (isShown) return@launch
                 slot.key = before
+                if (isChosen) saveChoice()
                 if (before == null) {
                     replace(slot, null)
                 } else if (index == 0) {
