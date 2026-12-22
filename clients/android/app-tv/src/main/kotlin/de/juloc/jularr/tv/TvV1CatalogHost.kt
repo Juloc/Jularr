@@ -11,6 +11,11 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import de.juloc.jularr.tv.account.accountName
+import de.juloc.jularr.tv.account.pickerAccounts
+import de.juloc.jularr.tv.person.PersonData
+import de.juloc.jularr.tv.person.PersonRoute
+import de.juloc.jularr.tv.person.personMemory
 import de.juloc.jularr.tv.favorites.FavoritesRepository
 import de.juloc.jularr.tv.favorites.FavoritesRoute
 import de.juloc.jularr.tv.grid.GridViewModel
@@ -40,9 +45,6 @@ import de.juloc.jularr.core.api.playback.HttpTvCompanionV1Client
 import de.juloc.jularr.core.api.playback.TvCompanionV1Client
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
 import de.juloc.jularr.core.api.catalog.TvWorkAvailabilityV1
-import de.juloc.jularr.core.api.catalog.TvPersonV1
-import de.juloc.jularr.core.api.catalog.TvWorkCardV1
-import de.juloc.jularr.core.api.catalog.TvWorkCreditV1
 import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
@@ -79,7 +81,6 @@ internal fun TvV1CatalogHost(
     capabilities: InstanceCapabilities,
     deviceSession: TvV1DeviceSession,
     onAuthenticationExpired: () -> Unit,
-    onProfileChanged: () -> Unit,
     onSignedOut: () -> Unit,
     onChangeServer: () -> Unit,
     onSwitchAccount: () -> Unit,
@@ -110,12 +111,14 @@ internal fun TvV1CatalogHost(
     val favorites = rememberGridViewModel(serverOrigin, deviceSession.accountKey, capabilities) { modelScope ->
         GridViewModel(Unit, FavoritesRepository(catalog, capabilities, languages), modelScope, dropForgotten = true)
     }
-    // The account's first letter for the side menu.
-    var accountName by remember(serverOrigin) { mutableStateOf<String?>(null) }
+    // The account's first letter and colour for the side menu.
+    val storedAccounts = remember(serverOrigin, deviceSession) { pickerAccounts(deviceSession.accounts()) }
+    val accountIndex = storedAccounts.indexOfFirst { it.id == deviceSession.accountKey }
+    var accountName by remember(serverOrigin) { mutableStateOf(storedAccounts.getOrNull(accountIndex)?.let(::accountName)) }
     LaunchedEffect(profileApi, capabilities) {
         if (!capabilities.hasPermission("session.profile.read")) return@LaunchedEffect
         try {
-            accountName = profileApi.profiles().firstOrNull()?.displayName
+            accountName = profileApi.profiles().firstOrNull()?.displayName?.also(deviceSession::nameAccount)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
@@ -206,13 +209,9 @@ internal fun TvV1CatalogHost(
     LaunchedEffect(page) { if (page != TvV1CatalogPage.Settings) checkUpdateOnOpen = false }
     var detailSeasonNumber by remember(serverOrigin) { mutableStateOf<Int?>(null) }
     var detailedTitle by remember(serverOrigin) { mutableStateOf("") }
-    var credits by remember(serverOrigin) { mutableStateOf<List<TvWorkCreditV1>>(emptyList()) }
-    var selectedPersonId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
-    var selectedPerson by remember(serverOrigin) { mutableStateOf<TvPersonV1?>(null) }
-    var personWorks by remember(serverOrigin) { mutableStateOf<List<TvWorkCardV1>>(emptyList()) }
-    var personWorksNextPage by remember(serverOrigin) { mutableStateOf<Int?>(null) }
-    var personWorksPagingBusy by remember(serverOrigin) { mutableStateOf(false) }
-    var personWorksPagingError by remember(serverOrigin) { mutableStateOf<String?>(null) }
+    // What the person pages loaded, and the role each person was opened with.
+    val people = remember(serverOrigin) { mutableMapOf<Long, PersonData>() }
+    val personRoles = remember(serverOrigin) { mutableMapOf<Long, Int>() }
     var detailWorkId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var selectedWorkUnitId by remember(serverOrigin) { mutableStateOf<Long?>(null) }
     var selectedEpisodeId by remember(serverOrigin) { mutableStateOf<String?>(null) }
@@ -228,7 +227,7 @@ internal fun TvV1CatalogHost(
             return
         }
         if (!capabilities.hasModule("Playback") || !capabilities.hasPermission("profile.playback")) {
-            error = "Dieses Profil hat keine Wiedergabeberechtigung."
+            error = "Dieser Account hat keine Wiedergabeberechtigung."
             return
         }
         navigation = TvV1AppController.playback(
@@ -273,31 +272,6 @@ internal fun TvV1CatalogHost(
         }
     }
 
-    fun loadMorePersonWorks() {
-        val requestedPerson = selectedPersonId ?: return
-        val requestedPage = personWorksNextPage ?: return
-        if (personWorksPagingBusy || page != TvV1CatalogPage.Person) return
-        personWorksPagingBusy = true
-        personWorksPagingError = null
-        scope.launch {
-            try {
-                val result = catalog.personWorks(requestedPerson, requestedPage, pageSize = 100)
-                check(result.page == requestedPage && result.pageSize == 100)
-                if (page == TvV1CatalogPage.Person && selectedPersonId == requestedPerson) {
-                    personWorks = (personWorks + result.items.filter {
-                        TvV1LegacyUiModels.isVideo(it.mediaTypeId)
-                    }).distinctBy { it.id }
-                    personWorksNextPage = if (result.items.size == 100) requestedPage + 1 else null
-                }
-            } catch (failure: AppApiException) {
-                if (failure.statusCode == 401) expireSession()
-                else personWorksPagingError = "Filmografie: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                personWorksPagingError = failure.message ?: "Weitere Werke konnten nicht geladen werden."
-            } finally { personWorksPagingBusy = false }
-        }
-    }
-
     fun back() {
         error = null
         val restored = TvV1AppController.back(navigation)
@@ -306,7 +280,6 @@ internal fun TvV1CatalogHost(
         if (restoredWorkId != null && restoredWorkId != detailWorkId) {
             detailWorkId = restoredWorkId
         }
-        restored.current.personId?.let { selectedPersonId = it }
         restored.current.workUnitId?.let { selectedWorkUnitId = it }
     }
 
@@ -354,29 +327,17 @@ internal fun TvV1CatalogHost(
     // TvPlayerScreen handles Back itself so it can end its /api/v1 session first.
     BackHandler(enabled = page != TvV1CatalogPage.Home && page != TvV1CatalogPage.Player) { back() }
 
-    LaunchedEffect(serverOrigin, page, detailWorkId, selectedPersonId, reload) {
+    LaunchedEffect(serverOrigin, page, detailWorkId, reload) {
         error = null
         loading = true
         try {
             when (page) {
                 TvV1CatalogPage.Search, TvV1CatalogPage.Library, TvV1CatalogPage.Watchlist -> Unit // These load and page themselves.
                 TvV1CatalogPage.Details, TvV1CatalogPage.Episode -> Unit
-                TvV1CatalogPage.Credits -> {
-                    val workId = requireNotNull(detailWorkId)
-                    credits = catalog.credits(workId)
-                }
-                TvV1CatalogPage.Person -> {
-                    val personId = requireNotNull(selectedPersonId)
-                    selectedPerson = catalog.person(personId)
-                    val first = catalog.personWorks(personId, page = 1, pageSize = 100)
-                    check(first.page == 1 && first.pageSize == 100)
-                    personWorks = first.items.filter { TvV1LegacyUiModels.isVideo(it.mediaTypeId) }
-                    personWorksNextPage = if (first.items.size == 100) 2 else null
-                    personWorksPagingError = null
-                }
+                TvV1CatalogPage.Person -> Unit
                 TvV1CatalogPage.Home, TvV1CatalogPage.PlaybackPending, TvV1CatalogPage.Player,
                 TvV1CatalogPage.MovieEditions, TvV1CatalogPage.Settings,
-                TvV1CatalogPage.ProfileSelect, TvV1CatalogPage.Discover,
+                TvV1CatalogPage.Discover,
                 TvV1CatalogPage.Statistics, TvV1CatalogPage.Sessions -> Unit
             }
         } catch (cancel: CancellationException) {
@@ -399,21 +360,22 @@ internal fun TvV1CatalogHost(
 
     /** A page beside the side menu; the menu stays while its pages change. */
     @Composable
-    fun WithSidebar(selected: TvRoute, content: @Composable () -> Unit) {
+    fun WithSidebar(selected: TvRoute?, content: @Composable () -> Unit) {
         Row(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
             TvSidebar(
                 selected = selected,
                 focusMemory = focusMemory,
                 accountName = accountName,
+                accountColor = TvPalette.accountColor(accountIndex),
                 onSelect = { route ->
-                    openPage(
+                    if (route == TvRoute.ProfileSelect) onSwitchAccount() else openPage(
                         when (route) {
                             TvRoute.Home -> TvV1CatalogPage.Home
                             TvRoute.Search -> TvV1CatalogPage.Search
                             TvRoute.Library -> TvV1CatalogPage.Library
                             TvRoute.Watchlist -> TvV1CatalogPage.Watchlist
                             TvRoute.Settings -> TvV1CatalogPage.Settings
-                            TvRoute.ProfileSelect -> TvV1CatalogPage.ProfileSelect
+                            TvRoute.ProfileSelect -> page // Handled above: it leaves the catalog.
                         },
                     )
                 },
@@ -478,7 +440,7 @@ internal fun TvV1CatalogHost(
                 canReadSessions = capabilities.hasPermission("session.self.read"),
                 canManageSessions = capabilities.hasPermission("session.self.manage"),
                 onUnauthorized = expireSession,
-                onSwitchAccount = { openPage(TvV1CatalogPage.ProfileSelect) },
+                onSwitchAccount = onSwitchAccount,
                 onOpenStatistics = if (capabilities.hasModule("Statistics") &&
                     capabilities.hasPermission("profile.media.read")
                 ) {{ openPage(TvV1CatalogPage.Statistics) }} else null,
@@ -512,12 +474,6 @@ internal fun TvV1CatalogHost(
                 onUnauthorized = expireSession,
             )
         }
-        TvV1CatalogPage.ProfileSelect -> TvV1ProfilesScreen(
-            api = profileApi,
-            onSwitched = { home.forget(); onProfileChanged() },
-            onBack = ::back,
-            onUnauthorized = expireSession,
-        )
         TvV1CatalogPage.Search -> WithSidebar(TvRoute.Search) {
             SearchRoute(
                 viewModel = search,
@@ -553,11 +509,8 @@ internal fun TvV1CatalogHost(
                         },
                         onOpenWork = { id -> openWork(id.toString()) },
                         onOpenPerson = { id ->
-                            selectedPersonId = id
-                            selectedPerson = null
-                            personWorks = emptyList()
-                            personWorksNextPage = null
-                            personWorksPagingError = null
+                            model.state.value.people.firstOrNull { it.personId == id }?.roleId?.let { personRoles[id] = it }
+                            focusMemory.forget(personMemory(id))
                             openPage(TvV1CatalogPage.Person, workId = detailWorkId, personId = id)
                         },
                     ),
@@ -566,38 +519,23 @@ internal fun TvV1CatalogHost(
         }
         // The details page has no separate episode or versions pages any more: it plays and chooses in place.
         TvV1CatalogPage.Episode, TvV1CatalogPage.MovieEditions -> LaunchedEffect(Unit) { back() }
-        TvV1CatalogPage.Credits -> TvV1CreditsScreen(
-            title = detailedTitle,
-            credits = credits,
-            loading = loading,
-            error = error,
-            serverOrigin = serverOrigin,
-            requestHeaders = authorization,
-            onPerson = { id ->
-                selectedPersonId = id
-                selectedPerson = null
-                personWorks = emptyList()
-                personWorksNextPage = null
-                personWorksPagingError = null
-                openPage(TvV1CatalogPage.Person, workId = detailWorkId, personId = id)
-            },
-            onRetry = { reload += 1 },
-            onBack = ::back,
-        )
-        TvV1CatalogPage.Person -> TvV1PersonScreen(
-            person = selectedPerson,
-            works = personWorks,
-            loading = loading,
-            error = error,
-            serverOrigin = serverOrigin,
-            requestHeaders = authorization,
-            onWork = { id -> openWork(id.toString()) },
-            onRetry = { reload += 1 },
-            onLoadMore = if (personWorksNextPage != null && !personWorksPagingBusy) ::loadMorePersonWorks else null,
-            loadingMore = personWorksPagingBusy,
-            pagingError = personWorksPagingError,
-            onBack = ::back,
-        )
+        TvV1CatalogPage.Person -> {
+            val personId = navigation.current.personId
+            if (personId == null) LaunchedEffect(Unit) { back() } else WithSidebar(null) {
+                PersonRoute(
+                    api = catalog,
+                    personId = personId,
+                    roleId = personRoles[personId],
+                    cache = people,
+                    languages = languages,
+                    serverOrigin = serverOrigin,
+                    requestHeaders = authorization,
+                    focusMemory = focusMemory,
+                    onOpenWork = { id -> openWork(id.toString()) },
+                    onUnauthorized = expireSession,
+                )
+            }
+        }
         TvV1CatalogPage.Player -> TvV1PlaybackHost(
             origin = serverOrigin,
             tokenStore = deviceSession.authenticatedTokenStore(),

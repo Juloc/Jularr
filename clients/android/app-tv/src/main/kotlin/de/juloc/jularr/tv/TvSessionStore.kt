@@ -10,6 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.util.UUID
+import de.juloc.jularr.tv.account.nextActiveAccount
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +31,9 @@ interface TvV1AccountPersistence : TvDeviceTokenPersistence {
     fun ensureV1Account(serverOrigin: String): String
     fun createV1Account(serverOrigin: String): String
     fun activateV1Account(serverOrigin: String, id: String)
+    fun renameV1Account(serverOrigin: String, id: String, label: String)
+    /** Deletes the slot with its token. */
+    fun removeV1Account(serverOrigin: String, id: String)
     fun loadV1AccountToken(serverOrigin: String, id: String): String?
     fun storeV1AccountToken(serverOrigin: String, id: String, token: String?)
 }
@@ -125,7 +129,7 @@ class TvSessionStore(context: Context) : TvV1AccountPersistence {
         val migrated = legacy.optString(origin).takeIf(String::isNotBlank)
         val id = UUID.randomUUID().toString()
         val slots = JSONArray().put(JSONObject().put("id", id)
-            .put("label", "Anmeldung 1").put("token", migrated ?: ""))
+            .put("label", "").put("token", migrated ?: ""))
         data.put(origin, JSONObject().put("active", id).put("slots", slots))
         // Commit both values together so the old token cannot be restored into a
         // different account after the slot-based store becomes authoritative.
@@ -146,7 +150,7 @@ class TvSessionStore(context: Context) : TvV1AccountPersistence {
         val slots = group.getJSONArray("slots")
         val id = UUID.randomUUID().toString()
         slots.put(JSONObject().put("id", id)
-            .put("label", "Anmeldung ${slots.length() + 1}").put("token", ""))
+            .put("label", "").put("token", ""))
         group.put("active", id)
         saveV1Accounts(data)
         return id
@@ -165,6 +169,33 @@ class TvSessionStore(context: Context) : TvV1AccountPersistence {
     }
 
     @Synchronized
+    override fun renameV1Account(serverOrigin: String, id: String, label: String) {
+        val data = readV1Accounts()
+        val slots = section(data, serverOrigin)?.getJSONArray("slots") ?: return
+        val slot = (0 until slots.length()).map(slots::getJSONObject).firstOrNull { it.getString("id") == id } ?: return
+        if (slot.getString("label") == label) return
+        slot.put("label", label)
+        saveV1Accounts(data)
+    }
+
+    @Synchronized
+    override fun removeV1Account(serverOrigin: String, id: String) {
+        val data = readV1Accounts()
+        val group = section(data, serverOrigin) ?: return
+        val slots = group.getJSONArray("slots")
+        val all = (0 until slots.length()).map(slots::getJSONObject)
+        val next = nextActiveAccount(all.map { it.getString("id") to it.optString("token").isNotBlank() }, id, group.getString("active"))
+        if (next == null) {
+            data.remove(TvServerOrigin.normalize(serverOrigin))
+        } else {
+            val left = JSONArray()
+            all.filter { it.getString("id") != id }.forEach { left.put(it) }
+            group.put("slots", left).put("active", next)
+        }
+        saveV1Accounts(data)
+    }
+
+    @Synchronized
     override fun loadV1AccountToken(serverOrigin: String, id: String): String? {
         val group = section(readV1Accounts(), serverOrigin) ?: return null
         val slots = group.getJSONArray("slots")
@@ -178,7 +209,7 @@ class TvSessionStore(context: Context) : TvV1AccountPersistence {
     @Synchronized
     override fun storeV1AccountToken(serverOrigin: String, id: String, token: String?) {
         val data = readV1Accounts()
-        val group = requireNotNull(section(data, serverOrigin))
+        val group = section(data, serverOrigin) ?: return
         val slots = group.getJSONArray("slots")
         for (i in 0 until slots.length()) {
             val slot = slots.getJSONObject(i)
@@ -188,7 +219,7 @@ class TvSessionStore(context: Context) : TvV1AccountPersistence {
                 return
             }
         }
-        error("Unknown TV account slot.")
+        // A late answer for a removed account: its token stays forgotten.
     }
 
     private fun readDeviceTokens(): JSONObject {

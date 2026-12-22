@@ -42,8 +42,10 @@ internal object TvPalette {
     val Surface = Color(0xFF16191F)
     val SurfaceHigh = Color(0xFF24262C)
     val OnSurface = Color(0xFFF2F2F4)
-    /** The circle of the account at the foot of the side menu. */
-    val Account = Color(0xFF5B6BD6)
+    /** The circles of the accounts on this TV, in the order they were added. */
+    private val AccountColors = listOf(Color(0xFF5B6BD6), Color(0xFFB45329), Color(0xFF2F7D5B), Color(0xFF8E5AB5), Color(0xFF2B7C99))
+
+    fun accountColor(index: Int): Color = AccountColors[index.coerceAtLeast(0) % AccountColors.size]
 }
 
 @Composable

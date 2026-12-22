@@ -155,7 +155,7 @@ internal class DetailsRepository(
 
     private suspend fun people(workId: Long): DetailsPart = settle(DetailsPart.Source.People) {
         DetailsPart.People(
-            api.credits(workId).distinctBy { it.personId }.map { DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl) },
+            api.credits(workId).distinctBy { it.personId }.map { DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl, it.personRoleId) },
         )
     }
 
