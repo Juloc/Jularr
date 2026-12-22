@@ -2,6 +2,7 @@ using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Discover.V1;
@@ -9,6 +10,8 @@ using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Logic.Media;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.User.Library.V1
 {
@@ -21,6 +24,71 @@ namespace Jularr.Backend.Service.User.Library.V1
         protected override PageRequest GetPageRequest(ReadLibraryParametersV1 parameters) => new(parameters.Page, parameters.PageSize);
 
         protected override Task<IServiceOutput> OnRead() => ReadAsync(Context.ReadSql, Parameters, Auth.ProfileId!.Value, Page, false, CancellationToken);
+
+        // The page everybody opens: what is there, the newest first, at most narrowed to a medium.
+        private static bool IsNewest(ReadLibraryParametersV1 parameters) =>
+            parameters is { LibrarySortTypeId: LibrarySortType.RecentlyAdded, AvailabilityTypeIds: [LibraryAvailabilityType.Available], Query: null, ReleaseYearFrom: null, ReleaseYearTo: null,
+                ProgressStateId: null, MinimumRating: null, Genres.Length: 0, ExcludedGenres.Length: 0, AudioLanguages.Length: 0, SubtitleLanguages.Length: 0 };
+
+        // The same titles in the same order as the general read, walked from the newest: whether the profile sees a title is asked until the page is full and not for the whole library, and its
+        // title, which only orders titles added at the same moment, is read for the page alone.
+        private const string Newest =
+            """
+            SELECT
+                newest."Id"
+            FROM
+                (
+                    SELECT
+                        present."WorkId" AS "Id",
+                        present."AddedAt"
+                    FROM
+                        (
+                            SELECT
+                                asset."WorkId",
+                                max(file."CreatedAt") AS "AddedAt"
+                            FROM
+                                "MediaAssets" AS asset
+                                JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                            GROUP BY
+                                asset."WorkId"
+                            ORDER BY
+                                "AddedAt" DESC
+                        ) AS present
+                        JOIN LATERAL (
+                            SELECT
+                                1
+                            FROM
+                                "ProfileWorks" AS visible
+                            WHERE
+                                visible."ProfileId" = @ProfileId
+                                AND visible."WorkId" = present."WorkId"
+                                AND NOT visible."IsHidden"
+                                AND (cardinality(@MediaTypeIds::smallint[]) + cardinality(@MediaSubtypeIds::smallint[]) = 0
+                                    OR visible."MediaSubtypeId" IS NULL AND visible."MediaTypeId" = ANY(@MediaTypeIds::smallint[])
+                                    OR visible."MediaSubtypeId" = ANY(@MediaSubtypeIds::smallint[]))
+                            OFFSET 0
+                        ) AS passes ON TRUE
+                    ORDER BY
+                        present."AddedAt" DESC
+                    FETCH FIRST (@Offset + @PageSize) ROWS WITH TIES
+                ) AS newest
+                JOIN LATERAL (
+                    SELECT
+                        visible."Title"
+                    FROM
+                        "ProfileWorks" AS visible
+                    WHERE
+                        visible."ProfileId" = @ProfileId
+                        AND visible."WorkId" = newest."Id"
+                    OFFSET 0
+                ) AS named ON TRUE
+            ORDER BY
+                newest."AddedAt" DESC,
+                named."Title",
+                newest."Id"
+            LIMIT @PageSize
+            OFFSET @Offset
+            """;
 
         internal static async Task<IServiceOutput> ReadAsync(SqlContext.SqlReadCommands readSql, ReadLibraryParametersV1 parameters, long profileId, PageRequest? page, bool options, CancellationToken cancellationToken)
         {
@@ -121,7 +189,8 @@ namespace Jularr.Backend.Service.User.Library.V1
             };
             var useProgress = parameters.LibrarySortTypeId == LibrarySortType.Progress || parameters.ProgressStateId is not null;
 
-            sql.Statement = WorkCardProjection.Page(
+            sql.KeepsPlan = IsNewest(parameters);
+            sql.Statement = WorkCardProjection.Page(sql.KeepsPlan ? Newest :
                 $$"""
                 SELECT
                     work."Id"
@@ -148,11 +217,78 @@ namespace Jularr.Backend.Service.User.Library.V1
     [ServiceEndpoint("GET", "/api/v1/library/filter-options")]
     public sealed class ReadLibraryFilterOptionsV1 : UserService<ReadLibraryParametersV1>
     {
+        // The choices read every title of the library and stand on every visit of a page, so they are kept in memory per profile and medium: an older answer is given at once and read anew
+        // behind it. A genre or language that came with a new title is offered from the next visit on.
+        private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan Kept = TimeSpan.FromHours(24);
+        private readonly IMemoryCache _cache;
+        private readonly TimeProvider _time;
+        private readonly ILogger<ReadLibraryFilterOptionsV1> _logger;
+
+        internal ReadLibraryFilterOptionsV1(IMemoryCache cache, TimeProvider time, ILogger<ReadLibraryFilterOptionsV1> logger)
+        {
+            _cache = cache;
+            _time = time;
+            _logger = logger;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<LibraryFilterOptionsV1>()];
         protected override ModuleRequirement GetInstanceModules(ReadLibraryParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(ReadLibraryParametersV1 parameters, Type resultType) => new("profile.media.read");
 
-        protected override Task<IServiceOutput> OnRead() => ReadLibraryV1.ReadAsync(Context.ReadSql, Parameters, Auth.ProfileId!.Value, null, true, CancellationToken);
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var (parameters, profileId) = (Parameters, Auth.ProfileId!.Value);
+            // Only the choices of a medium are kept; narrowed ones (search, years) are read as asked.
+            if (parameters.Query is not null || parameters.ReleaseYearFrom is not null || parameters.ReleaseYearTo is not null)
+            {
+                return await ReadLibraryV1.ReadAsync(Context.ReadSql, parameters, profileId, null, true, CancellationToken);
+            }
+
+            var key = $"library.options.{profileId}.{string.Join(',', parameters.MediaTypeIds)}.{string.Join(',', parameters.MediaSubtypeIds)}.{string.Join(',', parameters.AvailabilityTypeIds)}";
+            if (_cache.TryGetValue<KeptOptions>(key, out var kept) && kept is not null)
+            {
+                if (_time.GetUtcNow() - kept.ReadAt >= Fresh && Interlocked.Exchange(ref kept.IsRenewed, 1) == 0)
+                {
+                    var runtime = Runtime;
+                    _ = Task.Run(() => RenewAsync(runtime, key, kept, parameters, profileId), CancellationToken.None);
+                }
+
+                return kept.Options;
+            }
+
+            var options = (LibraryFilterOptionsV1)await ReadLibraryV1.ReadAsync(Context.ReadSql, parameters, profileId, null, true, CancellationToken);
+            Keep(key, options);
+            return options;
+        }
+
+        private void Keep(string key, LibraryFilterOptionsV1 options) =>
+            _cache.Set(key, new KeptOptions(options, _time.GetUtcNow()), new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = Kept, Size = 1 });
+
+        // Behind the answer, with a connection of its own; the caller was checked for the answer already.
+        private async Task RenewAsync(ServiceRuntime runtime, string key, KeptOptions kept, ReadLibraryParametersV1 parameters, long profileId)
+        {
+            try
+            {
+                await using var sql = runtime.CreateSqlContext();
+                await sql.BeginAsync(SqlAccessMode.ReadOnly);
+                var options = (LibraryFilterOptionsV1)await ReadLibraryV1.ReadAsync(sql.ReadSql, parameters, profileId, null, true, CancellationToken.None);
+                Keep(key, options);
+            }
+            catch (Exception exception)
+            {
+                // Nobody awaits it: the kept choices stay and the next visit tries again.
+                Volatile.Write(ref kept.IsRenewed, 0);
+                _logger.LogInformation("The library's filter choices could not be read anew: {Reason}", exception.Message);
+            }
+        }
+
+        private sealed class KeptOptions(LibraryFilterOptionsV1 options, DateTimeOffset readAt)
+        {
+            public int IsRenewed;
+            public LibraryFilterOptionsV1 Options { get; } = options;
+            public DateTimeOffset ReadAt { get; } = readAt;
+        }
     }
 
     [ServiceEndpoint("GET", "/api/v1/continue")]
@@ -165,7 +301,7 @@ namespace Jularr.Backend.Service.User.Library.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             // Started, unfinished items with a file that can be played now, and the next episode after a finished one, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
-            var sql = new SqlStatement { DisableJit = true };
+            var sql = new SqlStatement { DisableJit = true, KeepsPlan = true };
             sql.Statement =
                 """
                 WITH started AS MATERIALIZED (

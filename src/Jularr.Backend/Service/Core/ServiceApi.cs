@@ -762,8 +762,9 @@ namespace Jularr.Backend.Service.Core
         // The one writer of a stored image for every host: entity tag and last change (a matching If-None-Match or If-Modified-Since answers 304), the cache time, and the headers that keep it a picture.
         public static IResult WriteCacheableFile(HttpContext http, ICacheableFileOutput stored)
         {
+            // After its age a kept image is still shown at once and asked for again behind the page.
             http.Response.Headers.CacheControl = stored.IsVersioned ? "private,max-age=31536000,immutable"
-                : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) : "private,no-cache";
+                : stored.MaxAge is { } age ? "private,max-age=" + ((long)age.TotalSeconds).ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ",stale-while-revalidate=2592000" : "private,no-cache";
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.Vary = "Accept";
             if (stored.ContentType.StartsWith("image/svg", StringComparison.OrdinalIgnoreCase))

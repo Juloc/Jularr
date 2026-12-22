@@ -431,7 +431,8 @@ namespace Jularr.Backend.Service.Core
                         _ => WorkerJobStateType.Pending
                     };
                 return new WorkerJobStatus(stateType, isPaused, pausesWhileUsed, IntervalOf(definition), hasRun ? state.LastStartedAt : row?.LastStartedAt, hasRun ? state.LastFinishedAt : row?.LastFinishedAt, error,
-                    isPaused || Cadence(definition) is null ? null : state.NextRunAt, detail);
+                    // a process that runs no workers knows the next pass only from what the last one kept
+                    isPaused || Cadence(definition) is null ? null : _loaded || hasRun ? state.NextRunAt : row?.NextRunAt, detail);
             }
         }
 

@@ -605,6 +605,8 @@ namespace Jularr.Backend.Service.User.Media.V1
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.DisableJit = true;
+            // The favorites of one profile are few: a search or a filter reads the same rows by the same way.
+            sql.KeepsPlan = true;
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);
         }

@@ -7,8 +7,11 @@ namespace Jularr.Backend.Data.Admin.System.V1
     // The newest messages first; every filter narrows what is shown.
     public sealed class ReadLogsParametersV1 : BaseParameters
     {
-        public ReadLogsParametersV1(LogLevelType? level = null, LogSourceType? source = null, string? search = null, int page = 1, int pageSize = 50)
+        public ReadLogsParametersV1(LogLevelType? level = null, LogSourceType? source = null, string? search = null, int page = 1, int pageSize = 50,
+            LogLevelType[]? levels = null, LogSourceType[]? sources = null)
         {
+            Levels = levels ?? [];
+            Sources = sources ?? [];
             Level = level;
             Source = source;
             Search = search;
@@ -24,6 +27,13 @@ namespace Jularr.Backend.Data.Admin.System.V1
 
         [DataField(typeof(LogFields), nameof(LogFields.Search))]
         public string? Search { get; }
+
+        // Messages of one of these levels or sources; none lets every one through. They narrow besides the single values above.
+        [DataField(typeof(LogFields), nameof(LogFields.LevelsFilter))]
+        public LogLevelType[] Levels { get; }
+
+        [DataField(typeof(LogFields), nameof(LogFields.SourcesFilter))]
+        public LogSourceType[] Sources { get; }
 
         public int Page { get; }
         public int PageSize { get; }
