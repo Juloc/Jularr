@@ -20072,6 +20072,18 @@
   "mobile.mark_missing": [
    "Not in {0}",
    "Nicht auf {0}"
+  ],
+  "mobile.card_play": [
+   "{0}, play",
+   "{0}, abspielen"
+  ],
+  "mobile.card_details": [
+   "{0}, details",
+   "{0}, Details"
+  ],
+  "mobile.card_menu": [
+   "More actions",
+   "Weitere Aktionen"
   ]
  }
 }

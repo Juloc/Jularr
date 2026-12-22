@@ -65,9 +65,10 @@ private fun BoxScope.ProgressMark(mark: CardMark) {
 
 /** Icon and, where a language matters, its flag. */
 @Composable
-internal fun CardMarkPill(mark: CardMark, modifier: Modifier = Modifier) {
+internal fun CardMarkPill(mark: CardMark, modifier: Modifier = Modifier, onPicture: Boolean = true) {
     if (mark == CardMark.None) return
     val colors = Phone.colors
+    val content = if (onPicture) colors.onMark else colors.text
     val description = markDescription(mark)
     val icon = when (mark) {
         is CardMark.Audio -> PhoneIcons.Audio
@@ -84,13 +85,14 @@ internal fun CardMarkPill(mark: CardMark, modifier: Modifier = Modifier) {
         else -> null
     }
     Row(
-        modifier.height(24.dp).clip(CircleShape).background(colors.mark).padding(horizontal = 7.dp)
+        modifier.height(24.dp).clip(CircleShape).background(if (onPicture) colors.mark else Color.Transparent)
+            .padding(horizontal = 7.dp)
             .clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (mark is CardMark.Missing) colors.error else colors.onMark, modifier = Modifier.size(15.dp))
-        if (language != null) Flag(language, color = colors.onMark)
+        Icon(icon, contentDescription = null, tint = if (mark is CardMark.Missing) colors.error else content, modifier = Modifier.size(15.dp))
+        if (language != null) Flag(language, color = content)
     }
 }
 

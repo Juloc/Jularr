@@ -5443,6 +5443,9 @@ namespace Jularr.Frontend.Localization
             new("mobile.mark_audio", "Audio in {0}"),
             new("mobile.mark_subtitles", "Subtitles in {0}"),
             new("mobile.mark_missing", "Not in {0}"),
+            new("mobile.card_play", "{0}, play"),
+            new("mobile.card_details", "{0}, details"),
+            new("mobile.card_menu", "More actions"),
         ];
     }
 }

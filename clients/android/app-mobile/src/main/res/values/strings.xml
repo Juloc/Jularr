@@ -62,4 +62,7 @@
     <string name="mobile_mark_audio">Audio in %1$s</string>
     <string name="mobile_mark_subtitles">Subtitles in %1$s</string>
     <string name="mobile_mark_missing">Not in %1$s</string>
+    <string name="mobile_card_play">%1$s, play</string>
+    <string name="mobile_card_details">%1$s, details</string>
+    <string name="mobile_card_menu">More actions</string>
 </resources>
