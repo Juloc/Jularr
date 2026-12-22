@@ -1,7 +1,10 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.User.Playback.V1;
+using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Logic.Storage;
@@ -43,6 +46,70 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var cached = await _subtitles.CachePicturesAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), stream,
                 PlaybackSubtitleSources.ConversionKey(source, stream), CancellationToken);
             return new PlaybackStreamV1(File.OpenRead(cached), "video/x-matroska");
+        }
+    }
+
+    // An account asks the subtitle providers for its own film or episode, and takes one of those offers.
+    [ServiceEndpoint("POST", "/api/v1/playback/assets/{mediaAssetId:long}/subtitle-search")]
+    public sealed class SearchPlaybackSubtitlesV1 : UserService<MediaAssetParametersV1, SubtitleSearchDataV1>
+    {
+        private readonly SubtitleHandSearch _search;
+        private readonly SubtitleSearchBudget _budget;
+
+        internal SearchPlaybackSubtitlesV1(SubtitleHandSearch search, SubtitleSearchBudget budget)
+        {
+            _search = search;
+            _budget = budget;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<PlaybackSubtitleOfferV1>>()];
+        protected override ModuleRequirement GetInstanceModules(MediaAssetParametersV1 parameters) => ModuleRequirement.All("Library", "Playback", "Subtitles");
+        protected override ServicePermission GetPermission(MediaAssetParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var file = await PlayedFileAsync(Context, Parameters.MediaAssetId, Auth.ProfileId!.Value, CancellationToken);
+            _budget.Spend("search", Auth.AccountId!.Value);
+            var found = await _search.SearchAsync(Context, file, Data.Language, CacheKey(Auth.AccountId!.Value, file), CancellationToken);
+            return new BaseDataList<PlaybackSubtitleOfferV1>([.. found.Select(item => new PlaybackSubtitleOfferV1(item.Id, item.ProviderName, item.Language,
+                item.Offer.ReleaseName, item.Offer.IsHearingImpaired, item.Offer.Downloads))]);
+        }
+
+        // The video file this profile plays for the asset; none it may not open.
+        internal static async Task<long> PlayedFileAsync(LogicContext context, long mediaAssetId, long profileId, CancellationToken ct) =>
+            (await context.ExecuteBatchAsync((ctx, token) => PlaybackFontSources.FindAsync(sql => ctx.ReadSql.ReadOptionalAsync<PlaybackSubtitleSourceData>(sql, token), mediaAssetId, profileId), ct)).StoredFileId;
+
+        internal static string CacheKey(long accountId, long storedFileId) =>
+            "subtitles.offers." + accountId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "." + storedFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [ServiceEndpoint("POST", "/api/v1/playback/assets/{mediaAssetId:long}/subtitle-downloads")]
+    public sealed class DownloadPlaybackSubtitleV1 : UserService<MediaAssetParametersV1, SubtitleDownloadDataV1>
+    {
+        private readonly SubtitleHandSearch _search;
+        private readonly SubtitleSearchBudget _budget;
+
+        internal DownloadPlaybackSubtitleV1(SubtitleHandSearch search, SubtitleSearchBudget budget)
+        {
+            _search = search;
+            _budget = budget;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<SubtitleDownloadV1>()];
+        protected override ModuleRequirement GetInstanceModules(MediaAssetParametersV1 parameters) => ModuleRequirement.All("Library", "Playback", "Subtitles");
+        protected override ServicePermission GetPermission(MediaAssetParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var file = await SearchPlaybackSubtitlesV1.PlayedFileAsync(Context, Parameters.MediaAssetId, Auth.ProfileId!.Value, CancellationToken);
+            var chosen = _search.Find(SearchPlaybackSubtitlesV1.CacheKey(Auth.AccountId!.Value, file), Data.OfferId);
+            _budget.Spend("download", Auth.AccountId!.Value);
+            var saved = await _search.DownloadAsync(Context, file, chosen, Auth.AccountId, CancellationToken);
+            var stored = await Context.ExecuteBatchAsync((ctx, token) => ctx.ReadStoredFileIdAsync(new LibraryFilePathData(saved.LibraryRootId, saved.RelativePath), token), CancellationToken)
+                ?? throw new KeyNotFoundException("The subtitle was not found.");
+            return new SubtitleDownloadV1(PlaybackTracks.FileKey(stored.Id), saved.IsNew);
         }
     }
 

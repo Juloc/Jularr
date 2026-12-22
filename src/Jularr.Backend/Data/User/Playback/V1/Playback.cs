@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Fields.Account;
+using Jularr.Backend.Data.Fields.Acquisition;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
@@ -251,6 +252,76 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey), false)]
         public string? SecondKey { get; }
+    }
+
+    public sealed class SubtitleSearchDataV1 : BaseData
+    {
+        public SubtitleSearchDataV1(string language)
+        {
+            Language = language;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleLanguage))]
+        public string Language { get; }
+    }
+
+    // One subtitle a provider offers; the id holds for this account and file for the following minutes only.
+    public sealed class PlaybackSubtitleOfferV1 : BaseResponse
+    {
+        public PlaybackSubtitleOfferV1(string id, string provider, string language, string? releaseName, bool isHearingImpaired, long downloads)
+        {
+            Id = id;
+            Provider = provider;
+            Language = language;
+            ReleaseName = releaseName;
+            IsHearingImpaired = isHearingImpaired;
+            Downloads = downloads;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleOfferId))]
+        public string Id { get; }
+
+        [DataField(typeof(AcquisitionConnectionFields), nameof(AcquisitionConnectionFields.Name))]
+        public string Provider { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleLanguage))]
+        public string Language { get; }
+
+        [DataField(typeof(AcquisitionReleaseFields), nameof(AcquisitionReleaseFields.Title), false)]
+        public string? ReleaseName { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.IsHearingImpaired))]
+        public bool IsHearingImpaired { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Downloads))]
+        public long Downloads { get; }
+    }
+
+    public sealed class SubtitleDownloadDataV1 : BaseData
+    {
+        public SubtitleDownloadDataV1(string offerId)
+        {
+            OfferId = offerId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SubtitleOfferId))]
+        public string OfferId { get; }
+    }
+
+    // The track key of the subtitle file; not new when a file of that language already stood beside the video and was kept.
+    public sealed class SubtitleDownloadV1 : BaseResponse
+    {
+        public SubtitleDownloadV1(string key, bool isNew)
+        {
+            Key = key;
+            IsNew = isNew;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey))]
+        public string Key { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsNew))]
+        public bool IsNew { get; }
     }
 
     public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput

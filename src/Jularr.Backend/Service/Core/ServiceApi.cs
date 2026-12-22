@@ -490,6 +490,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
             services.TryAddTransient<HealthProbes>();
             services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<SubtitleHandSearch>();
+            services.TryAddSingleton<SubtitleSearchBudget>();
             services.TryAddTransient<DownloadImport>();
             services.TryAddSingleton<UsenetDownloader>();
             services.TryAddSingleton<DownloadSpeeds>();
