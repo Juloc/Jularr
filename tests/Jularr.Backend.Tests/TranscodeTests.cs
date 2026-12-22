@@ -178,6 +178,21 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void Transcoder_Audio_EncodesStereoUnlessSurroundIsAskedAndKeepsTheSyncFilters()
+        {
+            static string Arguments(TranscodeRequest request) => string.Join(' ', MediaTranscoder.BuildArguments(request));
+            static TranscodeRequest Request(bool copyAudio) => new("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, copyAudio, [], []);
+
+            StringAssert.Contains(Arguments(Request(false)), "-c:a aac -ac 2 -b:a 192k");
+            StringAssert.Contains(Arguments(Request(true)), "-c:a copy");
+            var surround = new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, false, [], [])
+            { AudioEncoder = "ac3", AudioChannels = 6, AudioKilobits = 640, AudioOffsetMs = 250, AudioTempo = 1.04m };
+            var arguments = Arguments(surround);
+            StringAssert.Contains(arguments, "-c:a ac3 -ac 6 -b:a 640k");
+            StringAssert.Contains(arguments, "-af atempo=1.04,adelay=250:all=1");
+        }
+
+        [TestMethod]
         public void Transcoder_LoopbackInput_BoundsEachRead()
         {
             // A file on a direct share reaches FFmpeg through the loopback stream server: a read that stalls 30 s ends the conversion. Other inputs have no limit.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Jularr.Backend.Data;
@@ -14,7 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Web.Game;
 
 /// <summary>
-/// The doors of the play page (docs/plans/games.md, P4), under <c>/play/{id}/</c> beside the page (<c>/api/v1</c> is the old host's where both run under one address): the ROM, the save memory, the save states with their pictures and the play time. Each runs the backend's own
+/// The doors of the play page (docs/plans/games.md, P4), under <c>/play/{id}/</c> beside the page (<c>/api/v1</c> is the old host's where both run under one address): the ROM, the save memory, the save states with their pictures, the controls of the game's system and the play time. Each runs the backend's own
 /// service as the signed-in person (<see cref="BaseSessionBridge"/>), so another person's or a hidden game is 404. Content travels as raw bytes in both directions, within the backend's limits, and is private.
 /// A write also needs the session's form token in <see cref="TokenHeader"/> and comes from the app's own page (SEC-04).
 /// </summary>
@@ -28,6 +29,11 @@ public static class GamePlayDoors
     private static readonly int MaxData = GameFields.Data.MaximumLength!.Value;
     private static readonly int MaxPicture = GameFields.Picture.MaximumLength!.Value;
     private const int MaxName = 1024;
+
+    // two lists of at most twenty short entries
+    private const int MaxControls = 2048;
+
+    private sealed record Controls(string[]? Keyboard, string[]? Gamepad);
 
     public static void MapGamePlay(this WebApplication app)
     {
@@ -90,12 +96,46 @@ public static class GamePlayDoors
         doors.MapPost("/saves/entries/{entryId:long}/current", (long mediaAssetId, long entryId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] RestoreGameSaveVersionV1 restore) =>
             WriteAsync(http, bridge, 0, async (_, ct) => Written(await restore.ExecuteAsync<GameSaveWriteResultV1>(new GameSaveEntryParametersV1(mediaAssetId, entryId), new NoData(), ct))));
 
+        // The controls belong to the system of this game, so every game of it shows the same.
+        doors.MapGet("/controls", (long mediaAssetId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadGameV1 game, [FromServices] ReadGameControlsV1 read) =>
+            ReadAsync(http, bridge, async ct =>
+            {
+                var controls = await read.ExecuteAsync<GameControlsV1>(await SystemAsync(game, mediaAssetId, ct), ct);
+                return Results.Json(new { controls.Keyboard, controls.Gamepad });
+            }));
+
+        // The body is what differs from the default, as JSON { "keyboard": ["8=x"], "gamepad": [] }.
+        doors.MapPut("/controls", (long mediaAssetId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadGameV1 game, [FromServices] UpdateGameControlsV1 update) =>
+            WriteAsync(http, bridge, MaxControls, async (body, ct) =>
+            {
+                var system = await SystemAsync(game, mediaAssetId, ct);
+                Controls? sent;
+                try { sent = JsonSerializer.Deserialize<Controls>(body, JsonSerializerOptions.Web); }
+                catch (JsonException) { sent = null; }
+                if (sent?.Keyboard is not { } keyboard || sent.Gamepad is not { } gamepad) return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "invalid_request");
+                await update.ExecuteAsync<UpdateResult>(system, new GameControlsDataV1(keyboard, gamepad), ct);
+                return Results.NoContent();
+            }));
+
+        doors.MapDelete("/controls", (long mediaAssetId, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] ReadGameV1 game, [FromServices] ResetGameControlsV1 reset) =>
+            WriteAsync(http, bridge, 0, async (_, ct) =>
+            {
+                await reset.ExecuteAsync<UpdateResult>(await SystemAsync(game, mediaAssetId, ct), new NoData(), ct);
+                return Results.NoContent();
+            }));
+
         doors.MapPost("/play-time", (long mediaAssetId, int seconds, HttpContext http, [FromServices] BaseSessionBridge bridge, [FromServices] RecordGamePlayV1 record) =>
             WriteAsync(http, bridge, 0, async (_, ct) =>
             {
                 await record.ExecuteAsync<UpdateResult>(new GameParametersV1(mediaAssetId), new RecordGamePlayDataV1(seconds), ct);
                 return Results.NoContent();
             }));
+    }
+
+    private static async Task<GameControlsParametersV1> SystemAsync(ReadGameV1 read, long mediaAssetId, CancellationToken ct)
+    {
+        var game = await read.ExecuteAsync<GameV1>(new GameParametersV1(mediaAssetId), ct);
+        return new GameControlsParametersV1(game.Emulator ?? throw new KeyNotFoundException("The game is not played in the browser."));
     }
 
     private static IResult Content(HttpContext http, GameSaveV1 save)
