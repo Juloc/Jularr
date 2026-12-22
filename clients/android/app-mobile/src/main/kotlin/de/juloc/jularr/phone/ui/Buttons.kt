@@ -46,7 +46,9 @@ internal fun MainButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-) = FilledButton(text, onClick, modifier, icon, enabled, Phone.colors.accent, Phone.colors.onAccent)
+    /** Something other than an icon before the text: a flag or a running mark. */
+    leading: (@Composable () -> Unit)? = null,
+) = FilledButton(text, onClick, modifier, icon, enabled, Phone.colors.accent, Phone.colors.onAccent, leading)
 
 @Composable
 internal fun SoftButton(
@@ -55,7 +57,9 @@ internal fun SoftButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-) = FilledButton(text, onClick, modifier, icon, enabled, Phone.colors.soft, Phone.colors.text)
+    /** Something other than an icon before the text: a flag or a running mark. */
+    leading: (@Composable () -> Unit)? = null,
+) = FilledButton(text, onClick, modifier, icon, enabled, Phone.colors.soft, Phone.colors.text, leading)
 
 @Composable
 private fun FilledButton(
@@ -66,15 +70,17 @@ private fun FilledButton(
     enabled: Boolean,
     fill: Color,
     content: Color,
+    leading: (@Composable () -> Unit)?,
 ) {
     Row(
         modifier.minimumInteractiveComponentSize().height(46.dp).clip(CircleShape).background(fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.6f)
-            .padding(horizontal = 26.dp),
+            .padding(horizontal = if (leading == null) 26.dp else 14.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        leading?.invoke()
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(21.dp))
         Text(text, color = content, fontSize = 15.5.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1)
     }

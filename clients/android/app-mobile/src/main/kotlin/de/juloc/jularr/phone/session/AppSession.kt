@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.juloc.jularr.core.app.home.HomeSnapshotStore
 import de.juloc.jularr.core.app.server.ServerSettings
 import de.juloc.jularr.core.app.session.AccountSlots
 import de.juloc.jularr.core.app.session.DeviceSession
@@ -30,6 +31,7 @@ internal class AppSession(private val context: Context, private val scope: Corou
     val settings = ServerSettings(context)
     val device = DeviceSession(AccountSlots(SessionStore(context)), Build.MODEL, DevicePlatform.Android)
     private val capabilityStore = CapabilitiesStore(JsonFiles(File(context.filesDir, "mobile-capabilities")))
+    private val homeSnapshots = HomeSnapshotStore(JsonFiles(File(context.cacheDir, "mobile-home")))
     private var refresh: Job? = null
 
     var current by mutableStateOf<CurrentAccount?>(null)
@@ -43,7 +45,8 @@ internal class AppSession(private val context: Context, private val scope: Corou
         refresh?.cancel()
         val origin = requireNotNull(device.origin)
         val slot = requireNotNull(device.accountKey)
-        val account = CurrentAccount(origin, slot, device.authenticatedTokenStore())
+        current?.close()
+        val account = CurrentAccount(origin, slot, device.authenticatedTokenStore(), homeSnapshots, accountFileKey(origin, slot))
         val saved = accounts()
         account.name = saved.firstOrNull { it.id == slot }?.let(::accountName).orEmpty()
         account.colorIndex = saved.indexOfFirst { it.id == slot }.coerceAtLeast(0)
@@ -54,10 +57,22 @@ internal class AppSession(private val context: Context, private val scope: Corou
 
     fun close() {
         refresh?.cancel()
+        current?.close()
         current = null
     }
 
     fun forgetCapabilities() = capabilityStore.deleteAll()
+
+    /** Nothing of Home stays on the phone for an account that leaves it. */
+    fun forgetHome(account: CurrentAccount) = homeSnapshots.delete(accountFileKey(account.origin, account.accountKey))
+
+    /** Asks the server again after it did not answer. */
+    fun reload() {
+        val account = current ?: return
+        refresh?.cancel()
+        account.unreachable = false
+        refresh = scope.launch { load(account) }
+    }
 
     private suspend fun load(account: CurrentAccount) {
         val key = accountFileKey(account.origin, account.accountKey)
@@ -69,6 +84,7 @@ internal class AppSession(private val context: Context, private val scope: Corou
                 withContext(Dispatchers.IO) { capabilityStore.write(key, it) }
             }
         }
+        account.unreachable = account.capabilities == null
         quietly {
             account.profile.profiles().firstOrNull()?.displayName?.let {
                 account.name = it

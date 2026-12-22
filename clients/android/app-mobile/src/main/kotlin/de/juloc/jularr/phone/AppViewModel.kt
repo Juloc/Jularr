@@ -39,8 +39,10 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         // The server no longer accepts the account in use: sign in again.
         session.device.onTokenLost = { slot ->
             viewModelScope.launch {
-                if (session.current?.accountKey == slot) {
+                val lost = session.current
+                if (lost?.accountKey == slot) {
                     session.close()
+                    session.forgetHome(lost)
                     session.forgetCapabilities()
                     showSignIn(null)
                 }
@@ -126,6 +128,7 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         val account = session.current ?: return
         session.close()
         session.forgetCapabilities()
+        session.forgetHome(account)
         session.device.removeAccount(account.accountKey)
         route()
         viewModelScope.launch {

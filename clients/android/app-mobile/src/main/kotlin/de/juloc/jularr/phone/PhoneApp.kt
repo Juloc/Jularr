@@ -42,7 +42,7 @@ internal fun PhoneApp(model: AppViewModel, onOpenBrowser: (origin: String, code:
             Stage.Ready -> model.session.current?.let { account ->
                 val server = remember(account) { ArtworkServer(account.origin) { account.tokens.current } }
                 CompositionLocalProvider(LocalArtworkServer provides server) {
-                    Shell(account, onSwitchAccount = model::switchAccount, onSignOut = model::signOut)
+                    Shell(account, onSwitchAccount = model::switchAccount, onSignOut = model::signOut, onReload = model.session::reload)
                 }
             }
         }
