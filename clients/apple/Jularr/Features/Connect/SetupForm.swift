@@ -48,26 +48,44 @@ struct SetupHeader: View {
     }
 }
 
-/// The one prominent button of a page.
+/// The main button of a page: the one prominent one, white in dark and black in light. Error states use clear glass.
 struct SetupButton: View {
     let title: String
     var isBusy = false
+    var isProminent = true
     let action: () -> Void
 
     var body: some View {
         Section {
-            Button(action: action) {
-                HStack(spacing: 8) {
-                    if isBusy { ProgressView() }
-                    Text(title)
+            Group {
+                if isProminent {
+                    Button(action: action) { ProminentLabel(title: title, isBusy: isBusy) }
+                        .buttonStyle(.glassProminent)
+                } else {
+                    Button(action: action) { Text(title).frame(maxWidth: .infinity) }
+                        .buttonStyle(.glass)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
             .controlSize(.large)
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         }
+    }
+}
+
+/// Reads on the accent fill; a disabled button has no fill to read on.
+private struct ProminentLabel: View {
+    let title: String
+    let isBusy: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if isBusy { ProgressView() }
+            Text(title)
+        }
+        .foregroundStyle(isEnabled ? Theme.onAccent : Color.secondary)
+        .frame(maxWidth: .infinity)
     }
 }
 

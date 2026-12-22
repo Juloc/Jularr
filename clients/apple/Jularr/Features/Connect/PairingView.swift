@@ -30,7 +30,7 @@ struct PairingView: View {
                 Section {
                     ProblemText(text: model.texts.message(for: problem))
                 }
-                SetupButton(title: model.texts.tryAgain) { model.newCode() }
+                SetupButton(title: model.texts.tryAgain, isProminent: false) { model.newCode() }
             }
         }
     }
