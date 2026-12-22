@@ -18631,9 +18631,13 @@
    "Phone as remote",
    "Handy als Fernbedienung"
   ],
-  "tv.settings_phone_soon": [
-   "Coming soon.",
-   "Kommt bald."
+  "tv.settings_phone_allow": [
+   "Let a phone steer",
+   "Handy darf steuern"
+  ],
+  "tv.settings_phone_allow_description": [
+   "Phones signed in to your account can control this TV.",
+   "Handys mit deinem Konto dürfen diesen Fernseher steuern."
   ],
   "tv.settings_mode": [
    "Mode",

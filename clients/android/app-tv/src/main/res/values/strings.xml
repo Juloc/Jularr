@@ -451,7 +451,8 @@
     <string name="tv_settings_account">Account</string>
     <string name="tv_settings_updates">Updates and info</string>
     <string name="tv_settings_phone">Phone as remote</string>
-    <string name="tv_settings_phone_soon">Coming soon.</string>
+    <string name="tv_settings_phone_allow">Let a phone steer</string>
+    <string name="tv_settings_phone_allow_description">Phones signed in to your account can control this TV.</string>
     <string name="tv_settings_mode">Mode</string>
     <string name="tv_settings_mode_description">Dark is the default; light for bright rooms.</string>
     <string name="tv_settings_mode_dark">Dark</string>
