@@ -1,5 +1,18 @@
 namespace Base.Ui;
 
+/// <summary>
+/// What a table's <see cref="Table{TRow}.Head"/> can say about itself so the table keeps it when a search or filter finds nothing: whether a search or filter is on and the address of the list without them
+/// ("Reset filters"). The <see cref="Toolbar"/> and the <see cref="FilterBar"/> have it; an app part that wraps them can pass it on.
+/// </summary>
+public interface IFilterHead
+{
+    /// <summary>True when a search or a filter is on.</summary>
+    bool Filtered { get; }
+
+    /// <summary>The address of the list with no search and no filter (what is kept, a sort for example, stays).</summary>
+    string ResetHref { get; }
+}
+
 /// <summary>The cell of a column: writes the content of one cell straight into the writer. Make it <c>static</c>, so a row costs no object.</summary>
 public delegate void Cell<in TRow>(ref Html h, TRow row);
 
@@ -61,6 +74,14 @@ public readonly record struct TableSort(string Key, bool Descending, string Base
 }
 
 /// <summary>
+/// The opt-in that shows a row's details folded open directly under the row, on a wide screen and on a phone, in place of the side panel (<see cref="TablePanel{TRow}.Under"/>, decision 882). A click or Enter on the row, or on the chevron at its
+/// end, opens a row of its own under it, again closes it, and opening another closes the first; links, buttons, forms and the speaker inside a row do not. With script the details are fetched from the panel's address (the <see cref="Part"/>
+/// answers the details ALONE, no <see cref="SidePanel"/>) and the address gets <c>?panel=&lt;id&gt;</c>. Without script the chevron is a link to <paramref name="Page"/> with <c>?panel=&lt;id&gt;</c> and the server writes
+/// <paramref name="Details"/> under the row that <see cref="TablePanel{TRow}.IsOpen"/> names. <paramref name="Page"/> is the list's own address without <c>panel</c> (its search and sort stay in it); the open row's chevron leads back to it.
+/// </summary>
+public sealed record TableUnder<TRow>(string Page, Cell<TRow> Details);
+
+/// <summary>
 /// The side panel a click on a row opens (decision 421). With script the panel is fetched from <paramref name="Start"/> + the row's id + <paramref name="End"/> (a <see cref="Part"/> that answers a <see cref="SidePanel"/>) and shown beside the
 /// narrowed table, and the address gets <c>?panel=&lt;id&gt;</c> (<see cref="Query"/>) so a reload keeps it. The page answers the same address itself: it reads <c>panel</c>, writes the same <see cref="SidePanel"/> on the page and says
 /// <paramref name="IsOpen"/> for the row that is open, so it works without script (PAGE-01). Without script the row's own link still leads to the row's page.
@@ -75,6 +96,9 @@ public readonly record struct TablePanel<TRow>(string Start, string End, Func<TR
 
     /// <summary>Which rows have a panel (a static lambda); null: all. A row without one (a placeholder row of a group, a row of a kind that has no details) has no panel address and a click follows its link, as in a table without a panel (decision 432).</summary>
     public Func<TRow, bool>? Has { get; init; }
+
+    /// <summary>The details fold open under the row in place of the side panel (<see cref="TableUnder{TRow}"/>); null (the default): the side panel. Not with <see cref="Table{TRow}.Detail"/>.</summary>
+    public TableUnder<TRow>? Under { get; init; }
 }
 
 /// <summary>
@@ -115,8 +139,8 @@ public enum ColumnFrom { Always, M, L, Xl }
 /// </summary>
 public enum ColumnPriority { None, Medium, Low }
 
-/// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
-public enum ColumnWidth { Auto, Narrow, Medium }
+/// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Small"/> 5.5rem for one or two marks (icons), <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
+public enum ColumnWidth { Auto, Narrow, Medium, Small }
 
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
@@ -152,6 +176,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 
     /// <summary>On a phone row this column stands on a line of its own under the title (the others share one line, side by side with dots): for a cell that is a sentence or a status with its own parts, so each cell of a row has one line.</summary>
     public bool OwnLine { get; init; }
+
+    /// <summary>With <see cref="OwnLine"/>: that line is one line and ends in dots instead of breaking over several, for text of any length of which the first words are enough (the start of a mail). Without it an own line may break.</summary>
+    public bool OneLine { get; init; }
 
     /// <summary>Opt-in: the place of this column in the second line of a phone row; columns are put in the order of these numbers; a column without one counts as its place in the wide order (the first after the title is 1), so a high number moves a column to the end and a low one to the front. The first column stays the title. Wide, the order of the columns does not change. Null (the default) keeps the wide order.</summary>
     public int? PhoneOrder { get; init; }
@@ -340,6 +367,12 @@ public sealed class Table<TRow> : IComponent
     /// </summary>
     public bool Explorer { get; init; }
 
+    /// <summary>
+    /// For an explorer with many columns that must all stay (decision 941): on 640 px and wider the table scrolls sideways inside its card, the check box and the first column stay at the left and the row actions at the right. The app sets
+    /// the table's least width with the CSS property <c>--t-min</c> (default 100%). Not for a table that fits. The head cannot stick to the window here, since it stands inside a box that scrolls. Without <see cref="Explorer"/> it does nothing.
+    /// </summary>
+    public bool Pinned { get; init; }
+
     /// <summary>Sorting by the header (see <see cref="TableSort"/>): a column with a <see cref="Column{TRow}.SortKey"/> becomes a link. The page sorts the rows (its service asks for the key and the way); the table only draws.</summary>
     public TableSort? Sort { get; init; }
 
@@ -358,7 +391,10 @@ public sealed class Table<TRow> : IComponent
     /// </summary>
     public IComponent? Head { get; init; }
 
-    /// <summary>True when the table is empty because of a search or filter (A01): the bar (the search and the chips) stays above the empty state, so the search can be changed or cleared. False (the default): an empty table shows only its empty state.</summary>
+    /// <summary>
+    /// True when the table is empty because of a search or filter: the bar and the header of the table stay and the body says "No matches" with the button "Reset filters". A <see cref="Head"/> that is a <see cref="Toolbar"/> or a
+    /// <see cref="FilterBar"/> (or any <see cref="IFilterHead"/>) says so itself, so the page passes only its rows; set this for a head the table cannot ask. False: an empty table without a filter shows only its empty state.
+    /// </summary>
     public bool KeepHeadWhenEmpty { get; init; }
 
     /// <summary>A status with one action at the right end of the bar (<see cref="TableStatus"/>), for example "26 changes" and "Review"; null: none.</summary>
@@ -390,27 +426,26 @@ public sealed class Table<TRow> : IComponent
 
     public void Write(ref Html h)
     {
-        if (_groups is null ? _rows.Count == 0 : _groups.Count == 0)
+        var none = _groups is null ? _rows.Count == 0 : _groups.Count == 0;
+        // a search or filter that finds nothing keeps the bar and the header and says so in the body; a table that is empty without one shows only the empty state
+        var noMatches = none && Explorer && Head is not null && (KeepHeadWhenEmpty || Head is IFilterHead { Filtered: true });
+        if (none && !noMatches)
         {
-            // a search or filter that finds nothing keeps its bar (the search and the chips), so it can be changed or cleared (A01, round 2b); a table that is empty without a bar shows only the empty state
-            if (Explorer && Head is not null && KeepHeadWhenEmpty)
-            {
-                h.Open(Tag.Div); h.Class("panel"u8); h.Class("table-panel"u8); h.Class("t-explorer"u8);
-                h.Open(Tag.Div); h.Class("table-bar"u8); Head.Write(ref h); h.Close(Tag.Div);
-                (Empty ?? new EmptyState(Ic.Inbox, emptyKey)).Write(ref h);
-                h.Close(Tag.Div);
-                return;
-            }
             (Empty ?? new EmptyState(Ic.Inbox, emptyKey)).Write(ref h);
             return;
         }
         var rowLink = Detail is not null || Panel is not null;      // a click on a row with a detail opens it (script), as a click on a row with a link opens the link or the panel
         for (var c = 0; c < columns.Length; c++) rowLink |= columns[c].Link is not null;
         // the end columns exist when the rows have them or when a group's head does: a group's buttons and switch stand in the same columns as the rows' ones (decision 424)
+        _under = Panel?.Under;
+        if (_under is not null && Detail is not null) throw new ArgumentException("A table folds its rows open with Detail or with Panel.Under, not both.", nameof(Panel));
+        _underStart = _under is null ? "" : _under.Page + (_under.Page.Contains('?') ? "&" : "?") + TablePanel<TRow>.Query + "=";
         _acts = Actions is not null || RowMenu is not null; _switch = Active is not null;
         if (_groups is not null) foreach (var g in _groups) { _acts |= g.Actions is not null; _switch |= g.Active is not null; }
         var hasActs = _acts;
-        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (_switch ? 1 : 0);
+        var cells = (Selection is not null ? 1 : 0) + columns.Length + (hasActs ? 1 : 0) + (_switch ? 1 : 0) + (_under is null ? 0 : 1);
+        _underCells = cells;
+        for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden) _underCells--;
         if (Key is not null && !Html.IsRowKey(Key)) throw new ArgumentException("The key of a table is 1 to 60 letters, digits and dashes.", nameof(Key));
         if (Selection is { } choose)
         {
@@ -431,14 +466,16 @@ public sealed class Table<TRow> : IComponent
         var scripted = rowLink || Selection is not null || Explorer || RowMenu is not null || hideable || Live is not null;
         var root = scripted ? Tag.BTable : Tag.Div;
         if (scripted) h.Use("c/Table.js");
-        if (Panel is not null) h.Use("c/SidePanel.js");
+        if (Panel is not null && _under is null) h.Use("c/SidePanel.js");
+        if (Explorer && Pinned) h.Use("c/TablePinned.css");
         h.Open(root); h.Class("panel"u8); h.Class("table-panel"u8);
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
         if (Explorer) { h.Class("t-explorer"u8); }
+        if (Explorer && Pinned) h.Class("t-pinned"u8);
         if (rowLink) h.Class("rowlink"u8);
         if (Detail is not null) h.Class("has-folds"u8);
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);
-        if (Panel is not null) h.Class("has-panel"u8);
+        if (Panel is not null) h.Class(_under is null ? "has-panel"u8 : "has-under"u8);
         if (Selection is not null) h.Class("has-select"u8);
         if (Selection is not null) { h.AttrT(DataSelected, "table.selected"); h.AttrT(DataDone, "table.done"); h.AttrT(DataClear, "table.clear"); h.AttrT(DataAll, "table.select_all"); }
         if (Key is not null) h.Set(DataKey, Key);
@@ -452,7 +489,7 @@ public sealed class Table<TRow> : IComponent
         {
             // the button that starts choosing exists only with script (Table.css shows it only then), and holds its room from the first paint
             h.Open(Tag.Div); h.Class("bulk-tools"u8);
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("cmp"u8); h.Class("ghost"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.T("table.select"); h.Close(Tag.Button);
             h.Close(Tag.Div);
         }
         if (Live is not null)
@@ -484,7 +521,7 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
-            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8);
+            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8); else if (col.Width == ColumnWidth.Small) h.Class("c-w-s"u8);
             if (c == 0 && col.KeepWide) h.Class("c-keep"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); var pri = PriorityClass(col.Priority); if (!pri.IsEmpty) h.Class(pri); }
             if (col.Hidden) h.Class("t-hid"u8);
@@ -514,9 +551,23 @@ public sealed class Table<TRow> : IComponent
         {
             h.Open(Tag.Th); h.Class("c-active"u8); h.Set(Attr.Scope, "col"); h.T(Active?.LabelKey ?? "table.active"); h.Close(Tag.Th);
         }
+        if (_under is not null)
+        {
+            h.Open(Tag.Th); h.Class("c-under"u8); h.Set(Attr.Scope, "col");
+            h.Open(Tag.Span); h.Class("sr-only"u8); h.T("table.details"); h.Close(Tag.Span);
+            h.Close(Tag.Th);
+        }
         h.Close(Tag.Tr); h.Close(Tag.Thead);
         var previous = 0;
-        if (_groups is null)
+        if (noMatches)
+        {
+            h.Open(Tag.Tbody); h.Class("t-none"u8);
+            h.Open(Tag.Tr); h.Open(Tag.Td); h.Set(Attr.Colspan, cells.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            new NoMatches((Head as IFilterHead)?.ResetHref).Write(ref h);
+            h.Close(Tag.Td); h.Close(Tag.Tr);
+            h.Close(Tag.Tbody);
+        }
+        else if (_groups is null)
         {
             h.Open(Tag.Tbody);
             WriteRows(ref h, _rows, 0, false, false, ref previous, 0, cells);
@@ -539,7 +590,7 @@ public sealed class Table<TRow> : IComponent
         {
             // one menu for every row: the script copies it into each row and fills in the id (Table.js); a template is inert, so nothing of it is shown or focused until then
             h.Open(Tag.Template); h.Class("t-menu"u8);
-            new Menu("table.row_menu", rowMenu.Items).Write(ref h);
+            new Menu("table.row_menu", rowMenu.Items) { KeyClasses = "tbl" }.Write(ref h);
             h.Close(Tag.Template);
         }
         if (Selection is { } bulk)
@@ -565,7 +616,7 @@ public sealed class Table<TRow> : IComponent
         if (Selection is not null)
         {
             // exists only with script (kit.css shows it only then, and only where the rows are two lines); it stands in the bar so it never floats alone (on a phone a small icon button at the end of the search row, its word only for a reader)
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("sm"u8); h.Class("quiet"u8); h.Class("t-select"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.AttrT(Attr.Title, "table.select"); Icon.Write(ref h, Ic.CheckCircle); h.Open(Tag.Span); h.Class("t-select-label"u8); h.T("table.select"); h.Close(Tag.Span); h.Close(Tag.Button);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("field-h"u8); h.Class("icon-only"u8); h.Class("quiet"u8); h.Class("t-select"u8); h.Set(Attr.Type, "button"); h.Set(Attr.AriaPressed, "false"); h.Flag(DataSelect); h.AttrT(Attr.Title, "table.select"); Icon.Write(ref h, Ic.CheckCircle); h.Open(Tag.Span); h.Class("t-select-label"u8); h.T("table.select"); h.Close(Tag.Span); h.Close(Tag.Button);
         }
         if (Status is { } status)
         {
@@ -573,7 +624,7 @@ public sealed class Table<TRow> : IComponent
             if (!TableStatus.IsCh(status.TextCh)) throw new ArgumentOutOfRangeException(nameof(status), "A reserved width is a multiple of 4 characters from 4 to 60.");
             h.Open(Tag.Span); h.Class("table-status-text"u8); if (status.TextCh > 0) h.Class("tsw-" + status.TextCh); status.Text.Write(ref h); h.Close(Tag.Span);
             if (status.ActionHref is not null && status.ActionKey is not null)
-            { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Href, status.ActionHref); h.T(status.ActionKey); h.Close(Tag.A); }
+            { h.Open(Tag.A); h.Class("btn"u8); h.Class("cmp"u8); h.Set(Attr.Href, status.ActionHref); h.T(status.ActionKey); h.Close(Tag.A); }
             h.Close(Tag.Div);
         }
         h.Close(Tag.Div);
@@ -593,6 +644,12 @@ public sealed class Table<TRow> : IComponent
     /// The head of a group: the fold button (a check box inside a label, so it needs no id and no script), the title, the count, what the page puts at the right, and the switch. A group that is off greys its title.
     /// </summary>
     private bool _acts, _switch;      // the end columns of this write: set by Write, read by the heads and the rows
+    private TableUnder<TRow>? _under;     // set by Write, as the end columns are
+    private string _underStart = "";
+    private int _underCells;     // the columns the person has not hidden: what the details under a row span
+    private static string Span(int n) => n < Levels.Length ? Levels[n] : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly Attr AriaExpanded = Attr.Of("aria-expanded"), AriaControls = Attr.Of("aria-controls");
+    private const string UnderId = "u-";
 
     private static bool Folds(Column<TRow> col) => col.From != ColumnFrom.Always || col.Priority != ColumnPriority.None;
 
@@ -607,14 +664,14 @@ public sealed class Table<TRow> : IComponent
     {
         // the head has the cells of the rows' own columns at its right end, so a group's buttons and switch stand in the same columns as the switch and the "⋯" of its rows (decision 424, C5)
         var hasActs = _acts;
-        var tail = (hasActs ? 1 : 0) + (_switch ? 1 : 0);
+        var tail = (hasActs ? 1 : 0) + (_switch ? 1 : 0) + (_under is null ? 0 : 1);
         h.Open(Tag.Tr); h.Class("t-group"u8); if (group.Off) h.Class("off"u8); if (group.Open && group.Rows.Count > 0) h.Class("t-open"u8);
         // the name spans only the columns that are always there; each column that shows only from a width gets an empty cell of its own with the same class,
         // so a container query hides it with the column and the buttons and the switch stay in the last visible cells at every width (decision 432)
         var lead = cells - tail - FromColumns();
         // a column hidden at first (Column.Hidden) that the name spans makes the span one shorter; one that shows only from a width has an empty cell of its own, hidden with it (the script does the same when the person hides or shows one)
         for (var c = 1; c < columns.Length; c++) if (columns[c].Hidden && !Folds(columns[c])) lead--;
-        h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
+        h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, _under is not null ? Span(lead) : lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
         h.Open(Tag.Span); h.Class("t-gname"u8); if (group.Head is { } head) head.Write(ref h); else h.Text(group.Title); h.Close(Tag.Span);
@@ -647,6 +704,7 @@ public sealed class Table<TRow> : IComponent
             }
             h.Close(Tag.Td);
         }
+        if (_under is not null) { h.Open(Tag.Td); h.Class("c-under"u8); h.Close(Tag.Td); }
         h.Close(Tag.Tr);
     }
 
@@ -685,6 +743,7 @@ public sealed class Table<TRow> : IComponent
             var rowOff = off || (Off is { } isOff && isOff(row)) || (Active is { } a && (a.Has is null || a.Has(row)) && !a.IsOn(row));
             WriteRow(ref h, row, level, grouped, rowOff, hasKids, previous, hasKids ? level + 1 : afterSubtree);
             previous = level;
+            if (_under is { } under && IsUnderOpen(row)) WriteUnder(ref h, under, row);
             if (hasKids) WriteRows(ref h, kids!, level + 1, grouped, rowOff, ref previous, afterSubtree, cells);
             else if (Detail is { } detail)
             {
@@ -695,6 +754,33 @@ public sealed class Table<TRow> : IComponent
                 h.Close(Tag.Div); h.Close(Tag.Td); h.Close(Tag.Tr);
             }
         }
+    }
+
+    private bool IsUnderOpen(TRow row) => Panel is { IsOpen: { } isOpen } p && (p.Has is not { } has || has(row)) && isOpen(row);
+
+    /// <summary>The details of the open row, in a row of their own. The empty hidden row after it keeps every second row's tint where it was (an added row would shift it); Table.js writes and takes away the same two.</summary>
+    private void WriteUnder(ref Html h, TableUnder<TRow> under, TRow row)
+    {
+        h.Open(Tag.Tr); h.Class("t-under"u8); h.Set(Attr.Id, UnderId + Panel!.Value.Id(row));
+        h.Open(Tag.Td); h.Set(Attr.Colspan, Span(_underCells));
+        h.Open(Tag.Div); h.Class("t-under-body"u8);
+        under.Details(ref h, row);
+        h.Close(Tag.Div); h.Close(Tag.Td); h.Close(Tag.Tr);
+        h.Open(Tag.Tr); h.Class("t-under-gap"u8); h.Flag(Attr.Hidden); h.Close(Tag.Tr);
+    }
+
+    /// <summary>The chevron at a row's end: a plain link (so it works without script) that says whether the details are open.</summary>
+    private void WriteChevron(ref Html h, TablePanel<TRow> panel, TRow row)
+    {
+        var open = panel.IsOpen is { } isOpen && isOpen(row);
+        var id = panel.Id(row);
+        h.Open(Tag.A); h.Class("t-under-btn"u8);
+        if (open) h.Set(Attr.Href, _under!.Page); else h.SetUrl(Attr.Href, _underStart, id, "");
+        h.Set(AriaExpanded, open ? "true" : "false");
+        if (open) h.Set(AriaControls, UnderId + id);
+        h.AttrT(Attr.AriaLabel, "table.details"); h.AttrT(Attr.Title, "table.details");
+        Icon.Write(ref h, Ic.Down);
+        h.Close(Tag.A);
     }
 
     private void WriteRow(ref Html h, TRow row, int level, bool grouped, bool off, bool hasKids, int before, int after)
@@ -776,6 +862,12 @@ public sealed class Table<TRow> : IComponent
             }
             h.Close(Tag.Td);
         }
+        if (_under is not null)
+        {
+            h.Open(Tag.Td); h.Class("c-under"u8);
+            if (panelOf is { } opens) WriteChevron(ref h, opens, row);
+            h.Close(Tag.Td);
+        }
         h.Close(Tag.Tr);
     }
 
@@ -816,7 +908,7 @@ public sealed class Table<TRow> : IComponent
             if (columns[c].OwnLine)
             {
                 if (opened) { h.Close(Tag.Div); opened = false; }
-                h.Open(Tag.Div); h.Class("t-sub-m"u8); h.Class("t-own"u8);
+                h.Open(Tag.Div); h.Class("t-sub-m"u8); h.Class("t-own"u8); if (columns[c].OneLine) h.Class("t-one"u8);
                 h.Open(Tag.Span);
                 if (Live is not null && columns[c].LiveKey is { } ownKey) h.Set(DataLive, ownKey);
                 WriteSecondCell(ref h, columns[c], row);
@@ -847,21 +939,23 @@ public enum RowKind { Main, Quiet, Danger, Done }
 /// </summary>
 public static class RowAction
 {
+    /// <summary>A tick (the main action that is a check mark) and the button of a done row are not buttons to the eye: the round tick of a row, a part of its own (<c>row-tick</c>).</summary>
+    private static bool IsTick(RowKind kind, string icon) => kind == RowKind.Done || (kind == RowKind.Main && icon == Ic.Check);
+
     private static void Look(ref Html h, RowKind kind, string icon)
     {
-        h.Class("btn"u8); h.Class("sm"u8);
+        if (IsTick(kind, icon)) { h.Use("c/RowTick.css"); h.Class("row-tick"u8); if (kind == RowKind.Done) h.Class("done"u8); return; }
+        h.Class("btn"u8); h.Class("tbl"u8);
         if (kind != RowKind.Main) { h.Class("quiet"u8); h.Class("icon-only"u8); }
         if (kind == RowKind.Danger) h.Class("danger-ink"u8);
-        if (kind == RowKind.Done) h.Class("done"u8);
-        else if (kind == RowKind.Main && icon == Ic.Check) h.Class("tick"u8);     // a tick as the main action is drawn as a tick box on a phone (base.css)
     }
 
     private static void Inside(ref Html h, RowKind kind, string labelKey, string icon)
     {
-        if (kind != RowKind.Main) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
+        if (kind != RowKind.Main || IsTick(kind, icon)) { h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey); }
         else h.AttrT(Attr.Title, labelKey);                    // on a phone the main action is its icon (the text is for a screen reader there): a long press tells what it is
         Icon.Write(ref h, icon);
-        if (kind == RowKind.Main) { h.Open(Tag.Span); h.Class("btn-text"u8); h.T(labelKey); h.Close(Tag.Span); }
+        if (kind == RowKind.Main && !IsTick(kind, icon)) { h.Open(Tag.Span); h.Class("btn-text"u8); h.T(labelKey); h.Close(Tag.Span); }
     }
 
     /// <summary>The empty place of an action that a row lacks: as wide and as high as one small icon button, so the other icons of the row keep their places and nothing shifts. Hidden on a phone, where the quiet buttons are hidden too. A group head writes it for the actions of the rows that come before its own.</summary>

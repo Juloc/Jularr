@@ -39,6 +39,7 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
         page.Title("rename.title");
         page.Back(LibraryPage.Path);
         page.Action(new LinkButton(NamingPage, "rename.rules", ButtonKind.Quiet) { IconName = Ic.Edit });
+        page.Action(new PostButton(RenamePlanPage.Start, "rename.plan_again") { Kind = ButtonKind.Quiet, Mini = false, IconName = Ic.Refresh });
         var plan = _plan!;
         var built = plan.BuiltAt;
         page.Add(Notice.Info(new Compose((ref Html h) =>
@@ -46,7 +47,6 @@ public sealed class RenamePage(BaseSessionBridge bridge, ReadLibraryRenamesV1 re
             if (built is { } at) { h.T("rename.built"); h.Text(" "); h.Ago(new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc))); }
             else h.T("rename.pending");
         })));
-        page.Add(new PostButton(RenamePlanPage.Start, "rename.plan_again") { Kind = ButtonKind.Tonal, Mini = false, IconName = Ic.Refresh });
         if (plan.Items.Count == 0) { if (built is not null) page.Add(new EmptyState(Ic.Check, "rename.empty", "rename.empty_text")); return; }
         page.Add(new Notice(NoticeKind.Warn, new Say("rename.warn", ("count", Number(plan.Total)))));
         var more = plan.Items.Count == PageSize;

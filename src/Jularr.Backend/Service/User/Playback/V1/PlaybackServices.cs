@@ -176,10 +176,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     track."Title",
                     track."Channels",
                     track."IsDefault",
-                    track."IsForced"
+                    track."IsForced",
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "MediaTracks" AS track ON track."StoredFileId" = media."Id"
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = media."Id"
+                        AND track."MediaTrackTypeId" = 3 AND sync."TrackKey" = 's' || track."StreamIndex"
                 WHERE
                     track."MediaTrackTypeId" IN (2, 3)
                 UNION ALL
@@ -193,10 +197,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     NULL,
                     NULL,
                     FALSE,
-                    FALSE
+                    FALSE,
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "StoredFiles" AS sidecar ON sidecar."MediaAssetId" = @MediaAssetId
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = sidecar."Id"
+                        AND sync."TrackKey" = 'f' || sidecar."Id"
                 WHERE
                     sidecar."MissingSince" IS NULL
                     AND sidecar."IsSubtitle"
@@ -215,13 +223,15 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     // An ASS file is drawn by the player as it is, so it needs no conversion.
                     var supported = PlaybackTracks.IsTextFile(row.RelativePath!) && (_subtitles.CanConvert || row.RelativePath!.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)
                         || row.RelativePath!.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase) || PlaybackTracks.IsStyledFile(row.RelativePath!));
-                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language));
+                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language))
+                    { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
                 }
 
                 // Another audio track and embedded text subtitles need FFmpeg.
                 var playable = row.MediaTrackTypeId == MediaTrackType.Audio ? row.IsDefault || _subtitles.CanConvert : PlaybackTracks.IsText(row.Codec) && _subtitles.CanConvert;
                 return new PlaybackTrackV1(PlaybackTracks.StreamKey(row.StreamIndex!.Value), row.MediaTrackTypeId, row.Language, row.Title, row.Channels, row.IsDefault, row.IsForced, playable, false,
-                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language));
+                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language))
+                { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m, IsPicture = row.MediaTrackTypeId == MediaTrackType.Subtitle && PlaybackTracks.IsPicture(row.Codec) };
             }).ToList();
 
             // The profile's preferences pick one audio and at most one subtitle track among the playable ones.
@@ -246,11 +256,44 @@ namespace Jularr.Backend.Service.User.Playback.V1
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var preference = await Context.ReadSql.ReadRequiredAsync<PlaybackChoiceData>(sql, CancellationToken);
             var choices = described.Where(track => track.IsSupported)
-                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced)).ToList();
+                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced, track.IsStyled)).ToList();
             var audio = PlaybackTracks.ChooseAudio(choices, preference.AudioLanguage);
             var subtitle = PlaybackTracks.ChooseSubtitle(choices, preference, audio);
+
+            // What the viewer chose for this work before goes ahead of the preference; a choice this file has no track for is left to the preference.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    choice."IsShown",
+                    choice."Language",
+                    choice."IsForced",
+                    choice."IsStyled",
+                    choice."HasSecond",
+                    choice."SecondLanguage",
+                    choice."SecondIsForced",
+                    choice."SecondIsStyled"
+                FROM
+                    "PlaybackSubtitleChoice" AS choice
+                    JOIN "MediaAssets" AS asset ON asset."WorkId" = choice."WorkId"
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND choice."ProfileId" = @ProfileId;
+                """;
+            sql.Parameters.Add(new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value));
+            // A remembered choice may also be a picture track, after the text ones.
+            var choosable = described.Where(track => track.IsSupported || track.IsPicture && _subtitles.CanConvert).OrderBy(track => !track.IsSupported)
+                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced, track.IsStyled)).ToList();
+            PlaybackChoiceTrack? second = null;
+            if (await Context.ReadSql.ReadOptionalAsync<PlaybackSubtitleChoiceData>(sql, CancellationToken) is { } chosen)
+            {
+                subtitle = !chosen.IsShown ? null : PlaybackTracks.ChooseRemembered(choosable, chosen.Language, chosen.IsForced, chosen.IsStyled) ?? subtitle;
+                second = chosen.IsShown && chosen.HasSecond ? PlaybackTracks.ChooseRemembered(choosable, chosen.SecondLanguage, chosen.SecondIsForced, chosen.SecondIsStyled, subtitle?.Key) : null;
+            }
+
             return new BaseDataList<PlaybackTrackV1>([.. described.Select(track => new PlaybackTrackV1(track.Key, track.MediaTrackTypeId, track.Language, track.Title, track.Channels,
-                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode))]);
+                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode)
+            { OffsetMs = track.OffsetMs, Tempo = track.Tempo, IsSecond = track.Key == second?.Key, IsPicture = track.IsPicture })]);
         }
     }
 
@@ -282,7 +325,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 return File.Exists(translated) ? new PlaybackSubtitleV1(await File.ReadAllTextAsync(translated, CancellationToken)) : throw new KeyNotFoundException("The subtitle was not found.");
             }
 
-            return new PlaybackSubtitleV1(await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled, CancellationToken), Parameters.Styled);
+            var (text, untilMs) = await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled,
+                Parameters.PositionMs, CancellationToken);
+            return new PlaybackSubtitleV1(text, Parameters.Styled, untilMs);
         }
     }
 
@@ -388,7 +433,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         track."Codec",
                         track."IsDefault",
                         track."Language",
-                        track."Height"
+                        track."Height",
+                        track."Channels"
                     FROM
                         "MediaTracks" AS track
                     WHERE
@@ -483,9 +529,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
             // A device asking for smaller music converts it when it can; otherwise the original plays.
             var kilobits = _transcodes.IsAvailable && source.DurationMs is not null ? PlaybackLogic.AudioKilobits(target, tracks, source.BitRate) : null;
-            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate);
+            var maxAudioChannels = Data.MaxAudioChannels ?? 2;
+            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate, maxAudioChannels, synced);
             direct &= smaller is null && !synced;
-            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate);
+            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate, maxAudioChannels, synced);
             if (!direct && (conversion is null || source.DurationMs is null || !_transcodes.IsAvailable))
             {
                 throw new ServiceUnavailableException("playback_conversion_unavailable");
@@ -523,28 +570,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var reduced = false;
             if (conversion is { } wanted)
             {
-                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights);
+                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights, maxAudioChannels, synced);
                 var detected = limits.TranscodeAccelerationTypeId == TranscodeAcceleration.Software || candidates.All(candidate => candidate.Weight == 0) ? [] : await _hardware.GetAsync(CancellationToken);
                 var encoding = TranscodeLogic.ResolveEncoding(limits.TranscodeAccelerationTypeId, limits.BestTranscodeAccelerationTypeId, detected, _options.HardwareAccelerationArguments, _options.VideoEncoderArguments);
                 var chosen = _transcodes.Admit([.. candidates.Select(candidate => candidate.Weight)], limits.TranscodingPriority, limits.MaxTranscodes ?? _options.MaxTranscodes, index =>
                 {
                     var (plan, weight, _) = candidates[index];
-                    // Moving or retiming the audio re-encodes it, whatever the file offers.
-                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio && !synced,
-                        source.DurationMs!.Value, plan.AudioKilobits ?? (synced ? 192 : null), plan.MaxHeight, plan.VideoKilobits)
-                    { Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
+                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio,
+                        source.DurationMs!.Value, plan.AudioKilobits, plan.MaxHeight, plan.VideoKilobits)
+                    { AudioEncoder = plan.AudioEncoder, AudioChannels = plan.AudioChannels, Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
                 });
                 conversion = candidates[chosen].Plan;
-                if (synced && conversion.CopyAudio)
-                {
-                    conversion = new PlaybackConversion(PlaybackModeType.Transcode, conversion.VideoStreamIndex, conversion.AudioStreamIndex, conversion.CopyVideo, false)
-                    {
-                        AudioKilobits = 192,
-                        MaxHeight = conversion.MaxHeight,
-                        VideoKilobits = conversion.VideoKilobits
-                    };
-                }
-
                 reduced = candidates[chosen].IsReduced;
             }
 

@@ -153,7 +153,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 """;
             sql.Parameters.Add(new PlaybackSessionLookupData(sessionId, profileId));
             var session = await Context.ReadSql.ReadRequiredAsync<PlaybackSessionAssetData>(sql, CancellationToken);
-            return new CastSubtitleV1(await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, session.MediaAssetId, profileId, Parameters.Key, false, CancellationToken));
+            var (text, _) = await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, session.MediaAssetId, profileId, Parameters.Key, false, null, CancellationToken);
+            return new CastSubtitleV1(text);
         }
     }
 }

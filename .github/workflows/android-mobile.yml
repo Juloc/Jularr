@@ -7,6 +7,7 @@ on:
     paths:
       - "clients/android/app-mobile/**"
       - "clients/android/core-api/**"
+      - "clients/android/core-app/**"
       - "clients/android/core-model/**"
       - "clients/android/core-player/**"
       - "clients/android/core-tts/**"
@@ -22,6 +23,7 @@ on:
     paths:
       - "clients/android/app-mobile/**"
       - "clients/android/core-api/**"
+      - "clients/android/core-app/**"
       - "clients/android/core-model/**"
       - "clients/android/core-player/**"
       - "clients/android/core-tts/**"
@@ -35,9 +37,10 @@ on:
 permissions:
   contents: read
 
+# Only a newer push of the same PR cancels a run; every other run (dev, main, manual) has a group of its own.
 concurrency:
-  group: android-mobile-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: android-mobile-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -69,6 +72,7 @@ jobs:
         run: >-
           gradle --stacktrace --parallel --build-cache
           :core-api:testDebugUnitTest
+          :core-app:testDebugUnitTest
           :core-model:testDebugUnitTest
           :core-player:testDebugUnitTest
           :core-tts:testDebugUnitTest
@@ -76,7 +80,21 @@ jobs:
           :app-mobile:testDebugUnitTest
           :app-mobile:lintDebug
           :core-api:lintDebug
+          :core-app:lintDebug
           :core-model:lintDebug
           :core-player:lintDebug
           :core-tts:lintDebug
           :core-update:lintDebug
+
+      # Signed with the runner's throwaway debug key: remove it from a phone before installing an official Jularr APK.
+      - name: Assemble installable phone preview
+        working-directory: clients/android
+        run: gradle --build-cache :app-mobile:assemblePreview
+
+      - name: Upload installable phone preview APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: jularr-phone-preview
+          path: clients/android/app-mobile/build/outputs/apk/preview/app-mobile-preview.apk
+          if-no-files-found: error
+          retention-days: 7

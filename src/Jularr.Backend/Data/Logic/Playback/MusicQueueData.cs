@@ -11,7 +11,7 @@ namespace Jularr.Backend.Data.Logic.Playback
     internal sealed record PlayQueueOrderRowData(long Id, int SortOrder, int OriginalOrder);
 
     internal sealed record SongRowData(long ItemId, long WorkUnitId, long WorkId, string AlbumTitle, string? Title, string[] Artists, int? DiscNumber, decimal Number,
-        long? DurationMs, string? CoverUrl, long? MediaAssetId);
+        long? DurationMs, string? CoverUrl, long? MediaAssetId, bool IsLiked);
 
     internal sealed record SongIdRowData(long Id);
 
@@ -80,6 +80,15 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.SourceId), false)]
         public MusicPlaySource? SourceId { get; }
+    }
+
+    internal sealed class ArtistSongLookupData(long profileId, long personId) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id))]
+        public long PersonId { get; } = personId;
     }
 
     internal sealed class SongLookupData : BaseData

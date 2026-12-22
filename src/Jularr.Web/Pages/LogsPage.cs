@@ -97,24 +97,47 @@ public sealed class LogsPage(BaseSessionBridge bridge, ReadInstanceModulesV1 rea
         var head = new Compose((ref Html h) => { new StateChip("logs.level." + level, tone).Write(ref h); h.Text(" "); h.Ago(at); });
         return new Compose((ref Html h) =>
         {
-            // a failed job's message is its error key and its origin the job key, a media event's origin is its kind: the base host's words when it has them, else the raw value
-            var message = entry.Source == LogSourceType.Job ? Words(ref h, "logs.error.", entry.Message) : entry.Message;
-            var origin = entry.Source switch { LogSourceType.Job => Words(ref h, "activity.job.", entry.Origin), LogSourceType.Activity => Words(ref h, "logs.event.", entry.Origin), _ => entry.Origin };
+            // a failed job's message is its error key and its origin the job key, a media event's origin is its kind: words for both
+            string message = entry.Message, origin = entry.Origin ?? "";
+            string? name = null, cause = null;
+            var unknown = false;
+            if (entry.Source == LogSourceType.Job)
+            {
+                var words = Words(ref h, "logs.error.", entry.Message);
+                unknown = words is null;
+                message = words ?? h.Plain("logs.error.unknown");
+                name = Words(ref h, "activity.job.", origin);
+                if (entry.Detail is { Length: > 0 } detail) cause = OneLine(Words(ref h, "logs.error.", detail) ?? detail);
+            }
+            else if (entry.Source == LogSourceType.Activity) name = Words(ref h, "logs.event.", origin);
+
+            // the second line of the row: source, job name or event, cause; an application row keeps its source alone
+            var second = string.Join(" · ", new[] { h.Plain("logs.source." + source), name, cause }.OfType<string>());
             var full = new Compose((ref Html f) =>
             {
                 f.Open(Tag.P); f.Text(message); f.Close(Tag.P);
-                f.Open(Tag.P); f.Class("muted"u8); f.Text(origin); f.Close(Tag.P);
-                if (entry.Detail is { Length: > 0 } cause) { f.Open(Tag.P); f.Class("muted"u8); f.Text(cause); f.Close(Tag.P); }
+                // an error without words keeps the backend's key here, so it can still be looked up
+                if (unknown) { f.Open(Tag.P); f.Class("muted"u8); f.Text(entry.Message); f.Close(Tag.P); }
+                f.Open(Tag.P); f.Class("muted"u8); f.Text(name ?? origin); f.Close(Tag.P);
+                if (entry.Detail is { Length: > 0 } whole) { f.Open(Tag.P); f.Class("muted"u8); f.Text(whole); f.Close(Tag.P); }
             });
-            new FoldCard("", full) { TitleText = Short(message), SubKey = "logs.source." + source, Values = head }.Write(ref h);
+            new FoldCard("", full) { TitleText = Short(message), SubText = second, Values = head }.Write(ref h);
         });
     }
 
-    /// <summary>The text of a raw key (lower-case, underscores as dashes, after <paramref name="prefix"/>) when the host has one, else the raw value.</summary>
-    private static string Words(ref Html h, string prefix, string raw)
+    /// <summary>The text of a raw key (lower-case, underscores as dashes, after <paramref name="prefix"/>), or null when the host has none.</summary>
+    private static string? Words(ref Html h, string prefix, string raw)
     {
         var key = prefix + raw.ToLowerInvariant().Replace('_', '-');
-        return h.Texts.Has(key) ? h.Plain(key) : raw;
+        return h.Texts.Has(key) ? h.Plain(key) : null;
+    }
+
+    private static string OneLine(string cause)
+    {
+        var line = cause.AsSpan().Trim();
+        var end = line.IndexOfAny('\r', '\n');
+        if (end >= 0) line = line[..end];
+        return line.Length > 90 ? string.Concat(line[..90], "…") : line.ToString();
     }
 
     private static string Short(string message) => message.Length > 160 ? message[..160] + "…" : message;
