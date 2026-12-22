@@ -47,7 +47,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     file."ModifiedAt",
                     root."RelativePath" AS "RootRelativePath",
                     mount."Id" AS "StorageMountId",
-                    track."Codec"
+                    track."Codec",
+                    track."Language",
+                    coalesce(track."IsForced", FALSE) AS "IsForced"
                 FROM
                     "MediaAssets" AS asset
                     JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"

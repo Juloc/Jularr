@@ -23,7 +23,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     file."ModifiedAt",
                     root."RelativePath" AS "RootRelativePath",
                     mount."Id" AS "StorageMountId",
-                    NULL::varchar AS "Codec"
+                    NULL::varchar AS "Codec",
+                    NULL::varchar AS "Language",
+                    FALSE AS "IsForced"
                 FROM
                     "MediaAssets" AS asset
                     JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"

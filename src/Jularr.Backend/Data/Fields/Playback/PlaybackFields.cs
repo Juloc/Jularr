@@ -33,6 +33,7 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly IntField TranslationCues = new() { Minimum = 0, Maximum = 100_000 };
         public static readonly BoolField Styled = new();
         public static readonly BoolField IsSelected = new();
+        public static readonly BoolField IsSecond = new();
         public static readonly BoolField IsReduced = new();
         // The audio runs later (positive) or earlier (negative) than the picture by this many milliseconds.
         public static readonly IntField AudioOffsetMs = new() { Minimum = -10_000, Maximum = 10_000 };

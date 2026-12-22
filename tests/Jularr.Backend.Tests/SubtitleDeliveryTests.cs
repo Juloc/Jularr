@@ -3,8 +3,10 @@ using System.Net.Http.Json;
 using Jularr.Backend.Data.Admin.Library.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Playback.V1;
+using Jularr.Backend.Logic.Playback;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -58,6 +60,81 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, delete.StatusCode);
             Assert.AreEqual(-600_000, await host.ScalarAsync("SELECT \"OffsetMs\" FROM \"PlaybackSubtitleSync\""));
         }
+
+        [TestMethod]
+        public void RememberedChoice_TellsForcedAndStyledApart_AndMissesAnUnknownLanguage()
+        {
+            PlaybackChoiceTrack[] tracks =
+            [
+                new("s2", MediaTrackType.Subtitle, "ger", false, true),
+                new("s3", MediaTrackType.Subtitle, "de", false, false),
+                new("s4", MediaTrackType.Subtitle, "deu", false, false, true)
+            ];
+            Assert.AreEqual("s3", PlaybackTracks.ChooseRemembered(tracks, "de", false, false)?.Key);
+            Assert.AreEqual("s4", PlaybackTracks.ChooseRemembered(tracks, "de", false, true)?.Key);
+            Assert.AreEqual("s2", PlaybackTracks.ChooseRemembered(tracks, "de", true, true)?.Key);
+            Assert.AreEqual("s4", PlaybackTracks.ChooseRemembered(tracks, "de", false, false, "s3")?.Key);
+            Assert.IsNull(PlaybackTracks.ChooseRemembered(tracks, "fr", false, false));
+        }
+
+        [TestMethod]
+        public async Task Choice_IsRememberedForEveryEpisode_OffIncluded_AndFallsBackWithoutTheLanguage()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var tools = new LibraryTests.TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, tools.Path);
+            var assetId = await CreateFilmAsync(host, storage.Path);
+            var asset = "/api/v1/playback/assets/" + assetId;
+            // A second episode of the same work: French and German embedded text, and one with English only.
+            await host.Fixture.RunSqlAsync($$"""
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 9801, "WorkId", "WorkVersionId", 1 FROM "MediaAssets" WHERE "Id" = {{assetId}};
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 9802, "WorkId", "WorkVersionId", 1 FROM "MediaAssets" WHERE "Id" = {{assetId}};
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9801, "Id", 'next.mkv', 1, now(), now(), 9801 FROM "LibraryRoots";
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9802, "Id", 'last.mkv', 1, now(), now(), 9802 FROM "LibraryRoots";
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced") VALUES
+                    (9801, 1, 2, 'aac', 'eng', TRUE, FALSE), (9801, 2, 3, 'subrip', 'ger', FALSE, TRUE), (9801, 3, 3, 'subrip', 'ger', FALSE, FALSE), (9801, 4, 3, 'ass', 'ger', FALSE, FALSE),
+                    (9801, 5, 3, 'subrip', 'eng', FALSE, FALSE), (9802, 1, 2, 'aac', 'eng', TRUE, FALSE), (9802, 2, 3, 'subrip', 'eng', TRUE, FALSE);
+                """);
+            var german = (await TracksAsync(host, asset)).Single(track => track.Key.StartsWith('f')).Key;
+            const string next = "/api/v1/playback/assets/9801";
+            const string last = "/api/v1/playback/assets/9802";
+            var preferred = Selected(await TracksAsync(host, last));
+
+            await ChooseAsync(host, asset, german, "s3");
+            Assert.AreEqual(("s3", "s5"), Selected(await TracksAsync(host, next)));
+            Assert.AreEqual(preferred, Selected(await TracksAsync(host, last)) with { Item2 = preferred.Item2 });
+
+            await ChooseAsync(host, next, "s4");
+            Assert.AreEqual(("s4", null), Selected(await TracksAsync(host, next)));
+            await ChooseAsync(host, next, "s2");
+            Assert.AreEqual(("s2", null), Selected(await TracksAsync(host, next)));
+            await ChooseAsync(host, next, null);
+            Assert.AreEqual((null, null), Selected(await TracksAsync(host, next)));
+            Assert.AreEqual((null, null), Selected(await TracksAsync(host, last)));
+
+            using var unknown = await host.SendAsync(HttpMethod.Put, next + "/subtitle-choice", new SubtitleChoiceDataV1("s1"));
+            Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+
+            await SignInAsync(host, "b@example.test");
+            await RemoveAccessAsync(host, 42);
+            foreach (var data in new[] { new SubtitleChoiceDataV1(null), new SubtitleChoiceDataV1("s3") })
+            {
+                using var refused = await host.SendAsync(HttpMethod.Put, next + "/subtitle-choice", data);
+                Assert.AreEqual(HttpStatusCode.NotFound, refused.StatusCode);
+            }
+
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackSubtitleChoice\""));
+        }
+
+        private static async Task ChooseAsync(Host host, string asset, string? key, string? secondKey = null)
+        {
+            using var saved = await host.SendAsync(HttpMethod.Put, asset + "/subtitle-choice", new SubtitleChoiceDataV1(key, secondKey));
+            Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, await saved.Content.ReadAsStringAsync());
+        }
+
+        private static (string?, string?) Selected(IEnumerable<PlaybackTrackV1> tracks) => (
+            tracks.SingleOrDefault(track => track.IsSelected && track.MediaTrackTypeId == MediaTrackType.Subtitle)?.Key,
+            tracks.SingleOrDefault(track => track.IsSecond)?.Key);
 
         private static (int, decimal) Timing(IEnumerable<PlaybackTrackV1> tracks, string key)
         {

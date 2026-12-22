@@ -108,6 +108,10 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
         public decimal Tempo { get; init; } = 1m;
+
+        // The second subtitle the viewer chose to show beside the selected one.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSecond))]
+        public bool IsSecond { get; init; }
     }
 
     // The track to translate, in which language it is written and which language is wanted.
@@ -219,6 +223,22 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
         public decimal Tempo { get; }
+    }
+
+    // The subtitles a viewer chose for this work: no key means off; a second one only beside a first.
+    public sealed class SubtitleChoiceDataV1 : BaseData
+    {
+        public SubtitleChoiceDataV1(string? key, string? secondKey = null)
+        {
+            Key = key;
+            SecondKey = secondKey;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey), false)]
+        public string? Key { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey), false)]
+        public string? SecondKey { get; }
     }
 
     public sealed class PlaybackSubtitleV1 : BaseResponse, ITextOutput

@@ -135,6 +135,47 @@ namespace Jularr.Backend.Logic.Playback
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The subtitles chosen for the whole work of an asset the profile may open; false when it may not.
+        public static async Task<bool> SaveSubtitleChoiceAsync(this LogicContext ctx, PlaybackSourceParameters asset, PlaybackSubtitleChoiceData choice, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleChoice" ("ProfileId", "WorkId", "IsShown", "Language", "IsForced", "IsStyled", "HasSecond", "SecondLanguage", "SecondIsForced", "SecondIsStyled")
+                SELECT
+                    @ProfileId,
+                    asset."WorkId",
+                    @IsShown,
+                    @Language,
+                    @IsForced,
+                    @IsStyled,
+                    @HasSecond,
+                    @SecondLanguage,
+                    @SecondIsForced,
+                    @SecondIsStyled
+                FROM
+                    "MediaAssets" AS asset
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
+                ON CONFLICT ("ProfileId", "WorkId") DO UPDATE
+                SET
+                    "IsShown" = EXCLUDED."IsShown",
+                    "Language" = EXCLUDED."Language",
+                    "IsForced" = EXCLUDED."IsForced",
+                    "IsStyled" = EXCLUDED."IsStyled",
+                    "HasSecond" = EXCLUDED."HasSecond",
+                    "SecondLanguage" = EXCLUDED."SecondLanguage",
+                    "SecondIsForced" = EXCLUDED."SecondIsForced",
+                    "SecondIsStyled" = EXCLUDED."SecondIsStyled",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(asset);
+            sql.Parameters.Add(choice);
+            return await ctx.ExecuteAsyncForAffectedRows(sql, ct) > 0;
+        }
+
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)
         {
             var sql = new SqlStatement();

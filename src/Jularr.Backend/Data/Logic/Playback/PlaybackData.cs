@@ -413,8 +413,10 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackSubtitleSourceData : BaseData
     {
-        public PlaybackSubtitleSourceData(long storedFileId, string relativePath, DateTime modifiedAt, string rootRelativePath, long storageMountId, string? codec)
+        public PlaybackSubtitleSourceData(long storedFileId, string relativePath, DateTime modifiedAt, string rootRelativePath, long storageMountId, string? codec, string? language, bool isForced)
         {
+            Language = language;
+            IsForced = isForced;
             StoredFileId = storedFileId;
             RelativePath = relativePath;
             ModifiedAt = modifiedAt;
@@ -440,6 +442,52 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
         public string? Codec { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? Language { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool IsForced { get; }
+    }
+
+    // What a viewer chose as subtitles of a whole work: language, forced and styled of the shown track and of the second one.
+    internal sealed class PlaybackSubtitleChoiceData : BaseData
+    {
+        public PlaybackSubtitleChoiceData(bool isShown, string? language, bool isForced, bool isStyled, bool hasSecond, string? secondLanguage, bool secondIsForced, bool secondIsStyled)
+        {
+            IsShown = isShown;
+            Language = language;
+            IsForced = isForced;
+            IsStyled = isStyled;
+            HasSecond = hasSecond;
+            SecondLanguage = secondLanguage;
+            SecondIsForced = secondIsForced;
+            SecondIsStyled = secondIsStyled;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSelected))]
+        public bool IsShown { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? Language { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool IsForced { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsStyled))]
+        public bool IsStyled { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSecond))]
+        public bool HasSecond { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? SecondLanguage { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool SecondIsForced { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsStyled))]
+        public bool SecondIsStyled { get; }
     }
 
     internal sealed class PlaybackSubtitleLookupData : BaseData

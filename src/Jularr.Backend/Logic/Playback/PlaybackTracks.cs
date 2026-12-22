@@ -64,6 +64,11 @@ namespace Jularr.Backend.Logic.Playback
             };
         }
 
+        // The track that fits a remembered choice: the same language and forced or full; among several the styled or plain one as chosen, else the first.
+        public static PlaybackChoiceTrack? ChooseRemembered(IReadOnlyList<PlaybackChoiceTrack> tracks, string? language, bool isForced, bool isStyled, string? except = null) =>
+            tracks.Where(track => track.Type == MediaTrackType.Subtitle && track.Key != except && Language(track) == language && track.IsForced == isForced)
+                .OrderBy(track => track.IsStyled != isStyled).FirstOrDefault();
+
         private static string? Language(PlaybackChoiceTrack? track) => LanguageCodes.ToTwoLetter(track?.Language);
 
         // Image subtitles need burning in, which no plan offers yet.
