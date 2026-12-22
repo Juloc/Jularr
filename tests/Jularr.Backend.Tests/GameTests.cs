@@ -554,7 +554,7 @@ namespace Jularr.Backend.Tests
             await AssignAsync(host, first, workId);
 
             // A loose ROM is named by its extension; a file nothing names stays without a platform.
-            foreach (var (path, expected) in new (string, string?)[] { ("Retro/quest.gba", "GBA"), ("Retro/quest.bin", null), ("loose.sfc", "SNES") })
+            foreach (var (path, expected) in new (string, string?)[] { ("Retro/quest.gba", "GBA"), ("Retro/quest.iso", null), ("loose.sfc", "SNES") })
             {
                 await UnassignAsync(host, first);
                 var next = await AddGameFileAsync(host, path);
@@ -614,7 +614,7 @@ namespace Jularr.Backend.Tests
             })
             {
                 // A disc image's extension names no system, so only the folder can.
-                var file = await AddGameFileAsync(host, folder + "/quest.bin");
+                var file = await AddGameFileAsync(host, folder + "/quest.iso");
                 await AssignAsync(host, file, workId);
                 Assert.AreEqual(expected, await PlatformAsync(host, file), folder);
             }
