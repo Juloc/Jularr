@@ -363,5 +363,23 @@ namespace Jularr.Backend.Logic.Library
             // Chapters and the markers they and a sidecar file give.
             await ctx.SaveMediaFileMarkersAsync(data, ct);
         }
+
+        // Their title was looked up once (audio: with its tags); a changed file starts over.
+        public static Task<int> MarkTagsCheckedAsync(this LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "StoredFiles"
+                SET
+                    "TagsCheckedAt" = now()
+                WHERE
+                    "Id" = ANY(@Ids)
+                    AND "TagsCheckedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
     }
 }
