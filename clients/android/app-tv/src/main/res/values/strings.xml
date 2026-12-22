@@ -354,6 +354,10 @@
     <string name="tv_companion_connecting">Connecting…</string>
     <string name="tv_companion_new_code">Create a new QR code</string>
     <string name="tv_companion_disconnect">Disconnect remote</string>
+    <string name="tv_companion_pair_failed">The phone could not be connected.</string>
+    <string name="tv_companion_disconnect_failed">The phone could not be disconnected.</string>
+    <string name="tv_companion_ended">The connection to the phone has ended. Connect it again.</string>
+    <string name="tv_companion_unreachable">The phone remote is not reachable right now.</string>
     <string name="tv_action_cancel">Cancel</string>
     <string name="tv_action_retry">Try again</string>
     <string name="tv_sessions_end_confirm">End this session?</string>
@@ -366,6 +370,10 @@
     <string name="tv_movie_version_more">Load more versions</string>
     <string name="tv_playback_error_title">Playback failed</string>
     <string name="tv_playback_error_text">This title could not be played on this TV. Try again or go back.</string>
+    <string name="tv_playback_preparing">Preparing playback…</string>
+    <string name="tv_playback_waking">Waking the media storage, try %1$s of %2$s…</string>
+    <string name="tv_playback_storage_waking">The server is still waking the media storage. Try again in a moment.</string>
+    <string name="tv_playback_storage_unavailable">The media storage is not reachable. Check it and try again.</string>
     <string name="tv_request_created">Request created. You can follow it under Requests.</string>
     <string name="tv_request_title">Request this title</string>
     <string name="tv_request_loading_locales">Loading languages…</string>

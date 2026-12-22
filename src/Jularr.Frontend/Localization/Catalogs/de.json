@@ -19489,6 +19489,22 @@
    "Disconnect remote",
    "Fernbedienung trennen"
   ],
+  "tv.companion_pair_failed": [
+   "The phone could not be connected.",
+   "Das Handy konnte nicht verbunden werden."
+  ],
+  "tv.companion_disconnect_failed": [
+   "The phone could not be disconnected.",
+   "Das Handy konnte nicht getrennt werden."
+  ],
+  "tv.companion_ended": [
+   "The connection to the phone has ended. Connect it again.",
+   "Die Verbindung zum Handy ist beendet. Verbinde es neu."
+  ],
+  "tv.companion_unreachable": [
+   "The phone remote is not reachable right now.",
+   "Die Fernbedienung ist gerade nicht erreichbar."
+  ],
   "tv.account_pair_another": [
    "Pair another account",
    "Weiteren Account koppeln"
@@ -19568,6 +19584,22 @@
   "tv.playback_error_text": [
    "This title could not be played on this TV. Try again or go back.",
    "Dieser Titel lässt sich auf diesem Fernseher nicht abspielen. Versuche es erneut oder gehe zurück."
+  ],
+  "tv.playback_preparing": [
+   "Preparing playback…",
+   "Wiedergabe wird vorbereitet …"
+  ],
+  "tv.playback_waking": [
+   "Waking the media storage, try {0} of {1}…",
+   "Medienspeicher wird geweckt, Versuch {0} von {1} …"
+  ],
+  "tv.playback_storage_waking": [
+   "The server is still waking the media storage. Try again in a moment.",
+   "Der Server weckt den Medienspeicher noch. Versuche es gleich noch einmal."
+  ],
+  "tv.playback_storage_unavailable": [
+   "The media storage is not reachable. Check it and try again.",
+   "Der Medienspeicher ist nicht erreichbar. Prüfe ihn und versuche es erneut."
   ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",

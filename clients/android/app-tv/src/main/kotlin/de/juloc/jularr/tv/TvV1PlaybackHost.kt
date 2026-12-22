@@ -110,8 +110,10 @@ internal fun TvV1PlaybackHost(
     val scope = rememberCoroutineScope()
     var plan by remember(mediaAssetId) { mutableStateOf<TvPlaybackV1Plan?>(null) }
     var loading by remember(mediaAssetId) { mutableStateOf(true) }
-    var error by remember(mediaAssetId) { mutableStateOf<String?>(null) }
-    var storageWakeMessage by remember(mediaAssetId) { mutableStateOf<String?>(null) }
+    /** The text of the error page. */
+    var error by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
+    /** Which try of how many, while the server wakes its storage. */
+    var storageWake by remember(mediaAssetId) { mutableStateOf<Pair<Int, Int>?>(null) }
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
     var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
@@ -121,7 +123,7 @@ internal fun TvV1PlaybackHost(
     var companionEnabled by remember(mediaAssetId) { mutableStateOf(false) }
     var companionBusy by remember(mediaAssetId) { mutableStateOf(false) }
     var companionInvitation by remember(mediaAssetId) { mutableStateOf<TvCompanionInvitationV1?>(null) }
-    var companionError by remember(mediaAssetId) { mutableStateOf<String?>(null) }
+    var companionError by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
     var markers by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackMarker>>(emptyList()) }
     var chapters by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackChapter>>(emptyList()) }
     var playbackPreferences by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackPreferences?>(null) }
@@ -199,7 +201,7 @@ internal fun TvV1PlaybackHost(
     LaunchedEffect(mediaAssetId, retry) {
         loading = true
         error = null
-        storageWakeMessage = null
+        storageWake = null
         try {
             val oldPlan = plan
             if (oldPlan != null) {
@@ -238,11 +240,9 @@ internal fun TvV1PlaybackHost(
                         quality,
                     )
                 },
-                onWaiting = { attempt, maximum ->
-                    storageWakeMessage = "NAS wird geweckt – Versuch $attempt von $maximum …"
-                },
+                onWaiting = { attempt, maximum -> storageWake = attempt to maximum },
             )
-            storageWakeMessage = null
+            storageWake = null
             // The server may rotate credentials in the session-creation response.
             val credential = checkNotNull(tokenStore.current) { "The device token is no longer valid." }
             val uri = Uri.parse(current.streamUrl)
@@ -277,21 +277,19 @@ internal fun TvV1PlaybackHost(
         } catch (failure: AppApiException) {
             when {
                 failure.statusCode == 401 -> onUnauthorized()
-                failure.code == "storage_waking" -> error =
-                    "Der Medienspeicher wird vom Server aufgeweckt. Versuche es anschließend erneut."
-                failure.code == "storage_unavailable" -> error =
-                    "Der Medienspeicher ist derzeit nicht erreichbar. NAS-Verbindung prüfen und erneut versuchen."
+                failure.code == "storage_waking" -> error = R.string.tv_playback_storage_waking
+                failure.code == "storage_unavailable" -> error = R.string.tv_playback_storage_unavailable
                 else -> {
                     if (failure.code == "playback_conversion_unavailable") {
                         TvV1PlaybackFallback.forget(failedCodecFiles, appVersion)
                     }
-                    error = PLAIN_PLAYBACK_ERROR
+                    error = R.string.tv_playback_error_text
                 }
             }
             // A sync the server cannot play with must not come back with "retry".
             sync.discard()
         } catch (failure: Exception) {
-            error = PLAIN_PLAYBACK_ERROR
+            error = R.string.tv_playback_error_text
         } finally {
             loading = false
         }
@@ -426,9 +424,9 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else companionError = "Fernbedienung: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Die Fernbedienung konnte nicht gekoppelt werden."
+                else companionError = R.string.tv_companion_pair_failed
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_pair_failed
             } finally {
                 companionBusy = false
             }
@@ -448,10 +446,9 @@ internal fun TvV1PlaybackHost(
         companionError = null
         scope.launch {
             try {
-                check(companion.revoke(active.playbackSessionId)) {
-                    "Der Server hat die Trennung nicht bestätigt."
-                }
-                if (plan?.playbackSessionId == active.playbackSessionId) {
+                if (!companion.revoke(active.playbackSessionId)) {
+                    companionError = R.string.tv_companion_disconnect_failed
+                } else if (plan?.playbackSessionId == active.playbackSessionId) {
                     companionEnabled = false
                     companionInvitation = null
                     companionVisible = false
@@ -460,9 +457,9 @@ internal fun TvV1PlaybackHost(
                 throw cancel
             } catch (failure: AppApiException) {
                 if (failure.statusCode == 401) onUnauthorized()
-                else companionError = "Fernbedienung: ${failure.code} (HTTP ${failure.statusCode})"
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Die Verbindung konnte nicht getrennt werden."
+                else companionError = R.string.tv_companion_disconnect_failed
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_disconnect_failed
             } finally {
                 companionBusy = false
             }
@@ -577,14 +574,14 @@ internal fun TvV1PlaybackHost(
                     // A revoked/ended session must not keep polling or display a stale QR.
                     companionEnabled = false
                     companionInvitation = null
-                    companionError = "Diese Fernbedienungs-Sitzung ist nicht mehr gültig. Erneut koppeln."
+                    companionError = R.string.tv_companion_ended
                     return@LaunchedEffect
                 }
                 // Revision conflicts and temporary connection problems are recoverable.
                 // Never substitute a legacy cookie-based companion endpoint.
-                companionError = "Fernbedienung nicht erreichbar (HTTP ${failure.statusCode})."
-            } catch (failure: Exception) {
-                companionError = failure.message ?: "Fernbedienung vorübergehend nicht erreichbar."
+                companionError = R.string.tv_companion_unreachable
+            } catch (_: Exception) {
+                companionError = R.string.tv_companion_unreachable
             }
             delay(2_000L)
         }
@@ -763,7 +760,7 @@ internal fun TvV1PlaybackHost(
             } else {
                 // A black picture plays on by itself; behind the error page nothing should.
                 player.player.pause()
-                error = PLAIN_PLAYBACK_ERROR
+                error = R.string.tv_playback_error_text
             }
         }
 
@@ -841,7 +838,7 @@ internal fun TvV1PlaybackHost(
             LaunchedEffect(Unit) { firstButton.requestFocus() }
             TvCenteredPanel(
                 title = tvString(R.string.tv_playback_error_title),
-                description = error.takeIf { !it.isNullOrBlank() } ?: tvString(R.string.tv_playback_error_text),
+                description = tvString(error ?: R.string.tv_playback_error_text),
             ) {
                 Button(
                     onClick = { retry += 1 },
@@ -852,7 +849,9 @@ internal fun TvV1PlaybackHost(
         }
         !started -> TvCenteredPanel(
             title = "Jularr TV",
-            description = storageWakeMessage ?: "Wiedergabesession wird vorbereitet …",
+            description = storageWake?.let { (attempt, maximum) ->
+                tvString(R.string.tv_playback_waking, attempt.toString(), maximum.toString())
+            } ?: tvString(R.string.tv_playback_preparing),
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Button(onClick = { completePlayback(completed = false) }) { Text(tvString(R.string.tv_action_cancel)) }
@@ -908,7 +907,7 @@ internal fun TvV1PlaybackHost(
                                 URLEncoder.encode(issued.token, Charsets.UTF_8.name())
                         },
                         expiresAt = companionInvitation?.expiresAt ?: "",
-                        error = companionError,
+                        error = companionError?.let { tvString(it) },
                         busy = companionBusy,
                         onRenew = ::renewCompanion,
                         onDisconnect = ::disconnectCompanion,
@@ -936,6 +935,3 @@ private const val NUMBER = "\u0000"
 /** Only actual server labels from the next/previous playback asset may be shown. */
 internal fun tvV1PlaybackAssetTitle(asset: TvV1PlaybackAssetInfo): String =
     asset.unitTitle?.takeIf(String::isNotBlank) ?: asset.canonicalTitle
-
-/** An `error` value of this kind shows the plain viewer sentence instead of a technical message. */
-private const val PLAIN_PLAYBACK_ERROR = ""
