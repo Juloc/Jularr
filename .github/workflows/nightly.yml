@@ -1,0 +1,34 @@
+name: Nightly
+
+# GitHub runs a schedule only from the default branch, so this file on main starts the nightly full regression where the
+# work is: a Backend Full run of dev with its nightly classes, and one of main when main moved since the last night.
+# A workflow of its own: a green "Backend Full" run here would count as main's release check (release.yml).
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write  # start the Backend Full runs and read the previous night
+
+jobs:
+  start:
+    name: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Start Backend Full on dev, and on main when it changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh workflow run backend.yml --ref dev -f nightly=true
+          # The commit of main the previous night saw; empty on the first night.
+          last="$(gh run list --workflow nightly.yml --branch main --limit 10 --json databaseId,headSha \
+            --jq "[.[] | select(.databaseId != ${GITHUB_RUN_ID})][0].headSha // \"\"")"
+          if [[ "${GITHUB_SHA}" != "${last}" ]]; then
+            gh workflow run backend.yml --ref main -f nightly=true
+          else
+            echo "main unchanged since the last night (${GITHUB_SHA}): not tested again."
+          fi
