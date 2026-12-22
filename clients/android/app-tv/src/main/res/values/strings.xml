@@ -177,6 +177,7 @@
     <string name="tv_player_subtitle_place_above">Above the first</string>
     <string name="tv_player_subtitle_place_top">Top of the screen</string>
     <string name="tv_player_line_now">Line starts now</string>
+    <string name="tv_player_line_none">No line nearby.</string>
     <string name="tv_player_press_ok">Press OK</string>
     <string name="tv_player_subtitle_drift">Does the text drift further over time?</string>
     <string name="tv_player_subtitle_two_step1">Point 1: shift until the text fits</string>

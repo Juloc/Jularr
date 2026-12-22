@@ -28,6 +28,8 @@ data class SubtitlePanelData(
     val search: SubtitleSearch = SubtitleSearch(),
     /** The chosen tracks that are still on their way. */
     val loading: Set<String> = emptySet(),
+    /** "Line starts now" just found no line to take. */
+    val isNoLineNear: Boolean = false,
 )
 
 /** The rows of the subtitle panels. */
@@ -95,7 +97,11 @@ internal object SubtitlePanels {
         val timing = data.sync.timing
         return listOfNotNull(
             shiftRow(data.sync),
-            PanelRow(RowAction.LineStartsNow, res(R.string.tv_player_line_now), res(R.string.tv_player_press_ok)),
+            PanelRow(
+                RowAction.LineStartsNow,
+                res(R.string.tv_player_line_now),
+                res(if (data.isNoLineNear) R.string.tv_player_line_none else R.string.tv_player_press_ok),
+            ),
             PanelRow(
                 RowAction.Open(PanelId.SUBTITLE_TEMPO),
                 res(R.string.tv_player_sync_tempo),

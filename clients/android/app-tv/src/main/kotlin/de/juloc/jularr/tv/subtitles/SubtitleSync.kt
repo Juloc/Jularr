@@ -25,8 +25,12 @@ data class SubtitleSync(
 
     fun tempoBy(direction: Int): SubtitleSync = tempo(AudioSyncMath.stepTempo(timing.tempo, direction))
 
-    fun lineStartsNow(timeline: CueTimeline<*>, videoMs: Long): SubtitleSync =
-        SubtitleTiming.lineStartsNow(timeline, videoMs, timing)?.let { copy(timing = it) } ?: this
+    /** Null when the next line is not near: a press far from any line must not move the subtitles by seconds. */
+    fun lineStartsNow(timeline: CueTimeline<*>, videoMs: Long): SubtitleSync? {
+        val next = timeline.nextStartAfter(timing.trackTime(videoMs)) ?: return null
+        if (timing.videoTime(next) - videoMs > NEAR_LINE_MS) return null
+        return SubtitleTiming.lineStartsNow(timeline, videoMs, timing)?.let { copy(timing = it) }
+    }
 
     fun mark(videoMs: Long): SubtitleSync = copy(firstPoint = point(videoMs), problem = null)
 
@@ -46,5 +50,6 @@ data class SubtitleSync(
 
     private companion object {
         const val OFFSET_STEP_MS = 50
+        const val NEAR_LINE_MS = 5_000L
     }
 }

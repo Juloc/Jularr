@@ -18523,6 +18523,10 @@
    "Line starts now",
    "Zeile beginnt jetzt"
   ],
+  "tv.player_line_none": [
+   "No line nearby.",
+   "Keine Zeile in der Nähe."
+  ],
   "tv.player_press_ok": [
    "Press OK",
    "OK drücken"

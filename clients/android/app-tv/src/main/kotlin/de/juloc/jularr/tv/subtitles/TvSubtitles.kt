@@ -35,6 +35,7 @@ import kotlinx.coroutines.sync.withLock
 /** A held key changes the timing many times; the server hears of it once it rests. */
 private const val TIMING_REST_MS = 900L
 private const val FAILED_SHOWN_MS = 4_000L
+private const val NO_LINE_SHOWN_MS = 2_000L
 
 /**
  * The subtitles of one video: which tracks show, their timing, their look and the search. The film is never reopened
@@ -97,6 +98,8 @@ internal class TvSubtitles(
     private val calls = mutableMapOf<String, Mutex>()
     private var hasFailed by mutableStateOf(false)
     private var failedJob: Job? = null
+    private var isNoLineNear by mutableStateOf(false)
+    private var noLineJob: Job? = null
 
     /** The line at the subtitle's place while the first track is loading, or after one could not be loaded. */
     val notice: Int?
@@ -136,6 +139,7 @@ internal class TvSubtitles(
         appearance = appearance,
         server = features,
         search = search,
+        isNoLineNear = isNoLineNear,
         loading = slots.filter { it.isLoading }.mapNotNull { it.key }.toSet(),
     )
 
@@ -144,7 +148,9 @@ internal class TvSubtitles(
         when (action) {
             is RowAction.Subtitle -> chooseFirst(action.key)
             is RowAction.SecondSubtitle -> chooseSecond(action.key)
-            RowAction.LineStartsNow -> first?.let { retime(sync.lineStartsNow(it.timeline, positionMs)) }
+            RowAction.LineStartsNow -> first?.let { layer ->
+                sync.lineStartsNow(layer.timeline, positionMs)?.let { retime(it) } ?: showNoLine()
+            }
             is RowAction.SubtitleTempo -> retime(sync.tempo(action.tempo))
             RowAction.SubtitleMarkPoint -> sync = sync.mark(positionMs)
             RowAction.SubtitleApplyPoints -> retime(sync.match(positionMs))
@@ -270,6 +276,15 @@ internal class TvSubtitles(
             hasFailed = true
             delay(FAILED_SHOWN_MS)
             hasFailed = false
+        }
+    }
+
+    private fun showNoLine() {
+        noLineJob?.cancel()
+        noLineJob = scope.launch {
+            isNoLineNear = true
+            delay(NO_LINE_SHOWN_MS)
+            isNoLineNear = false
         }
     }
 

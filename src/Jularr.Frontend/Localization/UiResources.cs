@@ -5133,6 +5133,7 @@ namespace Jularr.Frontend.Localization
             new("tv.player_subtitle_place_above", "Above the first"),
             new("tv.player_subtitle_place_top", "Top of the screen"),
             new("tv.player_line_now", "Line starts now"),
+            new("tv.player_line_none", "No line nearby."),
             new("tv.player_press_ok", "Press OK"),
             new("tv.player_subtitle_drift", "Does the text drift further over time?"),
             new("tv.player_subtitle_two_step1", "Point 1: shift until the text fits"),
