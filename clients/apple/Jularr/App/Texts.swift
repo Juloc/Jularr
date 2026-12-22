@@ -145,6 +145,7 @@ enum Texts {
         text("Nächste Folge in {0} s", "Next episode in {0} s", key: "tv.player_next_in", "\(seconds)")
     }
     static var close: String { text("Schließen", "Close", key: "tv.player_close") }
+    static var position: String { text("Stelle im Video", "Position in the video") }
     static var chapters: String { text("Kapitel", "Chapters", key: "tv.player_chapters") }
     static func chapter(_ number: Int) -> String { text("Kapitel {0}", "Chapter {0}", key: "tv.player_chapter", "\(number)") }
     static var audio: String { text("Ton", "Audio", key: "tv.player_audio") }

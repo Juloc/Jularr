@@ -17,6 +17,27 @@ struct SubtitleOverlay: View {
     }
 }
 
+/// Where the chapters start, under the slider's track.
+struct ChapterMarks: View {
+    /// Shares of the whole length.
+    let marks: [Double]
+    /// The knob's middle stops half a knob before the track's ends.
+    private let inset = 18.5
+
+    var body: some View {
+        GeometryReader { space in
+            ForEach(marks, id: \.self) { mark in
+                Circle()
+                    .fill(.white.opacity(0.7))
+                    .frame(width: 4, height: 4)
+                    .position(x: inset + (space.size.width - 2 * inset) * mark, y: space.size.height / 2 + 11)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// Offers the next episode; counts down when it plays by itself.
 struct NextEpisodeCard: View {
     let line: String
@@ -51,12 +72,14 @@ struct PlayerFailure: View {
     let retry: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(text, systemImage: "exclamationmark.triangle")
-        } actions: {
+        // Apple's own empty page leaves no room between its parts on a phone held sideways.
+        VStack(spacing: 20) {
+            Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundStyle(.secondary)
+            Text(text).font(.headline).multilineTextAlignment(.center)
             Button(Texts.tryAgain, action: retry)
                 .buttonStyle(.glass)
                 .controlSize(.large)
         }
+        .padding(.horizontal, 24)
     }
 }

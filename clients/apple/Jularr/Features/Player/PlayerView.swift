@@ -14,6 +14,7 @@ struct PlayerView: View {
     @State private var touches = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var height
 
     init(title: Title, assetID: Int64? = nil, playback: any PlaybackSource, scrubbing: Bool = false,
          onClosed: @escaping @MainActor () async -> Void = {}, onUnauthorized: @escaping @MainActor () -> Void = {}) {
@@ -32,7 +33,7 @@ struct PlayerView: View {
             if let text = model.subtitles.text(atMs: model.positionMs) {
                 SubtitleOverlay(text: text)
                     .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, shown ? 130 : 24)
+                    .padding(.bottom, !shown ? 24 : height == .compact ? 90 : 130)
             }
             status
             VStack(spacing: 0) {
@@ -165,27 +166,26 @@ struct PlayerView: View {
                     menus
                 }
             }
-            .outOfSight(!shown || isFailed)
+            .outOfSight(!shown || isFailed || model.duration <= 0)
         }
     }
 
     private var slider: some View {
         let length = max(model.duration, model.position, 1)
-        let ticks = model.chapters.map { Double($0.startMs) / 1000 }.filter { $0 <= length }
+        let marks = model.chapters.map { Double($0.startMs) / 1000 / length }.filter { $0 > 0 && $0 < 1 }
         let value = Binding<Double>(get: { dragged ?? model.position }, set: { newValue in
             if dragging { dragged = newValue } else { model.seek(to: newValue) }
         })
-        return Slider(value: value, in: 0...length) {
-            Text(Texts.chapters)
-        } ticks: {
-            SliderTickContentForEach(ticks, id: \.self) { SliderTick($0) }
-        } onEditingChanged: { editing in
+        // Apple's own ticks hold the slider to the chapters, so the marks are drawn.
+        return Slider(value: value, in: 0...length) { editing in
             dragging = editing
             if !editing, let target = dragged {
                 model.seek(to: target)
                 dragged = nil
             }
         }
+        .accessibilityLabel(Texts.position)
+        .overlay { ChapterMarks(marks: marks) }
         .overlay(alignment: .top) {
             if isScrubbing { preview(at: dragged ?? model.position).offset(y: -124) }
         }

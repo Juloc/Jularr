@@ -15,7 +15,7 @@ struct DemoPlayback: PlaybackSource {
 
     func item(_ asset: Int64) async throws -> PlaybackItem {
         if asset == 1 { return PlaybackItem(assetID: 1, next: scene == .nextEpisode ? 2 : nil) }
-        return PlaybackItem(assetID: asset, season: 1, episode: 5, unitTitle: "Die Falle")
+        return PlaybackItem(assetID: asset, season: 2, episode: 5, unitTitle: "Die Falle")
     }
 
     func start(_ asset: Int64, _ request: StartRequest) async throws -> PlaybackPlan {
