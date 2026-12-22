@@ -109,6 +109,8 @@ public sealed class GamePlayDoorsTests
         (HttpMethod.Delete, Root + "/saves/entries/" + entry),
         (HttpMethod.Post, Root + "/saves/entries/" + entry + "/current"),
         (HttpMethod.Post, Root + "/play-time?seconds=60"),
+        (HttpMethod.Put, Root + "/controls"),
+        (HttpMethod.Delete, Root + "/controls"),
     ];
 
     private static IEnumerable<string> Reads(long entry) =>
@@ -126,6 +128,70 @@ public sealed class GamePlayDoorsTests
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory", host.Member, [1, 2, 3]));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=0", host.Member, [4]));
         Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Post, Root + "/play-time?seconds=60", host.Member));
+    }
+
+    private static byte[] Json(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+
+    private static async Task<string> ControlsAsync(Host host, Person who)
+    {
+        using var response = await host.SendAsync(HttpMethod.Get, Root + "/controls", who);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    [Fact]
+    public async Task ControlsBelongToOneProfileAndSystemAndResetRemovesThem()
+    {
+        await using var host = await Host.StartAsync();
+        const string Empty = "{\"keyboard\":[],\"gamepad\":[]}";
+        const string Mine = "{\"keyboard\":[\"0=z\",\"8=x\"],\"gamepad\":[\"8=BUTTON_2\"]}";
+
+        Assert.Equal(Empty, await ControlsAsync(host, host.Member));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Member, Json(Mine)));
+        Assert.Equal(Mine, await ControlsAsync(host, host.Member));
+        Assert.Equal(Empty, await ControlsAsync(host, host.Admin));
+
+        // another person's writes and reset leave the row alone
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Admin, Json("{\"keyboard\":[\"8=p\"],\"gamepad\":[]}")));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Delete, Root + "/controls", host.Admin));
+        Assert.Equal(Mine, await ControlsAsync(host, host.Member));
+
+        // nothing that differs is no row, and so is a reset
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Member, Json(Empty)));
+        Assert.Equal(Empty, await ControlsAsync(host, host.Member));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Member, Json(Mine)));
+        Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Delete, Root + "/controls", host.Member));
+        Assert.Equal(Empty, await ControlsAsync(host, host.Member));
+    }
+
+    [Theory]
+    [InlineData("{\"keyboard\":[\"13=x\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"99=x\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"-1=x\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8=escape\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8=f5\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8=left window key\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8=nonsense\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8=x\",\"8=z\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[\"8\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[null],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[],\"gamepad\":[\"8=x\"]}")]
+    [InlineData("{\"keyboard\":[\"0=a\",\"1=a\",\"2=a\",\"3=a\",\"4=a\",\"5=a\",\"6=a\",\"7=a\",\"8=a\",\"9=a\",\"10=a\",\"11=a\",\"12=a\",\"16=a\",\"17=a\",\"18=a\",\"19=a\",\"0=a\",\"1=a\",\"2=a\",\"3=a\"],\"gamepad\":[]}")]
+    [InlineData("{\"keyboard\":[]}")]
+    [InlineData("not json")]
+    public async Task ControlsRefuseUnknownButtonsAndValues(string body)
+    {
+        await using var host = await Host.StartAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Member, Json(body)));
+        Assert.Equal("{\"keyboard\":[],\"gamepad\":[]}", await ControlsAsync(host, host.Member));
+    }
+
+    [Fact]
+    public async Task ControlsRefuseAnOverLongBody()
+    {
+        await using var host = await Host.StartAsync();
+        var body = Json("{\"keyboard\":[],\"gamepad\":[],\"padding\":\"" + new string('a', 4000) + "\"}");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await host.StatusAsync(HttpMethod.Put, Root + "/controls", host.Member, body));
     }
 
     [Fact]
