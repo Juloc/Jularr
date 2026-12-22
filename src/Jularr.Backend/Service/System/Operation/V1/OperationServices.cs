@@ -220,8 +220,17 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            await foreach (var file in storage.EnumerateFilesAsync(directory, LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId), state, CancellationToken))
+            // A game an import placed may be a file no scan takes by its name (an installer, a .md ROM): the scan still sees those a game holds.
+            var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
+            var held = root.MediaTypeId == MediaType.Game ? await ReadHeldPathsAsync(root.Id, scanned) : [];
+            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                {
+                    continue;
+                }
+
                 if (MediaPathParser.IsSample(file.RelativePath) || !IsStorablePath(file.RelativePath))
                 {
                     continue;
@@ -311,6 +320,32 @@ namespace Jularr.Backend.Service.System.Operation.V1
             }
 
             return new UpdateResult(true);
+        }
+
+        // The root's assigned files whose names the scan would pass by.
+        private async Task<HashSet<string>> ReadHeldPathsAsync(long libraryRootId, IReadOnlySet<string> scanned)
+        {
+            var files = await Context.ExecuteBatchAsync((ctx, ct) =>
+            {
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    SELECT
+                        file."Id",
+                        file."RelativePath",
+                        file."SizeBytes",
+                        file."ModifiedAt",
+                        NULL::bigint AS "WorkId"
+                    FROM
+                        "StoredFiles" AS file
+                    WHERE
+                        file."LibraryRootId" = @Id
+                        AND file."MediaAssetId" IS NOT NULL;
+                    """;
+                sql.Parameters.Add(new LibraryRootIdData(libraryRootId));
+                return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
+            }, CancellationToken);
+            return files.Select(file => file.RelativePath).Where(path => !scanned.Contains(LibraryFileTypes.Extension(path))).ToHashSet(StringComparer.Ordinal);
         }
 
         private async Task<int> SaveBatchAsync(long libraryRootId, DateTime seenAt, List<ScannedFile> batch, long processed)
