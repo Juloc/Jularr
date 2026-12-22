@@ -48,6 +48,7 @@ import de.juloc.jularr.tv.TvWideCard
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val LOAD_MORE_LEAD = 4
+private const val REQUESTED_ROW = "requested"
 private const val NUMBER_ALPHA = 0.55f
 
 /**
@@ -154,6 +155,8 @@ private fun PosterItem(
         onFocused = { onFocused(rowItem, rowKey, card) },
         width = width,
         caption = remember(card.title, card.year) { captionOf(card) },
+        // The Requested row names its titles, as the request may be far from here.
+        captionAlways = rowKey == REQUESTED_ROW && card.request != null,
         mark = card.mark,
         onLongPress = { bounds, back -> onMenu(HomeMenuRequest(card, rowKey, bounds, back)) },
         held = heldKey == card.key,

@@ -59,11 +59,19 @@ import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import de.juloc.jularr.tv.request.TvReadyToast
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 
 private const val FIRST_FOCUS_FRAMES = 10
 private const val FOCUS_MEMORY_KEY = "home"
 private const val MEMORY_SEPARATOR = '|'
 private const val HERO_ITEM = 0
+private const val READY_TOAST_MS = 6_000L
+private val READY_TOP = 22.dp
+private val READY_END = 28.dp
 private const val FIRST_ROW_ITEM = 1
 
 /** Collects Home's state for as long as it is on screen and hands the stateless [HomeScreen] what it needs. */
@@ -78,9 +86,23 @@ internal fun HomeRoute(
     onOpenUpdate: () -> Unit,
     onOpen: (HomeTarget) -> Unit,
     onPlay: (Long) -> Unit,
+    onLoad: (workId: Long, andPlay: Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.onShown() }
+    val owner = LocalLifecycleOwner.current
+    var ready by remember { mutableStateOf<HomeCard?>(null) }
+    viewModel.requests?.let { requests ->
+        LaunchedEffect(requests, owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { requests.watch() } }
+        LaunchedEffect(requests) {
+            requests.ready.collectLatest {
+                ready = it
+                delay(READY_TOAST_MS)
+                ready = null
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     HomeScreen(
         state = state,
         serverOrigin = serverOrigin,
@@ -97,7 +119,12 @@ internal fun HomeRoute(
         onHideContinue = viewModel::hideContinue,
         onOpen = onOpen,
         onPlay = onPlay,
+        onLoad = onLoad,
     )
+    ready?.let { card ->
+        TvReadyToast(card, serverOrigin, requestHeaders, Modifier.align(Alignment.TopEnd).padding(top = READY_TOP, end = READY_END))
+    }
+    }
 }
 
 /** Whether the viewer has pressed a key yet, and where the remote starts. */
@@ -134,6 +161,7 @@ internal fun HomeScreen(
     onHideContinue: (Long) -> Unit,
     onOpen: (HomeTarget) -> Unit,
     onPlay: (Long) -> Unit,
+    onLoad: (workId: Long, andPlay: Boolean) -> Unit = { _, _ -> },
 ) {
     val rows = state.rows
     val heroes = state.heroes
@@ -207,7 +235,7 @@ internal fun HomeScreen(
             Unit
         }
     }
-    val menu = rememberHomeMenu(onOpen, onPlay, onRemember, onKnowRemembered, removeCard)
+    val menu = rememberHomeMenu(onOpen, onPlay, onRemember, onKnowRemembered, removeCard, onLoad)
 
     val quietLine = notice ?: when {
         !hasContent -> null
@@ -286,7 +314,7 @@ internal fun HomeScreen(
             }
         }
         menu.current?.let { request ->
-            HomeCardMenu(request, request.card.target.workId()?.let { state.remembered[it] }, state.canRemember, menu.actions)
+            HomeCardMenu(request, request.card.target.workId()?.let { state.remembered[it] }, state.canRemember, menu.actions, state.canRequest)
         }
     }
 }

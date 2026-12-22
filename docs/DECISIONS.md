@@ -2,6 +2,7 @@
 
 One line per decision, with its reason. Newest last.
 
+- 2026-12-22: The TV's "Requested" row and pill come from the profile's request list (`GET /api/v1/requests`, the newest 25, video only) plus `request-state` for the running ones; a finished one stays two weeks. The toast shows on the home page. *Why:* the server's home answer has no requests, and the list is complete without guessing from the watchlist.
 - 2026-12-22: The TV details page says where a request stands (load, searching, loading with percent, other languages, notify me) from `request-state`, asks every 5 s only while something is searched or loaded and the page is on screen, offers Cancel while it can be taken back, and after "notify me" shows a check on the button. *Why:* the approved drafts; no work on the TV when nothing moves.
 - 2026-12-11: Chats work on `dev` and merge into it themselves; `main` only with the owner's yes. *Why:* the family's way (agent rules C-04), so routine work does not wait for a yes per PR.
 - 2026-12-11: `dev` restarted from `main` with a `-s ours` merge; the six unmerged October commits on `dev` stay in history only. *Why:* they were 1393 commits behind, and a force push is not allowed.

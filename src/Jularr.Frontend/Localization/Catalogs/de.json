@@ -18145,6 +18145,10 @@
    "Continue Watching",
    "Weiterschauen"
   ],
+  "tv.home_row_requested": [
+   "Requested",
+   "Angefragt"
+  ],
   "tv.home_row_anime": [
    "Anime",
    "Anime"
@@ -18249,9 +18253,37 @@
    "Remove from this row",
    "Aus der Reihe entfernen"
   ],
+  "tv.home_menu_load_play": [
+   "Load and play",
+   "Laden und abspielen"
+  ],
+  "tv.home_menu_load": [
+   "Load only",
+   "Nur laden"
+  ],
+  "tv.home_ready_title": [
+   "{0} is ready",
+   "{0} ist bereit"
+  ],
+  "tv.home_ready_line": [
+   "On the home page under “Requested”",
+   "Auf der Startseite unter „Angefragt“"
+  ],
   "tv.mark_download": [
    "Not in your library yet",
    "Noch nicht in deiner Bibliothek"
+  ],
+  "tv.mark_searching": [
+   "Searching",
+   "Wird gesucht"
+  ],
+  "tv.mark_downloading": [
+   "Loading, {0} %",
+   "Wird geladen, {0} %"
+  ],
+  "tv.mark_ready": [
+   "Ready to watch",
+   "Bereit"
   ],
   "tv.mark_audio": [
    "Audio in {0}",
