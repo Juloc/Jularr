@@ -18,7 +18,7 @@ namespace Jularr.Backend.Tests
 {
     // A save belongs to the person and the ROM, not to the file's asset: it survives the file, the game and the library folder and is found again.
     [TestClass]
-    public sealed class GameSaveTests
+    public sealed partial class GameSaveTests
     {
         private static readonly byte[] Rom = Encoding.ASCII.GetBytes("example quest cartridge");
         private static readonly byte[] Memory = [1, 2, 3, 4];
@@ -101,7 +101,7 @@ namespace Jularr.Backend.Tests
             await games.AssertNoSaveAsync(other);
             await games.SaveAsync(other, [9]);
             Assert.AreEqual(2L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaves\""));
-            Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaves\" WHERE \"Data\" = '\\x01020304' AND \"MediaAssetId\" IS NULL"));
+            Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaves\" AS save JOIN \"GameSaveEntries\" AS entry ON entry.\"GameSaveId\" = save.\"Id\" WHERE entry.\"Data\" = '\\x01020304' AND save.\"MediaAssetId\" IS NULL"));
         }
 
         [TestMethod]
@@ -147,7 +147,7 @@ namespace Jularr.Backend.Tests
             await games.SaveAsync(asset, [9]);
             CollectionAssert.AreEqual(new byte[] { 9 }, await games.ReadSaveAsync(asset));
             Assert.AreEqual(2L, await games.Host.ScalarAsync("SELECT count(DISTINCT \"ProfileId\") FROM \"GameSaves\""));
-            Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaves\" WHERE \"Data\" = '\\x01020304'"));
+            Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaveEntries\" WHERE \"Data\" = '\\x01020304'"));
 
             await games.Host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaTypeId\", \"IsBlocked\") SELECT \"Id\", 7, TRUE FROM \"Profiles\"");
             await games.AssertNoSaveAsync(asset);
@@ -164,6 +164,7 @@ namespace Jularr.Backend.Tests
                 await games.Host.Fixture.RunSqlAsync("DELETE FROM \"GameSaves\"");
                 await Task.WhenAll(Enumerable.Range(1, 4).Select(value => games.SaveAsync(asset, [(byte)value])));
                 Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaves\""));
+                Assert.AreEqual(1L, await games.Host.ScalarAsync("SELECT count(*) FROM \"GameSaveEntries\" WHERE \"IsCurrent\""));
             }
         }
 
@@ -229,7 +230,7 @@ namespace Jularr.Backend.Tests
         }
 
         // A games library with one SNES ROM, "eq.sfc", which the scan made a game of its own.
-        private sealed class Games : IAsyncDisposable
+        private sealed partial class Games : IAsyncDisposable
         {
             private readonly LibraryTests.TemporaryDirectory _storage;
             private long _mountId;

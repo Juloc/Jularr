@@ -6,10 +6,10 @@ namespace Jularr.Backend.Logic.Playback
     // Saves and play time belong to the profile; only games of an emulated platform the profile sees are played.
     internal static class GamePlayLogic
     {
-        // The one rule for which of the profile's saves belongs to an asset, read by reading and writing: the save linked to it, else one of the
+        // The one rule for which of the profile's save sets belongs to an asset, read by reading and writing: the save linked to it, else one of the
         // same platform and ROM hash, else one of the same platform and file name whose hash or the file's is unknown, whose game is this one or gone
         // and whose own file is gone.
-        // Gives "target" (the asset the profile sees, with its served file) and "fitting" (the save, if any).
+        // Gives "target" (the asset the profile sees, with its served file) and "fitting" (the save set, if any).
         internal const string SaveOfAsset =
             """
             WITH target AS (
@@ -48,7 +48,6 @@ namespace Jularr.Backend.Logic.Playback
                 FROM
                     target
                     JOIN "GameSaves" AS candidate ON candidate."ProfileId" = @ProfileId
-                        AND candidate."GameSaveTypeId" = @GameSaveTypeId
                         AND (candidate."MediaAssetId" = target."MediaAssetId"
                             OR (candidate."GamePlatformId" = target."GamePlatformId"
                                 AND (candidate."RomSha1" = target."Sha1"
@@ -69,70 +68,6 @@ namespace Jularr.Backend.Logic.Playback
             )
 
             """;
-
-        // Runs in the caller's transaction.
-        public static async Task SaveGameAsync(this LogicContext ctx, GameSaveWriteData data, CancellationToken ct)
-        {
-            // Two writes of one profile wait for each other, so a first save is inserted once.
-            var sql = new SqlStatement();
-            sql.Statement = "SELECT pg_advisory_xact_lock(hashtextextended('game-saves:' || @ProfileId::text, 0));";
-            sql.Parameters.Add(data);
-            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
-
-            // The save that fits moves to this asset. It cannot collide there: a save already linked to the asset is the one that fits.
-            sql = new SqlStatement();
-            sql.Statement = SaveOfAsset +
-                """
-                UPDATE
-                    "GameSaves" AS save
-                SET
-                    "MediaAssetId" = target."MediaAssetId",
-                    "WorkId" = target."WorkId",
-                    "GamePlatformId" = target."GamePlatformId",
-                    "RomSha1" = target."Sha1",
-                    "FileName" = target."FileName",
-                    "Data" = @Data,
-                    "UpdatedAt" = now()
-                FROM
-                    target,
-                    fitting
-                WHERE
-                    save."Id" = fitting."Id"
-                    AND target."IgdbId" = ANY(@EmulatedPlatforms)
-                    AND target."FileName" IS NOT NULL;
-                """;
-            sql.Parameters.Add(data);
-            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) == 1)
-            {
-                return;
-            }
-
-            sql = new SqlStatement();
-            sql.Statement = SaveOfAsset +
-                """
-                INSERT INTO
-                    "GameSaves" ("ProfileId", "MediaAssetId", "WorkId", "GamePlatformId", "RomSha1", "FileName", "GameSaveTypeId", "Data")
-                SELECT
-                    @ProfileId,
-                    target."MediaAssetId",
-                    target."WorkId",
-                    target."GamePlatformId",
-                    target."Sha1",
-                    target."FileName",
-                    @GameSaveTypeId,
-                    @Data
-                FROM
-                    target
-                WHERE
-                    target."IgdbId" = ANY(@EmulatedPlatforms)
-                    AND target."FileName" IS NOT NULL;
-                """;
-            sql.Parameters.Add(data);
-            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
-            {
-                throw new KeyNotFoundException("The game was not found.");
-            }
-        }
 
         // Play time adds up in the game's progress; each report covers at most a few minutes.
         public static async Task RecordGamePlayAsync(this LogicContext ctx, GamePlayData data, CancellationToken ct)
