@@ -79,7 +79,7 @@ internal interface PlayerHost {
     fun failed(failure: TvPlaybackFailure)
     fun soundUnplayable()
     fun position(positionMs: Long, durationMs: Long)
-    fun speedChanged()
+    fun speedChosen(speed: Float)
     fun activate(action: RowAction, positionMs: Long)
     fun adjust(action: RowAction, direction: Int, repeat: Int)
 }
@@ -97,8 +97,10 @@ internal fun PlayerScreen(
     subtitlesOn: Boolean,
     restarting: Boolean,
     speeds: List<Float>,
-    /** The profile's speed; null until it is known. */
+    /** The viewer's speed, else the profile's; null until it is known. */
     defaultSpeed: Float?,
+    /** The stream that is open; the speed is set again on each. */
+    session: String?,
     host: PlayerHost,
     companionVisible: Boolean = false,
     onCloseCompanion: () -> Unit = {},
@@ -124,9 +126,9 @@ internal fun PlayerScreen(
     var videoHeight by remember { mutableIntStateOf(player.player.videoSize.height) }
     var countdown by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(player, defaultSpeed) {
+    LaunchedEffect(player, defaultSpeed, session) {
         val known = defaultSpeed ?: return@LaunchedEffect
-        val wanted = known.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+        val wanted = PlayerLogic.offeredSpeed(known, speeds)
         player.player.setPlaybackParameters(PlaybackParameters(wanted))
         speed = wanted
     }
@@ -161,7 +163,6 @@ internal fun PlayerScreen(
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                 speed = playbackParameters.speed
-                currentHost.speedChanged()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -239,7 +240,10 @@ internal fun PlayerScreen(
                 PlayerEffect.NextEpisode -> currentHost.nextEpisode(completed = step.ui.endCard != null)
                 PlayerEffect.Exit -> currentHost.exit(completed = ended)
                 is PlayerEffect.Activate -> when (val action = effect.action) {
-                    is RowAction.Speed -> player.player.setPlaybackParameters(PlaybackParameters(action.speed))
+                    is RowAction.Speed -> {
+                        player.player.setPlaybackParameters(PlaybackParameters(action.speed))
+                        currentHost.speedChosen(action.speed)
+                    }
                     is RowAction.Size -> prefs.chooseSize(action.size)
                     is RowAction.Color -> prefs.chooseColor(action.color)
                     is RowAction.Format -> prefs.chooseFormat(action.format)

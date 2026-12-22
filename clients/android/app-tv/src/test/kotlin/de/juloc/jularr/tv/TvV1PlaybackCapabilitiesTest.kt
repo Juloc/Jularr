@@ -58,6 +58,14 @@ class TvV1PlaybackCapabilitiesTest {
         assertNull(claimed.maxAudioChannels)
     }
 
+    @Test fun anotherSpeedClaimsNothingThatWouldBePassedThrough() {
+        val output = TvAudioOutput(setOf("ac3", "eac3"), 6)
+        val claimed = TvV1PlaybackCapabilities.claim(decodable, output, stereoOnly = false, otherSpeed = true)
+        // The TV decodes ac3, but Media3 would still hand it to the output.
+        assertEquals(listOf("aac"), claimed.audioCodecs)
+        assertEquals(6, claimed.maxAudioChannels)
+    }
+
     @Test fun olderAndroidTellsSoftwareDecodersByName() {
         assertTrue(TvV1PlaybackCapabilities.isSoftwareName("OMX.google.hevc.decoder"))
         assertTrue(TvV1PlaybackCapabilities.isSoftwareName("c2.android.av1.decoder"))

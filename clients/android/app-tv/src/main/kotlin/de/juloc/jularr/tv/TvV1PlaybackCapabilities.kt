@@ -66,10 +66,23 @@ internal object TvV1PlaybackCapabilities {
 
     /**
      * What a session is asked for: everything the TV decodes plus what the output takes undecoded. With [stereoOnly],
-     * after the output refused the sound, no surround format is claimed and the server sends stereo.
+     * after the output refused the sound, no surround format is claimed and the server sends stereo. With
+     * [otherSpeed] nothing the output takes undecoded is claimed, even if the TV could decode it: Media3 would pass it
+     * through, and passed-through sound only plays at normal speed.
      */
-    fun claim(decodable: TvPlaybackV1Capabilities, output: TvAudioOutput, stereoOnly: Boolean): TvPlaybackV1Capabilities {
+    fun claim(
+        decodable: TvPlaybackV1Capabilities,
+        output: TvAudioOutput,
+        stereoOnly: Boolean,
+        otherSpeed: Boolean = false,
+    ): TvPlaybackV1Capabilities {
         if (stereoOnly) return decodable.copy(audioCodecs = decodable.audioCodecs - surroundCodecs, maxAudioChannels = null)
+        if (otherSpeed) {
+            return decodable.copy(
+                audioCodecs = decodable.audioCodecs - output.passthrough,
+                maxAudioChannels = output.pcmChannels.takeIf { it > 2 },
+            )
+        }
         val encodedChannels = when {
             "eac3" in output.passthrough || "truehd" in output.passthrough -> 8
             output.passthrough.isNotEmpty() -> 6
