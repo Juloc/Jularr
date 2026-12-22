@@ -84,9 +84,9 @@ public sealed class AdminDashboardPageTests
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (admin, member) = await DownloadsPageTests.PeopleAsync(app, db);
         await db.ExecAsync("""
-            INSERT INTO "WorkerJobs" ("Key") VALUES ('downloads'), ('usenet'), ('backupQueue') ON CONFLICT DO NOTHING;
+            INSERT INTO "WorkerJobs" ("Key") VALUES ('downloads'), ('discoverFeeds'), ('backupQueue') ON CONFLICT DO NOTHING;
             INSERT INTO "Operations" ("Id", "OperationTypeId", "OperationStatusTypeId", "WorkerJobKey", "ErrorKey", "FinishedAt")
-                VALUES (11, 4, 4, 'downloads', 'internal_error', now()), (12, 4, 4, 'usenet', 'internal_error', now()), (13, 4, 4, 'backupQueue', 'database_busy', now());
+                VALUES (11, 4, 4, 'downloads', 'internal_error', now()), (12, 4, 4, 'discoverFeeds', 'internal_error', now()), (13, 4, 4, 'backupQueue', 'database_busy', now());
             """);
 
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/admin", admin);
