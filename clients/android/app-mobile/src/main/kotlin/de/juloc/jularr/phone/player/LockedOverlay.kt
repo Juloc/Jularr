@@ -46,7 +46,7 @@ internal fun LockedOverlay(screen: PlayerScreenState) {
             Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp).height(48.dp).clip(CircleShape)
                 .background(Phone.colors.accent)
                 .combinedClickable(
-                    onClickLabel = text, onLongClickLabel = text, hapticFeedbackEnabled = true,
+                    onClickLabel = text, onLongClickLabel = text,
                     onClick = { screen.lockTaps++ },
                     onLongClick = {
                         screen.locked = false
