@@ -64,5 +64,38 @@ namespace Jularr.Backend.Logic.Acquisition
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
+
+        // What moved through the tunnels goes into the bucket (a row's bytes grow by what moved) and what is past retention leaves.
+        public static async Task SaveVpnTrafficSamplesAsync(this LogicContext ctx, VpnTrafficSaveData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH old_samples AS (
+                    DELETE FROM
+                        "VpnTrafficSamples"
+                    WHERE
+                        "BucketStart" < @Cutoff
+                    RETURNING
+                        1
+                )
+                INSERT INTO
+                    "VpnTrafficSamples" ("VpnProfileId", "BucketStart", "ReceivedBytes", "SentBytes")
+                SELECT
+                    sample.profile,
+                    @BucketStart,
+                    sample.received,
+                    sample.sent
+                FROM
+                    unnest(@VpnProfileIds, @ReceivedBytes, @SentBytes) AS sample (profile, received, sent)
+                    JOIN "VpnProfiles" AS profile ON profile."Id" = sample.profile
+                ON CONFLICT ("VpnProfileId", "BucketStart") DO UPDATE
+                SET
+                    "ReceivedBytes" = "VpnTrafficSamples"."ReceivedBytes" + EXCLUDED."ReceivedBytes",
+                    "SentBytes" = "VpnTrafficSamples"."SentBytes" + EXCLUDED."SentBytes";
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
     }
 }

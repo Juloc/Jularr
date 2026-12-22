@@ -25,8 +25,8 @@ internal static class WorkActions
     /// <summary>The work page with the fold of one season open (0: the page as it comes).</summary>
     public static string Back(long work, long open) => WorkPage.Path + Id(work) + (open > 0 ? "?open=" + Id(open) : "");
 
-    /// <summary>The manual search of the old host for a target, a season or an episode (the base search page comes later).</summary>
-    public static string OldSearch(long wantedItem, int? season = null, int? episode = null) => "/Admin/Wanted/" + Id(wantedItem) + "/Search"
+    /// <summary>The manual search of a wanted title (<see cref="ManualSearchPage"/>), for the whole title, a season or an episode.</summary>
+    public static string OldSearch(long wantedItem, int? season = null, int? episode = null) => ManualSearchPage.AddressOf(wantedItem)
         + (season is null && episode is null ? "" : "?" + string.Join('&', new[] { season is { } s ? "parentUnitNumber=" + s.ToString(CultureInfo.InvariantCulture) : null, episode is { } e ? "unitNumber=" + e.ToString(CultureInfo.InvariantCulture) : null }.OfType<string>()));
 
     public static int? Whole(decimal number) => number == decimal.Truncate(number) && number is >= 0 and <= int.MaxValue ? (int)number : null;

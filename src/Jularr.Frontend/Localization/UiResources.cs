@@ -4511,6 +4511,8 @@ namespace Jularr.Frontend.Localization
             new("jobs.job.bookTranslations", "Book translations"),
             new("jobs.job.catalog", "Catalog sync"),
             new("jobs.job.discoverFeeds", "Discover cache"),
+            new("jobs.job.discoverTaste", "For you"),
+            new("jobs.about.discoverTaste", "Computes each profile's For you titles ahead of time from what it watched and liked, so Discover only reads them."),
             new("jobs.job.resources", "Resource sampling"),
             new("jobs.state.Running", "Running"),
             new("jobs.state.Paused", "Paused"),

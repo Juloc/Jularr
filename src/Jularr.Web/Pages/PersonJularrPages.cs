@@ -47,7 +47,10 @@ public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccou
         if (await accounts.FindAccountAsync(personId, c.Ct) is not { } accountId) return new Card("person.card", new Muted("person.no_account"));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) return null;
-        var data = await PersonJularr.ReadAsync(accountId, account, media, rule, c.Ct);
+        PersonJularr data;
+        // someone who may see base's people but whose Jularr account may not read accounts sees no card, never an error
+        try { data = await PersonJularr.ReadAsync(accountId, account, media, rule, c.Ct); }
+        catch (System.Security.SecurityException) { return null; }
         var facts = new List<(string, IComponent)>();
         if (data.Rule is { } own) facts.Add(("person.rule", new Compose((ref Html h) => RuleText(ref h, own))));
         facts.Add(("person.blocked", new Compose((ref Html h) =>
@@ -78,11 +81,11 @@ public sealed class PersonJularrCard(BaseSessionBridge bridge, PersonChangeAccou
 
 /// <summary>
 /// The form of Jularr's card, <c>/admin/people/{id}/jularr</c>: one form, one save. The rule (the default, or one chosen), "own limits" with limit, period, approval, media and quality profiles shown only while it is on (<see cref="ShownWhen"/>),
-/// the blocked media types, the transcoding priority and source checks. The account's name, role and state are base's and are written back unchanged (a change of role or state would end its sessions). A failed save shows what was typed.
+/// the blocked media types, the transcoding priority and source checks. The account's name, role and state are base's and are not written (UpdateAccountFlagsV1 sets only the two switches). A failed save shows what was typed.
 /// </summary>
 [Page(Path, DownloadsPage.Permission, MaxBody = 8192), Budget(Trips = 10)]
 public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccounts accounts, ReadAccountV1 account, ReadProfileMediaAccessV1 media, ReadAccountRequestRuleV1 rule, ReadRequestRulesV1 rules,
-    ReadAcquisitionProfilesV1 profiles, UpdateAccountV1 updateAccount, UpdateProfileMediaAccessV1 updateMedia, SaveAccountRequestRuleV1 saveRule) : Page
+    ReadAcquisitionProfilesV1 profiles, UpdateAccountFlagsV1 updateFlags, UpdateProfileMediaAccessV1 updateMedia, SaveAccountRequestRuleV1 saveRule) : Page
 {
     public const string Path = "/admin/people/{id:guid}/jularr";
 
@@ -171,8 +174,8 @@ public sealed class PersonJularrPage(BaseSessionBridge bridge, PersonChangeAccou
         var a = data.Account;
         try
         {
-            // name, role and state as they are: base owns them, and a change of role or state would end the account's sessions
-            await updateAccount.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountDataV1(a.DisplayName, a.AccountRoleTypeId, a.IsEnabled, form.Get("confirm") == "1", form.Get("priority") == "1"), c.Ct);
+            // only the two switches: name, role and state are base's and are not written, so a block or role change by another admin in between stays
+            await updateFlags.ExecuteAsync<UpdateResult>(new AccountParametersV1(a.Id), new UpdateAccountFlagsDataV1(form.Get("confirm") == "1", form.Get("priority") == "1"), c.Ct);
             if (data.Media.Count > 0)
                 await updateMedia.ExecuteAsync<UpdateResult>(new ProfileMediaAccessParametersV1(data.Media[0].ProfileId), new UpdateProfileMediaAccessDataV1(blocked), c.Ct);
             if (ruleData is not null) await saveRule.ExecuteAsync<UpdateResult>(new AccountRequestRuleParametersV1(a.Id), ruleData, c.Ct);

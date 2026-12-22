@@ -35,6 +35,26 @@ namespace Jularr.Backend.Service.Core
             return series;
         }
 
+        // What a tunnel's counters moved since the last look: no earlier value says nothing (0), a counter that went down means the tunnel restarted so the new value is all that moved.
+        public static long CounterDelta(long? previous, long current) =>
+            previous is not { } before ? 0 : current >= before ? current - before : Math.Max(current, 0);
+
+        // The bytes per bucket of the last 24 hours as Series lays them out (oldest first, zeros for empty buckets); the rows are the bytes that moved in a bucket.
+        public static long[] TrafficSeries(IEnumerable<(DateTime BucketStart, long Bytes)> rows, DateTime utc)
+        {
+            var start = SeriesStart(utc);
+            var series = new long[BucketsPerDay];
+            foreach (var row in rows)
+            {
+                var offset = (row.BucketStart - start).Ticks;
+                if (offset < 0 || offset % Bucket.Ticks != 0) continue;
+                var index = offset / Bucket.Ticks;
+                if (index < BucketsPerDay) series[index] = row.Bytes;
+            }
+
+            return series;
+        }
+
         // The share of the finished downloads that did not fail, in percent with one decimal; nothing finished says nothing.
         public static decimal? SuccessPercent(int completed, int failed) =>
             completed + failed == 0 ? null : Math.Round(100m * completed / (completed + failed), 1, MidpointRounding.AwayFromZero);

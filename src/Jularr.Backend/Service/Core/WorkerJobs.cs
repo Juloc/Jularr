@@ -139,6 +139,8 @@ namespace Jularr.Backend.Service.Core
 
             // Each catalog decides for itself whether it waits while Jularr is used.
             new("discoverFeeds", WorkerGroupType.Catalog, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(8)),
+            // Computes "For you" for the profiles that are due, a few at a time; Discover only reads the stored rows.
+            new("discoverTaste", WorkerGroupType.Catalog, TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(8)),
             new("catalog", WorkerGroupType.Catalog, TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(8)),
             new("resources", WorkerGroupType.Sampler, TimeSpan.FromMinutes(1), TimeSpan.Zero, canRunNow: false),
 
