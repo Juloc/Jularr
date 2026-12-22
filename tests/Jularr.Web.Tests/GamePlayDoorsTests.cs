@@ -170,6 +170,19 @@ public sealed class GamePlayDoorsTests
     }
 
     [Fact]
+    public async Task ThePlayPageIsNotFoundForAGameThatIsNotVisible()
+    {
+        await using var host = await Host.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(host.App, "/play/1", host.Member.Session)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(host.App, "/play/99", host.Member.Session)).Status);
+
+        await host.Db.ExecAsync(HideFromMember);
+        var (status, body) = await DownloadsPageTests.GetAsync(host.App, "/play/1", host.Member.Session);
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        Assert.DoesNotContain("Example Quest", body);
+    }
+
+    [Fact]
     public async Task ContentOverTheBackendsLimitsIsRefused()
     {
         await using var host = await Host.StartAsync();
