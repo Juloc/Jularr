@@ -61,7 +61,7 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 
 - `GET /queue`: version, current item, place, shuffle, repeat (1 none, 2 all, 3 one) and the songs in play order. A song whose file is gone stays, without `mediaAssetId`.
 - `PUT /queue` starts one from `albumWorkId` (its songs with a file) or `workUnitIds`, with `startWorkUnitId`, `shuffle`, `source`. `POST /queue/items` adds (`next` or at the end), `PUT /queue/items/{itemId}` moves before `beforeItemId`, `DELETE` takes out, `DELETE /queue` empties.
-- `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins.
+- `PUT /queue/state` saves `version`, `currentItemId`, `positionMs` and, when given, `isShuffled` and `repeat`. A version from before the queue was last started or emptied is answered `outdated_version`; else the last report wins. With `takeOver: true` the device that starts to play takes the queue over: every version read before counts as old from then on, so another device that goes on playing is told at its next save.
 - `GET /albums/{workId}/songs`: every song, with or without a file. `GET /recent?page=&pageSize=`: albums played, latest first.
 - A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
 - A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.
@@ -75,6 +75,16 @@ B5, as built (under `/api/v1/music`; reading needs `profile.media.read`, changin
 - Somebody else's private playlist is 404; changing a shared one of somebody else is 403.
 - `PUT /queue` also takes `playlistId` or `liked: true` (source playlist, only songs with a file). More than 2000 songs: a stretch holding the start song, shuffled a random choice.
 
+B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `profile.media.read`, only albums with a file that the profile's library shows):
+
+- Every music answer with a cover (queue, recent, playlists and their `coverUrls`, liked, album songs, `/albums`, `/songs`) names an address of Jularr's own: a cover still at its provider goes through `/api/v1/covers/external`.
+- `GET /albums?page=&pageSize=&search=&genre=&order=`: `workId`, `title`, `artists` (`id`, `name`), `year`, `albumKindId`, `coverUrl`, `songCount` (songs with a file). `order`: `Newest` (default: arrived in the library), `Title`, `Artist`, `Year` (latest first). `search` is over title and artists. `GET /albums/genres`: `genre`, `count`, the most used first.
+- `GET /songs?page=&pageSize=&search=&order=`: the songs with a file as everywhere (`SongV1`, which holds the album: `albumWorkId`, `albumTitle`, `coverUrl`). `order`: `Title` (default), `Artist`, `Album`, `Newest`. `search` is over title, album and artists. The page is taken in SQL before the songs are read in full.
+- `PUT /queue` also takes `artistId`: the songs with a file of the albums credited to the artist, by the album's year, then disc and number (source artist). More than 2000 songs: as for a playlist.
+- Missing albums on `GET /artists/{personId}` (`missing`) also have `coverUrl` and `workId` (when Jularr has a title of it already). `GET /artists/{personId}/missing/{releaseGroupId}/cover?w=` fetches the Cover Art Archive's cover through Jularr, only for a release group Jularr stored; without one 404, and it is not asked for again while the cache keeps that.
+- `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
+- `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
@@ -87,4 +97,10 @@ Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 wi
 ## Decisions
 
 - 2026-12-22, the owner: the look is that of the second pictures (chapters and songs as a calm list, a sheet of buttons for the sleep timer, the page head of the details page, one bar at the bottom while something plays: joined with the menu on a phone, with the cover's ring as progress; a wide player bar on a computer). Audiobooks have a menu entry of their own between books and music, as drawn.
-- Open: whether following an artist fetches new albums at once or proposes them (proposed: propose, with a switch per artist), and whether fanart.tv is asked for artist pictures besides Wikimedia (proposed: Wikimedia only at first).
+- 2026-12-22, the owner: following an artist only proposes new albums, it does not load them; a switch per artist can load them at once.
+- 2026-12-22, the owner: artist pictures come from Wikimedia and, in addition, from fanart.tv; the key is his own and he enters it in Jularr.
+- 2026-12-22, the owner: new albums of followed artists show as a row "Neu von deinen Künstlern" on the music page and as a notification at the bell.
+- 2026-12-22, the owner: audio play series and audiobook authors can be followed the same way (only proposing, with a switch to load at once), after following artists.
+- 2026-12-22, the owner: after the pages comes administration first (assign files by hand, choose the edition).
+- 2026-12-22, the owner: all four extras are wanted, last: gapless playback, lyrics, even loudness, a mix from the own library.
+- 2026-12-22, the owner: the request dialog of a book shows two cards, e-book and audiobook, each switched on or off, both on means both; e-book is preselected.
