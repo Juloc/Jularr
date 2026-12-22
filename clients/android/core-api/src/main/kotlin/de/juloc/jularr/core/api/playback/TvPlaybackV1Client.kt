@@ -19,6 +19,8 @@ data class TvPlaybackV1Capabilities(
     val containers: List<String>,
     val videoCodecs: List<String>,
     val audioCodecs: List<String>,
+    /** The most sound channels the output takes; null asks the server for stereo. */
+    val maxAudioChannels: Int? = null,
 )
 
 /** The sound runs [offsetMs] later than the picture and [tempo] times as fast as the file says. */

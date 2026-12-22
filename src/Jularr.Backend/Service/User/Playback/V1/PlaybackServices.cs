@@ -431,7 +431,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         track."Codec",
                         track."IsDefault",
                         track."Language",
-                        track."Height"
+                        track."Height",
+                        track."Channels"
                     FROM
                         "MediaTracks" AS track
                     WHERE
@@ -526,9 +527,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
             // A device asking for smaller music converts it when it can; otherwise the original plays.
             var kilobits = _transcodes.IsAvailable && source.DurationMs is not null ? PlaybackLogic.AudioKilobits(target, tracks, source.BitRate) : null;
-            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate);
+            var maxAudioChannels = Data.MaxAudioChannels ?? 2;
+            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate, maxAudioChannels, synced);
             direct &= smaller is null && !synced;
-            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate);
+            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate, maxAudioChannels, synced);
             if (!direct && (conversion is null || source.DurationMs is null || !_transcodes.IsAvailable))
             {
                 throw new ServiceUnavailableException("playback_conversion_unavailable");
@@ -566,28 +568,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var reduced = false;
             if (conversion is { } wanted)
             {
-                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights);
+                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights, maxAudioChannels, synced);
                 var detected = limits.TranscodeAccelerationTypeId == TranscodeAcceleration.Software || candidates.All(candidate => candidate.Weight == 0) ? [] : await _hardware.GetAsync(CancellationToken);
                 var encoding = TranscodeLogic.ResolveEncoding(limits.TranscodeAccelerationTypeId, limits.BestTranscodeAccelerationTypeId, detected, _options.HardwareAccelerationArguments, _options.VideoEncoderArguments);
                 var chosen = _transcodes.Admit([.. candidates.Select(candidate => candidate.Weight)], limits.TranscodingPriority, limits.MaxTranscodes ?? _options.MaxTranscodes, index =>
                 {
                     var (plan, weight, _) = candidates[index];
-                    // Moving or retiming the audio re-encodes it, whatever the file offers.
-                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio && !synced,
-                        source.DurationMs!.Value, plan.AudioKilobits ?? (synced ? 192 : null), plan.MaxHeight, plan.VideoKilobits)
-                    { Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
+                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio,
+                        source.DurationMs!.Value, plan.AudioKilobits, plan.MaxHeight, plan.VideoKilobits)
+                    { AudioEncoder = plan.AudioEncoder, AudioChannels = plan.AudioChannels, Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
                 });
                 conversion = candidates[chosen].Plan;
-                if (synced && conversion.CopyAudio)
-                {
-                    conversion = new PlaybackConversion(PlaybackModeType.Transcode, conversion.VideoStreamIndex, conversion.AudioStreamIndex, conversion.CopyVideo, false)
-                    {
-                        AudioKilobits = 192,
-                        MaxHeight = conversion.MaxHeight,
-                        VideoKilobits = conversion.VideoKilobits
-                    };
-                }
-
                 reduced = candidates[chosen].IsReduced;
             }
 

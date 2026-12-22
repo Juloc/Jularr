@@ -353,7 +353,7 @@ namespace Jularr.Integrations.Logic.Media
                 arguments.AddRange(["-force_key_frames", "expr:gte(t,n_forced*" + segment + ")"]);
             }
 
-            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-ac", "2", "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
+            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", request.AudioEncoder, "-ac", request.AudioChannels.ToString(CultureInfo.InvariantCulture), "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
 
             // Later audio starts with silence; earlier audio drops its first moments. Both count from the point the conversion starts at, so a seek keeps the same shift.
             if (retimed)
