@@ -29,6 +29,15 @@
             </intent-filter>
         </activity>
 
+        <!-- The video player: its own activity, so picture in picture shrinks only the player. -->
+        <activity
+            android:name=".phone.player.PlayerActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.JularrPlayer" />
+
         <!-- The old web shell: kept, but nothing starts it. -->
         <activity
             android:name=".mobile.WebShellActivity"
