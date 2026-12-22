@@ -10,14 +10,14 @@ struct ConnectTexts: Equatable, Sendable {
         key.flatMap { server[$0] } ?? (german ? de : en)
     }
 
-    var connectTitle: String { text("Jularr verbinden", "Connect Jularr") }
+    var connectTitle: String { text("Mit Jularr verbinden", "Connect to Jularr") }
     var serverAddress: String { text("Serveradresse", "Server address") }
     var next: String { text("Weiter", "Continue") }
-    var connecting: String { text("Verbinde …", "Connecting …") }
+    var connecting: String { text("Verbindung wird hergestellt …", "Connecting …") }
 
     var pairTitle: String { text("Gerät koppeln", "Pair this device") }
-    var pairHint: String { text("Melde dich im Browser an. Der Code ist dort schon eingetragen.", "Sign in in the browser. The code is already filled in there.") }
-    var gettingCode: String { text("Code wird geholt …", "Getting a code …") }
+    var pairHint: String { text("Melde dich im Browser an. Der Code ist schon eingetragen.", "Sign in in the browser. The code is already filled in there.") }
+    var gettingCode: String { text("Code wird angefordert …", "Getting a code …") }
     var openBrowser: String { text("Im Browser anmelden", "Sign in in the browser") }
     var newCode: String { text("Neuer Code", "New code") }
     var codeExpired: String { text("Der Code ist abgelaufen.", "The code has expired.") }
@@ -47,12 +47,12 @@ struct ConnectTexts: Equatable, Sendable {
     func message(for problem: ConnectProblem) -> String {
         switch problem {
         case .invalidAddress: text("Das ist keine gültige Adresse.", "This is not a valid address.")
-        case .insecureRemote: text("Außerhalb des Heimnetzes geht es nur mit https.", "Outside the home network only https works.")
+        case .insecureRemote: text("Außerhalb deines Heimnetzes ist eine Adresse mit https nötig.", "Outside the home network only https works.")
         case .noServer: text("Unter dieser Adresse antwortet kein Jularr-Server.", "No Jularr server answers at this address.")
         case .insecure: text("Die sichere Verbindung ist fehlgeschlagen. Prüfe das Zertifikat des Servers.", "The secure connection failed. Check the server's certificate.")
-        case .busy: text("Der Server ist gerade beschäftigt. Versuche es gleich noch einmal.", "The server is busy. Try again in a moment.")
-        case .tooOld: text("Dieser Server ist zu alt für die App. Bitte aktualisiere Jularr.", "This server is too old for the app. Please update Jularr.")
-        case .pairingOff: text("Auf diesem Server ist das Koppeln ausgeschaltet.", "Pairing is turned off on this server.")
+        case .busy: text("Der Server ist gerade ausgelastet. Versuch es gleich noch einmal.", "The server is busy. Try again in a moment.")
+        case .tooOld: text("Auf dem Server läuft eine zu alte Version. Bitte aktualisiere Jularr dort.", "This server is too old for the app. Please update Jularr.")
+        case .pairingOff: text("Das Koppeln ist auf diesem Server ausgeschaltet.", "Pairing is turned off on this server.")
         case .notSaved: text("Die Anmeldung konnte nicht gespeichert werden.", "The sign-in could not be saved.")
         case .serverError: text("Der Server hat mit einem Fehler geantwortet.", "The server answered with an error.")
         }
