@@ -14,6 +14,10 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly IntArrayField CandidateIds = new();
         public static readonly IntArrayField ProviderIds = new() { Minimum = 1 };
         public static readonly StringArrayField CandidateLabels = new() { ItemMaximumLength = 500 };
+        public static readonly StringArrayField CandidateTitles = new() { AllowBlankItems = true, ItemMaximumLength = 500 };
+        public static readonly StringArrayField CandidateYears = new() { AllowBlankItems = true, ItemMaximumLength = 10 };
+        public static readonly StringArrayField CandidateFormats = new() { AllowBlankItems = true, ItemMaximumLength = 50 };
+        public static readonly StringArrayField CandidateImages = new() { AllowBlankItems = true, ItemMaximumLength = 1000 };
         public static readonly BoolField IsDismissed = new();
         public static readonly BoolField IsManual = new();
         public static readonly BoolField ReplacesAutomatic = new();

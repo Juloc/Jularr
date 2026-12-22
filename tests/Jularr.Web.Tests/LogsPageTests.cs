@@ -55,6 +55,38 @@ public sealed class LogsPageTests
     }
 
     [Fact]
+    public async Task KeysShowAsReadableWordsInBothLanguages()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        // a failed job with a known error key and a known job, next to the seeded grab
+        await db.ExecAsync("""
+            INSERT INTO "WorkerJobs" ("Key") VALUES ('health');
+            INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "WorkerJobKey", "ErrorKey", "FinishedAt") VALUES (4, 4, 'health', 'health_degraded', now());
+            INSERT INTO "ActivityEvents" ("ActivityEventTypeId", "WorkTitle") VALUES (1, 'A Made-Up Film');
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (admin, _) = await DownloadsPageTests.PeopleAsync(app, db);
+
+        // the helper asks in German
+        var (_, de) = await DownloadsPageTests.GetAsync(app, "/maintenance/logs", admin);
+        Assert.Contains("Ein Dienst hat beim letzten Gesundheitscheck nicht geantwortet.", de);
+        Assert.Contains("Geholt", de);
+        Assert.DoesNotContain("health_degraded", de);
+
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/maintenance/logs");
+        request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + admin);
+        request.Headers.Add("Accept-Language", "en");
+        var en = await (await client.SendAsync(request)).Content.ReadAsStringAsync();
+        Assert.Contains("A service did not answer the last health check.", en);
+        Assert.Contains("Health check", en);
+        Assert.Contains("Grabbed", en);
+        Assert.DoesNotContain("health_degraded", en);
+        await app.StopAsync();
+    }
+
+    [Fact]
     public async Task TheLevelChipNarrowsTheList()
     {
         await using var db = await TestDatabase.CreateAsync();

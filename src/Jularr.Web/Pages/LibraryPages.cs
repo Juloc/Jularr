@@ -39,6 +39,7 @@ public sealed class LibraryPage(BaseSessionBridge bridge, ReadLibraryOverviewV1 
     {
         page.Title("library.title");
         page.Action(new LinkButton(AddPage, "library.add", ButtonKind.Quiet) { IconName = Ic.Plus });
+        page.Action(new LinkButton(RenamePage.Path, "rename.link", ButtonKind.Quiet) { IconName = Ic.Edit });
         if (_roots.Count == 0) { page.Add(new EmptyState(Ic.Folder, "library.empty", "library.empty_text")); return; }
 
         var last = _roots.Max(root => root.LastScanAt);

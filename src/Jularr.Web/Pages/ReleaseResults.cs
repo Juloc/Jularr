@@ -1,5 +1,6 @@
 using Base.Ui;
 using Jularr.Backend.Data.Admin.Acquisition.V1;
+using Jularr.Backend.Data.Admin.Wanted.V1;
 using Jularr.Backend.Data.Enums.Acquisition;
 
 namespace Jularr.Web.Pages;
@@ -13,6 +14,9 @@ public sealed record ReleaseRow(string Id, string Title, string Source, long? Si
     public static ReleaseRow From(IndexerSearchReleaseV1 release, IndexerReleaseWorkV1? work) => new(release.ReleaseId, release.Title, release.IndexerName, release.SizeBytes, release.PublishedAt, release.QualityKey,
         release.ReleaseProtocolId == ReleaseProtocol.Torrent ? release.Seeders : null, release.ReleaseProtocolId == ReleaseProtocol.Torrent ? release.Leechers : null, release.Grabs,
         work?.WantedItemId is null ? null : work.Title, release.InfoUrl is { } url && IsWeb(url) ? url : null);
+
+    /// <summary>A candidate of a title's manual search: it always has a title, so its grab imports. Its peers and grabs are not known to that search.</summary>
+    public static ReleaseRow From(WantedReleaseCandidateV1 candidate, string workTitle) => new(candidate.CandidateId, candidate.Title, candidate.ConnectionName, candidate.SizeBytes, candidate.PublishedAt, candidate.QualityKey, null, null, null, workTitle, null);
 
     private static bool IsWeb(string url) => url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 }

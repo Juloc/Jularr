@@ -51,7 +51,7 @@ Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fres
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 
-CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
+CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The required checks of `dev` are `test` and `authorship`; `test` is decided by one Backend run per head commit (`backend-pr.yml`, concurrency group per PR, a newer push cancels the older run). Adding `ci/full` starts a second run, `Backend (ci/full)` (`backend-full-label.yml`), that only calls the full regression. Its concurrency group in `backend.yml` includes the name of the calling workflow, so the label run and the full-regression job inside Backend never cancel each other and `test` is never left cancelled by a label; a failing test stays red. Cost: a label added at once with opening the PR can run the full regression twice. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
 ## Migrations
 
@@ -108,6 +108,8 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 - Use the design tokens (`src/Jularr.Frontend/Modules/Appearance/Theme.scss`, `Palette.ts`), never literal colours, radii, shadows or font sizes.
   Change a look in its token or the shared component, and reuse shared components instead of copying them.
 - No layout shifts: images have dimensions, script-only controls show through `@media (scripting: enabled)` and keep their room.
+- Personal rankings such as "For you" are precomputed: a background job (`RefreshDiscoverTasteV1`, job `discoverTaste`) stores them (`ProfileTaste*`), the request only
+  reads the stored rows, and the job's own query is bounded (`ExternalWorkLogic.TasteCandidates`). Never rank or sort a catalog inside a request.
 - Speed budget: a page answers in 0.03 s server time, a part loaded afterwards in 0.1 s. A part that cannot is a `DeferredSection` (skeleton of
   fixed height, loaded right after the page); a click always answers at once, and a page slower than 0.1 s shows the wait bar and a skeleton.
 
