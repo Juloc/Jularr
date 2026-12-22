@@ -47,6 +47,7 @@ namespace Jularr.Frontend.Pages.Admin.Jobs
             ["animeDubs"] = ("link", UiTone.Warning),
             ["aniListSync"] = ("sync", UiTone.Warning),
             ["metadataFill"] = ("layers", UiTone.Accent),
+            ["musicArtists"] = ("layers", UiTone.Accent),
             ["wantedTargets"] = ("search", UiTone.Accent),
             ["autoTags"] = ("tag", UiTone.Accent),
             ["covers"] = ("grid", UiTone.Accent),
