@@ -1905,6 +1905,9 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("UX_ListeningProgress_Target", twice.ConstraintName);
             await ExecuteAsync(cs, """DELETE FROM "WorkEditions" """);
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
+        }
+
+        [TestMethod]
         public async Task PerformanceSamplesNetworkMigration_AddsANullableColumn_AndKeepsTheSamplesOfBefore()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
