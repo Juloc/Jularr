@@ -139,3 +139,5 @@ Not planned: making audio (Novel Studio does that), protected files (AAX), podca
 
 - 2026-12-22, the owner: the look of the second pictures and the menu entry "Hörbücher" (see [music.md](music.md), which shares player and bar).
 - A wanted book does not mean its audiobook: the request asks for e-book, audiobook or both.
+
+Request dialog, as built on the preview (`/title/{id}/wish`, waits for a yes to its picture): two cards, "E-Book" (read) and "Hörbuch" (listen), each on or off, the e-book on to start with, one button; both on asks for both.

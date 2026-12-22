@@ -1,0 +1,9 @@
+/* the request of a book: two cards, each on or off */
+.wish-book { margin: 0; font-weight: 600; text-align: center; }
+.wish-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+.wish-card { position: relative; display: grid; justify-items: center; gap: var(--s2); padding: var(--s5) var(--s3); cursor: pointer; text-align: center; border: 2px solid transparent; }
+.wish-card input { position: absolute; inset-block-start: var(--s2); inset-inline-end: var(--s2); }
+.wish-card .icon { width: 2rem; height: 2rem; }
+.wish-card span { color: var(--text-2); }
+.wish-card:has(input:checked) { border-color: var(--accent); }
+.wish-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

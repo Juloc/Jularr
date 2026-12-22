@@ -150,6 +150,25 @@ public sealed class MusicPagesTests
         await app.StopAsync();
     }
 
+    [Fact]
+    public async Task ABookIsRequestedAsEbookAudiobookOrBoth()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, member) = await StartAsync(db);
+        await using var _ = app;
+
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/30/wish", member);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("value=\"ebook\" checked", body);
+        Assert.Contains("value=\"audio\"", body);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/title/20/wish", member)).Status);
+        await DownloadsPageTests.PostAsync(app, "/title/30/wish", member);
+        Assert.Equal("0", (await db.ColumnAsync("SELECT count(*)::text FROM \"AcquisitionRequests\"")).Single());
+        await DownloadsPageTests.PostAsync(app, "/title/30/wish", member, ("want", "ebook"), ("want", "audio"));
+        Assert.NotEqual("0", (await db.ColumnAsync("SELECT count(*)::text FROM \"AcquisitionRequests\"")).Single());
+        await app.StopAsync();
+    }
+
     // the member's own playlist (two songs), one another person shares and one that person keeps; one liked song
     private const string Playlists = """
         INSERT INTO "MusicPlaylists" ("Id", "ProfileId", "Name", "IsShared")

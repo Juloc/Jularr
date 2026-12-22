@@ -74,7 +74,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         var plex = _next is null && Uri.TryCreate(work.PlexUrl, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps ? work.PlexUrl : null;
         var main = _next is { } next ? TitleHead.Main(work, next, texts)
             : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true }
-            : work.IsRequestable ? new LinkButton(old, "title.request", true) { IconName = Ic.Plus } : null;
+            : work.IsRequestable ? new LinkButton(work.MediaTypeId == MediaType.Book ? BookWishPage.Of(work.Id) : old, "title.request", true) { IconName = Ic.Plus } : null;
         var more = new List<LinkButton>();
         if (work.TrailerKey is { Length: > 0 } trailer) more.Add(new LinkButton("https://www.youtube.com/watch?v=" + Uri.EscapeDataString(trailer), "title.trailer", ButtonKind.Neutral) { IconName = Ic.Video, NewTab = true });
         if (work.IsRequestable && (_next is not null || plex is not null)) more.Add(new LinkButton(old, "title.request_missing", ButtonKind.Neutral) { IconName = Ic.Plus });
