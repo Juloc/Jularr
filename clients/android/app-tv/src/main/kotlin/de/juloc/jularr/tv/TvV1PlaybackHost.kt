@@ -759,7 +759,10 @@ internal fun TvV1PlaybackHost(
                 convertedOnce = true
                 retry += 1
             } else {
-                // A black picture plays on by itself; behind the error page nothing should.
+                // A black picture plays on by itself; behind the error page nothing should. "Retry" plays on from here.
+                if (restartAt == null) {
+                    restartAt = player.player.currentPosition.coerceAtLeast(0L) to player.player.playWhenReady
+                }
                 player.player.pause()
                 error = R.string.tv_playback_error_text
             }
