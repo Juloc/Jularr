@@ -92,7 +92,8 @@ public sealed record CalendarRelease(CalendarEntryV1 First, CalendarEntryV1 Last
     public string? Unit(TextSet texts)
     {
         if (MediaCards.UnitText(texts, First.WorkUnitTypeId, First.UnitNumber, First.ParentUnitNumber) is not { } unit) return null;
-        return Units > 1 && Last.UnitNumber is { } to ? unit + "–" + to.ToString("0.###", CultureInfo.InvariantCulture) : unit;
+        // the word joiners keep "F1–7" on one line in a narrow card
+        return Units > 1 && Last.UnitNumber is { } to ? unit + "\u2060–\u2060" + to.ToString("0.###", CultureInfo.InvariantCulture) : unit;
     }
 }
 
@@ -346,7 +347,7 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
             return;
         }
         var week = query.View == CalendarView.Week;
-        page.Add(new Endless(ViewId, Key(query.View), _board.Item()) { Sideways = week, Class = week ? "rw" : null, Rail = week ? ReleaseWeek.Hours : null, Strip = week ? _board.Strip() : null, Before = _board.Beside(true), After = _board.Beside(false) });
+        page.Add(new Endless(ViewId, Key(query.View), _board.Item()) { Sideways = week, Class = week ? "rw" : null, Rail = week ? ReleaseWeek.Hours : null, Lead = week ? ReleaseWeek.OpenAll : null, Strip = week ? _board.Strip() : null, Before = _board.Beside(true), After = _board.Beside(false) });
     }
 }
 
