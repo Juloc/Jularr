@@ -7,7 +7,7 @@ The state below was read from the code, not from running it.
 
 | Part | State |
 | --- | --- |
-| Albums | An album is a work (MusicBrainz release group), its tracks are units with disc and number. Search, import, cover (Cover Art Archive, else the picture in the file), refresh and Discover work. |
+| Albums | An album is a work (MusicBrainz release group), its tracks are units with disc and number. It has its kind and up to five genres, a song its length and recording id; albums imported earlier get them from the metadata job, a few at a time. Search, import, cover (Cover Art Archive, else the picture in the file), refresh and Discover work. |
 | Scan | Files whose tags name the release group find their album; AcoustID for untagged folders. Other tags are not used. |
 | Getting music | Request, search (category 3000), judging, profiles, import and the takeover from Lidarr work for albums. |
 | Playback | Direct play and conversion, next track of the album, chapters, Media Session in the old player. |
@@ -51,7 +51,9 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | P1 | Phone: music and audiobooks with background play, lock screen, download for on the way | yes |
 | later | Gapless and crossfade, mixes, lyrics, scrobbling, TV | yes |
 
-B1, so far: a file is bound to a song by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file; recording id and length follow with B2, `.m4b` and 3030 are still open.
+B1, so far: a file is bound to a song by its recording id, else by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file; `.m4b` and 3030 are still open.
+
+B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
