@@ -70,6 +70,8 @@ internal fun SearchField(
     var editing by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var gained by remember { mutableStateOf(false) }
+    // The field owns what is typed: a value that comes back a frame later through the view model doubles or drops letters on a slow TV.
+    var typed by remember(editing) { mutableStateOf(query) }
     val lit = focused || editing
     val content = if (lit) scheme.inverseOnSurface else scheme.onSurface
     val style = TextStyle(color = content, fontSize = SearchDimens.FieldTextSize)
@@ -108,8 +110,11 @@ internal fun SearchField(
         Box(Modifier.weight(1f)) {
             if (editing) {
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = typed,
+                    onValueChange = {
+                        typed = it
+                        onQueryChange(it)
+                    },
                     singleLine = true,
                     textStyle = style,
                     cursorBrush = SolidColor(content),

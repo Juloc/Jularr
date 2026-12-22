@@ -24,6 +24,10 @@ class AccountSlots(private val secret: SecretText) : AccountPersistence {
 
     private fun newSlot(id: String) = JSONObject().put("id", id).put("label", "").put("token", "")
 
+    private companion object {
+        const val KEY_USER = "user"
+    }
+
     @Synchronized
     override fun listAccounts(serverOrigin: String): List<SavedAccount> =
         read().group(serverOrigin)?.slots().orEmpty().map {
@@ -97,6 +101,30 @@ class AccountSlots(private val secret: SecretText) : AccountPersistence {
     override fun loadToken(serverOrigin: String, id: String): String? {
         val slot = read().group(serverOrigin)?.slots()?.firstOrNull { it.getString("id") == id }
         return slot?.optString("token")?.takeIf(String::isNotBlank)
+    }
+
+    /** A slot from before user ids were stored has none and matches nothing until it is loaded again. */
+    @Synchronized
+    override fun identifyAccount(serverOrigin: String, id: String, userId: Long): List<String> {
+        val data = read()
+        val group = data.group(serverOrigin) ?: return emptyList()
+        val all = group.slots()
+        val kept = all.firstOrNull { it.getString("id") == id } ?: return emptyList()
+        val twins = all.filter { it !== kept && it.has(KEY_USER) && it.getLong(KEY_USER) == userId }
+        if (twins.isEmpty() && kept.has(KEY_USER) && kept.getLong(KEY_USER) == userId) return emptyList()
+
+        kept.put(KEY_USER, userId)
+        if (kept.getString("label").isBlank()) {
+            twins.firstOrNull { it.getString("label").isNotBlank() }?.let { kept.put("label", it.getString("label")) }
+        }
+        val dropped = twins.map { it.getString("id") }
+        // The kept slot stands where the oldest of them stood.
+        val place = all.indexOfFirst { it === kept || it in twins }
+        val left = all.filter { it !== kept && it !in twins }.toMutableList().apply { add(place, kept) }
+        group.put("slots", JSONArray(left))
+        if (group.getString("active") in dropped) group.put("active", id)
+        save(data)
+        return dropped
     }
 
     /** A late answer for a removed account finds no slot: its token stays forgotten. */

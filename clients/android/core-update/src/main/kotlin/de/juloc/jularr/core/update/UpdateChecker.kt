@@ -42,9 +42,11 @@ class GitHubUpdateChecker(
         }
 
         val apkAsset = UpdateAssetResolver.resolveApk(release, variant)
-            ?: return UpdateCheckResult.Error(
-                "The latest release has no ${variant.name} app package yet.",
-            )
+        if (apkAsset == null) {
+            // Not every release carries a phone app; there is then nothing newer to install.
+            if (variant == AppVariant.Mobile) return UpdateCheckResult.UpToDate
+            return UpdateCheckResult.Error("The latest release has no ${variant.name} app package yet.")
+        }
         val releaseVersionText = UpdateAssetResolver.versionFromAssetName(apkAsset, variant)
             ?: return UpdateCheckResult.Error("The release asset name could not be parsed.")
         val releaseVersion = SemVer.parse(releaseVersionText)

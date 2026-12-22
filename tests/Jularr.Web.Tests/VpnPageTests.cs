@@ -62,7 +62,7 @@ public sealed class VpnPageTests
         var (_, direct) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn?group=direct", admin);
         Assert.Contains("Made-up Anna", direct);
         Assert.DoesNotContain("Made-up news server", direct);
-        Assert.Contains("name=\"group\" value=\"direct\"", direct);
+        Assert.Contains("<option value=\"direct\" selected>", direct);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/downloads/vpn", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);

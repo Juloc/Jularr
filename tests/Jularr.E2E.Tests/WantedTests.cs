@@ -90,7 +90,7 @@ namespace Jularr.E2E.Tests
                     // The pill says it in a short word, the reason stands whole under it.
                     var state = page.Locator(".wanted-list .wanted-status").First;
                     await Assertions.Expect(state.Locator(".state-chip")).ToHaveTextAsync("Requested");
-                    await Assertions.Expect(state.Locator(".wanted-status__reason")).ToHaveTextAsync("Download storage is unavailable or its mount changed");
+                    await Assertions.Expect(state.Locator(".wanted-status__reason")).ToHaveTextAsync("Download storage cannot be read or written");
                     Assert.IsTrue(await state.EvaluateAsync<bool>("state => [...state.querySelectorAll('.state-chip__label, .wanted-status__reason')].every(part => part.scrollWidth <= part.clientWidth + 1)"), "Nothing of the state is cut off.");
 
                     var name = phone ? "phone" : "desktop";

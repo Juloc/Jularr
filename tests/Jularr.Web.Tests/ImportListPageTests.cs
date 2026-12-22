@@ -206,4 +206,54 @@ public sealed class ImportListPageTests
         Assert.Contains("name=\"list\"", page);
         await app.StopAsync();
     }
+
+    [Fact]
+    public async Task ThePreviewSaysWhyARowCannotBeImported()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+
+        const string list = """
+            { "version": 1, "items": [ { "type": "movie", "ids": { "tmdb": "603" }, "title": "Made-Up One" },
+              { "type": "movie", "ids": { "tmdb": "603" }, "title": "Made-Up Two" },
+              { "type": "painting", "title": "Made-Up Three" } ] }
+            """;
+        var (status, body, _) = await DownloadsPageTests.PostAsync(app, "/works/import", admin, ("step", "preview"), ("list", list));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Wie Zeile 1: Made-Up One", body);
+        Assert.Contains("Unbekannte Art (painting)", body);
+        Assert.DoesNotContain("unknown_type", body);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task TheReportSaysWhyARowAndTheJobFailed()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+
+        await db.ExecAsync("""
+            INSERT INTO "Operations" ("OperationTypeId", "OperationStatusTypeId", "ErrorKey", "FinishedAt") VALUES (7, 4, 'authentication_required', now());
+            INSERT INTO "MediaImportJobs" ("OperationId", "PublicId", "RequestedByAccountId", "Payload", "TotalCount")
+                SELECT max("Id"), '11111111-2222-3333-4444-555555555555', (SELECT "AccountId" FROM "AccountBaseUsers" ORDER BY "AccountId" LIMIT 1), '{}', 4 FROM "Operations";
+            INSERT INTO "MediaImportJobRows" ("OperationId", "RowIndex", "Stage", "OutcomeTypeId", "Title", "Detail", "CandidateCount")
+                SELECT "OperationId", v.i, v.stage, v.outcome, v.title, v.detail, v.candidates FROM "MediaImportJobs",
+                (VALUES (0, 'Done', 11, 'Made-Up One', 'needs_review', 3), (1, 'Done', 6, 'Made-Up Two', 'isbn_no_match', NULL),
+                        (2, 'Done', 10, 'Made-Up Three', 'importing', NULL), (3, 'Searching', NULL, 'Made-Up Four', 'made_up_detail', NULL)) AS v(i, stage, outcome, title, detail, candidates);
+            """);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/works/import?job=11111111-2222-3333-4444-555555555555", admin);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("3 mögliche Treffer, keiner sicher genug", body);
+        Assert.Contains("Die ISBN konnte nicht sicher zugeordnet werden", body);
+        Assert.Contains("Der Titel konnte nicht hinzugefügt werden", body);
+        Assert.Contains("Wird bearbeitet", body);
+        Assert.Contains("darf nicht mehr importieren", body);
+        Assert.DoesNotContain("needs_review", body);
+        Assert.DoesNotContain("isbn_no_match", body);
+        Assert.DoesNotContain("made_up_detail", body);
+        Assert.DoesNotContain("authentication_required", body);
+        await app.StopAsync();
+    }
 }

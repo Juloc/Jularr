@@ -106,7 +106,7 @@ namespace Jularr.Backend.Tests
 
             await host.Fixture.RunSqlAsync("UPDATE \"ExternalWorkSyncs\" SET \"PausesWhileUsed\" = FALSE WHERE \"Namespace\" = 'anilist'");
             await RunAsync(host);
-            CollectionAssert.AreEqual(new[] { 0, 50 }, aniList.Pages.ToArray());
+            Assert.AreEqual("0,50", string.Join(",", aniList.Pages), "The walk asks for ids 1-50 and then from 51. AniList blocked until: " + Jularr.Integrations.Logic.AniList.AniListClient.BlockedUntil);
             Assert.AreEqual("2:1", await host.ScalarAsync(Catalog("anilist", "1", "\"MediaTypeId\" || ':' || \"MediaSubtypeId\"")));
             Assert.AreEqual(8.4m, await host.ScalarAsync(Catalog("anilist", "1", "\"Rating\"")));
             Assert.AreEqual("Frieren", await host.ScalarAsync(Catalog("anilist", "1", "\"CanonicalTitle\"")));

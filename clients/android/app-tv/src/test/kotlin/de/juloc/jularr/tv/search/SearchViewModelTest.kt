@@ -110,9 +110,9 @@ class SearchViewModelTest {
         val vm = viewModel(source)
         until { vm.state.value.options.genres.isNotEmpty() }
         vm.setGenre(2)
-        until { source.calls.last().filters.genre == 2 }
+        until { source.calls.lastOrNull()?.filters?.genre == 2 }
         vm.setType(TvContentFilter.ANIME)
-        until { source.calls.last().filters.type == TvContentFilter.ANIME }
+        until { source.calls.lastOrNull()?.filters?.type == TvContentFilter.ANIME }
         assertEquals(null, source.calls.last().filters.genre)
         assertEquals(listOf(1), vm.state.value.options.genres)
     }
@@ -136,9 +136,9 @@ class SearchViewModelTest {
         assertEquals(listOf("search:1", "search:2", "search:3"), keys(vm))
         assertFalse(vm.state.value.canLoadMore)
         vm.setYear(2020)
-        until { source.calls.last().filters.year == 2020 }
+        until { source.calls.lastOrNull()?.filters?.year == 2020 }
         vm.reset()
-        until { source.calls.last().filters.year == null }
+        until { source.calls.lastOrNull()?.filters?.year == null }
         assertFalse(vm.state.value.filters.narrowed)
     }
 

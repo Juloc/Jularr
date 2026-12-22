@@ -13,6 +13,7 @@ namespace Jularr.Backend.Data.User.Media.V1
     {
         public ReadWatchlistParametersV1(int page = 1, int pageSize = 25, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
             int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded,
+            string? query = null,
             string[]? genres = null, string[]? excludedGenres = null, string[]? audioLanguages = null, string[]? subtitleLanguages = null, decimal? minimumRating = null, bool includeDetails = false)
         {
             Genres = genres ?? [];
@@ -22,6 +23,7 @@ namespace Jularr.Backend.Data.User.Media.V1
             MinimumRating = minimumRating;
             IncludeDetails = includeDetails;
             ProgressStateId = progressStateId;
+            Query = query;
             MediaTypeIds = mediaTypeIds ?? [];
             MediaSubtypeIds = mediaSubtypeIds ?? [];
             ReleaseYearFrom = releaseYearFrom;
@@ -54,6 +56,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // Recently added means added to the watchlist.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId))]
         public LibrarySortType LibrarySortTypeId { get; }
+
+        // Only titles with a name that holds this text, like the library's search.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
 
         [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
         public string[] Genres { get; }

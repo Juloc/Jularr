@@ -194,7 +194,7 @@ namespace Jularr.Backend.Service.User.Music.V1
             sql.Page = Page;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var rows = (await Context.ReadSql.ReadPageAsync<RecentAlbumRowData>(sql, CancellationToken)).Items;
-            return new PageResult<RecentAlbumV1>([.. rows.Select(row => new RecentAlbumV1(row.WorkId, row.Title, row.Artists, row.ReleaseYear, row.CoverUrl, row.PlayedAt))], Page);
+            return new PageResult<RecentAlbumV1>([.. rows.Select(row => new RecentAlbumV1(row.WorkId, row.Title, row.Artists, row.ReleaseYear, MusicQueueLogic.CoverAddress(row.CoverUrl), row.PlayedAt))], Page);
         }
     }
 }

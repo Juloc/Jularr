@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// AniList matches (de "AniList-Treffer"): the titles whose AniList entry is unsure, a card per title under Works (beside Unidentified), 25 per page. A card has the title (a link to its work page, its cover as the Works list has it) and its candidates as rows
-/// (picture, name, year, format and the AniList number as separate parts; the picture comes through the cover cache of this host) each with "Use this entry" in its ⋮; the title's ⋮ has "Other AniList number" (a small dialog, <see cref="MatchesOtherPage"/>) and "No AniList entry", which asks first (<see cref="MatchesNonePage"/>). The data is
+/// (picture, name, year, format and the AniList number as separate parts; the picture comes through the cover cache of this host) each with "Use this entry" as a post button on its row; the title's ⋮ has "Other AniList number" (a small dialog, <see cref="MatchesOtherPage"/>) and "No AniList entry", which asks first (<see cref="MatchesNonePage"/>). The data is
 /// <see cref="ReadIdentityReviewsV1"/> (the same as the old page), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>); the decisions go through <see cref="ResolveIdentityReviewV1"/>.
 /// </summary>
 // four trips: the mapped account, the module check and the page of matches (as Unidentified)
@@ -75,8 +75,8 @@ public sealed class MatchesPage(BaseSessionBridge bridge, ReadIdentityReviewsV1 
                 if (year.Length > 0 || format.Length > 0) w.Text(" · ");
                 w.T("matches.anilist", ("number", number));
             });
-            rows.Add(new ListRow(new Avatar(name) { Square = true, Image = Local(Part(item.CandidateImages, i)) }, new Compose((ref Html w) => w.Text(name)), line,
-                new Menu("table.row_menu", MenuItem.Post("matches.use", MatchesUsePage.Start + id, Ic.Check, false, ("anilist", number)))));
+            var use = new Compose((ref Html w) => PostButton.Write(ref w, MatchesUsePage.Start + id, "matches.use", ButtonKind.Quiet, null, false, ("anilist", number)));
+            rows.Add(new ListRow(new Avatar(name) { Square = true, Image = Local(Part(item.CandidateImages, i)) }, new Compose((ref Html w) => w.Text(name)), line, use));
         }
         new RowList(rows).Write(ref h);
     }

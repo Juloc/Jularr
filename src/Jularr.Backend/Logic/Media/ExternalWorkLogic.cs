@@ -565,6 +565,30 @@ namespace Jularr.Backend.Logic.Media
                                 listed."Position",
                                 work."Id"
                             LIMIT @Limit OFFSET @Offset)
+                        -- The most popular titles of one type, however they are narrowed: read in the order of the index until the page is full. Sorting what
+                        -- the filters leave reads the whole catalog, over ten seconds with a million films.
+                        WHEN shelf."Sort" = 2 AND shelf."Feed" = 0 AND shelf."MediaTypeId" <> 0 AND shelf."AnyGenres" IS NULL AND shelf."Unseen" IS NOT TRUE
+                            AND shelf."GermanDub" IS NOT TRUE THEN ARRAY(
+                            SELECT work."Id" FROM "Works" AS work
+                            WHERE work."CatalogNamespace" = shelf."Namespace" AND work."MediaTypeId" = shelf."MediaTypeId" AND coalesce(work."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
+                                AND (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
+                                AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."Tags" IS NULL OR work."TagIds" @> shelf."Tags")
+                                AND (shelf."Sites" IS NULL OR work."SiteIds" && shelf."Sites")
+                                AND (shelf."Formats" IS NULL OR work."CatalogFormatId" = ANY(shelf."Formats"))
+                                AND (shelf."Statuses" IS NULL OR work."ReleaseStatusId" = ANY(shelf."Statuses"))
+                                AND (shelf."Sources" IS NULL OR work."CatalogSourceId" = ANY(shelf."Sources"))
+                                AND (shelf."Country" IS NULL OR work."CountryOfOrigin" = shelf."Country")
+                                AND (shelf."Season" IS NULL OR work."Season" = shelf."Season")
+                                AND (shelf."YearFrom" IS NULL OR CASE WHEN shelf."Season" IS NULL THEN work."ReleaseYear" ELSE work."SeasonYear" END >= shelf."YearFrom")
+                                AND (shelf."YearTo" IS NULL OR CASE WHEN shelf."Season" IS NULL THEN work."ReleaseYear" ELSE work."SeasonYear" END <= shelf."YearTo")
+                                AND (shelf."EpisodesFrom" IS NULL OR work."Episodes" >= shelf."EpisodesFrom") AND (shelf."EpisodesTo" IS NULL OR work."Episodes" <= shelf."EpisodesTo")
+                                AND (shelf."ChaptersFrom" IS NULL OR work."Chapters" >= shelf."ChaptersFrom") AND (shelf."ChaptersTo" IS NULL OR work."Chapters" <= shelf."ChaptersTo")
+                                AND (shelf."VolumesFrom" IS NULL OR work."Volumes" >= shelf."VolumesFrom") AND (shelf."VolumesTo" IS NULL OR work."Volumes" <= shelf."VolumesTo")
+                                AND (shelf."DurationFrom" IS NULL OR work."DurationMinutes" >= shelf."DurationFrom")
+                                AND (shelf."DurationTo" IS NULL OR work."DurationMinutes" <= shelf."DurationTo")
+                            ORDER BY work."Popularity" DESC NULLS LAST, work."Id"
+                            LIMIT @Limit OFFSET @Offset)
                         WHEN shelf."Sort" > 0 THEN ARRAY(
                             SELECT work."Id" FROM "Works" AS work
                                 JOIN "WorkExternalIdentities" AS listed ON listed."WorkId" = work."Id" AND listed."Namespace" = work."CatalogNamespace"

@@ -82,6 +82,15 @@ Music start, as built (`/music`): "For you" (the albums played last, the newest 
 Artist page, as built (`/music/artists/{id}`): round picture, person or band, how many albums the library has, tabs by kind (albums, singles and EPs, live, more) for those that have something, our albums and, paler with a plus, the missing ones; author and licence of the picture below. A missing release has no Work yet, so its plus opens the Discover search for its title, where it is requested as usual. Not yet: playing an artist (the queue takes no artist), the genre, "get new albums".
 
 Playlists and liked songs, as built (`/music/playlists/{id}`, `/music/liked`; not in the approved pictures, so in the album page's look): head with Play and Shuffle, the track list with artist and hearts. The owner of a playlist also arranges it (up, down, remove; one post each, no dragging), renames and shares it, and deletes it after a question; another person only hears a shared one.
+B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `profile.media.read`, only albums with a file that the profile's library shows):
+
+- Every music answer with a cover (queue, recent, playlists and their `coverUrls`, liked, album songs, `/albums`, `/songs`) names an address of Jularr's own: a cover still at its provider goes through `/api/v1/covers/external`.
+- `GET /albums?page=&pageSize=&search=&genre=&order=`: `workId`, `title`, `artists` (`id`, `name`), `year`, `albumKindId`, `coverUrl`, `songCount` (songs with a file). `order`: `Newest` (default: arrived in the library), `Title`, `Artist`, `Year` (latest first). `search` is over title and artists. `GET /albums/genres`: `genre`, `count`, the most used first.
+- `GET /songs?page=&pageSize=&search=&order=`: the songs with a file as everywhere (`SongV1`, which holds the album: `albumWorkId`, `albumTitle`, `coverUrl`). `order`: `Title` (default), `Artist`, `Album`, `Newest`. `search` is over title, album and artists. The page is taken in SQL before the songs are read in full.
+- `PUT /queue` also takes `artistId`: the songs with a file of the albums credited to the artist, by the album's year, then disc and number (source artist). More than 2000 songs: as for a playlist.
+- Missing albums on `GET /artists/{personId}` (`missing`) also have `coverUrl` and `workId` (when Jularr has a title of it already). `GET /artists/{personId}/missing/{releaseGroupId}/cover?w=` fetches the Cover Art Archive's cover through Jularr, only for a release group Jularr stored; without one 404, and it is not asked for again while the cache keeps that.
+- `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
+- `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
@@ -97,4 +106,10 @@ The player (new host, the same one as for audiobooks, a queue item of kind "musi
 ## Decisions
 
 - 2026-12-22, the owner: the look is that of the second pictures (chapters and songs as a calm list, a sheet of buttons for the sleep timer, the page head of the details page, one bar at the bottom while something plays: joined with the menu on a phone, with the cover's ring as progress; a wide player bar on a computer). Audiobooks have a menu entry of their own between books and music, as drawn.
-- Open: whether following an artist fetches new albums at once or proposes them (proposed: propose, with a switch per artist), and whether fanart.tv is asked for artist pictures besides Wikimedia (proposed: Wikimedia only at first).
+- 2026-12-22, the owner: following an artist only proposes new albums, it does not load them; a switch per artist can load them at once.
+- 2026-12-22, the owner: artist pictures come from Wikimedia and, in addition, from fanart.tv; the key is his own and he enters it in Jularr.
+- 2026-12-22, the owner: new albums of followed artists show as a row "Neu von deinen Künstlern" on the music page and as a notification at the bell.
+- 2026-12-22, the owner: audio play series and audiobook authors can be followed the same way (only proposing, with a switch to load at once), after following artists.
+- 2026-12-22, the owner: after the pages comes administration first (assign files by hand, choose the edition).
+- 2026-12-22, the owner: all four extras are wanted, last: gapless playback, lyrics, even loudness, a mix from the own library.
+- 2026-12-22, the owner: the request dialog of a book shows two cards, e-book and audiobook, each switched on or off, both on means both; e-book is preselected.

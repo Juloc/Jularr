@@ -1793,9 +1793,13 @@ namespace Jularr.Backend.Tests
                     (9302, 'anilist', 2, 1, 'Mecha Only', 2021, 'https://img.test/302.jpg', 200, FALSE, '{10}', '{5}', '{}', 5, 2, 2, 'JP', 3, 2021, 6, 30, NULL, NULL),
                     (9303, 'anilist', 1, 1, 'Mecha Film', 2020, 'https://img.test/303.jpg', 100, FALSE, '{10,17}', '{}', '{8}', 3, 1, 1, 'KR', NULL, NULL, 1, 110, NULL, NULL),
                     (9304, 'anilist', 2, 1, 'Mecha Adult', 2020, 'https://img.test/304.jpg', 999, TRUE, '{7,10}', '{}', '{}', 1, 1, 1, 'JP', 2, 2020, 12, 24, NULL, NULL),
-                    (9305, 'anilist', 3, 2, 'Long Manga', 2015, 'https://img.test/305.jpg', 50, FALSE, '{10}', '{}', '{9}', 8, 2, 1, 'KR', NULL, NULL, NULL, NULL, 200, 20);
+                    (9305, 'anilist', 3, 2, 'Long Manga', 2015, 'https://img.test/305.jpg', 50, FALSE, '{10}', '{}', '{9}', 8, 2, 1, 'KR', NULL, NULL, NULL, NULL, 200, 20),
+                    (9306, 'anilist', 3, 2, 'Popular Manga', 2018, 'https://img.test/306.jpg', 80, FALSE, '{17}', '{5}', '{}', 8, 1, 2, 'JP', NULL, NULL, NULL, NULL, 50, 5),
+                    (9307, 'anilist', 3, 2, 'Adult Manga', 2019, 'https://img.test/307.jpg', 90, TRUE, '{10,17}', '{}', '{}', 8, 1, 1, 'JP', NULL, NULL, NULL, NULL, 10, 1),
+                    (9308, 'anilist', 3, 2, 'Unrated Manga', 2020, 'https://img.test/308.jpg', NULL, FALSE, '{10}', '{}', '{}', 8, 1, 1, 'JP', NULL, NULL, NULL, NULL, 10, 1);
                 INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES
-                    (9301, 'anilist', '301'), (9302, 'anilist', '302'), (9303, 'anilist', '303'), (9304, 'anilist', '304'), (9305, 'anilist', '305');
+                    (9301, 'anilist', '301'), (9302, 'anilist', '302'), (9303, 'anilist', '303'), (9304, 'anilist', '304'), (9305, 'anilist', '305'),
+                    (9306, 'anilist', '306'), (9307, 'anilist', '307'), (9308, 'anilist', '308');
                 INSERT INTO "AnimeGermanDubs" ("AniListId") VALUES (302), (303), (304);
                 """);
 
@@ -1821,6 +1825,12 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", yearFrom: 2021)));
             Assert.AreEqual("301:Tv,302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", episodesFrom: 2, durationTo: 30)));
             Assert.AreEqual("305:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", chaptersFrom: 100, volumesTo: 20, countryCode: "KR")));
+            // One type by popularity reads the index in order: the same narrowing, titles without a popularity last, and the next page empty.
+            Assert.AreEqual("306:Manga,305:Manga,308:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga")));
+            Assert.AreEqual("307:Manga,306:Manga,305:Manga,308:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", includesAdult: true)));
+            Assert.AreEqual("305:Manga,308:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", genreIds: [Genre.Mecha])));
+            Assert.AreEqual("306:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", tagIds: [5], yearFrom: 2018, yearTo: 2018)));
+            Assert.AreEqual("", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", 2)));
             // A German dub: only titles on MyDubList's list, adult ones still only when asked.
             Assert.AreEqual("302:Ova,303:Movie", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Mecha], germanDub: true)));
             Assert.AreEqual("304:Tv,302:Ova,303:Movie", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", includesAdult: true, germanDub: true)));

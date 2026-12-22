@@ -37,6 +37,8 @@ public sealed class UnidentifiedPageTests
         Assert.Contains("Vorhanden", body);
         Assert.Contains("href=\"/Admin/Library/Unmatched?find=1\"", body);
         Assert.Contains("Zuordnen", body);
+        // Assign stands in the row itself, no menu
+        Assert.DoesNotContain("Weitere Aktionen für diese Zeile", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/works/unidentified", member);

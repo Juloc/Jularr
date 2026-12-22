@@ -469,6 +469,102 @@ namespace Jularr.Backend.Tests
             }
         }
 
+        [TestMethod]
+        public async Task SetProgress_WritesAniListFirst_ThenMakesTheSameNumberTrueHere()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var anilist = new FakeAniList();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true,
+                services: services => services.AddHttpClient<AniListClient>().ConfigurePrimaryHttpMessageHandler(() => anilist));
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (20, 2, 1, 'Example Anime'), (40, 3, 2, 'Example Manga'), (50, 2, 1, 'Unlisted Anime');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (40, 'anilist', '6001');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") VALUES (21, 20, 1, 1), (41, 40, 3, 1), (42, 40, 3, 2), (43, 40, 3, 3), (51, 50, 1, 1);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number")
+                    VALUES (22, 20, 21, 2, 1), (23, 20, 21, 2, 2), (24, 20, 21, 2, 3), (25, 20, 21, 2, 4), (26, 20, 21, 2, 5), (27, 20, 21, 2, 6);
+                INSERT INTO "WorkUnitExternalIdentities" ("WorkUnitId", "Namespace", "Value", "EpisodeOffset") VALUES (21, 'anilist', '5001', 0);
+                UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('AniList', 'Library');
+                """);
+            var providerId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Providers\" WHERE \"Key\" = 'anilist'"))!;
+            using var configured = await host.SendAsync(HttpMethod.Put, "/api/v1/admin/providers/" + providerId + "/secret", new SaveProviderSecretDataV1(FakeAniList.Secret, FakeAniList.ClientId));
+            Assert.AreEqual(HttpStatusCode.OK, configured.StatusCode, await configured.Content.ReadAsStringAsync());
+            using var connected = await host.SendAsync(HttpMethod.Post, Route, new ConnectAniListDataV1(FakeAniList.Code));
+            Assert.AreEqual(HttpStatusCode.OK, connected.StatusCode, await connected.Content.ReadAsStringAsync());
+            await using var scope = host.Services.CreateAsyncScope();
+            Assert.IsTrue((await scope.ServiceProvider.GetRequiredService<SyncAniListV1>().ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default)).Success);
+            Assert.AreEqual(0, anilist.Mutations.Count);
+
+            async Task<long> DoneAsync() => (long)(await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkId\" = 20 AND \"IsCompleted\""))!;
+            async Task<HttpResponseMessage> SetAsync(long workId, int progress) => await host.SendAsync(HttpMethod.Post, "/api/v1/works/" + workId + "/anilist/progress", new SetWorkAniListProgressDataV1(progress));
+
+            // Set to 3: AniList gets 3 at once, episodes 1 to 3 are watched here and the rest stays as it was; the answer is the page's new state.
+            using var three = await SetAsync(20, 3);
+            Assert.AreEqual(HttpStatusCode.OK, three.StatusCode, await three.Content.ReadAsStringAsync());
+            var shown = (await three.Content.ReadFromJsonAsync<WorkAniListV1>())!;
+            Assert.AreEqual((3, 3, "CURRENT"), (shown.Progress, shown.LocalProgress, shown.Status));
+            Assert.AreEqual(5001, shown.MediaId);
+            Assert.AreEqual((900, 3), (anilist.Mutations.Last().Id, anilist.Mutations.Last().Progress));
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkUnitId\" IN (22, 23, 24) AND \"IsCompleted\""));
+            Assert.AreEqual(3L, await DoneAsync());
+            Assert.AreEqual(3, (int)(await host.ScalarAsync("SELECT \"Progress\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"))!);
+
+            // The job neither sends it again nor takes it back.
+            await host.Fixture.RunSqlAsync("UPDATE \"AniListConnections\" SET \"PushEnabledAt\" = now() - interval '1 hour'");
+            Assert.IsTrue((await scope.ServiceProvider.GetRequiredService<SyncAniListV1>().ExecuteAsync<UpdateResult>(new AniListSyncParametersV1(), default)).Success);
+            Assert.AreEqual(1, anilist.Mutations.Count);
+            Assert.AreEqual(3L, await DoneAsync());
+
+            // Set to 1 afterwards: episodes 2 and 3 are unwatched again.
+            using var one = await SetAsync(20, 1);
+            Assert.AreEqual(HttpStatusCode.OK, one.StatusCode, await one.Content.ReadAsStringAsync());
+            Assert.AreEqual(1, anilist.Mutations.Last().Progress);
+            Assert.AreEqual(1L, await DoneAsync());
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"MediaProgress\" WHERE \"WorkUnitId\" IN (23, 24)"));
+
+            // The total completes the entry with today's date; a number beyond it counts as the total.
+            using var all = await SetAsync(20, 99);
+            Assert.AreEqual(HttpStatusCode.OK, all.StatusCode, await all.Content.ReadAsStringAsync());
+            var completing = anilist.Mutations.Last();
+            Assert.AreEqual(12, completing.Progress);
+            StringAssert.Contains(completing.Query, "status: COMPLETED, completedAt: { year: $year");
+            Assert.AreEqual("COMPLETED", await host.ScalarAsync("SELECT \"Status\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"));
+            Assert.AreEqual(12, (int)(await host.ScalarAsync("SELECT \"Progress\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"))!);
+            Assert.AreEqual(6L, await DoneAsync());
+
+            // Lower on a completed entry: it is followed again, without a date.
+            using var back = await SetAsync(20, 4);
+            Assert.AreEqual(HttpStatusCode.OK, back.StatusCode, await back.Content.ReadAsStringAsync());
+            var reopened = anilist.Mutations.Last();
+            StringAssert.Contains(reopened.Query, "status: CURRENT");
+            Assert.IsFalse(reopened.Query[reopened.Query.IndexOf("SaveMediaListEntry(", StringComparison.Ordinal)..].Split(')')[0].Contains("At:", StringComparison.Ordinal));
+            Assert.AreEqual("CURRENT", await host.ScalarAsync("SELECT \"Status\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"));
+            Assert.AreEqual(4L, await DoneAsync());
+
+            // Not on the list, or a title the profile may not open: not found, nothing written.
+            var writes = anilist.Mutations.Count;
+            using var unlisted = await SetAsync(50, 1);
+            Assert.AreEqual(HttpStatusCode.NotFound, unlisted.StatusCode);
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsBlocked\") VALUES (101, 2, TRUE)");
+            using var hidden = await SetAsync(40, 1);
+            Assert.AreEqual(HttpStatusCode.NotFound, hidden.StatusCode);
+            Assert.AreEqual(writes, anilist.Mutations.Count);
+
+            // AniList down: unavailable, and nothing changed here.
+            anilist.Mode = FakeAniListMode.WritesFail;
+            using var down = await SetAsync(20, 2);
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, down.StatusCode);
+            Assert.AreEqual(4L, await DoneAsync());
+            Assert.AreEqual(4, (int)(await host.ScalarAsync("SELECT \"Progress\" FROM \"AniListEntries\" WHERE \"MediaId\" = 5001"))!);
+            anilist.Mode = FakeAniListMode.Working;
+
+            // A connection that ran out waits for the person to connect again.
+            await host.Fixture.RunSqlAsync("UPDATE \"AniListConnections\" SET \"ExpiresAt\" = now() - interval '1 day'");
+            using var expired = await SetAsync(20, 2);
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, expired.StatusCode);
+            StringAssert.Contains(await expired.Content.ReadAsStringAsync(), "anilist_token_expired");
+            Assert.AreEqual(4L, await DoneAsync());
+        }
+
         private static async Task<AniListConnectionV1> ReadAsync(Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, Route);
@@ -506,7 +602,7 @@ namespace Jularr.Backend.Tests
             }
         }
 
-        private static void ResetRateLimit() =>
+        internal static void ResetRateLimit() =>
             typeof(AniListClient).GetField("_blockedUntilTicks", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, 0L);
 
         private static AniListUnitData Unit(int number, bool completed, DateTime? at = null, bool volume = false) => new(1, 1, number, number, completed, completed ? at ?? DateTime.UtcNow : null, volume);

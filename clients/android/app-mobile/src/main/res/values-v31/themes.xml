@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later draw a splash screen: the launcher's parrot on white, on the dark page. -->
+    <style name="Theme.JularrPhone" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1013</item>
+        <item name="android:windowSplashScreenBackground">#0F1013</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFFFFF</item>
+    </style>
+</resources>

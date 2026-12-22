@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val releaseKeyFile = providers.environmentVariable("JULARR_ANDROID_KEYSTORE").orNull
+
 android {
     namespace = "de.juloc.jularr"
     compileSdk = 36
@@ -13,6 +15,36 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-dev"
+    }
+
+    signingConfigs {
+        if (!releaseKeyFile.isNullOrBlank()) {
+            create("production") {
+                storeFile = file(releaseKeyFile)
+                storePassword = providers.environmentVariable("JULARR_ANDROID_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("JULARR_ANDROID_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("JULARR_ANDROID_KEY_PASSWORD").get()
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // R8 makes Compose start and scroll noticeably faster and shrinks the APK.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (!releaseKeyFile.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("production")
+            }
+        }
+        // The release as it runs, signed with the debug key: to try on a phone without the release key.
+        create("preview") {
+            initWith(getByName("release"))
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     buildFeatures {
@@ -55,6 +87,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation("androidx.media3:media3-ui:1.11.1")
+    // Already packaged through core-player; the player needs the failed format and the headphone rule.
+    implementation(libs.androidx.media3.exoplayer)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation(libs.androidx.work.runtime)
     implementation("io.coil-kt.coil3:coil-compose:3.5.0")

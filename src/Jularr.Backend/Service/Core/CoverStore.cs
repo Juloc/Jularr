@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -421,7 +422,9 @@ namespace Jularr.Backend.Service.Core
         // The cache for titles that are not Works: the provider's image is fetched when nobody asked for it yet, kept by its address, and every serve counts as use.
         private static readonly SemaphoreSlim[] ExternalGates = [.. Enumerable.Range(0, 256).Select(_ => new SemaphoreSlim(1, 1))];
 
-        public async Task<ExternalCoverFile> ReadExternalAsync(string url, int? width, CoverFormats accepts, CoverFormat format, bool keeps, CancellationToken ct)
+        // With remembersMissing an address the provider has no image at is not asked for again while the cache keeps the note.
+        public async Task<ExternalCoverFile> ReadExternalAsync(string url, int? width, CoverFormats accepts, CoverFormat format, bool keeps, CancellationToken ct,
+            bool remembersMissing = false)
         {
             if (!CoverClient.IsProviderAddress(url) || width is { } wanted && !CoverPaths.ExternalWidths.Contains(wanted))
             {
@@ -434,6 +437,10 @@ namespace Jularr.Backend.Service.Core
                 try
                 {
                     return await client.DownloadAsync(url, token);
+                }
+                catch (HttpRequestException exception) when (remembersMissing && exception.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return null;
                 }
                 catch (Exception exception) when (exception is HttpRequestException or InvalidDataException || exception is OperationCanceledException && !token.IsCancellationRequested)
                 {

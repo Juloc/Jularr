@@ -41,9 +41,11 @@ public sealed class RequestReviewPageTests
         // the filters with their counts, Open first and on
         Assert.Contains("Offen", body);
         Assert.Contains("Abgelehnt", body);
-        // one ⋮ on the row holds Approve and Reject
-        Assert.Contains("Weitere Aktionen für diese Zeile", body);
-        Assert.Contains("/admin/requests/approve/1", body);
+        // Approve and Reject stand in the row itself, no menu
+        Assert.DoesNotContain("Weitere Aktionen für diese Zeile", body);
+        Assert.Contains("action=\"/admin/requests/approve/1\"", body);
+        Assert.Contains("name=\"version\" value=\"1\"", body);
+        Assert.Contains("Genehmigen", body);
         Assert.Contains("/admin/requests/reject/1?version=1", body);
         Assert.DoesNotContain("<style", body);
 
@@ -55,6 +57,44 @@ public sealed class RequestReviewPageTests
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/requests", member);
         Assert.NotEqual(HttpStatusCode.OK, memberStatus);
         Assert.DoesNotContain("A Made-Up Film", memberBody);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task AFailedRequestSaysWhyAndARejectedOneIsNoFailure()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var (app, admin, _) = await StartAsync(db);
+        await using var owner = app;
+        await db.ExecAsync("""
+            UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 8, "DecidedByAccountId" = "RequestedByAccountId", "DecidedAt" = now();
+            """);
+
+        // no stored outcome: the general words
+        var (_, bare) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=running", admin);
+        Assert.Contains("Fehlgeschlagen, kein Grund gespeichert", bare);
+
+        // the outcome of the wanted target in words, never the key
+        await db.ExecAsync("""
+            INSERT INTO "WantedItems" ("WorkId", "LastOutcomeKey") SELECT "WorkId", 'no_candidates' FROM "AcquisitionRequests";
+            INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") SELECT request."Id", wanted."Id" FROM "AcquisitionRequests" request JOIN "WantedItems" wanted ON wanted."WorkId" = request."WorkId";
+            """);
+        var (_, failed) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=running", admin);
+        Assert.Contains("Nichts gefunden", failed);
+        Assert.DoesNotContain("no_candidates", failed);
+        Assert.Contains("schip fail", failed);
+
+        // a request still searching says what came of it last
+        await db.ExecAsync("""UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 3;""");
+        var (_, stuck) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=running", admin);
+        Assert.Contains("Zuletzt: Nichts gefunden", stuck);
+        Assert.DoesNotContain("schip fail", stuck);
+
+        await db.ExecAsync("""UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 7;""");
+        var (_, rejected) = await DownloadsPageTests.GetAsync(app, "/admin/requests?state=rejected", admin);
+        Assert.Contains("schip paused", rejected);
+        Assert.DoesNotContain("schip fail", rejected);
+        Assert.DoesNotContain("Nichts gefunden", rejected);
         await app.StopAsync();
     }
 

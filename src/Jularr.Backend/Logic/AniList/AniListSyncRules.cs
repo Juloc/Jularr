@@ -59,6 +59,19 @@ namespace Jularr.Backend.Logic.AniList
             return recent ? new AniListPush(entry.MediaId, entry.ListEntryId, entry.IsManga, local, entry.Status == "PLANNING", total is { } all && local >= all) : null;
         }
 
+        // The write for a person's own "seen up to N", clamped to the known total: the last episode or volume completes the entry (once), the first progress starts a planned one,
+        // and a completed entry set below its total is followed again.
+        public static AniListPush PlanSet(WorkAniListEntryData entry, int progress)
+        {
+            var total = entry.IsManga ? entry.TotalVolumes : entry.TotalCount;
+            progress = total is { } count ? Math.Min(progress, count) : progress;
+            var completes = total is { } all && progress >= all && entry.Status != "COMPLETED";
+            return new AniListPush(entry.MediaId, entry.ListEntryId, entry.IsManga, progress, entry.Status == "PLANNING" && progress > 0, completes, entry.Status == "COMPLETED" && total is { } end && progress < end);
+        }
+
+        // The status the entry has after the write.
+        public static string StatusAfter(string status, AniListPush push) => push.Completes ? "COMPLETED" : push.StartsTracking || push.Reopens ? "CURRENT" : status;
+
         // Where the profile's progress stands against the entry: a completed entry counts as everything it names.
         public static AniListSyncStateType StateOf(string status, int remote, int? total, int local)
         {
@@ -100,7 +113,7 @@ namespace Jularr.Backend.Logic.AniList
     // One progress write: the number of episodes (or volumes) finished, whether it starts a planned entry and whether it finishes the entry.
     internal sealed class AniListPush
     {
-        public AniListPush(int mediaId, long listEntryId, bool isVolume, int progress, bool startsTracking, bool completes)
+        public AniListPush(int mediaId, long listEntryId, bool isVolume, int progress, bool startsTracking, bool completes, bool reopens = false)
         {
             MediaId = mediaId;
             ListEntryId = listEntryId;
@@ -108,6 +121,7 @@ namespace Jularr.Backend.Logic.AniList
             Progress = progress;
             StartsTracking = startsTracking;
             Completes = completes;
+            Reopens = reopens;
         }
 
         public int MediaId { get; }
@@ -116,5 +130,6 @@ namespace Jularr.Backend.Logic.AniList
         public int Progress { get; }
         public bool StartsTracking { get; }
         public bool Completes { get; }
+        public bool Reopens { get; }
     }
 }

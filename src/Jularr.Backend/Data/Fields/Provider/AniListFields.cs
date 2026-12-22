@@ -24,6 +24,7 @@ namespace Jularr.Backend.Data.Fields.Provider
         public static readonly StringField FailureCode = new(NpgsqlDbType.Varchar) { MaximumLength = 64, Required = false };
         public static readonly IntField Count = new() { Minimum = 0 };
         public static readonly IntField MediaId = new() { Minimum = 1 };
+        public static readonly IntField OptionalMediaId = new() { Minimum = 1, Required = false };
         public static readonly BoolField IsManga = new();
         public static readonly LongField ListEntryId = new() { Minimum = 1 };
         public static readonly StringField Status = new(NpgsqlDbType.Varchar) { MaximumLength = 16 };

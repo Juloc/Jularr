@@ -800,6 +800,8 @@ namespace Jularr.Backend.Tests
                 builder.Services.AddSingleton(new RequestPace<Jularr.Integrations.Logic.MusicBrainz.MusicBrainzClient>(TimeSpan.Zero));
                 builder.Services.AddSingleton(new RequestPace<Jularr.Integrations.Logic.Igdb.IgdbClient>(TimeSpan.Zero));
                 builder.Services.AddSingleton(new Jularr.Integrations.Logic.Narou.NarouPace(TimeSpan.Zero));
+                // AniList's rate limit is held by the whole process: one met in an earlier test (a real answer too) would refuse this host's calls.
+                AniListSyncTests.ResetRateLimit();
                 services?.Invoke(builder.Services);
 
                 var app = builder.Build();

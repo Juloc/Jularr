@@ -12,13 +12,35 @@ import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
+import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
+import de.juloc.jularr.core.app.details.DetailsRepository
+import de.juloc.jularr.core.app.home.HomeData
+import de.juloc.jularr.core.app.home.HomeSnapshotStore
+import de.juloc.jularr.core.app.media.Languages
+import de.juloc.jularr.core.app.media.Rights
+import de.juloc.jularr.core.app.media.Watchlist
+import de.juloc.jularr.core.app.request.RequestsStore
+import de.juloc.jularr.core.app.search.RecentSearches
 import de.juloc.jularr.core.model.InstanceCapabilities
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /**
- * What is alive for the current account: its clients, which share one token store, and what the server said about it.
- * A switch of the account builds a new one.
+ * What is alive for the current account: its clients, which share one token store, what the server said about it, and the
+ * pages' state. A switch of the account builds a new one.
  */
-internal class CurrentAccount(val origin: String, val accountKey: String, val tokens: DeviceTokenStore) {
+internal class CurrentAccount(
+    val origin: String,
+    val accountKey: String,
+    val tokens: DeviceTokenStore,
+    homeSnapshots: HomeSnapshotStore,
+    homeKey: String,
+    recentSearches: RecentSearches,
+    /** The Home last seen, already read, so it stands on the first picture. */
+    knownHome: HomeData? = null,
+) {
     val catalog: TvCatalogV1Client = HttpTvCatalogV1Client(origin, tokens)
     val playback: TvPlaybackV1Client = HttpTvPlaybackV1Client(origin, tokens)
     val playbackExtras: TvV1PlaybackExtrasClient = HttpTvV1PlaybackExtrasClient(origin, tokens)
@@ -27,9 +49,33 @@ internal class CurrentAccount(val origin: String, val accountKey: String, val to
     /** Null until the server, or the last start, told what this account may do. */
     var capabilities by mutableStateOf<InstanceCapabilities?>(null)
 
+    /** The server did not answer and nothing is known from before. */
+    var unreachable by mutableStateOf(false)
+
     /** Empty until the server told the account's name. */
     var name by mutableStateOf("")
 
     /** The place among the accounts of this phone, for the colour of its circle. */
     var colorIndex by mutableStateOf(0)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val rights: Rights get() = Rights(capabilities)
+
+    private val languages: suspend () -> Languages = {
+        val preferences = playbackExtras.preferences()
+        Languages.of(preferences.audioLanguage, preferences.subtitleLanguage, preferences.profileLanguage)
+    }
+    private val requests = RequestsStore(catalog, { rights })
+    private val detailsRepository = DetailsRepository(catalog, { rights }, languages)
+    val titles = TitleActions(Watchlist(catalog), detailsRepository, scope)
+
+    val pages = Pages(
+        catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey,
+        playbackExtras, profile, HttpTvV1LegacyFeaturesClient(origin, tokens), recentSearches, knownHome,
+    )
+
+    fun close() {
+        pages.close()
+        scope.cancel()
+    }
 }

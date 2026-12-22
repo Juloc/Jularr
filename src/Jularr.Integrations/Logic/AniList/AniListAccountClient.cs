@@ -78,8 +78,8 @@ namespace Jularr.Integrations.Logic.AniList
         }
 
         // Only progress changes (and the start of a planned entry); no status, score, note or date besides that is ever written.
-        // A planned entry that gets progress starts today; the last episode or volume completes the entry today. Nothing else of the entry is written.
-        public async Task<AniListSavedEntry> SaveProgressAsync(string token, long listEntryId, bool volumes, int progress, bool startsTracking, bool completes, DateTimeOffset now, CancellationToken ct)
+        // A completed entry that is set back below its total becomes CURRENT again, without a date. A planned entry that gets progress starts today; the last episode or volume completes the entry today. Nothing else of the entry is written.
+        public async Task<AniListSavedEntry> SaveProgressAsync(string token, long listEntryId, bool volumes, int progress, bool startsTracking, bool completes, DateTimeOffset now, CancellationToken ct, bool reopens = false)
         {
             var field = volumes ? "progressVolumes" : "progress";
             var variables = new Dictionary<string, object> { ["id"] = listEntryId, ["progress"] = progress };
@@ -94,6 +94,11 @@ namespace Jularr.Integrations.Logic.AniList
                 written += completes ? ", status: COMPLETED" : ", status: CURRENT";
                 written += startsTracking ? ", startedAt: { year: $year, month: $month, day: $day }" : "";
                 written += completes ? ", completedAt: { year: $year, month: $month, day: $day }" : "";
+            }
+            else if (reopens)
+            {
+                // A completed entry set below its total goes back to being followed; its dates stay.
+                written += ", status: CURRENT";
             }
 
             var query = $"mutation ({declared}) {{ SaveMediaListEntry({written}) {{ id progress progressVolumes updatedAt }} }}";

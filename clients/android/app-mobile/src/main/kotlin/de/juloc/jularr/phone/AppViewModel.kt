@@ -7,11 +7,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import de.juloc.jularr.core.app.texts.Texts
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.phone.connect.ConnectModel
 import de.juloc.jularr.phone.connect.SignInModel
 import de.juloc.jularr.phone.session.AppSession
+import de.juloc.jularr.phone.session.StartState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,8 +41,10 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         // The server no longer accepts the account in use: sign in again.
         session.device.onTokenLost = { slot ->
             viewModelScope.launch {
-                if (session.current?.accountKey == slot) {
+                val lost = session.current
+                if (lost?.accountKey == slot) {
                     session.close()
+                    session.forgetHome(lost)
                     session.forgetCapabilities()
                     showSignIn(null)
                 }
@@ -48,14 +52,15 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         }
         viewModelScope.launch {
             try {
-                val origin = session.settings.origin
-                if (origin == null) {
-                    stage = Stage.Connect
-                } else {
-                    // Reading the encrypted accounts stays off the main thread.
-                    withContext(Dispatchers.IO) { session.device.selectServer(origin) }
-                    route()
+                // Stored texts, the server and the encrypted accounts are read off the main thread; the splash stays meanwhile.
+                val start = withContext(Dispatchers.IO) {
+                    Texts.restore(application)
+                    session.settings.origin?.let {
+                        session.device.selectServer(it)
+                        session.readStart()
+                    }
                 }
+                if (start == null) stage = Stage.Connect else route(start)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -66,12 +71,12 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
     }
 
     /** The screen of the selected server's selected account. */
-    private fun route() {
+    private fun route(start: StartState? = null) {
         val unfinished = signIn.unfinished()
         when {
-            session.device.hasDeviceToken -> openAccount(null)
+            session.device.hasDeviceToken -> openAccount(null, start)
             unfinished != null -> showSignIn(unfinished)
-            session.accounts().isNotEmpty() -> stage = Stage.Accounts
+            (start?.accounts ?: session.accounts()).isNotEmpty() -> stage = Stage.Accounts
             else -> showSignIn(null)
         }
     }
@@ -81,8 +86,9 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         signIn.start(pairing)
     }
 
-    private fun openAccount(rights: InstanceCapabilities?) {
-        session.open().capabilities = rights
+    private fun openAccount(rights: InstanceCapabilities?, start: StartState? = null) {
+        val account = session.open(start)
+        if (rights != null) account.capabilities = rights
         stage = Stage.Ready
     }
 
@@ -110,6 +116,8 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
     fun leaveAccounts() = openAccount(session.current?.capabilities)
 
     fun chooseAccount(id: String) {
+        // The list on screen may still name a slot that was since merged into the one in use.
+        if (session.accounts().none { it.id == id }) return leaveAccounts()
         session.close()
         session.device.selectAccount(id)
         route()
@@ -126,6 +134,7 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         val account = session.current ?: return
         session.close()
         session.forgetCapabilities()
+        session.forgetHome(account)
         session.device.removeAccount(account.accountKey)
         route()
         viewModelScope.launch {

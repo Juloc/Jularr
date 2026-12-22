@@ -4,4 +4,7 @@
     <style name="Theme.JularrPhone" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0F1013</item>
     </style>
+    <style name="Theme.JularrPlayer" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+    </style>
 </resources>

@@ -51,8 +51,10 @@ public sealed class MatchesPageTests
         Assert.Contains("Diesen Eintrag nehmen", body);
         Assert.Contains("Andere AniList-Nummer", body);
         Assert.Contains("/works/matches/none/9101", body);
-        // the actions sit in a ⋮ per row, the other number in a small dialog
-        Assert.Contains("Weitere Aktionen für diese Zeile", body);
+        // "Use this entry" stands in each candidate's row with its number; only the title has a ⋮, the other number is in a small dialog
+        Assert.Contains("name=\"anilist\" value=\"4001\"", body);
+        Assert.Contains("name=\"anilist\" value=\"4002\"", body);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(body, "aria-label=\"Weitere Aktionen für diese Zeile\""));
         Assert.Contains("/works/matches/other/9101", body);
         Assert.DoesNotContain("Decided Made-Up Show", body);
         Assert.DoesNotContain("<style", body);

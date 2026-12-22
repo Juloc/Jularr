@@ -11,6 +11,8 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly StringField Author = new(NpgsqlDbType.Varchar) { MaximumLength = 300, Required = false };
         public static readonly StringField License = new(NpgsqlDbType.Varchar) { MaximumLength = 100, Required = false };
         public static readonly BoolField KeepPicture = new();
+        // A MusicBrainz id.
+        public static readonly StringField ReleaseGroupId = new(NpgsqlDbType.Varchar) { MaximumLength = 36, AllowBlank = false };
         // Release groups as JSON rows.
         public static readonly StringField Releases = new();
         public static readonly StringField Letter = new(NpgsqlDbType.Varchar) { MaximumLength = 1, Required = false, AllowBlank = false };

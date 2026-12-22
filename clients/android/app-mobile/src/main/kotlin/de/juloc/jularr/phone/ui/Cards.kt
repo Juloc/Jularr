@@ -41,7 +41,12 @@ internal object CardDimens {
     val Wide = DpSize(206.dp, 116.dp)
     val Row = DpSize(62.dp, 92.dp)
     val Corner = 10.dp
+    /** The tap target of a card's text. */
     val TextHeight = 48.dp
+    /** What one line under a cover takes in the layout. */
+    val OneLine = 25.dp
+    /** How far the target may reach into the space under the text: the gap of the grid. */
+    val TextOverhang = 14.dp
 }
 
 /*
@@ -68,7 +73,7 @@ internal fun PosterCard(
     val cover = if (size == null) Modifier.fillMaxWidth().aspectRatio(CardDimens.GridRatio) else Modifier.size(size)
     Column(modifier.then(width)) {
         Cover(title, imageUrl, onPlay, onMenu, playsOnTap, cover) { CardMarkView(mark) }
-        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth())
+        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth(), hangs = true)
     }
 }
 
@@ -96,7 +101,7 @@ internal fun WideCard(
                 }
             }
         }
-        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth())
+        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth(), hangs = true)
     }
 }
 
@@ -164,20 +169,27 @@ private fun CardText(
     titleWeight: FontWeight = FontWeight.Normal,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     topSpace: Int = 8,
+    /** Under a cover: the tap target is taller than the room the text takes. */
+    hangs: Boolean = false,
 ) {
     val spoken = phoneString(R.string.mobile_card_details, title)
     val menu = phoneString(R.string.mobile_card_menu)
     Column(
-        modifier.heightIn(min = CardDimens.TextHeight)
+        modifier
+            .then(
+                if (hangs) Modifier.tapOverhang(CardDimens.TextHeight, CardDimens.TextOverhang)
+                else Modifier.heightIn(min = CardDimens.TextHeight),
+            )
             .combinedClickable(onLongClickLabel = menu, onLongClick = onMenu, hapticFeedbackEnabled = true, onClick = onDetails)
             .semantics { contentDescription = spoken }
+            .then(if (hangs) Modifier.insideOverhang(CardDimens.TextOverhang) else Modifier)
             .padding(top = topSpace.dp),
         verticalArrangement = verticalArrangement,
     ) {
-        Text(title, fontSize = titleSize.sp, fontWeight = titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (subtitle != null) {
             Text(
-                subtitle, color = Phone.colors.muted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                subtitle, color = Phone.colors.muted, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 3.dp),
             )
         }

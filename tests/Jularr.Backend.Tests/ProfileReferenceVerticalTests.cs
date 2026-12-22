@@ -390,7 +390,8 @@ namespace Jularr.Backend.Tests
             private async Task RunBootstrapAsync(string sql, NpgsqlParameter[]? parameters = null)
             {
                 await using var conn = await _setup.OpenConnectionAsync();
-                await using var command = new NpgsqlCommand(sql, conn);
+                // Creating and dropping some 190 tables is mostly waiting for the disk, which a machine full of other runs makes slow.
+                await using var command = new NpgsqlCommand(sql, conn) { CommandTimeout = 120 };
                 if (parameters is not null)
                 {
                     command.Parameters.AddRange(parameters);

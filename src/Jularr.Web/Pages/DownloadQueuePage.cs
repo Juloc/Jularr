@@ -75,8 +75,7 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(Tabs(DownloadViews.Queue));
+        DownloadViews.Head(page, DownloadViews.Queue);
         if (_clients.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "downloads.no_clients", "downloads.no_clients_text")); return; }
 
         // the rows: static cells need no object per row; the clients are read once for the page
@@ -95,11 +94,11 @@ public sealed class DownloadQueuePage(BaseSessionBridge bridge, ReadDownloadClie
         };
 
         // pause all and resume all: two small forms of the page; the first button is the one main action, the rest stands in the "⋮" (UI-30)
-        foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);
         page.Add(new ActionBar(null, null, new Button("downloads.pause_all", ButtonKind.Primary) { FormId = "queue-pause", IconName = Ic.Pause },
             new Button("downloads.resume_all", ButtonKind.Quiet) { FormId = "queue-resume", IconName = DownloadViews.PlayIcon },
             new LinkButton(ImportFolderPage, "downloads.import_folder", ButtonKind.Quiet),
             new LinkButton(DownloadsPage.OldPage, "downloads.old_page", ButtonKind.Quiet)) { Pill = true, SelectionForm = selection.FormId, SelectionActions = selection.PillActions() });
         page.Add(table);
+        foreach (var form in PauseForms(DownloadViews.Queue, _client)) page.Add(form);   // last: an empty form in the stack would add a gap above the table
     }
 }

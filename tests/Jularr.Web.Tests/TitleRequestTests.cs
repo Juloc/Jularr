@@ -1,0 +1,62 @@
+using System.Net;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Web.Pages;
+
+namespace Jularr.Web.Tests;
+
+public sealed class TitleRequestTests
+{
+    [Fact]
+    public async Task APersonRequestsATitleTakesItBackAndTheRulesRefuseInWords()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        await db.ExecAsync("""
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (7101, 1, 'Example Film'), (7102, 1, 'Another Example Film'), (7103, 7, 'Example Game');
+            """);
+        Task<List<string>> Requests(long work) => db.ColumnAsync($"SELECT \"Id\" || ':' || \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\" WHERE \"WorkId\" = {work}");
+        const string page = "/calendar?week=1#c-7101";
+
+        var (status, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7101), member, TitleRequest.Fields(page));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal(page, location);
+        var made = Assert.Single(await Requests(7101)).Split(':');
+        Assert.Equal("1", made[1]);
+
+        // the undo of the hint posts no fields: the request and the page stand in its address
+        (status, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7101) + "?undo=" + made[0] + "&back=" + Uri.EscapeDataString(page), member);
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal(page, location);
+        Assert.EndsWith(":9", Assert.Single(await Requests(7101)));
+
+        // an address of another server is never followed
+        (_, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7101), member, TitleRequest.Fields("https://other.example.com/"));
+        Assert.Equal(MediaCards.DetailsHref(7101), location);
+
+        // a game needs a platform, which its details offer
+        (_, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7103), member, TitleRequest.Fields(page));
+        Assert.Equal(MediaCards.DetailsHref(7103), location);
+        Assert.Empty(await Requests(7103));
+
+        // the rules refuse: back to the page, nothing is requested
+        await db.ExecAsync("UPDATE \"RequestRules\" SET \"RequestLimit\" = 1");
+        (status, _, location) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(7102), member, TitleRequest.Fields(page));
+        Assert.Equal(HttpStatusCode.SeeOther, status);
+        Assert.Equal(page, location);
+        Assert.Empty(await Requests(7102));
+
+        (status, _, _) = await DownloadsPageTests.PostAsync(app, TitleRequest.Door(999999), member, TitleRequest.Fields(page));
+        Assert.Equal(HttpStatusCode.NotFound, status);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public void AnimeMangaAndLightNovelsHaveTheirOwnIcon()
+    {
+        string?[] icons = [MediaCards.KindIcon(MediaType.Series), MediaCards.KindIcon(MediaType.Series, MediaSubtype.Anime), MediaCards.KindIcon(MediaType.Book), MediaCards.KindIcon(MediaType.Book, MediaSubtype.Manga), MediaCards.KindIcon(MediaType.Book, MediaSubtype.LightNovel), MediaCards.KindIcon(MediaType.Movie)];
+        Assert.Equal(icons.Length, icons.Distinct().Count());
+    }
+}
