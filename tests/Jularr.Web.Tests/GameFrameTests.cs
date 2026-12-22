@@ -70,6 +70,35 @@ public sealed class GameFrameTests
     }
 
     [Fact]
+    public async Task OnlyTheFrameGetsTheWidePolicyAndTheSandbox()
+    {
+        await using var host = await Host.StartAsync();
+
+        var frame = await host.Client.GetAsync("/game-frame");
+        Assert.Equal(HttpStatusCode.OK, frame.StatusCode);
+        var policy = Assert.Single(frame.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("'unsafe-eval'", policy);
+        Assert.Contains("sandbox allow-scripts allow-pointer-lock", policy);
+        Assert.DoesNotContain("allow-same-origin", policy);
+        Assert.Contains("frame-ancestors 'self'", policy);
+        Assert.Equal("SAMEORIGIN", Assert.Single(frame.Headers.GetValues("X-Frame-Options")));
+        Assert.Equal("nosniff", Assert.Single(frame.Headers.GetValues("X-Content-Type-Options")));
+        Assert.False(frame.Headers.Contains("Set-Cookie"));
+
+        // a page, an address that does not exist, the emulator's files and the frame's own script
+        foreach (var path in new[] { "/setup", "/no-such-page", "/emulator/data/loader.js", "/emulator/no-such-file", "/game-frame.js", "/game-frame/x" })
+        {
+            var other = new HttpRequestMessage(HttpMethod.Get, path);
+            other.Headers.Accept.ParseAdd("text/html");
+            var response = await host.Client.SendAsync(other);
+            var theirs = string.Join(" ", response.Headers.GetValues("Content-Security-Policy"));
+            Assert.DoesNotContain("unsafe-eval", theirs);
+            Assert.DoesNotContain("sandbox", theirs);
+            Assert.DoesNotContain("wasm", theirs);
+        }
+    }
+
+    [Fact]
     public async Task EmulatorServesNothingOutsideItsFolder()
     {
         await using var host = await Host.StartAsync();
