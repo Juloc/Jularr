@@ -18381,53 +18381,13 @@
    "Skip section",
    "Abschnitt überspringen"
   ],
-  "tv.player_more": [
-   "More",
-   "Mehr"
-  ],
   "tv.player_settings": [
    "Settings",
    "Einstellungen"
   ],
   "tv.player_speed": [
-   "Playback speed",
+   "Speed",
    "Geschwindigkeit"
-  ],
-  "tv.player_speed_value": [
-   "Playback speed · {0}x",
-   "Geschwindigkeit · {0}x"
-  ],
-  "tv.player_scenes": [
-   "Scenes",
-   "Szenen"
-  ],
-  "tv.player_repeat_line": [
-   "Repeat current line",
-   "Aktuelle Zeile wiederholen"
-  ],
-  "tv.player_learn_line": [
-   "Learn current line",
-   "Aktuelle Zeile lernen"
-  ],
-  "tv.player_scene_seek_to": [
-   "Seek to {0}",
-   "Springe zu {0}"
-  ],
-  "tv.player_seek_hint": [
-   "Seek to {0} · OK to confirm · Back to cancel",
-   "Springe zu {0} · OK bestätigt · Zurück bricht ab"
-  ],
-  "tv.player_finished": [
-   "Episode finished",
-   "Folge beendet"
-  ],
-  "tv.player_finished_next": [
-   "Episode finished · Next: {0}",
-   "Folge beendet · Als Nächstes: {0}"
-  ],
-  "tv.player_track_unavailable": [
-   "Track unavailable on this device",
-   "Spur auf diesem Gerät nicht verfügbar"
   ],
   "tv.player_subtitles": [
    "Subtitles",
@@ -18441,17 +18401,9 @@
    "Off",
    "Aus"
   ],
-  "tv.player_default": [
-   "Default",
-   "Standard"
-  ],
   "tv.player_close": [
    "Close",
    "Schließen"
-  ],
-  "tv.player_scenes_down": [
-   "Scenes · press Down to select a timestamp",
-   "Szenen · drücke Runter, um eine Stelle zu wählen"
   ],
   "tv.settings_appearance": [
    "Appearance",
@@ -19441,10 +19393,6 @@
    "Continue",
    "Weiter"
   ],
-  "tv.chapters": [
-   "Chapters",
-   "Kapitel"
-  ],
   "tv.companion_title": [
    "Phone remote",
    "Handy-Fernbedienung"
@@ -19513,10 +19461,6 @@
    "Refresh",
    "Aktualisieren"
   ],
-  "tv.player_phone": [
-   "Phone",
-   "Handy"
-  ],
   "tv.credits_title": [
    "Cast & crew",
    "Mitwirkende"
@@ -19581,21 +19525,257 @@
    "Most watched",
    "Am häufigsten angesehen"
   ],
-  "tv.player_repeat_short": [
-   "Repeat line",
-   "Zeile wiederholen"
+  "tv.player_season": [
+   "Season {0}",
+   "Staffel {0}"
   ],
-  "tv.player_word_known": [
-   "Known",
-   "Bekannt"
+  "tv.player_episode": [
+   "Episode {0}",
+   "Folge {0}"
   ],
-  "tv.player_word_learning": [
-   "Learning",
-   "Am Lernen"
+  "tv.player_chapter": [
+   "Chapter {0}",
+   "Kapitel {0}"
   ],
-  "tv.player_open_on_phone": [
-   "Open on phone",
-   "Auf dem Handy öffnen"
+  "tv.player_chapter_of": [
+   "Chapter {0} of {1} · {2}",
+   "Kapitel {0} von {1} · {2}"
+  ],
+  "tv.player_chapters": [
+   "Chapters",
+   "Kapitel"
+  ],
+  "tv.player_previous": [
+   "Previous episode",
+   "Vorherige Folge"
+  ],
+  "tv.player_next": [
+   "Next episode",
+   "Nächste Folge"
+  ],
+  "tv.player_play": [
+   "Play",
+   "Abspielen"
+  ],
+  "tv.player_pause": [
+   "Pause",
+   "Pause"
+  ],
+  "tv.player_sync": [
+   "Audio sync",
+   "Ton synchronisieren"
+  ],
+  "tv.player_sync_hint": [
+   "Is the sound out of step with the picture?",
+   "Läuft der Ton nicht mit dem Bild?"
+  ],
+  "tv.player_sync_offset": [
+   "Shift",
+   "Verschieben"
+  ],
+  "tv.player_sync_tempo": [
+   "Match tempo",
+   "Tempo angleichen"
+  ],
+  "tv.player_sync_drift": [
+   "Does the sound drift further over time?",
+   "Ton wird mit der Zeit immer schiefer?"
+  ],
+  "tv.player_sync_two": [
+   "Match at two points",
+   "An zwei Stellen abgleichen"
+  ],
+  "tv.player_sync_assistant": [
+   "Assistant",
+   "Assistent"
+  ],
+  "tv.player_sync_remember": [
+   "Remember for this file",
+   "Für diese Datei merken"
+  ],
+  "tv.player_sync_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "tv.player_tempo_25_23": [
+   "25 → 23.976 frames",
+   "25 → 23,976 Bilder"
+  ],
+  "tv.player_tempo_23_25": [
+   "23.976 → 25 frames",
+   "23,976 → 25 Bilder"
+  ],
+  "tv.player_tempo_24_25": [
+   "24 → 25 frames",
+   "24 → 25 Bilder"
+  ],
+  "tv.player_tempo_25_24": [
+   "25 → 24 frames",
+   "25 → 24 Bilder"
+  ],
+  "tv.player_tempo_pal_to_film": [
+   "PAL sound on film picture",
+   "PAL-Ton auf Kino-Bild"
+  ],
+  "tv.player_tempo_film_to_pal": [
+   "Film sound on PAL picture",
+   "Kino-Ton auf PAL-Bild"
+  ],
+  "tv.player_tempo_custom": [
+   "Own value",
+   "Eigener Wert"
+  ],
+  "tv.player_tempo_steps": [
+   "0.1 % steps",
+   "0,1 % Schritte"
+  ],
+  "tv.player_two_step1": [
+   "Point 1: shift until the sound fits",
+   "Stelle 1: verschieben, bis der Ton passt"
+  ],
+  "tv.player_two_mark": [
+   "Keep this point",
+   "Diese Stelle merken"
+  ],
+  "tv.player_two_step2": [
+   "Point 2: much later, shift again",
+   "Stelle 2: deutlich später erneut verschieben"
+  ],
+  "tv.player_two_apply": [
+   "Match with point 1",
+   "Mit Stelle 1 abgleichen"
+  ],
+  "tv.player_two_restart": [
+   "Start over",
+   "Von vorn beginnen"
+  ],
+  "tv.player_two_too_close": [
+   "Go at least a minute away from point 1",
+   "Mindestens eine Minute von Stelle 1 entfernen"
+  ],
+  "tv.player_two_no_fit": [
+   "These two points do not fit together",
+   "Diese zwei Stellen passen nicht zusammen"
+  ],
+  "tv.player_subtitle_forced": [
+   "Foreign speech only",
+   "Nur fremde Sprache"
+  ],
+  "tv.player_subtitle_sdh": [
+   "For the hard of hearing",
+   "Für Hörgeschädigte"
+  ],
+  "tv.player_quality": [
+   "Picture quality",
+   "Bildqualität"
+  ],
+  "tv.player_quality_auto": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.player_quality_original": [
+   "Original",
+   "Original"
+  ],
+  "tv.player_quality_high": [
+   "High (1080p)",
+   "Hoch (1080p)"
+  ],
+  "tv.player_quality_saver": [
+   "Data saver (480p)",
+   "Sparsam (480p)"
+  ],
+  "tv.player_quality_value": [
+   "{0} · {1}p",
+   "{0} · {1}p"
+  ],
+  "tv.player_style": [
+   "Subtitle style",
+   "Untertitel-Stil"
+  ],
+  "tv.player_style_value": [
+   "{0}, {1}",
+   "{0}, {1}"
+  ],
+  "tv.player_style_size": [
+   "Size",
+   "Größe"
+  ],
+  "tv.player_style_color": [
+   "Colour",
+   "Farbe"
+  ],
+  "tv.player_size_small": [
+   "Small",
+   "Klein"
+  ],
+  "tv.player_size_medium": [
+   "Medium",
+   "Mittel"
+  ],
+  "tv.player_size_large": [
+   "Large",
+   "Groß"
+  ],
+  "tv.player_color_white": [
+   "White",
+   "Weiß"
+  ],
+  "tv.player_color_yellow": [
+   "Yellow",
+   "Gelb"
+  ],
+  "tv.player_skip_settings": [
+   "Intro and credits",
+   "Intro und Abspann"
+  ],
+  "tv.player_intro": [
+   "Intro",
+   "Intro"
+  ],
+  "tv.player_credits": [
+   "Credits",
+   "Abspann"
+  ],
+  "tv.player_skip_button": [
+   "Show button",
+   "Knopf zeigen"
+  ],
+  "tv.player_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "tv.player_format": [
+   "Picture format",
+   "Bildformat"
+  ],
+  "tv.player_format_fit": [
+   "Fit",
+   "Anpassen"
+  ],
+  "tv.player_format_zoom": [
+   "Zoom",
+   "Zoomen"
+  ],
+  "tv.player_format_stretch": [
+   "Stretch",
+   "Strecken"
+  ],
+  "tv.player_phone_remote": [
+   "Phone as remote",
+   "Handy als Fernbedienung"
+  ],
+  "tv.player_next_in": [
+   "Next episode in {0} s",
+   "Nächste Folge in {0} s"
+  ],
+  "tv.player_play_now": [
+   "Play now",
+   "Jetzt abspielen"
+  ],
+  "tv.player_watch_credits": [
+   "Watch credits",
+   "Abspann ansehen"
   ]
  }
 }
