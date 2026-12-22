@@ -87,7 +87,7 @@ The emulator runs in a frame of its own that holds nothing else, sandboxed witho
 
 What the frame needs:
 
-- Its own policy only on its own answer: `script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'` (the core stops without `unsafe-eval`), `worker-src blob:`, `connect-src 'self' blob: data:`, `style-src 'self' 'unsafe-inline'`, `frame-ancestors 'self'`. No page of Jularr gets any of this. If base cannot give one answer its own policy, base gets that part.
+- Its own policy only on its own answer: `script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'` (the core stops without `unsafe-eval`), `worker-src blob:`, `connect-src 'self' blob: data:`, `style-src 'self' 'unsafe-inline'`, `frame-ancestors 'self'` and whoever base lets frame the page (the hub). No page of Jularr gets any of this. If base cannot give one answer its own policy, base gets that part.
 - `Access-Control-Allow-Origin: *` on the files under `/emulator` (public files, nothing personal), because the frame has no origin.
 - `allow="gamepad; fullscreen; autoplay; screen-wake-lock"` for the frame, `EJS_disableDatabases`, `EJS_disableLocalStorage`, and `localStorage` taken off `window` before the loader runs (reading it throws there).
 - The page fetches the ROM and the save and hands them over by message; it takes a message only from its own frame and checks kind and size, because what comes back is foreign data. Nothing of a person stays in the browser, so the parking of saves in the old player goes with the old page. A save the server did not take must be kept by the page, under the person's id, until it is taken.
@@ -96,10 +96,17 @@ What the frame needs:
 | --- | --- | --- |
 | P1 | Saves hang on person, game, platform and ROM (B2) | no |
 | P2 | Several save states with name, picture and time, one automatic; earlier versions of the save memory; no silent overwrite (B3) | no |
-| P3 | `/emulator` and the frame on the new host, tried with the homebrew ROMs of the browser test | no |
+| P3 | `/emulator` and the frame on the new host, tried with generated test ROMs (built, see below) | no |
 | P4 | The play page, wide: picture, bar, saves, full screen | yes, approved |
 | P5 | The play page on a phone: own buttons per system, sideways, the pause sheet | yes, approved |
 | P6 | Controls: connected gamepad, keys shown and changed, button size | yes, approved |
+
+P3 as built: the new host serves `/emulator/**` (the old host's built folder, or the folder of the setting `JULARR_EMULATOR`), `/game-frame` with its script `/game-frame.js`, and the page's module `Assets/game-frame-host.js` (`createGameFrame`). No page uses them yet. The messages, each with a `kind`:
+
+- page to frame: `start` (ROM bytes, file name, core, language, save memory, volume), `pause`, `resume`, `save-state`, `load-state`, `restore-memory`, `volume`, `fast-forward`, `button-down`, `button-up`, `end`;
+- frame to page: `ready`, `started`, `memory` (the changed save memory), `state` (bytes and a small PNG), `paused` (after `end` with `ended`, once the last memory is out), `error` (a short code).
+
+The page takes a message only from its own frame and drops save memory over 16 MiB, states over 32 MiB (it packs them before they are stored) and pictures over 512 KiB.
 
 "Play" leads to the new page once P4 and P5 are there; the old page goes in the same branch.
 
