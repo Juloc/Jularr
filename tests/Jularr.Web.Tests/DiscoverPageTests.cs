@@ -147,7 +147,7 @@ public sealed class DiscoverPageTests
 
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&size=5", member);
         Assert.Contains("class=\"media-items\"", list);
-        Assert.Contains("href=\"/discover/filme?list=trend&amp;size=5\"", list);
+        Assert.Contains("href=\"/discover/filme?list=trend&amp;size=53\"", list);      // the step of before as the size of today
         Assert.Contains("name=\"list\" value=\"trend\"", list);
         Assert.Contains("name=\"view\" value=\"liste\"", list);
         await app.StopAsync();

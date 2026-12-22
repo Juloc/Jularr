@@ -152,31 +152,32 @@ a.row:hover > .chev { transform: translateX(3px); }
 .field.invalid .textarea:focus-visible { box-shadow: var(--field-error-focus); }
 .field.invalid .input:focus-visible { box-shadow: var(--field-error-focus); }
 
-/* ---- the slider (class "rng", kit.js keeps --p, the share in percent): the filled part is the colour (without the script the bar is the soft track); the knob is white with a soft shadow of the colour and a slight dent
- * in its centre; at rest and in use it looks the same, only a soft ring in the colour shows the focus on the knob ---- */
+/* ---- the slider (class "rng"): a groove (SET-IN) filled in the accent up to a white raised knob, the look of a range (FormRange). The part that is filled (--p) comes from the server as two classes (pt-5 po-7: 57 %), so it is right in the first picture;
+ * kit.js keeps it while the knob moves. The whole height of the knob can be pressed; the focus shows as a soft ring round the knob ---- */
+.pt-0 { --pt: 0; } .pt-1 { --pt: 1; } .pt-2 { --pt: 2; } .pt-3 { --pt: 3; } .pt-4 { --pt: 4; } .pt-5 { --pt: 5; } .pt-6 { --pt: 6; } .pt-7 { --pt: 7; } .pt-8 { --pt: 8; } .pt-9 { --pt: 9; } .pt-10 { --pt: 10; }     /* a whole percent as its tens and its ones (PercentClass) */
+.po-0 { --po: 0; } .po-1 { --po: 1; } .po-2 { --po: 2; } .po-3 { --po: 3; } .po-4 { --po: 4; } .po-5 { --po: 5; } .po-6 { --po: 6; } .po-7 { --po: 7; } .po-8 { --po: 8; } .po-9 { --po: 9; }
 .rng {
+  --p: calc((var(--pt, 0) * 10 + var(--po, 0)) * 1%);
+  --groove: linear-gradient(to right, var(--accent-fill) var(--p), transparent var(--p)), var(--set-in-fill-deep);
   -webkit-appearance: none;
   appearance: none;
   display: block;
   width: 100%;
-  height: 8px;
-  margin: var(--s2) 0 6px;
+  height: 24px;
+  margin: 4px 0 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  background: none;
   outline: none;
   cursor: pointer;
-  --p: 0%;
-  background: linear-gradient(90deg, var(--accent) var(--p), var(--accent-soft) var(--p));
-  transition: box-shadow 0.25s, background 0.25s, transform 0.25s var(--spring);
 }
-.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background-color: transparent;
-  background-image: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px);
-  box-shadow: var(--raised-neutral); transition: box-shadow 0.2s, transform 0.2s var(--spring); }
-.rng::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px); box-shadow: var(--raised-neutral); }
-.rng::-moz-range-track { background: transparent; }
-.rng:focus-visible::-webkit-slider-thumb, .rng:active::-webkit-slider-thumb { box-shadow: var(--raised-neutral), 0 0 0 6px var(--accent-soft); }
-.rng:focus-visible::-moz-range-thumb, .rng:active::-moz-range-thumb { box-shadow: var(--raised-neutral), 0 0 0 6px var(--accent-soft); }
+.rng:dir(rtl) { --groove: linear-gradient(to left, var(--accent-fill) var(--p), transparent var(--p)), var(--set-in-fill-deep); }
+.rng::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--groove); box-shadow: var(--set-in); }
+.rng::-moz-range-track { height: 10px; border-radius: 5px; background: var(--groove); box-shadow: var(--set-in); }
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--raised-line); transition: box-shadow 0.2s; }
+.rng::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--raised-line); transition: box-shadow 0.2s; }
+.rng:is(:focus-visible, :active)::-webkit-slider-thumb { box-shadow: var(--raised-line), 0 0 0 7px var(--accent-soft); }
+.rng:is(:focus-visible, :active)::-moz-range-thumb { box-shadow: var(--raised-line), 0 0 0 7px var(--accent-soft); }
 .rv { color: var(--accent-ink); font-weight: 600; line-height: 1.45; }
 
 /* ---- stepper: a soft track with round buttons and the number between; the number rolls ---- */

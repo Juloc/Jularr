@@ -32,13 +32,18 @@ public sealed class ValuesBox(params ValueLine[] lines) : IComponent
 /// </summary>
 public sealed class Facts(params (string KeyText, IComponent Value)[] facts) : IComponent
 {
+    /// <summary>The facts stand in two columns at every width, read row by row: on a phone the name over its value, on a wide screen beside it. For short values ("2026", "Japan"); the default is one column.</summary>
+    public bool TwoColumns { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Open(Tag.Dl); h.Class("facts"u8);
+        h.Open(Tag.Dl); h.Class("facts"u8); if (TwoColumns) h.Class("pairs"u8);
         foreach (var (k, v) in facts)
         {
+            if (TwoColumns) h.Open(Tag.Div);
             h.Open(Tag.Dt); h.T(k); h.Close(Tag.Dt);
             h.Open(Tag.Dd); v.Write(ref h); h.Close(Tag.Dd);
+            if (TwoColumns) h.Close(Tag.Div);
         }
         h.Close(Tag.Dl);
     }

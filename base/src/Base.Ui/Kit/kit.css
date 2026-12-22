@@ -628,6 +628,10 @@ html:has(.quick-sheet:target) { overflow: hidden; }
 .facts dt { color: var(--text-2); font-size: var(--text-s); }
 .facts dd { margin-bottom: var(--s2); }
 @media (min-width: 600px) { .facts { grid-template-columns: max-content minmax(0, 1fr); } .facts dt { font-size: inherit; } .facts dd { margin-bottom: 0; } }
+.facts.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); }     /* Facts.TwoColumns: a pair is one cell */
+.facts.pairs > div { display: flex; flex-wrap: wrap; align-content: start; gap: 0 var(--s3); min-width: 0; }     /* the name beside its value where both have room, else over it */
+.facts.pairs > div > dt { flex: 0 0 6rem; }
+.facts.pairs > div > dd { flex: 1 1 4rem; min-width: 0; margin: 0; }
 
 /* ---------- code shown to a person: recovery codes, a secret to type ---------- */
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); padding: var(--s3); border-radius: var(--r-m); background: var(--surface-2); font-family: var(--font-mono); font-size: var(--text-m); text-align: center; }
@@ -2214,7 +2218,13 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 /* ---------- Media.css: the parts of a media app (MediaCard, MediaRow, RankList, MediaHero). Material tokens and kit classes only; MediaKindBar is the kit's capsule and has no rules here. ---------- */
 
 /* the poster: to the card's edge at 2:3, a raised plate whose light edge lies OVER the picture (the pseudo element), so the material reads on the image as on every plate */
-.media-pic { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-card); background: var(--set-in-fill); color: var(--text-2); }
+.media-pic { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-card); background: var(--picture-wait); color: var(--text-2); }     /* the ground a picture stands on until it is there: a calm surface of the card, never white */
+.media-ground { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; }     /* the picture's own colour (ImageColor), over that ground */
+:is(.media-pic, .media-bg, .media-hero-poster) > img.coming { opacity: 0; }     /* MediaPicture.js: a picture that is still loading is kept unseen until it is whole ... */
+:is(.media-pic, .media-bg, .media-hero-poster) > img.fading { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
+b-picture { display: none; }
+@keyframes media-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { :is(.media-pic, .media-bg, .media-hero-poster) > img.fading { animation: none; } }
 .media-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }     /* out of the size of the cover: a picture of another proportion made its cover (and so the card) taller than the others */
 .media-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
 .media-pic.backdrop { aspect-ratio: 16 / 9; }
@@ -2254,22 +2264,23 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .selecting .media-pick { inset: 0; width: auto; height: auto; cursor: pointer; }     /* select mode: a tap anywhere on the card ticks or unticks it (above the cover link, the title link and the heart) */
 .selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
 .media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked card: an accent ring on the cover */
-/* the top corners of the cover: the availability mark at the top left, at the top right one column with the heart and under it the "..." menu (the same size, the kit's gap, so they never overlap) */
-.media-corner { position: absolute; z-index: 2; top: var(--s2); inset-inline: var(--s2) calc(var(--s2) + 34px); display: flex; align-items: flex-start; pointer-events: none; }
-.media-tools { position: absolute; z-index: 2; top: var(--s2); inset-inline-end: var(--s2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
+/* the keys on a cover (the heart, the "..." menu, play and plus) grow and shrink with it, as the sign does: their strip or layer is as wide as the cover, so 1cqi is 1 % of it.
+   The top corners of the cover: the availability mark at the top left, at the top right one column with the heart and under it the "..." menu (the same size, the kit's gap, so they never overlap) */
+.media-tools { --tool: clamp(22px, 14cqi + 9px, 40px); position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: clamp(var(--s1), 6%, var(--s3)); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
 .media-tools > * { margin: 0; pointer-events: auto; }
-.media-tools :is(.menu-wrap > summary, .media-heart > .btn):is(.btn, .icon-only):not(.top-act) { position: relative; width: 34px; height: 34px; min-width: 34px; min-height: 34px; padding: 0; border-radius: 50%; }     /* the heart and the menu key: the same round 34 px (a circle, not an egg), the hit area 44 px by the pseudo element */
+.media-tools :is(.menu-wrap > summary, .media-heart > .btn):is(.btn, .icon-only):not(.top-act) { position: relative; width: var(--tool); height: var(--tool); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }     /* the heart and the menu key: the same circle, the hit area larger by the pseudo element */
 .media-tools :is(.menu-wrap > summary, .media-heart > .btn)::before { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 .media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
-.media-tools .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
+.media-tools :is(.menu-wrap > summary, .media-heart > .btn) .icon { width: 52%; height: 52%; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
-/* the rank: the large number beside the picture */
-.media-rank { align-self: flex-end; flex: none; color: color-mix(in oklab, var(--accent) 55%, var(--surface)); text-shadow: 0 1px 0 color-mix(in oklab, var(--accent) 85%, var(--text)), 0 3px 0 color-mix(in oklab, var(--accent) 78%, var(--text)), 0 5px 0 color-mix(in oklab, var(--accent) 68%, var(--text)), 1px 9px 13px color-mix(in oklab, var(--accent) 28%, transparent); -webkit-text-stroke: 1px color-mix(in oklab, var(--accent) 40%, var(--surface)); font: 800 var(--text-xl)/1 var(--font-head); font-variant-numeric: tabular-nums; }
+/* the number of a top ten: a full digit in the accent with a light outline and one soft shadow. The outline is painted UNDER the fill (paint-order): the glyphs of the font are drawn from overlapping pieces, and an outline over them showed the strokes running into each other (the 4) */
+:is(.media-rank, .media-item-rank) { flex: none; color: var(--accent-fill); -webkit-text-stroke: 0.07em var(--rank-line); paint-order: stroke fill; stroke-linejoin: round; filter: drop-shadow(0 0.02em 0.03em var(--rank-shade)); font-family: var(--font-head); font-weight: 850; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.media-rank { align-self: flex-end; font-size: var(--text-xl); }
 
 /* the rhythm of a media page (the draft, 1280): a stack that holds media rows or a banner has no gap of its own and the parts set their spacing: 15 px between parts, 22 px from the banner to the title of a row (the head is 32 px high, the title 26), 27 px from a row to the next one (the card's shadow room is 10 px under the cards) */
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) { gap: 0; }
-:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > * + * { margin-top: var(--s3); }
+:is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > * + :not(:where(dialog, [popover], .quick-sheet, .side-panel, .sheet-scrim, .dd-scrim, .full-window, .dv-full, .toasts, .status-lines)) { margin-top: var(--s3); }     /* not what lies over the page (fixed): a margin moved an open sheet down and left a light strip above its veil */
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > :is(.hero-carousel, .media-row) + .media-row { margin-top: calc(var(--s4) + 2px); }
 :is(.stack, .stack.s, .stack.l):has(> :is(.media-row, .hero-carousel)) > .media-row + .media-row { margin-top: calc(var(--s5) - 2px); }
 
@@ -2301,15 +2312,15 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .media-rank-list > .media-card { align-items: center; }
 .media-rank-list .media-pic { flex: 0 0 calc(var(--media-w) / 2); border-radius: var(--r-m); }
 .media-rank-list .media-pic::after { border-radius: var(--r-m); }
-.media-rank-list .media-rank { align-self: center; min-width: 2ch; text-align: end; }
+.media-rank-list .media-rank { align-self: center; min-width: 1.25em; text-align: center; font-size: 2.5rem; }
 @media (min-width: 900px) { .media-ranks > .media-rank-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* the banner: the kit's card; with a picture it is the background behind the words, darkened by the kit's cover scrim, the words white on it in both schemes */
 .media-hero { position: relative; overflow: hidden; isolation: isolate; --glass-fill: color-mix(in oklab, var(--on-scrim) 14%, transparent); --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }     /* the glass of the pills and keys on a picture: white at 14 % with a ring at 24 %, and the lift: a light top edge, a shade at the bottom and a soft drop shadow (3D) */
 .media-hero h2 { font-weight: 700; letter-spacing: -0.025em; }     /* the banner title is bold in the draft (700; the kit's .h1 is a light 400 that is meant for page titles) */
 .media-hero.has-image :is(h2, p) { color: var(--on-scrim); }     /* the words only: the buttons keep their own colours */
-.media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; }
-.media-hero > .media-bg > img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; background: var(--picture-wait-dark); }     /* dark until the picture is there: the words on it are white */
+.media-hero > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
 .media-hero.has-image { display: flex; align-items: center; min-height: calc(var(--media-w) * 2); }
 .media-hero > .stack { flex: 1 1 auto; min-width: 0; }     /* the column is never wider than the banner (a long facts line made it grow, and the words were cut at the right) */     /* a banner with a picture has a height of its own (a multiple of the poster width, no new token): the picture is more than a strip behind the text */
 .media-hero.has-image::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--scrim-cover); }     /* a phone: the words fill the width, so the scrim lies under all of them */
@@ -2318,8 +2329,8 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
   .media-hero.has-image > .stack { max-width: 50%; }
   .media-hero.has-image::before { background: linear-gradient(to right, var(--scrim-cover), var(--scrim-cover) 40%, transparent 85%), linear-gradient(to right, var(--scrim-cover), transparent 70%); }     /* wide: two layers of the scrim darken the text side (almost black at the edge, as in the draft) and fade out, so the picture stays to be seen on the other side */
   .media-hero.has-image:dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover), var(--scrim-cover) 40%, transparent 85%), linear-gradient(to left, var(--scrim-cover), transparent 70%); }
-  .media-hero.has-image:not(.compact)::before { background: linear-gradient(to right, var(--scrim-cover), var(--scrim-cover) 50%, transparent), linear-gradient(to right, var(--scrim-cover), transparent 75%); }     /* a details head: two layers of the scrim under the text column (white words read on a bright picture), fading out to the picture side */
-  .media-hero.has-image:not(.compact):dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover), var(--scrim-cover) 50%, transparent), linear-gradient(to left, var(--scrim-cover), transparent 75%); }
+  .media-hero.has-image:not(.compact)::before { background: linear-gradient(to right, var(--scrim-cover), var(--scrim-cover) 70%, transparent), linear-gradient(to right, var(--scrim-cover), transparent 90%); }     /* a details head: two layers of the scrim under the text column (white words read on a bright picture), fading out to the picture side */
+  .media-hero.has-image:not(.compact):dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover), var(--scrim-cover) 70%, transparent), linear-gradient(to left, var(--scrim-cover), transparent 90%); }
 }
 
 /* a row with a picture (EpisodeCard, ContinueReading): the kit's list row, its lead the plate of the poster or the still, small */
@@ -2427,34 +2438,42 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .hero-s-59 { --hero-interval: 59s; }
 .hero-s-60 { --hero-interval: 60s; }
 
-/* the availability on a cover: the green dot ("in the library"), a round icon mark (downloading, requested, not there) and the large plus of a requestable title; all named for a screen reader. The two-part card: the cover is a plate and a link of its own, under it a pill (the kit's card) with the title and the kind line, the title the link to the details */
-/* the availability tag at the top left: a round 26 px (24 on a phone) tint of its tone like the kit's badges, its icon 13 px and a ring round it (the arc is how much is there; a searching one has a quarter that turns, a download's arrow bobs; none of it under reduced motion) */
-.media-corner > .media-mark { position: relative; flex: 0 1 auto; min-width: 26px; max-width: 100%; display: inline-flex; align-items: center; height: 26px; border-radius: var(--r-full); background: color-mix(in oklab, var(--tone) 14%, color-mix(in oklab, var(--surface) 70%, transparent)); backdrop-filter: blur(8px); color: color-mix(in oklab, var(--tone) 78%, var(--text)); box-shadow: var(--raised-tint); font: 600 var(--text-xs)/1 var(--font); white-space: nowrap; }     /* calmer and a little see-through; on hover the tag widens into a pill with its words */
-.media-mark.have { --tone: var(--ok); } .media-mark.partial { --tone: var(--warn); } .media-mark.busy { --tone: var(--accent-ink); } .media-mark.searching { --tone: var(--info); } .media-mark.asked { --tone: var(--text-2); }
-.media-mark-ic { position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 26px; }
-.media-mark-ic > .media-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; }
-.media-mark-ic > .media-ring > .media-ring-track { stroke: color-mix(in oklab, var(--tone) 18%, transparent); }
-.media-mark-ic > .media-ring > .media-ring-arc { stroke: currentColor; stroke-linecap: round; }
-.media-mark-ic > .icon { position: relative; width: 13px; height: 13px; stroke-width: 2.4; }
-.media-mark-words { min-width: 0; max-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: 0; transition: max-width 0.25s var(--ease), opacity 0.25s var(--ease), padding 0.25s var(--ease); }
-.media-card:is(:hover, :focus-within) .media-mark-words { max-width: 14rem; padding-inline-end: var(--s2); opacity: 1; }
-.media-mark.searching .media-ring { animation: media-spin 1s linear infinite; }
-.media-mark.busy .media-mark-ic > .icon { animation: media-bob 1.2s ease-in-out infinite; }
+/* the availability on a cover: a round sign at the top left that grows and shrinks with the cover (its strip is as wide as the cover, so 1cqi is 1 % of it): a fresh green disc with a tick (available), a warm disc with a ring as full as the title is there
+   (partly), the accent with an arrow and a ring (downloading), blue with a magnifier (searching), quiet with a clock (requested); on hover it widens into a pill with its words. A requestable title has the large plus in the middle instead */
+.media-corner { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: clamp(var(--s1), 6%, var(--s3)); pointer-events: none; }
+:is(.media-mark, .media-state).have { --tone: var(--have); --sign: var(--on-have); }
+:is(.media-mark, .media-state).partial { --tone: var(--partly); --sign: var(--on-partly); }
+:is(.media-mark, .media-state).busy { --sign: var(--accent-ink); }
+:is(.media-mark, .media-state).searching { --sign: var(--info); }
+.media-mark { --tone: var(--surface); --sign: var(--text-2); --mark: clamp(18px, 15cqi + 5px, 44px); display: flex; align-items: center; width: fit-content; max-width: calc(100% - 14cqi - 15px); height: var(--mark); border-radius: var(--r-full); background: var(--tone); color: var(--sign); box-shadow: var(--raised-small); font: 650 clamp(11px, 5cqi + 4px, 16px)/1 var(--font); white-space: nowrap; }
+.media-mark-ic { position: relative; flex: none; display: grid; place-items: center; width: var(--mark); height: var(--mark); }
+.media-mark-ic > .icon { width: 58%; height: 58%; stroke-width: 3; }
+.media-mark-ic > .media-ring + .icon { width: 46%; height: 46%; stroke-width: 2.8; }
+.media-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; }
+.media-ring-track { stroke: color-mix(in oklab, var(--sign) 26%, transparent); }
+.media-ring-arc { stroke: currentColor; stroke-linecap: round; }
+.partial > * > .media-ring { inset: 21%; width: 58%; height: 58%; stroke-width: 6.5; }     /* partly there: the ring alone is the sign, thick enough to be read at a small size */
+.media-mark-words { min-width: 0; max-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; opacity: 0; transition: max-width 0.25s var(--ease), opacity 0.25s var(--ease), padding 0.25s var(--ease); }
+.media-card:is(:hover, :focus-within) .media-mark-words { max-width: 14rem; padding-inline-end: 0.75em; opacity: 1; }
+.searching .media-ring { animation: media-spin 1s linear infinite; }
+.busy > * > .media-ring + .icon { animation: media-bob 1.2s ease-in-out infinite; }
 @keyframes media-spin { to { transform: rotate(360deg); } }
 @keyframes media-bob { 50% { translate: 0 1px; } }
-@media (prefers-reduced-motion: reduce) { .media-mark.searching .media-ring, .media-mark.busy .media-mark-ic > .icon { animation: none; } .media-mark-words { transition: none; } }
-@media (max-width: 599px) { .media-corner > .media-mark { height: 24px; min-width: 24px; } .media-mark-ic { width: 24px; height: 24px; } .media-mark-words { display: none; } }
-.media-pic > :is(.media-plus, .media-play) { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none; }     /* the key in the middle of the cover (play for a title that is there, plus for a requestable one): always on a phone, on hover with a mouse (see the heart's rule) */
-.media-play > span, .media-plus > span { display: grid; place-items: center; width: var(--s7); height: var(--s7); border-radius: 50%; background: color-mix(in oklab, var(--surface) 90%, transparent); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
-.media-play .icon { width: var(--s5); height: var(--s5); margin-inline-start: 2px; --icon-area: currentColor; }
-.media-plus .icon { width: var(--s5); height: var(--s5); }
-.media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
-@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
+@media (prefers-reduced-motion: reduce) { .searching .media-ring, .busy > * > .media-ring + .icon { animation: none; } .media-mark-words { transition: none; } }
+@media (max-width: 599px) { .media-mark-words { display: none; } }
+.media-pic > :is(.media-plus, .media-play) { position: absolute; inset: 0; z-index: 1; container-type: inline-size; display: grid; place-items: center; pointer-events: none; }     /* the key in the middle of the cover (play for a title that is there, plus for a requestable one): always on a phone, on hover with a mouse (see the heart's rule) */
+.media-play > span, .media-plus > span { display: grid; place-items: center; width: clamp(28px, 30cqi + 6px, 84px); aspect-ratio: 1; border-radius: 50%; background: color-mix(in oklab, var(--surface) 90%, transparent); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }
+.media-play .icon { width: 44%; height: 44%; margin-inline-start: 4%; --icon-area: currentColor; }
+.media-plus .icon { width: 46%; height: 46%; }
+.media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: 1.08; background: var(--accent); color: var(--on-accent); }     /* over the cover: the key grows and fills with the accent */
+@media (prefers-reduced-motion: reduce) { .media-play > span, .media-plus > span { transition: none; } .media-pic > form.media-cover:has(:focus-visible) ~ :is(.media-play, .media-plus) > span, .media-pic > .media-cover:is(:hover, :focus-visible) ~ :is(.media-play, .media-plus) > span { scale: none; } }
 .media-kind > :is(.media-yr, .media-genre, .media-langs, .media-lang) { flex: none; overflow: visible; }
 .media-kind > .media-genre { max-width: 56px; overflow: hidden; }     /* no wider than the steps above count on (an ellipsis for a long genre) */
 .media-kind > span:first-of-type { flex: 0 1 auto; min-width: 0; }     /* only a kind too long for the line alone ends in an ellipsis */
 .media-cover { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .media-cover:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.media-cover > .media-cover-key { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; }     /* CoverPost: the form lies where the link would, its button fills it without button chrome */
+.media-cover > .media-cover-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 
 /* the start page's banner (Compact, Poster, Rating, Facts): about two poster widths high, the title at its size in two lines, one facts line with the star first, the poster at the right turned a little and raised (at the top right on a phone, the words beside it) */
 .media-hero.compact.has-image { min-height: calc(var(--media-w) * 1.75); }
@@ -2462,16 +2481,20 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .media-facts { display: flex; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; white-space: nowrap; margin: 0; font: 600 var(--text-xs)/1.3 var(--font); }
 .media-rating { display: inline-flex; align-items: center; gap: var(--s1); }
 .media-rating .icon { width: 1.15em; height: 1.15em; color: var(--warn); --icon-area: currentColor; }
-.media-hero-poster { position: absolute; z-index: 0; top: var(--s2); inset-inline-end: var(--s3); width: calc(var(--media-w) * 0.75); aspect-ratio: 162 / 228; border-radius: var(--r-s); transform: rotate(5deg); box-shadow: var(--shadow-float); }
-.media-hero-poster > img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
+.media-hero-poster { position: absolute; z-index: 0; top: var(--s2); inset-inline-end: var(--s3); width: calc(var(--media-w) * 0.75); aspect-ratio: 162 / 228; border-radius: var(--r-s); transform: rotate(5deg); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
+.media-hero-poster > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
 .media-hero-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
 .media-hero.compact > .stack { position: relative; z-index: 1; }
-.media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: 66%; }
+.media-hero.compact > .stack > p:not(.media-facts) { margin: 0; max-width: 34rem; font-size: var(--text-s); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }     /* the description: two lines on a phone (three beside a poster), three on a wide banner */
+.media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 66%; }
+.media-hero.compact > .media-hero-poster ~ .stack > p:not(.media-facts) { -webkit-line-clamp: 3; }     /* a narrow column beside the poster, so one line more */
 @media (min-width: 900px) {
-  .media-hero.compact.has-image { min-height: calc(var(--media-w) * 2); }
+  .media-hero.compact.has-image { min-height: calc(var(--media-w) * 2); padding-block-start: var(--s5); }
+  .media-hero.compact > .stack > p:not(.media-facts) { font-size: var(--text-m); -webkit-line-clamp: 3; }
   .media-hero.compact h2 { font-size: var(--text-xxl); line-height: 1.1; -webkit-line-clamp: 2; }
   .media-hero-poster { top: 50%; inset-inline-end: 14%; width: calc(var(--media-w) * 1.2); transform: translateY(-50%) rotate(5deg); }
-  .media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: none; }
+  .media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p.media-facts { max-width: none; }
+  .media-hero.compact > .media-hero-poster ~ .stack > p:not(.media-facts) { max-width: 34rem; }
   .media-hero .stack .media-facts { font-size: var(--text-s); }
 }
 
@@ -2492,7 +2515,7 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
   .media-card:hover .media-plate > .media-pic { translate: 0 -3px; }
   .media-card:hover .media-plate > .media-pic > img { scale: 1.045; clip-path: inset(2.15% round calc(var(--r-card) / 1.045)); }
 }
-.media-tools .media-heart > .btn.icon-only:not(.top-act) { width: 30px; height: 30px; min-width: 30px; min-height: 30px; border: 0; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(10px); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); }     /* off: a glass circle, not a white key */
+.media-tools .media-heart > .btn.icon-only:not(.top-act) { border: 0; background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); backdrop-filter: blur(10px); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); }     /* off: a glass circle, not a white key */
 .media-tools .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }     /* on: the same glass circle with a filled heart in the favourite colour (no plate) */
 .media-heart [aria-pressed="true"] .icon { --icon-area: currentColor; }
 @media (min-width: 600px) {     /* from 600 px wide the heart, the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
@@ -2511,16 +2534,19 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
 .media-arrow[hidden] { display: none; }
 @media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
 
-/* the top ten in a row: the pair of a big digit (the accent's tint) and a full card; the digit stands at the start behind the card's lower part, the card takes 70 % of the pair; a pair is wider than a card, so fewer fit (a phone: 1.7 pairs) */
-.media-list:has(.ranked) { --cols: 1.7; }
+/* the top ten in a row: the pair of a very large digit and a full card. The digit is about three quarters as high as the cover and goes partly behind the card; its size follows the width of the pair (--pair), so it grows with the cards. A 10 gets a wider pair in a sideways row */
+.media-list:has(.ranked) { --cols: 1.7; --pair: calc((100cqw - var(--s3) * (var(--cols) - 1)) / var(--cols)); }
 @container (min-width: 481px) { .media-list:has(.ranked), .media-wrap > .media-list:has(.ranked) { --cols: 2.5; } }
 @container (min-width: 721px) { .media-list:has(.ranked), .media-wrap > .media-list:has(.ranked) { --cols: 3.5; } }
 @container (min-width: 941px) { .media-list:has(.ranked), .media-wrap > .media-list:has(.ranked) { --cols: 4.5; } }
 @container (min-width: 1151px) { .media-list:has(.ranked), .media-wrap > .media-list:has(.ranked) { --cols: 5; } }
 .media-list .media-card.ranked { display: block; }
-.media-list .ranked > .media-body { position: relative; z-index: 1; margin-inline-start: 30%; }
-.media-list .ranked > .media-rank { position: absolute; z-index: 0; inset-inline-start: 0; bottom: 0; font: 830 calc(var(--media-w) * 0.7)/0.8 var(--font-head); letter-spacing: -0.04em; }
-.media-list .ranked > .media-rank.two { font-size: calc(var(--media-w) * 0.5); }
+.media-list .ranked > .media-body { position: relative; z-index: 1; margin-inline-start: 36%; }
+.media-list .ranked > .media-rank { position: absolute; z-index: 0; inset-inline-start: 0; bottom: calc(var(--s2) * 2 + var(--s1) * 2 + 2.3rem + 0.045em); font-size: calc(var(--pair) * 1.04); line-height: 0.74; }     /* its foot stands on the foot of the cover, above the lower part of the card */
+.media-list .ranked > .media-rank.two { font-size: calc(var(--pair) * 0.62); letter-spacing: -0.09em; }     /* a grid has no wider place for a 10: smaller digits */
+.media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
+.media-scroll > .media-list .ranked:has(> .two) > .media-body { margin-inline-start: calc(var(--pair) * 0.66); }
+.media-scroll > .media-list .ranked > .media-rank.two { font-size: calc(var(--pair) * 0.9); }
 
 /* the list bar: one row on a wide bar (search pill, the tabs as one track, then the buttons); a narrow bar has two rows at most: the tabs (the track scrolls sideways), then the buttons, and no search field */
 .media-bar { container-type: inline-size; margin: 0; }
@@ -2549,30 +2575,35 @@ b-headlines:not([hidden]) { display: contents; }          /* the lines of a page
   .media-bar-tools { flex: 0 0 auto; margin-inline-start: auto; }     /* the search and the tabs at the left, the tools at the right edge: the free room falls between the two groups */
 }
 
-/* the view panel under the "View" button (not a dialog): two large keys (links, the current one raised) and the size slider of the bar's form with its small icon at the left and the large one at the right */
+/* the view panel under the "View" button (not a dialog): two large keys (links, the current one raised) and the kit's slider for the size, many small covers at its left and one large one at its right */
 .menu-wrap > .media-view-panel { display: grid; gap: var(--s3); width: min(300px, calc(100vw - var(--s6))); padding: var(--s3); }
 .media-view-keys { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1); padding: var(--s1); border-radius: var(--r-l); background: var(--set-in-fill); box-shadow: var(--set-in); }
 .media-view-key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s1); min-height: calc(var(--touch) * 1.6); border-radius: var(--r-m); color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); text-decoration: none; }
 .media-view-key .icon { width: 1.5rem; height: 1.5rem; }
 .media-view-key[aria-current="true"] { background: var(--key-fill); color: var(--accent-ink); box-shadow: var(--raised); }
 .media-view-head { margin: 0; font: 650 var(--text-s)/1.3 var(--font); }
-.media-view-size { display: flex; align-items: center; gap: var(--s2); color: var(--text-2); }
-.media-view-size > input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.media-view-size { display: flex; align-items: center; gap: var(--s3); color: var(--text-2); }
+.media-view-size > .rng { flex: 1 1 auto; min-width: 0; margin: 0; }
+.media-view-size > .icon { flex: none; }
 b-viewsize { display: contents; }
-.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider sends the form */
-.media-view-size > .media-view-small { width: 0.9rem; height: 0.9rem; }
+.media-view-panel [hidden] { display: none; }     /* with script the "Apply" button is hidden: the slider acts at once */
+.media-view-size > .media-view-small { width: 1rem; height: 1rem; }
 .media-view-size > .media-view-large { width: 1.5rem; height: 1.5rem; }
 
-/* the size of the cards (MediaRow.Size, ?size=N): a width by step, a multiple of the poster width, in place of the row's own columns; a top ten's pair is wider by its big digit */
-.media-size-1 { --card-w: calc(var(--media-w) * 0.6); }
-.media-size-2 { --card-w: calc(var(--media-w) * 0.8); }
-.media-size-3 { --card-w: var(--media-w); }
-.media-size-4 { --card-w: calc(var(--media-w) * 1.2); }
-.media-size-5 { --card-w: calc(var(--media-w) * 1.4); }
-.media-size-6 { --card-w: calc(var(--media-w) * 1.7); }
-.media-size-7 { --card-w: calc(var(--media-w) * 2.1); }
+/* the size of the cards and rows (MediaRow.Size, MediaItemList.Size): ONE number from 0 to 100. The server writes it as two classes (pt-5 po-7: 57), the slider of the view panel sets --media-size on the page and wins over it, live. From it come the width of a card (in place
+   of the row's own columns), the cover and the text of a list row. A sideways row has exactly that width; a grid ends at the right edge: the width is the least one, the cards of a line share the rest. A phone has its own range, from four covers beside each other to one */
+.sized { --size: var(--media-size, calc(var(--pt, 4) * 10 + var(--po, 0))); }
+.media-row.sized .media-list { --card-w: calc(var(--media-w) * (0.6 + var(--size) * 0.015)); }
+@container (max-width: 599px) {
+  .media-row.sized .media-scroll > .media-list { --card-w: calc(100cqw * (0.21 + var(--size) * 0.0058)); }
+  .media-row.sized .media-wrap > .media-list { --card-w: calc(100cqw * max(0.21, 0.152 + var(--size) * 0.00435)); }
+}
 .media-row.sized .media-list > li { flex: 0 0 var(--card-w); }
-.media-row.sized .media-list:has(.ranked) > li { flex-basis: calc(var(--card-w) * 1.36); }
+.media-row.sized .media-wrap > .media-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--card-w), 100%), 1fr)); }
+.media-row.sized .media-list:has(.ranked) { --pair: calc(var(--card-w) * 1.56); }     /* a pair of a top ten: the same card and the room of its digit */
+.media-row.sized .media-list:has(.ranked) > li { flex-basis: var(--pair); }
+.media-row.sized .media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
+.media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, minmax(min(var(--pair), 100%), 1fr)); }
 
 /* a phone (the bar's own width under 600 px, as in the draft): slimmer controls of 36 px with the hit area kept at 44 px by a pseudo element, and the rows of the bar close together */
 @container (max-width: 599px) {
@@ -2605,111 +2636,193 @@ b-viewsize { display: contents; }
 .shell-head > .top-slot:has(> .media-switch) { justify-content: flex-start; }
 .shell-head:has(> .top-slot > .media-switch) > .head-brand { flex: none; }
 .shell:not(.topbar, .in-desk) > .shell-body > .shell-head:not(.has-back):has(> .top-slot > .media-switch) > .head-brand { flex: none; }     /* as specific as the phone rule of TopBar.css (flex: 1 1 0) plus the :has, so it wins there too */     /* just the icon: the switch follows it at once (the brand had flex 1 and pushed the switch to the middle) */
-/* the back key of a details banner: a glass pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */
+/* the back key of a details banner: a white 3D pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */
 .media-hero-back { position: absolute; z-index: 2; top: var(--s2); inset-inline-start: var(--s2); }
 b-back { display: contents; }
-.media-hero > .media-hero-back a.btn.ghost { gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(10px); font-size: var(--text-s); font-weight: 500; }
+.media-hero > .media-hero-back a.btn.ghost { gap: var(--s1); height: calc(var(--s5) + var(--s1)); min-height: 0; padding-inline: var(--s2) var(--s3); border-radius: var(--r-full); background: var(--surface); color: var(--text); box-shadow: var(--raised); font-size: var(--text-s); font-weight: 500; }     /* the Look's white 3D key, no glass (owner, 22 Dec) */
 .card.media-hero.has-back { padding-block-start: calc(var(--s5) + var(--s2) * 3); }     /* the key (10 px from the top, 39 px high) and a gap: the words start below it */
-/* a details banner (not compact): wide, the poster stands at the LEFT, upright and large, the text column at the right; the facts are small glass pills, the progress block and the buttons stand inside the banner (the buttons glass keys, the main one the accent) */
+/* a details banner (not compact): wide, the poster stands at the LEFT, upright and large, the text column at the right; the facts are small white tags, the progress block and the buttons stand inside the banner (the buttons glass keys, the main one the accent) */
 .media-hero:not(.compact) > .media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: none; }
 @media (min-width: 600px) {
   .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: clamp(10.5rem, 18vw, 15rem) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
   .media-hero:not(.compact).has-image > .stack { max-width: none; }
+  .media-hero:not(.compact).has-image > .stack > p { max-width: 38rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
   .media-hero:not(.compact) > .media-hero-poster { position: static; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
 }
-.media-tags { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s1); margin: 0; }
-.media-tag { display: inline-flex; align-items: center; gap: var(--s1); height: calc(var(--s5) - var(--s1)); padding-inline: var(--s2); border-radius: var(--r-full); background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring); backdrop-filter: blur(10px); font: 500 var(--text-xs)/1 var(--font); white-space: nowrap; text-decoration: none; }
-a.media-tag:hover { background: color-mix(in oklab, var(--on-scrim) 22%, transparent); }
+.media-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin: 0; font: 550 var(--text-s)/1.35 var(--font); }     /* the facts of a details head: plain words in one line that wraps, a middle dot between them, no pills (owner, 22 Dec) */
+.media-hero.has-image .media-tags { color: var(--on-scrim); }
+.media-tag { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; white-space: nowrap; text-decoration: none; }
+.media-tag:has(+ .media-tag)::after { content: "\00b7"; margin-inline-end: 0.4em; opacity: 0.7; }     /* at the end of a fact, so a new line never begins with it */
+.media-tags > .media-tag + .media-state { margin-inline-start: var(--s3); }
+a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-tag .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
-.media-dot { flex: none; width: calc(var(--s1) * 2); height: calc(var(--s1) * 2); border-radius: 50%; background: var(--text-3); }
-.media-dot.ok { background: var(--ok); } .media-dot.accent { background: var(--accent); } .media-dot.warn { background: var(--warn); } .media-dot.info { background: var(--info); }
+.media-sign { flex: none; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; background: var(--text-3); color: var(--on-accent); box-shadow: inset 0 1px color-mix(in oklab, white 35%, transparent); }     /* a state is a sign with an icon, never a bare dot (owner, 21 Dec) */
+.media-tag .media-sign .icon { width: 0.8em; height: 0.8em; color: inherit; stroke-width: 3; }
+.media-sign.ok { background: var(--ok); } .media-sign.accent { background: var(--accent); } .media-sign.warn { background: var(--warn); } .media-sign.info { background: var(--info); }
 .media-hero-progress { display: grid; gap: var(--s1); max-width: 35rem; }
 .media-hero-progress > p { margin: 0; font-size: var(--text-s); }
 .media-hero-progress > p > b { font-weight: 650; }
 .media-hero-progress > p > span { margin-inline-start: var(--s2); color: color-mix(in oklab, var(--on-scrim) 78%, transparent); }
 .media-hero-progress .meter { height: 6px; margin: 0; background: var(--glass-fill); box-shadow: none; }
-.media-hero:not(.compact) .media-actions > .btn:not(.go) { background: var(--glass-fill); color: var(--on-scrim); box-shadow: inset 0 0 0 1px var(--glass-ring), var(--glass-lift); backdrop-filter: blur(14px); }
 /* a details banner on a phone: no poster, lower, the text with all its lines */
 @media (max-width: 599px) {
   .media-hero.has-image:not(.compact) { min-height: calc(var(--media-w) * 1.75); }
   .media-hero:not(.compact) h2 { font-size: var(--text-l); line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
   .media-hero:not(.compact) > .media-hero-poster { display: none; }
-  .media-hero:not(.compact) .media-actions { display: grid; grid-template-columns: 1fr 1fr; }     /* the main button over the full width, the others two to a row */
-  .media-hero:not(.compact) .media-actions > .btn.go { grid-column: 1 / -1; }
+  .media-hero:not(.compact) .media-actions { display: grid; grid-template-columns: 1fr 1fr; }     /* the main button over the full width, the others two to a row (a button that posts stands in its form) */
+  .media-hero:not(.compact) .media-actions > :is(:is(.btn.go, form:has(.btn.go)):first-child, :is(.btn.go, form:has(.btn.go)):first-child ~ :last-child:nth-child(even), :first-child:last-child) { grid-column: 1 / -1; }     /* and a last one that stands alone in its row: its words never run out of the key */
+  .media-hero:not(.compact) .media-actions .btn { width: 100%; min-width: 0; padding-inline: var(--s2); white-space: normal; line-height: 1.15; }
   .media-hero:not(.compact) .media-facts { flex-wrap: wrap; white-space: normal; }     /* every fact stays to be read: the line wraps instead of being cut */
+  .media-hero .media-text-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }     /* ShortOnPhone: four lines, "More" opens the rest */
+  .media-hero:has(.media-more[open]) .media-text-cut { display: block; -webkit-line-clamp: none; }
+  .media-hero .media-more { display: block; margin-block-start: calc(var(--s2) * -1); }
 }
+.media-more { display: none; }     /* wide: the whole text stands, no key */
+.media-more > summary { width: fit-content; min-height: var(--s6); display: flex; align-items: center; list-style: none; cursor: pointer; font: 650 var(--text-s)/1.3 var(--font); text-decoration: underline; text-underline-offset: 3px; }
+.media-more > summary::-webkit-details-marker { display: none; }
+.media-more[open] .more, .media-more:not([open]) .less { display: none; }
+.media-hero.has-image .media-more > summary { color: var(--on-scrim); }
 
-/* the episode tile (EpisodeGrid): 3 to a row wide, 2 from 600 px, 1 on a phone; the still at the left, the title on one line, the facts under it, the round tick key at the right; the current one has an accent outline, its words in the accent and a thin bar on the still */
-.episode-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+/* the episode tile (EpisodeGrid), decision 925: large pictures on a computer (four to six to a row), 2 to a row on a phone; under the picture the bar of a started one over its whole width, then number and title in full, length and date, two lines of what it is about. In a row (pic-side) the picture is 220 px and the bar stands in the column of the words. The columns follow the room of the grid (a container), not the window */
 .episode-wrap { container-type: inline-size; }
-@container (min-width: 560px) { .episode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (min-width: 840px) { .episode-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.episode-tile { position: relative; display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: var(--s1); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); }
-.episode-tile.current { box-shadow: inset 0 0 0 2px var(--accent), var(--raised); }
+.episode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }     /* a phone: 2 to a row */
+.episode-grid.pic-side { grid-template-columns: minmax(0, 1fr); }     /* List: ONE column at every width */
+.episode-grid.posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }     /* covers: 3 on a phone */
+.episode-grid > li { display: grid; min-width: 0; }     /* the tiles of ONE row are equally high; one long title does not stretch the others */
+.episode-tile { position: relative; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; padding: var(--s1); padding-block-end: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--raised); scroll-margin-top: calc(var(--head-h) + 4.5rem); }
+.episode-tile.current { box-shadow: inset 0 0 0 3px var(--accent), var(--raised); }
 .episode-tile.missing { opacity: 0.75; }
-.episode-tile > .media-pic { flex: 0 0 7rem; border-radius: var(--r-s); }
-.episode-tile > .media-pic::after { border-radius: var(--r-s); }
-.episode-bar { position: absolute; inset-inline: var(--s1); bottom: var(--s1); z-index: 1; overflow: hidden; border-radius: var(--r-full); }
+.episode-pic { position: relative; flex: none; }
+.episode-pic > .media-pic, .episode-pic > .media-pic::after { border-radius: var(--r-m); }
+.episode-tile.seen > .episode-pic > .media-pic > :is(img, .icon) { opacity: 0.55; }     /* seen is quiet: a dimmed picture and a small tick */
+.episode-tile.seen > .episode-text > strong { color: var(--text-2); }
+.episode-tick { position: absolute; z-index: 1; bottom: var(--s1); inset-inline-end: var(--s1); display: grid; place-items: center; width: 1.375rem; height: 1.375rem; border-radius: 50%; background: var(--surface); color: var(--ok); box-shadow: var(--raised); }
+.episode-tick .icon { width: 0.875rem; height: 0.875rem; stroke-width: 2.8; }
+.episode-bar { flex: none; }
 .episode-bar .meter-row { gap: 0; }
-.episode-bar .meter { height: var(--s1); margin: 0; border-radius: var(--r-full); background: color-mix(in oklab, var(--on-scrim) 30%, transparent); box-shadow: none; }
+.episode-bar .meter { height: 6px; margin: 0; border-radius: var(--r-full); }
 .episode-bar .mfill { border-radius: var(--r-full); }
-.episode-text { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; font-size: var(--text-xs); color: var(--text-2); }
-.episode-text > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font: 600 var(--text-s)/1.3 var(--font); }
+.episode-tile > .episode-bar { margin-block: calc(var(--s1) * -1 + 2px) 0; padding-inline: var(--s1); }
+.episode-text { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--s1); min-width: 0; padding-inline: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
+.episode-text > strong { overflow-wrap: anywhere; color: var(--text); font: 600 var(--text-s)/1.3 var(--font); }
 .episode-link { color: inherit; text-decoration: none; }
 .episode-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
 .episode-link:focus-visible { outline: none; }
 .episode-link:focus-visible::after { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.episode-here { color: var(--accent-ink); font-weight: 600; }
-.episode-seen { position: relative; z-index: 2; margin: 0; flex: none; }
-.episode-tick { display: grid; place-items: center; flex: none; width: var(--s6); height: var(--s6); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; background: var(--set-in-fill); box-shadow: var(--set-in); color: transparent; }
-.episode-tick[aria-pressed="true"], .episode-tick.mark { background: var(--accent-fill); box-shadow: var(--raised-accent); color: var(--on-accent); }
-.episode-tick .icon { width: 1.1rem; height: 1.1rem; stroke-width: 2.4; }
-.episode-tick[aria-pressed="false"] .icon { opacity: 0; }     /* an unseen tile has the empty round key, no faint tick */
+.episode-facts > * { display: inline-block; }     /* a date is never broken */
+.episode-facts > :not(:first-child)::before { content: "\00b7"; margin-inline: 0.4em; color: var(--text-3); font-weight: 400; }
+.episode-here { color: var(--accent-ink); font-weight: 650; }
+.episode-about { margin: 0; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.episode-more { display: none; }
+.episode-keys { position: absolute; z-index: 2; top: calc(var(--s1) * 2); inset-inline-end: calc(var(--s1) * 2); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); }
+.episode-keys > form { display: contents; }
+@media (hover: hover) and (min-width: 600px) {
+  .episode-keys { opacity: 0; transition: opacity 0.15s; }     /* a computer: the labelled keys come with the pointer or the keyboard, nothing empty stands there otherwise */
+  .episode-tile:is(:hover, :focus-within) > .episode-keys, .episode-tile:is(:hover, :focus-within) > b-swap > .episode-keys { opacity: 1; }
+}
+/* the link stretched over the tile lies under the keys, and inside its row the text stays below it */
+@container (min-width: 560px) {
+  .episode-grid.pic-top { grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: var(--s3); }     /* 250 to 330 px: four to five at 1440, five to six at 1920 */
+  .episode-grid.posters { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: var(--s3); }
+  .episode-grid .episode-text > strong { font-size: var(--text-m); }
+  .episode-grid .episode-text { font-size: var(--text-s); }
+  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; gap: var(--s4); padding: var(--s2); }
+  .episode-grid.pic-side .episode-pic { width: 13.75rem; }
+  .episode-grid.pic-side .episode-text { padding-inline-end: 7.5rem; }     /* room at the end for the keys, so they never stand on the words */
+  .episode-grid.pic-side .episode-about { -webkit-line-clamp: 3; max-width: 60rem; }
+  .episode-grid.pic-side .episode-keys { top: 50%; inset-inline-end: var(--s3); translate: 0 -50%; align-items: stretch; }
+}
+@container (max-width: 559.9px) {
+  .episode-about, .episode-date { display: none; }     /* a phone: number, title and length; the rest stands on the episode's sheet */
+  .episode-text > strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .episode-grid.pic-side .episode-tile { flex-direction: row; align-items: center; padding-block-end: var(--s1); }
+  .episode-grid.pic-side .episode-pic { width: 7rem; }
+}
+/* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
+@media (hover: none), (max-width: 599px) {
+  .episode-tile:has(.episode-more) :is(.episode-keys) { display: none; }
+  .episode-tile:not(:has(.episode-more)) .episode-keys { position: relative; top: auto; inset-inline-end: auto; flex-flow: row wrap; align-items: center; padding-inline: var(--s1); }
+  .episode-text:has(.episode-more) { z-index: 2; padding-inline-end: var(--s6); }
+  .episode-more { position: absolute; inset: 0; display: grid; justify-content: end; align-content: start; color: var(--text-3); border-radius: var(--r-s); }
+  .episode-more .icon { width: 1.25rem; height: 1.25rem; }
+  .episode-more:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+}
+/* the head over a long list: the season at the left, the view at the right, in view while the list scrolls under it */
+.episode-head { position: sticky; top: calc(var(--head-h) + env(safe-area-inset-top, 0px)); z-index: 12; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block: var(--s2); background: var(--bg); }
+.episode-choice { display: grid; gap: var(--s2); flex: 1 1 0; min-width: 0; }
+.episode-head > .capsule { flex: none; width: auto; min-width: 0; margin: 0; }
+@media (min-width: 900px) { .episode-head { top: 0; } }
+@media (max-width: 599px) { .episode-choice { flex-basis: 100%; } .episode-head > .capsule { width: 100%; } .episode-head > .capsule > .capsule-item { flex: 1 1 0; } }
 
-/* the list view (MediaItem, MediaItemList): every title its own plate; the cover (72 px, 56 on a phone), the main column and the actions; the title link is stretched over the plate, the controls stand above it */
-.media-items { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
-.media-item { position: relative; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; grid-template-areas: "cover main acts"; align-items: start; gap: var(--s3); padding: var(--s2); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
-.media-item.ranked { grid-template-columns: auto 72px minmax(0, 1fr) auto; grid-template-areas: "rank cover main acts"; }
-.media-item-rank { grid-area: rank; align-self: center; min-width: 1.15em; color: color-mix(in oklab, var(--accent) 55%, var(--surface)); text-shadow: 0 1px 0 color-mix(in oklab, var(--accent) 85%, var(--text)), 0 3px 0 color-mix(in oklab, var(--accent) 78%, var(--text)), 0 5px 0 color-mix(in oklab, var(--accent) 68%, var(--text)), 1px 9px 13px color-mix(in oklab, var(--accent) 28%, transparent); -webkit-text-stroke: 1px color-mix(in oklab, var(--accent) 40%, var(--surface)); font: 830 2.25rem/1 var(--font-head); letter-spacing: -0.04em; text-align: center; font-variant-numeric: tabular-nums; }
+/* the list view (MediaItem, MediaItemList): every title its own plate. The cover, the words, and at the right columns that are as wide in every row (availability, flags, round keys), so the rows line up; a narrow list (a phone) puts the availability and the flags under
+   the facts and the keys one above the other. The title link is stretched over the plate, the controls stand above it. The cover and the text follow the size of the list (--size) */
+.media-items { container: media-items / inline-size; display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.media-item { --size: var(--media-size, 40); --key: 36px; --item-cover: calc(34px + var(--size) * 0.55px); position: relative; display: grid; grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "cover main acts" "cover side acts"; grid-template-rows: auto 1fr; gap: var(--s1) var(--s3); align-items: start; padding: var(--s2); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
+.sized .media-item { --size: inherit; }
+.media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "rank cover main acts" "rank cover side acts"; }
+.media-item-rank { grid-area: rank; align-self: center; min-width: 1.25em; font-size: 2.5rem; text-align: center; }
 .media-item-cover { grid-area: cover; }
-.media-item-cover > .media-pic { aspect-ratio: 2 / 3; border-radius: var(--r-m); box-shadow: var(--raised); }
-.media-item-cover > .media-pic::after { border-radius: var(--r-m); }
-.media-item-main { grid-area: main; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
-.media-item-title { margin: 0; font: 600 var(--text-m)/1.3 var(--font); }
-.media-item-meta { display: flex; align-items: center; gap: var(--s2); margin: 0; min-width: 0; color: var(--text-2); font-size: var(--text-s); }
-.media-item-info { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.media-item-rating { display: inline-flex; align-items: center; gap: var(--s1); flex: none; }
-.media-item-rating .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
-.media-item-text { margin: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.media-item-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
-.media-item-tag { display: inline-flex; align-items: center; height: 26px; padding-inline: var(--s2); border-radius: var(--r-full); background: var(--surface-2); color: var(--text-2); box-shadow: var(--set-in); font: 500 var(--text-xs)/1 var(--font); }
-.media-state { --tone: var(--text-2); display: inline-flex; align-items: center; gap: var(--s1); height: 26px; padding-inline: 3px var(--s2); border-radius: var(--r-full); background: color-mix(in oklab, var(--tone) 12%, var(--surface)); color: color-mix(in oklab, var(--tone) 75%, var(--text)); font: 600 var(--text-xs)/1 var(--font); }
-.media-state.have { --tone: var(--ok); } .media-state.partial { --tone: var(--warn); } .media-state.busy { --tone: var(--accent-ink); } .media-state.searching { --tone: var(--info); } .media-state.askable { --tone: var(--accent-ink); } .media-state.gone { --tone: var(--text-3); }
-.media-state-ic { position: relative; display: grid; place-items: center; width: 20px; height: 20px; }
-.media-state-ic > .media-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; }
-.media-state-ic > .media-ring > .media-ring-track { stroke: color-mix(in oklab, var(--tone) 18%, transparent); }
-.media-state-ic > .media-ring > .media-ring-arc { stroke: currentColor; stroke-linecap: round; }
-.media-state-ic .icon { position: relative; width: 11px; height: 11px; stroke-width: 2.6; }
-.media-state.searching .media-ring { animation: media-spin 1s linear infinite; }
-.media-state.busy .icon { animation: media-bob 1.2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .media-state.searching .media-ring, .media-state.busy .icon { animation: none; } }
-.media-item-prog { display: flex; align-items: center; gap: var(--s2); min-width: 0; color: var(--text-2); font-size: var(--text-xs); }
-.media-item-prog > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.media-item-prog .meter-row { order: -1; flex: 0 0 min(280px, 50%); }     /* the bar first, on a line of its own, at most 280 px, the words after it: neither the tags above nor the words move it */
+.media-item-cover > .media-pic { aspect-ratio: 2 / 3; border-radius: min(calc(var(--r-card) - var(--s2)), calc(var(--item-cover) * 0.2)); box-shadow: var(--raised); }     /* concentric with the plate; a small cover has a smaller corner */
+.media-item-cover > .media-pic::after { border-radius: inherit; }
+.media-item-main { grid-area: main; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.media-item-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 calc(var(--text-m) * (0.92 + var(--size) * 0.002))/1.3 var(--font); }
+.media-item-meta { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr); align-items: center; margin: 0; min-width: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.4; white-space: nowrap; }     /* the kind, year and genre get their room first, then the rating; the other facts get what is left */
+.media-item-info { display: block; grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }     /* a block, not a flex box: only so a long genre ends in "…" (the rating beside it keeps its width) */
+.media-item-info > .media-kindic { margin-inline-end: var(--s1); vertical-align: -0.16em; }
+.media-item-info > .media-kindic .icon { width: 1.15em; height: 1.15em; }
+.media-item-rating { display: inline-flex; grid-column: 2; align-items: center; gap: 0.2em; margin-inline-start: 0.25em; }
+.media-item-rating .icon { width: 1em; height: 1em; color: var(--partly); --icon-area: currentColor; }
+.media-item-facts { display: flex; grid-column: 3; flex-wrap: wrap; min-width: 0; height: 1lh; overflow: hidden; }     /* a fact that has no room falls to the unseen second line, whole (the empty first box keeps the first line, so also the first fact can fall) */
+.media-item-facts::before { content: ""; height: 1lh; }
+.media-item-facts > span { flex: none; margin-inline-start: 0.25em; }
+.media-item-text { display: none; margin: 0; color: var(--text-2); font-size: var(--text-s); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.media-item-prog { display: flex; align-items: center; gap: var(--s2); min-width: 0; margin-block-start: 4px; color: var(--text-2); font-size: var(--text-xs); line-height: 1.3; }
+.media-item-prog > span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media-item-prog > .meter-row { flex: 0 0 min(200px, 38%); }
 .media-item-prog .meter { height: 4px; margin: 0; border-radius: var(--r-full); box-shadow: none; }
 .media-item-prog .mfill { border-radius: var(--r-full); background: var(--accent); background-image: none; box-shadow: none; }
-.media-item-acts { grid-area: acts; position: relative; z-index: 2; display: flex; align-items: center; align-self: center; gap: var(--s2); }
-.media-item-acts .media-heart { margin: 0; }
-.media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-2); }
-.media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); }
-@media (max-width: 599px) {
-  .media-item { grid-template-columns: 56px minmax(0, 1fr) auto; gap: var(--s2); }     /* a phone: no words of the text, the keys stay at the right, one above the other */
-  .media-item.ranked { grid-template-columns: auto 56px minmax(0, 1fr) auto; }
-  .media-item-text { display: none; }
-  .media-item-prog .meter-row { flex-basis: 35%; }     /* a short bar, so "S1 · F1 · noch 11 Min." fits beside it */
-  .media-item-acts { flex-direction: column; gap: var(--s1); }
-  .media-item-acts .btn.go:not(.top-act) { width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; font-size: 0; gap: 0; }     /* the main key is a circle with its icon (its word stays for a screen reader) */
+.media-item-side { grid-area: side; display: flex; align-items: center; gap: var(--s3); min-width: 0; min-height: 24px; }
+.media-item-side:empty { min-height: 0; }
+.media-item-langs { display: inline-flex; }
+.media-state { --tone: transparent; --sign: var(--text-2); display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; height: 24px; padding-inline: 4px 8px; border-radius: var(--r-full); background: var(--tone); color: var(--sign); box-shadow: var(--raised-small); font: 650 var(--text-xs)/1 var(--font); white-space: nowrap; }
+.media-state:is(.busy, .searching, .asked, .askable, .gone) { padding-inline-start: 0; box-shadow: none; }     /* only what is there is a plate of colour; what is on its way or not there is quiet words with its sign */
+.media-state:is(.askable, .gone) { color: var(--text-3); }
+.media-state-ic { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.media-state-ic > .icon { width: 13px; height: 13px; stroke-width: 3; }
+.media-state-ic > .media-ring + .icon { width: 9px; height: 9px; }
+.media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 7; }
+.media-item-acts { grid-area: acts; position: relative; z-index: 2; display: grid; grid-auto-rows: var(--key); gap: var(--s1); align-self: center; justify-items: center; pointer-events: none; }
+.media-item-acts > * { margin: 0; pointer-events: auto; }
+.media-item-gap { display: none; }
+.media-item-acts :is(.btn, summary).icon-only:not(.top-act) { width: var(--key); height: var(--key); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }     /* one size for every key */
+.media-item-acts .btn.icon-only .icon { width: 46%; height: 46%; }
+.media-item-acts .btn.go.icon-only:not(.top-act) { background: var(--btn-fill); box-shadow: var(--raised-line); color: var(--accent-ink); --icon-area: currentColor; transition: background var(--dur) var(--ease), color var(--dur) var(--ease); }     /* calm at rest: the key of every row in the full accent was a wall of buttons; the row under the pointer has it */
+.media-item:is(:hover, :focus-within) .media-item-acts .btn.go.icon-only:not(.top-act) { background: var(--accent-fill); box-shadow: var(--raised-accent-small); color: var(--on-accent); }
+.media-item-acts .media-heart > .btn.icon-only:not(.top-act) { background: none; box-shadow: none; color: var(--text-3); }
+.media-item-acts .media-heart > .btn.icon-only:not(.top-act):hover { background: var(--accent-soft); }
+.media-item-acts .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: var(--cat-3); }
+.media-item:is(:hover, :focus-within, .selecting) .media-pick > input { opacity: 1; }
+.media-item:has(.media-pick > input:checked) { box-shadow: var(--raised), 0 0 0 3px var(--accent); }     /* a ticked row: an accent ring, as a ticked card has */
+@container media-items (min-width: 640px) {     /* a wide list: one line of columns; the availability and the flags one above the other until there is room for both beside each other */
+  .media-item { --key: 40px; --item-cover: calc(36px + var(--size) * 0.9px); grid-template-columns: var(--item-cover) minmax(0, 1fr) 9rem auto; grid-template-areas: "cover main side acts"; grid-template-rows: auto; gap: var(--s4); padding-inline-end: var(--s4); }
+  .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) 9rem auto; grid-template-areas: "rank cover main side acts"; }
+  .media-item > :is(.media-item-main, .media-item-side) { align-self: center; }
+  .media-item-main { gap: var(--s1); }
+  .media-item-text { display: -webkit-box; }
+  .media-item-side { display: grid; grid-template-columns: 9rem; justify-items: start; gap: var(--s2); }
+  .media-state { height: 26px; }
+  .media-item-acts { grid-auto-flow: column; grid-auto-columns: var(--key); gap: var(--s2); }
+  .media-item-gap { display: block; }
+  .media-items:not(:has(.media-item-side > *)) .media-item-side, .media-items:not(:has(.media-item-acts > :not(.media-item-gap))) .media-item-acts { display: none; }
 }
+@container media-items (min-width: 900px) {
+  .media-item { grid-template-columns: var(--item-cover) minmax(0, 1fr) 14rem auto; }
+  .media-item.ranked { grid-template-columns: auto var(--item-cover) minmax(0, 1fr) 14rem auto; }
+  .media-item-side { grid-template-columns: 9rem 4rem; align-items: center; gap: var(--s2); }
+  .media-item-side > .media-state { grid-column: 1; }
+  .media-item-side > .media-item-langs { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 1400px) { .media-item-text { -webkit-line-clamp: 2; } }     /* a wide row has room for more of the description */
 /* ---- part: Components/Learn/Learn.css ---- */
 /* ---------- Learn.css: the learning card and its rating buttons (lifted from Kata's LearnPage.css): sizes and layout only, colours come from the tokens (COLOR-01) ---------- */
 .learn { max-width: 640px; width: 100%; margin-inline: auto; }
@@ -3636,31 +3749,32 @@ a.row:hover > .chev { transform: translateX(3px); }
 .field.invalid .textarea:focus-visible { box-shadow: var(--field-error-focus); }
 .field.invalid .input:focus-visible { box-shadow: var(--field-error-focus); }
 
-/* ---- the slider (class "rng", kit.js keeps --p, the share in percent): the filled part is the colour (without the script the bar is the soft track); the knob is white with a soft shadow of the colour and a slight dent
- * in its centre; at rest and in use it looks the same, only a soft ring in the colour shows the focus on the knob ---- */
+/* ---- the slider (class "rng"): a groove (SET-IN) filled in the accent up to a white raised knob, the look of a range (FormRange). The part that is filled (--p) comes from the server as two classes (pt-5 po-7: 57 %), so it is right in the first picture;
+ * kit.js keeps it while the knob moves. The whole height of the knob can be pressed; the focus shows as a soft ring round the knob ---- */
+.pt-0 { --pt: 0; } .pt-1 { --pt: 1; } .pt-2 { --pt: 2; } .pt-3 { --pt: 3; } .pt-4 { --pt: 4; } .pt-5 { --pt: 5; } .pt-6 { --pt: 6; } .pt-7 { --pt: 7; } .pt-8 { --pt: 8; } .pt-9 { --pt: 9; } .pt-10 { --pt: 10; }     /* a whole percent as its tens and its ones (PercentClass) */
+.po-0 { --po: 0; } .po-1 { --po: 1; } .po-2 { --po: 2; } .po-3 { --po: 3; } .po-4 { --po: 4; } .po-5 { --po: 5; } .po-6 { --po: 6; } .po-7 { --po: 7; } .po-8 { --po: 8; } .po-9 { --po: 9; }
 .rng {
+  --p: calc((var(--pt, 0) * 10 + var(--po, 0)) * 1%);
+  --groove: linear-gradient(to right, var(--accent-fill) var(--p), transparent var(--p)), var(--set-in-fill-deep);
   -webkit-appearance: none;
   appearance: none;
   display: block;
   width: 100%;
-  height: 8px;
-  margin: var(--s2) 0 6px;
+  height: 24px;
+  margin: 4px 0 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  background: none;
   outline: none;
   cursor: pointer;
-  --p: 0%;
-  background: linear-gradient(90deg, var(--accent) var(--p), var(--accent-soft) var(--p));
-  transition: box-shadow 0.25s, background 0.25s, transform 0.25s var(--spring);
 }
-.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background-color: transparent;
-  background-image: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px);
-  box-shadow: var(--raised-neutral); transition: box-shadow 0.2s, transform 0.2s var(--spring); }
-.rng::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 46%, oklch(0.95 0.003 0) 0 3px, oklch(0.975 0 0) 4.5px, oklch(1 0 0) 6.5px); box-shadow: var(--raised-neutral); }
-.rng::-moz-range-track { background: transparent; }
-.rng:focus-visible::-webkit-slider-thumb, .rng:active::-webkit-slider-thumb { box-shadow: var(--raised-neutral), 0 0 0 6px var(--accent-soft); }
-.rng:focus-visible::-moz-range-thumb, .rng:active::-moz-range-thumb { box-shadow: var(--raised-neutral), 0 0 0 6px var(--accent-soft); }
+.rng:dir(rtl) { --groove: linear-gradient(to left, var(--accent-fill) var(--p), transparent var(--p)), var(--set-in-fill-deep); }
+.rng::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--groove); box-shadow: var(--set-in); }
+.rng::-moz-range-track { height: 10px; border-radius: 5px; background: var(--groove); box-shadow: var(--set-in); }
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--raised-line); transition: box-shadow 0.2s; }
+.rng::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--slider-knob); box-shadow: var(--raised-line); transition: box-shadow 0.2s; }
+.rng:is(:focus-visible, :active)::-webkit-slider-thumb { box-shadow: var(--raised-line), 0 0 0 7px var(--accent-soft); }
+.rng:is(:focus-visible, :active)::-moz-range-thumb { box-shadow: var(--raised-line), 0 0 0 7px var(--accent-soft); }
 .rv { color: var(--accent-ink); font-weight: 600; line-height: 1.45; }
 
 /* ---- stepper: a soft track with round buttons and the number between; the number rolls ---- */
@@ -5983,18 +6097,17 @@ a.gal-item:hover .gal-cap { text-decoration: underline; }
 .dv { --dv-z: 100; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 b-doc { display: contents; }
 
-/* what only the script can use is not shown until the element says it is ready */
-.dv-js { display: none; }
-b-doc[ready] .dv-js { display: inline-flex; align-items: center; }
+/* what only script can use stands there from the first paint, and not at all without script: nothing changes once the page is there */
+@media (scripting: none) { b-doc .dv-js { display: none; } }
 
 .dv-inline { container-type: inline-size; }
 .dv-bar { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: 2px; padding: 6px var(--s2); border-bottom: 1px solid color-mix(in srgb, var(--text-3) 20%, transparent); }
 .dv-zoom, .dv-page { font-size: var(--text-s); font-variant-numeric: tabular-nums; padding-inline: 6px; white-space: nowrap; }
-.dv-zoomctl { gap: 2px; }
+.dv-zoomctl { display: inline-flex; align-items: center; gap: 2px; }
 
 .dv-pages { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); max-height: 70vh; overflow: auto; background: var(--field); touch-action: pan-x pan-y; }
-.dv-img { display: block; flex: none; max-width: 100%; width: auto; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
-/* with script: fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
+.dv-img { display: block; flex: none; max-width: 100%; height: auto; margin-inline: auto; background: var(--surface); box-shadow: var(--raised-small, none); }
+/* the width attribute gives a page its room before the picture is there; with script the size at 100 % is the same. Fit is the page's own pixel width (--dv-w, set by DocView.js) or the box when that is narrower; zoom multiplies it, so a page is never blown up beyond its pixels unless the person zooms in */
 b-doc[ready] .dv-img { max-width: none; width: calc(min(100%, var(--dv-w, 100%)) * var(--dv-z) / 100); }
 
 .dv-full { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; background: var(--bg); --dv-z: 100; }
@@ -6456,7 +6569,7 @@ b-sortable { display: block; }
 .trio > .has-icon > .number-name { grid-column: 2 / 4; grid-row: 2; align-self: start; color: var(--text); font-size: var(--text-s); font-weight: 600; overflow-wrap: anywhere; }
 .trio > * > .number-spark { margin-top: var(--s2); }
 .trio > .has-icon > .number-spark { grid-column: 1 / -1; }
-.trio.many.raised { grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
+.trio.many.raised { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--s3); margin: 0; }   /* no own margin: the page's stack spaces it under the tabs */
 .trio.many.raised > * { padding: var(--s3); border-radius: var(--r-card); background: var(--glass); box-shadow: var(--sh); transition: box-shadow 0.3s; }
 .trio.many.raised > a:hover { box-shadow: var(--shadow-float); }
 .trio.many.raised > a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -6549,7 +6662,7 @@ textarea.mf-input { padding: 12px var(--s4); resize: none; }
 .locked-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .locked-text > a { color: var(--accent-ink); text-decoration: underline; }
 /* ---- part: Components/LineEditor/LineEditor.css ---- */
-/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; the script (b-lines.armed) shows the x and the moves instead.
+/* LineEditor: the lines of a receipt or an invoice, a row of fields per line, inside the page's own form. Without script a row has its tick "remove"; with script the x and the moves stand there instead, from the first paint on (scripting: enabled).
  * Wide: the heads over the fields, the wide column takes the room, the narrow ones have a fixed width by their kind. Phone: no heads, the wide (and a plain text) column on the first line, the others and the remove key on the second. */
 b-lines { display: block; container: lines / inline-size; }
 b-lines [hidden] { display: none !important; }
@@ -6567,7 +6680,11 @@ b-lines [hidden] { display: none !important; }
 .line-move { display: flex; gap: 2px; }
 .line-up .icon { transform: rotate(180deg); }
 .line-tick { min-height: 0; gap: var(--s2); font-size: var(--text-s); }
-b-lines.armed .line-tick { display: none; }
+@media (scripting: enabled) {
+  .line-tick { display: none; }
+  .ln-row:has(> .line-ctl .line-tick input:checked) { display: none; }     /* a removed row of a refused save stays out of view */
+}
+@media (scripting: none) { b-lines :is(.line-x, .line-move, .lines-add) { display: none; } }
 .ln-row.removed .line-f { opacity: 0.5; }
 .ln-row.removed .line-f .input { text-decoration: line-through; }
 .ln-error { flex: 1 1 100%; margin: 0; }
@@ -6657,3 +6774,60 @@ b-lines.armed .line-tick { display: none; }
   .calbar-date > .calbar-short { display: inline; }
   .calbar-extra { display: none; }
 }
+/* ---- part: Components/FloatWindow/FloatWindow.css ---- */
+/* The window that floats over a page (FloatWindow, decision 930), as the owner approved it for Mail: a plate at the bottom right, not modal; full: the content area beside the side menu; small: a bar above the
+   page's action pill (without one it stands at the edge). A phone: the whole screen, shrink at the left and the actions in the head; the bar stands over the pill of the places. Nothing moves on a page load. */
+b-window.cw { display: contents; }
+b-window.cw .cw-state, b-window.cw .cw-close { display: none; }
+.cw-win { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: min(540px, calc(100vw - var(--s5) * 2)); height: min(620px, calc(100dvh - var(--s5) * 2)); display: grid; grid-template: "title saved ctl" auto "body body body" minmax(0, 1fr) "acts acts acts" auto / minmax(0, 1fr) auto auto; align-items: center; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); overflow: hidden; }
+.cw[data-state="full"] .cw-win { left: calc(var(--side-w) + var(--s5)); top: var(--s5); width: auto; height: auto; }
+body:has(.shell:is(.topbar, .in-desk)) .cw[data-state="full"] .cw-win { left: var(--s5); }
+.cw[data-state="small"] .cw-win, .cw:not([data-state="small"]) .cw-bar, .cw[data-state="full"] .cw-tofull, .cw:not([data-state="full"]) .cw-toopen, .cw-phone, .cw-more { display: none; }
+.cw-title { grid-area: title; min-width: 0; margin: 0; padding: var(--s2) 0 var(--s1) var(--s4); font: 600 var(--text-l)/1.3 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-saved { grid-area: saved; margin: 0; padding-inline: var(--s2); color: var(--text-2); font-size: var(--text-s); }
+.cw-ctl { grid-area: ctl; display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s2) var(--s1) 0; }
+.cw-body { position: relative; grid-area: body; display: flex; flex-direction: column; align-self: stretch; min-width: 0; overflow: auto; padding: var(--s1) var(--s4) var(--s3); }
+.cw-body > form { display: flex; flex-direction: column; gap: var(--s3); flex: 1 0 auto; margin: 0; }
+/* the message field takes the room that is left */
+.cw-body .field:has(textarea) { flex: 1; display: flex; flex-direction: column; min-height: 150px; }
+.cw-body .field textarea { flex: 1; min-height: 130px; resize: none; }
+.cw-acts { grid-area: acts; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4) var(--s4); }
+.cw-quiet { display: flex; gap: var(--s1); margin-left: auto; }
+.cw-bar { position: fixed; z-index: 38; right: var(--s5); bottom: var(--s5); width: 320px; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font: inherit; text-align: left; cursor: pointer; }
+.cw-bar > .icon { flex: none; }
+.cw-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cw-bar-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-bar-text > span { color: var(--text-2); font-size: var(--text-s); }
+/* in the catalogue the window stands in the flow */
+.cw-inline[data-state] .cw-win { position: relative; inset: auto; width: 100%; max-width: 540px; height: 520px; }
+.cw-inline[data-state="full"] .cw-win { max-width: none; }
+.cw-inline .cw-bar { position: static; max-width: 100%; }
+@media (min-width: 900px) {
+  /* the bar never covers the page's action pill: it stands above it, on every width; the last row of the page scrolls clear */
+  body:has(:is(.actions-dock:not(.sel-only), .action-bar:not(.sel-only, .unchanged, .in-head-wide), .action-bar.selecting, .float-bar:not(.action-bar), .selection-bar)) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--s5) + var(--pill-h) + var(--s2)); }
+  body:has(.side-panel:not(.held)) .cw:not(.cw-inline) :is(.cw-bar, .cw-win) { right: calc(var(--panel-w) + var(--panel-gap) + var(--s3)); }
+  body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--s5) * 2 + var(--pill-h) * 2 + var(--s2)); }
+}
+@media (max-width: 899px) {
+  .cw:not(.cw-inline) .cw-win, body:has(.shell) .cw[data-state="full"]:not(.cw-inline) .cw-win { inset: 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
+  .cw-win { grid-template: "ctl title acts" auto "saved saved saved" auto "body body body" minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+  .cw-ctl { padding: var(--s2) 0 var(--s1) var(--s2); }
+  .cw-title { padding-left: var(--s2); }
+  .cw-saved { justify-self: end; padding-inline: var(--s4); }
+  .cw-tofull, .cw-toopen, .cw-x, .cw-wide, .cw-quiet { display: none !important; }
+  .cw-phone { display: block; }
+  .cw-acts { padding: var(--s2) var(--s2) var(--s1) 0; gap: var(--s1); }
+  .cw-acts .cw-act, .cw-acts .cw-main { width: var(--control-h); height: var(--control-h); padding: 0; border-radius: 50%; }
+  .cw-acts .cw-act:not(.go) { background: transparent; box-shadow: none; }
+  .cw-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cw-main { order: 2; }
+  .cw-more { display: block; order: 1; }
+  .cw-body { padding: var(--s1) var(--s3) var(--s3); }
+  .cw-bar { left: var(--s3); right: var(--s3); width: auto; bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+  body:has(.pill .shell-tabs) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--pill-h) + var(--s3) * 2 + env(safe-area-inset-bottom)); }
+  body:has(.pill .shell-tabs):has(:is(.add-bar, .float-bar:not(.action-bar), .action-bar:not(.sel-only, .actions-dock, .unchanged))) .cw:not(.cw-inline) .cw-bar { bottom: calc(var(--pill-h) * 2 + var(--s3) * 3 + env(safe-area-inset-bottom)); }
+  body:has(.cw[data-state="small"]:not(.cw-inline)) .shell-main.shell-main { padding-bottom: calc(var(--pill-h) * 2 + var(--s3) * 3 + env(safe-area-inset-bottom)); }
+  /* the page under the open window neither scrolls nor shows */
+  html:has(.cw:not(.cw-inline, [data-state="small"])) { overflow: hidden; }
+}
+@media print { .cw { display: none !important; } }

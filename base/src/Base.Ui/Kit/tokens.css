@@ -109,6 +109,16 @@
   --income: light-dark(oklch(0.51 0.19 152), oklch(0.85 0.25 152));
   --warn: light-dark(oklch(0.74 0.18 68), oklch(0.85 0.18 82));
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
+  /* a title that is there, and one that is partly there (media; the owner, 22 Dec: "a beautiful green and a beautiful orange-yellow"): vivid fills, the same in light and dark, with a dark ink of their own hue (7:1 and more; white on them would not be readable) */
+  --have: oklch(0.79 0.2 151);
+  --on-have: oklch(0.26 0.065 152);
+  --partly: oklch(0.82 0.165 77);
+  --on-partly: oklch(0.31 0.075 62);
+  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* the outline of a top ten's number and its one soft shadow */
+  --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
+  /* the ground a picture stands on until it is there: a calm surface with a trace of the accent, never white; the dark one under white words (a banner) */
+  --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
+  --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
   /* info (look polish, 14 Dec): a clear blue for hints and neutral notices */
   --info: light-dark(oklch(0.55 0.21 255), oklch(0.78 0.16 250));
@@ -294,6 +304,7 @@
   --tray-fill: light-dark(oklch(from var(--accent-base) 0.925 min(c, 0.014) h), oklch(from var(--accent-base) 0.175 min(c, 0.014) h));     /* a TRAY: a set-in plate that holds raised rows (the explorer table); clearly darker than the white rows, opaque so a sticky header never shows rows through it */
   --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
   --knob: light-dark(oklch(1 0 0), oklch(0.5 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */
+  --slider-knob: light-dark(oklch(1 0 0), oklch(0.92 0 0));                         /* the knob of a slider: white, and nearly so in dark (it is what the finger looks for) */
   --field-focus: var(--set-in), 0 0 0 1.5px var(--accent);                          /* a field in use: still set in, only a thin border in the accent */
   --field-error: var(--set-in), 0 0 0 1px oklch(from var(--danger) l c h / 0.6);    /* a field with a fault: the same border in the danger colour and a soft danger fill */
   --field-error-focus: var(--set-in), 0 0 0 1.5px var(--danger);
