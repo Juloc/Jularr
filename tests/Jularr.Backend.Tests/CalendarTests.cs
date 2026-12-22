@@ -264,7 +264,7 @@ namespace Jularr.Backend.Tests
                 long At(int week) => (new DateTimeOffset(2026, 12, 22, 16, 30, 0, TimeSpan.Zero) + Shift).AddDays(7 * week).ToUnixTimeSeconds();
                 object[] items = page == 1 ? [new { mediaId = 98, episode = 1, airingAt = At(0) }, new { mediaId = 7, episode = 1, airingAt = At(0) }, new { mediaId = 98, episode = 2, airingAt = At(1) }]
                     : [new { mediaId = 98, episode = 3, airingAt = At(2) }, new { mediaId = 98, episode = 4, airingAt = At(3) }];
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { data = new { Page = new { pageInfo = new { hasNextPage = page == 1 }, airingSchedules = items } } }) };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { data = new { Page = new { pageInfo = new { hasNextPage = page == 1 }, airingSchedules = items } } }, options: new System.Text.Json.JsonSerializerOptions()) };
             }
         }
     }
