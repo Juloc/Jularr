@@ -239,6 +239,10 @@ namespace Jularr.Backend.Service.User.Library.V1
                             WHEN candidate."MediaAssetTypeId" IN (3, 4) THEN 'Reading'
                             WHEN candidate."MediaAssetTypeId" IN (1, 2) THEN 'Playback'
                         END AND module."IsEnabled"
+                    -- The audio of a book is listened to, not read: it keeps its own place (ListeningProgress).
+                    WHERE
+                        candidate."MediaAssetTypeId" <> 2
+                        OR NOT EXISTS (SELECT 1 FROM "Works" AS book WHERE book."Id" = candidate."WorkId" AND book."MediaTypeId" = 3)
                     ORDER BY
                         candidate."WorkId",
                         candidate."WorkUnitId",
