@@ -25,7 +25,8 @@ test("unknown kinds and wrong types are dropped", () => {
 test("data and picture are limited in size", () => {
     assert.equal(from({ kind: "memory", data: size(max) }).data.byteLength, max);
     assert.equal(from({ kind: "memory", data: size(max + 1) }), null);
-    assert.equal(from({ kind: "state", data: size(max + 1) }), null);
+    assert.equal(from({ kind: "state", data: size(2 * max) }).data.byteLength, 2 * max);
+    assert.equal(from({ kind: "state", data: size(2 * max + 1) }), null);
     assert.equal(from({ kind: "state", data: size(8), picture: size(512 * 1024 + 1) }).picture, null);
     assert.equal(from({ kind: "state", data: size(8), picture: size(512 * 1024) }).picture.byteLength, 512 * 1024);
 });

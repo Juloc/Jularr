@@ -21,8 +21,15 @@ public static class GameFrame
     /// has no origin even when its address is opened directly.
     /// </summary>
     public const string FramePolicy = "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-                                      "font-src 'self' data:; media-src blob:; connect-src 'self' blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; " +
+                                      "font-src 'self' data:; media-src blob:; connect-src 'self' blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'; " +
                                       "sandbox allow-scripts allow-pointer-lock";
+
+    /// <summary>
+    /// Who may frame it: this host's own page, and whoever base allows to frame that page (the connected hub, the platform), because the browser checks every window above the frame.
+    /// <paramref name="allowed"/> is base's answer for the request (<see cref="Base.Service.SecurityHeaders.AncestorsOf"/>), null when nobody else may.
+    /// </summary>
+    public static string Ancestors(string? allowed) =>
+        "frame-ancestors 'self'" + string.Concat((allowed ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(origin => origin != "'self'").Select(origin => " " + origin));
 
     // EmulatorJS's own menu and touch pad stay hidden: Jularr's page brings the controls
     private const string Document = """
@@ -68,8 +75,11 @@ public static class GameFrame
         var document = Encoding.UTF8.GetBytes(Document);
         app.MapMethods("/game-frame", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
         {
-            ctx.Response.Headers.ContentSecurityPolicy = FramePolicy;
-            ctx.Response.Headers.XFrameOptions = "SAMEORIGIN";
+            var allowed = Base.Service.SecurityHeaders.AncestorsOf(ctx);
+            ctx.Response.Headers.ContentSecurityPolicy = FramePolicy + "; " + Ancestors(allowed);
+            // X-Frame-Options cannot name another origin, so with one only the policy speaks (as in base)
+            if (allowed is null) ctx.Response.Headers.XFrameOptions = "SAMEORIGIN";
+            else ctx.Response.Headers.Remove("X-Frame-Options");
             return Answer(ctx, document, "text/html; charset=utf-8");
         }).ExcludeFromDescription();
 

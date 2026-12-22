@@ -98,6 +98,13 @@ public sealed class GameFrameTests
         }
     }
 
+    // Jularr in a window of the hub: the browser checks every window above the frame, so the hub's origin stands beside 'self'.
+    [Theory]
+    [InlineData(null, "frame-ancestors 'self'")]
+    [InlineData("https://hub.example.com", "frame-ancestors 'self' https://hub.example.com")]
+    [InlineData("'self' https://a.example.com https://hub.example.com", "frame-ancestors 'self' https://a.example.com https://hub.example.com")]
+    public void TheFrameIsFramedByWhomBaseAllows(string? allowed, string expected) => Assert.Equal(expected, GameFrame.Ancestors(allowed));
+
     [Fact]
     public async Task EmulatorServesNothingOutsideItsFolder()
     {

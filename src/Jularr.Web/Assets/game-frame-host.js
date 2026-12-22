@@ -1,7 +1,8 @@
 // The page's side of the emulator frame (docs/plans/games.md, W1): it makes the sandboxed frame and exchanges messages with it (the frame's side is Game/frame.js).
 // What comes back is foreign data: only messages of its own frame are taken, and only of a known kind, type and size.
 
-const maxData = 16 * 1024 * 1024;
+const maxMemory = 16 * 1024 * 1024;
+const maxState = 32 * 1024 * 1024;
 const maxPicture = 512 * 1024;
 const errors = ["load", "start", "memory", "state", "load-state", "command"];
 
@@ -18,9 +19,9 @@ export function readFrameMessage(event, frameWindow) {
         case "started":
             return { kind: message.kind };
         case "memory":
-            return bytes(message.data, maxData) ? { kind: "memory", data: message.data } : null;
+            return bytes(message.data, maxMemory) ? { kind: "memory", data: message.data } : null;
         case "state":
-            if (!bytes(message.data, maxData)) return null;
+            if (!bytes(message.data, maxState)) return null;
             return { kind: "state", data: message.data, picture: bytes(message.picture, maxPicture) ? message.picture : null };
         case "paused":
             return typeof message.paused === "boolean" ? { kind: "paused", paused: message.paused, ended: message.ended === true } : null;

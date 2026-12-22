@@ -1,11 +1,13 @@
 // The emulator's side of the play screen (docs/plans/games.md, W1). It runs in a sandboxed frame without an origin: it has no cookie, no storage and no way to the app.
-// The page that frames it hands everything over by message and keeps what comes back (Assets/game-host.js).
+// The page that frames it hands everything over by message and keeps what comes back (Assets/game-frame-host.js).
 (() => {
     "use strict";
 
     // the frame has no origin of its own, but its address has the host's: only a page of the host may frame it
     const host = new URL(location.href).origin;
     const limit = 16 * 1024 * 1024;
+    // a state is larger than what is stored (the page packs it): the Nintendo 64 needs more than 16 MiB
+    const stateLimit = 32 * 1024 * 1024;
     const languages = {
         af: "af-FR", ar: "ar-AR", bn: "ben-BEN", de: "de-GER", el: "el-GR", es: "es-ES", fa: "fa-AF", hi: "hi-HI", it: "it-IT", ja: "ja-JA",
         jv: "jv-JV", ko: "ko-KO", pt: "pt-BR", ro: "ro-RO", ru: "ru-RU", tr: "tr-TR", vi: "vi-VN", zh: "zh-CN"
@@ -95,7 +97,7 @@
         } catch {
             return fail("state");
         }
-        if (state.byteLength > limit) return fail("state");
+        if (state.byteLength > stateLimit) return fail("state");
         const image = await picture();
         send("state", { data: state, picture: image }, image ? [state, image] : [state]);
     }
@@ -224,7 +226,7 @@
         resume: () => pause(false),
         "save-state": () => saveState(),
         "load-state": message => {
-            if (!isBytes(message.data) || message.data.byteLength > limit) return fail("load-state");
+            if (!isBytes(message.data) || message.data.byteLength > stateLimit) return fail("load-state");
             emulator.gameManager.loadState(new Uint8Array(message.data));
         },
         "restore-memory": message => {
