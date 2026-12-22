@@ -57,7 +57,9 @@ class RemoteRulesTest {
         assertTrue(session.unreachable)
         assertFalse(session.withTvs(listOf(tv("a"))).unreachable)
         assertTrue(session.withTvs(listOf(tv("a", open = false))).unreachable)
-        assertFalse(RemoteSession(tvs = listOf(tv("a"))).open("a").failed("a", TV_NOT_ALLOWED_CODE).followed!!.isAllowed)
+        val off = RemoteSession(tvs = listOf(tv("a"))).open("a").failed("a", TV_NOT_ALLOWED_CODE)
+        assertTrue(off.blocked && !off.unreachable)
+        assertFalse(off.withTvs(listOf(tv("a"))).blocked)
     }
 
     @Test fun thePadHasFiveZonesAndSwipesNeedSomeWay() {

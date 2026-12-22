@@ -38,9 +38,9 @@ import de.juloc.jularr.phone.ui.phoneString
 
 private val PadSize = 316.dp
 
-/** Steering through the TV app. In landscape the pad stands beside the buttons. */
+/** Steering through the TV app. In landscape the pad stands beside the buttons. [playing] is null while no player is on. */
 @Composable
-internal fun ControlTab(paused: Boolean, canType: Boolean, onKey: (String) -> Unit, onType: () -> Unit) {
+internal fun ControlTab(playing: Boolean?, canType: Boolean, onKey: (String) -> Unit, onType: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             val size = min(PadSize, maxHeight - 16.dp)
@@ -48,7 +48,7 @@ internal fun ControlTab(paused: Boolean, canType: Boolean, onKey: (String) -> Un
                 PadView(size, onKey)
                 Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     Hint()
-                    Buttons(paused, canType, onKey, onType)
+                    Buttons(playing, canType, onKey, onType)
                 }
             }
         } else {
@@ -59,7 +59,7 @@ internal fun ControlTab(paused: Boolean, canType: Boolean, onKey: (String) -> Un
             ) {
                 PadView(size, onKey, Modifier.padding(top = 44.dp))
                 Hint()
-                Buttons(paused, canType, onKey, onType)
+                Buttons(playing, canType, onKey, onType)
             }
         }
     }
@@ -74,14 +74,15 @@ private fun Hint() {
 }
 
 @Composable
-private fun Buttons(paused: Boolean, canType: Boolean, onKey: (String) -> Unit, onType: () -> Unit) {
+private fun Buttons(playing: Boolean?, canType: Boolean, onKey: (String) -> Unit, onType: () -> Unit) {
     Row(Modifier.padding(top = 34.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Round(PhoneIcons.Back, phoneString(R.string.mobile_back)) { onKey("back") }
         Round(PhoneIcons.Home, phoneString(R.string.mobile_tab_home)) { onKey("home") }
         Round(PhoneIcons.Keyboard, phoneString(R.string.mobile_remote_type), enabled = canType, onClick = onType)
         Round(
-            if (paused) PhoneIcons.Play else PlayerIcons.Pause,
-            phoneString(if (paused) R.string.mobile_player_play else R.string.mobile_player_pause),
+            if (playing == false) PhoneIcons.Play else PlayerIcons.Pause,
+            phoneString(if (playing == false) R.string.mobile_player_play else R.string.mobile_player_pause),
+            enabled = playing != null,
         ) { onKey("playPause") }
     }
 }

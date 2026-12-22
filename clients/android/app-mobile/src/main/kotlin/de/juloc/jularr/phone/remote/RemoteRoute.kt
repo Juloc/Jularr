@@ -86,7 +86,7 @@ internal fun RemoteRoute(account: CurrentAccount, session: RemoteSession) {
                     PlaybackTab(remote, playback?.takeIf { it.state.onPlayer }, previews) { panel = it }
                 } else {
                     ControlTab(
-                        paused = state?.onPlayer == true && !state.isPlaying,
+                        playing = state?.takeIf { it.onPlayer }?.isPlaying,
                         canType = textValue != null,
                         onKey = { remote.send("key", key = it) },
                         onType = { typing = true },

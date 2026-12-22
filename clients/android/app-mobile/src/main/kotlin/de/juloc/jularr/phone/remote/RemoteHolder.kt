@@ -65,10 +65,11 @@ internal class RemoteHolder(
 
     private val commands = CommandQueue(scope, ::now, client::send) { tvId, code ->
         mutable.update { it.failed(tvId, code) }
-        if (code == TV_NOT_ALLOWED_CODE) say(R.string.mobile_remote_turned_off)
+        if (code == TV_NOT_ALLOWED_CODE) sayRefused(R.string.mobile_remote_turned_off)
     }
     private val typing = TextThrottle(scope, ::now) { send("text", text = it) }
     private var clearing: Job? = null
+    private var asking: Job? = null
 
     fun now(): Long = SystemClock.elapsedRealtime()
 
@@ -81,9 +82,9 @@ internal class RemoteHolder(
         }
     }
 
-    /** The list at once, then every half minute; more often while the steered TV does not answer. */
+    /** The list at once, then every half minute; more often while the steered TV takes no commands. */
     suspend fun keepTvs() {
-        mutable.map { (it.pageOpen && it.unreachable) to (it.playback?.state?.onPlayer == true) }.distinctUntilChanged()
+        mutable.map { (it.pageOpen && it.blocked) to (it.playback?.state?.onPlayer == true) }.distinctUntilChanged()
             .collectLatest { (hurry, _) ->
                 while (true) {
                     refresh()
@@ -168,6 +169,8 @@ internal class RemoteHolder(
         val command = RemoteCommandV1(UUID.randomUUID().toString(), type, key, positionMs, trackKey, text)
         mutable.update { it.sent(tvId, command, now()) }
         commands.offer(tvId, command)
+        // It may be open or allowed again: a press finds out at once.
+        if (mutable.value.blocked && asking?.isActive != true) asking = scope.launch { refresh() }
     }
 
     fun type(text: String) = typing.typed(text.take(MAX_TEXT))
@@ -190,7 +193,8 @@ internal class RemoteHolder(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: AppApiException) {
-                say(if (failure.code == TV_NOT_ALLOWED_CODE) R.string.mobile_remote_turned_off else R.string.mobile_remote_no_answer)
+                mutable.update { it.failed(tvId, failure.code) }
+                sayRefused(if (failure.code == TV_NOT_ALLOWED_CODE) R.string.mobile_remote_turned_off else R.string.mobile_remote_no_answer)
             } catch (_: Exception) {
                 say(R.string.mobile_remote_no_answer)
             } finally {
@@ -206,6 +210,11 @@ internal class RemoteHolder(
             val asset = details.toPlay(workId).play?.asset
             if (asset == null) withoutFile() else playOn(tvId, asset)
         }
+    }
+
+    /** The open remote shows a TV that takes no commands as its state; saying it too would double it. */
+    private fun sayRefused(@StringRes text: Int) {
+        if (!mutable.value.let { it.pageOpen && it.blocked }) say(text)
     }
 
     private fun say(@StringRes text: Int) {

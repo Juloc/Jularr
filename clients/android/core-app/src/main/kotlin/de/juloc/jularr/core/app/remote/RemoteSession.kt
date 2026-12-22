@@ -41,6 +41,9 @@ data class RemoteSession(
     val unreachable: Boolean
         get() = connectionLost || (followedId != null && (closedTvId == followedId || followed?.isOpen == false))
 
+    /** Why the followed TV takes no commands, as far as known: switched off there, closed or not answering. */
+    val blocked: Boolean get() = unreachable || followed?.isAllowed == false
+
     /** Null until the TV said something, so the first question is answered at once. */
     fun revisionOf(tvId: String): Long? = reported?.takeIf { it.tvId == tvId }?.state?.revision
 
