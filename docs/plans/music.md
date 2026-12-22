@@ -16,11 +16,9 @@ The state below was read from the code, not from running it.
 
 ## Traps to remove first
 
-1. When the number of files differs from the tracklist (deluxe edition, one song missing), no file is bound to a track: the album page shows every song as missing and nothing plays on.
-2. With the same number, files are bound by position only; a wrong file lands on a wrong song.
-3. One single file makes a whole album count as present, so the rest is never searched again.
-4. Search and RSS take every 3xxx category as music, audiobooks (3030) included, and `.m4b` counts as music.
-5. A half-played song lands in "Continue" and starts in the middle.
+1. One single file makes a whole album count as present, so the rest is never searched again.
+2. Search and RSS take every 3xxx category as music, audiobooks (3030) included, and `.m4b` counts as music.
+3. A half-played song lands in "Continue" and starts in the middle.
 
 ## Model
 
@@ -52,6 +50,8 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | W4 | Playlists, liked songs | yes |
 | P1 | Phone: music and audiobooks with background play, lock screen, download for on the way | yes |
 | later | Gapless and crossfade, mixes, lyrics, scrobbling, TV | yes |
+
+B1, so far: a file is bound to a song by disc, number and title (from its tags, else from its name), by count and order only when it says nothing and every song has a file; recording id and length follow with B2, `.m4b` and 3030 are still open.
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 

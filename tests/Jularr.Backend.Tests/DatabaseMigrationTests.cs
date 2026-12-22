@@ -1854,6 +1854,23 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(PlaybackAudioSyncMigration_AddsTheTable_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0085_playback_audio_sync.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackAudioSync" """));
+        }
+
+        [TestMethod]
         public async Task VpnTrafficSamplesMigration_AddsTheTable_AndDeletesWithTheProfile()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
@@ -1905,6 +1922,19 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("UX_ListeningProgress_Target", twice.ConstraintName);
             await ExecuteAsync(cs, """DELETE FROM "WorkEditions" """);
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "ListeningProgress" """));
+        }
+
+        [TestMethod]
+        public async Task AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(AudiobookScanMigration_AddsWhenTagsWereRead_EmptyForTheFilesThere));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0084_audiobook_scan.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual("timestamp with time zone YES", await ScalarAsync(cs, """SELECT data_type || ' ' || is_nullable FROM information_schema.columns WHERE table_name = 'StoredFiles' AND column_name = 'TagsCheckedAt'"""));
         }
 
         // The CHECK constraints of the migration name exactly the LAN-only list of NetworkSources.
