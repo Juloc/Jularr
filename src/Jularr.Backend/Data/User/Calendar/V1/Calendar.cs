@@ -22,7 +22,8 @@ namespace Jularr.Backend.Data.User.Calendar.V1
     public sealed class CalendarEntryV1 : BaseResponse
     {
         public CalendarEntryV1(DateOnly day, long workId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, string? posterUrl, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber,
-            string? unitTitle, bool isAvailable, bool isWatchlisted, bool isRequested)
+            string? unitTitle, bool isAvailable, bool isWatchlisted, bool isRequested, bool isMonitored,
+            long? mediaAssetId, MediaAssetType? mediaAssetTypeId, string[] audioLanguages, string[] subtitleLanguages)
         {
             Day = day;
             WorkId = workId;
@@ -37,6 +38,11 @@ namespace Jularr.Backend.Data.User.Calendar.V1
             IsAvailable = isAvailable;
             IsWatchlisted = isWatchlisted;
             IsRequested = isRequested;
+            IsMonitored = isMonitored;
+            MediaAssetId = mediaAssetId;
+            MediaAssetTypeId = mediaAssetTypeId;
+            AudioLanguages = audioLanguages;
+            SubtitleLanguages = subtitleLanguages;
         }
 
         [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
@@ -81,5 +87,23 @@ namespace Jularr.Backend.Data.User.Calendar.V1
         // Requested by the profile.
         [DataField(typeof(CalendarFields), nameof(CalendarFields.IsRequested))]
         public bool IsRequested { get; }
+
+        // Comes by itself once it is out: the release is monitored and the title is searched (not paused).
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsMonitored))]
+        public bool IsMonitored { get; }
+
+        // The present file to play or read now; none while the release is missing or its module (Playback, Reading) is off.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id), false)]
+        public long? MediaAssetId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.MediaAssetTypeId), false)]
+        public MediaAssetType? MediaAssetTypeId { get; }
+
+        // The languages of that file.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] AudioLanguages { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] SubtitleLanguages { get; }
     }
 }
