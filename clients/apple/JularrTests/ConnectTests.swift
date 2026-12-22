@@ -319,6 +319,18 @@ struct AccountStoreTests {
         #expect(try secrets.read(older.id.uuidString) == nil)
     }
 
+    @Test func colorsFollowTheAccountAndNeighboursDiffer() throws {
+        let store = store()
+        for (remoteID, name) in [(Int64(1), "Mira"), (7, "Jonas"), (2, "Ada")] {
+            try store.add(server: home, remoteID: remoteID, name: name, token: name)
+        }
+        // 7 gives the same number as 1, so the second one moves on; the third keeps its own.
+        #expect(store.accounts.colorIndices(of: 6) == [1, 2, 3])
+        try store.add(server: home, remoteID: nil, name: "Ben", token: "b")
+        let indices = store.accounts.colorIndices(of: 6)
+        #expect(zip(indices, indices.dropFirst()).allSatisfy { $0 != $1 })
+    }
+
     @Test func removeTakesTheTokenAway() throws {
         let store = store()
         let mira = try store.add(server: home, remoteID: 1, name: "Mira", token: "a")

@@ -12,9 +12,19 @@ struct Account: Identifiable, Codable, Equatable, Sendable {
 
     /// The server has no profile pictures: the first letter on a colour that stays with the name.
     var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
+}
 
-    func colorIndex(of count: Int) -> Int {
-        name.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % count }
+extension [Account] {
+    /// A colour number for each entry: from the server's account id, else from the entry's own id, and never the
+    /// same as the entry before.
+    func colorIndices(of count: Int) -> [Int] {
+        var indices: [Int] = []
+        for account in self {
+            let seed = account.remoteID.map { Int($0.magnitude % UInt64(count)) }
+                ?? Int(account.id.uuid.15) % count
+            indices.append(seed == indices.last && count > 1 ? (seed + 1) % count : seed)
+        }
+        return indices
     }
 }
 
