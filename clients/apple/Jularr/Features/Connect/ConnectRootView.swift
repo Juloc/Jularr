@@ -53,7 +53,7 @@ struct ConnectRootView: View {
 /// The app's own model: the Keychain, the settings and the network.
 struct LiveConnectView: View {
     @State private var model = ConnectModel(
-        store: AccountStore(secrets: KeychainStore(), defaults: .standard),
+        store: AccountStore(secrets: KeychainStore(), defaults: .standard, onRemove: { AccountCache.remove($0) }),
         gateway: LiveGateway(),
         defaults: .standard,
         deviceName: UIDevice.current.model)

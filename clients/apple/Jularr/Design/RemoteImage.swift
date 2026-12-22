@@ -1,6 +1,4 @@
-import CoreImage
 import SwiftUI
-import UIKit
 
 /// Counts the pictures and videos still on their way, so the picture tests can wait for them instead of sleeping.
 @MainActor @Observable
@@ -9,70 +7,52 @@ final class LoadCounter {
     var pending = 0
 }
 
-@MainActor
-final class ImageStore {
-    static let shared = ImageStore()
-    private let cache = NSCache<NSURL, UIImage>()
-    private let blurredCache = NSCache<NSURL, UIImage>()
-
-    func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
-
-    func load(_ url: URL) async -> UIImage? {
-        if let image = cached(url) { return image }
-        for attempt in 1...3 {
-            if let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) {
-                cache.setObject(image, forKey: url as NSURL)
-                return image
-            }
-            if Task.isCancelled { return nil }
-            try? await Task.sleep(for: .seconds(attempt))
-        }
-        return nil
-    }
-
-    /// A small, strongly blurred copy for the back of a page. Made once, so scrolling blurs nothing.
-    func blurred(_ url: URL) async -> UIImage? {
-        if let image = blurredCache.object(forKey: url as NSURL) { return image }
-        guard let source = await load(url) else { return nil }
-        let image = await Task.detached { Self.blur(source) }.value
-        if let image { blurredCache.setObject(image, forKey: url as NSURL) }
-        return image
-    }
-
-    private nonisolated static func blur(_ image: UIImage) -> UIImage? {
-        guard let source = CIImage(image: image), source.extent.width > 0 else { return nil }
-        let scale = 120 / source.extent.width
-        let small = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let soft = small.clampedToExtent().applyingGaussianBlur(sigma: 8)
-        guard let picture = CIContext().createCGImage(soft, from: small.extent) else { return nil }
-        return UIImage(cgImage: picture)
-    }
+extension EnvironmentValues {
+    @Entry var imageStore = ImageStore.shared
 }
 
-/// A picture that fills the frame its parent gives it.
+/// A picture that fills the frame its parent gives it. Loading stops when it goes away.
 struct RemoteImage: View {
     let url: URL?
+    @Environment(\.imageStore) private var store
+    @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
+    @State private var shown: URL?
+    @State private var size = CGSize.zero
+
+    private struct Wanted: Equatable {
+        let url: URL?
+        let pixels: CGSize
+    }
+
+    /// In steps, so a few points more do not load the picture again.
+    private var wanted: Wanted {
+        func step(_ points: CGFloat) -> CGFloat { (points * displayScale / 64).rounded(.up) * 64 }
+        return Wanted(url: url, pixels: CGSize(width: step(size.width), height: step(size.height)))
+    }
 
     var body: some View {
         Color(.secondarySystemBackground)
             .overlay {
-                if let image {
+                if let image, shown == url {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
             }
             .clipped()
             .contentShape(Rectangle())
             .accessibilityHidden(true)
-            .task(id: url) {
-                guard let url else { return }
-                if let cached = ImageStore.shared.cached(url) {
-                    image = cached
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+            .task(id: wanted) {
+                let wanted = wanted
+                guard let url = wanted.url, wanted.pixels.width > 0, wanted.pixels.height > 0 else { return }
+                if let cached = store.cached(url, size: wanted.pixels) {
+                    (image, shown) = (cached, url)
                     return
                 }
                 LoadCounter.shared.pending += 1
-                image = await ImageStore.shared.load(url)
+                let loaded = await store.load(url, size: wanted.pixels)
                 LoadCounter.shared.pending -= 1
+                if let loaded { (image, shown) = (loaded, url) }
             }
     }
 }

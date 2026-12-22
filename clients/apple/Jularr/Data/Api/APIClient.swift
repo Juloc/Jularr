@@ -60,13 +60,14 @@ struct APIClient: Sendable {
     }
 
     /// A request for a server-relative or absolute address; only our own origin gets the token.
-    func request(_ reference: String, method: String = "GET", body: Data? = nil) throws -> URLRequest {
+    func request(_ reference: String, method: String = "GET", body: Data? = nil,
+                 accept: String = "application/json") throws -> URLRequest {
         guard let base = URL(string: origin.string + "/"), let url = URL(string: reference, relativeTo: base)?.absoluteURL else {
             throw APIError.invalidResponse
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -78,9 +79,10 @@ struct APIClient: Sendable {
     }
 
     /// The body of a successful answer. A GET refused because the token was renewed meanwhile is tried once more.
-    func send(_ reference: String, method: String = "GET", body: Data? = nil) async throws -> (data: Data, response: HTTPURLResponse) {
+    func send(_ reference: String, method: String = "GET", body: Data? = nil,
+              accept: String = "application/json") async throws -> (data: Data, response: HTTPURLResponse) {
         for attempt in 1... {
-            let urlRequest = try request(reference, method: method, body: body)
+            let urlRequest = try request(reference, method: method, body: body, accept: accept)
             let sent = urlRequest.value(forHTTPHeaderField: "Authorization")
             let data: Data
             let response: URLResponse

@@ -8,6 +8,7 @@ struct PageBackdrop: View {
     var runsOut = false
     @Environment(\.accessibilityReduceTransparency) private var plain
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.imageStore) private var store
     @State private var image: UIImage?
 
     var body: some View {
@@ -30,7 +31,7 @@ struct PageBackdrop: View {
             .task(id: url) {
                 guard let url else { return }
                 LoadCounter.shared.pending += 1
-                image = await ImageStore.shared.blurred(url)
+                image = await store.blurred(url)
                 LoadCounter.shared.pending -= 1
             }
     }

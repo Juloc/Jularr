@@ -30,9 +30,12 @@ final class AccountStore {
     @ObservationIgnored private var tokens: [UUID: SessionToken] = [:]
     private let secrets: any SecretStoring
     private let defaults: UserDefaults?
+    /// Lets go of what was kept for an account.
+    private let onRemove: @Sendable (UUID) -> Void
 
-    init(secrets: any SecretStoring, defaults: UserDefaults?) {
+    init(secrets: any SecretStoring, defaults: UserDefaults?, onRemove: @escaping @Sendable (UUID) -> Void = { _ in }) {
         self.secrets = secrets
+        self.onRemove = onRemove
         self.defaults = defaults
         if let data = defaults?.data(forKey: Self.key), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             accounts = saved.accounts
@@ -122,6 +125,7 @@ final class AccountStore {
         accounts.removeAll { $0.id == id }
         if activeID == id { activeID = accounts.first?.id }
         save()
+        onRemove(id)
     }
 
     private func save() {
