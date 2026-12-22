@@ -108,7 +108,7 @@ internal fun TvSessionsScreen(
                 else -> Row {
                     LazyColumn(Modifier.width(SettingsDimens.SessionsWidth), verticalArrangement = Arrangement.spacedBy(SettingsDimens.RowGap)) {
                         items(list, key = { it.id }) { session ->
-                            val requester = rows.getOrPut(session.id) { FocusRequester() }
+                            val requester = remember(session.id) { rows.getOrPut(session.id) { FocusRequester() } }
                             SettingsRow(
                                 sessionName(session),
                                 onClick = { if (canManageSessions && !session.isCurrent) confirmation = confirmation.ask(session.id) },
