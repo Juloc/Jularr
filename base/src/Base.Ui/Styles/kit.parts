@@ -21,6 +21,7 @@ Components/LiveTerminal/LiveTerminal.css
 Components/LiveRegion/LiveRegion.css
 Components/Menu/Menu.css
 Components/Meter/Meter.css
+Components/Media/Media.css
 Components/PeriodStepper/PeriodStepper.css
 Components/Ring/Ring.css
 Components/SidePanel/SidePanel.css

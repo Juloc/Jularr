@@ -78,22 +78,25 @@ namespace Jularr.Integrations.Logic.AniList
         }
 
         // Only progress changes (and the start of a planned entry); no status, score, note or date besides that is ever written.
-        public async Task<AniListSavedEntry> SaveProgressAsync(string token, long listEntryId, bool volumes, int progress, bool startsTracking, DateTimeOffset now, CancellationToken ct)
+        // A planned entry that gets progress starts today; the last episode or volume completes the entry today. Nothing else of the entry is written.
+        public async Task<AniListSavedEntry> SaveProgressAsync(string token, long listEntryId, bool volumes, int progress, bool startsTracking, bool completes, DateTimeOffset now, CancellationToken ct)
         {
             var field = volumes ? "progressVolumes" : "progress";
             var variables = new Dictionary<string, object> { ["id"] = listEntryId, ["progress"] = progress };
-            string query;
-            if (startsTracking)
+            var declared = "$id: Int, $progress: Int";
+            var written = $"id: $id, {field}: $progress";
+            if (startsTracking || completes)
             {
                 variables["year"] = now.Year;
                 variables["month"] = now.Month;
                 variables["day"] = now.Day;
-                query = $"mutation ($id: Int, $progress: Int, $year: Int, $month: Int, $day: Int) {{ SaveMediaListEntry(id: $id, {field}: $progress, status: CURRENT, startedAt: {{ year: $year, month: $month, day: $day }}) {{ id progress progressVolumes updatedAt }} }}";
+                declared += ", $year: Int, $month: Int, $day: Int";
+                written += completes ? ", status: COMPLETED" : ", status: CURRENT";
+                written += startsTracking ? ", startedAt: { year: $year, month: $month, day: $day }" : "";
+                written += completes ? ", completedAt: { year: $year, month: $month, day: $day }" : "";
             }
-            else
-            {
-                query = $"mutation ($id: Int, $progress: Int) {{ SaveMediaListEntry(id: $id, {field}: $progress) {{ id progress progressVolumes updatedAt }} }}";
-            }
+
+            var query = $"mutation ({declared}) {{ SaveMediaListEntry({written}) {{ id progress progressVolumes updatedAt }} }}";
 
             using var document = await PostAsync(query, variables, ct, token);
             return Child(Child(document.RootElement, "data"), "SaveMediaListEntry") is { } saved
