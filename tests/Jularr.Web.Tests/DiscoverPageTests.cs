@@ -14,6 +14,7 @@ public sealed class DiscoverPageTests
             (901, 1, 'A Trending Film', 'tmdb_movie', 1, 'https://images.example.com/901.jpg', 'https://images.example.com/901-wide.jpg'),
             (902, 1, 'Another Trending Film', 'tmdb_movie', 2, 'https://images.example.com/902.jpg', 'https://images.example.com/902-wide.jpg'),
             (903, 1, 'A Plain Trending Film', 'tmdb_movie', 3, 'https://images.example.com/903.jpg', NULL);
+        UPDATE "Works" SET "Overview" = 'A film about a trend. (Source: Made Up)' WHERE "Id" = 901;
         INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (901, 'tmdb_movie', '901'), (902, 'tmdb_movie', '902'), (903, 'tmdb_movie', '903');
         """;
 
@@ -43,6 +44,12 @@ public sealed class DiscoverPageTests
         Assert.Contains("A Plain Trending Film", body);
         Assert.Contains("/api/v1/covers/external?", body);
         Assert.DoesNotContain("src=\"https://images.example.com", body);
+
+        // the banner tells the story and has the key that fits: these films are not here, so they can be requested
+        var banner = body[body.IndexOf("hero-carousel", StringComparison.Ordinal)..body.IndexOf("Top 10 heute", StringComparison.Ordinal)];
+        Assert.Contains("A film about a trend.", banner);
+        Assert.Contains("Anfragen", banner);
+        Assert.Contains("Details", banner);
 
         var (listStatus, list) = await DownloadsPageTests.GetAsync(app, "/discover?view=liste", member);
         Assert.Equal(HttpStatusCode.OK, listStatus);
@@ -141,7 +148,7 @@ public sealed class DiscoverPageTests
         Assert.Contains("A Plain Trending Film", trend);
 
         var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/musik?list=top", member);
-        Assert.Contains("Keine Titel in dieser Liste", top);
+        Assert.Contains("Diese Liste ist leer", top);
         await app.StopAsync();
     }
 

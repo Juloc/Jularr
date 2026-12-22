@@ -60,6 +60,9 @@ public sealed record MediaListQuery(string BasePath, LibraryKind? Kind, string S
 
     public string Href => Join(Path, Pairs());
 
+    /// <summary>This page of the list, for a door that leads back to it.</summary>
+    public string Here => Number > 1 ? Join(Path, Paged(Number)) : Href;
+
     /// <summary>The same list without search and filter.</summary>
     public string ResetHref => (this with { Search = "", Filter = Filter.Cleared, Number = 1 }).Href;
 
