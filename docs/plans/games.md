@@ -79,8 +79,11 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | #1253 | Popular, New, Top, Upcoming and Retro exist for games; a real trending list is missing (L2). |
 | #776, #777, #1331 | Not built; later. |
 
+## Decisions
+
+- 2026-12-22, the owner: retro games in the browser matter most. PC games and newer consoles come after them.
+
 ## Open (the owner's choice)
 
-- Which games matter most: retro in the browser, PC games as a library to download, or newer consoles as a collection.
-- What comes first after the repairs: the play screen, the games pages, or PlayStation 1 with BIOS files.
+- What comes first after the repairs: the play screen (proposed), the games pages, or PlayStation 1 with BIOS files.
 - The look of the play screen and the games pages (pictures first).
