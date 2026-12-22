@@ -53,11 +53,12 @@ internal class SubtitleLoader(
         // Beside the text, not after it.
         fonts.start()
         val text = server.styledText(mediaAssetId, track.key, positionMs)
-        val files = fonts.inTime().orEmpty()
-        val layer = StyledLayer.load(context, text.value, files, timing, text.untilMs != null, onStyledResized) {
-            onStyledFailure(track.key)
+        val fonted = fonts.fonted { files ->
+            StyledLayer.load(context, text.value, files, timing, text.untilMs != null, onStyledResized) {
+                onStyledFailure(track.key)
+            }
         }
-        TvV1SubtitlePart(layer, text.untilMs)
+        TvV1SubtitlePart(fonted.layer.also { it.later = fonted.later }, text.untilMs)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (failure: Throwable) {

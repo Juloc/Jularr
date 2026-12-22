@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -234,6 +235,7 @@ internal class TvSubtitles(
         if (isChosen) saveChoice()
         slot.job = scope.launch {
             var isShown = false
+            var redraw: Job? = null
             val refresh = SubtitleRefresh<SubtitleLayer>(
                 load = { at ->
                     calls.getOrPut(track.key) { Mutex() }.withLock {
@@ -251,8 +253,13 @@ internal class TvSubtitles(
                     layer.timing = timings[track.key] ?: SubtitleTiming()
                     if (isShown) slot.layer?.let(layer::takeOver)
                     layer.show(player.player.currentPosition.coerceAtLeast(0))
+                    redraw?.cancel()
                     replace(slot, layer)
                     isShown = true
+                    if (layer is StyledLayer) {
+                        layer.later?.let { later -> redraw = launch { drawAgain(slot, track.key, layer, later) } }
+                        layer.later = null
+                    }
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -272,6 +279,23 @@ internal class TvSubtitles(
                 }
             }
         }
+    }
+
+    /** The file's fonts came after the track was shown: the same text drawn with them takes the layer's place. */
+    private suspend fun drawAgain(slot: Slot, key: String, shown: StyledLayer, later: suspend () -> StyledLayer?) {
+        val next = try {
+            later()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // What is on screen stays.
+            null
+        } ?: return
+        if (!currentCoroutineContext().isActive || slot.layer !== shown) return next.close()
+        next.timing = timings[key] ?: SubtitleTiming()
+        next.takeOver(shown)
+        next.show(player.player.currentPosition.coerceAtLeast(0))
+        replace(slot, next)
     }
 
     private fun showFailed() {

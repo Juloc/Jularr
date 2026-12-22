@@ -80,13 +80,43 @@ class SubtitleFontsTest {
         assertEquals(1, refused)
     }
 
+    @Test fun fontsInTimeAreUsedInTheFirstLayer() = withFonts({ listOf(font) }) { fonts ->
+        val fonted = fonts.fonted { files -> "layer with ${files.size} fonts" }
+        assertEquals("layer with 1 fonts", fonted.layer)
+        assertNull(fonted.later)
+    }
+
+    @Test fun theTextIsShownBeforeLateFontsAndMadeAnewWithThem() {
+        val answer = CompletableDeferred<List<TvV1SubtitleFont>>()
+        withFonts({ answer.await() }, graceMs = 20) { fonts ->
+            val fonted = fonts.fonted { files -> "layer with ${files.size} fonts" }
+            assertEquals("layer with 0 fonts", fonted.layer)
+            answer.complete(listOf(font))
+            assertEquals("layer with 1 fonts", fonted.later?.invoke())
+        }
+    }
+
+    @Test fun lateFontsThatNeverComeChangeNothing() {
+        val answer = CompletableDeferred<List<TvV1SubtitleFont>>()
+        withFonts({ answer.await() }, graceMs = 20) { fonts ->
+            val fonted = fonts.fonted { files -> "layer with ${files.size} fonts" }
+            answer.completeExceptionally(SocketTimeoutException())
+            assertNull(fonted.later?.invoke())
+        }
+    }
+
+    @Test fun fontsThatCannotBeUsedDoNotCostTheSubtitle() = withFonts({ listOf(font) }) { fonts ->
+        val fonted = fonts.fonted { files -> check(files.isEmpty()); "plain fonts" }
+        assertEquals("plain fonts", fonted.layer)
+    }
+
     @Test fun failingFontsLeaveTheTrackShownAndTheTextIsFetchedOnce() = withFonts({ throw SocketTimeoutException() }) { fonts ->
         var texts = 0
         val shown = mutableListOf<String>()
         SubtitleRefresh(
             load = {
                 texts++
-                TvV1SubtitlePart("text with ${fonts.inTime().orEmpty().size} fonts", null)
+                TvV1SubtitlePart(fonts.fonted { "text with ${it.size} fonts" }.layer, null)
             },
             position = { 0 },
             now = { 0 },

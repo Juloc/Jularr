@@ -56,6 +56,9 @@ internal class StyledLayer private constructor(
 ) : SubtitleLayer {
     var frame by mutableStateOf<StyledFrame?>(null)
         private set
+
+    /** Set while the file's fonts are still coming: makes this layer anew with them. */
+    var later: (suspend () -> StyledLayer?)? = null
     private val main = Handler(Looper.getMainLooper())
     private val wanted = AtomicLong(NOTHING)
     private var latest: StyledFrame? = null

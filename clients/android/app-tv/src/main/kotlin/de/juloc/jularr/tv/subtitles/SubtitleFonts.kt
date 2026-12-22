@@ -18,6 +18,9 @@ private const val FONT_GRACE_MS = 700L
 /** Name and content of each font. */
 internal typealias SubtitleFontFiles = List<Pair<String, ByteArray>>
 
+/** A layer made with the fonts that were there; while they are still coming, [later] makes it anew with them. */
+internal class Fonted<T>(val layer: T, val later: (suspend () -> T?)?)
+
 /**
  * The fonts attached to the video file, fetched on their own so that no subtitle waits for them or fails with them.
  * One fetch at a time; [scope] ends it with the player. Without them the system's fonts stay. Main thread only.
@@ -37,6 +40,27 @@ internal class SubtitleFonts(
     /** Starts fetching, unless the fonts are here or on their way. */
     fun start() {
         if (loaded == null && job?.isActive != true) job = scope.async { fetch() }
+    }
+
+    /**
+     * What [build] makes with the fonts that are there within the grace, without any when they take longer or cannot
+     * be used. [Fonted.later] gives null when none come after all.
+     */
+    suspend fun <T> fonted(build: suspend (SubtitleFontFiles) -> T): Fonted<T> {
+        val files = inTime()
+        if (files == null) {
+            val running = job
+            return Fonted(build(emptyList())) { running?.await()?.takeIf { it.isNotEmpty() }?.let { build(it) } }
+        }
+        val layer = try {
+            build(files)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            if (files.isEmpty()) throw failure
+            build(emptyList())
+        }
+        return Fonted(layer, null)
     }
 
     /** The fonts, empty when there are none to be had; null while they take longer than the grace. */
