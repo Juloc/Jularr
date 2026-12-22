@@ -93,11 +93,16 @@ namespace Jularr.Backend.Data.Admin.Library.V1
 
     public sealed class ApplyLibraryRenamesDataV1 : BaseData
     {
-        public ApplyLibraryRenamesDataV1(string fingerprint, long? workId = null)
+        public ApplyLibraryRenamesDataV1(string fingerprint, long? workId = null, long[]? excludedStoredFileIds = null)
         {
             Fingerprint = fingerprint;
             WorkId = workId;
+            ExcludedStoredFileIds = excludedStoredFileIds;
         }
+
+        // Files of the plan that stay where they are (all are on by default, so the unticked ones are sent); without it the whole plan is applied. The fingerprint is still that of the whole plan.
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.ExcludedRenameIds), false)]
+        public long[]? ExcludedStoredFileIds { get; }
 
         // Only the renames of this title's files; the fingerprint is that of this part.
         [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]

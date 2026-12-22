@@ -112,6 +112,13 @@ namespace Jularr.Backend.Tests
             using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/works/matches");
             var reviews = (await listed.Content.ReadFromJsonAsync<PageResult<IdentityReviewV1>>())!;
             CollectionAssert.AreEquivalent(new[] { 7, 8 }, reviews.Items.Single(review => review.WorkId == 20).CandidateIds);
+            // every candidate also comes as separate parts (empty where AniList gave none), in the order of the ids
+            var twin = reviews.Items.Single(review => review.WorkId == 20);
+            Assert.AreEqual(twin.CandidateIds.Length, twin.CandidateTitles.Length);
+            Assert.AreEqual(twin.CandidateIds.Length, twin.CandidateYears.Length);
+            Assert.AreEqual(twin.CandidateIds.Length, twin.CandidateFormats.Length);
+            Assert.AreEqual(twin.CandidateIds.Length, twin.CandidateImages.Length);
+            Assert.IsTrue(twin.CandidateTitles.All(title => title.Length > 0));
 
             // The list narrows to the types asked for: the anime subtype lists it, a type without subtype and other types do not.
             using var animeOnly = await host.SendAsync(HttpMethod.Get, "/api/v1/admin/works/matches?mediaSubtypeIds=Anime");
