@@ -63,7 +63,7 @@ namespace Jularr.Backend.Service.Admin.Worker.V1
         protected override void OnCommitted() => _jobs.Pause(Parameters.Key, Data.IsPaused);
     }
 
-    // The job's next pass starts at once, in the worker that owns it.
+    // The job's next pass starts at once, in the worker that owns it. The request is kept in the database, as the workers may run in another process.
     [ServiceEndpoint("POST", "/api/v1/admin/jobs/{key}/run")]
     public sealed class RunWorkerJobV1 : AdminService<JobParametersV1, NoData>
     {
@@ -79,16 +79,19 @@ namespace Jularr.Backend.Service.Admin.Worker.V1
         protected override ModuleRequirement GetInstanceModules(JobParametersV1 parameters) => ModuleRequirement.None;
         protected override ServicePermission GetPermission(JobParametersV1 parameters, Type resultType) => new("instance.settings.update");
 
-        protected override Task<IServiceOutput> OnExecute()
+        protected override async Task<IServiceOutput> OnExecute()
         {
-            _ = WorkerJobs.Definition(Parameters.Key);
-            if (!_jobs.RequestRun(Parameters.Key))
+            // A paused job or one that runs on its own is not started.
+            if (!WorkerJobs.Definition(Parameters.Key).CanRunNow
+                || !await Context.ExecuteBatchAsync((ctx, ct) => ctx.RequestWorkerJobRunAsync(Parameters.Key, ct), CancellationToken))
             {
                 throw new DataValidationException(nameof(JobParametersV1.Key), "invalid_transition");
             }
 
-            return Task.FromResult<IServiceOutput>(new UpdateResult(true));
+            return new UpdateResult(true);
         }
+
+        protected override void OnCommitted() => _jobs.SignalStoredRequest();
     }
 
     [ServiceEndpoint("POST", "/api/v1/admin/jobs/{key}/use")]

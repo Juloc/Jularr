@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Logic.Worker;
+using Jularr.Backend.Data.System.Worker.V1;
 using Jularr.Backend.Infrastructure.Sql;
 
 namespace Jularr.Backend.Logic.Worker
@@ -140,6 +141,26 @@ namespace Jularr.Backend.Logic.Worker
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The Owner asks for a run: it waits in the database for the worker process. False for a paused job.
+        public static async Task<bool> RequestWorkerJobRunAsync(this LogicContext ctx, string key, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "WorkerJobs" ("Key", "RunRequestedAt")
+                VALUES
+                    (@Key, now())
+                ON CONFLICT ("Key") DO UPDATE
+                SET
+                    "RunRequestedAt" = EXCLUDED."RunRequestedAt"
+                WHERE
+                    NOT "WorkerJobs"."IsPaused";
+                """;
+            sql.Parameters.Add(new WorkerJobParametersV1(key));
+            return await ctx.ExecuteAsyncForAffectedRows(sql, ct) == 1;
         }
 
         // The Owner pauses a job or sets whether it waits while Jularr is used; what is not given stays.

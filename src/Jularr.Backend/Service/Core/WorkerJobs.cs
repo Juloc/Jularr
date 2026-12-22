@@ -156,6 +156,7 @@ namespace Jularr.Backend.Service.Core
         private readonly object _gate = new();
         private readonly Dictionary<string, JobState> _states;
         private readonly Dictionary<WorkerGroupType, Channel<bool>> _requests;
+        private readonly Channel<bool> _storedRequests = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         private WorkerSettingsData _settings = new(24, 7, 30, 2);
 
         public WorkerJobs(TimeProvider time, UserActivity activity)
@@ -386,6 +387,15 @@ namespace Jularr.Backend.Service.Core
             var any = await reader.WaitToReadAsync(ct);
             reader.TryRead(out _);
             return any;
+        }
+
+        // A run request was saved in this process: the worker side reads the database at once instead of at its next look.
+        internal void SignalStoredRequest() => _storedRequests.Writer.TryWrite(true);
+
+        public async ValueTask WaitForStoredRequestAsync(CancellationToken ct)
+        {
+            await _storedRequests.Reader.WaitToReadAsync(ct);
+            _storedRequests.Reader.TryRead(out _);
         }
 
         internal void Pause(string key, bool isPaused)
