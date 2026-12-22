@@ -68,7 +68,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 ? Result(MusicIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("OtherEdition", string.Join(' ', edition)))
                 : Result(MusicIdentityMatch.Matches, offer.Stages.Contains("id") ? ReleaseIdentityEvidence.Exact("MatchesArtistAndAlbum") : ReleaseIdentityEvidence.Strong("MatchesArtistAndAlbum"));
 
-            ReleaseJudgement<MusicIdentityMatch> Result(MusicIdentityMatch result, ReleaseIdentityEvidence evidence) => new(result, parsed, evidence, SelectionCoverage.Single, null);
+            ReleaseJudgement<MusicIdentityMatch> Result(MusicIdentityMatch result, ReleaseIdentityEvidence evidence) => new(result, parsed, evidence, SelectionCoverage.Single, null)
+            {
+                Rejection = offer.IsAudiobook ? new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted") : null
+            };
         }
 
         // Music names carry the format and sometimes its bit depth or bitrate; video fields stay empty.

@@ -8,6 +8,7 @@ using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Data.Storage;
+using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Logic.Acquisition
 {
@@ -428,7 +429,7 @@ namespace Jularr.Backend.Logic.Acquisition
         private static IReadOnlyList<ImportPlacementData> PlanMusic(string title, int? year, string? artist, IReadOnlyList<StorageFile> files, IReadOnlyList<TargetUnit> units,
             IReadOnlyDictionary<string, AudioTags> tags, NamingSet patterns, NamingValues? known)
         {
-            var tracks = files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio)
+            var tracks = files.Where(file => StoragePath.HasExtension(file.RelativePath, LibraryFileTypes.GetScanExtensions(MediaType.Music, null)))
                 .OrderBy(file => NaturalKey(file.RelativePath), StringComparer.OrdinalIgnoreCase).ToArray();
             if (tracks.All(file => tags.GetValueOrDefault(file.RelativePath)?.Track is not null))
             {

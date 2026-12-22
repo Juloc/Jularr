@@ -210,6 +210,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("FLAC", candidates.Single(candidate => candidate.Title == "Example Artist - Example Album (2019) [FLAC]").QualityKey);
             Assert.AreEqual("OtherEdition", candidates.Single(candidate => candidate.Title.Contains("Live", StringComparison.Ordinal)).ReasonCode);
             Assert.AreEqual(ReleaseDecisionType.Rejected, candidates.Single(candidate => candidate.Title.StartsWith("Other Artist", StringComparison.Ordinal)).ReleaseDecisionTypeId);
+            Assert.AreEqual("AudiobookNotWanted", candidates.Single(candidate => candidate.Title.EndsWith("SPOKEN", StringComparison.Ordinal)).ReasonCode);
             await RunAsync<SearchDueWantedV1>(host);
             CollectionAssert.AreEqual(new[] { "https://indexer.example.test/getnzb/flac" }, sources.Grabbed);
 
@@ -251,6 +252,47 @@ namespace Jularr.Backend.Tests
             // The album lacks a song; each file takes its song's number on the song's disc.
             CollectionAssert.AreEqual(new[] { "Artist/Album (2019)/01 - One", "Artist/Album (2019)/02 - Two", "Artist/Album (2019)/02 - Ten" }, placed.Select(placement => placement.TargetStem).ToArray());
             CollectionAssert.AreEqual(new decimal?[] { 1, 2, 4 }, placed.Select(placement => (decimal?)placement.UnitNumber).ToArray());
+        }
+
+        [TestMethod]
+        public void Music_AudiobookCategoryAndM4b_AreNoMusic()
+        {
+            var offer = new ReleaseOffer("Metallica - Metallica (1991) [FLAC]", 1, "Indexer", 25, "guid", new Uri("https://indexer.example.test/guid"), null, 1_000_000, DateTimeOffset.UtcNow, ["title"]) { IsAudiobook = true };
+            Assert.AreEqual("AudiobookNotWanted", MusicReleaseJudge.Judge(["Metallica"], "Metallica", offer).Rejection?.Code);
+            Assert.AreEqual(0, FeedMatcher.ReadMediaTypes(new FeedEntry("Metallica - Metallica [FLAC]", 3030, null, null, null), ReleaseParser.Parse("Metallica - Metallica [FLAC]")).Length);
+            CollectionAssert.AreEqual(new[] { 3040 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030, 3040], null));
+            CollectionAssert.AreEqual(new[] { 3000 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030], null));
+            Assert.IsFalse(LibraryFileTypes.GetImportExtensions(MediaType.Music, null)!.Contains(".m4b"));
+            Assert.IsTrue(LibraryFileTypes.GetImportExtensions(MediaType.Book, null)!.Contains(".m4b"));
+            var files = new[] { "1 - One.flac", "2 - Two.m4b" }.Select(name => new Jularr.Integrations.Data.Storage.StorageFile(name, 1000, DateTime.UtcNow)).ToArray();
+            var placed = ImportPlacementLogic.Plan(MediaType.Music, null, "Album", 2019, "FLAC", files, NamingPatternTests.DefaultSet, null, author: "Artist", trackCount: 2);
+            CollectionAssert.AreEqual(new[] { "1 - One.flac" }, placed.Select(placement => placement.SourcePath).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Music_LibraryScan_KeepsAnM4bItHad_AndTakesNoNewOne()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, new FakeMusicSources());
+            var mountId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"StorageMounts\""))!;
+            var rootId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!;
+            var folder = Directory.CreateDirectory(Path.Combine(storage.Path, mountId.ToString(System.Globalization.CultureInfo.InvariantCulture), "Music", "Unsorted")).FullName;
+            File.WriteAllBytes(Path.Combine(folder, "old.m4b"), new byte[100]);
+            File.WriteAllBytes(Path.Combine(folder, "new.m4b"), new byte[100]);
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 6, 'Album');
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title") VALUES (101, 10, 5, 1, 'One');
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (1, 10);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 10, 1);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (1, 10, 1, 101, 2);
+                INSERT INTO "StoredFiles" ("LibraryRootId", "MediaAssetId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt") VALUES ({rootId}, 1, 'Unsorted/old.m4b', 100, now(), now() - interval '1 day')
+                """);
+
+            await LibraryTests.ScanAsync(host, rootId);
+            Assert.AreEqual("Unsorted/old.m4b=present", await host.ScalarAsync("""
+                SELECT string_agg("RelativePath" || CASE WHEN "MissingSince" IS NULL THEN '=present' ELSE '=missing' END, ' ') FROM "StoredFiles"
+                """));
         }
 
         [TestMethod]
@@ -535,7 +577,8 @@ namespace Jularr.Backend.Tests
                             """);
                     case "indexer.example.test":
                         return Xml("""
-                            <rss><channel>
+                            <rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>
+                              <item><title>Example Artist - Example Album (2019) [FLAC] SPOKEN</title><guid>spoken</guid><link>https://indexer.example.test/getnzb/spoken</link><size>300000000</size><newznab:attr name="category" value="3000" /><newznab:attr name="category" value="3030" /></item>
                               <item><title>Example Artist - Example Album (2019) [FLAC]</title><guid>flac</guid><link>https://indexer.example.test/getnzb/flac</link><size>300000000</size></item>
                               <item><title>Example Artist - Example Album (2019) MP3 320</title><guid>mp3</guid><link>https://indexer.example.test/getnzb/mp3</link><size>100000000</size></item>
                               <item><title>Example Artist - Example Album Live (2020) [FLAC]</title><guid>live</guid><link>https://indexer.example.test/getnzb/live</link><size>300000000</size></item>
