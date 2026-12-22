@@ -7,7 +7,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Jularr.Backend.Service.Core
 {
-    // Processor and memory use of this process once a minute for the last 24 hours. Every few minutes the new samples and the service timings go to the database in one batch,
+    // Processor and memory use of this process and the host's network traffic once a minute for the last 24 hours. Every few minutes the new samples and the service timings go to the database in one batch,
     // and a restart reads them back. Each minute it also follows the Diagnostics module for all in-memory diagnostics.
     internal sealed class ResourceHistory(TimeProvider time, WorkerJobRunner runner, RecentLogs logs, ServiceTimings timings) : BackgroundService
     {
@@ -17,6 +17,7 @@ namespace Jularr.Backend.Service.Core
         private readonly Queue<ResourceSample> _samples = new();
         private TimeSpan _processorTime;
         private long _sampledAt;
+        private long? _network;
         private DateTime _savedUntil = DateTime.MinValue;
         private bool _isLoaded;
         private int _passes;
@@ -65,6 +66,7 @@ namespace Jularr.Backend.Service.Core
             using var process = Process.GetCurrentProcess();
             _processorTime = process.TotalProcessorTime;
             _sampledAt = Stopwatch.GetTimestamp();
+            _network = NetworkCounters.ReadTotal();
             using var timer = new PeriodicTimer(Interval, time);
             try
             {
@@ -135,7 +137,10 @@ namespace Jularr.Backend.Service.Core
             var share = elapsed > TimeSpan.Zero ? (processorTime - _processorTime) / (elapsed * Environment.ProcessorCount) : 0;
             _processorTime = processorTime;
             _sampledAt = Stopwatch.GetTimestamp();
-            var sample = new ResourceSample(time.GetUtcNow().UtcDateTime, Math.Clamp(Math.Round((decimal)share * 100, 1), 0, 100), process.WorkingSet64);
+            var network = NetworkCounters.ReadTotal();
+            var rate = NetworkCounters.Rate(_network, network, elapsed);
+            _network = network;
+            var sample = new ResourceSample(time.GetUtcNow().UtcDateTime, Math.Clamp(Math.Round((decimal)share * 100, 1), 0, 100), process.WorkingSet64, rate);
             Add(sample);
         }
 
@@ -149,5 +154,5 @@ namespace Jularr.Backend.Service.Core
         }
     }
 
-    internal sealed record ResourceSample(DateTime At, decimal ProcessorPercent, long MemoryBytes);
+    internal sealed record ResourceSample(DateTime At, decimal ProcessorPercent, long MemoryBytes, long? NetworkBytesPerSecond = null);
 }

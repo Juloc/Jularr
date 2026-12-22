@@ -436,10 +436,10 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             var numbered = tracks.All(file => Path.GetFileName(file.RelativePath) is { Length: > 0 } name && char.IsAsciiDigit(name[0]));
-            var songs = units.Select(unit => new MusicSongData(unit.Number, unit.ParentNumber, unit.Title)).ToArray();
+            var songs = units.Select(unit => new MusicSongData(unit.Number, unit.ParentNumber, unit.Title, unit.RecordingId, unit.DurationMs)).ToArray();
             var positions = MusicTrackMatching.Positions(songs);
             var bound = MusicTrackMatching.Match(songs, [.. tracks.Select(file => (file.RelativePath, Tags: tags.GetValueOrDefault(file.RelativePath)))
-                .Select(file => new MusicFileClaim(file.RelativePath, file.Tags?.Disc, file.Tags?.Track, file.Tags?.Title))], sharesSongs: false);
+                .Select(file => new MusicFileClaim(file.RelativePath, file.Tags?.Disc, file.Tags?.Track, file.Tags?.Title, file.Tags?.RecordingId, file.Tags?.DurationMs))], sharesSongs: false);
             var discCount = positions.Values.Select(position => position.Disc).Concat(tracks.Select(track => tags.GetValueOrDefault(track.RelativePath)?.Disc ?? 1)).DefaultIfEmpty(1).Max();
             var placements = new List<ImportPlacementData>();
             for (var index = 0; index < tracks.Length; index++)

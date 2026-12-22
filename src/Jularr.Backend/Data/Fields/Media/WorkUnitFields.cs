@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Enums.Media;
 using NpgsqlTypes;
 
 namespace Jularr.Backend.Data.Fields.Media
@@ -16,5 +17,9 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly IntField AvailableCount = new() { Minimum = 0 };
         public static readonly IntField ReleaseYear = new() { Minimum = 1800, Maximum = 2200, Required = false };
         public static readonly BoolField IsUpcoming = new();
+        public static readonly LongField DurationMs = new() { Minimum = 1, Required = false };
+        public static readonly StringField RecordingId = new(NpgsqlDbType.Varchar) { MaximumLength = 36, Required = false };
+        public static readonly EnumField AlbumKindId = new(typeof(AlbumKind)) { Required = false };
+        public static readonly EnumArrayField AlbumSecondaryKindIds = new(typeof(AlbumSecondaryKind)) { MaximumLength = 5, IsSet = true, Required = false };
     }
 }

@@ -3,6 +3,7 @@ using Base.Accounts;
 using Base.Core;
 using Base.Web;
 using Jularr.Backend.Service.Core;
+using Jularr.Web.Game;
 
 namespace Jularr.Web;
 
@@ -98,6 +99,7 @@ public static class JularrWebHost
         app.UseBase();
         app.MapBase();
         app.MapCovers();
+        app.MapGameFrame();       // the emulator of the play screen: its files and, on its own answer only, its wider content policy
         return app;
     }
 
