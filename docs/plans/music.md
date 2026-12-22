@@ -80,6 +80,8 @@ B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `pr
 - `GET /albums?page=&pageSize=&search=&genre=&order=`: `workId`, `title`, `artists` (`id`, `name`), `year`, `albumKindId`, `coverUrl`, `songCount` (songs with a file). `order`: `Newest` (default: arrived in the library), `Title`, `Artist`, `Year` (latest first). `search` is over title and artists. `GET /albums/genres`: `genre`, `count`, the most used first.
 - `GET /songs?page=&pageSize=&search=&order=`: the songs with a file as everywhere (`SongV1`, which holds the album: `albumWorkId`, `albumTitle`, `coverUrl`). `order`: `Title` (default), `Artist`, `Album`, `Newest`. `search` is over title, album and artists. The page is taken in SQL before the songs are read in full.
 - `PUT /queue` also takes `artistId`: the songs with a file of the albums credited to the artist, by the album's year, then disc and number (source artist). More than 2000 songs: as for a playlist.
+- Missing albums on `GET /artists/{personId}` (`missing`) also have `coverUrl` and `workId` (when Jularr has a title of it already). `GET /artists/{personId}/missing/{releaseGroupId}/cover?w=` fetches the Cover Art Archive's cover through Jularr, only for a release group Jularr stored; without one 404, and it is not asked for again while the cache keeps that.
+- `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 

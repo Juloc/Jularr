@@ -71,14 +71,41 @@ namespace Jularr.Backend.Data.User.Music.V1
         public string? PosterUrl { get; } = posterUrl;
     }
 
-    // A release group MusicBrainz names that the library has no file of.
-    public sealed class MusicArtistReleaseV1(string releaseGroupId, string title, AlbumKind? albumKindId, AlbumSecondaryKind[] secondaryKindIds, string? firstReleaseDate) : BaseResponse
+    // A release group MusicBrainz names that the library has no file of. WorkId is its title in Jularr, when there is one yet; CoverUrl answers 404 without a cover.
+    public sealed class MusicArtistReleaseV1(string releaseGroupId, string title, AlbumKind? albumKindId, AlbumSecondaryKind[] secondaryKindIds, string? firstReleaseDate, long? workId,
+        string coverUrl) : BaseResponse
     {
         public string ReleaseGroupId { get; } = releaseGroupId;
         public string Title { get; } = title;
         public AlbumKind? AlbumKindId { get; } = albumKindId;
         public AlbumSecondaryKind[] SecondaryKindIds { get; } = secondaryKindIds;
         public string? FirstReleaseDate { get; } = firstReleaseDate;
+        public long? WorkId { get; } = workId;
+        public string CoverUrl { get; } = coverUrl;
+    }
+
+    public sealed class MusicMissingAlbumParametersV1 : BaseParameters
+    {
+        public MusicMissingAlbumParametersV1(long personId, string releaseGroupId, int? w = null)
+        {
+            PersonId = personId;
+            ReleaseGroupId = releaseGroupId;
+            W = w;
+        }
+
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id))]
+        public long PersonId { get; }
+
+        [DataField(typeof(MusicArtistFields), nameof(MusicArtistFields.ReleaseGroupId))]
+        public string ReleaseGroupId { get; }
+
+        [DataField(typeof(CoverCacheFields), nameof(CoverCacheFields.Width))]
+        public int? W { get; }
+    }
+
+    public sealed class MusicAlbumWorkV1(long workId) : BaseResponse
+    {
+        public long WorkId { get; } = workId;
     }
 
     // The artist itself; the author and licence belong to a Wikimedia picture and are empty for an album's cover.
