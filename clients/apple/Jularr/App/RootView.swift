@@ -6,8 +6,10 @@ struct RootView: View {
     var body: some View {
         if let screen = launch.screen, let catalog = try? DemoSource().catalog() {
             DemoRootView(screen: screen, model: AppModel(catalog: catalog))
+        } else if let screen = ConnectDemo.requested(in: ProcessInfo.processInfo.arguments) {
+            ConnectDemoView(screen: screen)
         } else {
-            ContentUnavailableView(Texts.noServer, systemImage: "server.rack", description: Text(Texts.noServerHint))
+            LiveConnectView()
         }
     }
 }

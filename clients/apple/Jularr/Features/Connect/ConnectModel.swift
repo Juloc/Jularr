@@ -1,0 +1,223 @@
+import Foundation
+import Observation
+
+enum ConnectRoute: Hashable { case address, pairing }
+
+enum ConnectProblem: Equatable {
+    case invalidAddress, insecureRemote, noServer, insecure, busy, tooOld, pairingOff, notSaved, serverError
+
+    init(_ error: APIError) {
+        self = switch error {
+        case .unreachable, .invalidResponse, .notFound: .noServer
+        case .insecure: .insecure
+        case .busy: .busy
+        default: .serverError
+        }
+    }
+
+    /// What a refused start of a pairing means.
+    static func pairingStart(_ error: APIError) -> ConnectProblem {
+        switch error {
+        case .notFound: .tooOld
+        case .forbidden: .pairingOff
+        default: ConnectProblem(error)
+        }
+    }
+}
+
+enum PairingState: Equatable {
+    case starting
+    case waiting(Pairing)
+    case expired(Pairing)
+    case refused(Pairing)
+    case failed(ConnectProblem)
+
+    var pairing: Pairing? {
+        switch self {
+        case .waiting(let pairing), .expired(let pairing), .refused(let pairing): pairing
+        case .starting, .failed: nil
+        }
+    }
+}
+
+/// Server address, pairing and the accounts of this device.
+@MainActor @Observable
+final class ConnectModel {
+    enum Address: Equatable { case editing, connecting, failed(ConnectProblem) }
+
+    private static let textsKey = "server-texts"
+
+    let store: AccountStore
+    let deviceName: String
+    private let gateway: any ServerGateway
+    private let defaults: UserDefaults?
+
+    var texts = ConnectTexts()
+    var input = ""
+    var address = Address.editing
+    var pairing = PairingState.starting
+    var server: ServerOrigin?
+    var openID: UUID?
+    var askSignOut: Account?
+    var signedOutNotice: Account?
+    var isForeground = true
+    var path: [ConnectRoute] = [] {
+        didSet {
+            if !path.contains(.pairing) { pairingTask?.cancel() }
+            if path.isEmpty, address == .connecting {
+                connectTask?.cancel()
+                address = .editing
+            }
+        }
+    }
+
+    private var connectTask: Task<Void, Never>?
+    private var pairingTask: Task<Void, Never>?
+
+    init(store: AccountStore, gateway: any ServerGateway, defaults: UserDefaults?, deviceName: String) {
+        self.store = store
+        self.gateway = gateway
+        self.defaults = defaults
+        self.deviceName = deviceName
+        texts.server = defaults?.dictionary(forKey: Self.textsKey) as? [String: String] ?? [:]
+        // With one account there is nothing to choose.
+        if store.accounts.count == 1, let only = store.accounts.first, !only.isSignedOut { openID = only.id }
+    }
+
+    var openAccount: Account? { store.accounts.first { $0.id == openID && !$0.isSignedOut } }
+
+    func resume() {
+        if let openAccount { refresh(openAccount) }
+    }
+
+    func addAccount() {
+        input = ""
+        address = .editing
+        path.append(.address)
+    }
+
+    func connect() {
+        guard address != .connecting else { return }
+        let candidates: [ServerOrigin]
+        do {
+            candidates = try ServerAddress.candidates(input)
+        } catch {
+            address = .failed(error as? AddressError == .insecureRemote ? .insecureRemote : .invalidAddress)
+            return
+        }
+        address = .connecting
+        connectTask = Task {
+            var problem = ConnectProblem.noServer
+            for origin in candidates {
+                do {
+                    try await gateway.checkServer(origin)
+                    if Task.isCancelled { return }
+                    address = .editing
+                    pair(with: origin)
+                    return
+                } catch let error as APIError {
+                    problem = ConnectProblem(error)
+                    // The next candidate only when this one could not be spoken to at all.
+                    if error != .unreachable && error != .insecure { break }
+                } catch {
+                    return
+                }
+            }
+            if !Task.isCancelled { address = .failed(problem) }
+        }
+    }
+
+    func pair(with origin: ServerOrigin) {
+        server = origin
+        pairing = .starting
+        if path.last != .pairing { path.append(.pairing) }
+        newCode()
+    }
+
+    func newCode() {
+        guard let server else { return }
+        let previous = pairing.pairing?.id
+        pairingTask?.cancel()
+        pairing = .starting
+        pairingTask = Task {
+            do {
+                let started = try await gateway.startPairing(server, deviceName: deviceName, replacing: previous)
+                if Task.isCancelled { return }
+                pairing = .waiting(started)
+                var poller = PairingPoller(gateway: gateway)
+                poller.mayAsk = { [weak self] in await self?.isForeground ?? false }
+                let outcome = try await poller.wait(for: started, on: server)
+                if Task.isCancelled { return }
+                switch outcome {
+                case .claimed(let token): await finish(server, token: token)
+                case .expired: pairing = .expired(started)
+                case .refused: pairing = .refused(started)
+                case .failed(let error): pairing = .failed(ConnectProblem(error))
+                }
+            } catch let error as APIError {
+                if !Task.isCancelled { pairing = .failed(.pairingStart(error)) }
+            } catch {
+                // Cancelled: the page was left.
+            }
+        }
+    }
+
+    private func finish(_ server: ServerOrigin, token: String) async {
+        let session = SessionToken(token)
+        let name = (try? await gateway.profileName(server, token: session)) ?? server.host
+        do {
+            let account = try store.add(server: server, name: name, token: session.value)
+            openID = account.id
+            input = ""
+            path = []
+            refresh(account)
+        } catch {
+            pairing = .failed(.notSaved)
+        }
+    }
+
+    func open(_ account: Account) {
+        if account.isSignedOut {
+            signedOutNotice = account
+            return
+        }
+        store.activate(account.id)
+        openID = account.id
+        refresh(account)
+    }
+
+    func switchAccount() {
+        openID = nil
+    }
+
+    /// The device forgets the account at once; the server is told as well as it can be reached.
+    func signOut(_ account: Account) {
+        let token = store.token(for: account.id)
+        store.remove(account.id)
+        if openID == account.id { openID = nil }
+        guard let token else { return }
+        Task { try? await gateway.signOut(account.server, token: token) }
+    }
+
+    /// Name and texts from the server, and the notice that a token no longer works.
+    private func refresh(_ account: Account) {
+        guard let token = store.token(for: account.id) else { return }
+        Task {
+            do {
+                let name = try await gateway.profileName(account.server, token: token)
+                store.rename(account.id, to: name)
+                let words = try await gateway.texts(account.server, token: token)
+                texts.server = words
+                defaults?.set(words, forKey: Self.textsKey)
+            } catch APIError.unauthorized {
+                store.markSignedOut(account.id, refused: token.value)
+                if openID == account.id, openAccount == nil {
+                    openID = nil
+                    signedOutNotice = account
+                }
+            } catch {
+                // Offline or busy: the account stays as it is.
+            }
+        }
+    }
+}
