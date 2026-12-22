@@ -12,6 +12,9 @@
 - `src/Jularr.Workers`: background timers and queues. `src/Jularr.Integrations`: external providers.
 - `database`: frozen baseline and `migrations/`. `tests`: Backend tests and Playwright browser tests.
 - `clients/android`: phone and TV apps. `scripts`, `.github/workflows`: tooling and CI.
+- `src/Jularr.Web`: the pages on base. A host starts them in three steps of `JularrWebHost`: `Add(builder, hostHasJularrServices)`,
+  `Map(app)` (base's middleware covers every request that passes it), `PrepareAsync(app)`, then its own start. Base's data folder is
+  `BASE_DATA`, else `base` under `DataPath`.
 
 ## Commands
 

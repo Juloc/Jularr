@@ -136,8 +136,7 @@ namespace Jularr.Backend.Service.Core
                 logger: provider.GetRequiredService<ILoggerFactory>().CreateLogger<DatabaseBaseline>()));
 
             // Persistent state lives under one folder, /data in the image; every feature works without further settings.
-            var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
+            var data = DataFolder(configuration);
             string Folder(string? configured, string name) => configured is { Length: > 0 } ? configured : Path.Combine(data, name);
             var keyDirectory = KeyDirectory(configuration);
 
@@ -380,10 +379,13 @@ namespace Jularr.Backend.Service.Core
             return services;
         }
 
+        /// <summary>Where Jularr keeps its persistent state: the setting DataPath, else "Jularr" in the user's local application data.</summary>
+        public static string DataFolder(IConfiguration configuration) => configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
+
         private static string KeyDirectory(IConfiguration configuration)
         {
-            var data = configuration["DataPath"] is { Length: > 0 } dataPath ? dataPath
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Jularr");
+            var data = DataFolder(configuration);
             var keyDirectory = configuration["DataProtection:KeyDirectory"] is { Length: > 0 } configured ? configured : Path.Combine(data, "keys");
             if (!Path.IsPathFullyQualified(data) || !Path.IsPathFullyQualified(keyDirectory))
             {
