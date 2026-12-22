@@ -22,8 +22,9 @@ namespace Jularr.Backend.Data.User.Collection.V1
     public sealed class CollectionWorksParametersV1 : BaseParameters
     {
         public CollectionWorksParametersV1(long collectionId, int page = 1, int pageSize = 60, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
-            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType? librarySortTypeId = null)
+            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType? librarySortTypeId = null, string? query = null)
         {
+            Query = query;
             ProgressStateId = progressStateId;
             CollectionId = collectionId;
             Page = page;
@@ -60,6 +61,10 @@ namespace Jularr.Backend.Data.User.Collection.V1
         // Without a choice a hand-picked collection keeps the order its titles were added in; recently added lists the newest first.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId), false)]
         public LibrarySortType? LibrarySortTypeId { get; }
+
+        // Only titles with a name that holds this text, like the watchlist's search.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
     }
 
     public sealed class CollectionWorkParametersV1 : BaseParameters

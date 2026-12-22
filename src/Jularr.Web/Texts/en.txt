@@ -2318,4 +2318,7 @@ favorites.off_text = Favorites need the Library module. Turn it on under Feature
 favorites.added = Added to favorites
 favorites.removed = Removed from favorites
 favorites.undo = Undo
+favorites.collection.empty = This collection is empty
+favorites.collection.empty_text = Select favorites under “All” and put them into the collection.
+favorites.collection.to_all = To all favorites
 err.module_off = This module is switched off in this installation.

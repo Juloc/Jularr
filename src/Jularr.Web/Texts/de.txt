@@ -2318,4 +2318,7 @@ favorites.off_text = Favoriten brauchen das Modul Bibliothek. Schalte es unter F
 favorites.added = Zu Favoriten hinzugefügt
 favorites.removed = Aus Favoriten entfernt
 favorites.undo = Rückgängig
+favorites.collection.empty = Diese Sammlung ist leer
+favorites.collection.empty_text = Wähle unter „Alles“ Favoriten aus und lege sie in die Sammlung.
+favorites.collection.to_all = Zu allen Favoriten
 err.module_off = Dieses Modul ist in dieser Installation ausgeschaltet.
