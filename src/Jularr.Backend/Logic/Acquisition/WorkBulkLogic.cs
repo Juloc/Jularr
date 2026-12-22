@@ -207,7 +207,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     work."Id",
                     work."CanonicalTitle",
                     work."MediaTypeId",
-                    (SELECT target."Id" FROM "WantedItems" AS target WHERE target."WorkId" = work."Id" ORDER BY target."Id" LIMIT 1) AS "WantedItemId"
+                    (SELECT target."Id" FROM "WantedItems" AS target WHERE target."WorkId" = work."Id" ORDER BY target."IsAudiobook", target."Id" LIMIT 1) AS "WantedItemId"
                 FROM
                     "Works" AS work
                 WHERE

@@ -6288,6 +6288,18 @@
    "This is an audiobook",
    "Das ist ein Hörbuch"
   ],
+  "acquisition.reason.EbookNotWanted": [
+   "This is not an audiobook",
+   "Das ist kein Hörbuch"
+  ],
+  "acquisition.reason.Abridged": [
+   "Abridged reading",
+   "Gekürzte Lesung"
+  ],
+  "acquisition.reason.AudioPlay": [
+   "Audio play, not a reading of the book",
+   "Hörspiel, keine Lesung des Buchs"
+  ],
   "acquisition.reason.MangaNotWanted": [
    "Manga or comic, not an e-book",
    "Manga oder Comic, kein E-Book"
@@ -6323,6 +6335,10 @@
   "acquisition.points.FormatNotNamed": [
    "Format not named",
    "Format nicht genannt"
+  ],
+  "acquisition.points.Unabridged": [
+   "Unabridged",
+   "Ungekürzt"
   ],
   "acquisition.points.Illustrated": [
    "Illustrated edition",
@@ -10878,6 +10894,18 @@
   "errors.validation.outdated_version": [
    "The data has changed. Please reload and try again.",
    "Die Daten haben sich geändert. Bitte lade neu und versuche es erneut."
+  ],
+  "errors.remote_queue_full": [
+   "The TV does not answer. Please try again shortly.",
+   "Der Fernseher antwortet nicht. Bitte versuche es gleich noch einmal."
+  ],
+  "errors.remote_tv_closed": [
+   "Jularr is not open on this TV.",
+   "Jularr ist auf diesem Fernseher nicht geöffnet."
+  ],
+  "errors.remote_tv_not_allowed": [
+   "This TV does not allow steering by phone. Switch it on in the TV's settings.",
+   "Dieser Fernseher erlaubt keine Steuerung per Handy. Schalte sie in den Einstellungen des Fernsehers ein."
   ],
   "errors.validation.invalid_transition": [
    "This change is not available.",

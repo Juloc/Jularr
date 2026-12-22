@@ -56,7 +56,7 @@ namespace Jularr.Backend.Logic.Library
         public static string Identity(IReadOnlyList<BesidePicture> pictures) =>
             string.Join('|', pictures.Select(picture => FormattableString.Invariant($"{picture.Path}:{picture.Length}:{picture.ModifiedAt.Ticks}")));
 
-        private static int Rank(string name)
+        public static int Rank(string name)
         {
             var stem = Array.IndexOf(Names, Path.GetFileNameWithoutExtension(name).ToLowerInvariant());
             var extension = Array.IndexOf(Extensions, Path.GetExtension(name).ToLowerInvariant());

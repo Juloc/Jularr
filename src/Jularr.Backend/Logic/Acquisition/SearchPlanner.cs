@@ -55,7 +55,7 @@ namespace Jularr.Backend.Logic.Acquisition
 
             // The category-less repeat of the strongest text query: many indexers file releases inconsistently. It is the last rung of the
             // expansion tier, so it only runs when the categorised queries found too little.
-            if (rungs.FirstOrDefault(rung => rung.Mode == NewznabSearchMode.Search && rung.Text is not null) is { } first)
+            if (intent.Kind != AcquisitionKind.Audiobook && rungs.FirstOrDefault(rung => rung.Mode == NewznabSearchMode.Search && rung.Text is not null) is { } first)
             {
                 rungs.Add(new PlannedQuery("any-category", 1, first.Mode, first.Text, first.Parameters, $"{first.Provenance} · any category", true));
             }

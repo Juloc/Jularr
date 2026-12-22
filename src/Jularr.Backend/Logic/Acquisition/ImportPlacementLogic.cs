@@ -125,6 +125,18 @@ namespace Jularr.Backend.Logic.Acquisition
             return placements;
         }
 
+        // The library folder of a book by its naming: the folder its e-book goes to, or the whole name when that folder is not the book's own.
+        public static string BookFolder(MediaSubtype? subtype, string title, int? year, NamingSet patterns, NamingValues known)
+        {
+            string Stem(string name) => NamingPattern.Apply(patterns.Pattern(MediaType.Book, subtype),
+                Values(MediaType.Book, subtype, name, year, new StorageFile("audiobook.m4b", 0, DateTime.UnixEpoch), patterns, known));
+            var stem = Stem(title);
+            var parent = StoragePath.Parent(stem);
+
+            // A folder is the book's own only when another title would get another one; the author's folder stays the same.
+            return parent != StoragePath.Parent(Stem(title + " 2")) ? parent : stem;
+        }
+
         // The files a person chose, each as the film, the episode, or the book's volume or chapter they say; every file is named by its own release facts, with the quality the person gave instead of its name's,
         // and subtitles named like a video follow it. A book's Season is its volume and Episode a manga's chapter, whose volume is the Season or else the one the Work gives the chapter.
         public static IReadOnlyList<ImportPlacementData> PlanChosen(MediaType mediaType, MediaSubtype? subtype, string title, int? year, IReadOnlyList<StorageFile> files,

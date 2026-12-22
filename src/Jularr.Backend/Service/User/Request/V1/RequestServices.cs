@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.Enums.Account;
+using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
@@ -256,7 +257,9 @@ namespace Jularr.Backend.Service.User.Request.V1
                     )
                 ORDER BY
                     request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) DESC,
-                    request."Id" DESC
+                    request."Id" DESC,
+                    -- A request for both shows the e-book's search.
+                    wanted."IsAudiobook"
                 LIMIT 1;
                 """;
             sql.Parameters.Add(Parameters);
@@ -431,7 +434,8 @@ namespace Jularr.Backend.Service.User.Request.V1
             await Context.ExecuteBatchAsync(async (ctx, ct) => { await ctx.RequireWorkNotExcludedAsync(Parameters.WorkId, ct); return true; }, CancellationToken);
             var workId = await _catalog.PrepareRequestAsync(Context, Parameters.WorkId, Auth.ProfileId!.Value, CancellationToken);
             var (request, newlyApproved) = await Context.ExecuteBatchAsync((ctx, ct) => ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId, Auth.ProfileId!.Value,
-                Auth.AccountId!.Value, Data.UiLocaleId, Data.GamePlatformId, Data.AcquisitionProfileId, Auth.AccountRoleTypeId == AccountRoleType.Owner), ct), CancellationToken);
+                Auth.AccountId!.Value, Data.UiLocaleId, Data.GamePlatformId, Data.AcquisitionProfileId, Auth.AccountRoleTypeId == AccountRoleType.Owner,
+                Data.BookWantTypeId != BookWantType.Audiobook, Data.BookWantTypeId is BookWantType.Audiobook or BookWantType.Both), ct), CancellationToken);
             _newlyApproved = newlyApproved;
             return new CreateRequestResultV1(request.Id);
         }

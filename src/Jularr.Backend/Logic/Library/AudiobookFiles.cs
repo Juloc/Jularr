@@ -28,7 +28,7 @@ namespace Jularr.Backend.Logic.Library
             foreach (var folder in folders)
             {
                 var albums = folder.Where(file => file.Tags?.Album is not null)
-                    .GroupBy(file => file.Tags!.Album!.Trim(), StringComparer.OrdinalIgnoreCase).Select(group => group.ToList()).ToList();
+                    .GroupBy(file => WithoutDisc(file.Tags!.Album!), StringComparer.OrdinalIgnoreCase).Select(group => group.ToList()).ToList();
                 var loose = folder.Where(file => file.Tags?.Album is null).ToArray();
                 if (albums.Count == 1)
                 {
@@ -54,7 +54,7 @@ namespace Jularr.Backend.Logic.Library
                 : byPath.ToArray();
             T? First<T>(Func<AudiobookSourceFile, T?> read) => parts.Select(read).FirstOrDefault(value => value is not null);
 
-            var album = First(file => file.Tags?.Album);
+            var album = First(file => file.Tags?.Album) is { } named ? WithoutDisc(named) : null;
             var albumVolume = album is null ? null : AlbumVolume().Match(album) is { Success: true } match ? match : null;
             var volume = First(file => file.Tags?.Volume)
                 ?? (albumVolume is null ? (decimal?)null : decimal.Parse(albumVolume.Groups["number"].Value, CultureInfo.InvariantCulture))
@@ -69,6 +69,11 @@ namespace Jularr.Backend.Logic.Library
                 [.. parts.Select(file => file.WorkId).OfType<long>().Distinct()],
                 [.. parts.Select((file, index) => new AudiobookPart(file.StoredFileId, index + 1, PartTitle(file)))]);
         }
+
+        // "Title (CD 2)" and "Title, Disc 1" are discs of one recording.
+        private static string WithoutDisc(string album) => AlbumDisc().Replace(album.Trim(), "");
+
+        public static bool IsDiscFolder(string name) => DiscFolder().IsMatch(name);
 
         // The files that are sorted together: those of one folder; a file directly in the library is on its own.
         public static (string Folder, string Alone) FolderKey(string relativePath) => (Folder(relativePath), relativePath.Contains('/') ? "" : relativePath);
@@ -117,6 +122,9 @@ namespace Jularr.Backend.Logic.Library
 
         [GeneratedRegex(@"^(cd|disc|disk|teil|part)\s*\d{1,3}$", RegexOptions.IgnoreCase)]
         private static partial Regex DiscFolder();
+
+        [GeneratedRegex(@"[\s,:;(\[-]+(?:cd|disc|disk)\s*\d{1,3}[)\]]?$", RegexOptions.IgnoreCase)]
+        private static partial Regex AlbumDisc();
 
         // "Title, Band 3", "Title Vol. 3", "Title (Volume 3)".
         [GeneratedRegex(@"^(?<title>.*?[^\s,:;(\[-])[\s,:;(\[-]+(?:band|volume|vol)\b\.?\s*(?<number>\d{1,4}(?:\.\d{1,3})?)[)\]]?\s*$", RegexOptions.IgnoreCase)]

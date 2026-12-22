@@ -763,7 +763,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             // The address names the release: the same one added twice is the same release.
             var identity = "manual:" + Convert.ToHexString(global::System.Security.Cryptography.SHA256.HashData(global::System.Text.Encoding.UTF8.GetBytes(address)))[..32].ToLowerInvariant();
             var offer = new ReleaseOffer(title, 0, "", 0, identity, uri, null, null, null, []) { Transport = torrent ? DownloadTransport.Torrent : DownloadTransport.Usenet };
-            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId), title, target.PlatformIgdbId);
+            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), title, target.PlatformIgdbId);
             await _acquisition.GrabAsync(Context, target, offer, quality, chosen, CancellationToken, Auth.AccountId);
             return new UpdateResult(true);
         }

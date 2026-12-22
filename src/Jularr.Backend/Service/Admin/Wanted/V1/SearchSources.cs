@@ -38,7 +38,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         // With a set of connections (a search of the sources without a feed on their rhythm) only those are asked.
         public static SearchSources Of(IReadOnlyList<AcquisitionConnectionData> connections, WantedTargetData target, bool automatic, DateTime now, IReadOnlySet<long>? only = null)
         {
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
             var mediaType = target.MediaTypeId;
             var asked = only is null ? connections : connections.Where(connection => only.Contains(connection.Id)).ToArray();
             var allNewznab = asked.Where(connection => connection.AcquisitionConnectionTypeId == AcquisitionConnectionType.Newznab).ToArray();
@@ -56,7 +56,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         // Every source that an automatic search of the title can ask, whatever its backoff or limits today.
         public static IReadOnlyList<AcquisitionConnectionData> Automatic(IReadOnlyList<AcquisitionConnectionData> connections, WantedTargetData target, DateTime now)
         {
-            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId);
+            var kind = AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook);
             return [.. connections.Where(connection => AcquisitionConnectionLogic.Serves(connection, target.MediaTypeId, true) && (connection.AcquisitionConnectionTypeId switch
             {
                 AcquisitionConnectionType.Newznab => true,

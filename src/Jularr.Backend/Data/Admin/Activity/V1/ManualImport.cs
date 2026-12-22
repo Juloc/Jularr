@@ -37,8 +37,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
     // A film, series or book a folder can be imported to.
     public sealed class ManualImportWorkV1 : BaseResponse
     {
-        public ManualImportWorkV1(long wantedItemId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, int? releaseYear)
+        public ManualImportWorkV1(long wantedItemId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, int? releaseYear, bool isAudiobook)
         {
+            IsAudiobook = isAudiobook;
             WantedItemId = wantedItemId;
             MediaTypeId = mediaTypeId;
             MediaSubtypeId = mediaSubtypeId;
@@ -60,6 +61,10 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.ReleaseYear))]
         public int? ReleaseYear { get; }
+
+        // Which of a book's two wishes this is.
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
     }
 
     // A manual import of any folder: every file names its own film, series or book.
@@ -88,8 +93,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
     {
         public ManualImportFileV1(string path, long sizeBytes, int? season, int? episode, string? qualityKey, string? targetName, string? languages = null, bool isHandled = false,
             string? unplacedReason = null, long? wantedItemId = null, MediaType mediaTypeId = MediaType.Movie, MediaSubtype? mediaSubtypeId = null, string? workTitle = null, string? releaseGroup = null,
-            string? problemKey = null)
+            string? problemKey = null, bool isAudiobook = false)
         {
+            IsAudiobook = isAudiobook;
             WantedItemId = wantedItemId;
             MediaTypeId = mediaTypeId;
             MediaSubtypeId = mediaSubtypeId;
@@ -109,6 +115,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(ManualImportFields), nameof(ManualImportFields.FilePath))]
         public string Path { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SizeBytes))]
         public long SizeBytes { get; }
@@ -233,8 +242,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
     public sealed class ManualImportNameV1 : BaseResponse
     {
-        public ManualImportNameV1(string path, long wantedItemId, MediaType mediaTypeId, string workTitle, string? targetName, MediaSubtype? mediaSubtypeId = null)
+        public ManualImportNameV1(string path, long wantedItemId, MediaType mediaTypeId, string workTitle, string? targetName, MediaSubtype? mediaSubtypeId = null, bool isAudiobook = false)
         {
+            IsAudiobook = isAudiobook;
             Path = path;
             WantedItemId = wantedItemId;
             MediaTypeId = mediaTypeId;
@@ -248,6 +258,9 @@ namespace Jularr.Backend.Data.Admin.Activity.V1
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.Id))]
         public long WantedItemId { get; }
+
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeId))]
         public MediaType MediaTypeId { get; }

@@ -331,7 +331,7 @@ namespace Jularr.Backend.Service.Admin.Acquisition.V1
                 throw new DataValidationException(nameof(GrabIndexerReleaseDataV1.WantedItemId), "in_use");
             }
 
-            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId), offer.Title, target.PlatformIgdbId);
+            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), offer.Title, target.PlatformIgdbId);
             await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId);
             return new UpdateResult(true);
         }

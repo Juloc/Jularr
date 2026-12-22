@@ -152,7 +152,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 throw new DataValidationException(nameof(WantedItemParametersV1.WantedItemId), "in_use");
             }
 
-            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId), offer.Title, target.PlatformIgdbId);
+            var quality = AcquisitionSelectionLogic.QualityKey(AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), offer.Title, target.PlatformIgdbId);
             var prioritized = await _acquisition.GrabAsync(Context, target, offer, quality, clients, CancellationToken, Auth.AccountId, startsNow: Data.StartsNow);
             return new GrabWantedReleaseResultV1(true, prioritized);
         }

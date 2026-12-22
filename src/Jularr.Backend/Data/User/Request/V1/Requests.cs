@@ -53,8 +53,9 @@ namespace Jularr.Backend.Data.User.Request.V1
 
     public sealed class CreateRequestDataV1 : BaseData
     {
-        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null)
+        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null, BookWantType? bookWantTypeId = null)
         {
+            BookWantTypeId = bookWantTypeId;
             UiLocaleId = uiLocaleId;
             GamePlatformId = gamePlatformId;
             AcquisitionProfileId = acquisitionProfileId;
@@ -70,6 +71,10 @@ namespace Jularr.Backend.Data.User.Request.V1
         // One of the qualities the request rule offers for the Work.
         [DataField(typeof(AcquisitionProfileFields), nameof(AcquisitionProfileFields.Id), false)]
         public long? AcquisitionProfileId { get; }
+
+        // A book: e-book (without a value), audiobook or both.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.BookWantTypeId), false)]
+        public BookWantType? BookWantTypeId { get; }
     }
 
     public sealed class RequestProfileOptionV1 : BaseResponse

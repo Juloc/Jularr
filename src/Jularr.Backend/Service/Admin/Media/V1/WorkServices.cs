@@ -26,11 +26,14 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 ), targets AS MATERIALIZED (
                     SELECT
                         wanted."WorkId",
-                        (array_agg(wanted."Id" ORDER BY wanted."Id"))[1] AS "Id",
-                        (array_agg(wanted."AcquisitionProfileId" ORDER BY wanted."Id"))[1] AS "AcquisitionProfileId",
-                        (array_agg(wanted."LibraryRootId" ORDER BY wanted."Id"))[1] AS "LibraryRootId",
+                        (array_agg(wanted."Id" ORDER BY wanted."IsAudiobook", wanted."Id"))[1] AS "Id",
+                        (array_agg(wanted."AcquisitionProfileId" ORDER BY wanted."IsAudiobook", wanted."Id"))[1] AS "AcquisitionProfileId",
+                        (array_agg(wanted."LibraryRootId" ORDER BY wanted."IsAudiobook", wanted."Id"))[1] AS "LibraryRootId",
                         count(*)::integer AS "Targets",
-                        bool_or(NOT wanted."IsPaused") AS "IsMonitored"
+                        bool_or(NOT wanted."IsPaused") AS "IsMonitored",
+                        -- As the view WorkListEntries: a paused wish of one kind does not keep a book from being there while the other kind is wished too.
+                        coalesce(bool_or(NOT wanted."IsAudiobook" AND NOT wanted."IsPaused"), FALSE) OR bool_and(NOT wanted."IsAudiobook") AS "NeedsEbook",
+                        coalesce(bool_or(wanted."IsAudiobook" AND NOT wanted."IsPaused"), FALSE) OR bool_and(wanted."IsAudiobook") AS "NeedsAudiobook"
                     FROM
                         "WantedItems" AS wanted
                     GROUP BY
@@ -41,7 +44,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         count(*)::integer AS "FileCount",
                         sum(file."SizeBytes")::bigint AS "SizeBytes",
                         (array_agg(file."LibraryRootId" ORDER BY file."Id"))[1] AS "LibraryRootId",
-                        bool_or(asset."MediaAssetTypeId" <> 2) AS "HasNonAudio"
+                        bool_or(asset."MediaAssetTypeId" <> 2) AS "HasNonAudio",
+                        bool_or(asset."MediaAssetTypeId" = 2) AS "HasAudio"
                     FROM
                         "MediaAssets" AS asset
                         JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
@@ -97,7 +101,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         coalesce(files."SizeBytes", 0) AS "SizeBytes",
                         CASE
                             WHEN downloading."WorkId" IS NOT NULL THEN 3
-                            WHEN files."FileCount" > 0 AND lacking."WorkId" IS NULL AND (target."Id" IS NULL OR work."MediaTypeId" <> 3 OR files."HasNonAudio") THEN 1
+                            WHEN files."FileCount" > 0 AND lacking."WorkId" IS NULL AND (target."Id" IS NULL OR work."MediaTypeId" <> 3
+                                OR (NOT target."NeedsEbook" OR files."HasNonAudio") AND (NOT target."NeedsAudiobook" OR files."HasAudio")) THEN 1
                             WHEN coalesce(target."IsMonitored", FALSE) THEN 2
                             ELSE 4
                         END::smallint AS "WorkListStatusId"
@@ -124,8 +129,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                 ), targets AS MATERIALIZED (
                     SELECT
                         wanted."WorkId",
-                        (array_agg(wanted."AcquisitionProfileId" ORDER BY wanted."Id"))[1] AS "AcquisitionProfileId",
-                        (array_agg(wanted."LibraryRootId" ORDER BY wanted."Id"))[1] AS "LibraryRootId",
+                        (array_agg(wanted."AcquisitionProfileId" ORDER BY wanted."IsAudiobook", wanted."Id"))[1] AS "AcquisitionProfileId",
+                        (array_agg(wanted."LibraryRootId" ORDER BY wanted."IsAudiobook", wanted."Id"))[1] AS "LibraryRootId",
                         bool_or(NOT wanted."IsPaused") AS "IsMonitored"
                     FROM
                         "WantedItems" AS wanted
@@ -320,7 +325,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                     work."CanonicalTitle",
                     work."ReleaseYear"::integer AS "ReleaseYear",
                     work."Version",
-                    (SELECT wanted."Id" FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id" ORDER BY wanted."Id" LIMIT 1) AS "WantedItemId",
+                    (SELECT wanted."Id" FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id" ORDER BY wanted."IsAudiobook", wanted."Id" LIMIT 1) AS "WantedItemId",
                     franchise."Name" AS "FranchiseName",
                     work."FranchisePosition",
                     work."IsFranchiseManual"

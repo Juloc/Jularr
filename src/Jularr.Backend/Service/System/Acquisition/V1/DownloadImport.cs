@@ -120,6 +120,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 return;
             }
 
+            if (target.IsAudiobook)
+            {
+                await PlaceAudiobookAsync(context, download, root, patterns, target, source, sourceRef, files, facts, ct, allSourceFiles);
+                return;
+            }
+
             // Music follows its tags; ebooks and comics must be what their names say, and one that is not is left out with the check it failed.
             Dictionary<string, AudioTags>? tags = download.MediaTypeId == MediaType.Music ? new(StringComparer.Ordinal) : null;
             var unplaced = new List<UnplacedFile>();
@@ -242,6 +248,46 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             await RemoveFromClientAsync(context, download.AcquisitionConnectionId, download.ExternalId, source, sourceDirectory, allSourceFiles is not null, ct);
         }
 
+        // The audio of a finished download becomes the wished audiobook: what is beside it stays out, a download without audio is of no use and searched again.
+        private async Task PlaceAudiobookAsync(LogicContext context, DownloadData download, LibraryRootLocationData root, NamingSet patterns, WantedTargetData target, StorageFiles source,
+            ImportSourceRef sourceRef, IReadOnlyList<StorageFile> files, ReleaseFact facts, CancellationToken ct, IReadOnlyList<StorageFile>? allSourceFiles)
+        {
+            var unplaced = new List<UnplacedFile>();
+            AudiobookImportPlan plan;
+            try
+            {
+                plan = await AudiobookImport.PlanAsync(source, sourceRef.Directory, files, target, patterns, unplaced, ct);
+            }
+            catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+            {
+                await AttentionAsync(context, download.OperationId, "import_source_unavailable", null, ct);
+                return;
+            }
+
+            if (plan.IsDoubtful)
+            {
+                var everyFile = allSourceFiles ?? await ListAsync(source, sourceRef.Directory, files, ct);
+                await AttentionAsync(context, download.OperationId, NothingPlaceableKey, null, ct, ImportProposal.Write(sourceRef, ImportPlacementLogic.Unplaced(everyFile, files, unplaced)));
+                return;
+            }
+
+            if (plan.Placements.Count == 0)
+            {
+                await FailAsync(context, download.OperationId, ImportJudgement.NoFile, time.GetUtcNow().UtcDateTime, ct);
+                return;
+            }
+
+            var commit = await CommitAsync(context, new ImportCommitRequest(root, download.WorkId, null, plan.Placements, source, sourceRef.Directory, files, _ => facts,
+                download.OperationId, null, MediaType.Book, AcquisitionSelectionLogic.ReadProfile(target), Audiobook: plan), ct);
+            if (commit.FailureKey is { } failure)
+            {
+                await AttentionAsync(context, download.OperationId, failure, null, ct, failure is "import_target_conflict" or "import_assignment_failed" ? ImportProposal.Write(sourceRef, []) : null);
+                return;
+            }
+
+            await RemoveFromClientAsync(context, download.AcquisitionConnectionId, download.ExternalId, source, sourceRef.Directory, allSourceFiles is not null, ct);
+        }
+
         // Moves the planned files into the library and assigns them to their work; the failure key names what a person must settle, and nothing is left half done.
         // A file is first linked into place on the same filesystem (else copied and checked), and its source goes only once the library holds it: a failure leaves the source as it was.
         public async Task<ImportCommit> CommitAsync(LogicContext context, ImportCommitRequest request, CancellationToken ct)
@@ -273,6 +319,23 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             {
                 return new ImportCommit(exception is NasMountException { Code: LocalStorageFiles.NotMounted or LocalStorageFiles.MountChanged }
                     ? "import_library_not_mounted" : "import_library_unavailable", []);
+            }
+
+            if (request.Audiobook is { } audiobook)
+            {
+                try
+                {
+                    if (await AudiobookImport.PlaceInFreeFolderAsync(library, directory, audiobook, ct) is not { } placed)
+                    {
+                        return new ImportCommit("import_target_conflict", []);
+                    }
+
+                    placements = placed;
+                }
+                catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+                {
+                    return new ImportCommit("import_storage_unavailable", []);
+                }
             }
 
             // A name the inventory still gives an assigned file is taken, also when that file went missing: the new file could never be assigned under it.
@@ -337,6 +400,12 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 await RollbackAsync(library, directory, imported);
                 return new ImportCommit("import_storage_unavailable", []);
             }
+            catch
+            {
+                // A cancelled import leaves no half of its files for the scan to find.
+                await RollbackAsync(library, directory, imported);
+                throw;
+            }
 
             if (media.Count == 0)
             {
@@ -351,6 +420,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 {
                     await ctx.UpsertStoredFilesAsync(new StoredFileBatchData(root.Id, StoredFileLogic.StoredTime(DateTime.UtcNow), JsonSerializer.Serialize(imported)), token);
                     var assigned = new List<long>();
+                    var partFiles = new Dictionary<long, long>();
+                    var fileIds = new List<long>();
                     foreach (var (relativePath, placement) in media)
                     {
                         var file = await ctx.ReadStoredFileIdAsync(new LibraryFilePathData(root.Id, relativePath), token);
@@ -360,16 +431,35 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                             throw new ImportAssignmentException();
                         }
 
+                        fileIds.Add(file.Id);
+
+                        // The parts of an audiobook are assigned together below.
+                        if (request.Audiobook is not null)
+                        {
+                            partFiles[placement.Group + 1] = file.Id;
+                            continue;
+                        }
+
                         var assignment = new StoredFileAssignmentData(file.Id, request.WorkId, null, placement.WorkUnitTypeId, placement.UnitNumber,
                             placement.ParentUnitNumber, request.GamePlatformId, false,
                             request.MediaTypeId == MediaType.Game ? MediaAssetType.Game : null);
                         assigned.Add((placement.FurtherEpisodes.Count > 0
                             ? await ctx.AssignStoredFileRangeAsync(assignment, placement.FurtherEpisodes, token)
                             : await ctx.AssignStoredFileAsync(assignment, token)).Id);
+                    }
 
-                        // An import by itself is recorded with its operation, one by hand with the person who made it (and the download it was made for).
-                        await ctx.RecordActivityAsync(request.AccountId is { } accountId ? new ActivityEventData(ActivityEventType.ManualImport, operationId: request.OperationId, storedFileId: file.Id, accountId: accountId)
-                            : new ActivityEventData(ActivityEventType.Imported, operationId: request.OperationId, storedFileId: file.Id), token);
+                    // As the library scan saves it, so the next scan finds the same audiobook. A new release is another version beside an earlier one, as with e-books.
+                    foreach (var recording in request.Audiobook?.Recordings ?? [])
+                    {
+                        var parts = recording with { Parts = [.. recording.Parts.Select(part => part with { StoredFileId = partFiles[part.StoredFileId] })] };
+                        assigned.Add(await ctx.SaveAudiobookAsync(AudiobookLogic.DataOf(parts, request.WorkId, recording.VolumeNumber), token));
+                    }
+
+                    // Recorded once assigned, so the activity names the title: an import by itself with its operation, one by hand with the person who made it (and the download it was made for).
+                    foreach (var fileId in fileIds)
+                    {
+                        await ctx.RecordActivityAsync(request.AccountId is { } accountId ? new ActivityEventData(ActivityEventType.ManualImport, operationId: request.OperationId, storedFileId: fileId, accountId: accountId)
+                            : new ActivityEventData(ActivityEventType.Imported, operationId: request.OperationId, storedFileId: fileId), token);
                     }
 
                     // The release counts as imported once a file of it is in the library, also while a person still settles the rest of its download.
@@ -399,6 +489,11 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 throw;
             }
 
+            if (request.Audiobook?.Cover is { } cover)
+            {
+                await PlaceCoverAsync(request.Source, library, StoragePath.Combine(directory, StoragePath.Parent(placements[0].TargetStem)), request.Audiobook, cover, ct);
+            }
+
             // The move ends: the sources go, but only once the library holds the files.
             var kept = await RemoveSourcesAsync(request, ct);
 
@@ -410,6 +505,23 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             // A connected Plex shows the title right away.
             await plex.RefreshAsync(context, request.MediaTypeId, ct);
             return new ImportCommit(null, assets, targets, kept);
+        }
+
+        // The picture goes into the audiobook's folder, above its disc folders; one that is there already stays, and a picture that cannot be copied costs the import nothing.
+        private static async Task PlaceCoverAsync(StorageFiles source, StorageFiles library, string partFolder, AudiobookImportPlan plan, BesidePicture cover, CancellationToken ct)
+        {
+            var folder = AudiobookFiles.IsDiscFolder(StoragePath.Name(partFolder)) ? StoragePath.Parent(partFolder) : partFolder;
+            var target = StoragePath.Combine(folder, "cover" + Path.GetExtension(cover.Path).ToLowerInvariant());
+            try
+            {
+                if (!await library.ExistsAsync(target, ct))
+                {
+                    await StorageFileTransfer.PlaceAsync(source, cover.Path, library, target, ct);
+                }
+            }
+            catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
         // The files this import itself placed, which did not exist before it chose their names, and the folders that leaves empty. A source is never touched.
@@ -752,7 +864,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
     // An import by hand of a download leaves it waiting (FinishesDownload false) until its last group of files is placed or the person finishes it.
     internal sealed record ImportCommitRequest(LibraryRootLocationData Root, long WorkId, long? GamePlatformId, IReadOnlyList<ImportPlacementData> Placements, StorageFiles Source,
         string SourceDirectory, IReadOnlyList<StorageFile> Files, Func<string, ReleaseFact?> FactsFor, long? OperationId, long? AccountId, MediaType MediaTypeId,
-        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true);
+        QualityProfile? Profile, IReadOnlyDictionary<string, ChosenLanguages>? Languages = null, bool FinishesDownload = true, AudiobookImportPlan? Audiobook = null);
 
     // The reason a person must settle, or null once the library holds the files; then where each source went (by its path, the path inside the library's storage) and the sources
     // that could not be deleted after the library took them.

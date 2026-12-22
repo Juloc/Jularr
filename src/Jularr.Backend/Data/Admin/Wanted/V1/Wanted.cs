@@ -172,8 +172,10 @@ namespace Jularr.Backend.Data.Admin.Wanted.V1
     public sealed class WantedDetailsV1 : BaseResponse
     {
         public WantedDetailsV1(long id, long workId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string canonicalTitle, string? platformName, bool isPaused, WantedPriorityType wantedPriorityTypeId, long version, string[] requestedLanguages, bool hasMedia,
-            bool isDownloading, int? progressPercent, DateTime? lastSearchedAt, string? outcomeKey, long? acquisitionProfileId, long? libraryRootId, bool monitorsNewUnits, bool hasUnits, long[]? tagIds = null, string? bookLanguage = null, bool isLanguageOpen = false)
+            bool isDownloading, int? progressPercent, DateTime? lastSearchedAt, string? outcomeKey, long? acquisitionProfileId, long? libraryRootId, bool monitorsNewUnits, bool hasUnits, long[]? tagIds = null, string? bookLanguage = null, bool isLanguageOpen = false,
+            bool isAudiobook = false)
         {
+            IsAudiobook = isAudiobook;
             IsLanguageOpen = isLanguageOpen;
             BookLanguage = bookLanguage;
             TagIds = tagIds ?? [];
@@ -219,6 +221,10 @@ namespace Jularr.Backend.Data.Admin.Wanted.V1
 
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsPaused))]
         public bool IsPaused { get; }
+
+        // Which of a book's two wishes this is.
+        [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
+        public bool IsAudiobook { get; }
 
         // High targets are searched first; it changes the order only.
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.WantedPriorityTypeId))]

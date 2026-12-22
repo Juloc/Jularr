@@ -59,7 +59,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                             file."Id"
                         LIMIT {PassSize}
                     ) AS found
-                    ON CONFLICT ("WorkId", "GamePlatformId") DO NOTHING;
+                    ON CONFLICT ("WorkId", "GamePlatformId", "IsAudiobook") DO NOTHING;
                     """;
                 return ctx.ExecuteAsyncForAffectedRows(sql, ct);
             }, CancellationToken);

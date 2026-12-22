@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Enums.Notification;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Localization;
 using Jularr.Backend.Data.Logic.Notification;
+using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Notification;
 
@@ -47,7 +48,8 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             listed."WorkId" = work."Id"
                             AND listed."GamePlatformId" = @GamePlatformId
-                    ) AS "IsPlatformListed"
+                    ) AS "IsPlatformListed",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AS "IsPlainBook"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
@@ -68,6 +70,43 @@ namespace Jularr.Backend.Logic.Acquisition
             {
                 throw new DataValidationException(nameof(data.GamePlatformId), "unknown_reference");
             }
+
+            if (data.IsAudiobookWanted && !work.IsPlainBook)
+            {
+                throw new DataValidationException(nameof(CreateRequestDataV1.BookWantTypeId), "invalid_value");
+            }
+
+            // What a running request already asks for is not asked twice: a request for both beside one for the e-book is one for the audiobook.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    request."Id",
+                    request."IsEbookWanted",
+                    request."IsAudiobookWanted"
+                FROM
+                    "AcquisitionRequests" AS request
+                WHERE
+                    request."RequestedByProfileId" = @RequestedByProfileId
+                    AND request."WorkId" = @WorkId
+                    AND request."UiLocaleId" = @UiLocaleId
+                    AND request."GamePlatformId" IS NOT DISTINCT FROM @GamePlatformId
+                    AND request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
+                ORDER BY
+                    request."Id";
+                """;
+            sql.Parameters.Add(data);
+            var running = await ctx.ReadSql.ReadListAsync<ActiveRequestKindData>(sql, ct);
+            var asksEbook = data.IsEbookWanted && !running.Any(item => item.IsEbookWanted);
+            var asksAudiobook = data.IsAudiobookWanted && !running.Any(item => item.IsAudiobookWanted);
+            if (!asksEbook && !asksAudiobook)
+            {
+                var same = running.First(item => data.IsEbookWanted && item.IsEbookWanted || data.IsAudiobookWanted && item.IsAudiobookWanted);
+                return (new AcquisitionRequestData(same.Id, data.WorkId, data.GamePlatformId), false);
+            }
+
+            data = new AcquisitionRequestCreationData(data.WorkId, data.RequestedByProfileId, data.RequestedByAccountId, data.UiLocaleId, data.GamePlatformId, data.AcquisitionProfileId,
+                data.IsOwner, asksEbook, asksAudiobook);
 
             // Repeated submissions share intent; new ones follow the account's request rule.
             var policy = await ctx.ReadRequestPolicyAsync(data, ct);
@@ -99,6 +138,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     "UiLocaleId",
                     "GamePlatformId",
                     "AcquisitionProfileId",
+                    "IsEbookWanted",
+                    "IsAudiobookWanted",
                     "ContentLanguage"
                 )
                 VALUES (
@@ -108,6 +149,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     @UiLocaleId,
                     @GamePlatformId,
                     @AcquisitionProfileId,
+                    @IsEbookWanted,
+                    @IsAudiobookWanted,
                     -- A film or series is searched in the requester's audio language first, where they chose one.
                     (
                         SELECT
@@ -119,7 +162,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             preference."ProfileId" = @RequestedByProfileId
                     )
                 )
-                ON CONFLICT ("RequestedByProfileId", "WorkId", "UiLocaleId", "GamePlatformId")
+                ON CONFLICT ("RequestedByProfileId", "WorkId", "UiLocaleId", "GamePlatformId", "IsEbookWanted", "IsAudiobookWanted")
                     WHERE "AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) AND "RequestedByProfileId" IS NOT NULL
                 DO UPDATE SET
                     "WorkId" = EXCLUDED."WorkId"

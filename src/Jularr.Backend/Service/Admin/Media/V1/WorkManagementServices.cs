@@ -65,6 +65,7 @@ namespace Jularr.Backend.Service.Admin.Media.V1
                         WHERE
                             target."WorkId" = work."Id"
                         ORDER BY
+                            target."IsAudiobook",
                             target."Id"
                         LIMIT 1
                     ) AS wanted ON TRUE

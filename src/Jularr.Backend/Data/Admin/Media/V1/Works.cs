@@ -1,5 +1,7 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Fields.Acquisition;
 using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Media.V1
@@ -188,6 +190,25 @@ namespace Jularr.Backend.Data.Admin.Media.V1
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
+    }
+
+    // Monitoring a book can name the kind: e-book (without a value), audiobook or both.
+    public sealed class StartWorkMonitoringParametersV1 : BaseParameters
+    {
+        public StartWorkMonitoringParametersV1(long workId, BookWantType? bookWantTypeId = null)
+        {
+            WorkId = workId;
+            BookWantTypeId = bookWantTypeId;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.BookWantTypeId), false)]
+        public BookWantType? BookWantTypeId { get; }
+
+        // The pages ask with the parameters of the title alone.
+        public static implicit operator StartWorkMonitoringParametersV1(WorkParametersV1 parameters) => new(parameters.WorkId);
     }
 
     public sealed class WorkDetailsV1 : BaseResponse

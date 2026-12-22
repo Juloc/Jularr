@@ -17,8 +17,9 @@ namespace Jularr.Backend.Logic.Acquisition
         internal static readonly JsonSerializerOptions DefinitionOptions = new() { Converters = { new JsonStringEnumConverter() } };
         private static readonly ConditionalWeakTable<WantedTargetData, Dictionary<long, InstalledFile[]>> InstalledEvidence = new();
 
-        public static AcquisitionKind GetKind(MediaType mediaType, MediaSubtype? subtype) => (mediaType, subtype) switch
+        public static AcquisitionKind GetKind(MediaType mediaType, MediaSubtype? subtype, bool isAudiobook = false) => (mediaType, subtype) switch
         {
+            (MediaType.Book, _) when isAudiobook => AcquisitionKind.Audiobook,
             (MediaType.Movie, _) => AcquisitionKind.Movie,
             (MediaType.Series, MediaSubtype.Anime) => AcquisitionKind.Anime,
             (MediaType.Series, _) => AcquisitionKind.Tv,
@@ -35,8 +36,11 @@ namespace Jularr.Backend.Logic.Acquisition
             var definition = JsonSerializer.Deserialize<AcquisitionProfileDefinition>(target.Definition!, DefinitionOptions)
                 ?? throw new InvalidOperationException("The acquisition profile is invalid.");
             var chain = target.MediaTypeId is MediaType.Book or MediaType.Movie or MediaType.Series ? Chain(target) : ([], 0, true);
-            var profile = new QualityProfile(target.AcquisitionProfileId!.Value.ToString(CultureInfo.InvariantCulture), target.ProfileName!, definition.AllowedQualities,
-                definition.QualityOrder, definition.UpgradeAllowed, definition.UpgradeCutoffQuality, definition.MinimumSizeBytes, definition.MaximumSizeBytes)
+            // A quality profile of books names e-book formats and their sizes: an audiobook keeps only its languages, terms, groups and format points (the judge ranks its file formats).
+            var audio = target.IsAudiobook;
+            var profile = new QualityProfile(target.AcquisitionProfileId!.Value.ToString(CultureInfo.InvariantCulture), target.ProfileName!, audio ? [] : definition.AllowedQualities,
+                audio ? [] : definition.QualityOrder, !audio && definition.UpgradeAllowed, audio ? null : definition.UpgradeCutoffQuality,
+                audio ? null : definition.MinimumSizeBytes, audio ? null : definition.MaximumSizeBytes)
             {
                 // A book is wanted once per language, each with its chain (first, second, the original): only the chains of the languages no file covers yet are asked for.
                 LanguageOrder = chain.Order.Length > 0 ? chain.Order : definition.LanguageOrder.Length > 0 ? definition.LanguageOrder : target.RequestedLocales,
@@ -48,11 +52,11 @@ namespace Jularr.Backend.Logic.Acquisition
                 IsMovie = target.MediaTypeId == MediaType.Movie,
                 IsBook = target.MediaTypeId == MediaType.Book && target.MediaSubtypeId != MediaSubtype.Manga,
                 Formats = Formats(target.Formats, definition.FormatScores),
-                MinimumFormatScore = definition.MinimumFormatScore,
-                CutoffFormatScore = definition.CutoffFormatScore,
+                MinimumFormatScore = audio ? 0 : definition.MinimumFormatScore,
+                CutoffFormatScore = audio ? 0 : definition.CutoffFormatScore,
                 MinimumUpgradeFormatScore = definition.MinimumUpgradeFormatScore,
-                QualityGroups = definition.QualityGroups,
-                Sizes = (JsonSerializer.Deserialize<QualitySize[]>(target.QualitySizes) ?? []).ToDictionary(size => size.Quality, StringComparer.OrdinalIgnoreCase),
+                QualityGroups = audio ? [] : definition.QualityGroups,
+                Sizes = (audio ? [] : JsonSerializer.Deserialize<QualitySize[]>(target.QualitySizes) ?? []).ToDictionary(size => size.Quality, StringComparer.OrdinalIgnoreCase),
                 RuntimeMinutes = target.RuntimeMinutes,
                 ReleaseProfiles = JsonSerializer.Deserialize<ReleaseTerms[]>(target.ReleaseProfiles) ?? [],
                 OriginalLanguage = target.OriginalLanguage,
@@ -153,6 +157,12 @@ namespace Jularr.Backend.Logic.Acquisition
 
         public static int[] ReadCategories(AcquisitionKind kind, int[] configured, NewznabCapabilities? capabilities, int? igdbPlatform = null)
         {
+            // An audiobook is asked for in its own category alone, whatever an indexer's settings or listed categories say.
+            if (kind == AcquisitionKind.Audiobook)
+            {
+                return [NewznabItem.AudiobookCategory];
+            }
+
             // Configured categories count for their own Newznab range only; a game searches its platform's category.
             if (kind == AcquisitionKind.Game)
             {
@@ -165,7 +175,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 AcquisitionKind.Movie => 2000,
                 AcquisitionKind.Tv or AcquisitionKind.Anime => 5000,
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Manga => 7000,
-                AcquisitionKind.Audiobook or AcquisitionKind.Music => 3000,
+                AcquisitionKind.Music => 3000,
                 _ => 0
             };
             // An audiobook category holds no music.
@@ -200,8 +210,8 @@ namespace Jularr.Backend.Logic.Acquisition
             var presentNames = installed is null ? [] : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0)?.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) ?? [];
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
-                AcquisitionKind.Book or AcquisitionKind.LightNovel => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target) })),
+                AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
                 AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),

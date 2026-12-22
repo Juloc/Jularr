@@ -45,15 +45,16 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         public async Task<int> RunAsync(LogicContext context, CancellationToken ct)
         {
             var now = _time.GetUtcNow().UtcDateTime;
-            var (connections, clients) = await context.ExecuteBatchAsync(async (ctx, token) =>
-                (await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, token), await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Download, token)), ct);
+            var (connections, clients, wantsAudiobooks) = await context.ExecuteBatchAsync(async (ctx, token) =>
+                (await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Search, token), await ctx.ReadEnabledConnectionsAsync(AcquisitionConnectionRole.Download, token),
+                    await ctx.HasOpenAudiobookWishAsync(token)), ct);
             var found = new Dictionary<long, List<ReleaseOffer>>();
             IReadOnlyList<FeedTargetData>? targets = null;
             foreach (var indexer in connections)
             {
                 // The daily limits and the backoff count as for a search; the feed is the indexer's own flag, apart from its automatic searches.
                 var types = AcquisitionConnectionLogic.FeedMediaTypes.Where(type => AcquisitionConnectionLogic.HasFeed(indexer, type)).ToArray();
-                if (types.Length == 0 || !AcquisitionConnectionLogic.CanReadFeed(indexer, now) || ReadCategories(indexer, types) is not { Length: > 0 } categories)
+                if (types.Length == 0 || !AcquisitionConnectionLogic.CanReadFeed(indexer, now) || ReadCategories(indexer, types, wantsAudiobooks) is not { Length: > 0 } categories)
                 {
                     continue;
                 }
@@ -113,7 +114,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         }
 
         // The categories of the media types the indexer serves with its feed, within what it offers.
-        private static int[] ReadCategories(AcquisitionConnectionData indexer, IEnumerable<MediaType> types)
+        // Audiobooks are asked for only while one is wished for: a feed page is limited, and they would push e-books out.
+        private static int[] ReadCategories(AcquisitionConnectionData indexer, IEnumerable<MediaType> types, bool wantsAudiobooks)
         {
             var capabilities = WantedAcquisition.ReadCapabilities(indexer);
             return [.. types.Select(type => type switch
@@ -122,7 +124,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 MediaType.Series => AcquisitionKind.Tv,
                 MediaType.Music => AcquisitionKind.Music,
                 _ => AcquisitionKind.Book
-            }).SelectMany(kind => AcquisitionSelectionLogic.ReadCategories(kind, indexer.Categories, capabilities)).Distinct()];
+            }).SelectMany(kind => kind == AcquisitionKind.Book && wantsAudiobooks ? [kind, AcquisitionKind.Audiobook] : new[] { kind }).SelectMany(kind => AcquisitionSelectionLogic.ReadCategories(kind, indexer.Categories, capabilities)).Distinct()];
         }
 
         // Every wanted title, whatever its next search: missing, below its cutoff or lacking a language.

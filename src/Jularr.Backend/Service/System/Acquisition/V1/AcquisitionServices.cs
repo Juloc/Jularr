@@ -231,7 +231,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     }
 
                     grabbed++;
-                    units = AcquisitionSelectionLogic.Claim(units, scope, AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId), winner.Candidate.Parsed);
+                    units = AcquisitionSelectionLogic.Claim(units, scope, AcquisitionSelectionLogic.GetKind(target.MediaTypeId, target.MediaSubtypeId, target.IsAudiobook), winner.Candidate.Parsed);
                 }
 
                 if (unavailable)
@@ -321,6 +321,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         ) AS identity ON TRUE
                     WHERE
                         NOT wanted."IsPaused"
+                        -- A book's two wishes ask about one Work.
+                        AND NOT wanted."IsAudiobook"
                         AND identity."UpdatedAt" < now() - interval '1 day'
                     ORDER BY
                         identity."UpdatedAt"
