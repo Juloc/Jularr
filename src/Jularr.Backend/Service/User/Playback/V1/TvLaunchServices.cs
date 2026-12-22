@@ -56,6 +56,13 @@ namespace Jularr.Backend.Service.User.Playback.V1
     [ServiceEndpoint("POST", "/api/v1/playback/tvs/{tvId:guid}/launches", RateLimit = "companion-claim")]
     public sealed class StartTvLaunchV1 : UserService<TvTargetParametersV1, StartTvLaunchDataV1>
     {
+        private readonly RemoteSignals _signals;
+
+        internal StartTvLaunchV1(RemoteSignals signals) => _signals = signals;
+
+        // A TV that waits in remote/next takes the launch at once.
+        protected override void OnCommitted() => _signals.Notify(Parameters.TvId, RemoteSignalKind.Commands);
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Create;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<TvLaunchV1>()];
         protected override ModuleRequirement GetInstanceModules(TvTargetParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");

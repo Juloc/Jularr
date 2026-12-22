@@ -71,6 +71,9 @@ namespace Jularr.Backend.Service.Core
         // (another server, the NAS). It reads only in short read-only batches, which recheck access and modules; its result is Prepared in the hook.
         protected virtual Task<object?> OnPrepareAsync() => Task.FromResult<object?>(null);
 
+        // A long poll waits on purpose: its time would read as a slow service on the performance page.
+        protected virtual bool IsTimed => true;
+
         // Runs once the service's writes are committed: in-memory state that follows them changes only then.
         protected virtual void OnCommitted()
         {
@@ -135,7 +138,7 @@ namespace Jularr.Backend.Service.Core
             }
             finally
             {
-                Runtime.Timings.Record(Area + "/" + GetType().Name, Stopwatch.GetElapsedTime(started), failed);
+                if (IsTimed || failed) Runtime.Timings.Record(Area + "/" + GetType().Name, Stopwatch.GetElapsedTime(started), failed);
             }
         }
 
