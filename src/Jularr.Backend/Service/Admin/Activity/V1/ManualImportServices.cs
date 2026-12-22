@@ -38,24 +38,18 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 return (wanted, await ctx.ReadNamingPatternsAsync(token), units, chapters, await ctx.ReadImportRootAsync(wantedItemId, token));
             }, ct);
 
-            // Films, episodes and books; music and games have their own imports.
+            // Films, episodes, books and games; music has its own import.
             return target.MediaTypeId switch
             {
                 MediaType.Movie or MediaType.Series => new ManualImportTarget(target, patterns, EpisodeNumbering.Episodes(units), root, []),
                 MediaType.Book => new ManualImportTarget(target, patterns, [.. units.Select(unit => new TargetUnit(unit.WorkUnitId, null, unit.Number, unit.HasMedia, title: unit.Title))], root,
                     [.. chapters.Select(unit => new TargetUnit(unit.WorkUnitId, unit.ParentNumber, unit.Number, unit.HasMedia, title: unit.Title))]),
-                _ => throw new KeyNotFoundException("Only a film, a series or a book can be imported by hand.")
+                MediaType.Game => new ManualImportTarget(target, patterns, [], root, []),
+                _ => throw new KeyNotFoundException("Only a film, a series, a book or a game can be imported by hand.")
             };
         }
 
-        // Every file of any kind an import takes (videos with their subtitles, ebooks and comics), so one folder can hold films, episodes and books.
-        private static readonly IReadOnlySet<string> AllImportExtensions = new HashSet<string>(new[]
-            {
-                LibraryFileTypes.GetImportExtensions(MediaType.Movie, null), LibraryFileTypes.GetImportExtensions(MediaType.Series, null), LibraryFileTypes.GetImportExtensions(MediaType.Book, null),
-                LibraryFileTypes.GetImportExtensions(MediaType.Book, MediaSubtype.Manga), LibraryFileTypes.GetImportExtensions(MediaType.Book, MediaSubtype.LightNovel)
-            }.SelectMany(extensions => extensions ?? new HashSet<string>()), StringComparer.OrdinalIgnoreCase);
-
-        // The chosen folder of a storage connection with every file an import can use, and whether files may be moved out of it.
+        // The chosen folder of a storage connection with every file in it (each import takes those of its kind), and whether files may be moved out of it.
         public static async Task<(StorageFiles Source, IReadOnlyList<StorageFile> Files, bool IsReadOnly)> ReadFolderAsync(LogicContext context, StorageAccess storage, long storageMountId, string relativePath,
             CancellationToken ct)
         {
@@ -72,7 +66,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             }
 
             var found = new List<StorageFile>();
-            await foreach (var file in source.EnumerateFilesAsync(relativePath, AllImportExtensions, new StorageScanState(), ct))
+            await foreach (var file in source.EnumerateFilesAsync(relativePath, null, new StorageScanState(), ct))
             {
                 found.Add(file);
             }
@@ -103,6 +97,11 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         public static async Task<IReadOnlyList<ManualImportFileV1>> DetectAsync(LogicContext context, IReadOnlyList<StorageFile> files, string folderName, long? wantedItemId,
             IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons, CancellationToken ct)
         {
+            if (wantedItemId is { } own && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(own, token), ct) is { MediaTypeId: MediaType.Game })
+            {
+                return ProposeGame(await ReadTargetAsync(context, own, ct), files, handled, reasons);
+            }
+
             var media = ManualImportLogic.Importable(files);
             var recognised = new Dictionary<string, ManualImportRecognition>(StringComparer.Ordinal);
             if (wantedItemId is null && media.Length > 0)
@@ -159,6 +158,21 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             }
 
             return [.. media.Select(file => detected[file.RelativePath])];
+        }
+
+        // Every file of a game's download but its release files, the proposed main file first, so an import of one file after the other takes it first.
+        private static IReadOnlyList<ManualImportFileV1> ProposeGame(ManualImportTarget loaded, IReadOnlyList<StorageFile> files, IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons)
+        {
+            var target = loaded.Target;
+            var title = target.CanonicalTitle + (target.ReleaseYear is { } year ? " (" + year.ToString(CultureInfo.InvariantCulture) + ")" : "");
+            var release = files.Where(file => !ImportPlacementLogic.IsReleaseNoise(file.RelativePath)).OrderBy(file => ImportPlacementLogic.NaturalKey(file.RelativePath), StringComparer.OrdinalIgnoreCase).ToArray();
+            var placements = target.PlatformName is null ? []
+                : ImportPlacementLogic.Plan(MediaType.Game, null, target.CanonicalTitle, target.ReleaseYear, null, release, loaded.Patterns, null, platform: target.PlatformName,
+                    known: ImportPlacementLogic.KnownValues(target)).ToDictionary(placement => placement.SourcePath, StringComparer.Ordinal) is var planned ? planned : [];
+            var main = placements.Values.FirstOrDefault(placement => placement.IsMedia)?.SourcePath;
+            return [.. release.OrderByDescending(file => file.RelativePath == main).Select(file => new ManualImportFileV1(file.RelativePath, file.SizeBytes, null, null, null,
+                placements.TryGetValue(file.RelativePath, out var placement) ? placement.TargetStem + placement.Extension : null, null, handled.Contains(file.RelativePath),
+                file.RelativePath == main ? null : reasons.GetValueOrDefault(file.RelativePath), target.WantedItemId, target.MediaTypeId, null, title))];
         }
 
         // A chosen folder the move emptied goes; one that still holds something stays, and so does one that cannot be changed.
@@ -315,9 +329,26 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 var target = loaded.Target;
                 var members = group.ToArray();
                 var qualities = ReadQualities(members, target);
+                var isGame = target.MediaTypeId == MediaType.Game;
+                if (isGame)
+                {
+                    // A game is settled by hand only for the download it was wanted with, whose files are its release.
+                    if (download is null || group.Key != wantedItemId)
+                    {
+                        throw new DataValidationException(nameof(ManualImportChoiceV1.WantedItemId), "unknown_reference");
+                    }
+
+                    if (target.PlatformName is null)
+                    {
+                        throw new DataValidationException(nameof(ManualImportChoiceV1.WantedItemId), "import_platform_required");
+                    }
+                }
+
                 var placements = ImportPlacementLogic.PlanChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, files, Numbers(members), loaded.Patterns, loaded.Units,
-                    qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters);
-                if (placements.Count(placement => placement.IsMedia) != members.Length)
+                    qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
+
+                // A film, episode or book is placed once for each file; a game's files are one release with one main file.
+                if (placements.Count(placement => placement.IsMedia) != (isGame ? 1 : members.Length))
                 {
                     throw new DataValidationException(nameof(RunManualImportDataV1.Files), "unknown_reference");
                 }
@@ -330,8 +361,15 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             var imported = 0;
             var finished = false;
             string? firstFailure = null;
-            var finishes = download is not null && wantedItemId is { } own && ManualImportLogic.CompletesDownload(targets[own].Target.MediaTypeId, files, handled.Concat(chosen.Select(choice => choice.Path)),
-                download.Finishes);
+            var isGameDownload = download is not null && wantedItemId is { } wanted && targets[wanted].Target.MediaTypeId == MediaType.Game;
+            var taken = handled.Concat(chosen.Select(choice => choice.Path));
+            if (isGameDownload)
+            {
+                // What a game's release places besides the chosen files is taken too.
+                taken = taken.Concat(plans.SelectMany(plan => plan.Placements).Select(placement => placement.SourcePath));
+            }
+
+            var finishes = download is not null && wantedItemId is { } own && ManualImportLogic.CompletesDownload(targets[own].Target.MediaTypeId, files, taken, download.Finishes);
             for (var index = 0; index < plans.Count; index++)
             {
                 var (loaded, members, placements, qualities, languages) = plans[index];
@@ -341,7 +379,10 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 // A video is named by its release facts, those of the download's own release when it is placed for the title it was grabbed for (as an import by itself keeps them), else by
                 // its own name; a book's file by its own name, with its format as its quality.
                 var ownRelease = download is not null && target.WantedItemId == wantedItemId && target.MediaTypeId != MediaType.Book;
-                ReleaseFact? FactsOf(string path) => target.MediaTypeId == MediaType.Book ? ReleaseFacts.WithQuality(null, path, qualities.GetValueOrDefault(path))
+                ReleaseFact? GameFacts(string path) => ReleaseFacts.OfRelease(download!.ReleaseTitle, false) is var release
+                    ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, release.ReleaseGroup, release.QualityKey, release.Edition, release.Revision) : null;
+                ReleaseFact? FactsOf(string path) => target.MediaTypeId == MediaType.Game ? GameFacts(path)
+                    : target.MediaTypeId == MediaType.Book ? ReleaseFacts.WithQuality(null, path, qualities.GetValueOrDefault(path))
                     : ReleaseFacts.WithQuality(ownRelease ? ReleaseFacts.OfRelease(download!.ReleaseTitle, isMovie) : ReleaseFacts.OfPath(path, isMovie), path, qualities.GetValueOrDefault(path));
 
                 // Only the last group finishes the download, and only when nothing before it went wrong.
@@ -509,7 +550,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 var target = loaded.Target;
                 var members = group.ToArray();
                 var named = ManualImportLogic.NameChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, ManualImport.Numbers(members),
-                    ManualImport.ReadQualities(members, target), loaded.Patterns, loaded.Units, ImportPlacementLogic.KnownValues(target), loaded.Chapters);
+                    ManualImport.ReadQualities(members, target), loaded.Patterns, loaded.Units, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
                 ManualImport.ReadLanguages(members);
                 names.AddRange(members.Select(member => new ManualImportNameV1(member.Path, group.Key, target.MediaTypeId, target.CanonicalTitle, named.GetValueOrDefault(member.Path), target.MediaSubtypeId)));
             }
@@ -607,7 +648,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
             // A finished download's client lets go of the job once the move left nothing an import would take; files nobody imported keep it.
             if (result.FinishedDownload)
             {
-                await _import.RemoveFromClientAsync(Context, download.AcquisitionConnectionId, download.ExternalId, source, reference.Directory, reference.Directory.Length > 0, CancellationToken);
+                var isGame = (await ManualImport.ReadTargetAsync(Context, download.WantedItemId, CancellationToken)).Target.MediaTypeId == MediaType.Game;
+                await _import.RemoveFromClientAsync(Context, download.AcquisitionConnectionId, download.ExternalId, source, reference.Directory, reference.Directory.Length > 0, CancellationToken, isGame);
             }
 
             return result;

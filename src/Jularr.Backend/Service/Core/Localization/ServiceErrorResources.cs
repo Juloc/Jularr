@@ -56,6 +56,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.storage_mount_changed", "Mount changed: the folder now lies on another filesystem than before, usually because the NAS is missing. Check the mount on the server; if the change is intended, save the connection again."),
             new("errors.import_library_not_mounted", "The library is not mounted: its folder is there, but the NAS is missing. Check the mount on the server."),
             new("errors.import_source_unavailable", "The folder cannot be read."),
+            new("errors.validation.import_platform_required", "This game was requested without a platform. Request it again for a platform to import it."),
             new("errors.validation.import_source_read_only", "The folder's storage connection is read-only. An import moves its files, so it cannot import from here."),
             new("errors.import_target_conflict", "Every name for this file is taken in the library. Nothing was overwritten."),
             new("errors.import_book_language_unknown", "The EPUB does not declare a verifiable language. Review it manually."),

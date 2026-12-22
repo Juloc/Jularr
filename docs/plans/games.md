@@ -15,7 +15,7 @@ The state below was read from the code, not from running it.
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
 | Pages on base | `/games/files` (a table; "Play" leads to the old host). Discover, library, details and the play screen exist on the old host only. |
 | Missing for a player | "Continue" never shows a game, no way to mark one as finished, no region or revision to tell two files apart, no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
-| Missing for the admin | Platform when assigning a file, import by hand, sets of several files, BIOS files, patches. |
+| Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
 
 ## Traps to repair first
 
@@ -23,7 +23,7 @@ The state below was read from the code, not from running it.
 2. **Saves vanish with the file.** Repaired (B2): a save is kept when its file, asset, game or library folder goes, and is found again when the same ROM comes back (see Model).
 3. **The last save wins.** Repaired on the server (B3): a write names the revision it was made from, an older one is kept beside the current save, and earlier versions stay. The old player sends no revision, so its writes still become current; the new play page has to send it and ask the person.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
-5. **A game download that needs a person cannot be settled.** The import by hand accepts only videos and books, so a game always ends in an error. A PC game made of `setup.exe` and `.bin`, or a loose Mega Drive `.md`, is not placed by itself either.
+5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
 6. **Sets of files fall apart.** Of two discs only the larger becomes the game; of `.cue` and `.bin` only the `.cue` is known, and deleting it leaves the rest on the disk.
 7. **Games named by their file stay bare.** They never get a cover, a year or a description, and cannot be requested, because nobody looks them up at IGDB afterwards.
 8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
@@ -50,7 +50,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | B2 | Built: saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
 | B3 | Built: earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
 | B4 | The platform follows the file; region and revision per release; a renamed ROM is known again by its hash (trap 4) | no |
-| A1 | Import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5) | no |
+| A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |

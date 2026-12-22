@@ -14,6 +14,7 @@ import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.tv.TvJsonFiles
 import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1ClientFlow
+import de.juloc.jularr.tv.request.TvRequestsStore
 import de.juloc.jularr.tv.tvAccountKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ internal fun rememberHomeViewModel(
     capabilities: InstanceCapabilities,
     playbackExtras: TvV1PlaybackExtrasClient,
     preloaded: HomeSnapshotPreload?,
+    requests: TvRequestsStore,
 ): HomeViewModel {
     val cacheDir = LocalContext.current.applicationContext.cacheDir
     val store = remember(serverOrigin, account, capabilities) { ViewModelStore() }
@@ -50,6 +52,7 @@ internal fun rememberHomeViewModel(
                     io = Dispatchers.IO,
                     scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                     preloaded = preloaded,
+                    requests = requests,
                 )
             }
         }

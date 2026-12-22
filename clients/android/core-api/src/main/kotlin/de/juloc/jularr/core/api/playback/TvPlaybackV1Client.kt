@@ -10,6 +10,9 @@ data class TvPlaybackV1Plan(
     val audioStreamIndex: Int?,
     val quality: Int,
     val isReduced: Boolean,
+    /** The audio sync this session applies: what was sent, else what the server remembered for the file. */
+    val audioOffsetMs: Int = 0,
+    val audioTempo: Double = 1.0,
 )
 
 data class TvPlaybackV1Capabilities(
@@ -18,12 +21,21 @@ data class TvPlaybackV1Capabilities(
     val audioCodecs: List<String>,
 )
 
+/** The sound runs [offsetMs] later than the picture and [tempo] times as fast as the file says. */
+data class TvPlaybackV1AudioSync(val offsetMs: Int, val tempo: Double)
+
 interface TvPlaybackV1Client {
     suspend fun start(
         mediaAssetId: Long,
         capabilities: TvPlaybackV1Capabilities,
         audioStreamIndex: Int? = null,
+        /** Null sync lets the server apply what it remembered for this file. */
+        audioSync: TvPlaybackV1AudioSync? = null,
+        /** The server's PlaybackQuality id; null follows the device's setting. */
+        quality: Int? = null,
     ): TvPlaybackV1Plan
+    /** Forgets the audio sync remembered for this file. */
+    suspend fun resetAudioSync(mediaAssetId: Long)
     suspend fun update(
         playbackSessionId: String,
         positionMs: Long,

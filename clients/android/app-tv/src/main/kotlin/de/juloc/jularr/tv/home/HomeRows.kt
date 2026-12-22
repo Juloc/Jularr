@@ -28,6 +28,7 @@ internal object HomeRows {
         }
         val own = buildList {
             continueTitle?.let { add(row("v1-continue", it, HomeRowStyle.WIDE, data.continueItems.filter(keep))) }
+            add(row("requested", HomeTitle.Known(HomeTitle.Known.Kind.REQUESTED), HomeRowStyle.POSTER, data.requested.filter(keep)))
             add(row("top-ten", HomeTitle.Known(HomeTitle.Known.Kind.TOP_TEN), HomeRowStyle.TOP_TEN, topTen(feeds).takeIf { it.size >= TOP_TEN_MIN }.orEmpty()))
             add(row("for-you", HomeTitle.Known(HomeTitle.Known.Kind.FOR_YOU), HomeRowStyle.POSTER, forYou(data.taste, keep)))
         }
