@@ -2384,3 +2384,4 @@ explore.none_text = Jularr has stored no titles for this list.
 explore.nohit = No matches
 explore.nohit_text = No stored title matches this search.
 explore.reset = Reset filters
+mylibrary.reset = Reset filters

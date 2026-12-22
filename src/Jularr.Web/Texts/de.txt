@@ -2384,3 +2384,4 @@ explore.none_text = Für diese Liste sind keine Titel gespeichert.
 explore.nohit = Keine Treffer
 explore.nohit_text = Kein gespeicherter Titel passt zu dieser Suche.
 explore.reset = Filter zurücksetzen
+mylibrary.reset = Filter zurücksetzen
