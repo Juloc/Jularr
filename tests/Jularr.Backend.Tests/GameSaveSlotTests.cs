@@ -230,8 +230,8 @@ namespace Jularr.Backend.Tests
             var keys = Directory.CreateDirectory(Path.Combine(folder.Path, "keys")).FullName;
             File.WriteAllText(Path.Combine(keys, "key-1.xml"), "<key/>");
             var migrations = Path.Combine(RepositoryRoot(), "database", "migrations");
-            var before = Probe(2, await File.ReadAllTextAsync(Path.Combine(migrations, "0089_game_saves_survive_file.sql")));
-            var entries = Probe(3, await File.ReadAllTextAsync(Path.Combine(migrations, "0090_game_save_entries.sql")));
+            var before = Probe(2, await File.ReadAllTextAsync(Path.Combine(migrations, "0092_game_saves_survive_file.sql")));
+            var entries = Probe(3, await File.ReadAllTextAsync(Path.Combine(migrations, "0093_game_save_entries.sql")));
             await new DatabaseBaseline(cs, migrations: [before]).StartAsync(CancellationToken.None);
 
             // Data 01 and 02: one asset. 03 lost its file and belongs to the asset of 04. 05 to 07: one ROM without a file. 08: another profile.
