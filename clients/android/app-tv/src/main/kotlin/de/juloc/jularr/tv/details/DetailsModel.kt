@@ -3,6 +3,7 @@ package de.juloc.jularr.tv.details
 import androidx.compose.runtime.Immutable
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvLanguages
+import de.juloc.jularr.tv.request.TvRequest
 import java.math.BigDecimal
 
 internal enum class DetailsKind { MOVIE, SERIES }
@@ -54,7 +55,7 @@ internal data class DetailsEdition(
 )
 
 @Immutable
-internal data class DetailsPerson(val personId: Long, val name: String, val line: String?, val imageUrl: String?)
+internal data class DetailsPerson(val personId: Long, val name: String, val line: String?, val imageUrl: String?, val roleId: Int? = null)
 
 @Immutable
 internal data class DetailsRelated(val workId: Long, val title: String, val imageUrl: String?, val year: Int?, val available: Boolean)
@@ -70,8 +71,8 @@ internal enum class DetailsError { Unauthorized, NotAllowed, Unreachable, Unavai
 
 internal enum class DetailsRequestPhase { Idle, Sending, Sent, Failed }
 
-/** What the main button does. [Request] looks like "play" to the viewer: pressing it asks for the title. */
-internal enum class DetailsMainAction { Play, Resume, Request, Requested, None }
+/** What the main button does. [Request] asks for the title; the others say where a request stands. */
+internal enum class DetailsMainAction { Play, Resume, Request, Requested, Searching, Downloading, LoadLanguage, Notify, None }
 
 /** What playing means right now; null means the files are not known yet. */
 internal sealed interface DetailsPlay {
@@ -97,6 +98,10 @@ internal data class DetailsState(
     val chosenLocale: Long? = null,
     val chosenSeason: Int? = null,
     val request: DetailsRequestPhase = DetailsRequestPhase.Idle,
+    /** The profile's request for this title, when the server has one. */
+    val own: TvRequest? = null,
+    /** "Load and play": start as soon as there are files, while the viewer is still here. */
+    val playWhenReady: Boolean = false,
     val canRemember: Boolean = false,
     val canRequest: Boolean = false,
     val canPlay: Boolean = false,

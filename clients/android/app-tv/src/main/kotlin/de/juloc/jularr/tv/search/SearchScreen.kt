@@ -32,6 +32,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvFocusMemory
 import de.juloc.jularr.tv.TvGridLoadMoreNearEnd
@@ -42,6 +44,7 @@ import de.juloc.jularr.tv.home.HomeMenuRequest
 import de.juloc.jularr.tv.home.HomeTarget
 import de.juloc.jularr.tv.home.rememberHomeMenu
 import de.juloc.jularr.tv.home.workId
+import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.launch
 
 private const val FOCUS_MEMORY_KEY = "search"
@@ -175,7 +178,7 @@ internal fun SearchScreen(
     }
     TvGridLoadMoreNearEnd(gridState, actions.onLoadMore.takeIf { state.canLoadMore }, SearchDimens.LoadMoreLead)
 
-    val menu = rememberHomeMenu(onOpen, onPlay, actions.onRemember, actions.onKnowRemembered) { }
+    val menu = rememberHomeMenu(onOpen, onPlay, actions.onRemember, actions.onKnowRemembered, {})
     val heldKey = menu.current?.card?.key
     fun closeMenu() {
         val kind = openMenu ?: return
@@ -203,6 +206,14 @@ internal fun SearchScreen(
                 onFocused = { focusMemory.remember(FOCUS_MEMORY_KEY, FIELD) },
             )
             SearchPills(state, pills, onType = actions.onType, onMenu = { openMenu = it })
+            if (state.onlyOwn && cards.isNotEmpty()) {
+                Text(
+                    tvString(R.string.tv_search_only_own),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = SearchDimens.NoteStart, top = SearchDimens.NoteTop),
+                )
+            }
             Box(Modifier.weight(1f).fillMaxSize()) {
                 if (cards.isNotEmpty()) {
                     LazyVerticalGrid(

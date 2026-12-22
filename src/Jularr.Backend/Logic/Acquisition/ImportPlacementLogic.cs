@@ -5,8 +5,10 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Logic.Library;
+using Jularr.Backend.Logic.Media;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Data.Storage;
+using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Logic.Acquisition
 {
@@ -38,6 +40,8 @@ namespace Jularr.Backend.Logic.Acquisition
 
         // Download bookkeeping that never belongs in a library.
         private static readonly HashSet<string> ReleaseNoise = [".par2", ".sfv", ".nfo", ".srr", ".url", ".diz", ".nzb"];
+
+        public static bool IsReleaseNoise(string path) => ReleaseNoise.Contains(Path.GetExtension(path).ToLowerInvariant());
 
         public static string? MapRemotePath(string storagePath, string remotePath)
         {
@@ -125,8 +129,14 @@ namespace Jularr.Backend.Logic.Acquisition
         // and subtitles named like a video follow it. A book's Season is its volume and Episode a manga's chapter, whose volume is the Season or else the one the Work gives the chapter.
         public static IReadOnlyList<ImportPlacementData> PlanChosen(MediaType mediaType, MediaSubtype? subtype, string title, int? year, IReadOnlyList<StorageFile> files,
             IReadOnlyList<(string Path, int? Season, int? Episode)> choices, NamingSet patterns, IReadOnlyList<TargetUnit> episodes, IReadOnlyDictionary<string, string>? qualities = null, NamingValues? known = null,
-            IReadOnlyList<TargetUnit>? chapters = null)
+            IReadOnlyList<TargetUnit>? chapters = null, string? platform = null)
         {
+            // A game's chosen files are one release; the platform names what it is placed below.
+            if (mediaType == MediaType.Game)
+            {
+                return PlanGame(title, year, platform ?? known?.Platform, files, patterns, known, [.. choices.Select(choice => choice.Path)]);
+            }
+
             var placements = new List<ImportPlacementData>();
             var isMovie = mediaType == MediaType.Movie;
             foreach (var (path, season, episode) in choices)
@@ -419,7 +429,7 @@ namespace Jularr.Backend.Logic.Acquisition
         private static IReadOnlyList<ImportPlacementData> PlanMusic(string title, int? year, string? artist, IReadOnlyList<StorageFile> files, IReadOnlyList<TargetUnit> units,
             IReadOnlyDictionary<string, AudioTags> tags, NamingSet patterns, NamingValues? known)
         {
-            var tracks = files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio)
+            var tracks = files.Where(file => StoragePath.HasExtension(file.RelativePath, LibraryFileTypes.GetScanExtensions(MediaType.Music, null)))
                 .OrderBy(file => NaturalKey(file.RelativePath), StringComparer.OrdinalIgnoreCase).ToArray();
             if (tracks.All(file => tags.GetValueOrDefault(file.RelativePath)?.Track is not null))
             {
@@ -427,10 +437,10 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             var numbered = tracks.All(file => Path.GetFileName(file.RelativePath) is { Length: > 0 } name && char.IsAsciiDigit(name[0]));
-            var songs = units.Select(unit => new MusicSongData(unit.Number, unit.ParentNumber, unit.Title)).ToArray();
+            var songs = units.Select(unit => new MusicSongData(unit.Number, unit.ParentNumber, unit.Title, unit.RecordingId, unit.DurationMs)).ToArray();
             var positions = MusicTrackMatching.Positions(songs);
             var bound = MusicTrackMatching.Match(songs, [.. tracks.Select(file => (file.RelativePath, Tags: tags.GetValueOrDefault(file.RelativePath)))
-                .Select(file => new MusicFileClaim(file.RelativePath, file.Tags?.Disc, file.Tags?.Track, file.Tags?.Title))], sharesSongs: false);
+                .Select(file => new MusicFileClaim(file.RelativePath, file.Tags?.Disc, file.Tags?.Track, file.Tags?.Title, file.Tags?.RecordingId, file.Tags?.DurationMs))], sharesSongs: false);
             var discCount = positions.Values.Select(position => position.Disc).Concat(tracks.Select(track => tags.GetValueOrDefault(track.RelativePath)?.Disc ?? 1)).DefaultIfEmpty(1).Max();
             var placements = new List<ImportPlacementData>();
             for (var index = 0; index < tracks.Length; index++)
@@ -450,18 +460,36 @@ namespace Jularr.Backend.Logic.Acquisition
         // "2 - Two" sorts before "10 - Ten".
         public static string NaturalKey(string path) => Digits().Replace(path, match => match.Value.PadLeft(10, '0'));
 
-        // A game keeps its release's files below its platform; the largest game file is the media.
-        private static IReadOnlyList<ImportPlacementData> PlanGame(string title, int? year, string? platform, IReadOnlyList<StorageFile> files, NamingSet patterns, NamingValues? known)
+        // A game keeps its release's files below its platform. By itself the whole download is the release; chosen by hand it is what lies in the chosen files' common folder.
+        private static IReadOnlyList<ImportPlacementData> PlanGame(string title, int? year, string? platform, IReadOnlyList<StorageFile> files, NamingSet patterns, NamingValues? known,
+            IReadOnlyList<string>? chosen = null)
         {
-            if (files.Where(file => LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Game).MaxBy(file => file.SizeBytes) is not { } main)
+            var release = files.Where(file => !IsReleaseNoise(file.RelativePath)).ToArray();
+            var root = "";
+            StorageFile[] candidates;
+            var isPc = IsPc(platform) || IsPc(known?.Platform);
+            var system = SystemOf(platform) ?? SystemOf(known?.Platform);
+            if (chosen is null)
+            {
+                candidates = [.. release.Where(file => IsMainCandidate(file.RelativePath, system, isPc))];
+            }
+            else
+            {
+                // A person may choose any file of the download as the game.
+                candidates = [.. release.Where(file => chosen.Contains(file.RelativePath, StringComparer.Ordinal))];
+                if (candidates.Length != chosen.Count) return [];
+                root = CommonFolder(candidates.Select(file => file.RelativePath));
+                release = [.. release.Where(file => file.RelativePath.StartsWith(root, StringComparison.Ordinal))];
+            }
+
+            if (MainFile(candidates, isPc) is not { } main)
             {
                 return [];
             }
 
-            // Relative paths inside a multi-file release may be referenced by cue sheets or playlists.
+            // Relative paths inside a multi-file release may be referenced by cue sheets, playlists or installers.
             // Only a single-file release can safely change its file name.
-            var release = files.Where(file => !ReleaseNoise.Contains(Path.GetExtension(file.RelativePath).ToLowerInvariant())).ToArray();
-            if (release.Length > 1 && release.Any(file => file.RelativePath.Split('/').Any(part => LibraryNaming.SafeName(part) != part))) return [];
+            if (release.Length > 1 && release.Any(file => file.RelativePath[root.Length..].Split('/').Any(part => LibraryNaming.SafeName(part) != part))) return [];
             var (region, version) = GameFileName.Facts(main.RelativePath);
             var values = Values(MediaType.Game, null, title, year, main, patterns, known) with { Platform = platform ?? "Unknown", Region = region, GameVersion = version };
             var named = NamingPattern.Apply(patterns.Pattern(MediaType.Game, null), values);
@@ -470,7 +498,7 @@ namespace Jularr.Backend.Logic.Acquisition
             foreach (var file in release)
             {
                 var extension = release.Length > 1 ? Path.GetExtension(file.RelativePath) : Path.GetExtension(file.RelativePath).ToLowerInvariant();
-                var stem = release.Length == 1 ? named : NamingPattern.Join(folder, string.Join('/', file.RelativePath[..^extension.Length].Split('/').Select(LibraryNaming.SafeName)));
+                var stem = release.Length == 1 ? named : NamingPattern.Join(folder, string.Join('/', file.RelativePath[root.Length..^extension.Length].Split('/').Select(LibraryNaming.SafeName)));
                 if (!LibraryNaming.IsStorable(stem + extension))
                 {
                     return [];
@@ -480,6 +508,47 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             return placements;
+        }
+
+        private static RetroSystem? SystemOf(string? platform) => platform is null ? null : GameRomMatching.Folder(platform);
+
+        private static bool IsPc(string? platform) => platform is not null && GameRomMatching.Key(platform) is "pc" or "windows" or "pcmicrosoftwindows";
+
+        // Beside the game files of every platform, a system has its own extensions (.md is also Markdown) and a PC its installers and their data.
+        private static bool IsMainCandidate(string path, RetroSystem? system, bool isPc)
+        {
+            var extension = LibraryFileTypes.Extension(path);
+            if (LibraryFileTypes.GetAssetType(path) == MediaAssetType.Game) return true;
+            if (isPc && extension is ".exe" or ".msi" or ".bin") return true;
+            return system is not null && system.Extensions.Contains(extension) && !(extension == ".md" && Note().IsMatch(Path.GetFileNameWithoutExtension(path)));
+        }
+
+        // A PC's installer, else its largest program, else the largest file.
+        private static StorageFile? MainFile(IReadOnlyList<StorageFile> candidates, bool isPc)
+        {
+            if (isPc)
+            {
+                var programs = candidates.Where(file => LibraryFileTypes.Extension(file.RelativePath) is ".exe" or ".msi"
+                    && !Path.GetFileName(file.RelativePath).StartsWith("unins", StringComparison.OrdinalIgnoreCase)).ToArray();
+                var installer = programs.Where(file => Installer().IsMatch(Path.GetFileNameWithoutExtension(file.RelativePath)) || LibraryFileTypes.Extension(file.RelativePath) == ".msi")
+                    .OrderBy(file => file.RelativePath.Count(character => character == '/')).ThenByDescending(file => file.SizeBytes).FirstOrDefault();
+                if ((installer ?? programs.MaxBy(file => file.SizeBytes)) is { } program) return program;
+            }
+
+            return candidates.MaxBy(file => file.SizeBytes);
+        }
+
+        // The folder every path lies in, with its "/"; "" for the download itself.
+        private static string CommonFolder(IEnumerable<string> paths)
+        {
+            string[]? common = null;
+            foreach (var path in paths)
+            {
+                var folders = path.Split('/')[..^1];
+                common = common is null ? folders : [.. common.Zip(folders).TakeWhile(pair => pair.First == pair.Second).Select(pair => pair.First)];
+            }
+
+            return common is { Length: > 0 } ? string.Join('/', common) + "/" : "";
         }
 
         private static IReadOnlyList<decimal> AbsoluteNumbers(IReadOnlyList<TargetUnit> episodes, int season, int first, int last)
@@ -548,5 +617,11 @@ namespace Jularr.Backend.Logic.Acquisition
 
         [GeneratedRegex(@"\d+")]
         private static partial Regex Digits();
+
+        [GeneratedRegex(@"^(?:setup|install)|[ ._-](?:setup|installer)$", RegexOptions.IgnoreCase)]
+        private static partial Regex Installer();
+
+        [GeneratedRegex(@"^(?:read[ ._-]?me|licen[cs]e|change[ ._-]?log|changes|notes|install|contributing|liesmich|lesmich)(?:[ ._-]|$)", RegexOptions.IgnoreCase)]
+        private static partial Regex Note();
     }
 }

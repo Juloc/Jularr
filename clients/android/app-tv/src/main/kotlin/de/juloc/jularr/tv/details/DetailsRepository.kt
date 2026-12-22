@@ -7,6 +7,8 @@ import de.juloc.jularr.core.api.catalog.TvWorkEpisodeV1
 import de.juloc.jularr.core.model.InstanceCapabilities
 import de.juloc.jularr.tv.TvLanguages
 import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.request.TvRequest
+import de.juloc.jularr.tv.request.toRequest
 import de.juloc.jularr.tv.home.HomeFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -24,7 +26,7 @@ import java.math.BigDecimal
 
 /** One piece of the page as it arrives from the server. Everything but the head is an extra: when it fails, the page stays as it is. */
 internal sealed interface DetailsPart {
-    enum class Source(val essential: Boolean) { Head(true), Seasons(false), Editions(false), Resume(false), People(false), Related(false), Locales(false), Languages(false), Remember(false), Request(false) }
+    enum class Source(val essential: Boolean) { Head(true), Seasons(false), Editions(false), Resume(false), People(false), Related(false), Locales(false), Languages(false), Remember(false), Request(false), State(false) }
 
     data class Head(val head: DetailsHead) : DetailsPart
     data class Seasons(val seasons: List<DetailsSeason>) : DetailsPart
@@ -35,6 +37,8 @@ internal sealed interface DetailsPart {
     data class Locales(val locales: List<DetailsLocale>) : DetailsPart
     data class Languages(val languages: TvLanguages) : DetailsPart
     data class Remembered(val remembered: Boolean) : DetailsPart
+    data class State(val request: TvRequest?) : DetailsPart
+    data object Withdrawn : DetailsPart
     data object Opened : DetailsPart
     data object Requested : DetailsPart
     data class Failed(val source: Source, val error: DetailsError) : DetailsPart
@@ -50,6 +54,7 @@ internal class DetailsRepository(
     private val canRead = capabilities.hasModule("Library") && capabilities.hasPermission("profile.media.read")
     val canRemember = capabilities.hasModule("Library") && capabilities.hasPermission("profile.watchlist.update")
     val canRequest = capabilities.hasModule("Requests") && capabilities.hasPermission("profile.requests.update")
+    private val canReadRequests = capabilities.hasModule("Requests") && capabilities.hasPermission("profile.requests.read")
     val canPlay = capabilities.hasModule("Playback") && capabilities.hasPermission("profile.playback")
     private val canRelate = capabilities.hasModule("Franchises")
 
@@ -61,6 +66,7 @@ internal class DetailsRepository(
         launch { send(resume(workId)) }
         if (languages != null) launch { send(wantedLanguages()) }
         if (canRequest) launch { send(locales()) }
+        if (canReadRequests) launch { send(requestState(workId)) }
         launch { loadWork(workId) }
     }
 
@@ -86,6 +92,38 @@ internal class DetailsRepository(
 
     suspend fun refreshFiles(workId: Long, kind: DetailsKind): List<DetailsPart> =
         listOf(resume(workId), if (kind == DetailsKind.MOVIE) editions(workId) else seasons(workId))
+
+    /** Where the profile's request stands; a part of kind [DetailsPart.State] with null when there is none. */
+    suspend fun requestState(workId: Long): DetailsPart = settle(DetailsPart.Source.State) {
+        DetailsPart.State(if (canReadRequests) api.requestState(workId)?.toRequest() else null)
+    }
+
+    /** The head and the files, read again: what a finished request changes. */
+    suspend fun refreshAll(workId: Long, kind: DetailsKind): List<DetailsPart> = listOf(head(workId)) + refreshFiles(workId, kind)
+
+    suspend fun loadInLanguage(requestId: Long, language: String): DetailsPart = settle(DetailsPart.Source.Request) {
+        check(api.updateRequest(requestId, language = language)) { "The server did not confirm the change." }
+        DetailsPart.Requested
+    }
+
+    suspend fun keepSearching(requestId: Long): DetailsPart = settle(DetailsPart.Source.Request) {
+        check(api.updateRequest(requestId, keepSearching = true)) { "The server did not confirm the change." }
+        DetailsPart.Requested
+    }
+
+    suspend fun withdraw(requestId: Long): DetailsPart = settle(DetailsPart.Source.Request) {
+        check(api.withdrawRequest(requestId)) { "The server did not take the request back." }
+        DetailsPart.Withdrawn
+    }
+
+    /** Asks for a title from outside its page: in the language that matches the viewer's, else the first. */
+    suspend fun requestDefault(workId: Long): DetailsPart {
+        val part = locales()
+        val known = (part as? DetailsPart.Locales)?.locales ?: return part
+        val wanted = (wantedLanguages() as? DetailsPart.Languages)?.languages
+        val locale = requestLocale(known, null, wanted) ?: return DetailsPart.Failed(DetailsPart.Source.Request, DetailsError.Unreachable)
+        return request(workId, locale.id)
+    }
 
     suspend fun setRemembered(workId: Long, remembered: Boolean): DetailsPart = settle(DetailsPart.Source.Remember) {
         check(api.setWatchlisted(workId, remembered)) { "The server did not confirm the change." }
@@ -155,7 +193,7 @@ internal class DetailsRepository(
 
     private suspend fun people(workId: Long): DetailsPart = settle(DetailsPart.Source.People) {
         DetailsPart.People(
-            api.credits(workId).distinctBy { it.personId }.map { DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl) },
+            api.credits(workId).distinctBy { it.personId }.map { DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl, it.personRoleId) },
         )
     }
 

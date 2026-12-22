@@ -78,20 +78,25 @@ public sealed class PerformancePage(BaseSessionBridge bridge, ReadResourceSample
     public static string NameKey(string service) =>
         "performance.name." + string.Join('.', new string([.. service.ToLowerInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
-    // processor and memory (as a share of what is allowed) are both percent, so one chart holds the two lines
+    // processor and memory (as a share of what is allowed) are both percent, so one chart holds the two lines; network traffic has no maximum, so its line is the share of the busiest minute of the 24 hours, named with that peak
     internal static void HistoryChart(ref Html h, ResourceHistoryV1 resources)
     {
         var samples = resources.Samples;
         var zone = h.Context.Zone;
         var allowed = Math.Max(1, resources.AvailableMemoryBytes);
+        var peak = samples.Max(s => s.NetworkBytesPerSecond) ?? 0;
         var points = new List<ChartPoint>();
         for (var from = 0; from < samples.Count; from += SamplesPerPoint)
         {
             var group = samples.Skip(from).Take(SamplesPerPoint).ToArray();
             var at = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(group[0].At, DateTimeKind.Utc), zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
-            points.Add(new ChartPoint(at, [group.Average(s => (double)s.ProcessorPercent), Math.Min(100, group.Average(s => s.MemoryBytes) * 100.0 / allowed)]));
+            double[] values = [group.Average(s => (double)s.ProcessorPercent), Math.Min(100, group.Average(s => s.MemoryBytes) * 100.0 / allowed)];
+            if (peak > 0) values = [.. values, group.Where(s => s.NetworkBytesPerSecond is not null).Select(s => s.NetworkBytesPerSecond!.Value * 100.0 / peak).DefaultIfEmpty(0).Average()];
+            points.Add(new ChartPoint(at, values));
         }
-        new Chart("performance-history", [ChartSeries.Keyed("performance.processor", 0), ChartSeries.Keyed("performance.memory_share", 1)], points)
+        List<ChartSeries> series = [ChartSeries.Keyed("performance.processor", 0), ChartSeries.Keyed("performance.memory_share", 1)];
+        if (peak > 0) series.Add(new ChartSeries(h.Plain("performance.network") + " · " + Fmt.Rate(ref h, peak), 2));
+        new Chart("performance-history", series, points)
         {
             TitleKey = "performance.history", Kind = ChartKind.Lines, Format = v => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " %",
             Empty = new Muted("performance.no_samples"),

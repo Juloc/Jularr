@@ -50,7 +50,12 @@ internal enum class SearchError { Unauthorized, Unreachable, NotAllowed }
 internal class SearchException(val error: SearchError, cause: Throwable? = null) : Exception(error.name, cause)
 
 @Immutable
-internal data class SearchPage(val cards: List<HomeCard>, val hasMore: Boolean)
+internal data class SearchPage(
+    val cards: List<HomeCard>,
+    val hasMore: Boolean,
+    /** No catalog outside answered: these are only the viewer's own titles. */
+    val onlyOwn: Boolean = false,
+)
 
 @Immutable
 internal data class SearchUiState(
@@ -64,6 +69,7 @@ internal data class SearchUiState(
     val loaded: Boolean = false,
     val error: SearchError? = null,
     val canLoadMore: Boolean = false,
+    val onlyOwn: Boolean = false,
     val canRemember: Boolean = false,
     val remembered: Map<Long, Boolean> = emptyMap(),
 )
