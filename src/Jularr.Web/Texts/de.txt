@@ -502,6 +502,7 @@ review.state.completed = Fertig
 review.state.rejected = Abgelehnt
 review.state.failed = Fehlgeschlagen
 review.state.cancelled = Zurückgezogen
+review.failed_no_reason = Fehlgeschlagen, kein Grund gespeichert
 review.hint.approved = Anfrage genehmigt.
 review.hint.rejected = Anfrage abgelehnt.
 nav.connections = Anbindungen

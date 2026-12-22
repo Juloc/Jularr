@@ -13,7 +13,7 @@ namespace Jularr.Web.Pages;
 
 /// <summary>
 /// Requests: the queue of what people asked for, by state (Open first and the default, then Approved, Running, Done, Rejected, each with its count) as filter chips in a row of their own. Per request: its title (a link to the work page), the kind, the language asked for,
-/// who asked and when; an open one has one ⋮ on its row with Approve and Reject (Reject asks first, <see cref="RequestRejectPage"/>). 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
+/// who asked and when; an open one has Approve and Reject on its row (Reject asks first, <see cref="RequestRejectPage"/>), a decided one its state chip under the name, a failed one its cause at the start of the second line. 25 per page. The data comes from the backend's services (no SQL here), called as the account the base admin maps to
 /// (<see cref="BaseSessionBridge"/>). The list has no cover, no season or volumes and no person id of the requester yet (the backend's row carries only the name), so the row shows the name as plain text.
 /// </summary>
 // three trips: the mapped account, the counts, the page of requests
@@ -82,34 +82,42 @@ public sealed class RequestReviewPage(BaseSessionBridge bridge, ReadRequestsV1 r
         var title = new Compose((ref Html w) => { w.Open(Tag.A); w.Set(Attr.Href, WorkPage + Number(item.WorkId)); w.Text(item.CanonicalTitle); w.Close(Tag.A); });
         var line = new Compose((ref Html w) =>
         {
+            if (item.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Failed) { Cause(ref w, item.OutcomeKey); w.Text(" · "); }
             var kind = "review.type." + item.MediaTypeId.ToString().ToLowerInvariant();
             if (w.Texts.Has(kind)) w.T(kind); else w.Text(item.MediaTypeId.ToString());
             w.Text(" · "); w.Text(item.RequestedLanguage);
             w.Text(" · "); w.T("review.by", ("name", item.RequesterName));
             w.Text(" · "); w.Ago(new DateTimeOffset(DateTime.SpecifyKind(item.CreatedAt, DateTimeKind.Utc)));
         });
-        IComponent end = item.AcquisitionRequestStatusTypeId == AcquisitionRequestStatusType.Open
-            ? new Compose((ref Html w) => Actions(ref w, item, here))
-            : new StateChip("review.state." + item.AcquisitionRequestStatusTypeId.ToString().ToLowerInvariant(), ToneOf(item.AcquisitionRequestStatusTypeId));
-        new ListRow(null, title, line, end).Write(ref h);
+        if (item.AcquisitionRequestStatusTypeId != AcquisitionRequestStatusType.Open)
+        {
+            var chip = new StateChip("review.state." + item.AcquisitionRequestStatusTypeId.ToString().ToLowerInvariant(), ToneOf(item.AcquisitionRequestStatusTypeId));
+            new ListRow(null, title, line) { Extra = [chip] }.Write(ref h);
+            return;
+        }
+
+        // Approve is a post with the token and the version the person saw (a request decided meanwhile is refused by the service); Reject leads to the question first.
+        var approve = new Compose((ref Html w) => PostButton.Write(ref w, RequestApprovePage.Start + Number(item.Id), "review.approve", ButtonKind.Quiet, null, false, ("version", Number(item.Version)), ("next", here)));
+        var reject = new LinkButton(RequestRejectPage.Address(item.Id, item.Version, here), "review.reject", ButtonKind.QuietDanger) { IconName = Ic.X, IconOnly = true, Mini = true, Dialog = true };
+        new ListRow(null, title, line, approve, reject).Write(ref h);
+    }
+
+    // The words of the stored outcome (the download list's), else that none is stored; a key without words is never shown raw.
+    private static void Cause(ref Html h, string? outcomeKey)
+    {
+        if (outcomeKey is not { Length: > 0 }) { h.T("review.failed_no_reason"); return; }
+        var key = "downloads.reason." + outcomeKey;
+        h.T(h.Texts.Has(key) ? key : "review.state.failed");
     }
 
     private static string ToneOf(AcquisitionRequestStatusType status) => status switch
     {
         AcquisitionRequestStatusType.Completed => "ok",
-        AcquisitionRequestStatusType.Rejected or AcquisitionRequestStatusType.Failed or AcquisitionRequestStatusType.Cancelled => "fail",
+        AcquisitionRequestStatusType.Failed => "fail",
+        // rejected and withdrawn are decisions, not failures: the quiet tone
+        AcquisitionRequestStatusType.Rejected or AcquisitionRequestStatusType.Cancelled => "paused",
         _ => "wait",
     };
-
-    // One ⋮ per row: Approve is a post with the token and the version the person saw (a request decided meanwhile is refused by the service); Reject leads to the question first.
-    private static void Actions(ref Html h, RequestDetailsV1 item, string here)
-    {
-        var id = Number(item.Id);
-        var version = Number(item.Version);
-        new Menu("table.row_menu",
-            MenuItem.Post("review.approve", RequestApprovePage.Start + id, Ic.Check, false, ("version", version), ("next", here)),
-            MenuItem.Link("review.reject", RequestRejectPage.Address(item.Id, item.Version, here), Ic.X, danger: true, dialog: true)).Write(ref h);
-    }
 
     /// <summary>The number of a form field as the services take it.</summary>
     internal static bool TryVersion(string? value, out long version) => long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out version) && version > 0;

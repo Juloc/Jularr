@@ -109,7 +109,7 @@ namespace Jularr.Backend.Data.Admin.Request.V1
     public sealed class RequestDetailsV1 : BaseResponse
     {
         public RequestDetailsV1(long id, long workId, string canonicalTitle, MediaType mediaTypeId, string requesterName, string requestedLanguage,
-            AcquisitionRequestStatusType acquisitionRequestStatusTypeId, long version, DateTime createdAt, MediaSubtype? mediaSubtypeId = null)
+            AcquisitionRequestStatusType acquisitionRequestStatusTypeId, long version, DateTime createdAt, MediaSubtype? mediaSubtypeId = null, string? outcomeKey = null)
         {
             MediaSubtypeId = mediaSubtypeId;
             Id = id;
@@ -121,6 +121,7 @@ namespace Jularr.Backend.Data.Admin.Request.V1
             AcquisitionRequestStatusTypeId = acquisitionRequestStatusTypeId;
             Version = version;
             CreatedAt = createdAt;
+            OutcomeKey = outcomeKey;
         }
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.Id))]
@@ -152,5 +153,9 @@ namespace Jularr.Backend.Data.Admin.Request.V1
 
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.CreatedAt))]
         public DateTime CreatedAt { get; }
+
+        // Why a failed request failed: the last search or download outcome of its wanted target. Null for every other request and when nothing is stored.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.OutcomeKey), false)]
+        public string? OutcomeKey { get; }
     }
 }

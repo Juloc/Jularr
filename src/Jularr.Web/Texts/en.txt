@@ -502,6 +502,7 @@ review.state.completed = Done
 review.state.rejected = Rejected
 review.state.failed = Failed
 review.state.cancelled = Withdrawn
+review.failed_no_reason = Failed, no reason stored
 review.hint.approved = Request approved.
 review.hint.rejected = Request rejected.
 nav.connections = Connections

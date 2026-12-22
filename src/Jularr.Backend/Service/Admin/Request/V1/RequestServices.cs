@@ -34,7 +34,8 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                     locale."Name" AS "RequestedLanguage",
                     request."AcquisitionRequestStatusTypeId",
                     request."Version",
-                    request."CreatedAt"
+                    request."CreatedAt",
+                    failure."LastOutcomeKey" AS "OutcomeKey"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -47,6 +48,23 @@ namespace Jularr.Backend.Service.Admin.Request.V1
                     "Profiles" AS profile ON profile."Id" = request."RequestedByProfileId"
                 INNER JOIN
                     "UiLocales" AS locale ON locale."Id" = request."UiLocaleId"
+                LEFT JOIN LATERAL (
+                    -- Only a failed request has a cause; the outcomes of a search or download that went well are none.
+                    SELECT
+                        wanted."LastOutcomeKey"
+                    FROM
+                        "RequestTargets" AS target
+                    INNER JOIN
+                        "WantedItems" AS wanted ON wanted."Id" = target."WantedItemId"
+                    WHERE
+                        request."AcquisitionRequestStatusTypeId" = 8
+                        AND target."AcquisitionRequestId" = request."Id"
+                        AND wanted."LastOutcomeKey" NOT IN ('grabbed', 'imported', 'release_found', 'feed_release')
+                    ORDER BY
+                        wanted."LastSearchedAt" DESC NULLS LAST,
+                        wanted."Id" DESC
+                    LIMIT 1
+                ) AS failure ON TRUE
                 WHERE
                     (
                         @RequestTabTypeId = 0
