@@ -11,7 +11,7 @@ namespace Jularr.Backend.Data.Logic.Playback
     internal sealed record PlayQueueOrderRowData(long Id, int SortOrder, int OriginalOrder);
 
     internal sealed record SongRowData(long ItemId, long WorkUnitId, long WorkId, string AlbumTitle, string? Title, string[] Artists, int? DiscNumber, decimal Number,
-        long? DurationMs, string? CoverUrl, long? MediaAssetId);
+        long? DurationMs, string? CoverUrl, long? MediaAssetId, bool IsLiked);
 
     internal sealed record SongIdRowData(long Id);
 

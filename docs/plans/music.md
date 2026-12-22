@@ -64,6 +64,15 @@ B4, as built (all under `/api/v1/music`, the profile's own data):
 - A play counts once per playback session after half the song or four minutes. Heard is what the progress reports moved on within the time since the last one (at most a minute); a jump counts nothing.
 - A song keeps no place in `MediaProgress`, only its completion. Its session starts at 0, or at the `positionMs` the player sends when it starts it.
 
+B5, as built (under `/api/v1/music`; reading needs `profile.media.read`, changing `profile.playback`):
+
+- `PUT` and `DELETE /songs/{workUnitId}/like`; `GET /liked?page=&pageSize=`: latest first. Every song answered anywhere has `isLiked`.
+- `GET /playlists?page=&pageSize=`: own first, then the shared ones of others: `id`, `name`, `isShared`, `isOwn`, `ownerName`, `songCount`, `durationMs`, `coverUrls` (up to four albums), `version`, `createdAt`, `updatedAt`. Songs of albums the reader's library does not show are neither counted nor listed.
+- `POST /playlists` (`name`, `isShared`), `GET /playlists/{id}` (`playlist`, `items` with `itemId`, `addedAt`, `song`), `PUT /playlists/{id}` (`name`, `isShared`, `version`), `DELETE /playlists/{id}`.
+- `POST /playlists/{id}/songs` (`albumWorkId`: its songs with a file, or `workUnitIds`) answers `added` and `version`; `PUT /playlists/{id}/songs/{itemId}` moves before `beforeItemId`, `DELETE` takes out.
+- Somebody else's private playlist is 404; changing a shared one of somebody else is 403.
+- `PUT /queue` also takes `playlistId` or `liked: true` (source playlist, only songs with a file). More than 2000 songs: a stretch holding the start song, shuffled a random choice.
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
