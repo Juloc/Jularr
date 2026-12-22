@@ -109,19 +109,22 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     {
         page.Title("music.title");
         if (_off) { page.Add(new EmptyState(Ic.Alert, "music.off", "music.off_text")); return; }
-        page.Add(Bar());
+        // stopgap: base MediaListBar has no place for a page's own action, so "New playlist" is laid into its line (music.css)
+        if (_tab == "playlists") page.Add(new Compose((ref Html h) =>
+        {
+            h.Use("music.css");
+            h.Open(Tag.Div); h.Class("music-bar-action"u8);
+            Bar().Write(ref h);
+            new LinkButton(BottomSheet.Opener("new-playlist"), "music.playlist_new", ButtonKind.Primary) { IconName = Ic.Plus }.Write(ref h);
+            h.Close(Tag.Div);
+        }));
+        else page.Add(Bar());
         if (_tab == "albums" && _genres.Count > 0) page.Add(Filter());
         // the marker of the start: a wide screen shows no heading over the tabs (music.css)
         page.Add(new Compose((ref Html h) => { h.Use("music.css"); h.Open(Tag.Div); h.Class("music-start"u8); h.Close(Tag.Div); }));
         switch (_tab)
         {
             case "playlists":
-                page.Add(new Compose((ref Html h) =>
-                {
-                    h.Open(Tag.Div); h.Class("music-new"u8);
-                    new LinkButton(BottomSheet.Opener("new-playlist"), "music.playlist_new", ButtonKind.Primary) { IconName = Ic.Plus }.Write(ref h);
-                    h.Close(Tag.Div);
-                }));
                 page.Add(Playlists());
                 page.Add(new BottomSheet("new-playlist", "music.playlist_new", new Form(Path,
                 [
@@ -274,7 +277,12 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
     // (stopgap: base MediaCard with a picture of four)
     private IComponent Playlists() => new Compose((ref Html h) =>
     {
-        h.Open(Tag.Ul); h.Class("music-lists"u8);
+        // the albums' grid and card, so both have one size
+        h.Use("music.css");
+        h.Open(Tag.Div); h.Class("music-albums"u8);
+        h.Open(Tag.Section); h.Class("media-row"u8);
+        h.Open(Tag.Div); h.Class("media-wrap"u8);
+        h.Open(Tag.Ul); h.Class("media-list"u8);
         if (_number == 1)
         {
             var liked = h.Plain("music.songs_count").Replace("{n}", _liked < SongPageSize ? _liked.ToString(CultureInfo.InvariantCulture) : SongPageSize.ToString(CultureInfo.InvariantCulture) + "+", StringComparison.Ordinal);
@@ -286,13 +294,18 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
             ListCard(ref h, MusicPlaylists.Of(playlist.Id), playlist.Name, playlist.IsOwn ? count : playlist.OwnerName + " · " + count, playlist.CoverUrls);
         }
         h.Close(Tag.Ul);
+        h.Close(Tag.Div);
+        h.Close(Tag.Section);
+        h.Close(Tag.Div);
     });
 
     // without covers it is the liked songs: a filled heart on the accent colour
+    // (stopgap: the markup of base MediaCard, which takes one picture only, with a picture of four)
     private static void ListCard(ref Html h, string href, string name, string line, IReadOnlyList<string>? covers)
     {
-        h.Open(Tag.Li); h.Open(Tag.A); h.Class("card"u8); h.Set(Attr.Href, href);
-        h.Open(Tag.Span); h.Class("music-mosaic"u8);
+        h.Open(Tag.Li); h.Open(Tag.Div); h.Class("media-card"u8);
+        h.Open(Tag.Div); h.Class("media-body"u8); h.Class("media-plate"u8); h.Class("card"u8);
+        h.Open(Tag.Div); h.Class("media-pic"u8); h.Class("music-mosaic"u8);
         if (covers is null) { h.Class("music-heart"u8); Icon.Write(ref h, "heart"); }
         else if (covers.Count == 0) Icon.Write(ref h, Ic.Music);
         else
@@ -303,12 +316,15 @@ public sealed class MusicPage(BaseSessionBridge bridge, ReadRecentMusicV1 readRe
                 h.Open(Tag.Img); h.Set(Attr.Src, AudiobookPage.Cover(cover) ?? ""); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Close(Tag.Img);
             }
         }
-        h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("music-names"u8);
-        h.Open(Tag.B); h.Set(Attr.Title, name); h.Text(name); h.Close(Tag.B);
-        h.Open(Tag.Span); h.Text(line); h.Close(Tag.Span);
-        h.Close(Tag.Span);
-        h.Close(Tag.A); h.Close(Tag.Li);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("media-pill"u8);
+        h.Open(Tag.H3); h.Class("media-title"u8);
+        h.Open(Tag.A); h.Class("media-link"u8); h.Set(Attr.Href, href); h.Set(Attr.Title, name); h.Text(name); h.Close(Tag.A);
+        h.Close(Tag.H3);
+        h.Open(Tag.Div); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8); h.Open(Tag.Span); h.Text(line); h.Close(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div); h.Close(Tag.Li);
     }
 
     private static string ArtistAddress(long id) => MusicArtistPage.Path + id.ToString(CultureInfo.InvariantCulture);

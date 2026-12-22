@@ -1,0 +1,6 @@
+/* A title whose only picture is its cover (a book): the banner's ground and "Back" look as on the base's CoverHead (an album).
+   Stopgap on top of base MediaHero, which has no such form. */
+.title-cover-head .media-bg { overflow: hidden; background: var(--screen-bg); }
+.title-cover-head .media-bg > img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); filter: blur(34px) saturate(1.25); }
+.title-cover-head .media-hero.has-image:not(.compact)::before { background: linear-gradient(90deg, var(--picture-scrim), var(--picture-scrim-2)); }
+.title-cover-head .media-hero-back .btn { color: var(--picture-ink); background: var(--picture-key); border-radius: var(--r-btn); min-height: var(--touch); padding: 0 var(--s4) 0 var(--s3); box-sizing: border-box; box-shadow: none; }

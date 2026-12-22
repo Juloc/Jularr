@@ -98,22 +98,16 @@ html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-li
   .music-album-link:hover, .music-album-link:focus-visible { color: var(--accent-ink); text-decoration: underline; }
 }
 /* playlists: square pictures of up to four covers, the liked songs a filled heart on the accent colour */
-.music-new { display: flex; justify-content: flex-end; }
-.music-lists { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
-.music-lists a { display: grid; gap: var(--s2); height: 100%; margin: 0; padding: var(--s2); align-content: start; color: var(--text); text-decoration: none; }
-.music-mosaic { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: var(--r-row); background: var(--surface-2); }
-.music-mosaic.four { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
-.music-mosaic img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.music-mosaic.four { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); overflow: hidden; }
+.music-mosaic.four > img { position: static; width: 100%; height: 100%; min-height: 0; border-radius: 0; }
 .music-mosaic > .icon { width: 35%; height: 35%; color: var(--text-2); }
-.music-heart { background: var(--accent-fill); }
+.media-pic.music-heart { background: var(--accent-fill); }
 .music-heart > .icon { color: var(--on-accent); fill: currentColor; }
-.music-lists .music-names > span { display: block; }
-@media (min-width: 900px) { .music-lists { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
 .music-head-link { color: inherit; font-weight: 600; }
 .cover-head-actions > form { margin: 0; }
 .cover-head-actions > form > .btn { width: 100%; justify-content: center; }
 /* one rhythm between the sections: the rows of the base bring their own room below, the tiles and the bar do not */
-.music-start + .music-title { margin-top: calc(-1 * var(--s2)); }
+@media (max-width: 899px) { .music-start + .music-title { margin-top: calc(-1 * var(--s2)); } }
 .music-tiles + .music-albums, .music-tiles + .music-faces { margin-top: var(--s3); }
 .music-heart > .icon { --icon-area: currentColor; }
 .cover-head-actions details > summary { width: 46px; height: 46px; }
@@ -121,3 +115,17 @@ html:not([data-listening]) .cover-head-actions :is([data-listen-album], [data-li
 .music-liked-head .cover-head-picture { background: var(--accent-fill); }
 .music-liked-head .cover-head-picture::after { content: "\2665"; color: var(--on-accent); font-size: 4.5rem; line-height: 1; }
 @media (max-width: 899px) { .music-liked-head :is(.cover-head-picture, .cover-head-names) { margin-bottom: var(--s4); } }
+/* "New playlist" in the bar's line: at its end on a wide screen, under the tabs where the other lists have their order on a phone */
+.music-bar-action { display: grid; justify-items: start; gap: var(--s2); }
+.music-bar-action > .media-bar { justify-self: stretch; }
+@media (min-width: 900px) {
+  .music-bar-action > * { grid-area: 1 / 1; }
+  .music-bar-action > .btn { justify-self: end; align-self: center; position: relative; }
+}
+/* a narrator's count stands centred under the name */
+.music-faces .media-kind { justify-content: center; }
+/* go on listening on a phone: more than one card is a row to swipe, the start of the next in sight */
+@media (max-width: 899px) {
+  .music-tiles.listen-go-on:has(> li + li) { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: calc(-1 * var(--s3)); padding: var(--s3); scroll-padding-inline: var(--s3); scrollbar-width: none; }
+  .listen-go-on:has(> li + li) > li { flex: 0 0 86%; min-width: 0; scroll-snap-align: start; }
+}

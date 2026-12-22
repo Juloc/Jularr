@@ -70,7 +70,14 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         if (_work is not { } work) { page.Title("title.title"); return; }
         page.TitleOf(work.CanonicalTitle);
         page.WithoutHead();     // the banner is the head: the name stands once
-        page.Add(new Compose((ref Html h) => Hero(work, h.Texts).Write(ref h)));
+        page.Add(new Compose((ref Html h) =>
+        {
+            // a book has no backdrop of its own: its cover stands in, blurred like the head of an album (title.css)
+            var cover = work.MediaTypeId == MediaType.Book && MediaCards.Image(work.BackdropUrl) is null && MediaCards.Image(work.PosterUrl) is not null;
+            if (cover) { h.Use("title.css"); h.Open(Tag.Div); h.Class("title-cover-head"u8); }
+            Hero(work, h.Texts).Write(ref h);
+            if (cover) h.Close(Tag.Div);
+        }));
         if (work.MediaTypeId == MediaType.Book && work.IsRequestable) page.Add(BookWishPage.Dialog(work.Id, work.CanonicalTitle, _authors, MediaCards.Image(work.PosterUrl)));
     }
 
