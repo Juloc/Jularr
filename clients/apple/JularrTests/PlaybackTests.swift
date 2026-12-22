@@ -71,6 +71,12 @@ private struct FakePlayback: PlaybackSource {
     func subtitle(_ asset: Int64, key: String, atMs position: Int64) async throws -> SubtitleText { SubtitleText(vtt: "") }
     func chooseSubtitle(_ asset: Int64, key: String?, second: String?) async throws {}
     func preferences() async throws -> PlaybackPreferences { PlaybackPreferences() }
+    func savePreferences(_ preferences: PlaybackPreferences) async throws {}
+    func saveSpeed(_ speed: Double) async throws {}
+    func facts(_ session: String) async throws -> PlaybackFacts { PlaybackFacts(playbackModeTypeId: 1) }
+    func resetAudioSync(_ asset: Int64) async throws {}
+    func saveSubtitleSync(_ asset: Int64, key: String, offsetMs: Int64, tempo: Double) async throws {}
+    func resetSubtitleSync(_ asset: Int64, key: String) async throws {}
 }
 
 @MainActor
@@ -258,7 +264,115 @@ struct PlaybackRuleTests {
     }
 }
 
+struct PlayerSettingRuleTests {
+    @Test func theSoundMovesInStepsAndStaysInTheServersRange() {
+        #expect(AudioSync().shifted(1).offsetMs == 50)
+        #expect(AudioSync(offsetMs: 0, tempo: 0.96).shifted(-1) == AudioSync(offsetMs: -50, tempo: 0.96))
+        #expect(AudioSync(offsetMs: 9980).shifted(1).offsetMs == 10_000)
+        #expect(AudioSync(offsetMs: -10_000).shifted(-1).offsetMs == -10_000)
+        #expect(AudioSync.presets == [1, 0.95904, 1.04271, 1.04167, 0.96])
+        #expect(AudioSync().isNeutral && !AudioSync(tempo: 0.96).isNeutral)
+    }
+
+    @Test func aSubtitleShiftMovesTheTrackAgainstTheVideo() {
+        #expect(SubtitleShift.moved(0, -1) == -100)
+        #expect(SubtitleShift.moved(600_000, 1) == 600_000)
+        var track = PlaybackTrack(key: "s4")
+        track.offsetMs = 500
+        #expect(track.time(atVideoMs: 2000) == 1500)
+        #expect(track.time(atVideoMs: 100) == 0)
+        #expect(ShiftText.milliseconds(150) == "+150 ms")
+        #expect(ShiftText.milliseconds(-50) == "\u{2212}50 ms")
+        #expect(ShiftText.milliseconds(0) == "0 ms")
+    }
+
+    @Test func tapsAddUpAndASingleOneWaits() {
+        var taps = TapCounter()
+        let touches: [(TapCounter.Zone, Double)] = [(.right, 1), (.right, 1.2), (.right, 1.7), (.right, 3), (.left, 3.1),
+                                                    (.left, 3.2), (.middle, 5), (.middle, 5.2), (.middle, 5.3)]
+        var outcomes: [TapCounter.Outcome] = []
+        for (zone, time) in touches { outcomes.append(taps.tap(zone, at: time)) }
+        #expect(outcomes == [.wait, .seek(step: 10, total: 10), .seek(step: 10, total: 20), .wait, .wait,
+                             .seek(step: -10, total: -10), .wait, .format, .wait])
+        #expect(TapCounter.Zone(x: 10, width: 300) == .left)
+        #expect(TapCounter.Zone(x: 150, width: 300) == .middle)
+        #expect(TapCounter.Zone(x: 290, width: 300) == .right)
+    }
+
+    @Test func theSecondLineIsAnotherTrackBesideAFirst() {
+        let tracks = [PlaybackTrack(key: "s4"), PlaybackTrack(key: "s5")]
+        #expect(SecondSubtitle.offered(tracks, first: "s4").map(\.key) == ["s5"])
+        #expect(SecondSubtitle.offered(tracks, first: nil).isEmpty)
+        #expect(SecondSubtitle.kept("s5", first: "s4") == "s5")
+        #expect(SecondSubtitle.kept("s5", first: "s5") == nil)
+        #expect(SecondSubtitle.kept("s5", first: nil) == nil)
+    }
+
+    @Test func savedPreferencesCarryEveryFieldAndNullForNoLanguage() throws {
+        let stored = #"{"audioLanguage":null,"subtitleLanguage":"de","subtitleModeTypeId":3,"speed":1.25,"autoplayNext":true,"#
+            + #""introSkipModeTypeId":3,"outroSkipModeTypeId":1,"autoplayPreviews":false,"keepScreenOn":false,"#
+            + #""secondSubtitleLanguage":"en","profileLanguage":"de","deviceQuality":1}"#
+        var preferences = try JSONDecoder().decode(PlaybackPreferences.self, from: Data(stored.utf8))
+        preferences.introSkip = .button
+        let data = try JSONEncoder().encode(preferences)
+        let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(body.count == 10)
+        #expect(body["audioLanguage"] is NSNull)
+        #expect(body["subtitleLanguage"] as? String == "de")
+        #expect(body["subtitleModeTypeId"] as? Int == 3)
+        #expect(body["speed"] as? Double == 1.25)
+        #expect(body["introSkipModeTypeId"] as? Int == 2)
+        #expect(body["outroSkipModeTypeId"] as? Int == 1)
+        #expect(body["autoplayPreviews"] as? Bool == false)
+        #expect(body["secondSubtitleLanguage"] as? String == "en")
+    }
+
+    @Test func qualityFormatAndSpeeds() {
+        #expect(PictureQuality.automatic.requested == nil)
+        #expect(PictureQuality.saver.requested == 4)
+        #expect(VideoFormat.stretch.doubleTapped == .fit)
+        #expect(VideoFormat.fit.doubleTapped == .zoom)
+        #expect(VideoFormat.stretch.pinched(1.5) == .zoom)
+        #expect(VideoFormat.zoom.pinched(0.5) == .fit)
+        #expect(VideoFormat.zoom.pinched(1) == .zoom)
+        #expect(PlayerSpeeds.offered(current: 1) == [0.75, 1, 1.25, 1.5, 2])
+        #expect(PlayerSpeeds.offered(current: 0.5).first == 0.5)
+    }
+
+    @Test func theLockScreenIsToldOnlyNews() {
+        let sent = NowPlayingState(title: "A", line: "", duration: 600, position: 100, rate: 1, hasNext: false)
+        var later = sent
+        later.position = 105
+        #expect(!sent.isOutdated(by: later, after: 5))
+        #expect(sent.isOutdated(by: later, after: 1))
+        later.rate = 0
+        #expect(sent.isOutdated(by: later, after: 5))
+    }
+}
+
 extension ServerStubTests {
+    @Test func aSubtitleShiftIsSavedForItsTrack() async throws {
+        let source = ServerPlayback(client: ServerStub.client([
+            "/api/v1/playback/assets/7/subtitles/s4/sync": .init(body: #"{"success":true}"#)
+        ]))
+        try await source.saveSubtitleSync(7, key: "s4", offsetMs: -200, tempo: 1)
+        let sent = try #require(ServerStub.sent.withLock { $0.first })
+        #expect(sent.method == "PUT")
+        let body = try #require(try JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
+        #expect(body["offsetMs"] as? Int == -200)
+        #expect(body["tempo"] as? Double == 1)
+    }
+
+    @Test func theStartCarriesQualityAndSoundShift() async throws {
+        let source = ServerPlayback(client: ServerStub.client(["/api/v1/playback/assets/7/sessions": .init(body: Self.plan)]))
+        _ = try await source.start(7, StartRequest(quality: 4, audioOffsetMs: 150, audioTempo: 0.95904))
+        let sent = try #require(ServerStub.sent.withLock { $0.first })
+        let body = try #require(try JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
+        #expect(body["quality"] as? Int == 4)
+        #expect(body["audioOffsetMs"] as? Int == 150)
+        #expect(body["audioTempo"] as? Double == 0.95904)
+    }
+
     private static var plan: String {
         #"{"playbackSessionId":"11111111-1111-1111-1111-111111111111","playbackModeTypeId":1,"resumePositionMs":5000,"durationMs":60000}"#
     }
