@@ -46,12 +46,10 @@ internal class ConnectModel(
         unreachable = false
         scope.launch {
             try {
-                val origin = ServerOrigin.fromInput(address)
-                session.device.selectServer(origin)
-                val known = session.device.hasDeviceToken || session.accounts().isNotEmpty()
-                val pairing = if (known) null else session.device.startPairing()
-                session.settings.origin = origin
-                onConnected(pairing)
+                val candidates = ServerOrigin.fromInput(address)
+                val pairing = candidates.firstNotNullOfOrNull { reach(it) }
+                    ?: error("No Jularr server answers at this address.")
+                onConnected(pairing.started)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -62,4 +60,19 @@ internal class ConnectModel(
             }
         }
     }
+
+    /** Selects the server when it answers like Jularr; null lets the next address be tried. */
+    private suspend fun reach(origin: String): Reached? = try {
+        session.device.selectServer(origin)
+        val known = session.device.hasDeviceToken || session.accounts().isNotEmpty()
+        val started = if (known) null else session.device.startPairing()
+        session.settings.origin = origin
+        Reached(started)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    }
+
+    private class Reached(val started: DevicePairingStarted?)
 }

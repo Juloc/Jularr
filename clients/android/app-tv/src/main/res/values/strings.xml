@@ -284,6 +284,7 @@
     <string name="tv_search_any_country">All countries</string>
     <string name="tv_search_nothing">Nothing found.</string>
     <string name="tv_search_reset">Reset filters</string>
+    <string name="tv_search_only_own">The online catalog is not reachable. These are only your own titles.</string>
     <string name="tv_search_unreachable">Search is not reachable right now.</string>
     <string name="tv_search_sort_trending">Trending</string>
     <string name="tv_search_sort_popularity">Popularity</string>
@@ -500,4 +501,15 @@
     <string name="tv_person_role_developer">Developer</string>
     <string name="tv_person_role_voice">Voice</string>
     <string name="tv_person_role_translator">Translator</string>
+    <string name="tv_playback_not_allowed">Playback is not enabled for this account.</string>
+    <string name="tv_playback_missing_title">Nothing to play</string>
+    <string name="tv_playback_missing_text">There is no file for this title yet.</string>
+    <string name="tv_sign_out_not_allowed">Signing out is not enabled for this session.</string>
+    <string name="tv_connect_failed">Connection failed</string>
+    <string name="tv_connect_server_error">Server error %1$s (%2$s)</string>
+    <string name="tv_connect_signed_out">This TV is no longer signed in.</string>
+    <string name="tv_setup_address_scheme">The address must start with http:// or https://.</string>
+    <string name="tv_setup_address_host">The address needs a server name.</string>
+    <string name="tv_setup_address_extra">The address must not contain a password, ? or #.</string>
+    <string name="tv_setup_address_path">Enter the address without a path.</string>
 </resources>
