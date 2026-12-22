@@ -121,22 +121,21 @@ internal class AppViewModel(application: Application, saved: SavedStateHandle) :
         showSignIn(null)
     }
 
-    /** Ends the session on the server, as far as it is reachable, and forgets the account on this phone. */
+    /** Forgets the account on this phone at once, and ends its session on the server as far as that is reachable. */
     fun signOut() {
         val account = session.current ?: return
-        stage = Stage.Starting
         session.close()
+        session.forgetCapabilities()
+        session.device.removeAccount(account.accountKey)
+        route()
         viewModelScope.launch {
             try {
                 account.profile.signOut()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                // The token is forgotten below either way.
+                // The token is already forgotten here.
             }
-            session.forgetCapabilities()
-            session.device.removeAccount(account.accountKey)
-            route()
         }
     }
 
