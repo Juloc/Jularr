@@ -1,6 +1,8 @@
 // The play page's script (docs/plans/games.md, P4): it fetches the ROM and the save memory, runs the emulator frame, and keeps what comes back through the page's doors.
 // Every word it shows was written by the server; it only shows and hides.
 
+import { connectedPad, createControls } from "./game-controls.js";
+import { padName } from "./game-controls-logic.js";
 import { createGameFrame } from "./game-frame-host.js";
 import { createMemoryKeeper, createPlayClock, isGzip, keptKey, maxPictureBytes, maxStateBytes, shouldKeepAutomaticState } from "./game-play-logic.js";
 import { createTouchPad } from "./game-touch.js";
@@ -105,7 +107,7 @@ function start(root) {
     function show() {
         act("pause").hidden = paused;
         act("resume").hidden = !paused;
-        for (const name of ["pause", "resume", "save", "faster", "menu"]) button(name).disabled = !started;
+        for (const name of ["pause", "resume", "save", "faster", "menu", "keys"]) button(name).disabled = !started;
         button("faster").setAttribute("aria-pressed", String(fast));
         clock.set(started && !paused && document.visibilityState === "visible" && !keeper.stopped);
     }
@@ -266,6 +268,7 @@ function start(root) {
     const frame = createGameFrame(one("[data-screen]"), {
         started() {
             started = true;
+            controls.tell();
             status.hidden = true;
             show();
             focusGame();
@@ -287,6 +290,17 @@ function start(root) {
         }
     });
     frame.element.title = one("h1").textContent;
+    const controls = createControls(root, core, { call, apply: bound => frame.setControls(bound) });
+    const controlsKnown = controls.load();
+
+    /** The dialog "Tasten": the game is halted while it is open and goes on after, unless the person had halted it. */
+    async function changeControls(onlyPad) {
+        const halted = paused;
+        touch?.releaseAll();
+        frame.pause();
+        await controls.open(onlyPad);
+        if (!halted && !leaving) resume();
+    }
 
     // ---- the touch buttons ----
 
@@ -332,6 +346,7 @@ function start(root) {
         }
         const rom = await call("GET", "/rom");
         if (!rom?.ok) return failed();
+        await controlsKnown;
         frame.start({
             rom: await rom.arrayBuffer(), fileName: file, core, language: document.documentElement.lang,
             memory: memory ? memory.slice().buffer : undefined, options: { volume: one("[data-volume]").value / 100 }
@@ -440,6 +455,7 @@ function start(root) {
                 load(pressed.dataset.entry);
                 break;
             case "menu": openSheet(); break;
+            case "keys": changeControls(false); break;
             case "continue": closeSheet(true); break;
             case "all": showAll(true); break;
             case "sheet-back": showAll(false); break;
@@ -525,10 +541,9 @@ function start(root) {
     const none = one("span", pad).textContent;
 
     function showPad() {
-        const found = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+        const found = connectedPad();
         pad.classList.toggle("on", !!found);
-        // the name without the maker's numbers
-        const name = found?.id.replace(/\s*\([^)]*(vendor|product|standard)[^)]*\)/gi, "").trim().slice(0, 40);
+        const name = found && padName(found);
         one("span", pad).textContent = found ? pad.dataset.connected.replace("{name}", name || "Gamepad") : none;
     }
 

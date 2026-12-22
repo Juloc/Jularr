@@ -238,7 +238,30 @@
         if (core === "melonds") touchAsMouse(document.querySelector("#game"));
     }
 
+    // the emulator's own bindings, as they were before the first change
+    let original;
+    const inputName = /^[A-Z0-9_]{1,24}(:[+-]1)?$/;
+
+    const bindings = (sent, fits) => Object.fromEntries(Object.entries(sent && typeof sent === "object" ? sent : {})
+        .filter(([button, value]) => /^([0-9]|1[0-9])$/.test(button) && fits(value)));
+
+    // What is given to a button leaves every other one: the emulator binds buttons this system does not show, too.
+    function bind(message) {
+        const keys = bindings(message.keyboard, code => Number.isInteger(code) && code > 0 && code < 256);
+        const inputs = bindings(message.gamepad, name => typeof name === "string" && inputName.test(name));
+        original ??= JSON.stringify(emulator.controls[0]);
+        const player = JSON.parse(original);
+        for (const control of Object.values(player)) {
+            if (Object.values(keys).includes(control.value)) delete control.value;
+            if (Object.values(inputs).includes(control.value2)) delete control.value2;
+        }
+        for (const [button, code] of Object.entries(keys)) (player[button] ??= {}).value = code;
+        for (const [button, name] of Object.entries(inputs)) (player[button] ??= {}).value2 = name;
+        emulator.controls[0] = player;
+    }
+
     const commands = {
+        controls: message => bind(message),
         pause: () => pause(true),
         resume: () => pause(false),
         "save-state": () => saveState(),

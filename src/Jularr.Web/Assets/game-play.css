@@ -50,6 +50,24 @@
 .play-keys { display: grid; grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); align-items: center; font-size: var(--text-s); }
 .play-key { justify-self: end; padding: 0.1em 0.5em; border-radius: var(--r-xs); background: var(--btn-fill); box-shadow: var(--raised-neutral); font-family: var(--font-mono); }
 
+.play-change { display: inline-flex; margin-top: var(--s4); }
+
+/* ---------- the dialog "Tasten" (P6): base's sheet; a row per button of the system, a column for the keyboard and one for the gamepad ---------- */
+.sheet.play-controls .sheet-head { align-items: flex-start; }
+.play-controls .sheet-title { margin: 0; }
+.play-controls .play-sub { margin-top: var(--s1); }
+.play-map { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--columns, 2), minmax(0, 150px)); gap: 6px 14px; align-items: center; font-size: 0.9375rem; }
+.play-column { color: var(--text-2); font-size: var(--text-xs); text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.play-cell { min-width: 0; height: 38px; padding: 0 var(--s2); overflow: hidden; border: 0; border-radius: var(--r-s); background: var(--btn-fill); color: var(--text); box-shadow: var(--raised-neutral); font: 600 var(--text-s)/1 var(--font); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.play-cell.on { background: var(--accent); color: var(--on-accent); }
+.play-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.play-note { min-height: 1.5em; margin: var(--s2) 0 0; color: var(--text-2); font-size: var(--text-s); }
+.sheet.play-controls .sheet-foot { display: flex; justify-content: space-between; }
+.sheet.play-controls .sheet-foot > span { display: inline-flex; }
+.sheet.play-controls .sheet-foot .btn { width: auto; }
+@media (min-width: 600px) { .sheet.blocking.play-controls { width: min(560px, calc(100vw - 48px)); } }
+@media (pointer: coarse) { .play-cell { height: var(--touch); } }
+
 /* side by side from the width where the game keeps a useful size beside the column; the stage then takes what the window leaves */
 @media (min-width: 1200px) {
   .play { grid-template-columns: minmax(0, 1fr) 336px; }

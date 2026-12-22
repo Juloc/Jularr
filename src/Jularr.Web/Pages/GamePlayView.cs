@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.User.Game.V1;
@@ -17,7 +18,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         Act = Attr.Data("act"), Entry = Attr.Data("entry"), Notice = Attr.Data("notice"), Saves = Attr.Data("saves"), Pad = Attr.Data("pad"), Connected = Attr.Data("connected"),
         SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume"),
         Touch = Attr.Data("touch"), Pause = Attr.Data("pause"), SheetSaves = Attr.Data("sheet-saves"), SheetSound = Attr.Data("sheet-sound"),
-        SheetKeys = Attr.Data("sheet-keys");
+        SheetKeys = Attr.Data("sheet-keys"), Buttons = Attr.Data("buttons"), Words = Attr.Data("words"), Rows = Attr.Data("rows"), Note = Attr.Data("note");
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -37,6 +38,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         WriteMain(ref h);
         WriteSide(ref h);
         WriteDialogs(ref h);
+        WriteControlsDialog(ref h);
         WriteToasts(ref h);
         h.Close(Tag.Div);
     }
@@ -199,9 +201,47 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         foreach (var control in system.Controls)
         {
             h.Open(Tag.Span); if (control.LabelKey is { } label) h.T(label); else h.Text(control.Label!); h.Close(Tag.Span);
-            h.Open(Tag.Span); h.Class("play-key"u8); if (control.KeysKey is { } keys) h.T(keys); else h.Text(control.Keys!); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("play-key"u8); h.Set(Buttons, string.Join(',', control.Buttons)); if (control.KeysKey is { } keys) h.T(keys); else h.Text(control.Keys!); h.Close(Tag.Span);
         }
         h.Close(Tag.Div);
+        h.Open(Tag.Span); h.Class("play-change"u8); h.Set(Act, "keys");
+        new Button("game.play.change_keys", ButtonKind.Outline) { Disabled = true }.Write(ref h);
+        h.Close(Tag.Span);
+    }
+
+    // The script's words: the dialog's rows and fields are its own, because they depend on the gamepad in the person's hand.
+    private static readonly (string Name, string Key)[] ControlWords =
+    [
+        ("keyboard", "game.play.keyboard"), ("gamepad", "game.play.gamepad"), ("press", "game.play.press"), ("refused", "game.play.key_refused"), ("failed", "game.play.save_failed"),
+        ("arrows", "game.play.arrows"), ("fire", "game.play.fire"), ("up", "game.play.up"), ("down", "game.play.down"), ("left", "game.play.left"), ("right", "game.play.right"),
+        ("padUp", "game.play.pad_up"), ("padDown", "game.play.pad_down"), ("padLeft", "game.play.pad_left"), ("padRight", "game.play.pad_right"), ("view", "game.play.pad_view"),
+        ("menu", "game.play.pad_menu"), ("button", "game.play.pad_button"), ("leftStick", "game.play.left_stick"), ("rightStick", "game.play.right_stick"),
+        ("space", "game.play.key_space"), ("ctrl", "game.play.key_ctrl"), ("backspace", "game.play.key_backspace"), ("insert", "game.play.key_insert"), ("delete", "game.play.key_delete"),
+        ("home", "game.play.key_home"), ("end", "game.play.key_end"), ("pageUp", "game.play.key_page_up"), ("pageDown", "game.play.key_page_down")
+    ];
+
+    private void WriteControlsDialog(ref Html h)
+    {
+        var words = new Dictionary<string, string>(ControlWords.Length);
+        foreach (var (name, key) in ControlWords) words[name] = h.Plain(key);
+
+        h.Open(Tag.Dialog); h.Class("sheet"u8); h.Class("blocking"u8); h.Class("play-controls"u8); h.Set(PlayDialog, "controls"); h.Set(Words, JsonSerializer.Serialize(words));
+        h.Set(Attr.AriaLabelledBy, "play-controls-title");
+        h.Open(Tag.Div); h.Class("sheet-head"u8);
+        h.Open(Tag.Div);
+        h.Open(Tag.H2); h.Class("sheet-title"u8); h.Set(Attr.Id, "play-controls-title"); h.T("game.play.keys"); h.Close(Tag.H2);
+        h.Open(Tag.P); h.Class("play-sub"u8); h.T("game.play.keys_for", "system", system.Name); h.Close(Tag.P);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-body"u8);
+        h.Open(Tag.Div); h.Class("play-map"u8); h.Flag(Rows); h.Close(Tag.Div);
+        h.Open(Tag.P); h.Class("play-note"u8); h.Flag(Note); h.Set(Attr.Role, "status"); h.Close(Tag.P);
+        h.Close(Tag.Div);
+        h.Open(Tag.Div); h.Class("sheet-foot"u8);
+        h.Open(Tag.Span); h.Set(Act, "controls-reset"); new Button("game.play.reset", ButtonKind.Outline) { IconName = Ic.Refresh }.Write(ref h); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Set(Act, "controls-done"); new Button("game.play.done", ButtonKind.Primary).Write(ref h); h.Close(Tag.Span);
+        h.Close(Tag.Div);
+        h.Close(Tag.Dialog);
     }
 
     private static void WriteDialogs(ref Html h)
