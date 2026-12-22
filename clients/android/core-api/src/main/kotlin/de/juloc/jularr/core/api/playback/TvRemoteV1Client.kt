@@ -3,12 +3,11 @@ package de.juloc.jularr.core.api.playback
 import de.juloc.jularr.core.api.AppApiRoutes
 import de.juloc.jularr.core.api.DeviceTokenStore
 import de.juloc.jularr.core.api.appApiException
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -72,6 +71,8 @@ class HttpTvRemoteV1Client(origin: String, private val tokens: DeviceTokenStore)
             it.rawUserInfo == null && it.rawQuery == null && it.rawFragment == null &&
             (it.rawPath.isNullOrEmpty() || it.rawPath == "/"))
     }
+
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override suspend fun next(isAllowed: Boolean, waitSeconds: Int): TvRemoteNextV1 {
         val answer = call("POST", "/api/v1/remote/next", JSONObject().put("isAllowed", isAllowed).put("waitSeconds", waitSeconds))
@@ -145,42 +146,42 @@ class HttpTvRemoteV1Client(origin: String, private val tokens: DeviceTokenStore)
         error("Unreachable")
     }
 
-    private suspend fun exchange(method: String, route: String, body: JSONObject, sent: String): Pair<Int, String> = coroutineScope {
+    // A blocked read ignores interrupts, so the call does not wait for its thread: cancelled, it returns at once and
+    // closes the connection; the read ends with it, at the latest after the read timeout.
+    private suspend fun exchange(method: String, route: String, body: JSONObject, sent: String): Pair<Int, String> {
         val connection = server.resolve(route).toURL().openConnection() as HttpURLConnection
-        // A blocked read ignores interrupts: only closing the connection ends a waiting call.
-        val closer = launch(Dispatchers.IO, CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                connection.disconnect()
-            }
-        }
+        val call = io.async { send(connection, method, body, sent) }
         try {
-            withContext(Dispatchers.IO) {
-                connection.requestMethod = method
-                connection.instanceFollowRedirects = false
-                connection.connectTimeout = CONNECT_TIMEOUT_MS
-                connection.readTimeout = READ_TIMEOUT_MS
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("Authorization", "Bearer $sent")
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.doOutput = true
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val status = connection.responseCode
-                val content = (if (status in 200..299) connection.inputStream else connection.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                synchronized(tokens) {
-                    if (tokens.current == sent) {
-                        if (status == HttpURLConnection.HTTP_UNAUTHORIZED) tokens.clear()
-                        else if (status in 200..299) tokens.update(connection.getHeaderField(AppApiRoutes.DeviceTokenHeader))
-                    }
-                }
-                status to content
-            }
+            return call.await()
         } finally {
-            closer.cancel()
+            if (!call.isCompleted) io.launch { connection.disconnect() }
         }
     }
+
+    private fun send(connection: HttpURLConnection, method: String, body: JSONObject, sent: String): Pair<Int, String> =
+        try {
+            connection.requestMethod = method
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
+            connection.readTimeout = READ_TIMEOUT_MS
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $sent")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val content = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            synchronized(tokens) {
+                if (tokens.current == sent) {
+                    if (status == HttpURLConnection.HTTP_UNAUTHORIZED) tokens.clear()
+                    else if (status in 200..299) tokens.update(connection.getHeaderField(AppApiRoutes.DeviceTokenHeader))
+                }
+            }
+            status to content
+        } finally {
+            connection.disconnect()
+        }
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000
