@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Jularr.Backend.Data.Admin.Library.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Playback.V1;
@@ -113,8 +114,8 @@ namespace Jularr.Backend.Tests
             var asset = "/api/v1/playback/assets/" + assetId;
             // A second episode of the same work: French and German embedded text, and one with English only.
             await host.Fixture.RunSqlAsync($$"""
-                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 9801, "WorkId", "WorkVersionId", 1 FROM "MediaAssets" WHERE "Id" = {{assetId}};
-                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 9802, "WorkId", "WorkVersionId", 1 FROM "MediaAssets" WHERE "Id" = {{assetId}};
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") SELECT episode, "WorkId", 2, episode - 9800 FROM "MediaAssets", (VALUES (9801), (9802)) AS wanted (episode) WHERE "MediaAssets"."Id" = {{assetId}};
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT "Id", "WorkId", (SELECT "WorkVersionId" FROM "MediaAssets" WHERE "Id" = {{assetId}}), "Id", 1 FROM "WorkUnits" WHERE "Id" IN (9801, 9802);
                 INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9801, "Id", 'next.mkv', 1, now(), now(), 9801 FROM "LibraryRoots";
                 INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9802, "Id", 'last.mkv', 1, now(), now(), 9802 FROM "LibraryRoots";
                 INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced") VALUES
@@ -319,7 +320,7 @@ namespace Jularr.Backend.Tests
         }
 
         private static Task RemoveAccessAsync(Host host, long accountId) => host.Fixture.RunSqlAsync(
-            "DELETE FROM \"ProfileMediaCategories\" WHERE \"ProfileId\" IN (SELECT \"Id\" FROM \"Profiles\" WHERE \"OwnerAccountId\" = "
-            + accountId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + ")");
+            "INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaTypeId\", \"IsBlocked\") SELECT \"Id\", 1, TRUE FROM \"Profiles\" WHERE \"OwnerAccountId\" = "
+            + accountId.ToString(global::System.Globalization.CultureInfo.InvariantCulture));
     }
 }

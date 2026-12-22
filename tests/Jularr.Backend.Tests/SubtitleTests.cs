@@ -198,7 +198,8 @@ namespace Jularr.Backend.Tests
             var assetId = (await assigned.Content.ReadFromJsonAsync<AssignLibraryFileResultV1>())!.MediaAssetId;
             await host.Fixture.RunSqlAsync($"""
                 UPDATE "StoredFiles" SET "ProbedAt" = now() WHERE "Id" = {fileId};
-                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT 9801, "WorkId", "WorkVersionId", 1 FROM "MediaAssets" WHERE "Id" = {assetId};
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number") SELECT 9801, "WorkId", 2, 1 FROM "MediaAssets" WHERE "Id" = {assetId};
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") SELECT 9801, "WorkId", "WorkVersionId", 9801, 1 FROM "MediaAssets" WHERE "Id" = {assetId};
                 INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId") SELECT 9801, "Id", 'other.mkv', 1, now(), now(), 9801 FROM "LibraryRoots";
                 INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") SELECT "Id", 'imdb', 'tt0133093' FROM "Works";
                 UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Subtitles';
@@ -238,7 +239,7 @@ namespace Jularr.Backend.Tests
 
             using var tooMany = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
             StringAssert.Contains(await tooMany.Content.ReadAsStringAsync(), "rate_limit_exceeded");
-            await host.Fixture.RunSqlAsync("DELETE FROM \"ProfileMediaCategories\" WHERE \"ProfileId\" IN (SELECT \"Id\" FROM \"Profiles\" WHERE \"OwnerAccountId\" = 42)");
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaTypeId\", \"IsBlocked\") SELECT \"Id\", 1, TRUE FROM \"Profiles\" WHERE \"OwnerAccountId\" = 42");
             using var hiddenSearch = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-search", new SubtitleSearchDataV1("de"));
             Assert.AreEqual(HttpStatusCode.NotFound, hiddenSearch.StatusCode);
             using var hiddenDownload = await host.SendAsync(HttpMethod.Post, asset + "/subtitle-downloads", new SubtitleDownloadDataV1(offers[0].Id));

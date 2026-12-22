@@ -81,7 +81,28 @@ namespace Jularr.Backend.Service.Core
 
             var folder = await files.FolderAsync(context, source, ct) ?? throw new ServiceUnavailableException("storage_unavailable");
             var path = SubtitleFiles.FileName(source, chosen.Language);
-            return new HandSubtitleFile(source.LibraryRootId, path, await SubtitleFiles.SaveAsync(context, source, folder, path, bytes, ct, accountId));
+            var isNew = await SubtitleFiles.SaveAsync(context, source, folder, path, bytes, ct, accountId);
+            var stored = await context.ExecuteBatchAsync((ctx, token) => ReadFileAsync(ctx, new LibraryFilePathData(source.LibraryRootId, path), token), ct)
+                ?? throw new KeyNotFoundException("The subtitle was not found.");
+            return new HandSubtitleFile(stored.Id, isNew);
+        }
+
+        // The subtitle file's row: it belongs to the video's asset, unlike the file of a finished download.
+        private static Task<StoredFileIdData?> ReadFileAsync(LogicContext ctx, LibraryFilePathData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    file."Id"
+                FROM
+                    "StoredFiles" AS file
+                WHERE
+                    file."LibraryRootId" = @LibraryRootId
+                    AND file."RelativePath" = @RelativePath;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadOptionalAsync<StoredFileIdData>(sql, ct);
         }
 
         private static Task<(SubtitleSourceData?, IReadOnlyList<AcquisitionConnectionData>)> ReadAsync(LogicContext context, long storedFileId, CancellationToken ct) =>
@@ -91,7 +112,7 @@ namespace Jularr.Backend.Service.Core
 
     internal sealed record HandSubtitleOffer(string Id, long ProviderId, string ProviderName, string Language, SubtitleOffer Offer);
 
-    internal sealed record HandSubtitleFile(long LibraryRootId, string RelativePath, bool IsNew);
+    internal sealed record HandSubtitleFile(long StoredFileId, bool IsNew);
 
     // What one account may ask of the subtitle providers: their keys and daily allowance are the instance's.
     internal sealed class SubtitleSearchBudget : IDisposable

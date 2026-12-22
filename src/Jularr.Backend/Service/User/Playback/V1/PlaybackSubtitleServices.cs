@@ -1,10 +1,8 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
-using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
-using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Logic.Storage;
@@ -107,9 +105,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var chosen = _search.Find(SearchPlaybackSubtitlesV1.CacheKey(Auth.AccountId!.Value, file), Data.OfferId);
             _budget.Spend("download", Auth.AccountId!.Value);
             var saved = await _search.DownloadAsync(Context, file, chosen, Auth.AccountId, CancellationToken);
-            var stored = await Context.ExecuteBatchAsync((ctx, token) => ctx.ReadStoredFileIdAsync(new LibraryFilePathData(saved.LibraryRootId, saved.RelativePath), token), CancellationToken)
-                ?? throw new KeyNotFoundException("The subtitle was not found.");
-            return new SubtitleDownloadV1(PlaybackTracks.FileKey(stored.Id), saved.IsNew);
+            return new SubtitleDownloadV1(PlaybackTracks.FileKey(saved.StoredFileId), saved.IsNew);
         }
     }
 
