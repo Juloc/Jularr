@@ -288,8 +288,9 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
     public sealed class StartPlaybackDataV1 : BaseData
     {
-        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null, int? partNumber = null, long? positionMs = null)
+        public StartPlaybackDataV1(string[] containers, string[] videoCodecs, string[] audioCodecs, int? audioStreamIndex = null, PlaybackQuality? quality = null, int? audioOffsetMs = null, decimal? audioTempo = null, int? partNumber = null, long? positionMs = null, int? maxAudioChannels = null)
         {
+            MaxAudioChannels = maxAudioChannels;
             PositionMs = positionMs;
             PartNumber = partNumber;
             AudioOffsetMs = audioOffsetMs;
@@ -309,6 +310,10 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [DataField(typeof(PlaybackFields), nameof(PlaybackFields.Formats))]
         public string[] AudioCodecs { get; }
+
+        // With more than two, a conversion keeps surround sound: Dolby tracks are passed on, others become AC-3 or AAC with up to six channels. Without it, stereo.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.MaxAudioChannels), false)]
+        public int? MaxAudioChannels { get; }
 
         // An audio track other than the file's default is delivered through a conversion.
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex), false)]
