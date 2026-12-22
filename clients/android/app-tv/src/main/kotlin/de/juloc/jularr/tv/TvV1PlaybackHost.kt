@@ -205,11 +205,13 @@ internal fun TvV1PlaybackHost(
             if (oldPlan != null) {
                 val previousPosition = player.player.currentPosition.coerceAtLeast(0L)
                 val previousDuration = player.player.duration.takeIf { it > 0 } ?: oldPlan.durationMs
-                restartAt = previousPosition to player.player.playWhenReady
+                // A retry that interrupts another keeps where that one stood, and that it was running.
+                val (position, running) = restartAt ?: (previousPosition to player.player.playWhenReady)
+                restartAt = position to running
                 player.player.pause()
                 api.update(
                     oldPlan.playbackSessionId,
-                    previousPosition,
+                    position,
                     previousDuration,
                     isEnded = true,
                     isCompleted = false,
@@ -767,7 +769,9 @@ internal fun TvV1PlaybackHost(
 
         override fun speedChanged() {
             val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble()).setScale(2, RoundingMode.HALF_UP)
-            if (playbackPreferences?.speed?.compareTo(speed) == 0) return
+            // Without the preferences nobody knows what the viewer chose, so nothing is written over it.
+            val known = playbackPreferences ?: return
+            if (known.speed.compareTo(speed) == 0) return
             scope.launch {
                 try {
                     if (extras.saveSpeed(speed)) playbackPreferences = playbackPreferences?.copy(speed = speed)
@@ -893,7 +897,7 @@ internal fun TvV1PlaybackHost(
                 subtitlesOn = selectedSubtitleConfig != null,
                 restarting = loading || plan == null,
                 speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f),
-                defaultSpeed = playbackPreferences?.speed?.toFloat() ?: 1f,
+                defaultSpeed = playbackPreferences?.speed?.toFloat(),
                 host = host,
                 companionVisible = companionVisible,
                 onCloseCompanion = { companionVisible = false },

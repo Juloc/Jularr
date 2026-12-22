@@ -96,7 +96,8 @@ internal fun PlayerScreen(
     subtitlesOn: Boolean,
     restarting: Boolean,
     speeds: List<Float>,
-    defaultSpeed: Float,
+    /** The profile's speed; null until it is known. */
+    defaultSpeed: Float?,
     host: PlayerHost,
     companionVisible: Boolean = false,
     onCloseCompanion: () -> Unit = {},
@@ -123,7 +124,8 @@ internal fun PlayerScreen(
     var countdown by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(player, defaultSpeed) {
-        val wanted = defaultSpeed.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+        val known = defaultSpeed ?: return@LaunchedEffect
+        val wanted = known.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
         player.player.setPlaybackParameters(PlaybackParameters(wanted))
         speed = wanted
     }
@@ -330,7 +332,7 @@ internal fun PlayerScreen(
                     Key.DirectionDown -> press(PlayerKey.DOWN)
                     // A held OK must not press twice.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (repeat == 0) press(PlayerKey.OK)
-                    Key.MediaPlayPause -> press(PlayerKey.PLAY_PAUSE)
+                    Key.MediaPlayPause -> if (repeat == 0) press(PlayerKey.PLAY_PAUSE)
                     Key.MediaPlay -> press(PlayerKey.PLAY)
                     Key.MediaPause -> press(PlayerKey.PAUSE)
                     Key.MediaNext -> if (media.hasNext) currentHost.nextEpisode(completed = false)
