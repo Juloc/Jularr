@@ -11,14 +11,14 @@ namespace Jularr.Web.Pages;
 /// The markup of the play page: the kit's parts, and around them only the layout of <c>Assets/game-play.css</c>. The script finds what it needs by the <c>data-</c> attributes, and takes every word it
 /// shows from them.
 /// </summary>
-internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem system, IReadOnlyList<GameSaveEntryV1> saves, Guid person, string token) : IComponent
+internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem system, IReadOnlyList<GameSaveEntryV1> saves, Guid person, string token, long? startState) : IComponent
 {
     private static readonly Attr Asset = Attr.Data("asset"), Person = Attr.Data("person"), Token = Attr.Data("token"), Core = Attr.Data("core"), File = Attr.Data("file"),
         Ratio = Attr.Data("ratio"), Root = Attr.Data("game-play"), Stage = Attr.Data("stage"), Screen = Attr.Data("screen"), Status = Attr.Data("status"),
         Act = Attr.Data("act"), Entry = Attr.Data("entry"), Notice = Attr.Data("notice"), Saves = Attr.Data("saves"), Pad = Attr.Data("pad"), Connected = Attr.Data("connected"),
         SaveName = Attr.Data("save-name"), PlayDialog = Attr.Data("play-dialog"), Toast = Attr.Data("toast"), Word = Attr.Data("word"), Volume = Attr.Data("volume"),
         Touch = Attr.Data("touch"), Pause = Attr.Data("pause"), SheetSaves = Attr.Data("sheet-saves"), SheetSound = Attr.Data("sheet-sound"),
-        SizeName = Attr.Data("size-name"), Size = Attr.Data("size"), Buttons = Attr.Data("buttons"), Words = Attr.Data("words"), Rows = Attr.Data("rows"), Note = Attr.Data("note");
+        StartState = Attr.Data("start-state"), SizeName = Attr.Data("size-name"), Size = Attr.Data("size"), Buttons = Attr.Data("buttons"), Words = Attr.Data("words"), Rows = Attr.Data("rows"), Note = Attr.Data("note");
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -35,6 +35,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         h.Set(Asset, N(game.MediaAssetId)); h.Set(Person, person.ToString("N")); h.Set(Token, token);
         h.Set(Core, game.Emulator!); h.Set(File, game.FileName);
         h.Set(Ratio, N(system.Width) + " / " + N(system.Height));
+        if (startState is { } start) h.Set(StartState, N(start));
         WriteMain(ref h);
         WriteSide(ref h);
         WriteDialogs(ref h);

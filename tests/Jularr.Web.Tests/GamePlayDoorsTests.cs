@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Base.Service;
+using Jularr.Backend.Data.Enums.Playback;
+using Jularr.Backend.Data.User.Game.V1;
 using Jularr.Web.Game;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -128,6 +130,27 @@ public sealed class GamePlayDoorsTests
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory", host.Member, [1, 2, 3]));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=0", host.Member, [4]));
         Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Post, Root + "/play-time?seconds=60", host.Member));
+    }
+
+    [Fact]
+    public async Task ThePlayPageLoadsOnlyAnOwnStateNamedInTheAddress()
+    {
+        var saves = new GameSaveEntryV1[]
+        {
+            new(7, GameSaveType.State, false, false, null, false, 3, DateTime.UnixEpoch, DateTime.UnixEpoch, 1),
+            new(8, GameSaveType.Memory, true, false, null, false, 3, DateTime.UnixEpoch, DateTime.UnixEpoch, 1),
+        };
+        Assert.Equal(7, Pages.GamePlayPage.StateOf("7", saves));
+        foreach (var value in new[] { null, "", "8", "9", "-7", "+7", " 7", "7a", "7.0", "99999999999999999999" }) Assert.Null(Pages.GamePlayPage.StateOf(value, saves));
+
+        await using var host = await Host.StartAsync();
+        var id = await host.CreateStateAsync(host.Member, [1, 2, 3]);
+
+        var (_, own) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Member.Session);
+        Assert.Contains("data-start-state=\"" + id + "\"", own);
+        var (status, foreign) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Admin.Session);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.DoesNotContain("data-start-state", foreign);
     }
 
     private static byte[] Json(string text) => System.Text.Encoding.UTF8.GetBytes(text);

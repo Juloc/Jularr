@@ -31,6 +31,7 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
     private Guid _person;
     private string _token = "";
     private bool _off;
+    private long? _state;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -44,6 +45,7 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
             _game = await readGame.ExecuteAsync<GameV1>(new GameParametersV1(id), c.Ct);
             _work = await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(_game.WorkId), c.Ct);
             if (_game.Emulator is not null) _saves = [.. await readSaves.ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(id), c.Ct)];
+            _state = StateOf(c.Query("state"), _saves);
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("game_not_found", "No such game.")); }
         catch (SecurityException) { _off = true; }
@@ -65,8 +67,12 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
         var system = GameSystems.Of(emulator, game.FileName);
         page.TitleOf(game.Title);
         page.WithoutHead();
-        page.Add(new GamePlayView(game, work, system, _saves, _person, _token));
+        page.Add(new GamePlayView(game, work, system, _saves, _person, _token, _state));
     }
+
+    /// <summary>The state <c>?state=</c> asks to load after the start: digits only, and one of the person's own save states of this game; anything else is null and the game starts as usual.</summary>
+    public static long? StateOf(string? value, IReadOnlyList<GameSaveEntryV1> saves) =>
+        long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && saves.Any(entry => entry.Id == id && entry.GameSaveTypeId == GameSaveType.State) ? id : null;
 
     /// <summary>The region named in a file's name, as the known dump lists write it ("Name (USA, Europe).gba"), or null.</summary>
     public static string? RegionOf(string fileName)
