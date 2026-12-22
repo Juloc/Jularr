@@ -29,6 +29,9 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly StringField LanguageCode = new(NpgsqlDbType.Varchar) { MaximumLength = 3, Required = false };
         public static readonly EnumField EditionFormatId = new(typeof(Jularr.Backend.Data.Enums.Media.EditionFormat)) { Required = false };
         public static readonly StringField Publisher = new(NpgsqlDbType.Varchar) { MaximumLength = 300, Required = false };
+        public static readonly StringField EditionName = new(NpgsqlDbType.Varchar) { MaximumLength = 200, Required = false };
+        public static readonly StringField EditionTitle = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false };
+        public static readonly IntField EditionReleaseYear = new() { Minimum = 1400, Maximum = 2200, Required = false };
         public static readonly StringField Isbn = new() { MaximumLength = 400, Required = false };
         public static readonly BoolField IsRomVerified = new();
         public static readonly StringArrayField EditionLanguages = new() { ItemMaximumLength = 3 };

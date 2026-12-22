@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvCardMarkPill
 import de.juloc.jularr.tv.tvCenteredStyle
 
@@ -27,19 +28,20 @@ private const val SOFT_FILL = 0.12f
 
 /** Rating, year, type and the language mark, on one centre line. */
 @Composable
-internal fun HeroFacts(card: HomeCard) {
+internal fun HeroFacts(card: HomeCard) =
+    HeroFactsLine(card.rating, listOfNotNull(card.year?.toString(), homeFormatText(card.format)), card.mark)
+
+/** The facts line itself, for any title: star and rating, the facts, the mark. */
+@Composable
+internal fun HeroFactsLine(rating: Double?, facts: List<String>, mark: TvCardMark) {
     val scheme = MaterialTheme.colorScheme
     val style = tvCenteredStyle(HomeDimens.HeroMetaSize, FontWeight.Normal)
-    val facts = listOfNotNull(
-        card.year?.toString(),
-        homeFormatText(card.format),
-    )
     Row(
         Modifier.padding(bottom = HomeDimens.HeroMetaGap),
         horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroMetaSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        card.rating?.takeIf { it > 0 }?.let { rating ->
+        rating?.takeIf { it > 0 }?.let { rating ->
             Row(horizontalArrangement = Arrangement.spacedBy(HomeDimens.HeroStarGap), verticalAlignment = Alignment.CenterVertically) {
                 // An icon, not the character: that comes from another font and sits lower than the digits.
                 Icon(Icons.Filled.Star, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(HomeDimens.HeroStar))
@@ -47,7 +49,7 @@ internal fun HeroFacts(card: HomeCard) {
             }
         }
         facts.forEach { Text(it, style = style, color = scheme.onSurfaceVariant) }
-        TvCardMarkPill(card.mark, scheme.onSurface.copy(alpha = SOFT_FILL))
+        TvCardMarkPill(mark, scheme.onSurface.copy(alpha = SOFT_FILL))
     }
 }
 
