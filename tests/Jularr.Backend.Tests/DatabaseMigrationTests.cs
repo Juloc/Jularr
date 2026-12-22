@@ -1946,7 +1946,7 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
             await ExecuteAsync(cs, """INSERT INTO "PerformanceSamples" ("SampledAt", "ProcessorPercent", "MemoryBytes") VALUES (now() - interval '1 minute', 5, 100)""");
 
-            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0085_performance_samples_network.sql"));
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0089_performance_samples_network.sql"));
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
 
             // The sample of before stays, with no network figure; a figure is never negative.
