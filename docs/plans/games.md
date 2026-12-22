@@ -118,14 +118,27 @@ P6, the keys and gamepad buttons (built): "Tasten ändern" in the controls card 
 
 "Play" of a game's file in `/games/files` leads to the new page. The old host's page stays for its own links and for files without a game; it goes with the old host's games pages.
 
+## The games pages (W2, W3)
+
+The look is the one of the approved pictures (outside the repository, notes folder `games-pages`). They are no pages of their own: the library, Discover and the title page exist for every medium, games only add to them.
+
+| | Slice | State |
+| --- | --- | --- |
+| G1 | The title page of a game: play time and last played; "Weiterspielen" (starts with the automatic state), "Von vorne" (starts the game without a state, its save memory stays), "Durchgespielt", "Merken"; the save states with picture and "Laden"; the releases ("Fassungen": region, system, languages, "Spielen"); details | next |
+| G2 | The library of games: the row "Weiterspielen" with the picture of the last state, chips to filter by system with their counts, system and year on each card | after the shared media filter of the library is in `dev` |
+
+- `/play/{id}?state={entry}` starts the game and loads that state of the person; an unknown one starts the game as usual.
+- Region and languages are read from the name of the verified dump, else of the file ("(USA)", "(Europe) (En,De)"); nothing is stored for it. A file that names none shows its file name.
+- Finished is the title's progress mark, as for films. A finished game leaves "Weiterspielen"; playing it again does not take the mark away.
+
 ## Decisions
 
 - 2026-12-22, the owner: retro games in the browser matter most. PC games and newer consoles come after them.
 - 2026-12-22, the owner: the play screen looks like the pictures of that day and is built first; the games pages (W2, W3) come after it, with pictures of their own.
+- 2026-12-22, the owner: the games pages are built like the pictures of that day (library and title page of a game).
 
 ## Open (the owner's choice)
 
 - Known and accepted: signing out clears a save the browser still keeps unsent (the sign-out clears the site's storage).
 - Known and accepted: the old player cannot load packed states; nothing leads to the new page until the old one goes.
-- The look of the games start and the details page of a game (pictures first).
 - After them: PlayStation 1 with BIOS files, or something else.
