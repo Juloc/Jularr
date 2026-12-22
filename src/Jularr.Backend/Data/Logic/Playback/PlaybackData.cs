@@ -415,6 +415,29 @@ namespace Jularr.Backend.Data.Logic.Playback
         public long? DurationMs { get; }
     }
 
+    internal sealed class PlaybackSubtitleFileData : BaseData
+    {
+        public PlaybackSubtitleFileData(long storedFileId) => StoredFileId = storedFileId;
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+    }
+
+    internal sealed class PlaybackSubtitleStreamData : BaseData
+    {
+        public PlaybackSubtitleStreamData(int streamIndex, string? codec)
+        {
+            StreamIndex = streamIndex;
+            Codec = codec;
+        }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex))]
+        public int StreamIndex { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
+        public string? Codec { get; }
+    }
+
     internal sealed class PlaybackSubtitleSourceData : BaseData
     {
         public PlaybackSubtitleSourceData(long storedFileId, string relativePath, DateTime modifiedAt, string rootRelativePath, long storageMountId, string? codec, string? language, bool isForced)

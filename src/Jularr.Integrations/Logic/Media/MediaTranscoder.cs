@@ -6,6 +6,9 @@ using Jularr.Integrations.Data.Media;
 
 namespace Jularr.Integrations.Logic.Media
 {
+    // One subtitle stream of a file into one output file.
+    internal sealed record SubtitleOutput(int StreamIndex, string Format, string Path);
+
     internal sealed class MediaTranscoder
     {
         // Fast start and seek, then paced near real time.
@@ -163,23 +166,8 @@ namespace Jularr.Integrations.Logic.Media
         // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never runs for good.
         public async Task<bool> ConvertSubtitleAsync(string inputPath, string? inputFormat, int? streamIndex, string outputPath, CancellationToken ct, string outputFormat = "webvtt")
         {
-            if (!IsAvailable)
-            {
-                throw new ProviderUnavailableException();
-            }
-
-            var start = new ProcessStartInfo(ExecutablePath!)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            // Only local files; a subtitle file is read as what its name says, never sniffed.
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
-            {
-                start.ArgumentList.Add(argument);
-            }
+            var start = SubtitleStart(inputPath);
+            start.ArgumentList.Add("-nostdin");
 
             if (inputFormat is not null)
             {
@@ -201,6 +189,55 @@ namespace Jularr.Integrations.Logic.Media
                 start.ArgumentList.Add(argument);
             }
 
+            return await RunSubtitlesAsync(start, ct);
+        }
+
+        // Several subtitle streams of one file in a single read of it: text in the format of each output, "matroska" copies the stream as it is.
+        public async Task<bool> ExtractSubtitlesAsync(string inputPath, IReadOnlyList<SubtitleOutput> outputs, CancellationToken ct)
+        {
+            var start = SubtitleStart(inputPath);
+            foreach (var argument in (string[])["-nostdin", "-i", inputPath])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            foreach (var output in outputs)
+            {
+                foreach (var argument in (string[])["-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                    .. output.Format == "matroska" ? (string[])["-c", "copy"] : [], "-f", output.Format, output.Path])
+                {
+                    start.ArgumentList.Add(argument);
+                }
+            }
+
+            return await RunSubtitlesAsync(start, ct);
+        }
+
+        // Only local files.
+        private ProcessStartInfo SubtitleStart(string inputPath)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            return start;
+        }
+
+        private static async Task<bool> RunSubtitlesAsync(ProcessStartInfo start, CancellationToken ct)
+        {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(SubtitleTimeout);
             try

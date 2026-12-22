@@ -39,9 +39,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
             }
 
             var mount = await Context.ReadStorageMountAsync(source.StorageMountId, CancellationToken);
+            var media = await PlaybackSubtitleSources.ReadMediaAsync(Context, _subtitles, source, CancellationToken);
             await Context.EndReadAsync(CancellationToken);
             var files = _storage.Open(mount);
-            var cached = await _subtitles.CachePicturesAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), stream,
+            var cached = await _subtitles.CachePicturesAsync(files, StoragePath.Combine(source.RootRelativePath, source.RelativePath), media, stream,
                 PlaybackSubtitleSources.ConversionKey(source, stream), CancellationToken);
             return new PlaybackStreamV1(File.OpenRead(cached), "video/x-matroska");
         }

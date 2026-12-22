@@ -28,10 +28,35 @@ namespace Jularr.Backend.Service.User.Playback.V1
             }
 
             var mount = await context.ReadStorageMountAsync(source.StorageMountId, ct);
+            var media = streamIndex is null ? null : await ReadMediaAsync(context, subtitles, source, ct);
             await context.EndReadAsync(ct);
             var files = storage.Open(mount);
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
-            return await subtitles.ReadAsync(files, path, streamIndex, ConversionKey(source, streamIndex), styled, ct);
+            return await subtitles.ReadAsync(files, path, media, streamIndex, ConversionKey(source, streamIndex), styled, ct);
+        }
+
+        // Every subtitle the file holds, as the cache would keep it.
+        public static async Task<SubtitleMedia> ReadMediaAsync(LogicContext context, PlaybackSubtitles subtitles, PlaybackSubtitleSourceData source, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    track."StreamIndex",
+                    track."Codec"
+                FROM
+                    "MediaTracks" AS track
+                WHERE
+                    track."StoredFileId" = @StoredFileId
+                    AND track."MediaTrackTypeId" = 3
+                ORDER BY
+                    track."StreamIndex";
+                """;
+            sql.Parameters.Add(new PlaybackSubtitleFileData(source.StoredFileId));
+            var tracks = await context.ReadSql.ReadListAsync<PlaybackSubtitleStreamData>(sql, ct);
+            var file = source.StoredFileId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "-"
+                + source.ModifiedAt.Ticks.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
+            return new SubtitleMedia(file, [.. tracks.SelectMany(x => subtitles.Outputs(x.StreamIndex, x.Codec, ConversionKey(source, x.StreamIndex)))]);
         }
 
         public static async Task<(PlaybackSubtitleSourceData Source, int? StreamIndex)> FindAsync(Func<SqlStatement, Task<PlaybackSubtitleSourceData?>> read, long mediaAssetId, long profileId, string key,

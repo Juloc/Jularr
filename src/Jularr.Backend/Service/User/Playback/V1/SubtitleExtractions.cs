@@ -9,6 +9,9 @@ using Microsoft.Extensions.Options;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
+    // What one media file holds for the player: every subtitle output it can give, each with its place in the cache.
+    internal sealed record SubtitleMedia(string FileKey, IReadOnlyList<SubtitleOutput> Outputs);
+
     // The subtitle conversions into the playback cache. They belong to the server, not to a request: a player that gives up leaves them running
     // and finds their files the next time; only the server's own shutdown stops them.
     internal sealed class SubtitleExtractions(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options, IHostApplicationLifetime lifetime)
@@ -17,7 +20,43 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly SemaphoreSlim _conversions = new(2, 2);
         private readonly ConcurrentDictionary<string, Lazy<Task>> _running = new(StringComparer.Ordinal);
 
+        private readonly ConcurrentDictionary<string, bool> _broken = new(StringComparer.Ordinal);
+
         public string Cached(string name) => Path.Combine(options.Value.TranscodeCachePath, "subtitles", name);
+
+        // Every track of the file in one read of it. A file that failed as a whole is not read this way again: each track is then asked for alone.
+        public Task ExtractAsync(StorageFiles files, string path, SubtitleMedia media) =>
+            _broken.ContainsKey(media.FileKey) ? Task.CompletedTask : Share("all:" + media.FileKey, _conversions, async stop =>
+            {
+                var missing = media.Outputs.Where(x => !File.Exists(x.Path)).ToList();
+                if (missing.Count == 0)
+                {
+                    return;
+                }
+
+                var pending = missing.Select(x => x with { Path = Pending(x.Path) }).ToList();
+                try
+                {
+                    using var input = storage.Input(files, path);
+                    if (!await transcoder.ExtractSubtitlesAsync(input.Location, pending, stop))
+                    {
+                        _broken[media.FileKey] = true;
+                        return;
+                    }
+
+                    for (var i = 0; i < missing.Count; i++)
+                    {
+                        File.Move(pending[i].Path, missing[i].Path, true);
+                    }
+                }
+                finally
+                {
+                    foreach (var output in pending)
+                    {
+                        File.Delete(output.Path);
+                    }
+                }
+            });
 
         // One subtitle stream, or a subtitle file, into the cached file.
         public Task ConvertAsync(StorageFiles files, string path, int? streamIndex, string cached, string format) =>
