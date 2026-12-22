@@ -17,6 +17,12 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
         public async Task<string> ReadAsync(StorageFiles files, string path, int? streamIndex, string cacheKey, bool styled, CancellationToken ct)
         {
+            var text = await ReadTextAsync(files, path, streamIndex, cacheKey, styled, ct);
+            return styled ? text : PlaybackTracks.WithoutDrawings(text);
+        }
+
+        private async Task<string> ReadTextAsync(StorageFiles files, string path, int? streamIndex, string cacheKey, bool styled, CancellationToken ct)
+        {
             var extension = Path.GetExtension(path).ToLowerInvariant();
             if (streamIndex is null && (await files.GetAsync(path, ct))?.Length > PlaybackTracks.MaximumSubtitleBytes)
             {
