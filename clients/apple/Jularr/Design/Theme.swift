@@ -6,7 +6,10 @@ enum Theme {
     static let accent = Color.primary
     /// Text and symbols on the one button filled with the accent.
     static let onAccent = Color(.systemBackground)
-    static let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    /// Posters and wide cards, episode pictures, small pictures in rows.
+    static let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    static let episodeShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    static let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 }
 
 enum Flags {

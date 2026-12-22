@@ -141,7 +141,7 @@ struct PlayerBView: View {
         VStack(spacing: 4) {
             RemoteImage(url: title.backdropURL)
                 .frame(width: 160, height: 90)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .clipShape(Theme.episodeShape)
             Text(verbatim: TimeText.clock(seconds: Int(model.position))).font(.caption.monospacedDigit())
         }
     }

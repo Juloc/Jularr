@@ -68,10 +68,10 @@ struct DetailsView: View {
                             .frame(width: 128, height: 72)
                             .overlay(alignment: .bottom) {
                                 if episode.progress > 0 {
-                                    ProgressView(value: episode.progress).tint(.white).padding(6)
+                                    ProgressView(value: episode.progress).tint(.white).padding(.horizontal, 10).padding(.bottom, 8)
                                 }
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .clipShape(Theme.episodeShape)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: "\(episode.number). \(episode.name)").font(.subheadline.weight(.medium)).lineLimit(2)
                             Text(verbatim: "\(episode.minutes) \(Texts.minutes)").font(.footnote).foregroundStyle(.secondary)

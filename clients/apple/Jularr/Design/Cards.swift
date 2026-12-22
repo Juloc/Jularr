@@ -32,8 +32,8 @@ struct TitleCard: View {
                 if inContinueWatching, let resume = title.resume {
                     ProgressView(value: resume.progress)
                         .tint(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 10)
                         .background(alignment: .bottom) {
                             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                                 .frame(height: 34)
