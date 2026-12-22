@@ -106,6 +106,20 @@ namespace Jularr.Backend.Logic.Media
                             OR child."ParentWorkUnitId" = unit."Id"
                     );
 
+                -- A song with files stays, but the old album's recording and length do not.
+                UPDATE
+                    "WorkUnits"
+                SET
+                    "RecordingId" = NULL,
+                    "DurationMs" = NULL
+                WHERE
+                    "WorkId" = @Id;
+
+                DELETE FROM
+                    "MusicAlbums"
+                WHERE
+                    "WorkId" = @Id;
+
                 INSERT INTO
                     "WorkExternalIdentities" ("WorkId", "Namespace", "Value")
                 VALUES
@@ -536,7 +550,9 @@ namespace Jularr.Backend.Logic.Media
                     fact."WorkId" = @Id
                     AND fact."ProviderId" = provider."Id"
                     AND (provider."Key" = @ProviderKey OR @MediaTypeId = 2 AND provider."Key" = 'tmdb')
-                    AND NOT fact."IsManual";
+                    AND NOT fact."IsManual"
+                    -- MusicBrainz often has no genre votes for an album: the genres known before stay then.
+                    AND (@MediaTypeId <> 6 OR fact."FactKey" <> 'Genres' OR EXISTS (SELECT 1 FROM jsonb_to_recordset(@Facts::jsonb) AS item ("Key" text) WHERE item."Key" = 'Genres'));
                 """;
             sql.Parameters.Add(data);
             sql.Parameters.Add(new WorkIdData(workId.Value));
@@ -670,7 +686,8 @@ namespace Jularr.Backend.Logic.Media
                         *
                     FROM
                         jsonb_to_recordset(@Units::jsonb) AS item ("Season" integer, "Episode" integer, "Volume" integer, "Track" integer, "Title" text, "ReleasedOn" date,
-                            "Overview" text, "ImageUrl" text, "RuntimeMinutes" integer, "Disc" integer)
+                            "Overview" text, "ImageUrl" text, "RuntimeMinutes" integer, "Disc" integer,
+                            "DurationMs" bigint, "RecordingId" text)
                 ), monitoring AS (
                     SELECT
                         COALESCE(bool_and(wanted."MonitorsNewUnits"), TRUE) AS "MonitorsNewUnits"
@@ -680,7 +697,7 @@ namespace Jularr.Backend.Logic.Media
                         wanted."WorkId" = @Id
                 ), leaves AS (
                     INSERT INTO
-                        "WorkUnits" ("WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "Title", "ReleasedOn", "IsMonitored", "DiscNumber")
+                        "WorkUnits" ("WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "Title", "ReleasedOn", "IsMonitored", "DiscNumber", "DurationMs", "RecordingId")
                     SELECT
                         @Id,
                         NULL,
@@ -689,7 +706,9 @@ namespace Jularr.Backend.Logic.Media
                         NULLIF(btrim(item."Title"), ''),
                         item."ReleasedOn",
                         monitoring."MonitorsNewUnits",
-                        item."Disc"
+                        item."Disc",
+                        item."DurationMs",
+                        item."RecordingId"
                     FROM
                         item
                         CROSS JOIN monitoring
@@ -700,7 +719,9 @@ namespace Jularr.Backend.Logic.Media
                     SET
                         "Title" = COALESCE(EXCLUDED."Title", "WorkUnits"."Title"),
                         "ReleasedOn" = COALESCE(EXCLUDED."ReleasedOn", "WorkUnits"."ReleasedOn"),
-                        "DiscNumber" = COALESCE(EXCLUDED."DiscNumber", "WorkUnits"."DiscNumber")
+                        "DiscNumber" = COALESCE(EXCLUDED."DiscNumber", "WorkUnits"."DiscNumber"),
+                        "DurationMs" = COALESCE(EXCLUDED."DurationMs", "WorkUnits"."DurationMs"),
+                        "RecordingId" = COALESCE(EXCLUDED."RecordingId", "WorkUnits"."RecordingId")
                 ), seasons AS (
                     INSERT INTO
                         "WorkUnits" ("WorkId", "ParentWorkUnitId", "WorkUnitTypeId", "Number", "Title", "ReleasedOn", "ImageUrl")
@@ -811,6 +832,25 @@ namespace Jularr.Backend.Logic.Media
             sql.Parameters.Add(new WorkIdData(workId.Value));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
             return workId.Value;
+        }
+
+        // Writing the row also says the album's facts were read once.
+        public static Task<int> SaveMusicAlbumAsync(this LogicContext ctx, MusicAlbumFactsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds")
+                VALUES
+                    (@Id, @AlbumKindId, COALESCE(@SecondaryKindIds, '{}'::smallint[]))
+                ON CONFLICT ("WorkId") DO UPDATE
+                SET
+                    "AlbumKindId" = COALESCE(EXCLUDED."AlbumKindId", "MusicAlbums"."AlbumKindId"),
+                    "SecondaryKindIds" = COALESCE(@SecondaryKindIds, "MusicAlbums"."SecondaryKindIds");
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static async Task TouchWorkIdentityAsync(this LogicContext ctx, WorkIdentityData data, CancellationToken ct)

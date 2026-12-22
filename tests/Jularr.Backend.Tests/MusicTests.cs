@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Acquisition;
+using Jularr.Integrations.Logic.Common;
 using Jularr.Backend.Data.System.Acquisition.V1;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.Public.Authentication.V1;
@@ -339,6 +340,113 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual((183, "AQADtE"), (fingerprint.DurationSeconds, fingerprint.Value));
         }
 
+        [TestMethod]
+        public async Task MusicBrainz_Album_GivesKindsTheMostVotedGenresAndEachSongsLengthAndRecording()
+        {
+            var sources = new FakeMusicSources
+            {
+                Group = $$"""
+                    {"id":"{{Album}}","title":"Example Album","primary-type":"EP","secondary-types":["Live","Demo"],
+                     "genres":[{"name":"one","count":1},{"name":"six","count":0},{"name":"rock","count":9},{"name":"pop","count":5},{"name":"folk","count":3},{"name":"jazz","count":2}]}
+                    """,
+                Edition = """
+                    {"media":[{"position":1,"tracks":[
+                      {"title":"Own length","length":61000,"recording":{"id":"11111111-0000-0000-0000-000000000001","length":59000}},
+                      {"title":"Recording's length","length":null,"recording":{"id":"11111111-0000-0000-0000-000000000002","length":62000}},
+                      {"title":"Nothing"}]}]}
+                    """
+            };
+            var client = new MusicBrainzClient(new HttpClient(sources) { BaseAddress = new Uri("https://musicbrainz.org/ws/2/") }, new RequestPace<MusicBrainzClient>(TimeSpan.Zero));
+
+            var details = await client.ReadAsync(Album, CancellationToken.None);
+            Assert.AreEqual("EP", details.Album.PrimaryType);
+            CollectionAssert.AreEqual(new[] { "Live", "Demo" }, details.Album.SecondaryTypes!.ToArray());
+            CollectionAssert.AreEqual(new[] { "rock", "pop", "folk", "jazz", "one" }, details.Album.Genres.ToArray());
+            CollectionAssert.AreEqual(new long?[] { 61000, 62000, null }, details.Tracks.Select(track => track.DurationMs).ToArray());
+            CollectionAssert.AreEqual(new[] { "11111111-0000-0000-0000-000000000001", "11111111-0000-0000-0000-000000000002", null }, details.Tracks.Select(track => track.RecordingId).ToArray());
+
+            sources.Group = $$"""{"id":"{{Album}}","title":"Example Album"}""";
+            var bare = await client.ReadAsync(Album, CancellationToken.None);
+            Assert.IsNull(bare.Album.PrimaryType);
+            Assert.IsNull(bare.Album.SecondaryTypes);
+            Assert.AreEqual(0, bare.Album.Genres.Count);
+        }
+
+        [TestMethod]
+        public async Task Album_FactsAreSaved_ShownInTheDetails_AndARefreshKeepsWhatItNoLongerNamesAndOwnValues()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources
+            {
+                Group = $$"""{"id":"{{Album}}","title":"Example Album","primary-type":"Album","secondary-types":["Compilation"],"genres":[{"name":"rock","count":2},{"name":"pop","count":1}]}""",
+                Edition = """{"media":[{"position":1,"tracks":[{"title":"Opening","length":61000,"recording":{"id":"11111111-0000-0000-0000-000000000001"}}]}]}"""
+            };
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var workId = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!.Id;
+
+            var details = await ReadDetailsAsync(host, workId);
+            Assert.AreEqual(AlbumKind.Album, details.AlbumKindId);
+            CollectionAssert.AreEqual(new[] { AlbumSecondaryKind.Compilation }, details.AlbumSecondaryKindIds);
+            Assert.AreEqual("rock, pop", details.Genres);
+            using var missing = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + workId + "/missing-tracks");
+            Assert.AreEqual(61000L, (await missing.Content.ReadFromJsonAsync<BaseDataList<Jularr.Backend.Data.User.Media.V1.WorkMissingTrackV1>>())!.Single().DurationMs);
+
+            // The next answer names none of it.
+            sources.Group = $$"""{"id":"{{Album}}","title":"Example Album"}""";
+            sources.Edition = """{"media":[{"position":1,"tracks":[{"title":"Opening"}]}]}""";
+            await RefreshAsync(host, workId);
+            details = await ReadDetailsAsync(host, workId);
+            Assert.AreEqual(AlbumKind.Album, details.AlbumKindId);
+            CollectionAssert.AreEqual(new[] { AlbumSecondaryKind.Compilation }, details.AlbumSecondaryKindIds);
+            Assert.AreEqual("rock, pop", details.Genres);
+            Assert.AreEqual(61000L, await host.ScalarAsync("SELECT \"DurationMs\" FROM \"WorkUnits\""));
+            Assert.AreEqual("11111111-0000-0000-0000-000000000001", await host.ScalarAsync("SELECT \"RecordingId\" FROM \"WorkUnits\""));
+
+            // A person's own genres stay over newer ones.
+            await host.Fixture.RunSqlAsync($"""INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "IsManual") VALUES ({workId}, 'Genres', 'My Genre', TRUE)""");
+            sources.Group = $$"""{"id":"{{Album}}","title":"Example Album","genres":[{"name":"jazz","count":1}]}""";
+            await RefreshAsync(host, workId);
+            Assert.AreEqual("My Genre", (await ReadDetailsAsync(host, workId)).Genres);
+            Assert.AreEqual("jazz", await host.ScalarAsync("SELECT \"Value\" FROM \"WorkMetadataFacts\" WHERE \"FactKey\" = 'Genres' AND NOT \"IsManual\""));
+        }
+
+        [TestMethod]
+        public async Task Fill_AlbumImportedBeforeItsFactsWereStored_IsReadOnceMore()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            await host.Fixture.RunSqlAsync("DELETE FROM \"MusicAlbums\"");
+            sources.Edition = """{"media":[{"position":1,"tracks":[{"title":"Opening","length":61000}]}]}""";
+
+            await using (var scope = host.Services.CreateAsyncScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<Service.System.Media.V1.FillWorkMetadataV1>().ExecuteAsync<UpdateResult>(new Data.System.Media.V1.CoverParametersV1(), default);
+            }
+
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"MusicAlbums\""));
+            Assert.AreEqual(61000L, await host.ScalarAsync("SELECT \"DurationMs\" FROM \"WorkUnits\" WHERE \"Number\" = 1"));
+        }
+
+        private static async Task<Jularr.Backend.Data.User.Media.V1.WorkDetailsV1> ReadDetailsAsync(Host host, long workId)
+        {
+            using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + workId);
+            Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
+            return (await read.Content.ReadFromJsonAsync<Jularr.Backend.Data.User.Media.V1.WorkDetailsV1>())!;
+        }
+
+        private static async Task RefreshAsync(Host host, long workId)
+        {
+            using var refreshed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/" + workId + "/metadata");
+            Assert.AreEqual(HttpStatusCode.OK, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
+        }
+
         // A FLAC stream header without audio, tagged as Picard tags an album's track.
         private static void WriteTaggedFlac(string path, string title, uint track, string releaseGroup)
         {
@@ -401,7 +509,8 @@ namespace Jularr.Backend.Tests
 
         internal sealed class FakeMusicSources : HttpMessageHandler
         {
-            private const string Group = $$"""{"id":"{{Album}}","title":"Example Album","primary-type":"Album","first-release-date":"2019-05-03","artist-credit":[{"name":"Example Artist","joinphrase":""}]}""";
+            public string Group { get; set; } = $$"""{"id":"{{Album}}","title":"Example Album","primary-type":"Album","first-release-date":"2019-05-03","artist-credit":[{"name":"Example Artist","joinphrase":""}]}""";
+            public string Edition { get; set; } = """{"media":[{"position":2,"tracks":[{"title":"Closing"}]},{"position":1,"tracks":[{"title":"Opening"},{"title":"Middle Song"}]}]}""";
 
             public List<string> Grabbed { get; } = [];
             public string History { get; set; } = """{"history":{"slots":[]}}""";
@@ -418,7 +527,7 @@ namespace Jularr.Backend.Tests
                     case "musicbrainz.org" when uri.AbsolutePath == "/ws/2/release":
                         return Json("""{"releases":[{"id":"bbbbbbbb-0000-0000-0000-000000000002","date":"2020-01-01"},{"id":"aaaaaaaa-0000-0000-0000-000000000001","date":"2019-05-03"}]}""");
                     case "musicbrainz.org" when uri.AbsolutePath == "/ws/2/release/aaaaaaaa-0000-0000-0000-000000000001":
-                        return Json("""{"media":[{"position":2,"tracks":[{"title":"Closing"}]},{"position":1,"tracks":[{"title":"Opening"},{"title":"Middle Song"}]}]}""");
+                        return Json(Edition);
                     case "indexer.example.test" when uri.Query.Contains("t=caps", StringComparison.Ordinal):
                         return Xml("""
                             <caps><limits max="100" default="100" /><searching><search available="yes" supportedParams="q" /></searching>
