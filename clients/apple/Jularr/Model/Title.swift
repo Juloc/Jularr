@@ -2,51 +2,79 @@ import Foundation
 
 enum TitleKind: String, Codable, Sendable { case movie, series, anime }
 
-/// Where a title stands. Only a download knows a percentage, and it comes from the server.
-enum TitleState: Equatable, Sendable {
+/// Where a title stands. Only a download knows a percentage, and only when the server says one.
+enum TitleState: Equatable, Hashable, Codable, Sendable {
     case available
     case missing
+    /// Asked for, waiting for somebody to approve it.
+    case requested
     case searching
-    case downloading(percent: Int)
-    case notGerman
+    case downloading(percent: Int?)
+    /// Nothing found in the searched language; `offered` are the languages it is there in.
+    case notInLanguage(language: String, offered: [String])
     case nowhere
+
+    /// Still moving on the server, so it is worth asking again.
+    var isInProgress: Bool {
+        switch self {
+        case .searching, .downloading: true
+        default: false
+        }
+    }
 }
 
-struct Episode: Codable, Sendable, Hashable, Identifiable {
-    let season: Int
-    let number: Int
-    let name: String
-    let minutes: Int
-    let progress: Double
-    var id: String { "\(season)-\(number)" }
-}
-
+/// Where the viewer stopped. What the server does not say is absent.
 struct Resume: Codable, Sendable, Hashable {
-    let label: String
-    let secondsLeft: Int
-    let progress: Double
+    /// Season and episode; empty for a film.
+    var label: String
+    var secondsLeft: Int?
+    var progress: Double?
 }
 
-struct Title: Sendable, Identifiable, Hashable {
+/// What a card knows. Everything else belongs to the details page.
+struct Title: Codable, Sendable, Identifiable, Hashable {
+    /// The server's work id as text.
+    let id: String
+    var name: String
+    var year: Int?
+    var rating: Double?
+    var kind: TitleKind
+    var isMovie: Bool
+    var state: TitleState
+    var posterURL: URL?
+    var backdropURL: URL?
+    var overview: String?
+    /// Audio languages, two letters each.
+    var languages: [String] = []
+    var resume: Resume?
+    /// Nil while the server has not said.
+    var watchlisted: Bool?
+    var requestID: Int64?
+}
+
+struct Episode: Sendable, Hashable, Identifiable {
+    let id: String
+    let season: Int
+    let number: Decimal
+    var name: String?
+    var minutes: Int?
+    var imageURL: URL?
+    var progress: Double?
+    var isCompleted = false
+    var isPlayable = true
+    /// The file that plays it.
+    var assetID: Int64?
+}
+
+struct Season: Sendable, Hashable, Identifiable {
+    let number: Int
+    var episodes: [Episode]
+    var id: Int { number }
+}
+
+struct CastMember: Sendable, Hashable, Identifiable {
     let id: String
     let name: String
-    let year: Int
-    let rating: Double
-    let kind: TitleKind
-    var state: TitleState
-    let posterPath: String
-    let backdropPath: String
-    let languages: [String]
-    let overview: String
-    let runtimeMinutes: Int?
-    let seasons: Int?
-    let episodes: [Episode]
-    let cast: [String]
-    let resume: Resume?
-
-    var posterURL: URL? { URL(string: "https://image.tmdb.org/t/p/w500\(posterPath)") }
-    var backdropURL: URL? { URL(string: "https://image.tmdb.org/t/p/w1280\(backdropPath)") }
-
-    static func == (lhs: Title, rhs: Title) -> Bool { lhs.id == rhs.id && lhs.state == rhs.state }
-    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+    var role: String?
+    var imageURL: URL?
 }

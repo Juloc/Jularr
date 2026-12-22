@@ -1,12 +1,7 @@
 enum TimeText {
     /// Time left of something started, rounded up to whole minutes.
-    static func remaining(seconds: Int) -> String {
-        let minutes = max(1, (seconds + 59) / 60)
-        return "Noch \(minutes) Min."
-    }
-
-    static func resumeLine(label: String, seconds: Int) -> String {
-        label.isEmpty ? remaining(seconds: seconds) : "\(label) · \(remaining(seconds: seconds))"
+    static func minutesLeft(seconds: Int) -> Int {
+        max(1, (seconds + 59) / 60)
     }
 
     /// Position in the player: 10:32 or 1:02:03.

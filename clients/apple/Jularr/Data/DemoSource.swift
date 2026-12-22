@@ -1,10 +1,71 @@
 import Foundation
 
+/// The demo data, for the picture tests and as a preview. Every change succeeds and stays on the device.
 struct DemoSource: TitleSource {
+    var playsVideo: Bool { true }
+
     func catalog() throws -> Catalog {
         guard let url = Bundle.main.url(forResource: "demo", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
         return try Catalog.parse(Data(contentsOf: url))
     }
+
+    /// Everything at once, so a demo screen is complete from the first frame.
+    func snapshot() throws -> (start: StartData, details: [String: DetailsData]) {
+        let catalog = try catalog()
+        let byID = Dictionary(uniqueKeysWithValues: catalog.titles.map { ($0.id, $0) })
+        func titles(_ ids: [String]) -> [Title] { ids.compactMap { byID[$0] } }
+
+        let start = StartData(layout: .shelves([StartLayout.shelfContinue, StartLayout.shelfRecent]),
+                              library: titles(catalog.recentlyAdded), continueItems: titles(catalog.continueWatching),
+                              requested: titles(catalog.requested), ranked: titles(catalog.topTen), featured: byID[catalog.hero])
+        let related = titles(catalog.related)
+        let details = Dictionary(uniqueKeysWithValues: catalog.titles.map { title in
+            (title.id, Self.details(of: title, extra: catalog.extras[title.id], related: related.filter { $0.id != title.id }))
+        })
+        return (start, details)
+    }
+
+    /// The same parts a server would send, so the demo pages follow the same rules.
+    private static func details(of title: Title, extra: Catalog.Extra?, related: [Title]) -> DetailsData {
+        let there = title.state == .available
+        var data = DetailsData(head: WorkHead(title: title, runtimeMinutes: extra?.runtimeMinutes, seemsAvailable: there,
+                                              isRequestable: true, isRequested: false))
+        let request: RequestState? = switch title.state {
+        case .searching: RequestState(kind: .searching)
+        case .downloading(let percent): RequestState(kind: .downloading, percent: percent)
+        case .notInLanguage(let language, let offered): RequestState(kind: .notFound, language: language, found: offered)
+        case .nowhere: RequestState(kind: .notFound)
+        default: nil
+        }
+        data.request = request
+        let episodes = extra?.episodes ?? []
+        if !episodes.isEmpty {
+            data.seasons = Set(episodes.map(\.season)).sorted().map { number in
+                Season(number: number, episodes: episodes.filter { $0.season == number }.map { episode in
+                    var episode = episode
+                    episode.isPlayable = there
+                    return episode
+                })
+            }
+        }
+        data.cast = (extra?.cast ?? []).map { CastMember(id: $0, name: $0) }
+        data.related = related
+        data.resume = title.resume.map { WorkResume(resume: $0) }
+        return data
+    }
+
+    func remembered() async -> StartData? { nil }
+    func remember(_ data: StartData) async {}
+    func start() -> AsyncStream<StartPart> { AsyncStream { $0.finish() } }
+    func details(_ id: String) -> AsyncStream<DetailsPart> { AsyncStream { $0.finish() } }
+    func isWatchlisted(_ id: String) async throws -> Bool { false }
+    func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws {}
+    func removeFromContinue(_ id: String) async throws {}
+    func request(_ id: String) async throws {}
+    func changeLanguage(request: Int64, to language: String) async throws {}
+    func keepSearching(request: Int64) async throws {}
+    func withdraw(request: Int64) async throws {}
+    func requestState(_ id: String) async throws -> RequestState? { throw CancellationError() }
 }

@@ -1,6 +1,14 @@
 import Foundation
 
 struct Catalog: Sendable {
+    /// What only the details page shows.
+    struct Extra: Sendable {
+        var runtimeMinutes: Int?
+        var seasonCount: Int?
+        var episodes: [Episode]
+        var cast: [String]
+    }
+
     let hero: String
     let continueWatching: [String]
     let requested: [String]
@@ -8,6 +16,7 @@ struct Catalog: Sendable {
     let recentlyAdded: [String]
     let related: [String]
     let titles: [Title]
+    let extras: [String: Extra]
 }
 
 enum CatalogError: Error, Equatable { case unknownState(String), unknownTitle(String) }
@@ -19,6 +28,12 @@ extension Catalog {
         let titles: [Entry]
     }
 
+    private struct DemoEpisode: Decodable {
+        let season, number, minutes: Int
+        let name: String
+        let progress: Double
+    }
+
     private struct Entry: Decodable {
         let id, title, state, poster, backdrop, overview: String
         let year: Int
@@ -26,7 +41,7 @@ extension Catalog {
         let kind: TitleKind
         let languages: [String]
         let percent, runtimeMinutes, seasons: Int?
-        let episodes: [Episode]?
+        let episodes: [DemoEpisode]?
         let cast: [String]?
         let resume: Resume?
     }
@@ -35,16 +50,24 @@ extension Catalog {
         let file = try JSONDecoder().decode(File.self, from: data)
         let titles = try file.titles.map { entry in
             Title(id: entry.id, name: entry.title, year: entry.year, rating: entry.rating, kind: entry.kind,
-                  state: try state(entry.state, percent: entry.percent), posterPath: entry.poster,
-                  backdropPath: entry.backdrop, languages: entry.languages, overview: entry.overview,
-                  runtimeMinutes: entry.runtimeMinutes, seasons: entry.seasons, episodes: entry.episodes ?? [],
-                  cast: entry.cast ?? [], resume: entry.resume)
+                  isMovie: entry.kind == .movie, state: try state(entry.state, percent: entry.percent),
+                  posterURL: URL(string: "https://image.tmdb.org/t/p/w500\(entry.poster)"),
+                  backdropURL: URL(string: "https://image.tmdb.org/t/p/w1280\(entry.backdrop)"),
+                  overview: entry.overview, languages: entry.languages, resume: entry.resume, watchlisted: false)
         }
         let known = Set(titles.map(\.id))
         let used = [file.hero] + file.continueWatching + file.requested + file.topTen + file.recentlyAdded + file.related
         if let unknown = used.first(where: { !known.contains($0) }) { throw CatalogError.unknownTitle(unknown) }
-        return Catalog(hero: file.hero, continueWatching: file.continueWatching, requested: file.requested,
-                       topTen: file.topTen, recentlyAdded: file.recentlyAdded, related: file.related, titles: titles)
+        let extras = Dictionary(uniqueKeysWithValues: file.titles.map { entry in
+            let episodes = (entry.episodes ?? []).map {
+                Episode(id: "\($0.season)-\($0.number)", season: $0.season, number: Decimal($0.number), name: $0.name,
+                        minutes: $0.minutes, progress: $0.progress > 0 ? $0.progress : nil, isCompleted: $0.progress >= 1)
+            }
+            return (entry.id, Extra(runtimeMinutes: entry.runtimeMinutes, seasonCount: entry.seasons, episodes: episodes,
+                                    cast: entry.cast ?? []))
+        })
+        return Catalog(hero: file.hero, continueWatching: file.continueWatching, requested: file.requested, topTen: file.topTen,
+                       recentlyAdded: file.recentlyAdded, related: file.related, titles: titles, extras: extras)
     }
 
     private static func state(_ name: String, percent: Int?) throws -> TitleState {
@@ -52,8 +75,8 @@ extension Catalog {
         case "available": .available
         case "missing": .missing
         case "searching": .searching
-        case "downloading": .downloading(percent: min(100, max(0, percent ?? 0)))
-        case "notGerman": .notGerman
+        case "downloading": .downloading(percent: percent.map { min(100, max(0, $0)) })
+        case "notGerman": .notInLanguage(language: "de", offered: ["en", "ja"])
         case "nowhere": .nowhere
         default: throw CatalogError.unknownState(name)
         }

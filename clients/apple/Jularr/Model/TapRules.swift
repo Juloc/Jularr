@@ -13,9 +13,9 @@ enum TapRules {
         switch state {
         case .available:
             return inContinueWatching ? [.resume, .details, .watchlist, .removeFromContinue] : [.play, .details, .watchlist]
-        case .searching, .downloading:
+        case .requested, .searching, .downloading:
             return [.cancelLoad, .details, .watchlist]
-        case .missing, .notGerman, .nowhere:
+        case .missing, .notInLanguage, .nowhere:
             return [.load, .details, .watchlist]
         }
     }

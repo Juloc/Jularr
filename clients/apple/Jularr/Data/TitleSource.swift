@@ -1,4 +1,62 @@
-/// Where titles come from. The server source comes later; today only the demo data implements it.
+/// The loads of the start page; only these three leave it empty when they fail.
+enum StartSource: Sendable {
+    case layout, library, continueWatching, requested, taste, feeds
+
+    var isEssential: Bool { self == .layout || self == .library || self == .continueWatching }
+}
+
+/// One piece of the start page as it arrives.
+enum StartPart: Sendable {
+    case layout(StartLayout)
+    case library([Title])
+    case continueItems([Title])
+    case requested([Title])
+    case taste([[Title]])
+    /// A partial answer only adds or replaces; the final one drops feeds that are gone, but keeps the `failed` ones.
+    case feeds([Feed], final: Bool, failed: Set<String>)
+    case failed(StartSource, APIError)
+}
+
+extension StartData {
+    mutating func apply(_ part: StartPart) {
+        switch part {
+        case .layout(let value): layout = value
+        case .library(let value): library = value
+        case .continueItems(let value): continueItems = value
+        case .requested(let value): requested = value
+        case .taste(let value): taste = value
+        case .feeds(let incoming, let final, let failed):
+            if final {
+                feeds = incoming + feeds.filter { old in failed.contains(old.key) && !incoming.contains { $0.key == old.key } }
+            } else {
+                let known = feeds.map { old in incoming.first { $0.key == old.key } ?? old }
+                feeds = known + incoming.filter { new in !feeds.contains { $0.key == new.key } }
+            }
+        case .failed: break
+        }
+    }
+}
+
+/// Where titles come from: the demo data or the account's server.
 protocol TitleSource: Sendable {
-    func catalog() throws -> Catalog
+    /// The server's videos have no player yet.
+    var playsVideo: Bool { get }
+
+    /// What was shown last time.
+    func remembered() async -> StartData?
+    func remember(_ data: StartData) async
+
+    func start() -> AsyncStream<StartPart>
+    func details(_ id: String) -> AsyncStream<DetailsPart>
+
+    func isWatchlisted(_ id: String) async throws -> Bool
+    func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
+    func removeFromContinue(_ id: String) async throws
+    /// Asks for the title in the viewer's language.
+    func request(_ id: String) async throws
+    func changeLanguage(request: Int64, to language: String) async throws
+    func keepSearching(request: Int64) async throws
+    func withdraw(request: Int64) async throws
+    /// Nil when there is no request.
+    func requestState(_ id: String) async throws -> RequestState?
 }

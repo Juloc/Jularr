@@ -3,7 +3,8 @@ import Testing
 @testable import Jularr
 
 struct TapRulesTests {
-    static let states: [TitleState] = [.available, .missing, .searching, .downloading(percent: 42), .notGerman, .nowhere]
+    static let states: [TitleState] = [.available, .missing, .requested, .searching, .downloading(percent: 42),
+                                        .notInLanguage(language: "de", offered: ["en"]), .nowhere]
 
     @Test(arguments: states) func coverPlaysOnlyWhatIsThere(state: TitleState) {
         #expect(TapRules.action(for: .cover, state: state) == (state == .available ? .play : .details))
@@ -32,12 +33,10 @@ struct DemoCatalogTests {
 }
 
 struct TimeTextTests {
-    @Test func remainingRoundsUp() {
-        #expect(TimeText.remaining(seconds: 900) == "Noch 15 Min.")
-        #expect(TimeText.remaining(seconds: 901) == "Noch 16 Min.")
-        #expect(TimeText.remaining(seconds: 0) == "Noch 1 Min.")
-        #expect(TimeText.resumeLine(label: "S2 F4", seconds: 60) == "S2 F4 · Noch 1 Min.")
-        #expect(TimeText.resumeLine(label: "", seconds: 60) == "Noch 1 Min.")
+    @Test func minutesRoundUp() {
+        #expect(TimeText.minutesLeft(seconds: 900) == 15)
+        #expect(TimeText.minutesLeft(seconds: 901) == 16)
+        #expect(TimeText.minutesLeft(seconds: 0) == 1)
     }
 
     @Test func clock() {
