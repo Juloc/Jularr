@@ -23,7 +23,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
 {
     public const string Path = "/title/";
 
-    private const string DefaultBack = "/Library";
+    private const string DefaultBack = MyLibraryPage.Path;
 
     private WorkDetailsV1? _work;
     private IReadOnlyList<WorkSeasonV1> _seasons = [];
