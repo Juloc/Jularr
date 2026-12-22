@@ -76,10 +76,9 @@ namespace Jularr.E2E.Tests
                 await Evidence.SaveAsync(page, "favorites-anilist-card-375");
                 await page.SetViewportSizeAsync(1280, 720);
 
-                // Sending is the profile's choice. Episode 2 finished afterwards goes out, nothing else does.
+                // Sending is on from the connection on. Episode 2 finished afterwards goes out, nothing else does.
                 await page.GotoAsync("/Settings");
-                await page.GetByRole(AriaRole.Switch, new() { Name = "Send my progress to AniList" }).CheckAsync(new() { Force = true });
-                await Steps.SaveAsync(page);
+                await Assertions.Expect(page.GetByRole(AriaRole.Switch, new() { Name = "Send my progress to AniList" })).ToBeCheckedAsync();
                 await jularr.RunSqlAsync($"""
                     INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
                     SELECT profile."Id", {Work}, unit."Id", 1, 0, TRUE, now()

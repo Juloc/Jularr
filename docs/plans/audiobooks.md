@@ -102,6 +102,14 @@ Each is a branch from `dev`, under about 500 changed lines, with its tests, merg
 | 11 | TV: listening on the book page, player with cover and chapters | yes |
 | 12 | Search and requests: category 3030, judging by language, narrator and unabridged, import of parts, LibriVox as a free source | yes |
 
+Slice 5 as built, where it differs:
+
+- A book's card and library state count an audiobook as before, also in its language flags; only the answer whether it may be requested asks for the e-book.
+- The editions of recordings (`Audiobook`, `AudioPlay`) also no longer want or ban a language of an e-book search, and no longer count as an edition somebody reads in the asked language.
+- Deleting an audiobook no longer switches its volume's monitoring off.
+- A book's file list puts the e-book before the audiobook, so the page opens reading first; the pages themselves are unchanged.
+- Requests already completed because of an audio file stay completed.
+
 Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.
 
 ## Decisions

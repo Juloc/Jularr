@@ -236,6 +236,7 @@ namespace Jularr.Backend.Service.Admin.Live.V1
                                         JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL AND NOT available."IsSubtitle"
                                     WHERE
                                         asset."WorkUnitId" = unit."Id"
+                                        AND (asset."MediaAssetTypeId" <> 2 OR unit."WorkUnitTypeId" = 5)
                                 )
                             )
                         )
