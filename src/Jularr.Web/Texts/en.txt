@@ -2420,3 +2420,4 @@ err.module_off = This module is switched off in this installation.
 preview.player = The player starts here
 preview.reader = The reader opens here
 preview.player_text = This preview has no real files.
+mylibrary.reset = Reset filters

@@ -15,16 +15,19 @@ namespace Jularr.Web.Pages;
 /// </summary>
 public static class MediaCards
 {
-    /// <summary>The address of a title's details: the one place to change when the details page moves.</summary>
-    public static string DetailsHref(long workId) => TitlePage.Path + workId.ToString(CultureInfo.InvariantCulture);
+    /// <summary>The address of a title's details: the one place to change when the details page moves (to <see cref="TitlePage"/>, once that page has the episodes).</summary>
+    public static string DetailsHref(long workId) => "/Details/" + workId.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>The cover address a page may show: a stored cover stays, a plain http(s) provider address goes through the cover proxy (the CSP is <c>img-src 'self'</c>), anything else is none.</summary>
-    public static string? Image(string? url)
+    /// <summary>The cover address a page may show: a stored cover stays, a plain http(s) provider address goes through the cover proxy (the CSP is <c>img-src 'self'</c>), anything else is none. <paramref name="width"/> asks for a smaller copy of it.</summary>
+    public static string? Image(string? url, int? width = null)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
-        if (url.StartsWith(CoverPaths.Prefix, StringComparison.Ordinal)) return url;
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? CoverPaths.External(url) : null;
+        if (url.StartsWith(CoverPaths.Prefix, StringComparison.Ordinal)) return width is { } wide ? CoverPaths.Sized(url, wide) : url;
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? CoverPaths.External(url, width) : null;
     }
+
+    // a card is at most about 230 px wide: 500 px stay sharp on a phone's display, and a page of 48 covers never loads the originals
+    private const int PosterWidth = 500;
 
     /// <summary>The tag of a title: the state of the data as the base's availability, with the share (Partial) and the count (more than one unit monitored). A missing title the person has not requested can be requested.</summary>
     public static (MediaAvailability Availability, int? Percent, (int Have, int Of)? Count) Availability(MediaAvailabilityState state, MediaStateType? requestState, int available, int monitored)
@@ -112,9 +115,9 @@ public static class MediaCards
         Plain(texts, subtype is { } sub ? "works.kind." + sub.ToString().ToLowerInvariant() : WorkPage.KindKey(type));
 
     /// <summary>The icon of a kind: anime, manga and light novels have their own.</summary>
-    internal static string KindIcon(MediaType? type, MediaSubtype? subtype = null) => subtype switch
+    public static string KindIcon(MediaType? type, MediaSubtype? subtype = null) => subtype switch
     {
-        MediaSubtype.Anime => Ic.Spark, MediaSubtype.Manga => "manga", MediaSubtype.LightNovel => "novel",
+        MediaSubtype.Anime => Ic.Spark, MediaSubtype.Manga => Ic.Manga, MediaSubtype.LightNovel => Ic.Novel,
         _ => type switch { MediaType.Series => Ic.Monitor, MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video },
     };
 
@@ -130,7 +133,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
         };
@@ -142,7 +145,7 @@ public static class MediaCards
         var reading = x.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
         return new MediaCard(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear), Languages = langs,
             Progress = ContinuePercent(x), Overlay = ContinueText(x, texts), OverlayIcon = reading ? Ic.Book : "play", Heart = heart,
             CoverHref = (reading ? "/Read/" : "/Player/") + x.MediaAssetId.ToString(CultureInfo.InvariantCulture),
         };
@@ -154,7 +157,7 @@ public static class MediaCards
         var (availability, percent, count) = Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits);
         return new MediaItem(x.Title, detailsHref)
         {
-            Image = Image(x.PosterUrl), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
+            Image = Image(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Rating = x.Rating is > 0 and { } rating ? rating.ToString("0.0", CultureInfo.InvariantCulture) : null,
             Facts = UnitFact(texts, x.MediaTypeId, x.MonitoredUnits),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
