@@ -161,7 +161,7 @@ internal class SearchViewModel(
                 if (id != generation) return@launch
                 nextPage = if (part.hasMore) 2 else null
                 mutableState.update {
-                    it.copy(cards = part.cards.distinctBy { card -> card.key }, loading = false, loaded = true, canLoadMore = part.hasMore, error = null)
+                    it.copy(cards = part.cards.distinctBy { card -> card.key }, loading = false, loaded = true, canLoadMore = part.hasMore, onlyOwn = part.onlyOwn, error = null)
                 }
             } catch (cancel: CancellationException) {
                 throw cancel
@@ -169,7 +169,7 @@ internal class SearchViewModel(
                 if (id != generation) return@launch
                 nextPage = null
                 if (failure.error == SearchError.Unauthorized) unauthorizedEvents.trySend(Unit)
-                mutableState.update { it.copy(cards = emptyList(), loading = false, loaded = true, canLoadMore = false, error = failure.error) }
+                mutableState.update { it.copy(cards = emptyList(), loading = false, loaded = true, canLoadMore = false, onlyOwn = false, error = failure.error) }
             }
         }
     }

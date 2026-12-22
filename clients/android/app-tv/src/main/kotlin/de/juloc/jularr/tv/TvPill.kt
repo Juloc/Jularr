@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -76,6 +80,8 @@ internal fun TvPill(
     trailingIcon: ImageVector? = null,
     /** Something small before the text, such as a flag. */
     leading: (@Composable () -> Unit)? = null,
+    /** A small ring filled this far, in the text's colour, before the text. */
+    ring: Float? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -105,6 +111,13 @@ internal fun TvPill(
         horizontalArrangement = Arrangement.spacedBy(TvPillSize.Gap),
     ) {
         leading?.invoke()
+        if (ring != null) Canvas(Modifier.size(TvPillSize.Icon)) {
+            val stroke = 2.5.dp.toPx()
+            val inset = Offset(stroke / 2 + 2.dp.toPx(), stroke / 2 + 2.dp.toPx())
+            val arc = Size(size.width - inset.x * 2, size.height - inset.y * 2)
+            drawArc(content.copy(alpha = RING_TRACK), 0f, 360f, false, inset, arc, style = Stroke(stroke))
+            drawArc(content, -90f, 360f * ring.coerceIn(0f, 1f), false, inset, arc, style = Stroke(stroke))
+        }
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))
         Text(text, style = tvCenteredStyle(TvPillSize.TextSize), color = content, maxLines = 1)
         if (trailingIcon != null) {
@@ -127,3 +140,4 @@ internal fun TvPillTab(
 ) = TvPill(text, onClick, modifier, TvPillKind.Filter, selected, icon, onFocused, trailingIcon)
 
 private const val SOFT_FILL = 0.12f
+private const val RING_TRACK = 0.25f

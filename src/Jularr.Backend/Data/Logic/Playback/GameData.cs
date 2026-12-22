@@ -1,5 +1,4 @@
 using Jularr.Backend.Data.Common;
-using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
@@ -137,52 +136,6 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
         public long MediaAssetId { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.EmulatedPlatforms))]
-        public int[] EmulatedPlatforms { get; }
-    }
-
-    internal sealed class GameSaveLookupData : BaseData
-    {
-        public GameSaveLookupData(long profileId, long mediaAssetId, GameSaveType gameSaveTypeId)
-        {
-            ProfileId = profileId;
-            MediaAssetId = mediaAssetId;
-            GameSaveTypeId = gameSaveTypeId;
-        }
-
-        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
-        public long ProfileId { get; }
-
-        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
-        public long MediaAssetId { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.GameSaveTypeId))]
-        public GameSaveType GameSaveTypeId { get; }
-    }
-
-    internal sealed class GameSaveWriteData : BaseData
-    {
-        public GameSaveWriteData(long profileId, long mediaAssetId, GameSaveType gameSaveTypeId, byte[] data, int[] emulatedPlatforms)
-        {
-            ProfileId = profileId;
-            MediaAssetId = mediaAssetId;
-            GameSaveTypeId = gameSaveTypeId;
-            Data = data;
-            EmulatedPlatforms = emulatedPlatforms;
-        }
-
-        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
-        public long ProfileId { get; }
-
-        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
-        public long MediaAssetId { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.GameSaveTypeId))]
-        public GameSaveType GameSaveTypeId { get; }
-
-        [DataField(typeof(GameFields), nameof(GameFields.Data))]
-        public byte[] Data { get; }
 
         [DataField(typeof(GameFields), nameof(GameFields.EmulatedPlatforms))]
         public int[] EmulatedPlatforms { get; }

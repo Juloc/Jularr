@@ -21,12 +21,12 @@ namespace Jularr.Web.Pages;
 /// with its Retry door, and storage that is more than 90 % used; hidden when empty), then one tile for each area this installation uses (downloads, storage, requests, services; each opens its page), then the load of the last 24 hours
 /// (<see cref="PerformancePage.HistoryChart"/>). An area whose module is off has no tile. The data is what the old dashboard read (<see cref="ReadDashboardV1"/>, <see cref="ReadHealthV1"/>, the download clients, <see cref="ReadActivityV1"/>,
 /// <see cref="ReadResourceSamplesV1"/>), called as the account the base admin maps to (<see cref="BaseSessionBridge"/>). A snapshot of the moment the page is opened: live figures would need the stream the old page used (<c>data-live</c>) and a base part that refreshes tiles.
-/// Not shown for lack of data: streams now (no admin service tells them) and network load (the samples hold only processor and memory).
+/// "Streams now" (<see cref="ReadStreamsNowV1"/>: playing now, and how many of them transcode) is a tile only with the module Playback, and opens Activity; the load chart has network traffic as its third line.
 /// </summary>
-// seven trips: the mapped account, the modules, the dashboard, the health, the tasks, the download clients, the load history
-[Page(Path, DownloadsPage.Permission), Budget(Trips = 7, Calls = 7)]
+// eight trips: the mapped account, the modules, the dashboard, the health, the tasks, the download clients, the streams, the load history
+[Page(Path, DownloadsPage.Permission), Budget(Trips = 8, Calls = 8)]
 public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceModulesV1 readModules, ReadDashboardV1 readDashboard, ReadHealthV1 readHealth, ReadActivityV1 readActivity,
-    ReadDownloadClientsV1 readClients, ReadResourceSamplesV1 readResources) : Page
+    ReadDownloadClientsV1 readClients, ReadStreamsNowV1 readStreams, ReadResourceSamplesV1 readResources) : Page
 {
     public const string Path = "/admin";
 
@@ -37,6 +37,7 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
     private HealthV1? _health;
     private IReadOnlyList<ActivityItemV1> _help = [];
     private IReadOnlyList<DownloadClientV1>? _clients;
+    private StreamsNowV1? _streams;
     private ResourceHistoryV1? _resources;
     private bool _requestsOn;
 
@@ -50,6 +51,7 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
         _health = await readHealth.ExecuteAsync<HealthV1>(new ReadHealthParametersV1(), c.Ct);
         _help = [.. (await readActivity.ExecuteAsync<PageResult<ActivityItemV1>>(new ReadActivityParametersV1(pageSize: 100, tasksOnly: true), c.Ct)).Items.Where(ActivityPage.NeedsHelp)];
         if (on.Contains("Acquisition")) _clients = [.. await readClients.ExecuteAsync<BaseDataList<DownloadClientV1>>(new ReadDownloadClientsParametersV1(), c.Ct)];
+        if (on.Contains("Playback")) _streams = await readStreams.ExecuteAsync<StreamsNowV1>(new ReadStreamsNowParametersV1(), c.Ct);
         if (on.Contains("Diagnostics"))
         {
             try { _resources = await readResources.ExecuteAsync<ResourceHistoryV1>(new ReadPerformanceParametersV1(), c.Ct); }
@@ -89,6 +91,12 @@ public sealed class AdminDashboardPage(BaseSessionBridge bridge, ReadInstanceMod
             var left = clients.Sum(client => client.RemainingBytes);
             var sub = active > 0 && speed > 0 ? Fmt.Rate(ref h, speed) + " · " + h.Plain("dashboard.left") + " " + Fmt.Duration(ref h, TimeSpan.FromSeconds(left / (double)speed)) : h.Plain("dashboard.idle");
             boxes.Add(new NumberBox(Ic.Down, active, "dashboard.downloads", DownloadViews.Overview) { Sub = sub });
+        }
+
+        if (_streams is { } streams)
+        {
+            var sub = streams.Streams > 0 ? Number(streams.Transcodes) + " " + h.Plain("dashboard.transcoding") : h.Plain("dashboard.quiet");
+            boxes.Add(new NumberBox(Ic.Activity, (int)streams.Streams, "dashboard.streams", ActivityPage.Path) { Sub = sub });
         }
 
         var known = dashboard.Storage.Where(mount => mount is { TotalBytes: > 0, FreeBytes: not null }).ToArray();

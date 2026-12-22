@@ -83,7 +83,9 @@ namespace Jularr.Backend.Logic.Library
                 SELECT
                     unit."Number"::integer AS "Number",
                     unit."DiscNumber"::integer AS "Disc",
-                    unit."Title"
+                    unit."Title",
+                    unit."RecordingId",
+                    unit."DurationMs"
                 FROM
                     "WorkUnits" AS unit
                 WHERE

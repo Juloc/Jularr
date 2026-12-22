@@ -1,5 +1,7 @@
 using System.Globalization;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Game.V1;
+using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.Game.V1;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
@@ -8,10 +10,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jularr.Frontend.Pages.User.Game
 {
     // A retro game in EmulatorJS, served by Jularr itself; saves and play time follow the profile. A file without its game yet plays with the browser's own saves.
-    public sealed class GameModel(ReadGameV1 read, ReadGameStoredFileV1 readFile, IAntiforgery antiforgery, UiText texts) : JularrPage
+    public sealed class GameModel(ReadAuthenticationV1 authentication, ReadGameV1 read, ReadGameStoredFileV1 readFile, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         private GameV1? _game;
         private GameLibraryFileV1? _file;
+        // Whose saves the browser's emulator folder has to hold.
+        private string _owner = "";
 
         // The game's file (/Game/{id}) or a file of a games library (/Game/Files/{file}).
         [BindProperty(SupportsGet = true)]
@@ -52,6 +56,7 @@ namespace Jularr.Frontend.Pages.User.Game
             ).Class("game")
                 .Attribute("data-api", "/api/v1/games/assets/" + asset)
                 .Attribute("data-file", "/api/v1/games/assets/" + asset + "/files/" + Uri.EscapeDataString(game.FileName))
+                .Attribute("data-owner", _owner)
                 .Attribute("data-emulator", emulator)
                 .Attribute("data-title", game.Title)
                 .Attribute("data-language", texts.Locale)
@@ -81,6 +86,7 @@ namespace Jularr.Frontend.Pages.User.Game
                 new P(new Text("game.browserSaves")).Class("game__note")
             ).Class("game")
                 .Attribute("data-file", "/api/v1/games/files/" + id + "/content/" + Uri.EscapeDataString(file.FileName))
+                .Attribute("data-owner", _owner)
                 .Attribute("data-emulator", emulator)
                 .Attribute("data-title", Path.GetFileNameWithoutExtension(file.FileName))
                 .Attribute("data-language", texts.Locale));
@@ -113,6 +119,10 @@ namespace Jularr.Frontend.Pages.User.Game
 
         protected override async Task LoadDataAsync()
         {
+            var profileId = (await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: HttpContext.RequestAborted)).ProfileId
+                ?? throw new UnauthorizedAccessException("An active profile is required.");
+            _owner = profileId.ToString(CultureInfo.InvariantCulture);
+
             if (File is { } file)
             {
                 _file = await readFile.ExecuteAsync<GameLibraryFileV1>(new GameStoredFileParametersV1(file), HttpContext.RequestAborted);

@@ -6124,6 +6124,10 @@
    "A profile keeps at most 200 bookmarks per book.",
    "Een profiel bewaart maximaal 200 bladwijzers per boek."
   ],
+ "errors.validation.save_state_limit": [
+  "A game keeps at most 30 save states. Delete one first.",
+  "Een spel bewaart maximaal 30 opgeslagen standen. Verwijder er eerst een."
+ ],
   "errors.validation.overlapping_group": [
    "These units already belong to another section.",
    "Deze onderdelen horen al bij een andere sectie."

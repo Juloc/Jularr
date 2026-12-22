@@ -34,7 +34,7 @@ An audiobook is an **edition of the book's work**, never a work of its own.
 - **Asset:** one `MediaAssets` row (type Audio) is one whole audiobook, for the work or for one volume. All its files belong to it: `StoredFiles.PartNumber` (1, 2, 3 …) and `PartTitle`. One M4B is an audiobook with one part.
 - **Chapters:** the chapters inside the files, moved by the length of the parts before; a part without chapters is one chapter with its title. Computed when read, never stored twice.
 - **Progress:** a new table `ListeningProgress` per profile, edition and volume: position and length of the whole audiobook. Reading and listening keep their own place, and so do the German and the English recording. An audiobook heard to the end that later gets another part (Novel Studio adds chapters) is unfinished again and goes on there. A part is completed only as a part (the place moves to the next); a completed audiobook played again stays completed within its first and last minute. With a part of unknown length the whole length stays unknown and such a part counts as nothing.
-- **Cover:** the picture in the first part, else the work's poster. It is kept in the existing cover cache, with its widths and its limits.
+- **Cover:** the picture in the first part, else a picture beside the parts, else the work's poster. It is kept in the existing cover cache, with its widths and its limits. A picture beside the parts is `cover`, `folder` or `front` (JPEG, PNG or WebP, up to 20 MB) in the parts' folder or the folder above its disc folders, never in the library folder itself and never through a link. Albums without a Cover Art Archive cover take it the same way; a stored album poster is not read again when the picture changes.
 
 ## Which files belong together
 
@@ -77,7 +77,7 @@ All under the modules `Library` and `Playback`, for the signed-in profile, with 
 
 - `GET /api/v1/works/{workId}/audiobooks`: the recordings of a book: `mediaAssetId`, `format`, `title` (the recording's, else the book's), `editionName`, `languageCode`, `narrators` (name, figure), `publisher`, `releaseYear`, `volumeNumber`, `totalDurationMs` (null when a part's length is unknown), `partCount`, the own place (`positionMs`, `isCompleted`, `updatedAt`) and `coverUrl`. The started ones first, latest first, then by volume, language and name.
 - `GET /api/v1/audiobooks/{mediaAssetId}`: `audiobook` (as above), `book` (id, title, authors, series), `parts` (number, title, offset, length), `chapters` over the whole length (number, title or null, start, length, part number; a part without chapters is one chapter with its title; at most 1000 parts and 5000 chapters) and `resume` (part number, position in it).
-- `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=250|500|1280`: the picture inside the first part, kept in the cache of covers that are not of Works; without one the book's poster. A file without a readable picture is remembered until the file changes. `v` in `coverUrl` names the file, so browsers keep the picture.
+- `GET /api/v1/audiobooks/{mediaAssetId}/cover?w=250|500|1280`: the picture inside the first part, else the one beside the parts, kept in the cache of covers that are not of Works; without either the book's poster. A file without a readable picture is remembered until the file changes. `v` in `coverUrl` names the file, so browsers keep the picture inside it. A picture beside the parts, or the poster, is asked again every time (ETag, 304). Only this endpoint looks into the audiobook's folder, once a day at most per audiobook (kept in memory, renewed behind the answer), so lists never touch the storage and a changed picture shows a day later.
 - `GET /api/v1/listening/continue?page=&pageSize=`: started and not completed (or grown since), latest first: asset, book, volume, edition name, current chapter, place, length, cover.
 - `DELETE /api/v1/listening/continue/{mediaAssetId}`: takes it off until it is played again.
 - `PUT /api/v1/audiobooks/{mediaAssetId}/progress` with `isCompleted`: true is heard, false starts over.
@@ -101,6 +101,14 @@ Each is a branch from `dev`, under about 500 changed lines, with its tests, merg
 | 10 | Phone: audio screen, `MediaSessionService` for background and lock screen, download for on the way | yes |
 | 11 | TV: listening on the book page, player with cover and chapters | yes |
 | 12 | Search and requests: category 3030, judging by language, narrator and unabridged, import of parts, LibriVox as a free source | yes |
+
+Slice 5 as built, where it differs:
+
+- A book's card and library state count an audiobook as before, also in its language flags; only the answer whether it may be requested asks for the e-book.
+- The editions of recordings (`Audiobook`, `AudioPlay`) also no longer want or ban a language of an e-book search, and no longer count as an edition somebody reads in the asked language.
+- Deleting an audiobook no longer switches its volume's monitoring off.
+- A book's file list puts the e-book before the audiobook, so the page opens reading first; the pages themselves are unchanged.
+- Requests already completed because of an audio file stay completed.
 
 Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.
 
