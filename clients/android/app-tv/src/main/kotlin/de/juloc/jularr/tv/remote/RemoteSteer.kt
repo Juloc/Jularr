@@ -12,15 +12,19 @@ internal interface RemoteTv {
 }
 
 /** Carries each command out where it belongs. */
-internal class RemoteSteer(private val tv: RemoteTv) {
+internal class RemoteSteer(private val tv: RemoteTv, private val board: RemoteBoard) {
     fun run(command: TvRemoteCommandV1) {
         val action = remoteAction(command) ?: return
         tv.steered()
         when (action) {
             is RemoteAction.Press -> tv.press(action.keyCode)
             RemoteAction.Back -> tv.back()
-            RemoteAction.Home -> tv.home()
-            is RemoteAction.Player, is RemoteAction.Type, RemoteAction.SubmitText -> Unit
+            RemoteAction.Home -> {
+                board.player?.leave()
+                tv.home()
+            }
+            is RemoteAction.Player -> board.player?.run(action)
+            is RemoteAction.Type, RemoteAction.SubmitText -> Unit
         }
     }
 }

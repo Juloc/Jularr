@@ -34,7 +34,7 @@ internal fun TvRemoteHost(
     val launch by rememberUpdatedState(onLaunch)
     val unauthorized by rememberUpdatedState(onUnauthorized)
     val home by rememberUpdatedState(onHome)
-    val steer = remember(context) { RemoteSteer(RemoteKeys(context as ComponentActivity) { home() }) }
+    val steer = remember(context) { RemoteSteer(RemoteKeys(context as ComponentActivity) { home() }, tvRemoteBoard) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(remote, launches, steer, isAllowed, owner) {
         val link = RemoteLink(

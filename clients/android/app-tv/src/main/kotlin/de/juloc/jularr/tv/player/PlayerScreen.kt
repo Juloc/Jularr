@@ -43,6 +43,7 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.model.ClientMediaSegment
+import de.juloc.jularr.tv.remote.RemotePlayerPage
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvLoadingCircle
@@ -311,6 +312,7 @@ internal fun PlayerScreen(
         if (subtitles.downloaded > downloadedBefore) ui = ui.copy(panels = emptyList())
     }
     LaunchedEffect(companionVisible) { if (!companionVisible) runCatching { root.requestFocus() } }
+    RemotePlayerPage(data, onEffect = { apply(PlayerStep(ui, listOf(it))) }, onLeave = { currentHost.exit(completed = false) })
 
     BackHandler {
         when {

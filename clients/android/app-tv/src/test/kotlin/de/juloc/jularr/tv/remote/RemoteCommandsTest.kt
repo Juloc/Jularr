@@ -2,6 +2,8 @@ package de.juloc.jularr.tv.remote
 
 import android.view.KeyEvent
 import de.juloc.jularr.core.api.playback.TvRemoteCommandV1
+import de.juloc.jularr.tv.player.PlayerEffect
+import de.juloc.jularr.tv.player.RowAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,11 +40,31 @@ class RemoteCommandsTest {
         assertEquals(RemoteAction.Subtitle(null), remoteAction(command("subtitle")))
     }
 
+    @Test fun playerCommandsGoToThePlayerAndHomeLeavesItFirst() {
+        val tv = Tv()
+        val board = RemoteBoard()
+        board.showPlayer(object : RemotePlayerPort {
+            override fun run(action: RemoteAction.Player) { tv.done += action.toString() }
+            override fun leave() { tv.done += "leave" }
+        })
+        val steer = RemoteSteer(tv, board)
+        listOf(command("pause"), command("audio", trackKey = "s1"), command("key", "home")).forEach(steer::run)
+        assertEquals(listOf("Pause", "Audio(key=s1)", "leave", "home"), tv.done)
+    }
+
+    @Test fun thePlayerTakesTheStepsOfItsPanels() {
+        assertEquals(PlayerEffect.Activate(RowAction.Audio("s2")), playerEffect(RemoteAction.Audio("s2"), emptyList()))
+        assertEquals(PlayerEffect.Activate(RowAction.Subtitle(null)), playerEffect(RemoteAction.Subtitle(null), emptyList()))
+        assertEquals(PlayerEffect.Activate(RowAction.Subtitle("f1")), playerEffect(RemoteAction.Subtitle("f1"), listOf("f1")))
+        assertNull(playerEffect(RemoteAction.Subtitle("gone"), listOf("f1")))
+        assertEquals(PlayerEffect.SeekTo(5), playerEffect(RemoteAction.SeekTo(5), emptyList()))
+    }
+
     @Test fun unknownOrIncompleteCommandsAreSkippedAndTheRestKeepsItsOrder() {
         listOf(command("dance"), command("key", "volume"), command("seek"), command("audio"), command("text"))
             .forEach { assertNull(remoteAction(it)) }
         val tv = Tv()
-        val steer = RemoteSteer(tv)
+        val steer = RemoteSteer(tv, RemoteBoard())
         listOf(command("key", "up"), command("dance"), command("key", "back"), command("key", "home")).forEach(steer::run)
         assertEquals(listOf("press ${KeyEvent.KEYCODE_DPAD_UP}", "back", "home"), tv.done)
     }
