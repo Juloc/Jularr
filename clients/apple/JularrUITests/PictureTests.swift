@@ -91,13 +91,15 @@ final class PictureTests: XCTestCase {
         }
     }
 
-    /// The system's controls hide while playing, so a tap brings them back before the picture.
+    /// The system's controls hide and show with a tap, so two pictures a tap apart hold one with them and one without.
     func testPlayerApple() {
         open("player-a", landscape: true)
         Thread.sleep(forTimeInterval: 6)
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-        Thread.sleep(forTimeInterval: 1)
-        picture("player-a")
+        for name in ["player-a", "player-a-getippt"] {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            picture(name)
+        }
     }
 
     func testPlayerOwn() {
