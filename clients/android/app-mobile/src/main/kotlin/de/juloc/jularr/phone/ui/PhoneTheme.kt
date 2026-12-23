@@ -62,6 +62,7 @@ internal object CoverColors {
     val GlassEdge = Color(0x40FFFFFF)
     /** The website's favourite colour: --cat-3 of its dark look, mixed with a fifth of white. */
     val Favourite = Color(0xFFFFA5D4)
+    val FavouriteOnLight = Color(0xFFDB2777)
 }
 
 /** The circles of the accounts on this phone, in the order they were added. */

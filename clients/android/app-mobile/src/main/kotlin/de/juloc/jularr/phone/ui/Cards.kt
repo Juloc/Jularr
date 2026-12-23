@@ -140,7 +140,7 @@ internal fun CoverRow(
             titleSize = 15, titleWeight = FontWeight.Medium, verticalArrangement = Arrangement.Center, topSpace = 0, mark = mark,
         )
         Column(Modifier.width(CardDimens.RowEnd), horizontalAlignment = Alignment.End) {
-            if (look != null && look.heart) CoverHeart(look.workId, title)
+            if (look != null && look.heart) CoverHeart(look.workId, title, onPicture = false)
             Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterEnd) {
                 if (mark.onCover) CardMarkPill(mark, onPicture = false) else TagPill(tag)
             }

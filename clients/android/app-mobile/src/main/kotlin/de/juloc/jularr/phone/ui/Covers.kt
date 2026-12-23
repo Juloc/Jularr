@@ -90,9 +90,9 @@ internal fun TagPill(tag: AvailabilityTag, modifier: Modifier = Modifier) {
     )
 }
 
-/** A round heart in a 48 dp target whose top right corner is the cover's. */
+/** A round heart in a 48 dp target whose top right corner is the cover's; beside a cover it stands without its glass. */
 @Composable
-internal fun CoverHeart(workId: Long, title: String, modifier: Modifier = Modifier) {
+internal fun CoverHeart(workId: Long, title: String, modifier: Modifier = Modifier, onPicture: Boolean = true) {
     val covers = LocalCovers.current
     if (!covers.canRemember) return
     val on = covers.favourites[workId] == true
@@ -106,13 +106,21 @@ internal fun CoverHeart(workId: Long, title: String, modifier: Modifier = Modifi
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
-            Modifier.padding(top = 6.dp, end = 4.dp).size(30.dp).clip(CircleShape).background(CoverColors.Glass)
-                .border(1.dp, CoverColors.GlassEdge, CircleShape),
+            Modifier.padding(top = 6.dp, end = 4.dp).size(30.dp).then(
+                if (onPicture) Modifier.clip(CircleShape).background(CoverColors.Glass).border(1.dp, CoverColors.GlassEdge, CircleShape)
+                else Modifier,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (on) PhoneIcons.HeartFilled else PhoneIcons.Heart, contentDescription = null,
-                tint = if (on) CoverColors.Favourite else Color.White, modifier = Modifier.size(17.dp),
+                tint = when {
+                    on && !onPicture && Phone.colors.light -> CoverColors.FavouriteOnLight
+                    on -> CoverColors.Favourite
+                    onPicture -> Color.White
+                    else -> Phone.colors.muted
+                },
+                modifier = Modifier.size(if (onPicture) 17.dp else 21.dp),
             )
         }
     }
