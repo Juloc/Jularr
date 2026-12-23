@@ -37,7 +37,8 @@ struct PlayerView: View {
             TouchLayer(model: model, controls: $controlsShown, settling: $settling, close: { dismiss() })
             if shown { shade }
             let first = model.subtitles.text(atMs: model.positionMs)
-            let second = model.secondSubtitles.text(atMs: model.positionMs)
+            // On a phone held sideways two lines do not fit between the buttons and the slider.
+            let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
             if first != nil || second != nil {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
                     .frame(maxHeight: .infinity, alignment: .bottom)

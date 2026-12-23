@@ -108,8 +108,8 @@ extension Texts {
     }
 
     static var statsWatched: String { text("geschaut", "watched", key: "tv.settings_stats_watched") }
-    static var statsEpisodes: String { text("Folgen fertig", "episodes finished", key: "tv.settings_stats_episodes") }
-    static var statsFilms: String { text("Filme fertig", "films finished", key: "tv.settings_stats_films") }
+    static var statsEpisodes: String { text("Folgen gesehen", "episodes finished", key: "tv.settings_stats_episodes") }
+    static var statsFilms: String { text("Filme gesehen", "films finished", key: "tv.settings_stats_films") }
     static var mostWatched: String { text("Am meisten geschaut", "Most watched") }
 
     /// "7 h 20 min", or only the part there is.
