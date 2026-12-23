@@ -16,7 +16,7 @@
     <string name="mobile_tab_home">Start</string>
     <string name="mobile_tab_search">Suche</string>
     <string name="mobile_tab_library">Bibliothek</string>
-    <string name="mobile_tab_watchlist">Merkliste</string>
+    <string name="mobile_tab_watchlist">Favoriten</string>
     <string name="mobile_filter_all">Alle</string>
     <string name="mobile_filter_movies">Filme</string>
     <string name="mobile_filter_series">Serien</string>
@@ -39,8 +39,9 @@
     <string name="mobile_card_details">%1$s, Details</string>
     <string name="mobile_card_menu">Weitere Aktionen</string>
     <string name="mobile_play">Abspielen</string>
-    <string name="mobile_remember">Merken</string>
-    <string name="mobile_remembered">Gemerkt</string>
+    <string name="mobile_remember">Favorit</string>
+    <string name="mobile_menu_favorite_add">Zu Favoriten hinzufügen</string>
+    <string name="mobile_menu_favorite_remove">Aus Favoriten entfernen</string>
     <string name="mobile_resume">Weiterschauen</string>
     <string name="mobile_details">Details</string>
     <string name="mobile_menu_remove">Aus „Weiterschauen“ entfernen</string>
@@ -288,8 +289,8 @@
     <string name="mobile_updates_new">Neu</string>
     <string name="mobile_updates_server">Server</string>
     <string name="mobile_updates_version">Version</string>
-    <string name="mobile_watchlist_empty">Deine Merkliste ist leer</string>
-    <string name="mobile_watchlist_empty_hint">Tippe bei einem Titel auf Merken.</string>
+    <string name="mobile_watchlist_empty">Du hast noch keine Favoriten</string>
+    <string name="mobile_watchlist_empty_hint">Tippe bei einem Titel auf das Herz.</string>
     <string name="mobile_watchlist_here">Verfügbar</string>
     <string name="mobile_watchlist_missing">Fehlt</string>
     <string name="mobile_watchlist_requested">Angefragt</string>

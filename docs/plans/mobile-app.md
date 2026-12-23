@@ -2,6 +2,8 @@
 
 Native app for phones in `clients/android/app-mobile`, with the look of the Android TV app. The owner approved pictures of every page and
 state on 2026-12-22. First version: connect and pair, several accounts, home, library, watchlist, search, details, person, player, settings.
+The watchlist is called Favorites here, as on the web (same list, route `/watchlist`): tab "Favorites", button "Favorite" with an
+outlined heart, filled once kept.
 Not in it: reading, music, games, admin pages, offline downloads. The old web shell stays in the repository but no page leads to it.
 
 ## Structure

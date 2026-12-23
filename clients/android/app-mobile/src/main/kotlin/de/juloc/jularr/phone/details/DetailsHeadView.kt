@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,8 +153,8 @@ private fun SmallButtons(
         }
         if (state.canRemember) {
             Chip(
-                phoneString(if (remembered) R.string.mobile_remembered else R.string.mobile_remember), callbacks.onRemember,
-                icon = if (remembered) PhoneIcons.Check else PhoneIcons.Watchlist,
+                phoneString(R.string.mobile_remember), callbacks.onRemember, Modifier.semantics { selected = remembered },
+                icon = if (remembered) PhoneIcons.HeartFilled else PhoneIcons.Heart,
             )
         }
         val locale = requestLocale(state.locales, state.chosenLocale, state.languages)

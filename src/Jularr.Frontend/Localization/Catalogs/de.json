@@ -20148,8 +20148,8 @@
    "Bibliothek"
   ],
   "mobile.tab_watchlist": [
-   "Watchlist",
-   "Merkliste"
+   "Favorites",
+   "Favoriten"
   ],
   "mobile.filter_all": [
    "All",
@@ -20240,12 +20240,16 @@
    "Abspielen"
   ],
   "mobile.remember": [
-   "Remember",
-   "Merken"
+   "Favorite",
+   "Favorit"
   ],
-  "mobile.remembered": [
-   "Remembered",
-   "Gemerkt"
+  "mobile.menu_favorite_add": [
+   "Add to favorites",
+   "Zu Favoriten hinzufügen"
+  ],
+  "mobile.menu_favorite_remove": [
+   "Remove from favorites",
+   "Aus Favoriten entfernen"
   ],
   "mobile.resume": [
    "Continue watching",
@@ -21244,12 +21248,12 @@
    "Version"
   ],
   "mobile.watchlist_empty": [
-   "Nothing on the list yet",
-   "Deine Merkliste ist leer"
+   "You have no favorites yet",
+   "Du hast noch keine Favoriten"
   ],
   "mobile.watchlist_empty_hint": [
-   "Tap Remember on a title.",
-   "Tippe bei einem Titel auf Merken."
+   "Tap the heart on a title.",
+   "Tippe bei einem Titel auf das Herz."
   ],
   "mobile.watchlist_here": [
    "Here",

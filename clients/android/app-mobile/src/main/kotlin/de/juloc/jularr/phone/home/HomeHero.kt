@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -159,9 +160,9 @@ private fun HeroPage(card: HomeCard, remembered: Boolean?, canRemember: Boolean,
                 }
                 if (canRemember) {
                     SoftButton(
-                        phoneString(if (remembered == true) R.string.mobile_remembered else R.string.mobile_remember),
-                        { callbacks.onRemember(card) }, Modifier.weight(1f),
-                        if (remembered == true) PhoneIcons.Check else PhoneIcons.Watchlist,
+                        phoneString(R.string.mobile_remember), { callbacks.onRemember(card) },
+                        Modifier.weight(1f).semantics { selected = remembered == true },
+                        if (remembered == true) PhoneIcons.HeartFilled else PhoneIcons.Heart,
                     )
                 }
             }
