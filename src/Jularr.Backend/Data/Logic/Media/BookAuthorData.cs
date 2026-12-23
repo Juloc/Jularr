@@ -58,6 +58,24 @@ namespace Jularr.Backend.Data.Logic.Media
         public long ProposalId { get; } = proposalId;
     }
 
+    // A request for a proposed title, as the account that acts.
+    internal sealed class BookAuthorRequestData(long profileId, long proposalId, long accountId, bool isOwner) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.ProposalId))]
+        public long ProposalId { get; } = proposalId;
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.Id))]
+        public long AccountId { get; } = accountId;
+
+        public bool IsOwner { get; } = isOwner;
+    }
+
+    // The profile's language, and the book the proposed title stands for, if there is one.
+    internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId);
+
     internal sealed class BookAuthorProposalListData(long[] proposalIds) : BaseData
     {
         [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.ProposalIds))]

@@ -13,8 +13,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class AcquisitionRequestCreationData : BaseData
     {
         public AcquisitionRequestCreationData(long workId, long requestedByProfileId, long requestedByAccountId, long uiLocaleId, long? gamePlatformId, long? acquisitionProfileId, bool isOwner,
-            bool isEbookWanted = true, bool isAudiobookWanted = false)
+            bool isEbookWanted = true, bool isAudiobookWanted = false, string? contentLanguage = null)
         {
+            ContentLanguage = contentLanguage;
             IsEbookWanted = isEbookWanted;
             IsAudiobookWanted = isAudiobookWanted;
             WorkId = workId;
@@ -48,6 +49,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The session's role: a device paired to the Owner requests like a normal user.
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsOwner))]
         public bool IsOwner { get; }
+
+        // The language to search in, where the title is known to be in one; else the requester's.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.SearchLanguage), false)]
+        public string? ContentLanguage { get; }
 
         // A book is asked for as e-book, audiobook or both; everything else is what e-book stands for.
         [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsEbookWanted))]

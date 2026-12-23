@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Integrations.Data.Dnb;
 using Jularr.Integrations.Logic.Dnb;
 
@@ -38,25 +40,163 @@ namespace Jularr.Backend.Logic.Media
                                 AND replace(isbn."Value", '-', '') = ANY({entry}."Isbns")
                         )
                         OR (
-                            regexp_replace(btrim(regexp_replace(regexp_replace(lower(work."CanonicalTitle"), '\([^)]*\)|\[[^]]*\]', ' ', 'g'), '[^[:alnum:]]+', ' ', 'g')),
-                                '^(der|die|das|ein|eine|the|a|an) (?=.)', '') = {entry}."TitleKey"
+                            {Titled("work", entry)}
                             AND (edition."EditionFormatId" IS NOT DISTINCT FROM 5) = ({entry}."EditionFormatId" = 5)
-                            AND EXISTS (
-                                SELECT
-                                    1
-                                FROM
-                                    "WorkPeople" AS credit
-                                    JOIN "People" AS person ON person."Id" = credit."PersonId"
-                                WHERE
-                                    credit."WorkId" = work."Id"
-                                    AND credit."PersonRoleId" = 7
-                                    AND (person."Id" = {author}."PersonId" OR lower(person."Name") = lower({author}."Name"))
-                            )
+                            AND {WrittenBy("work", author)}
                         )
                     )
                     AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = work."Id" AND visible."ProfileId" = {profile} AND NOT visible."IsHidden")
             )
             """;
+
+        // A title as DnbTitles.Key writes it: without additions in brackets, "- Roman", punctuation and the leading article.
+        private static string TitleKey(string title) =>
+            $"""
+            regexp_replace(btrim(regexp_replace(regexp_replace(regexp_replace(lower({title}), '\([^)]*\)|\[[^]]*\]', ' ', 'g'),
+                '(\s+[-–—]|\s*:)\s+((kein|ein)\s+)?(psycho-?)?(thriller|roman|kriminalroman|krimi)\s*$', ''), '[^[:alnum:]]+', ' ', 'g')),
+                '^(der|die|das|ein|eine|the|a|an) (?=.)', '')
+            """;
+
+        // One of the work's titles (its own, an edition's, a localized one) is the proposed one.
+        private static string Titled(string work, string entry) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    (
+                        SELECT {work}."CanonicalTitle" AS "Title"
+                        UNION ALL
+                        SELECT other."Title" FROM "WorkEditions" AS other WHERE other."WorkId" = {work}."Id" AND other."Title" IS NOT NULL
+                        UNION ALL
+                        SELECT localized."Title" FROM "WorkTitles" AS localized WHERE localized."WorkId" = {work}."Id"
+                    ) AS named
+                WHERE
+                    {TitleKey("named.\"Title\"")} = {entry}."TitleKey"
+            )
+            """;
+
+        private static string WrittenBy(string work, string author) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "WorkPeople" AS credit
+                    JOIN "People" AS person ON person."Id" = credit."PersonId"
+                WHERE
+                    credit."WorkId" = {work}."Id"
+                    AND credit."PersonRoleId" = 7
+                    AND (person."Id" = {author}."PersonId" OR lower(person."Name") = lower({author}."Name"))
+            )
+            """;
+
+        // The plain book a proposed title stands for: it holds one of the ISBNs, or is the author's book of this title.
+        private static string SameBook(string work, string author, string entry) =>
+            $"""
+            {work}."MediaTypeId" = 3
+            AND {work}."MediaSubtypeId" IS NULL
+            AND (
+                EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        "WorkEditions" AS printed
+                        JOIN "WorkEditionExternalIdentities" AS isbn ON isbn."WorkEditionId" = printed."Id" AND isbn."Namespace" = 'isbn'
+                    WHERE
+                        printed."WorkId" = {work}."Id"
+                        AND replace(isbn."Value", '-', '') = ANY({entry}."Isbns")
+                )
+                OR {Titled(work, entry)} AND {WrittenBy(work, author)}
+            )
+            """;
+
+        // Requests the audiobook of a proposed title of the profile: the book it stands for, made when the library has none, then the request with the profile's rights, limit
+        // and approval, searched in German. All or nothing. An audio play is asked for as the same kind: a request knows only "audiobook".
+        public static async Task<(AcquisitionRequestData Request, bool NewlyApproved)> RequestNewAudiobookAsync(this LogicContext ctx, BookAuthorRequestData data,
+            CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            // Asked twice at once, a title must not become two Works.
+            sql.Statement = "SELECT pg_advisory_xact_lock(hashtextextended('catalog-works:dnb', 0));";
+            await ctx.Sql.ExecuteScalarAsync(sql, ct);
+
+            const string proposal =
+                """
+                    "BookAuthorProposals" AS item
+                    JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                """;
+            sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    profile."UiLocaleId",
+                    (
+                        SELECT
+                            work."Id"
+                        FROM
+                            "Works" AS work
+                        WHERE
+                            {SameBook("work", "author", "entry")}
+                        ORDER BY
+                            EXISTS (SELECT 1 FROM "MediaAssets" AS asset WHERE asset."WorkId" = work."Id") DESC,
+                            work."Id"
+                        LIMIT 1
+                    ) AS "WorkId"
+                FROM
+                    {proposal}
+                    JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
+                WHERE
+                    item."Id" = @ProposalId
+                    AND item."ProfileId" = @ProfileId
+                    AND item."DismissedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            var title = await ctx.ReadSql.ReadOptionalAsync<BookAuthorTitleData>(sql, ct) ?? throw new KeyNotFoundException("The audiobook was not found.");
+            var workId = title.WorkId;
+            if (workId is null)
+            {
+                sql = new SqlStatement();
+                sql.Statement =
+                    $"""
+                    WITH source AS (
+                        SELECT
+                            entry."Title",
+                            left(entry."FirstReleaseDate", 4)::int AS "Year",
+                            author."Name",
+                            COALESCE(author."PersonId", (SELECT min(known."Id") FROM "People" AS known WHERE lower(known."Name") = lower(author."Name"))) AS "PersonId"
+                        FROM
+                            {proposal}
+                        WHERE
+                            item."Id" = @ProposalId
+                    ), added AS (
+                        INSERT INTO "People" ("Name") SELECT source."Name" FROM source WHERE source."PersonId" IS NULL RETURNING "Id"
+                    ), created AS (
+                        INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle", "ReleaseYear") SELECT 3, source."Title", source."Year" FROM source RETURNING "Id"
+                    )
+                    INSERT INTO
+                        "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position")
+                    SELECT
+                        created."Id",
+                        COALESCE(source."PersonId", added."Id"),
+                        7,
+                        1
+                    FROM
+                        created
+                        CROSS JOIN source
+                        LEFT JOIN added ON TRUE
+                    RETURNING
+                        "WorkId" AS "Id";
+                    """;
+                sql.Parameters.Add(data);
+                workId = (await ctx.ReadRequiredAsync<WorkIdData>(sql, ct)).Id;
+            }
+
+            await ctx.RequireWorkNotExcludedAsync(workId.Value, ct);
+            return await ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId.Value, data.ProfileId, data.AccountId, title.UiLocaleId, null, null, data.IsOwner,
+                isEbookWanted: false, isAudiobookWanted: true, contentLanguage: "de"), ct);
+        }
 
         // The author of the same name in the library, where there is exactly one.
         private const string LibraryPerson =

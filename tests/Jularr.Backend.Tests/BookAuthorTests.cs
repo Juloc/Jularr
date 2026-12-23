@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Dnb;
@@ -170,6 +172,106 @@ namespace Jularr.Backend.Tests
 
             using var follow = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/author-follows/999999999", new SaveAuthorFollowDataV1());
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, follow.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Request_MakesOneBook_AndOneGermanAudiobookRequest()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Noah (Ungekürzte Lesung)", Month(0));
+            dnb.Add("Noah (Das Hörspiel)", Month(0));
+            await using var host = await CreateHostAsync(storage.Path, dnb);
+            var proposed = await ProposeAsync(host);
+            var reading = proposed.Single(item => item.Kind == EditionFormat.Audiobook);
+            var play = proposed.Single(item => item.Kind == EditionFormat.AudioPlay);
+
+            var first = await RequestAsync(host, reading.Id);
+            Assert.AreEqual(first, await RequestAsync(host, reading.Id));
+            Assert.AreEqual(first, await RequestAsync(host, play.Id));
+            Assert.AreEqual("false|true|de|101|41", await host.ScalarAsync("""
+                SELECT "IsEbookWanted"::text || '|' || "IsAudiobookWanted" || '|' || "ContentLanguage" || '|' || "RequestedByProfileId" || '|' || "RequestedByAccountId" FROM "AcquisitionRequests"
+                """));
+            Assert.AreEqual($"3|Noah|{DateTime.UtcNow.Year}|Sebastian Fitzek", await host.ScalarAsync("""
+                SELECT string_agg(work."MediaTypeId" || '|' || work."CanonicalTitle" || '|' || work."ReleaseYear" || '|' || creator."Creator", ',')
+                FROM "Works" AS work JOIN "WorkCreators" AS creator ON creator."WorkId" = work."Id"
+                """));
+
+            // The search gets the author, the plain title and German.
+            var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;
+            await using var sql = new SqlContext(host.Fixture.Database);
+            await sql.BeginAsync(SqlAccessMode.ReadOnly);
+            var target = await new LogicContext(sql).ReadWantedTargetAsync(wantedId, default);
+            Assert.AreEqual(("Noah", "Sebastian Fitzek", "de"), (target.CanonicalTitle, target.Author, target.RequestedLocales.Single()));
+        }
+
+        [TestMethod]
+        public async Task Request_OfABookTheLibraryHas_MakesNoSecondWork()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Die Therapie", Month(0));
+            dnb.Add("Splitter", Month(0), isbn: "9783785782361");
+            await using var host = await CreateHostAsync(storage.Path, dnb);
+            var proposed = (await ProposeAsync(host)).ToDictionary(item => item.Title, item => item.Id);
+            // One e-book by its title, with the genre it carries, and one by its ISBN under another title.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "People" ("Id", "Name") OVERRIDING SYSTEM VALUE VALUES (900, 'Sebastian Fitzek');
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") OVERRIDING SYSTEM VALUE VALUES (900, 3, 'Die Therapie: Psychothriller'), (901, 3, 'Splinter');
+                INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position") VALUES (900, 900, 7, 1);
+                INSERT INTO "WorkEditions" ("Id", "WorkId") OVERRIDING SYSTEM VALUE VALUES (901, 901);
+                INSERT INTO "WorkEditionExternalIdentities" ("WorkEditionId", "Namespace", "Value") VALUES (901, 'isbn', '978-3-7857-8236-1');
+                """);
+
+            await RequestAsync(host, proposed["Die Therapie"]);
+            await RequestAsync(host, proposed["Splitter"]);
+            Assert.AreEqual("900,901", await host.ScalarAsync("""SELECT string_agg("WorkId"::text, ',' ORDER BY "WorkId") FROM "AcquisitionRequests" """));
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"Works\""));
+        }
+
+        [TestMethod]
+        public async Task Request_WithoutTheRight_LeavesNothing()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Noah", Month(0));
+            dnb.Add("Splitter", Month(0));
+            await using var host = await CreateHostAsync(storage.Path, dnb);
+            var proposed = (await ProposeAsync(host)).ToDictionary(item => item.Title, item => item.Id);
+            // A user now, whose requests wait, one in the period.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "Accounts" SET "AccountRoleTypeId" = 2 WHERE "Id" = 41;
+                UPDATE "RequestRules" SET "IsAutomaticApproval" = FALSE, "RequestLimit" = 1 WHERE "IsDefault";
+                """);
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            await RequestAsync(host, proposed["Noah"]);
+            using var over = await host.SendAsync(HttpMethod.Post, $"{New}/{proposed["Splitter"]}/request");
+            Assert.AreEqual(HttpStatusCode.BadRequest, over.StatusCode);
+            StringAssert.Contains(await over.Content.ReadAsStringAsync(), "request_limit");
+
+            await host.Fixture.RunSqlAsync("""INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked") VALUES (101, 3, TRUE)""");
+            using var blocked = await host.SendAsync(HttpMethod.Post, $"{New}/{proposed["Splitter"]}/request");
+            Assert.AreEqual(HttpStatusCode.NotFound, blocked.StatusCode);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = FALSE WHERE \"Key\" = 'Requests'");
+            using var off = await host.SendAsync(HttpMethod.Post, $"{New}/{proposed["Splitter"]}/request");
+            Assert.AreEqual(HttpStatusCode.Forbidden, off.StatusCode);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Works\""));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+        }
+
+        private static async Task<NewAudiobookV1[]> ProposeAsync(Host host)
+        {
+            await FollowAsync(host);
+            await host.Fixture.RunSqlAsync("""UPDATE "BookAuthorFollows" SET "FollowedAt" = now() - interval '60 days'""");
+            await MusicArtistTests.RunAsync(host);
+            return [.. (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items];
+        }
+
+        private static async Task<long> RequestAsync(Host host, long proposalId)
+        {
+            using var requested = await host.SendAsync(HttpMethod.Post, $"{New}/{proposalId}/request");
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            return (await requested.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
         }
 
         // "yyyy-MM", this month or one ahead.

@@ -114,7 +114,7 @@ As built (data and API, no page; module `Library`; per profile). Following propo
 
 ## Following a book author
 
-As built (data and API, no page; module `Library`; per profile). Following only proposes: nothing is requested, and `loadsAtOnce` is only stored.
+As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed title can be requested. `loadsAtOnce` is only stored.
 
 - The source is the catalog of the Deutsche Nationalbibliothek (`services.dnb.de/sru/dnb`, no key, one request a second). A person is known by the GND id. Read are all records of the author (`aunidref`, at most ten pages of a hundred), of them the spoken word (336 `spw`) in German. The catalog's own language filter is not used: it leaves older audiobooks out, and their reissues would look new.
 - One title is one entry across CDs, downloads and reissues: without article, additions in brackets, "X liest Y," and "- Kein Thriller". An audio play is an entry of its own. Its date is the earliest of its records: the month of the imprint or the announced month, else the year.
@@ -123,7 +123,10 @@ As built (data and API, no page; module `Library`; per profile). Following only 
 - The job `musicArtists` reads an author just followed first, then each followed one once a day, three per run, and proposes, once per profile and title: a title of a month from the month of following on, when that month begins; a title of a year alone (most new downloads) when that year has begun, is not before the year of following and the title appeared after following. What the first full read of an author found counts as there before. A failure keeps what was stored.
 - `GET /api/v1/audiobooks/new-audiobooks?page=&pageSize=`: newest first: `id`, `authorId`, `authorName`, `title`, `kind` (edition format 3 audiobook, 5 audio play), `narrators`, `firstReleaseDate`, `isbns`, `proposedAt`, `isInLibrary` (an audio file of one of the ISBNs, or of a book of the author with this title, read or played alike). `DELETE /new-audiobooks/{id}` puts one away.
 - One notice per profile and run at base's bell, without titles the library has, to the account that followed.
-- Later: requesting a proposed title, Open Library for other languages, a page.
+- `POST /api/v1/audiobooks/new-audiobooks/{id}/request` (`profile.requests.update`, modules `Library` and `Requests`): only the profile's own proposal that is not put away. An ordinary request for the audiobook alone, in the profile's language, searched in German (author and title), with its limit and approval; a refusal leaves nothing behind. Answers `id` of the request; asked again it is the same one.
+- The book is a plain book the library already has (one of the ISBNs, or a title of the author's, its own, an edition's or a localized one), else a new one with title, year and author. Never a second Work beside the e-book.
+- An audio play is requested as the same kind, a request knows no audio play: a release that says audio play waits for a person, one of a reading can be taken by itself. Open.
+- Later: Open Library for other languages, a page.
 
 ## Slices
 
