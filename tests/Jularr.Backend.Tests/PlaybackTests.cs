@@ -772,6 +772,8 @@ namespace Jularr.Backend.Tests
             var token = cast.Url["/api/v1/cast/".Length..^"/playlist.m3u8".Length];
             using var forged = await anonymous.GetAsync("/api/v1/cast/" + token[..^3] + "AAA/playlist.m3u8");
             Assert.AreEqual(HttpStatusCode.NotFound, forged.StatusCode);
+            using var original = await anonymous.GetAsync("/api/v1/cast/" + token + "/stream");
+            Assert.AreEqual(HttpStatusCode.NotFound, original.StatusCode);
 
             // A deferred commit failure must leave the stream and its cache available.
             await host.Fixture.RunSqlAsync(
@@ -803,6 +805,52 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, gone.StatusCode);
             using var castGone = await anonymous.GetAsync(cast.Url);
             Assert.AreEqual(HttpStatusCode.NotFound, castGone.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task CastStream_DirectSession_SignedAddressServesRangesUntilTheSessionEnds()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false);
+            var plan = await StartAsync(host, assetId);
+            Assert.AreEqual(PlaybackModeType.DirectPlay, plan.PlaybackModeTypeId);
+            var address = "/api/v1/playback/sessions/" + plan.PlaybackSessionId + "/cast";
+            using var castAddress = await host.SendAsync(HttpMethod.Get, address);
+            Assert.AreEqual(HttpStatusCode.OK, castAddress.StatusCode, await castAddress.Content.ReadAsStringAsync());
+            var url = (await castAddress.Content.ReadFromJsonAsync<PlaybackCastV1>())!.Url;
+            StringAssert.StartsWith(url, "/api/v1/cast/");
+            StringAssert.EndsWith(url, "/stream");
+
+            // The player sends neither cookie nor Authorization header.
+            using var anonymous = ((TestServer)host.Services.GetRequiredService<IServer>()).CreateClient();
+            using var range = new HttpRequestMessage(HttpMethod.Get, url);
+            range.Headers.Range = new RangeHeaderValue(2, 5);
+            using var partial = await anonymous.SendAsync(range);
+            Assert.AreEqual(HttpStatusCode.PartialContent, partial.StatusCode);
+            Assert.AreEqual("lmno", await partial.Content.ReadAsStringAsync());
+            Assert.AreEqual("video/mp4", partial.Content.Headers.ContentType!.MediaType);
+            Assert.AreEqual("*", partial.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            using var head = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, url));
+            Assert.AreEqual(HttpStatusCode.OK, head.StatusCode);
+            var token = url["/api/v1/cast/".Length..^"/stream".Length];
+            using var forged = await anonymous.GetAsync("/api/v1/cast/" + token[..^3] + "AAA/stream");
+            Assert.AreEqual(HttpStatusCode.NotFound, forged.StatusCode);
+
+            // Another profile's session hands out no address, and its token reads nothing of a session that is not that profile's.
+            var other = await StartAsync(host, assetId);
+            await host.Fixture.RunSqlAsync("BEGIN; INSERT INTO \"Profiles\" (\"Id\", \"OwnerAccountId\", \"DisplayName\", \"UiLocaleId\") SELECT 900, 41, 'Other', \"UiLocaleId\" FROM \"Profiles\" LIMIT 1; "
+                + "INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (41, 900); COMMIT;");
+            await host.Fixture.RunSqlAsync("UPDATE \"PlaybackSessions\" SET \"ProfileId\" = 900 WHERE \"PublicId\" = '" + other.PlaybackSessionId + "'");
+            using var foreign = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/sessions/" + other.PlaybackSessionId + "/cast");
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+
+            using var ended = await host.SendAsync(HttpMethod.Put, "/api/v1/playback/sessions/" + plan.PlaybackSessionId, new UpdatePlaybackDataV1(1_000, 60_000, true, false));
+            Assert.AreEqual(HttpStatusCode.OK, ended.StatusCode, await ended.Content.ReadAsStringAsync());
+            using var gone = await anonymous.GetAsync(url);
+            Assert.AreEqual(HttpStatusCode.NotFound, gone.StatusCode);
+            using var noAddress = await host.SendAsync(HttpMethod.Get, address);
+            Assert.AreEqual(HttpStatusCode.NotFound, noAddress.StatusCode);
         }
 
         [TestMethod]
@@ -964,9 +1012,13 @@ namespace Jularr.Backend.Tests
             var font = Path.Combine(media.Path, "Lettering.ttf");
             byte[] fontBytes = [0, 1, 0, 0, 7, 7, 7, 7];
             File.WriteAllBytes(font, fontBytes);
+            var second = Path.Combine(media.Path, "Signs.otf");
+            byte[] secondBytes = [(byte)'O', (byte)'T', (byte)'T', (byte)'O', 9, 9];
+            File.WriteAllBytes(second, secondBytes);
             var mkv = Path.Combine(media.Path, "clip.mkv");
             using (var generate = System.Diagnostics.Process.Start(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-c:v", "mpeg4",
-                "-attach", font, "-metadata:s:t:0", "mimetype=application/x-truetype-font", mkv]))
+                "-attach", font, "-attach", second, "-metadata:s:t:0", "mimetype=application/x-truetype-font",
+                "-metadata:s:t:1", "mimetype=application/vnd.ms-opentype", mkv]))
             {
                 await generate.WaitForExitAsync();
                 Assert.AreEqual(0, generate.ExitCode);
@@ -985,8 +1037,10 @@ namespace Jularr.Backend.Tests
             using var listed = await host.SendAsync(HttpMethod.Get, route);
             Assert.AreEqual(HttpStatusCode.OK, listed.StatusCode, await listed.Content.ReadAsStringAsync());
             var fonts = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!;
-            Assert.AreEqual(1, fonts.Count);
+            Assert.AreEqual(2, fonts.Count);
             Assert.AreEqual("Lettering.ttf", fonts[0].Name);
+            Assert.AreEqual("Signs.otf", fonts[1].Name);
+            CollectionAssert.AreEqual(secondBytes, await (await host.SendAsync(HttpMethod.Get, route + "/" + fonts[1].Key)).Content.ReadAsByteArrayAsync());
             Assert.AreEqual((fonts[0].Key, (long)fontBytes.Length), (fonts[0].Index, fonts[0].SizeBytes));
             using var bytes = await host.SendAsync(HttpMethod.Get, route + "/" + fonts[0].Key);
             Assert.AreEqual(HttpStatusCode.OK, bytes.StatusCode);
@@ -994,7 +1048,7 @@ namespace Jularr.Backend.Tests
 
             // The second ask reads the cache, and a number the file does not have is no font.
             using var again = await host.SendAsync(HttpMethod.Get, route);
-            Assert.AreEqual(1, (await again.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!.Count);
+            Assert.AreEqual(2, (await again.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!.Count);
             using var other = await host.SendAsync(HttpMethod.Get, route + "/99");
             Assert.AreEqual(HttpStatusCode.NotFound, other.StatusCode);
         }

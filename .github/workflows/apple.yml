@@ -1,0 +1,107 @@
+name: Apple
+
+on:
+  workflow_dispatch:
+
+  pull_request:
+    paths:
+      - "clients/apple/**"
+      - ".github/workflows/apple.yml"
+  push:
+    branches:
+      - "apple/**"
+    paths:
+      - "clients/apple/**"
+      - ".github/workflows/apple.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # One job on one Mac: GitHub rarely hands out two at once.
+  pictures:
+    runs-on: macos-26
+    timeout-minutes: 70
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build app and tests
+        id: build
+        run: |
+          xcodebuild -version
+          xcodebuild build-for-testing -quiet \
+            -project clients/apple/Jularr.xcodeproj -scheme Jularr \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath derived ARCHS=arm64
+          cat > "$RUNNER_TEMP/test.sh" <<'SH'
+          # test.sh <device> <name> [xcodebuild arguments]
+          set -euo pipefail
+          export DEVICE="$1" NAME="$2"
+          shift 2
+          # A runner now and then starts without any simulator; then the device is made here.
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, sys
+          devices = json.load(sys.stdin)["devices"].get("com.apple.CoreSimulator.SimRuntime.iOS-26-5", [])
+          print(next((d["udid"] for d in devices if d["name"] == os.environ["DEVICE"]), ""))')
+          [ -n "$udid" ] || udid=$(xcrun simctl create "$DEVICE" "$DEVICE" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          xcodebuild test-without-building \
+            -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 600 \
+            -resultBundlePath "result-$NAME.xcresult" "$@"
+          SH
+
+      - name: Test and take pictures on the iPhone
+        timeout-minutes: 35
+        run: bash "$RUNNER_TEMP/test.sh" "iPhone 17" iphone
+
+      # Also when the iPhone failed. The unit tests run once, on the phone.
+      - name: Test and take pictures on the iPad
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 35
+        run: |
+          xcrun simctl shutdown all
+          bash "$RUNNER_TEMP/test.sh" "iPad Pro 11-inch (M5)" ipad -only-testing:JularrUITests
+
+      - name: Export pictures
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, re, shutil, subprocess
+          os.makedirs("pictures", exist_ok=True)
+          for device in ("iphone", "ipad"):
+              if not os.path.isdir(f"result-{device}.xcresult"):
+                  continue
+              out = f"attachments-{device}"
+              subprocess.run(["xcrun", "xcresulttool", "export", "attachments",
+                              "--path", f"result-{device}.xcresult", "--output-path", out], check=True)
+              for test in json.load(open(f"{out}/manifest.json")):
+                  for item in test.get("attachments", []):
+                      name = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", item["suggestedHumanReadableName"])
+                      if name.startswith(("iphone-", "ipad-")) and name.endswith(".png"):
+                          shutil.copy(os.path.join(out, item["exportedFileName"]), os.path.join("pictures", name))
+          # Landscape screenshots come in the screen's portrait frame; turn them upright.
+          for name in os.listdir("pictures"):
+              if not (name.startswith("ipad-") or "-player-" in name):
+                  continue
+              path = os.path.join("pictures", name)
+              with open(path, "rb") as png:
+                  head = png.read(24)
+              if int.from_bytes(head[20:24], "big") > int.from_bytes(head[16:20], "big"):
+                  subprocess.run(["sips", "-r", "270", path], check=True, capture_output=True)
+          print(sorted(os.listdir("pictures")))
+          PY
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: pictures

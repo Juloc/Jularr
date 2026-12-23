@@ -485,7 +485,7 @@ namespace Jularr.Backend.Data.User.Playback.V1
         }
     }
 
-    // The address a cast device plays this session from: HLS only, signed, ending with the session.
+    // The address a cast device plays this session from: the HLS playlist of a conversion or the file of a direct session, signed, ending with the session.
     public sealed class PlaybackCastV1 : BaseResponse
     {
         public PlaybackCastV1(string url)
@@ -535,6 +535,21 @@ namespace Jularr.Backend.Data.User.Playback.V1
 
         [JsonIgnore]
         public string ContentType => "application/vnd.apple.mpegurl";
+    }
+
+    public sealed class CastStreamV1 : BaseResponse, IFileOutput, ICrossOriginOutput
+    {
+        public CastStreamV1(Stream content, string contentType)
+        {
+            Content = content;
+            ContentType = contentType;
+        }
+
+        [JsonIgnore]
+        public Stream Content { get; }
+
+        [JsonIgnore]
+        public string ContentType { get; }
     }
 
     public sealed class CastSubtitleParametersV1 : BaseParameters

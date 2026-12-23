@@ -293,6 +293,29 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     }
 
+    internal sealed class PlaybackSessionFileData : BaseData
+    {
+        public PlaybackSessionFileData(string relativePath, string rootRelativePath, long storageMountId, PlaybackModeType playbackModeTypeId)
+        {
+            RelativePath = relativePath;
+            RootRelativePath = rootRelativePath;
+            StorageMountId = storageMountId;
+            PlaybackModeTypeId = playbackModeTypeId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
+        public string RootRelativePath { get; }
+
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
+        public long StorageMountId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PlaybackModeTypeId))]
+        public PlaybackModeType PlaybackModeTypeId { get; }
+    }
+
     internal sealed class PlaybackUpdateData : BaseData
     {
         public PlaybackUpdateData(Guid playbackSessionId, long profileId, long positionMs, long? durationMs, bool isEnded, bool isCompleted, bool isStarted)

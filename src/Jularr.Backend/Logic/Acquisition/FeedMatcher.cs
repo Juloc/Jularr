@@ -20,7 +20,8 @@ namespace Jularr.Backend.Logic.Acquisition
                 ? new (string Namespace, string? Value)[] { ("tvdb", entry.TvdbId), ("tmdb_tv", entry.TmdbId), ("imdb", imdb) }
                 : [("tmdb_movie", entry.TmdbId), ("imdb", imdb)];
             var matched = new List<(FeedTargetData Target, bool ViaId)>();
-            foreach (var target in targets.Where(target => mediaTypes.Contains(target.MediaTypeId)))
+            // An audiobook release is in the audiobook category, and only an audiobook wish takes one.
+            foreach (var target in targets.Where(target => mediaTypes.Contains(target.MediaTypeId) && target.IsAudiobook == (entry.Category == NewznabItem.AudiobookCategory)))
             {
                 var compared = ids.Where(id => Digits(id.Value).Length > 0)
                     .Select(id => (id.Namespace, Id: Digits(id.Value), Known: Identity(target, id.Namespace))).Where(id => id.Known is not null).ToArray();
@@ -59,10 +60,10 @@ namespace Jularr.Backend.Logic.Acquisition
         // which their judges tell apart.
         internal static MediaType[] ReadMediaTypes(FeedEntry entry, ReleaseInfo parsed)
         {
-            // An audiobook release is no album; nothing wanted takes one yet.
+            // An audiobook release is no album.
             if (entry.Category == NewznabItem.AudiobookCategory)
             {
-                return [];
+                return [MediaType.Book];
             }
 
             switch (entry.Category / 1000)

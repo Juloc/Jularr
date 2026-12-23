@@ -37,6 +37,9 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
         ) {
             PlayerTitle(asset?.canonicalTitle.orEmpty(), unitLine(asset, name = true), onBack, Modifier.weight(1f))
             if (screen.panel == null) {
+                if (screen.hasTv) {
+                    RoundButton(PhoneIcons.Tv, phoneString(R.string.mobile_remote_play_on), { screen.tvSheet = true })
+                }
                 RoundButton(PlayerIcons.Lock, phoneString(R.string.mobile_player_lock), onClick = {
                     screen.locked = true
                     screen.lockTaps++
@@ -53,7 +56,7 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
 private fun BoxScope.BottomRows(binding: PlayerBinding) {
     val state = binding.state
     val screen = binding.screen
-    screen.scrubMs?.let { ScrubPreview(state, it, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 122.dp)) }
+    screen.scrubMs?.let { ScrubPreview(state.sheets, state.chapters, state.durationMs, it, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 122.dp)) }
     TimeRow(binding, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 84.dp))
     SeekBar(binding, 48.dp, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 47.dp))
     Row(

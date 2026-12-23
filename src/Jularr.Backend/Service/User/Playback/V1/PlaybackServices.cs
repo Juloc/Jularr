@@ -669,13 +669,25 @@ namespace Jularr.Backend.Service.User.Playback.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             // Only the owning profile's active session streams.
+            var file = await PlaybackSessionFiles.ReadAsync(Context, Parameters.PlaybackSessionId, Auth.ProfileId!.Value, CancellationToken);
+            var (content, contentType) = await PlaybackSessionFiles.OpenAsync(Context, _storage, file, CancellationToken);
+            return new PlaybackStreamV1(content, contentType);
+        }
+    }
+
+    // The file of a profile's running session, for the signed-in stream and the signed cast address alike.
+    internal static class PlaybackSessionFiles
+    {
+        public static Task<PlaybackSessionFileData> ReadAsync(LogicContext context, Guid playbackSessionId, long profileId, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
                     file."RelativePath",
                     root."RelativePath" AS "RootRelativePath",
-                    mount."Id" AS "StorageMountId"
+                    mount."Id" AS "StorageMountId",
+                    session."PlaybackModeTypeId"
                 FROM
                     "PlaybackSessions" AS session
                     JOIN "StoredFiles" AS file ON file."Id" = session."StoredFileId"
@@ -686,15 +698,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     AND session."ProfileId" = @ProfileId
                     AND session."EndedAt" IS NULL;
                 """;
-            sql.Parameters.Add(new PlaybackSessionLookupData(Parameters.PlaybackSessionId, Auth.ProfileId!.Value));
-            var stream = await Context.ReadSql.ReadRequiredAsync<PlaybackStreamData>(sql, CancellationToken);
-            var mount = await Context.ReadStorageMountAsync(stream.StorageMountId, CancellationToken);
-            await Context.EndReadAsync(CancellationToken);
+            sql.Parameters.Add(new PlaybackSessionLookupData(playbackSessionId, profileId));
+            return context.ReadSql.ReadRequiredAsync<PlaybackSessionFileData>(sql, ct);
+        }
 
-            // The HTTP adapter streams it with ranges.
-            var files = _storage.Open(mount);
-            var content = await files.OpenReadAsync(StoragePath.Combine(stream.RootRelativePath, stream.RelativePath), CancellationToken);
-            return new PlaybackStreamV1(content, LibraryFileTypes.GetStream(stream.RelativePath).ContentType);
+        // Ends the caller's read before the storage is touched. The HTTP adapter streams the file with ranges.
+        public static async Task<(Stream Content, string ContentType)> OpenAsync(LogicContext context, StorageAccess storage, PlaybackSessionFileData file, CancellationToken ct)
+        {
+            var mount = await context.ReadStorageMountAsync(file.StorageMountId, ct);
+            await context.EndReadAsync(ct);
+            var content = await storage.Open(mount).OpenReadAsync(StoragePath.Combine(file.RootRelativePath, file.RelativePath), ct);
+            return (content, LibraryFileTypes.GetStream(file.RelativePath).ContentType);
         }
     }
 

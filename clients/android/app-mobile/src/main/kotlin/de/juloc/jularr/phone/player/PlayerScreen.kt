@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import de.juloc.jularr.phone.remote.RemoteNotice
+import de.juloc.jularr.phone.remote.PlayerRemote
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneTheme
 import de.juloc.jularr.phone.ui.ThemeChoice
@@ -60,6 +62,7 @@ internal fun PlayerScreen(
         }
     }
     BackHandler(onBack = ::back)
+    PlayerRemote(binding)
 
     Box(Modifier.fillMaxSize().background(if (landscape || inPip) Color.Black else Phone.colors.background)) {
         Column(Modifier.fillMaxSize()) {
@@ -75,6 +78,9 @@ internal fun PlayerScreen(
             }
             if (!alone) PortraitPage(binding, Modifier.weight(1f).fillMaxWidth())
         }
-        if (!inPip) PanelHost(binding, landscape)
+        if (!inPip) {
+            PanelHost(binding, landscape)
+            RemoteNotice(controller.account.remote)
+        }
     }
 }
