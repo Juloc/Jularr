@@ -1,6 +1,6 @@
 using System.Net;
 using Jularr.Backend.Data.Common;
-using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Service.System.Media.V1;

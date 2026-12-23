@@ -10,7 +10,6 @@ using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Service.User.Playback.V1;
-using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.Extensions.Options;
 
