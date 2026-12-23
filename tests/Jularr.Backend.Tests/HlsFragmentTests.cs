@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Integrations.Logic.Media;
@@ -40,6 +42,198 @@ namespace Jularr.Backend.Tests
             Assert.IsNull(KeyframeSegments.Build(Times(0, 25_000, 35_000, 45_000, 55_000), duration), "gap of 25 seconds");
             Assert.IsNull(KeyframeSegments.Build(Times(0, 10_000), duration), "last segment too long");
         }
+
+        [TestMethod]
+        [DataRow(0)]
+        [DataRow(1)]
+        public async Task Fragments_BothBoxVersions_GiveTheVideoTrackAndItsDecodeTime(int version)
+        {
+            var track = await Fmp4Fragments.ReadVideoTrackAsync(new OneByteStream(Init((byte)version)), CancellationToken.None);
+
+            Assert.IsNotNull(track);
+            Assert.AreEqual(new Fmp4VideoTrack(2, 12_800), track);
+            var time = await Fmp4Fragments.ReadDecodeTimeAsync(new OneByteStream(Piece((byte)version, 133_120)), track, CancellationToken.None);
+            Assert.AreEqual(10.4, time);
+        }
+
+        [TestMethod]
+        public async Task Fragments_Copy_KeepsOnlyMoofAndMdatAndSizesAnOpenMdat()
+        {
+            var moof = Fragment(0, 0);
+            var mdat = Box("mdat", [1, 2, 3, 4, 5]);
+            var open = mdat.ToArray();
+            BinaryPrimitives.WriteUInt32BigEndian(open, 0);
+            byte[] large = [0, 0, 0, 1, .. "mdat"u8, 0, 0, 0, 0, 0, 0, 0, 18, 8, 9];
+
+            var output = new MemoryStream();
+            Assert.IsTrue(await Fmp4Fragments.CopyFragmentsAsync(new OneByteStream([.. Box("styp", new byte[8]), .. Box("sidx", new byte[24]), .. moof, .. large]), output, CancellationToken.None));
+            Assert.IsTrue(await Fmp4Fragments.CopyFragmentsAsync(new MemoryStream([.. moof, .. open]), output, CancellationToken.None));
+
+            byte[] expected = [.. moof, .. large, .. moof, .. mdat];
+            CollectionAssert.AreEqual(expected, output.ToArray());
+        }
+
+        [TestMethod]
+        public async Task Fragments_CutOffOrLyingSizes_GiveNullOrFalse()
+        {
+            var init = Init(0);
+            var track = new Fmp4VideoTrack(2, 12_800);
+            var piece = Piece(0, 0);
+            for (var length = 0; length < init.Length; length++)
+            {
+                Assert.IsNull(await Fmp4Fragments.ReadVideoTrackAsync(new MemoryStream(init[..length]), CancellationToken.None), "init cut at " + length);
+            }
+
+            for (var length = 0; length < piece.Length; length++)
+            {
+                var output = new MemoryStream();
+                Assert.IsFalse(await Fmp4Fragments.CopyFragmentsAsync(new MemoryStream(piece[..length]), output, CancellationToken.None), "piece cut at " + length);
+                Assert.AreEqual(0, output.Length);
+            }
+
+            byte[] huge = [0, 0, 0, 1, .. "moof"u8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF0];
+            byte[] tiny = [0, 0, 0, 4, .. "moof"u8];
+            foreach (var damaged in new[] { huge, tiny })
+            {
+                Assert.IsNull(await Fmp4Fragments.ReadDecodeTimeAsync(new MemoryStream(damaged), track, CancellationToken.None));
+                Assert.IsFalse(await Fmp4Fragments.CopyFragmentsAsync(new MemoryStream(damaged), new MemoryStream(), CancellationToken.None));
+            }
+
+            // Any single damaged byte may still read, but never throws.
+            for (var index = 0; index < init.Length; index++)
+            {
+                var damaged = init.ToArray();
+                damaged[index] = 0xFF;
+                await Fmp4Fragments.ReadVideoTrackAsync(new MemoryStream(damaged), CancellationToken.None);
+            }
+
+            for (var index = 0; index < piece.Length; index++)
+            {
+                var damaged = piece.ToArray();
+                damaged[index] = 0xFF;
+                await Fmp4Fragments.ReadDecodeTimeAsync(new MemoryStream(damaged), track, CancellationToken.None);
+                await Fmp4Fragments.CopyFragmentsAsync(new MemoryStream(damaged), new MemoryStream(), CancellationToken.None);
+            }
+        }
+
+        [TestMethod]
+        public async Task HlsPieces_RealFfmpeg_KeyframeTimesAndDecodeTimesAgree()
+        {
+            // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable; ffprobe stands beside it.
+            if (Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG") is not { Length: > 0 } ffmpeg)
+            {
+                Assert.Inconclusive("JULARR_TEST_FFMPEG is not configured.");
+                return;
+            }
+
+            var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
+            using var media = new LibraryTests.TemporaryDirectory();
+            var input = Path.Combine(media.Path, "clip.mkv");
+            await RunAsync(ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
+                "-t", "40", "-c:v", "libx264", "-g", "250", "-r", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", input);
+
+            // The index names the keyframes ffprobe finds by reading the whole file.
+            IReadOnlyList<TimeSpan>? keyframes;
+            await using (var stream = File.OpenRead(input))
+            {
+                keyframes = await MkvKeyframes.ReadAsync(stream, CancellationToken.None);
+            }
+
+            Assert.IsNotNull(keyframes);
+            var probed = (await RunAsync(ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0", input))
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(line => line.Split(','))
+                .Where(fields => fields.Length > 1 && fields[1].StartsWith('K'))
+                .Select(fields => double.Parse(fields[0], CultureInfo.InvariantCulture))
+                .ToList();
+            Assert.HasCount(probed.Count, keyframes);
+            for (var index = 0; index < probed.Count; index++)
+            {
+                Assert.AreEqual(probed[index], keyframes[index].TotalSeconds, 0.005);
+            }
+
+            // Pieces from the start, and again entered at the second keyframe as after a seek.
+            foreach (var from in new[] { TimeSpan.Zero, keyframes[1] })
+            {
+                using var output = new LibraryTests.TemporaryDirectory();
+                var seconds = from.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+                await RunAsync(ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-ss", seconds, "-i", input, "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy", "-c:a", "copy",
+                    "-output_ts_offset", seconds, "-f", "hls", "-hls_time", "0.001", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4",
+                    "-hls_segment_options", "movflags=+frag_discont", "-hls_list_size", "0", "-hls_flags", "temp_file",
+                    "-hls_segment_filename", Path.Combine(output.Path, "piece%d.m4s"), Path.Combine(output.Path, "ffmpeg.m3u8"));
+
+                Fmp4VideoTrack? track;
+                await using (var init = File.OpenRead(Path.Combine(output.Path, "init.mp4")))
+                {
+                    track = await Fmp4Fragments.ReadVideoTrackAsync(init, CancellationToken.None);
+                }
+
+                Assert.IsNotNull(track);
+                var pieces = Directory.GetFiles(output.Path, "piece*.m4s");
+                Assert.IsTrue(pieces.Length >= keyframes.Count(time => time >= from), "a piece per keyframe");
+                foreach (var path in pieces)
+                {
+                    await using var piece = File.OpenRead(path);
+                    var time = await Fmp4Fragments.ReadDecodeTimeAsync(piece, track, CancellationToken.None);
+                    Assert.IsNotNull(time, path);
+                    Assert.IsTrue(keyframes.Any(keyframe => Math.Abs(keyframe.TotalSeconds - time.Value) <= 0.3), $"{Path.GetFileName(path)} begins at {time} after seeking to {seconds}");
+                    Assert.IsTrue(await Fmp4Fragments.CopyFragmentsAsync(piece, Stream.Null, CancellationToken.None), path);
+                }
+            }
+        }
+
+        private static async Task<string> RunAsync(string executable, params string[] arguments)
+        {
+            var start = new ProcessStartInfo(executable) { RedirectStandardOutput = true, UseShellExecute = false };
+            foreach (var argument in arguments)
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var process = Process.Start(start)!;
+            var output = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.AreEqual(0, process.ExitCode, executable);
+            return output;
+        }
+
+        private static byte[] Box(string type, params byte[][] parts)
+        {
+            var content = parts.SelectMany(part => part).ToArray();
+            var header = new byte[8];
+            BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(content.Length + 8));
+            Encoding.ASCII.GetBytes(type, header.AsSpan(4));
+            return [.. header, .. content];
+        }
+
+        private static byte[] Word(uint value)
+        {
+            var bytes = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+            return bytes;
+        }
+
+        // Version and flags, the two times (32 or 64 bits each), then the number.
+        private static byte[] Timed(string type, byte version, uint number) => Box(type, [version, 0, 0, 0], new byte[version == 1 ? 16 : 8], Word(number), new byte[8]);
+
+        // An audio track in front of the video track.
+        private static byte[] Init(byte version)
+        {
+            byte[] Track(uint id, uint timescale, string handler) => Box("trak", Timed("tkhd", version, id),
+                Box("mdia", Timed("mdhd", version, timescale), Box("hdlr", new byte[8], Encoding.ASCII.GetBytes(handler), new byte[13])));
+
+            return [.. Box("ftyp", new byte[12]), .. Box("moov", Box("mvhd", new byte[100]), Track(1, 48_000, "soun"), Track(2, 12_800, "vide"))];
+        }
+
+        private static byte[] Fragment(byte version, uint time)
+        {
+            byte[] Run(uint track, uint start) => Box("traf", Box("tfhd", new byte[4], Word(track)),
+                Box("tfdt", [version, 0, 0, 0], new byte[version == 1 ? 4 : 0], Word(start)));
+
+            return Box("moof", Box("mfhd", new byte[8]), Run(1, 7), Run(2, time));
+        }
+
+        private static byte[] Piece(byte version, uint time) => [.. Box("styp", new byte[8]), .. Fragment(version, time), .. Box("mdat", new byte[32])];
 
         [TestMethod]
         public async Task Keyframes_CuesBehindTheClusters_AreFoundThroughTheSeekHead()
