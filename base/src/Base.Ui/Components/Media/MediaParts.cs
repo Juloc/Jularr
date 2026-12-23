@@ -184,6 +184,24 @@ public sealed class MediaHero(string title, string text) : IComponent
     /// <summary>The details form on a phone: a long text shows four lines and a "More" key opens the rest (a details element, no script); wide the whole text stands. Off: the whole text everywhere.</summary>
     public bool ShortOnPhone { get; init; }
 
+    /// <summary>One line right under the name: who made it ("by Ada Morland", the artist of an album). Null for none.</summary>
+    public string? Byline { get; init; }
+
+    /// <summary>The details form: the text stands after the progress and the keys, so what comes next is read (and pressed) before what the title is about. False (the default): the text stands above them.</summary>
+    public bool TextLast { get; init; }
+
+    /// <summary>The poster is a square (the cover of an album) instead of upright.</summary>
+    public bool SquarePoster { get; init; }
+
+    /// <summary>What is not one of the few keys: ONE key "More" (icon and word) after them opens these lines (from the start, trailer, all seen, search, manage). A head has at most three keys and this one. Empty: no key.</summary>
+    public MenuItem[] MenuItems { get; init; } = [];
+
+    /// <summary>The parts of the page to swap in place after a form of the head (a key or a line of the menu) has posted, see <see cref="Swap"/>; null for a plain post.</summary>
+    public IReadOnlyList<string>? SwapParts { get; init; }
+
+    /// <summary>The head of a details page: a banner that is not low and has a poster or tags.</summary>
+    private bool IsDetails => !Compact && (Poster is not null || Tags.Length > 0);
+
     /// <summary>From this many characters a text is long enough to be cut on a phone (four lines of about 40).</summary>
     internal const int ShortFrom = 160;
 
@@ -193,7 +211,18 @@ public sealed class MediaHero(string title, string text) : IComponent
     internal void WriteIn(ref Html h, MediaLoad load)
     {
         MediaStyles.Use(ref h);
-        h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8); if (Image is not null) h.Class("has-image"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8);
+        h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8);
+        // a details head is never white: without a picture of its own its ground is the cover, large and soft, or the dark ground a picture waits on
+        var ground = Image is null && IsDetails;
+        if (Image is not null || ground) h.Class("has-image"u8); if (ground) h.Class("from-cover"u8); if (Compact) h.Class("compact"u8); if (Back is not null) h.Class("has-back"u8);
+        if (IsDetails) h.Use("c/MediaDetails.css");
+        if (ground)
+        {
+            h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
+            // the smallest file is enough: it is drawn very soft
+            if (Poster is not null) MediaPicture.Write(ref h, PosterSources.Length > 0 ? PosterSources[0].Src : Poster, Load ?? load, [], "100vw");
+            h.Close(Tag.Div);
+        }
         if (Image is not null)
         {
             h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
@@ -211,12 +240,13 @@ public sealed class MediaHero(string title, string text) : IComponent
         }
         if (Poster is not null)
         {
-            h.Open(Tag.Div); h.Class("media-hero-poster"u8); h.Set(Attr.AriaHidden, "true");
+            h.Open(Tag.Div); h.Class("media-hero-poster"u8); if (SquarePoster) h.Class("square"u8); h.Set(Attr.AriaHidden, "true");
             MediaPicture.Write(ref h, Poster, Load ?? (load == MediaLoad.High ? MediaLoad.Eager : load), PosterSources, Compact ? "(max-width: 899px) 102px, 164px" : "(max-width: 899px) 168px, 240px");
             h.Close(Tag.Div);
         }
         h.Open(Tag.Div); h.Class("stack"u8);
         h.Open(Tag.H2); h.Class("h1"u8); h.Text(title); h.Close(Tag.H2);
+        if (Byline is not null) { h.Open(Tag.P); h.Class("media-byline"u8); h.Text(Byline); h.Close(Tag.P); }
         if (Tags.Length > 0 || Availability != MediaAvailability.None) WriteTags(ref h);
         else if (Rating is not null || Facts.Length > 0)
         {
@@ -225,6 +255,15 @@ public sealed class MediaHero(string title, string text) : IComponent
             if (Facts.Length > 0) { h.Open(Tag.Span); h.Text((Rating is not null ? " \u00b7 " : "") + string.Join(" \u00b7 ", Facts)); h.Close(Tag.Span); }
             h.Close(Tag.P);
         }
+        if (!TextLast) WriteText(ref h);
+        WriteNext(ref h);
+        if (TextLast) WriteText(ref h);
+        h.Close(Tag.Div);
+        h.Close(Tag.Section);
+    }
+
+    private void WriteText(ref Html h)
+    {
         if (text.Length > 0)
         {
             var cut = ShortOnPhone && text.Length >= ShortFrom;
@@ -239,6 +278,10 @@ public sealed class MediaHero(string title, string text) : IComponent
                 h.Close(Tag.Details);
             }
         }
+    }
+
+    private void WriteNext(ref Html h)
+    {
         if (Progress is { } pr)
         {
             if (pr.Percent < 0 || pr.Percent > 100) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
@@ -247,18 +290,24 @@ public sealed class MediaHero(string title, string text) : IComponent
             new Meter(pr.Percent, 100) { Bare = true, LabelKey = "media.progress" }.Write(ref h);
             h.Close(Tag.Div);
         }
-        if (Primary is not null || PrimaryPost is not null || Secondary is not null || More.Length > 0 || Actions.Length > 0)
+        if (Primary is not null || PrimaryPost is not null || Secondary is not null || More.Length > 0 || Actions.Length > 0 || MenuItems.Length > 0)
         {
+            var swap = Swap.Open(ref h, SwapParts);
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-actions"u8);
             Primary?.Write(ref h);
             PrimaryPost?.Write(ref h);
             Secondary?.Write(ref h);
             foreach (var b in More) b.Write(ref h);
             foreach (var b in Actions) b.Write(ref h);
+            if (MenuItems.Length > 0)
+            {
+                h.Open(Tag.Div); h.Class("row-more"u8);      // the panel opens in the top layer, on a phone as a sheet: the banner cuts what leaves it
+                new Menu("media.more", MenuItems) { ShowLabel = true, Kind = ButtonKind.Neutral, AlignStart = true, RowName = title }.Write(ref h);
+                h.Close(Tag.Div);
+            }
             h.Close(Tag.Div);
+            if (swap) h.Close(Tag.BSwap);
         }
-        h.Close(Tag.Div);
-        h.Close(Tag.Section);
     }
 
     private void WriteTags(ref Html h)

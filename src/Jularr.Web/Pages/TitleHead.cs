@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Base.Ui;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Service.Core;
 
 namespace Jularr.Web.Pages;
 
@@ -53,6 +54,20 @@ public static partial class TitleHead
 
         static bool Started(WorkAvailabilityV1 file) => !file.IsCompleted && (file.HasProgress || file.ResumePositionMs is > 0);
     }
+
+    /// <summary>Who made a book or an album: they are named under its title.</summary>
+    public static bool IsMaker(PersonRole role) => role is PersonRole.Author or PersonRole.Illustrator or PersonRole.Artist;
+
+    /// <summary>The line under the name of a book ("von Ada Morland") or of an album (its artist); null for every other title and when nobody is known.</summary>
+    public static string? Byline(WorkDetailsV1 work, IReadOnlyList<WorkCreditV1> credits, TextSet texts)
+    {
+        if (work.MediaTypeId is not (MediaType.Book or MediaType.Music)) return null;
+        var names = string.Join(", ", credits.Where(credit => IsMaker(credit.PersonRoleId)).Select(credit => credit.Name).Distinct().Take(3));
+        return names.Length == 0 ? null : work.MediaTypeId == MediaType.Music ? names : MediaCards.Fill(texts, "title.by", names);
+    }
+
+    /// <summary>A language in the words of the person's own ("Japanisch"), else as it calls itself, else its code.</summary>
+    public static string Language(TextSet texts, string code) => texts.Has("langname." + code.ToLowerInvariant()) ? MediaCards.Plain(texts, "langname." + code.ToLowerInvariant()) : LanguageLabel.Name(code) ?? code;
 
     /// <summary>The summary without what a catalog adds for itself: a closing "(Source: ...)" or "[Written by ...]".</summary>
     public static string Synopsis(string? overview) => overview is null ? "" : CatalogNote().Replace(overview, "").Trim();

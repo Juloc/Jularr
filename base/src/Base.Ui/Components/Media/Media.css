@@ -413,14 +413,14 @@ b-back { display: contents; }
 @media (min-width: 600px) {
   .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: min(clamp(10.5rem, 18vw, 15rem), 38%) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
   .media-hero:not(.compact).has-image > .stack { max-width: none; }
-  .media-hero:not(.compact).has-image > .stack > p { max-width: 38rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
+  .media-hero:not(.compact).has-image > .stack > p { max-width: 44rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
   .media-hero:not(.compact) > .media-hero-poster { position: relative; inset: auto; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
 }
 .media-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) 0; margin: 0; font: 550 var(--text-s)/1.35 var(--font); }     /* the facts of a details head: plain words in one line that wraps, a middle dot between them, no pills (owner, 22 Dec) */
 .media-hero.has-image .media-tags { color: var(--on-scrim); }
 .media-tag { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; white-space: nowrap; text-decoration: none; }
 .media-tag:has(+ .media-tag)::after { content: "\00b7"; margin-inline-end: 0.4em; opacity: 0.7; }     /* at the end of a fact, so a new line never begins with it */
-.media-tags > .media-tag + .media-state { margin-inline-start: var(--s3); }
+.media-tag:has(+ .media-state) { margin-inline-end: var(--s3); }     /* the room stands before the state, so on a line of its own it begins at the edge */
 a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-tag .icon { width: 1em; height: 1em; color: var(--warn); --icon-area: currentColor; }
 .media-sign { flex: none; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; --own: var(--text-3); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }     /* a state is a sign with an icon, never a bare dot (owner, 21 Dec) */

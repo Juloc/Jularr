@@ -190,6 +190,23 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Title tabs", "The body of a details page: TabPanel, tabs that are joined to what they show (the chosen tab is the notch of ONE set-in tray, the others are words beside it; links, so the choice lives in the address; with a Name the panel changes in place), under it SeasonTabs, a plate for each season with how far the person is: the sign and \"Seen\", \"3 / 12\" with a thin bar, \"New\"; more than eight become small numbered plates. Then the slim rows of an album or of chapters (EpisodeLayout.Rows, two columns where there is room) with the menu each row and tile may have (MenuItems). Facts with Cells is one calm block of small names over their values, MediaCredits the people of a work.", typeof(TabPanel), typeof(SeasonTabs), typeof(SeasonTab), typeof(MediaCredits), typeof(MediaCredit))]
+    private static IComponent TitleTabsExample()
+    {
+        // show
+        var heard = new EpisodeSeen("/base/catalog") { Word = EpisodeWord.Heard };
+        MenuItem[] lines = [MenuItem.Link("catalog.media.play", "/base/catalog", "play"), MenuItem.Submit(EpisodeSeen.TextKey(EpisodeWord.Heard), EpisodeSeen.Field, "true", Ic.Check)];
+        return new TabPanel(new Tabs("catalog.media.tabs", new NavLink("/base/catalog", "catalog.media.tab.for_you", true), new NavLink("/base/catalog", "catalog.media.tab.new"), new NavLink("/base/catalog", "catalog.media.tab.top")),
+            new EpisodeHead(null, null) { Seasons = new SeasonTabs("catalog.title", new SeasonTab("/base/catalog", "Season 1", false, 12, 12), new SeasonTab("/base/catalog", "Season 2", true, 3, 12), new SeasonTab("/base/catalog", "Season 3", false, 0, 12)) },
+            new EpisodeGrid(
+                new EpisodeCard("1", "The Ice Road") { Number = "1", Id = "track-1", Facts = "3:41", State = EpisodeState.Seen, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("2", "Thaw") { Number = "2", Id = "track-2", Facts = "4:05", HereText = "2 min left", Progress = 48, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("3", "Open Water") { Number = "3", Facts = "2:58", State = EpisodeState.Missing }) { Layout = EpisodeLayout.Rows },
+            new Card("catalog.title", new Facts(("catalog.title", new Text("6 Apr 2024")), ("catalog.title", new Text("Drama, Mystery"))) { Cells = true }),
+            new Card("catalog.title", new MediaCredits(new MediaCredit("Ada Morland", "Director"), new MediaCredit("Henk Vesterby", "The captain"))));
+        // end
+    }
+
     [Example("Media", "Continue reading", "The way back to what a person was in the middle of, as a line of the kit's list row: the poster as the lead, the title, the unit (\"Volume 16\", \"S3 · F1\"), the kit's meter, the one link \"Continue\" and the kit's small menu. The row itself is no link, so the menu is a separate control.", typeof(ContinueReading))]
     private static IComponent ContinueReadingExample()
     {
