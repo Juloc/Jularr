@@ -94,6 +94,11 @@ public sealed class ShellInfo
     /// <summary>The page's actions stand in a floating dock at the bottom of a wide screen, which also becomes the selection bar (see <c>BaseAppOptions.ActionsDock</c>). Only in the menu frame.</summary>
     public bool ActionsDock { get; init; } = true;
 
+    /// <summary>On a phone the top bar of <see cref="AppFrame.TopBar"/> holds only the app's name, the page's slot and the person; the bell, the settings and the administration are lines of the person's menu there (<c>BaseAppOptions.CalmPhoneBar</c>, decision 982).</summary>
+    public bool CalmPhoneBar { get; init; }
+
+    internal bool Calm => CalmPhoneBar && Frame == AppFrame.TopBar;
+
     internal bool DocksActions => ActionsDock && Frame == AppFrame.Menu;
 
     /// <summary>
@@ -519,8 +524,26 @@ internal static class ShellFrame
         h.Close(Tag.A);
     }
 
+    /// <summary>
+    /// What stands later in the document than the parts it moves (the dock, the selection bar, a side panel, the page's search and title rules) is named on the frame's first element, from the first byte: a browser that paints
+    /// before it has read the whole page shows the same as after it. A stylesheet asks for these classes, never with <c>:has()</c> for what comes later (the :has() rules that stay are for what a script adds).
+    /// </summary>
+    private static void Marks(ref Html h, ShellInfo info, PageActions? bars, PageMarks marks)
+    {
+        if (bars is not null)
+        {
+            if (info.DocksActions) { h.Class("docked"u8); if (bars.HasActions) h.Class("docked-acts"u8); }
+            if (bars.HasBulk) h.Class("docked-bulk"u8);
+        }
+        if ((marks & PageMarks.Panel) != 0) h.Class("with-panel"u8);
+        if ((marks & PageMarks.Search) != 0) h.Class("with-search"u8);
+        if ((marks & PageMarks.SplitTitle) != 0) h.Class("with-split-title"u8);
+        if ((marks & PageMarks.KeepsTitle) != 0) h.Class("keeps-title"u8);
+        if ((marks & PageMarks.Tray) != 0) h.Class("with-tray"u8);
+    }
+
     /// <summary>Everything before the content of the page: the skip link, the side menu, the head, and the opening of <c>main</c>.</summary>
-    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool hubFramed = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, IComponent? sideSlot = null)
+    public static void Begin(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, List<(string Path, MenuBadge Badge)>? badges = null, IComponent? slot = null, MenuItem[]? headMenu = null, bool inDesk = false, string? place = null, IReadOnlyList<ActionBar>? bars = null, Toolbar? toolbar = null, string? from = null, bool headSlot = false, bool hubFramed = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false, IComponent? sideSlot = null, PageMarks marks = PageMarks.None)
     {
         var current = Current(info, scope, path, place);
         var home = FirstPath(info, scope);
@@ -531,6 +554,7 @@ internal static class ShellFrame
         back ??= SettingsBack(info, path);
         var top = info.Frame == AppFrame.TopBar;
         h.Open(Tag.Div); h.Class("shell"u8); if (top) h.Class("topbar"u8); if (inDesk) h.Class("in-desk"u8); if (hubFramed) h.Class("hub-framed"u8);
+        Marks(ref h, info, PageActions.Of(bars), marks);
         h.Open(Tag.A); h.Class("skip"u8); h.Set(Attr.Href, "#main"); h.T("shell.skip"); h.Close(Tag.A);
         // the top bar (decision 438) stands above everything on every width
         var acts = inDesk ? null : PageActions.Of(bars);
@@ -686,6 +710,8 @@ internal static class ShellFrame
         if (headSlot) plan = plan with { Menu = true };       // a script fills lines of its own: the dots stand whatever the width
         if (!plan.Menu && !plan.Leaves) return;
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("ghost"u8); h.Class("icon-only"u8); h.Class("head-more"u8);
+        // a calm phone bar has the page's own lines in the person's menu: the dots go when they would hold nothing else
+        if (info.Calm && !plan.Leaves && acts is not { HasRest: true } && !headSlot && groups is null && info.AiPath is null) h.Class("page-lines"u8);
         if (!plan.Menu) { h.Class("rest-fit"u8); h.Class(plan.Rest); }       // only for what left the bar: hidden from the width on where all of it stands there
         h.Set(Attr.Type, "button");
         h.Set(Attr.PopoverTarget, HeadMoreId); h.Set(Attr.AriaHasPopup, "menu");
@@ -752,7 +778,7 @@ internal static class ShellFrame
     private static void TopBar(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string? back, string? titleKey, string? titleText, string home, bool settings, IComponent? slot, MenuItem[]? headMenu = null, PageActions? acts = null, Toolbar? toolbar = null, bool headSlot = false, bool titleOnPhoneOnly = false, bool searchInPage = false, bool fitTitle = false)
     {
         h.Use("c/TopBar.css");
-        h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (back is not null) h.Class("has-back"u8);
+        h.Open(Tag.Header); h.Class("shell-head"u8); h.Class("top-bar"u8); if (info.Calm) h.Class("calm-phone"u8); if (back is not null) h.Class("has-back"u8);
         if (back is not null) new LinkButton(back, "common.back", ButtonKind.Quiet) { IconName = Ic.Left, IconOnly = true }.Write(ref h);
         Brand(ref h, info, home, "head-brand"u8);
         if (titleKey is not null || titleText is not null) BarTitle(ref h, titleKey, titleText, titleOnPhoneOnly, fitTitle);     // a page with no head (WithoutHead) gives no title: none is written, so it is not shown twice
@@ -782,7 +808,7 @@ internal static class ShellFrame
     }
 
     /// <summary>Everything after the content: the end of <c>main</c>, the bar of the phone with every place, and the person menu.</summary>
-    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false, string? place = null, IComponent? frameBar = null)
+    public static void End(ref Html h, ShellInfo info, RequestScope scope, Caller caller, string path, string next, List<(string Path, MenuBadge Badge)>? badges = null, IReadOnlyList<ActionBar>? bars = null, bool inDesk = false, string? place = null, IComponent? frameBar = null, MenuItem[]? headMenu = null)
     {
         var current = Current(info, scope, path, place);
         h.Close(Tag.Main);
@@ -795,7 +821,7 @@ internal static class ShellFrame
             // the top bar (decision 438) holds the page's actions itself; a window of the desk (decision 507) has no bar of the page's: its bars are written in place, floating as an action bar does
             if (inDesk && bars is not null) foreach (var bar in bars) bar.Write(ref h);
             WriteFrameBar(ref h, frameBar);
-            if (!inDesk) PopoverOf(ref h, info, caller, next);
+            if (!inDesk) PopoverOf(ref h, info, caller, next, info.Calm ? PhoneLines(info, scope) : null, info.Calm ? headMenu : null);
             NotifyHost.Write(ref h);
             ZoneReporter.Write(ref h, caller);
             h.Close(Tag.Div);
@@ -916,10 +942,19 @@ internal static class ShellFrame
         h.Close(Tag.Div);
     }
 
-    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next)
+    /// <summary>What a calm phone bar leaves to the person's menu: the foot place (the settings) and the administration, each only for whom it is there.</summary>
+    private static List<(string Href, string Icon, string TextKey)> PhoneLines(ShellInfo info, RequestScope scope)
+    {
+        var lines = new List<(string, string, string)>(2);
+        foreach (var p in info.Places) if (p.Foot && !p.MenuOnly && !p.IsArea && Visible(scope, p)) { lines.Add((p.Path, p.Icon, p.TextKey)); break; }
+        if (HasAdmin(info, scope)) lines.Add((AdministrationPath, "shield", "shell.admin"));
+        return lines;
+    }
+
+    private static void PopoverOf(ref Html h, ShellInfo info, Caller caller, string next, List<(string Href, string Icon, string TextKey)>? phone = null, MenuItem[]? page = null)
     {
         var role = info.RoleName?.Invoke(caller.Role, h.Texts.Language) ?? "";
-        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/");       // the path alone: nothing of the query is written back into the page
+        Profile.Popover(ref h, caller.Name, role, caller.Theme, ProfileState.Of(info, caller), RequestChecks.LocalOrNull(next.Split('?')[0]) ?? "/", phone, page);       // the path alone: nothing of the query is written back into the page
     }
 
     private static void EndTab(ref Html h, string path, string icon, string textKey, bool current)
@@ -992,3 +1027,10 @@ internal static class ShellFrame
         h.Close(Tag.Form);
     }
 }
+
+/// <summary>What the frame knows of a page's content before it writes it (the parts standing directly in the page; one nested deeper is still found by the stylesheet's <c>:has()</c>).</summary>
+[Flags]
+internal enum PageMarks { None = 0, Panel = 1, Search = 2, SplitTitle = 4, KeepsTitle = 8, Tray = 16 }
+
+/// <summary>A part that says which <see cref="PageMarks"/> it brings.</summary>
+internal interface IMarksFrame { PageMarks Marks { get; } }
