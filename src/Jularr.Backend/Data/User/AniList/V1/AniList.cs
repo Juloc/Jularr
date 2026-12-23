@@ -70,8 +70,9 @@ namespace Jularr.Backend.Data.User.AniList.V1
     public sealed class WorkAniListV1 : BaseResponse
     {
         public WorkAniListV1(bool isConnected, bool isOnList, string? status, bool isVolume, int progress, int? total, int localProgress, AniListSyncStateType? syncStateId,
-            AniListSyncProblemType? syncProblemId = null, int? mediaId = null)
+            AniListSyncProblemType? syncProblemId = null, int? mediaId = null, DateTime? syncedAt = null)
         {
+            SyncedAt = syncedAt;
             MediaId = mediaId;
             SyncProblemId = syncProblemId;
             IsConnected = isConnected;
@@ -117,6 +118,10 @@ namespace Jularr.Backend.Data.User.AniList.V1
         // Set only where the two do not meet by themselves: sending is off, a write failed, or the account needs attention.
         [DataField(typeof(AniListFields), nameof(AniListFields.SyncProblemId))]
         public AniListSyncProblemType? SyncProblemId { get; }
+
+        // When the two were compared last; null when the title is not on the list.
+        [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
+        public DateTime? SyncedAt { get; }
     }
 
     // How many entries of the profile's list sit in one status.

@@ -228,6 +228,7 @@ time-rail
 time-zone-pick
 timeline
 title--back-link-and-big-head
+title-head
 title-tabs
 toast-with-undo
 toggle-chip

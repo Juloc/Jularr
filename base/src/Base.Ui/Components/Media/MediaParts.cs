@@ -129,7 +129,7 @@ public sealed record MediaHeroProgress(string Title, string? Detail, int Percent
 /// at the top right on a phone). The text may be empty: then there is no paragraph. A banner that is not compact is a details page's head: with a picture its scrim is strong under the text column (white words read on a bright picture) and fades out to the picture side;
 /// In a compact banner the text is a description of at most three lines (two on a phone; the rest ends in "..."). <see cref="Back"/> puts a white 3D pill with the arrow and the word "Back" inside the banner at the top left; on a phone (under 600 px) the poster is not drawn and the banner is lower, the text keeps all its lines.
 /// </summary>
-public sealed class MediaHero(string title, string text) : IComponent
+public sealed partial class MediaHero(string title, string text) : IComponent
 {
     public string? Image { get; init; }
 
@@ -211,6 +211,7 @@ public sealed class MediaHero(string title, string text) : IComponent
     internal void WriteIn(ref Html h, MediaLoad load)
     {
         MediaStyles.Use(ref h);
+        if (Look != MediaHeroLook.Banner) { WriteLook(ref h, Load ?? load); return; }
         h.Open(Tag.Section); h.Class("card"u8); h.Class("pad"u8); h.Class("media-hero"u8);
         // a details head is never white: without a picture of its own its ground is the cover, large and soft, or the dark ground a picture waits on
         var ground = Image is null && IsDetails;
@@ -314,6 +315,13 @@ public sealed class MediaHero(string title, string text) : IComponent
     private void WriteTags(ref Html h)
     {
         h.Open(Tag.Div); h.Class("media-tags"u8);
+        WriteFacts(ref h);
+        if (Availability != MediaAvailability.None) MediaState.Write(ref h, Availability, AvailabilityPercent, AvailabilityCount);
+        h.Close(Tag.Div);
+    }
+
+    private void WriteFacts(ref Html h)
+    {
         foreach (var t in Tags)
         {
             var link = t.Href is not null;
@@ -329,8 +337,6 @@ public sealed class MediaHero(string title, string text) : IComponent
             h.Text(t.Text);
             h.Close(link ? Tag.A : Tag.Span);
         }
-        if (Availability != MediaAvailability.None) MediaState.Write(ref h, Availability, AvailabilityPercent, AvailabilityCount);
-        h.Close(Tag.Div);
     }
 }
 

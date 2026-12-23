@@ -207,6 +207,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Title head", "The head of a title's own page, three looks of one markup (MediaHero.Look): Wide (the picture is the head, the words at the left, the poster raised at the right), Cover (a low strip, a large poster over its lower edge, the keys on the page) and Panel (the picture clean on its own plate, the facts beside it in the colours of the title). The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
+    private static IComponent TitleHeadExample()
+    {
+        // show
+        MediaHero Head(MediaHeroLook look, bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
+        {
+            Look = look, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
+            Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star)], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
+            Sync = new MediaSync(true, "In step with AniList", "Last compared: today 17:37", "/base/catalog"),
+            Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\"", 17), Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
+            Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog") }, MenuItems = MediaMenu(),
+        };
+        return new El(Tag.Div, Head(MediaHeroLook.Wide, false), Head(MediaHeroLook.Cover, true), Head(MediaHeroLook.Panel, false)).Class("stack");
+        // end
+    }
+
     [Example("Media", "Title tabs", "The body of a details page: TabPanel, tabs that are joined to what they show (the chosen tab is the notch of ONE set-in tray, the others are words beside it; links, so the choice lives in the address; with a Name the panel changes in place), under it SeasonTabs, a plate for each season with how far the person is: the sign and \"Seen\", \"3 / 12\" with a thin bar, \"New\"; more than eight become small numbered plates. Then the slim rows of an album or of chapters (EpisodeLayout.Rows, two columns where there is room) with the menu each row and tile may have (MenuItems). Facts with Cells is one calm block of small names over their values, MediaCredits the people of a work.", typeof(TabPanel), typeof(SeasonTabs), typeof(SeasonTab), typeof(MediaCredits), typeof(MediaCredit))]
     private static IComponent TitleTabsExample()
     {

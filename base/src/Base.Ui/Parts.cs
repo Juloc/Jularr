@@ -338,6 +338,7 @@ public sealed class Capsule(string labelKey, params NavLink[] items) : IComponen
         foreach (var i in items)
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
+            if (IconsOnly && i.IconName is null) throw new InvalidOperationException("A capsule of icons alone needs an icon for every item.");
             if (IconsOnly) { if (i.Text is { } name) { h.Set(Attr.AriaLabel, name); h.Set(Attr.Title, name); } else { h.AttrT(Attr.AriaLabel, i.TextKey); h.AttrT(Attr.Title, i.TextKey); } }
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
             if (!IconsOnly) { if (i.Text is { } own) h.Text(own); else h.T(i.TextKey); }

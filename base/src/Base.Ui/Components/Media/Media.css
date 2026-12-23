@@ -2,13 +2,13 @@
 
 /* the poster: to the card's edge at 2:3, a raised plate whose light edge lies OVER the picture (the pseudo element), so the material reads on the image as on every plate */
 .media-pic { position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; border-radius: var(--r-card); background: var(--picture-wait); color: var(--text-2); }     /* the ground a picture stands on until it is there: a calm surface of the card, never white; the box has its size from the first byte (aspect-ratio) */
-:is(.media-pic, .media-bg, .media-hero-poster) > img.coming { opacity: 0; }     /* MediaPicture.js: a picture that is still loading is kept unseen until it is whole ... */
-:is(.media-pic, .media-bg, .media-hero-poster) > img.fading { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
+:is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.coming { opacity: 0; }     /* MediaPicture.js: a picture that is still loading is kept unseen until it is whole ... */
+:is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.fading { animation: media-fade 0.28s var(--ease); }     /* ... and then fades in; one that is there already does not */
 b-picture { display: none; }
 @keyframes media-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { :is(.media-pic, .media-bg, .media-hero-poster) > img.fading { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.media-pic, .media-bg, .media-hero-poster, .title-head-pic, .title-head-poster) > img.fading { animation: none; } }
 .media-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }     /* out of the size of the cover: a picture of another proportion made its cover (and so the card) taller than the others */
-.media-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
+.media-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge); pointer-events: none; }     /* the one place of the edge of every cover and still */
 .media-pic.backdrop { aspect-ratio: 16 / 9; }
 .media-pic.notebook, .media-plate > .media-pic.notebook { aspect-ratio: 3 / 4; }     /* MediaCard Shape = Notebook: a notebook's cover */
 
@@ -260,7 +260,7 @@ b-picture { display: none; }
 .media-rating .icon { width: 1.15em; height: 1.15em; color: var(--warn); --icon-area: currentColor; }
 .media-hero-poster { position: absolute; z-index: 0; top: var(--s2); inset-inline-end: var(--s3); width: calc(var(--media-w) * 0.75); aspect-ratio: 162 / 228; border-radius: var(--r-s); transform: rotate(5deg); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
 .media-hero-poster > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
-.media-hero-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
+.media-hero-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge-large); pointer-events: none; }
 .media-hero.compact > .stack { position: relative; z-index: 1; }
 .media-hero.compact > .stack > p:not(.media-facts) { margin: 0; max-width: 34rem; font-size: var(--text-s); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }     /* the description: two lines on a phone (three beside a poster), three on a wide banner */
 .media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 62%; }     /* the words end before the tilted poster */

@@ -62,15 +62,26 @@ class BBack extends HTMLElement {
     else if (!globalThis.navigation && last && last.at === address(link.href) && history.length === last.len + 1) { event.preventDefault(); history.back(); }
   };
 
+  // on a phone the way back of the same page is the key of the bar (PageBody.HeadInPage): it leads to the same list the same way
+  #bar = null;
+
   /** The address of the list, in place of the one the page wrote. */
   aim() {
-    const lists = read(), link = this.querySelector('a[href]'), at = (entry(lists) ?? lists.at(-1))?.at;
-    if (link && at) link.setAttribute('href', at);
+    const lists = read(), at = (entry(lists) ?? lists.at(-1))?.at;
+    if (at) for (const link of [this.querySelector('a[href]'), this.#bar]) link?.setAttribute('href', at);
   }
 
-  connectedCallback() { this.addEventListener('click', this.#click); this.aim(); }
+  connectedCallback() {
+    this.addEventListener('click', this.#click);
+    this.#bar = document.querySelector('.shell-head.has-back.own-heading > a.btn[href]:first-child');
+    this.#bar?.addEventListener('click', this.#click);
+    this.aim();
+  }
 
-  disconnectedCallback() { this.removeEventListener('click', this.#click); }
+  disconnectedCallback() {
+    this.removeEventListener('click', this.#click);
+    this.#bar?.removeEventListener('click', this.#click);
+  }
 }
 
 customElements.define('b-back', BBack);

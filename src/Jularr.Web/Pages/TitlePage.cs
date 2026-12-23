@@ -10,11 +10,16 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Provider;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.AniList.V1;
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Profile.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Authentication.V1;
 using Jularr.Backend.Service.User.AniList.V1;
 using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Profile.V1;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Pages;
 
@@ -26,14 +31,15 @@ namespace Jularr.Web.Pages;
 /// <see cref="FavoriteHeartPage"/> and <see cref="TitleRequest"/>.
 /// </summary>
 // the mapped account, the title, its seasons, the episodes of the season the person is in and of the one shown, the mark that it was opened, the open tab with the people and the editions; a catalog title opened for the first time takes its details once and is read again
-[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 10, Trips = 30, Kb = 420)]
-public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, ReadWorkAvailabilityV1 readFiles,
-    ReadWorkLanguagesV1 readLanguages, ReadWorkCreditsV1 readCredits, ReadWorkEditionsV1 readEditions, ReadWorkAniListV1 readAniList, TextCatalog catalog) : Page
+[Page(Path + "{id}", Base.Service.Permissions.Session), Budget(Calls = 14, Trips = 36, Kb = 460)]
+public sealed partial class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWorkV1 read, ReadWorkSeasonsV1 readSeasons, ReadWorkEpisodesV1 readEpisodes, ReadWorkUnitsV1 readUnits, ReadWorkAvailabilityV1 readFiles,
+    ReadWorkLanguagesV1 readLanguages, ReadWorkCreditsV1 readCredits, ReadWorkEditionsV1 readEditions, ReadWorkAniListV1 readAniList,
+    ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog, IServiceProvider services) : Page
 {
     public const string Path = "/title/";
 
     private const string DefaultBack = MyLibraryPage.Path;
-    private const string Units = "units", Over = "over", Similar = "like", AniList = "anilist";
+    private const string Units = "units", Over = "over", People = "people", Similar = "like", AniList = "anilist";
 
     private WorkDetailsV1? _work;
     private IReadOnlyList<WorkSeasonV1> _seasons = [];
@@ -48,7 +54,10 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     private TextSet _texts = TextSet.Empty;
     private string _back = DefaultBack;
     private string? _from;
-    private string _tab = Over, _defaultTab = Over;
+    private string _tab = Over;
+    private DraftChoice _draft = null!;
+    private string? _firstLanguage, _secondLanguage;
+    private TimeZoneInfo _zone = TimeZoneInfo.Utc;
     private bool _list, _admin;
     private int? _season, _defaultSeason, _block;
     private WorkUnitType? _kind;
@@ -76,6 +85,8 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         _list = c.Query("view") == "list";
         _block = c.QueryInt("part");
         _admin = c.Caller is { Role: Roles.Admin };
+        _zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
+        _draft = DraftChoice.Read(c, ("hero", "Kopf", 3), ("tabs", "Reiter", 2), ("folgen", "Folgen", 2));
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var title = new WorkParametersV1(id);
@@ -100,25 +111,37 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
                 _files = [.. (await readFiles.ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(id, page: 1, pageSize: 24), c.Ct)).Items];
                 _next = TitleHead.NextFile(_files);
             }
+            // who made it stands under the name of a book and an album; with enough people they have a tab of their own
+            _credits = await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct);
+            _work = work;
             var tabs = Tabs(work).Select(tab => tab.Key).ToArray();
-            _defaultTab = tabs.Contains(Units) && _next is not null ? Units : Over;
-            _tab = c.Query("tab") is { } asked && tabs.Contains(asked) ? asked : _defaultTab;
-            // who made it stands under the name of a book and an album, the people of every title in the overview
-            if (_tab == Over || work.MediaTypeId is MediaType.Book or MediaType.Music) _credits = await readCredits.ExecuteAsync<BaseDataList<WorkCreditV1>>(title, c.Ct);
+            _tab = c.Query("tab") is { } asked && tabs.Contains(asked) ? asked : Over;
             if (_tab == Over) _languages = await readLanguages.ExecuteAsync<WorkLanguagesV1>(title, c.Ct);
             if (_tab == Over && work.MediaTypeId == MediaType.Book && _units.Count == 0) _editions = await readEditions.ExecuteAsync<BaseDataList<WorkEditionV1>>(title, c.Ct);
-            if (_tab == AniList)
+            if (work.AniListId is not null || _tab == AniList)
             {
                 try { _aniList = await readAniList.ExecuteAsync<WorkAniListV1>(title, c.Ct); }
-                catch (SecurityException) { /* the AniList module is off: the tab has the link alone */ }
+                catch (SecurityException) { /* the AniList module is off: the tab has the link alone, the head no sign */ }
             }
-            _work = work;
+            if (_seasons.Count > 0) await ReadLanguagesAsync(c);
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
         // the Library module is off or the right is missing: the title is not there for this person
         catch (SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
         // an account without its one profile cannot use the user services: the same answer as no account
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
+    }
+
+    // the person's own two languages: an episode shows the flags a card shows
+    private async ValueTask ReadLanguagesAsync(PageContext c)
+    {
+        try
+        {
+            if ((await authentication.ExecuteAsync<AuthenticationResultV1>(cancellationToken: c.Ct)).ProfileId is not { } id) return;
+            var profile = await readProfile.ExecuteAsync<ReadProfileResultV1>(new ReadProfileParametersV1(id), c.Ct);
+            (_firstLanguage, _secondLanguage) = (profile.FirstContentLanguage, profile.SecondContentLanguage);
+        }
+        catch (SecurityException) { /* no right to the profile: no language flags */ }
     }
 
     // the season the person is in names what comes next; another one is read only when it is opened
@@ -130,22 +153,23 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         _season = c.QueryInt("season") is { } asked && _seasons.Any(season => season.SeasonNumber == asked) ? asked : current;
         _episodes = await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(title.WorkId, current), c.Ct);
         _next = TitleHead.NextEpisode(_episodes);
-        if (_season != current && c.Query("tab") is null or Units) _episodes = await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(title.WorkId, _season.Value), c.Ct);
+        if (_season != current && c.Query("tab") == Units) _episodes = await readEpisodes.ExecuteAsync<BaseDataList<WorkEpisodeV1>>(new ReadWorkEpisodesParametersV1(title.WorkId, _season.Value), c.Ct);
     }
 
     private int Count => _seasons.Count > 0 ? _seasons.Where(season => season.SeasonNumber != 0).Sum(season => season.EpisodeCount) : _units.Count(unit => unit.WorkUnitTypeId == (_units.Count > 0 ? _units[0].WorkUnitTypeId : default));
 
-    /// <summary>The tabs of a title: what it is made of, the overview, titles like it, AniList for what AniList knows. A title that is one file has only its overview (with the similar titles) and then no row of tabs.</summary>
+    /// <summary>The tabs of a title, the overview first and open (the owner, 23 Dec): then what it is made of, who made it, titles like it, and AniList for what AniList knows.</summary>
     private IEnumerable<(string Key, string Text)> Tabs(WorkDetailsV1 work)
     {
+        yield return (Over, MediaCards.Plain(_texts, "title.tab.over"));
         if (_seasons.Count > 0 || _units.Count > 0)
         {
             // how many there are stands in the head; volumes and chapters are chosen one level below
             var word = _seasons.Count > 0 ? "title.tab.episodes" : _units[0].WorkUnitTypeId switch { WorkUnitType.Volume => _units.Any(unit => unit.WorkUnitTypeId == WorkUnitType.Chapter) ? "title.tab.volumes_chapters" : "title.tab.volumes", WorkUnitType.Chapter => "title.tab.chapters", _ => "title.tab.tracks" };
             yield return (Units, MediaCards.Plain(_texts, word));
         }
-        yield return (Over, MediaCards.Plain(_texts, "title.tab.over"));
-        if (_seasons.Count > 0 || _units.Count > 0) yield return (Similar, MediaCards.Plain(_texts, "title.similar"));
+        if (_credits.Count > 0) yield return (People, MediaCards.Plain(_texts, "title.people"));
+        yield return (Similar, MediaCards.Plain(_texts, "title.similar"));
         if (work.AniListId is not null || work.MediaSubtypeId is not null) yield return (AniList, "AniList");
     }
 
@@ -153,7 +177,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     private string Href(string? tab = null, int? season = null, bool? list = null, int? block = null, WorkUnitType? kind = null)
     {
         var query = new List<string>(6);
-        if ((tab ?? _tab) != _defaultTab) query.Add("tab=" + (tab ?? _tab));
+        if ((tab ?? _tab) != Over) query.Add("tab=" + (tab ?? _tab));
         if ((season ?? _season) is { } s && s != _defaultSeason) query.Add("season=" + s.ToString(CultureInfo.InvariantCulture));
         if ((kind ?? _kind) == WorkUnitType.Chapter && _units.Count > 0 && _units[0].WorkUnitTypeId != WorkUnitType.Chapter) query.Add("kind=chapter");
         if (list ?? _list) query.Add("view=list");
@@ -167,19 +191,24 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     {
         if (_work is not { } work) { page.Title("title.title"); return; }
         page.TitleOf(work.CanonicalTitle);
-        page.WithoutHead();     // the banner is the head: the name stands once
-        page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, LibraryKind.Of(work.MediaTypeId, work.MediaSubtypeId)));
+        var kind = LibraryKind.Of(work.MediaTypeId, work.MediaSubtypeId);
+        // the banner is the head and the name stands once; a phone's bar has the way back and says where one is
+        page.HeadInPage(MediaCards.Plain(_texts, kind?.TextKey ?? "mylibrary.all")).Back(_back);
+        page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
+        page.Add(_draft.Panel());
+        page.Add(FavoriteHearts.Script);
         page.Add(new SwapPart(TitleUnits.HeadPart, Hero(work)));
         var tabs = Tabs(work).ToArray();
         IComponent[] shown = _tab switch
         {
             Units => UnitList(work),
+            People => [PeopleCard()],
             Similar => [SimilarTitles(work, all: true)],
             AniList => [AniListCard(work)],
             _ => [.. Overview(work)],
         };
         var bar = tabs.Length > 1 ? new Tabs("title.tabs", [.. tabs.Select(tab => new NavLink(Href(tab.Key), "", tab.Key == _tab) { Text = tab.Text })]) : null;
-        page.Add(new TabPanel(bar, shown) { Name = TitleUnits.ListPart });
+        page.Add(new TabPanel(bar, shown) { Name = TitleUnits.ListPart, Tray = _draft["tabs"] == 'a' });
     }
 
     private static Deferred SimilarTitles(WorkDetailsV1 work, bool all = false) => new(TitleSimilar.AddressOf(work.Id, all), 360, 280) { Uses = ["c/MediaBack.js", "c/MediaRow.js"] };
@@ -189,98 +218,9 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     {
         if (Editions(work) is { } editions) yield return editions;
         yield return Facts(work);
-        if (People() is { } people) yield return people;
-        yield return SimilarTitles(work);
     }
 
     private EpisodeWord Word(WorkDetailsV1 work) => work.MediaTypeId switch { MediaType.Book => EpisodeWord.Read, MediaType.Music => EpisodeWord.Heard, _ => EpisodeWord.Seen };
-
-    private MediaHero Hero(WorkDetailsV1 work)
-    {
-        var here = Href();
-        var plex = _next is null && Uri.TryCreate(work.PlexUrl, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps ? work.PlexUrl : null;
-        var main = _next is { } next ? TitleHead.Main(work, next, _texts) : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true } : null;
-        var (state, percent, count) = MediaCards.Availability(work.AvailabilityStateId, work.IsRequestable ? MediaStateType.NotRequested : null, work.AvailableUnits, work.MonitoredUnits);
-        var game = work.MediaTypeId == MediaType.Game;
-        PostButton Request(string key, ButtonKind kind) => new(TitleRequest.Door(work.Id), key) { Kind = kind, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(here) };
-        LinkButton Platform(string key, ButtonKind kind) => new(TitleGameRequestPage.AddressOf(work.Id), key, kind) { IconName = Ic.Plus, Dialog = true };      // a game is asked for one of its platforms: the dialog has them
-
-        // at most three keys (the owner, 23 Dec): what comes next, remember it, and ask for the rest when something is missing
-        var keys = new List<IComponent>(2)
-        {
-            new PostButton(FavoriteHeartPage.Door(work.Id), work.IsWatchlisted ? "title.listed" : "title.list") { Kind = ButtonKind.Neutral, Mini = false, IconName = work.IsWatchlisted ? "heart" : "heart-line", Fields = [("back", here), (MediaHeart.Field, work.IsWatchlisted ? "false" : "true")] },
-        };
-        if (work.IsRequestable && main is not null && state != MediaAvailability.Have) keys.Add(game ? Platform("title.request_missing", ButtonKind.Neutral) : Request("title.request_missing", ButtonKind.Neutral));
-        if (work.IsRequestable && main is null && game) main = Platform("title.request", ButtonKind.Primary);
-
-        // everything else is a line of "More"
-        var more = new List<MenuItem>(6);
-        // the place in the one file that is open now, not the progress of the whole title
-        if (_next is { Started: true } started && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, started.UnitId, EpisodeWord.Seen), ("restart", started.Href)]));
-        if (work.TrailerKey is { Length: > 0 } trailer) more.Add(MenuItem.Link("title.trailer", "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(trailer), Ic.Film) with { NewTab = true });
-        if (!game && (_next is not null || Count > 0))
-        {
-            var done = work.ProgressStateId == ProgressStateType.Finished;
-            var word = Word(work);
-            var key = done ? EpisodeSeen.TextKey(word, undo: true) : (_seasons.Count > 0 || _units.Count > 0 ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant();
-            more.Add(MenuItem.Post(key, TitleMarkPage.Door(work.Id), done ? Ic.X : _seasons.Count > 0 || _units.Count > 0 ? Ic.CheckAll : Ic.Check, false, [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
-        }
-        if (work.RequestId is { } request && work.RequestStatusTypeId is >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing)
-            more.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, request, here), Ic.X));
-        if (_admin)
-        {
-            if (more.Count > 0) more.Add(MenuItem.Separator());
-            if (state is MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
-            more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
-        }
-
-        return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
-        {
-            Image = MediaCards.Image(work.BackdropUrl), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back, ShortOnPhone = true, TextLast = true,
-            Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music,
-            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count,
-            Progress = TitleHead.Progress(work, _seasons, _next, _texts),
-            Primary = main, PrimaryPost = main is null && work.IsRequestable ? Request("title.request", ButtonKind.Primary) : null, Actions = [.. keys], MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
-        };
-    }
-
-    private IComponent[] UnitList(WorkDetailsV1 work)
-    {
-        var episodes = _seasons.Count > 0;
-        var covers = !episodes && _kind is WorkUnitType.Volume;
-        var units = episodes ? [] : _units.Where(unit => unit.WorkUnitTypeId == _kind).ToArray();
-        (decimal Number, bool Done)[] numbers = episodes ? [.. _episodes.Select(x => (x.Number, x.IsCompleted))] : [.. units.Select(x => (x.Number, x.IsCompleted))];
-        var next = episodes ? Index(_episodes, x => x.MediaAssetId) : Index(units, x => x.MediaAssetId);
-        var block = TitleUnits.Block(numbers.Length, _block, next);
-        var picture = MediaCards.Image(episodes ? work.BackdropUrl ?? work.PosterUrl : work.PosterUrl, 500);
-        var on = new TitleUnitContext(work.Id, Href(), picture, _next?.AssetId, work.ProgressStateId == ProgressStateType.InProgress) { Admin = _admin };
-        var from = block * TitleUnits.BlockSize;
-        EpisodeCard[] cards = episodes ? [.. _episodes.Skip(from).Take(TitleUnits.BlockSize).Select((x, at) => TitleUnits.Episode(x, on, _texts, day => Day(_texts, day), from + at == 0))]
-            : [.. units.Skip(from).Take(TitleUnits.BlockSize).Select((x, at) => TitleUnits.Unit(x, on, _texts, day => Day(_texts, day), from + at == 0))];
-
-        var word = Word(work);
-        SeasonTab[] seasons = episodes ? _seasons.Count < 2 ? [] : [.. _seasons.Select(x => new SeasonTab(Href(season: x.SeasonNumber), SeasonName(x), x.SeasonNumber == _season, Math.Min(x.WatchedCount, x.EpisodeCount), x.EpisodeCount,
-                x.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : x.SeasonNumber.ToString(CultureInfo.InvariantCulture), x.AvailableCount == 0 ? MediaCards.Plain(_texts, "title.season.none") : MediaCards.Fill(_texts, "title.season.new", x.EpisodeCount)))]
-            : [.. _units.Select(x => x.WorkUnitTypeId).Distinct().ToArray() is { Length: > 1 } kinds ? kinds.Select(kind => Kind(kind, [.. _units.Where(x => x.WorkUnitTypeId == kind)])) : []];
-        var blocks = TitleUnits.Blocks(numbers, block, part => Href(block: part));
-        var head = new EpisodeHead(null, episodes ? new Capsule("title.view",
-            new NavLink(Href(list: false), "title.view.tiles", !_list, "grid"), new NavLink(Href(list: true), "title.view.list", _list, Ic.List)) : null)
-        { Seasons = seasons.Length > 0 ? new SeasonTabs("title.seasons", seasons) { Word = word } : null, Parts = blocks.Length > 0 ? new SeasonTabs("title.blocks", blocks) { Word = word } : null };
-        IComponent list = cards.Length == 0 ? new EmptyState(Ic.Film, "title.no_units") { Compact = true }
-            : new EpisodeGrid(cards) { Layout = !episodes && !covers ? EpisodeLayout.Rows : _list && !covers ? EpisodeLayout.List : EpisodeLayout.Tiles, Poster = covers };
-        return seasons.Length > 0 || blocks.Length > 0 || episodes ? [head, list] : [list];
-
-        SeasonTab Kind(WorkUnitType kind, WorkUnitItemV1[] all) => new(Href(kind: kind), MediaCards.Plain(_texts, kind == WorkUnitType.Chapter ? "title.tab.chapters" : "title.tab.volumes"), kind == _kind, all.Count(x => x.IsCompleted), all.Length,
-            Note: MediaCards.Fill(_texts, "title.kind.new", all.Length));
-
-        int Index<T>(IReadOnlyList<T> all, Func<T, long?> asset)
-        {
-            for (var i = 0; i < all.Count; i++) if (_next is not null && asset(all[i]) == _next.AssetId) return i;
-            return -1;
-        }
-    }
-
-    private string SeasonName(WorkSeasonV1 season) => season.SeasonNumber == 0 ? MediaCards.Plain(_texts, "title.specials") : MediaCards.Fill(_texts, "title.season", season.SeasonNumber);
 
     // a language as its flag and its name; null when nothing says one
     private El? Spoken(params string[] codes)
@@ -322,11 +262,10 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     // a film or a series with a cast: who is named in the head or as a fact does not stand here again
     private bool HasPeople => _work is { MediaTypeId: MediaType.Movie or MediaType.Series } && _credits.Count >= 3;
 
-    private Card? People()
+    private Card PeopleCard()
     {
-        if (!HasPeople) return null;
-        var shown = _credits.DistinctBy(credit => (credit.PersonId, credit.PersonRoleId)).Take(12);
-        return new Card("title.people", new MediaCredits([.. shown.Select(credit => new MediaCredit(credit.Name, string.IsNullOrWhiteSpace(credit.Credit) ? MediaCards.Plain(_texts, "title.role." + credit.PersonRoleId.ToString().ToLowerInvariant()) : credit.Credit, MediaCards.Image(credit.ImageUrl, 250)))]));
+        var shown = _credits.DistinctBy(credit => (credit.PersonId, credit.PersonRoleId)).Take(24);
+        return new Card(null, new MediaCredits([.. shown.Select(credit => new MediaCredit(credit.Name, string.IsNullOrWhiteSpace(credit.Credit) ? MediaCards.Plain(_texts, "title.role." + credit.PersonRoleId.ToString().ToLowerInvariant()) : credit.Credit, MediaCards.Image(credit.ImageUrl, 250)))]));
     }
 
     // the editions of a book when there are several: which is here, how far the person is in it, and it opens
@@ -335,6 +274,13 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         if (_editions.Count < 2) return null;
         return new Card("title.edition", new EpisodeGrid([.. _editions.Select(edition => TitleUnits.Edition(edition, _files.FirstOrDefault(file => file.WorkEditionId == edition.Id && file.IsAvailable), work, _next?.AssetId, _texts))]) { Layout = EpisodeLayout.Rows });
     }
+
+    /// <summary>The sentence on how the two stand to each other: the problem that keeps them apart, else who is ahead.</summary>
+    private static string AniListWord(WorkAniListV1 entry) => entry.SyncProblemId switch
+    {
+        AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off", AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
+        _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
+    };
 
     // stored state only: opening the tab asks AniList nothing
     private Card AniListCard(WorkDetailsV1 work)
@@ -351,12 +297,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
             facts.Add(("title.anilist.there", new Text(Counted(entry.Progress))));
             facts.Add(("title.anilist.here", new Text(Counted(entry.LocalProgress))));
             body.Add(new Facts([.. facts]) { Cells = true });
-            Say(entry.SyncProblemId switch
-            {
-                AniListSyncProblemType.SignInNeeded => "title.anilist.sign_in", AniListSyncProblemType.Unreachable => "title.anilist.unreachable", AniListSyncProblemType.SendingOff => "title.anilist.sending_off",
-                AniListSyncProblemType.SendFailed => "title.anilist.send_failed",
-                _ => entry.SyncStateId switch { AniListSyncStateType.LocalAhead => "title.anilist.ahead_here", AniListSyncStateType.AniListAhead => "title.anilist.ahead_there", AniListSyncStateType.Synchronized => "title.anilist.in_step", _ => "title.anilist.nothing_here" },
-            });
+            Say(AniListWord(entry));
         }
         var acts = new List<IComponent>();
         if (TitleHead.AniListHref(work) is { } href) acts.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });

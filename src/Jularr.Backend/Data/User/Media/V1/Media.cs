@@ -174,8 +174,9 @@ namespace Jularr.Backend.Data.User.Media.V1
             string? plexUrl, string[] platforms, long? franchiseId, string? franchiseName, bool isRequestable, long? requestId, AcquisitionRequestStatusType? requestStatusTypeId,
             int? runtimeMinutes, string? genres, string? trailerKey, string? studio, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, ProgressStateType progressStateId,
             int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false,
-            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null)
+            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null, bool isWanted = false)
         {
+            IsWanted = isWanted;
             AniListId = aniListId;
             HasGermanDub = hasGermanDub;
             AlbumKindId = albumKindId;
@@ -343,6 +344,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // The title's id on AniList, for a link to its page there; the oldest entry of a title that has one per season.
         [DataField(typeof(WorkFields), nameof(WorkFields.AniListId))]
         public int? AniListId { get; }
+
+        // The title is on the list of what is looked for, so an administrator may start its search.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsMonitored))]
+        public bool IsWanted { get; }
     }
 
     // A person the provider names for a Work: who wrote or made it, the cast with their character, the crew with their job.
@@ -663,8 +668,10 @@ namespace Jularr.Backend.Data.User.Media.V1
     public sealed class WorkEpisodeV1 : BaseResponse
     {
         public WorkEpisodeV1(long id, int seasonNumber, decimal number, string? title, string? overview, string? imageUrl, int? runtimeMinutes, DateOnly? releasedOn,
-            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName)
+            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName, string[]? audioLanguages = null, string[]? subtitleLanguages = null)
         {
+            AudioLanguages = audioLanguages ?? [];
+            SubtitleLanguages = subtitleLanguages ?? [];
             GroupName = groupName;
             Id = id;
             SeasonNumber = seasonNumber;
@@ -723,6 +730,13 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.IsUpcoming))]
         public bool IsUpcoming { get; }
+
+        // What is spoken and what is written in the files that are here; empty without one.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] AudioLanguages { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] SubtitleLanguages { get; }
 
         // The staff's section the episode falls in.
         [DataField(typeof(WorkUnitGroupFields), nameof(WorkUnitGroupFields.Name), false)]

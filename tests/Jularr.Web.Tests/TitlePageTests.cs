@@ -44,7 +44,7 @@ public sealed class TitlePageTests
         await db.ExecAsync(Progress);
 
         // the series: the episode in the middle of which the person is
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/501?from=%2Flibrary", member);
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=%2Flibrary", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Series", body);
         Assert.Contains("href=\"/Player/72\"", body);
@@ -62,10 +62,12 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
         Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
         Assert.DoesNotContain("href=\"/Details/501\"", body);
-        // at most three keys and "More": go on, remember, ask for the rest; the others are lines of the menu
-        var head = body[body.IndexOf("media-actions", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
-        Assert.True(System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn ").Count <= 4);
-        Assert.Contains("<summary class=\"btn neutral\">", head);
+        // one strong key, the one that asks for the missing rest and "More"; the others are lines of the menu. The heart is a round key of its own
+        var head = body[body.IndexOf("title-head-keys", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn go"));
+        Assert.Contains("action=\"/title/501/request\"", head);
+        Assert.Contains("action=\"/favorites/heart/501\"", body);
+        Assert.Contains("own-heading", body);                                   // a phone's bar has the way back and the medium
         Assert.Matches("menu-item\" type=\"submit\">.*?Von vorne", head);
         Assert.Contains("Alles gesehen", head);
         Assert.DoesNotContain("Verwalten", head);                               // a member manages nothing
@@ -77,21 +79,27 @@ public sealed class TitlePageTests
         Assert.Contains("form=\"u9011-f\" name=\"seen\" value=\"false\"", body);
         Assert.DoesNotContain("/works/501/search/", body);
         // the same as a list, and the overview with the facts; no tab asks for what is not open
-        var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?view=list", member);
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&view=list", member);
         Assert.Contains("episode-grid pic-side", list);
-        var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=over", member);
+        var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501", member);
         Assert.DoesNotContain("episode-tile", over);
         Assert.Contains("Erschienen", over);
-        Assert.Contains("/title-similar/501", over);
+        Assert.DoesNotContain("/title-similar/501", over);                       // titles like it have a tab of their own
+        Assert.Contains("/title-similar/501", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
         Assert.DoesNotContain("<style", body);
 
         // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back
-        var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?from=https%3A%2F%2Fexample.com", admin);
+        var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=https%3A%2F%2Fexample.com", admin);
         Assert.Contains("href=\"/Player/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.DoesNotContain("Folgen gesehen", fresh);
-        Assert.DoesNotContain("example.com", fresh);
-        Assert.Contains("action=\"/works/501/search/9013\"", fresh);           // the missing episode, for an administrator
+        Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
+        // a title that is not looked for has no search: the server would refuse it. One that is has it, for the title and for the missing episode alone
+        Assert.DoesNotContain("/works/501/search/", fresh);
+        await db.ExecAsync("INSERT INTO \"WantedItems\" (\"Id\", \"WorkId\") VALUES (811, 501)");
+        (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units", admin);
+        Assert.Contains("action=\"/works/501/search/0\"", fresh);
+        Assert.Contains("action=\"/works/501/search/9013\"", fresh);
         Assert.DoesNotContain("/works/501/search/9011", fresh);
 
         // a film: its length, no unit
@@ -99,14 +107,24 @@ public sealed class TitlePageTests
         Assert.Contains("1 Std. 41 Min.", film);
         Assert.Contains("href=\"/Player/73\"", film);
         Assert.DoesNotContain("episode-", film);
-        Assert.DoesNotContain("tab=", film);          // one file: the overview alone, no row of tabs
-        Assert.Contains("media-hero has-image from-cover", film);       // no picture of its own: the head is dark all the same
+        Assert.Contains("tab=like", film);
+        Assert.Contains("from-cover", film);       // no picture of its own: the head is dark all the same
         Assert.Contains("facts cells", film);
         // one that is not here has nothing to play
         var (missingStatus, missing) = await DownloadsPageTests.GetAsync(app, "/title/503", member);
         Assert.Equal(HttpStatusCode.OK, missingStatus);
         Assert.DoesNotContain("/Player/", missing);
         Assert.Contains("action=\"/title/503/request\"", missing);
+        // the key that asks stays after the click and says so, also after a reload; asked for twice it is not
+        var (askStatus, _, _) = await DownloadsPageTests.PostAsync(app, "/title/501/request", member, ("back", "/title/501"));
+        Assert.Equal(HttpStatusCode.SeeOther, askStatus);
+        for (var i = 0; i < 2; i++)
+        {
+            var (_, asked) = await DownloadsPageTests.GetAsync(app, "/title/501", member);
+            Assert.Contains("title-asked", asked);
+            Assert.Contains("Angefragt", asked);
+            Assert.DoesNotContain("action=\"/title/501/request\"", asked);
+        }
         await app.StopAsync();
     }
 
@@ -241,17 +259,17 @@ public sealed class TitlePageTests
         }
 
         // volumes as covers with a switch to the chapters, no switch of the view
-        var manga = await Page("/title/601");
+        var manga = await Page("/title/601?tab=units");
         Assert.Contains("episode-grid posters", manga);
         Assert.Contains("Band 2 · Made-Up Kite", manga);
         Assert.Contains("href=\"/Read/81\"", manga);
         Assert.Contains("kind=chapter", manga);
         Assert.DoesNotContain("view=list", manga);
-        Assert.Contains("Kapitel 140", await Page("/title/601?kind=chapter"));
+        Assert.Contains("Kapitel 140", await Page("/title/601?tab=units&kind=chapter"));
         await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(601), member, [.. TitleMarkPage.Fields("/title/601", 6012, Base.Ui.EpisodeWord.Read), ("seen", "upto")]);
         Assert.Equal(["6011", "6012"], await db.ColumnAsync("SELECT \"WorkUnitId\"::text FROM \"MediaProgress\" WHERE \"WorkId\" = 601 AND \"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 ORDER BY 1"));
 
-        var album = await Page("/title/602");
+        var album = await Page("/title/602?tab=units");
         Assert.Contains("episode-grid slim", album);         // the tracks as slim rows, not the cover eleven times
         Assert.Contains(">Made-Up Song</a>", album);
         Assert.Contains("von Ada Made-Up", await Page("/title/601"));
@@ -260,7 +278,6 @@ public sealed class TitlePageTests
         var book = await Page("/title/603");
         Assert.Contains("href=\"/Read/84\"", book);
         Assert.DoesNotContain("episode-", book);       // one edition is no choice
-        Assert.DoesNotContain("tab=", book);
         // a game that is not here is asked for in its dialog and has no marks
         var game = await Page("/title/604");
         Assert.Contains("href=\"/title/604/platform\"", game);

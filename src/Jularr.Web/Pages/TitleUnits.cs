@@ -11,8 +11,12 @@ namespace Jularr.Web.Pages;
 /// <param name="Ongoing">The person is in the middle of the title: the next unit is named "Als Nächstes" also when it was not begun.</param>
 public sealed record TitleUnitContext(long WorkId, string Here, string? Picture, long? Next, bool Ongoing)
 {
-    /// <summary>The person may start a search for what is missing.</summary>
+    /// <summary>The person may start a search for what is missing: an administrator, for a title that is looked for at all.</summary>
     public bool Admin { get; init; }
+
+    /// <summary>The person's own two languages, whose flags an episode shows as a card does.</summary>
+    public string? First { get; init; }
+    public string? Second { get; init; }
 }
 
 /// <summary>The rules that turn the episodes, volumes, chapters and tracks of a title into the tiles of base's <see cref="EpisodeGrid"/>. No database and no page.</summary>
@@ -59,12 +63,13 @@ public static class TitleUnits
     /// </summary>
     private static MenuItem[] Lines(TitleUnitContext on, long unit, string? play, EpisodeWord word, bool done, bool upTo, bool started, bool markable, bool searchable, string sheet)
     {
+        // the first three are the keys of a row on a computer: what one does first with an episode that is missing is to look for it
         var lines = new List<MenuItem>(6);
+        if (searchable && on.Admin) lines.Add(MenuItem.Post("title.unit.search", WorkActions.SearchStart(on.WorkId) + Id(unit), Ic.Search, false, ("back", on.Here + "#u" + Id(unit))));
         if (play is not null) lines.Add(MenuItem.Link(word == EpisodeWord.Read ? "title.read" : "title.play", play, word == EpisodeWord.Read ? Ic.Book : "play"));
         if (markable) lines.Add(MenuItem.Submit(EpisodeSeen.TextKey(word, undo: done), EpisodeSeen.Field, done ? "false" : "true", done ? Ic.X : Ic.Check));
         if (markable && upTo && !done) lines.Add(MenuItem.Submit("title.up_to_" + word.ToString().ToLowerInvariant(), EpisodeSeen.Field, "upto", Ic.CheckAll));
         if (markable && started && play is not null) lines.Add(MenuItem.Submit("title.restart", "restart", play, Ic.SkipBack));
-        if (searchable && on.Admin) lines.Add(MenuItem.Post("title.unit.search", WorkActions.SearchStart(on.WorkId) + Id(unit), Ic.Search, false, ("back", on.Here + "#u" + Id(unit))));
         lines.Add(MenuItem.Link("title.unit.details", sheet, Ic.Info, dialog: true));
         return [.. lines];
     }
@@ -107,6 +112,8 @@ public static class TitleUnits
             Facts = Join(minutes is { } m ? MediaCards.Fill(texts, "title.minutes", m) : null, State(texts, here, x.MediaStateTypeId, x.IsUpcoming)), Aired = x.ReleasedOn is { } date ? day(date) : null,
             Summary = TitleHead.Synopsis(x.Overview) is { Length: > 0 } about ? about : null,
             State = x.IsCompleted ? EpisodeState.Seen : here ? EpisodeState.New : EpisodeState.Missing,
+            Availability = here ? MediaAvailability.Have : x.IsUpcoming ? MediaAvailability.Upcoming : x.MediaStateTypeId == MediaStateType.Requested ? MediaAvailability.Searching : MediaAvailability.None,      // what is not there says so in its words, as a card has no sign for it either
+            Languages = MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, on.First, on.Second),
             Progress = Percent(x.ResumePositionMs, x.DurationMs, x.IsCompleted), HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked
