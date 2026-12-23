@@ -60,6 +60,8 @@ protocol TitleSource: Sendable {
     /// Titles while typing; empty where the server has nothing to suggest.
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title]
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults
+    /// The further pages of a search.
+    func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults
 
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
@@ -75,4 +77,7 @@ protocol TitleSource: Sendable {
 
 extension TitleSource {
     func continueWatching() async throws -> [Title]? { nil }
+    func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
+        MoreResults(next: SearchPages())
+    }
 }

@@ -82,7 +82,9 @@ struct TitleListPage<Header: View, Empty: View>: View {
                             .padding(.horizontal, 20)
                     }
                     TitleGrid(titles: titles)
-                    if list.hasMore { end }
+                    if list.hasMore {
+                        GridEnd(failed: list.moreFailed, turn: list.turn) { await list.loadMore() }
+                    }
                 }
             }
             .padding(.vertical, 12)
@@ -90,16 +92,23 @@ struct TitleListPage<Header: View, Empty: View>: View {
         .refreshable { await list.reload() }
         .task { await list.loadIfNeeded() }
     }
+}
 
-    /// Reaching it asks for the next page; after a failure it waits for a tap.
-    @ViewBuilder private var end: some View {
+/// The end of a paged grid. Reaching it asks for the next page; after a failure it waits for a tap.
+struct GridEnd: View {
+    let failed: Bool
+    /// Changes with every page that arrived.
+    let turn: Int
+    let load: @MainActor () async -> Void
+
+    var body: some View {
         Group {
-            if list.moreFailed {
-                Button(Texts.tryAgain) { Task { await list.loadMore() } }
+            if failed {
+                Button(Texts.tryAgain) { Task { await load() } }
                     .buttonStyle(.glass)
             } else {
                 ProgressView()
-                    .task(id: list.turn) { await list.loadMore() }
+                    .task(id: turn) { await load() }
             }
         }
         .frame(maxWidth: .infinity)

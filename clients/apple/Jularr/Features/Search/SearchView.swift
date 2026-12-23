@@ -98,6 +98,9 @@ struct SearchView: View {
             heading(Texts.notYetThere)
             TitleGrid(titles: found.missing)
         }
+        if found.next != nil {
+            GridEnd(failed: model.search.moreFailed, turn: model.search.turn) { await model.search.loadMore() }
+        }
     }
 
     private func heading(_ text: String) -> some View {
