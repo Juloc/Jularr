@@ -15,6 +15,9 @@ namespace Jularr.Integrations.Logic.Media
         private const string ReadRate = "1.5";
         private const string InitialBurstSeconds = "30";
 
+        // With B-frames FFmpeg seeks 3/23 s before the asked time and would start a whole keyframe early; asking this much past the keyframe lands on it.
+        private const decimal KeyframeSeekMargin = 0.15m;
+
         // A read from the loopback stream server (a file on a direct share) that stalls this long, such as on a NAS that stopped answering, ends the run.
         internal static readonly TimeSpan DefaultInputTimeout = TimeSpan.FromSeconds(30);
 
@@ -426,7 +429,11 @@ namespace Jularr.Integrations.Logic.Media
 
         internal static IReadOnlyList<string> BuildArguments(TranscodeRequest request, TimeSpan? inputTimeout = null)
         {
-            var offset = (request.StartSegment * request.SegmentSeconds).ToString(CultureInfo.InvariantCulture);
+            // Copied video starts where its keyframe is, everything else on the grid.
+            var fragmented = request.Fragmented;
+            var startSeconds = fragmented is null ? request.StartSegment * request.SegmentSeconds
+                : fragmented.StartSeconds > 0 ? fragmented.StartSeconds + KeyframeSeekMargin : 0m;
+            var offset = startSeconds.ToString("0.######", CultureInfo.InvariantCulture);
             var segment = request.SegmentSeconds.ToString(CultureInfo.InvariantCulture);
             var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin" };
 
@@ -435,11 +442,13 @@ namespace Jularr.Integrations.Logic.Media
             // A retimed audio does not start where the picture does: at video time v it plays the file's audio time (v - offset) * tempo. With a picture it therefore
             // comes from a second input of the same file with its own seek; audio alone needs just the one. Before the file's first moment there is silence.
             var retimed = !request.CopyAudio && request.AudioTempo != 1m;
-            var audioFrom = retimed ? (request.StartSegment * request.SegmentSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
+            var audioFrom = retimed ? (startSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
             var audioSeek = retimed ? Math.Max(audioFrom, 0m).ToString("0.######", CultureInfo.InvariantCulture) : offset;
             var secondInput = retimed && request.VideoStreamIndex is not null;
             var timeout = ReadTimeout(request.InputPath, inputTimeout ?? DefaultInputTimeout);
-            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. timeout, "-ss", secondInput ? offset : audioSeek, "-i", request.InputPath]);
+            // Converted audio then begins with the copied video's keyframe instead of being cut at the seek margin.
+            string[] seekMode = fragmented is not null && startSeconds > 0 && !request.CopyAudio && !retimed ? ["-noaccurate_seek"] : [];
+            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. timeout, .. seekMode, "-ss", secondInput ? offset : audioSeek, "-i", request.InputPath]);
             if (secondInput)
             {
                 // Paced by the audio it uses up: that is tempo times the video's time.
@@ -461,6 +470,8 @@ namespace Jularr.Integrations.Logic.Media
             else if (request.CopyVideo)
             {
                 arguments.AddRange(["-c:v", "copy"]);
+                // Apple plays HEVC in HLS only with this tag.
+                if (fragmented is { IsHevc: true }) arguments.AddRange(["-tag:v", "hvc1"]);
             }
             else
             {
@@ -499,6 +510,26 @@ namespace Jularr.Integrations.Logic.Media
             {
                 arguments.AddRange(["-af", "atrim=start=" + (-request.AudioOffsetMs / 1000d).ToString("0.###", CultureInfo.InvariantCulture) + ",asetpts=PTS-STARTPTS"]);
             }
+            if (fragmented is not null)
+            {
+                // Every keyframe starts a new piece; the fragments keep their real decode times after a seek. FFmpeg finds the init's folder by "/" only.
+                var folder = request.OutputDirectory.Replace(Path.DirectorySeparatorChar, '/');
+                arguments.AddRange([
+                    "-output_ts_offset", offset,
+                    "-f", "hls",
+                    "-hls_time", "0.1",
+                    "-hls_segment_type", "fmp4",
+                    "-hls_fmp4_init_filename", "init.mp4",
+                    "-hls_segment_options", "movflags=+frag_discont",
+                    "-hls_list_size", "0",
+                    "-hls_flags", "temp_file",
+                    "-start_number", "0",
+                    "-hls_segment_filename", folder + "/piece%d.m4s",
+                    folder + "/ffmpeg.m3u8"
+                ]);
+                return arguments;
+            }
+
             arguments.AddRange([
                 "-output_ts_offset", offset,
                 "-f", "hls",
