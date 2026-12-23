@@ -1,0 +1,210 @@
+using System.Globalization;
+using System.Security;
+using Base.Ui;
+using Jularr.Backend.Data;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.User.AniList.V1;
+using Jularr.Backend.Data.User.Game.V1;
+using Jularr.Backend.Data.User.Library.V1;
+using Jularr.Backend.Data.User.Listening.V1;
+using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Music.V1;
+using Jularr.Backend.Data.User.Playback.V1;
+using Jularr.Backend.Data.User.Profile.V1;
+using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.Public.Authentication.V1;
+using Jularr.Backend.Service.User.AniList.V1;
+using Jularr.Backend.Service.User.Game.V1;
+using Jularr.Backend.Service.User.Listening.V1;
+using Jularr.Backend.Service.User.Media.V1;
+using Jularr.Backend.Service.User.Music.V1;
+using Jularr.Backend.Service.User.Profile.V1;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jularr.Web.Pages;
+
+/// <summary>What <see cref="TitlePage"/> has read for its head and gives on to the panels under it.</summary>
+internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1> Seasons, IReadOnlyList<WorkEpisodeV1> Episodes, IReadOnlyList<WorkUnitItemV1> Units, IReadOnlyList<WorkCreditV1> Credits, IReadOnlyList<WorkAvailabilityV1> Files, TitleNext? Next);
+
+/// <summary>
+/// What stands under the head of a title: which tabs its kind has (the overview first and open first) and what each shows. <see cref="ReadAsync"/> reads only what the open tab needs. The episodes of a series are the page's own (<see cref="TitlePage"/>); everything else is one file per subject:
+/// <see cref="TitleOverview"/>, <see cref="TitlePeople"/>, <see cref="TitleSimilar"/>, <see cref="TitleAniList"/>, <see cref="TitleVolumes"/> (manga, light novels), <see cref="TitleBook"/>, <see cref="TitleAudiobook"/> (its recordings), <see cref="TitleFilm"/>, <see cref="TitleAlbum"/>, <see cref="TitleGame"/>.
+/// </summary>
+internal sealed class TitleBody
+{
+    public const string Over = "over", Units = "units", People = "people", Similar = "like", AniList = "anilist", Chapters = "chapters", Editions = "editions", Series = "series", Saves = "saves", More = "more";
+
+    private const string Volume = "band", Edition = "edition", Listen = "hoeren";
+
+    public required TitleKnown Known { get; init; }
+    public required TextSet Texts { get; init; }
+    public required DraftChoice Draft { get; init; }
+
+    /// <summary>The list the person came from; it travels through every link.</summary>
+    public string? From { get; init; }
+    public bool Admin { get; init; }
+    public bool List { get; init; }
+
+    /// <summary>The volume that is open (its number; -1: none on purpose), the edition that is chosen.</summary>
+    public decimal? OpenVolume { get; init; }
+    public long? ChosenEdition { get; init; }
+    /// <summary>The chapters of the recording are shown in the place of the text's.</summary>
+    public bool Listens { get; init; }
+    public string Tab { get; private set; } = Over;
+
+    public WorkLanguagesV1? Languages { get; private set; }
+    public IReadOnlyList<WorkEditionV1> BookEditions { get; private set; } = [];
+    public IReadOnlyList<WorkAvailabilityV1> Files { get; private set; } = [];
+    public IReadOnlyList<AudiobookV1> Audiobooks { get; private set; } = [];
+    /// <summary>The recording with its own chapters: the chosen edition's, else the first that is here.</summary>
+    public AudiobookDetailV1? Recording { get; private set; }
+    public IReadOnlyList<SongV1> Songs { get; private set; } = [];
+    public IReadOnlyList<LibraryItemV1> SeriesTitles { get; private set; } = [];
+    public IReadOnlyList<LibraryItemV1> OtherTitles { get; private set; } = [];
+    public IReadOnlyList<(WorkAvailabilityV1 File, GameSaveEntryV1 Save)> GameSaves { get; private set; } = [];
+    public ReadProfileResultV1? Profile { get; private set; }
+    public TitleAniListState? AniListState { get; private set; }
+
+    public WorkDetailsV1 Work => Known.Work;
+    public IReadOnlyList<WorkCreditV1> Credits => Known.Credits;
+
+    /// <summary>A book that is read volume by volume: a manga, a light novel, or any book that has volumes of its own.</summary>
+    public bool IsVolumes => IsVolumeWork(Work, Known.Units);
+    public bool IsBook => Work.MediaTypeId == MediaType.Book && !IsVolumes;
+
+    private static bool IsVolumeWork(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units) => work.MediaTypeId == MediaType.Book && (work.MediaSubtypeId is MediaSubtype.Manga or MediaSubtype.LightNovel || units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume));
+
+    /// <summary>DRAFT: the parts of this title one can choose a look of.</summary>
+    public static (string Key, string Name, int Count)[] Drafts(WorkDetailsV1 work, IReadOnlyList<WorkUnitItemV1> units)
+    {
+        var parts = new List<(string, string, int)>(4);
+        if (work.MediaTypeId == MediaType.Book && !IsVolumeWork(work, units)) parts.Add(("buch", "Buch", 3));
+        else if (work.MediaTypeId is MediaType.Series or MediaType.Movie || work.MediaTypeId == MediaType.Book) parts.Add(("ueber", "Übersicht", 3));
+        if (work.MediaTypeId is MediaType.Series or MediaType.Movie) parts.Add(("leute", "Mitwirkende", 2));
+        if (HasAniList(work)) { parts.Add(("ani", "AniList", 2)); parts.Add(("konto", "AniList-Konto (B: nicht verbunden)", 2)); }
+        return [.. parts];
+    }
+
+    private static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
+
+    /// <summary>The tabs that make sense for this title, in the order they stand: the overview first.</summary>
+    public IEnumerable<(string Key, string Text)> Tabs()
+    {
+        string Word(string key) => MediaCards.Plain(Texts, key);
+        yield return (Over, Word("title.tab.over"));
+        if (Known.Seasons.Count > 0) yield return (Units, Word("title.tab.episodes"));
+        else if (IsVolumes && Known.Units.Count > 0) yield return (Units, Word(Known.Units.Any(x => x.WorkUnitTypeId == WorkUnitType.Volume) ? "title.tab.volumes" : "title.tab.chapters"));
+        if (IsBook && Draft["buch"] == 'b')
+        {
+            if (Known.Units.Count > 0 || Known.Files.Any(x => x.MediaAssetTypeId == MediaAssetType.Audio)) yield return (Chapters, Word("title.tab.chapters"));
+            yield return (Editions, Word("title.edition"));
+        }
+        if (IsBook && Work.FranchiseId is not null) yield return (Series, Word("title.tab.series"));
+        if (TitlePeople.Has(this)) yield return (People, Word("title.people"));
+        if (Work.MediaTypeId == MediaType.Music && Artist is { } artist) yield return (More, MediaCards.Fill(Texts, "title.tab.more_of", artist.Name));
+        if (Work.MediaTypeId == MediaType.Game && Known.Files.Any(x => x.IsEmulated)) yield return (Saves, Word("title.tab.saves"));
+        yield return (Similar, Word("title.similar"));
+        if (HasAniList(Work)) yield return (AniList, "AniList");
+    }
+
+    public WorkCreditV1? Artist => Credits.FirstOrDefault(x => x.PersonRoleId == PersonRole.Artist);
+
+    /// <summary>The address of the page with another choice; only what differs from the page as it opens stands in it.</summary>
+    public string Href(string? tab = null, decimal? volume = null, long? edition = null, bool? list = null, bool? listen = null)
+    {
+        var query = new List<string>(5); var number = CultureInfo.InvariantCulture;
+        if ((tab ?? Tab) != Over) query.Add("tab=" + (tab ?? Tab));
+        if ((volume ?? (tab is null ? OpenVolume : null)) is { } open) query.Add(Volume + "=" + open.ToString("0.###", number));
+        if ((edition ?? (tab is null ? ChosenEdition : null)) is { } chosen) query.Add(Edition + "=" + chosen.ToString(number));
+        if (list ?? List) query.Add("view=list");
+        if (listen ?? (tab is null && Listens)) query.Add(Listen + "=1");
+        if (From is not null) query.Add("from=" + Uri.EscapeDataString(From));
+        return TitlePage.AddressOf(Work.Id) + (query.Count == 0 ? "" : "?" + string.Join('&', query));
+    }
+
+    public string Day(DateOnly day) => TitlePage.Day(Texts, day);
+
+    public static async Task<TitleBody> ReadAsync(PageContext c, TitleKnown known, TextSet texts, string? from, bool admin)
+    {
+        var number = CultureInfo.InvariantCulture;
+        var body = new TitleBody
+        {
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = DraftChoice.Read(c, Drafts(known.Work, known.Units)),
+            OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
+            ChosenEdition = long.TryParse(c.Query(Edition), NumberStyles.None, number, out var edition) ? edition : null,
+        };
+        body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
+        await body.ReadTabAsync(c);
+        return body;
+    }
+
+    private async Task ReadTabAsync(PageContext c)
+    {
+        var services = c.Request.HttpContext.RequestServices;
+        T Of<T>() where T : notnull => services.GetRequiredService<T>();
+        var title = new WorkParametersV1(Work.Id);
+        // a module that is off or a right that is missing leaves its block out, it never takes the page away
+        async Task Try(Func<Task> read) { try { await read(); } catch (SecurityException) { } catch (KeyNotFoundException) { } }
+        async Task ReadFiles() => Files = Known.Files.Count > 0 && Work.MediaTypeId != MediaType.Book ? Known.Files : [.. (await Of<ReadWorkAvailabilityV1>().ExecuteAsync<PageResult<WorkAvailabilityV1>>(new ReadWorkAvailabilityParametersV1(Work.Id, 1, 100), c.Ct)).Items];
+        async Task ReadSeries()
+        {
+            if (Work.FranchiseId is not { } series) return;
+            await Try(async () => SeriesTitles = [.. (await Of<ReadFranchiseWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new FranchiseWorksParametersV1(series), c.Ct)).Items]);
+            Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
+        }
+        switch (Tab)
+        {
+            case Over or Chapters or Editions:
+                if (Tab == Over) Languages = await Of<ReadWorkLanguagesV1>().ExecuteAsync<WorkLanguagesV1>(title, c.Ct);
+                if (IsBook || Work.MediaTypeId is MediaType.Movie or MediaType.Game) { BookEditions = await Of<ReadWorkEditionsV1>().ExecuteAsync<BaseDataList<WorkEditionV1>>(title, c.Ct); await ReadFiles(); }
+                if (IsBook) await Try(async () =>
+                {
+                    Audiobooks = await Of<ReadWorkAudiobooksV1>().ExecuteAsync<BaseDataList<AudiobookV1>>(title, c.Ct);
+                    var chosen = Files.FirstOrDefault(x => x.WorkEditionId == ChosenEdition)?.Id;
+                    if ((Audiobooks.FirstOrDefault(x => x.MediaAssetId == chosen) ?? Audiobooks.FirstOrDefault()) is { } recording) Recording = await Of<ReadAudiobookV1>().ExecuteAsync<AudiobookDetailV1>(new MediaAssetParametersV1(recording.MediaAssetId), c.Ct);
+                });
+                if (Tab == Over && Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
+                if (IsBook && Tab == Over) await ReadSeries();
+                break;
+            case Series: await ReadSeries(); break;
+            case More when Artist is { } artist:
+                await Try(async () => OtherTitles = [.. (await Of<ReadPersonWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(artist.PersonId, 1, 100), c.Ct)).Items.Where(x => x.Id != Work.Id)]);
+                Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
+                break;
+            case Saves:
+                await ReadFiles();
+                var saves = new List<(WorkAvailabilityV1, GameSaveEntryV1)>();
+                foreach (var file in Files.Where(x => x.IsEmulated)) await Try(async () => saves.AddRange((await Of<ReadGameSaveEntriesV1>().ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(file.Id), c.Ct)).Select(x => (file, x))));
+                GameSaves = saves;
+                break;
+            case AniList:
+                WorkAniListV1? entry = null;
+                await Try(async () => entry = await Of<ReadWorkAniListV1>().ExecuteAsync<WorkAniListV1>(title, c.Ct));
+                AniListState = entry is null ? null : await TitleAniListState.ReadAsync(c, Work.Id, entry);
+                break;
+        }
+    }
+
+    /// <summary>What the open tab shows; the episodes of a series are not here (<see cref="TitlePage"/> has them).</summary>
+    public IComponent[] Show() => Tab switch
+    {
+        Units => TitleVolumes.Shelf(this),
+        People => [TitlePeople.All(this)],
+        Similar => [TitleSimilar.Of(Work.Id)],
+        AniList => TitleAniList.Show(this),
+        Chapters => TitleBook.ChaptersTab(this),
+        Editions => TitleBook.EditionsTab(this),
+        Series => [Shelf(SeriesTitles)],
+        More => OtherTitles.Count == 0 ? [new EmptyState(Ic.Music, "title.more_none") { Compact = true }] : [Shelf(OtherTitles)],
+        Saves => TitleGame.Saves(this),
+        _ => Work.MediaTypeId switch
+        {
+            MediaType.Music => TitleAlbum.Overview(this),
+            MediaType.Game => TitleGame.Overview(this),
+            _ => IsBook ? TitleBook.Overview(this) : TitleOverview.Show(this),
+        },
+    };
+
+    private MediaRow Shelf(IReadOnlyList<LibraryItemV1> titles) => new([.. titles.Select(x => TitleShelf.Card(x, Texts, Profile, Href()))]) { Wrap = true, Size = TitleShelf.Size, EagerFirst = 8 };
+}

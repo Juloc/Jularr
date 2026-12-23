@@ -43,8 +43,8 @@ public sealed class TitlePageTests
         await JularrSchema.ProfilesAsync(db);
         await db.ExecAsync(Progress);
 
-        // the series: the episode in the middle of which the person is
-        var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/501?from=%2Flibrary", member);
+        // the series, its episodes: the one in the middle of which the person is
+        var (status, body) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=%2Flibrary", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Series", body);
         Assert.Contains("href=\"/Player/72\"", body);
@@ -76,17 +76,18 @@ public sealed class TitlePageTests
         Assert.DoesNotContain("form=\"u9011-f\" name=\"seen\" value=\"true\"", body);  // the finished one offers to take the mark back
         Assert.Contains("form=\"u9011-f\" name=\"seen\" value=\"false\"", body);
         Assert.DoesNotContain("/works/501/search/", body);
-        // the same as a list, and the overview with the facts; no tab asks for what is not open
-        var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?view=list", member);
+        // the same as a list; the page opens with the overview: the next episodes, the facts in groups, no similar titles (they have a tab)
+        var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&view=list", member);
         Assert.Contains("episode-grid pic-side", list);
-        var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=over", member);
-        Assert.DoesNotContain("episode-tile", over);
-        Assert.Contains("Erschienen", over);
-        Assert.Contains("/title-similar/501", over);
+        var (_, over) = await DownloadsPageTests.GetAsync(app, "/title/501", member);
+        Assert.Contains("next-episodes", over);
+        Assert.Contains("fact-groups", over);
+        Assert.DoesNotContain("/title-similar/501", over);
+        Assert.Contains("/title-similar/501", (await DownloadsPageTests.GetAsync(app, "/title/501?tab=like", member)).Body);
         Assert.DoesNotContain("<style", body);
 
         // another person has not started it: plain play from the first episode, no progress; an address of another host is not the way back
-        var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?from=https%3A%2F%2Fexample.com", admin);
+        var (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units&from=https%3A%2F%2Fexample.com", admin);
         Assert.Contains("href=\"/Player/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.DoesNotContain("Folgen gesehen", fresh);
@@ -99,9 +100,11 @@ public sealed class TitlePageTests
         Assert.Contains("1 Std. 41 Min.", film);
         Assert.Contains("href=\"/Player/73\"", film);
         Assert.DoesNotContain("episode-", film);
-        Assert.DoesNotContain("tab=", film);          // one file: the overview alone, no row of tabs
+        Assert.Contains("tab=like", film);            // the tabs that make sense: no episodes, no people where nobody is known
+        Assert.DoesNotContain("tab=units", film);
+        Assert.DoesNotContain("tab=people", film);
         Assert.Contains("media-hero has-image from-cover", film);       // no picture of its own: the head is dark all the same
-        Assert.Contains("facts cells", film);
+        Assert.Contains("fact-groups", film);
         // one that is not here has nothing to play
         var (missingStatus, missing) = await DownloadsPageTests.GetAsync(app, "/title/503", member);
         Assert.Equal(HttpStatusCode.OK, missingStatus);
@@ -240,27 +243,36 @@ public sealed class TitlePageTests
             return WebUtility.HtmlDecode(body);
         }
 
-        // volumes as covers with a switch to the chapters, no switch of the view
-        var manga = await Page("/title/601");
-        Assert.Contains("episode-grid posters", manga);
-        Assert.Contains("Band 2 · Made-Up Kite", manga);
+        // volumes as covers or rows; one opens in place with its chapters, and a chapter without a volume stands in a group of its own
+        var manga = await Page("/title/601?tab=units");
+        Assert.Contains("volume-shelf covers", manga);
+        Assert.Contains("Made-Up Kite", manga);
         Assert.Contains("href=\"/Read/81\"", manga);
-        Assert.Contains("kind=chapter", manga);
-        Assert.DoesNotContain("view=list", manga);
-        Assert.Contains("Kapitel 140", await Page("/title/601?kind=chapter"));
+        Assert.Contains("aria-expanded=\"true\"", manga);
+        Assert.Contains("Kapitel 140", manga);
+        Assert.Contains("Einzelne Kapitel", manga);
+        Assert.Contains("volume-shelf rows", await Page("/title/601?tab=units&view=list"));
+        var second = await Page("/title/601?tab=units&band=2");
+        Assert.Contains("href=\"/Read/82\"", second);
+        Assert.Contains("band=-1", second);                 // a second press closes it
+        Assert.DoesNotContain("volume-panel", await Page("/title/601?tab=units&band=-1"));
         await DownloadsPageTests.PostAsync(app, TitleMarkPage.Door(601), member, [.. TitleMarkPage.Fields("/title/601", 6012, Base.Ui.EpisodeWord.Read), ("seen", "upto")]);
         Assert.Equal(["6011", "6012"], await db.ColumnAsync("SELECT \"WorkUnitId\"::text FROM \"MediaProgress\" WHERE \"WorkId\" = 601 AND \"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 ORDER BY 1"));
 
         var album = await Page("/title/602");
         Assert.Contains("episode-grid slim", album);         // the tracks as slim rows, not the cover eleven times
         Assert.Contains(">Made-Up Song</a>", album);
+        Assert.Contains("action=\"/title/602/play\"", album);       // play and shuffle through the person's queue
+        Assert.Contains("action=\"/song-heart/6021\"", album);
+        await DownloadsPageTests.PostAsync(app, SongHeartPage.Door(6021), member, [("liked", "true")]);
+        Assert.Matches("/song-heart/6021\"[^§]*?aria-pressed=\"true\"", (await Page("/title/602")).Replace("</form>", "§"));
         Assert.Contains("von Ada Made-Up", await Page("/title/601"));
         Assert.Contains("3:41", album);
-        // a file without volumes: read it, no tabs, nothing empty
+        // a file without volumes: read it, nothing empty
         var book = await Page("/title/603");
         Assert.Contains("href=\"/Read/84\"", book);
-        Assert.DoesNotContain("episode-", book);       // one edition is no choice
-        Assert.DoesNotContain("tab=", book);
+        Assert.DoesNotContain("episode-", book);
+        Assert.DoesNotContain("tab=units", book);
         // a game that is not here is asked for in its dialog and has no marks
         var game = await Page("/title/604");
         Assert.Contains("href=\"/title/604/platform\"", game);
@@ -293,8 +305,14 @@ public sealed class TitlePageTests
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
         await JularrSchema.ProfilesAsync(db);
         var book = WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, "/title/603", member)).Body);
-        Assert.Contains(">E-Book · Deutsch</a>", book);
-        Assert.Contains("<strong>Hörbuch · Englisch</strong>", book);          // not here: no link
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(book, "<section class=\"take").Count);
+        Assert.Contains("href=\"/Read/84\"", book);
+        Assert.Contains("class=\"take gone\"", book);          // the other one is not here: its key asks for it
+        Assert.Contains("href=\"/title/603/book-request?want=audiobook\"", book);
+        var (askedStatus, asked) = await DownloadsPageTests.GetAsync(app, "/title/603/book-request?want=audiobook", member);
+        Assert.Equal(HttpStatusCode.OK, askedStatus);
+        Assert.Contains("value=\"both\"", asked);              // e-book, audiobook or both
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/title/502/book-request", member)).Status);
         Assert.Contains("Example Press · 2018", book);
 
         // where the player and the reader are to stand: a page that says so and leads back to the title
@@ -311,6 +329,47 @@ public sealed class TitlePageTests
             SELECT profile."ProfileId", 3, TRUE FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich'
             """);
         Assert.DoesNotContain("A Made-Up Book", (await DownloadsPageTests.GetAsync(app, "/Read/84", member)).Body);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ThePeopleOfATitleLeadToTheirPageAndTheAniListEntryIsChangedAndTakenBack()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed + """
+            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'AniList';
+            INSERT INTO "People" ("Id", "Name") VALUES (1, 'Ada Made-Up'), (2, 'Ben Made-Up'), (3, 'Cleo Made-Up');
+            INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position", "Credit") VALUES (502, 1, 1, 1, 'The Keeper'), (502, 2, 3, 1, NULL), (502, 3, 5, 1, NULL);
+            INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (502, 'anilist', '4711');
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        async Task<string> Page(string path) => WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, path, member)).Body);
+
+        var people = await Page("/title/502?tab=people");
+        Assert.Contains("href=\"/person/1\"", people);
+        Assert.Contains("The Keeper", people);
+        var person = await Page("/person/1");
+        Assert.Contains("Ada Made-Up", person);
+        Assert.Contains("href=\"/title/502\"", person);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/person/999", member)).Status);
+
+        // without an account one invitation; with one the entry changes field by field, a wrong value changes nothing, and the undo brings the last one back
+        Assert.Contains("Verbinde dein AniList-Konto", await Page("/title/502?tab=anilist"));
+        await db.ExecAsync("""
+            INSERT INTO "AniListConnections" ("ProfileId", "ViewerId", "ViewerName", "ProtectedToken")
+            SELECT profile."ProfileId", 1, 'made-up', '\\x00' FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich';
+            INSERT INTO "AniListEntries" ("ProfileId", "MediaId", "ListEntryId", "IsManga", "Title", "Status", "Progress", "Score", "TotalCount", "RemoteUpdatedAt") SELECT "ProfileId", 4711, 1, FALSE, 'A Made-Up Film', 'CURRENT', 0, 70, 1, now() FROM "AniListConnections";
+            """);
+        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist&d_ani=b"));
+        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "9")]);
+        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist&d_ani=b"));
+        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502), member, [("score", "11")]);
+        Assert.Contains("aria-pressed=\"true\">9<", await Page("/title/502?tab=anilist&d_ani=b"));
+        await DownloadsPageTests.PostAsync(app, TitleAniListPage.Door(502) + "?undo=1", member, []);
+        Assert.Contains("aria-pressed=\"true\">7<", await Page("/title/502?tab=anilist&d_ani=b"));
         await app.StopAsync();
     }
 }

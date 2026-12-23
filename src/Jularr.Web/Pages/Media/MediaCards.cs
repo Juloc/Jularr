@@ -166,6 +166,10 @@ public static class MediaCards
         return Key(type, asset, x.ProgressStateId == ProgressStateType.InProgress);
     }
 
+    /// <summary>Where the file that is next plays or is read; null without one.</summary>
+    internal static string? PlayHref(LibraryItemV1 x) => x.PlayAssetId is not { } asset || x.PlayAssetTypeId is not { } type ? null
+        : (type == MediaAssetType.Game ? "/play/" : type is MediaAssetType.Ebook or MediaAssetType.Comic ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+
     private static LinkButton Key(MediaAssetType type, long asset, bool started)
     {
         var reading = type is MediaAssetType.Ebook or MediaAssetType.Comic;
@@ -174,12 +178,16 @@ public static class MediaCards
     }
 
     /// <summary>A card of a title of the library, the watchlist or a collection. <paramref name="mixed"/> (several kinds on one page) shows the kind as an icon.
-    /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.</summary>
-    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null)
+    /// <paramref name="selected"/> not null is the select mode: the card has a check box <c>id</c> with the work's id (ticked when true) in place of the availability tag.
+    /// With <paramref name="back"/> (the page's own address) the cover is the key it shows: it plays or reads what is here (the title needs its details for that) and requests what is not; without it the whole card leads to the details.</summary>
+    public static MediaCard Card(LibraryItemV1 x, TextSet texts, bool mixed, string detailsHref, LanguageFlag[]? langs, MediaHeart? heart = null, bool? selected = null, int? rank = null, string? back = null)
     {
         var (availability, percent, count) = selected is null ? Availability(x.AvailabilityStateId, x.MediaStateTypeId, x.AvailableUnits, x.MonitoredUnits) : (MediaAvailability.None, null, null);
+        var main = back is null || selected is not null ? null : PlayHref(x);
+        var asks = back is not null && selected is null && main is null && availability == MediaAvailability.Requestable;
         return new MediaCard(x.Title, detailsHref)
         {
+            CoverHref = main, CoverPost = asks ? new MediaPost(TitleRequest.Door(x.Id), TitleRequest.Fields(back!)) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
             Image = Image(x.PosterUrl, PosterWidth), Sources = Sources(x.PosterUrl, PosterWidth), Kind = KindWord(texts, x.MediaTypeId, x.MediaSubtypeId), KindIcon = KindIcon(x.MediaTypeId, x.MediaSubtypeId), KindAsIcon = mixed, Year = Year(x.ReleaseYear),
             Availability = availability, AvailabilityPercent = percent, AvailabilityCount = count, Languages = langs,
             Progress = x.ProgressStateId == ProgressStateType.InProgress ? Math.Clamp(x.ProgressPercent, 0, 100) : null, Heart = heart,
