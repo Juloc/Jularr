@@ -38,8 +38,6 @@ internal fun Pill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Adds the arrow of something that opens a list. */
-    choice: Boolean = false,
 ) {
     val touch = remember { MutableInteractionSource() }
     // The whole 48 dp are the target themselves: a target that is only widened loses to whatever lies beneath it.
@@ -56,7 +54,6 @@ internal fun Pill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-            if (choice) Icon(PhoneIcons.Down, contentDescription = null, modifier = Modifier.padding(start = 6.dp).size(19.dp))
         }
     }
 }

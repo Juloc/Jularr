@@ -42,6 +42,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     work."Id",
                     visible."Title",
                     work."ReleaseYear",
+                    work."Rating",
                     available."AddedAt"
                 FROM
                     "ProfileWorks" AS visible
@@ -118,6 +119,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 LibrarySortType.Year => "work.\"ReleaseYear\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 LibrarySortType.Progress => "workProgress.\"ProgressPercent\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 LibrarySortType.Title => "work.\"Title\", work.\"Id\"",
+                LibrarySortType.Rating => "work.\"Rating\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 _ => "work.\"AddedAt\" DESC NULLS LAST, work.\"Title\", work.\"Id\""
             };
             var useProgress = parameters.LibrarySortTypeId == LibrarySortType.Progress || parameters.ProgressStateId is not null;
