@@ -88,6 +88,18 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                                 fact."IsManual" DESC
                             LIMIT 1
                         ), work."ImageUrl") AS "PosterUrl",
+                        coalesce((
+                            SELECT
+                                fact."Value"
+                            FROM
+                                "WorkMetadataFacts" AS fact
+                            WHERE
+                                fact."WorkId" = work."Id"
+                                AND fact."FactKey" = 'Backdrop'
+                            ORDER BY
+                                fact."IsManual" DESC
+                            LIMIT 1
+                        ), work."BackdropUrl") AS "BackdropUrl",
                         EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = @ProfileId AND entry."WorkId" = work."Id") AS "IsWatchlisted",
                         EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested",
                         EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id" AND NOT wanted."IsPaused") AS "IsSearched"
@@ -129,7 +141,8 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                     playable."MediaAssetTypeId",
                     tracks."AudioLanguages",
                     tracks."SubtitleLanguages",
-                    release."ReleasedAt"
+                    release."ReleasedAt",
+                    work."BackdropUrl"
                 FROM
                     releases AS release
                     JOIN works AS work ON work."Id" = release."WorkId"

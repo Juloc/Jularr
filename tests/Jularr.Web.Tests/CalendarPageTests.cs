@@ -74,7 +74,7 @@ public sealed class CalendarPageTests
         var week = await Page("/calendar");
         Assert.Equal(7, Regex.Count(week, "<section class=\"rw-day"));
         Assert.Contains("21.–27. Dezember 2026", week);
-        var at = Regex.Match(week, "<b class=\"media-when\">(\\d\\d):30</b>");
+        var at = Regex.Match(week, "<span class=\"rl-at\">(\\d\\d):30</span>");
         Assert.True(at.Success);
         Assert.Contains("rh-" + int.Parse(at.Groups[1].Value) + " on", week);
         Assert.Matches("class=\"rw-all\">(?:(?!</section>).)*Example Film", week);
@@ -82,8 +82,9 @@ public sealed class CalendarPageTests
         Assert.Contains("src=\"/api/v1/covers/", week);
         Assert.DoesNotContain("images.example.com/film.jpg\"", week);
         Assert.Contains("action=\"/title/7002/request\"", week);
-        Assert.Contains("media-mark soon", week); Assert.Contains("media-mark gone", week);          // the episode comes, the film is out and not here
-        Assert.DoesNotContain("media-plus", week); Assert.DoesNotContain("media-play\"", week);
+        Assert.Contains("media-state soon", week); Assert.Contains("media-state gone", week);        // the episode comes, the film is out and not here
+        Assert.Contains("rl-plate cat-1", week); Assert.Contains("rl-plate cat-3", week);            // a film and an anime, each in the colour of its medium
+        Assert.Matches("popovertarget=\"(w-c-[0-9-]+)\".*<div class=\"rl-window\" id=\"\\1\" popover=\"auto\"", week);
         Assert.DoesNotContain("Not On The List", week);
         Assert.Contains("data-before=\"/calendar-stretch?day=2026-12-21&amp;side=before\"", week);
         Assert.Contains("Not On The List", await Page("/calendar?list=all"));
@@ -99,8 +100,17 @@ public sealed class CalendarPageTests
         // and the calendar ends two years away
         Assert.DoesNotContain("data-after", await Page("/calendar-stretch?day=2028-12-11&side=after"));
 
+        // the two other drafts of the week: trays with the library's cards, and a programme that runs down; each keeps itself in every address
+        var shelf = await Page("/calendar?look=b");
+        Assert.Equal(7, Regex.Count(shelf, "<section class=\"shelf-day")); Assert.Contains("class=\"shelf-time\"", shelf); Assert.Contains("data-axis=\"x\"", shelf);
+        Assert.Contains("data-before=\"/calendar-stretch?look=b&amp;day=2026-12-21&amp;side=before\"", shelf);
+        var program = await Page("/calendar?look=c");
+        Assert.Equal(7, Regex.Count(program, "<section class=\"prog-day")); Assert.Equal(2, Regex.Count(program, "<section class=\"rl-tile")); Assert.Contains("data-axis=\"y\"", program);
+        Assert.Contains("href=\"/calendar?look=c&amp;view=month\"", program);
+
         var month = await Page("/calendar?view=month");
-        Assert.Contains("Dezember 2026", month); Assert.Equal(2, Regex.Count(month, "class=\"mg-cover\""));
+        Assert.Contains("Dezember 2026", month); Assert.Equal(2, Regex.Count(month, "class=\"mg-chip cat-"));
+        Assert.Equal(2, Regex.Count(await Page("/calendar?look=b&view=month"), "class=\"mg-cover\""));
         Assert.Contains("href=\"/calendar/day?view=month&amp;day=2026-12-23\" data-dialog", month);
         var day = await Page("/calendar/day?view=month&day=2026-12-23");
         Assert.Contains("Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.DoesNotContain("Example Anime", day);
