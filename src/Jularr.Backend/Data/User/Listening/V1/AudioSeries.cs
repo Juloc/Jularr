@@ -67,9 +67,9 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public int? W { get; }
     }
 
-    // A new episode of a followed series. SeriesId is MusicBrainz's, Number its text; IsInLibrary says a file of this release group is there.
+    // A new episode of a followed series. SeriesId is MusicBrainz's, Number its text; IsInLibrary says a file of this release group is there, IsRequested that the profile asked for its audiobook.
     public sealed class NewEpisodeV1(long id, string seriesId, string seriesName, string? number, string title, string? firstReleaseDate, string coverUrl, DateTime proposedAt,
-        bool isInLibrary) : BaseResponse
+        bool isInLibrary, bool isRequested) : BaseResponse
     {
         public long Id { get; } = id;
         public string SeriesId { get; } = seriesId;
@@ -80,5 +80,6 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public string CoverUrl { get; } = coverUrl;
         public DateTime ProposedAt { get; } = proposedAt;
         public bool IsInLibrary { get; } = isInLibrary;
+        public bool IsRequested { get; } = isRequested;
     }
 }

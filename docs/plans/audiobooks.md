@@ -90,14 +90,16 @@ The overview (all `profile.media.read`, only what the profile's library shows, n
 
 ## Following an audio play series
 
-As built (data and API, no page; module `Library`; per profile). Only proposing: nothing is requested or loaded. The switch for loading at once, authors and any page come later.
+As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed episode can be requested. Authors and any page come later.
 
 - The source is MusicBrainz's "Release group series" (no new service, no key). Several series carry nearly the same name, so the person picks one from the search.
 - `GET /api/v1/audiobooks/series-sources?query=` (`profile.requests.update`): `id` (MusicBrainz), `name`, `disambiguation`.
 - `PUT` and `DELETE /api/v1/audiobooks/series-follows/{seriesId}` (`profile.requests.update`): a series not stored yet is read first (503 when MusicBrainz is away). Ending drops its proposals. `GET /series-follows?page=&pageSize=`: `seriesId`, `name`, `followedAt`.
 - The job `musicArtists` reads a followed series once a day, three per run, and proposes each entry that is out and dated on or after the day of following (month and year dates as for artists). Once per profile and episode. A failure keeps what was stored.
-- `GET /api/v1/audiobooks/new-episodes?page=&pageSize=`: newest first: `id`, `seriesId`, `seriesName`, `number`, `title`, `firstReleaseDate`, `coverUrl` (`/new-episodes/{id}/cover?w=`), `proposedAt`, `isInLibrary` (a file of this release group is there). `DELETE /new-episodes/{id}` puts one away.
+- `GET /api/v1/audiobooks/new-episodes?page=&pageSize=`: newest first: `id`, `seriesId`, `seriesName`, `number`, `title`, `firstReleaseDate`, `coverUrl` (`/new-episodes/{id}/cover?w=`), `proposedAt`, `isInLibrary` (a file of this release group is there), `isRequested` (the profile asked for its audiobook). `DELETE /new-episodes/{id}` puts one away.
 - One notice per profile and run at base's bell, without episodes the library has, to the account that followed.
+- `POST /api/v1/audiobooks/new-episodes/{id}/request` (`profile.requests.update`, modules `Library` and `Requests`): only the profile's own proposal that is not put away. Makes the episode's Work and an ordinary request for the audiobook alone, in the profile's language, with its limit and approval; a refusal leaves nothing behind. Answers `id` of the request; asked again it is the same one.
+- The episode's Work is a plain book with title, year, the release group as `musicbrainz` identity, the Cover Art Archive's cover address, and the series as franchise (place from a plain number). Such a book takes no details from MusicBrainz, and a release group that is a book is neither opened nor loaded as an album. One already held as an album is refused (`in_use`).
 
 ## Slices
 

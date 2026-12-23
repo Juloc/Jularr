@@ -46,6 +46,21 @@ namespace Jularr.Backend.Data.Logic.Media
         public long ProposalId { get; } = proposalId;
     }
 
+    // A request for a proposed episode, as the account that acts.
+    internal sealed class AudioSeriesEpisodeRequestData(long profileId, long proposalId, long accountId, bool isOwner) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.ProposalId))]
+        public long ProposalId { get; } = proposalId;
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.Id))]
+        public long AccountId { get; } = accountId;
+
+        public bool IsOwner { get; } = isOwner;
+    }
+
     internal sealed class AudioSeriesProposalListData(long[] proposalIds) : BaseData
     {
         [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.ProposalIds))]

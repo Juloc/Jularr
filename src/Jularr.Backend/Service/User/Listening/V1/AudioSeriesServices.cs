@@ -1,11 +1,13 @@
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Data.User.Media.V1;
+using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
@@ -15,7 +17,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Backend.Service.User.Listening.V1
 {
-    // Following audio play series, per profile (docs/plans/audiobooks.md). Only proposing: nothing is requested or loaded.
+    // Following audio play series, per profile (docs/plans/audiobooks.md). Following only proposes; a proposed episode can be requested.
     internal static class AudioSeriesProvider
     {
         public static async Task<T> AskAsync<T>(Func<Task<T>> ask)
@@ -204,7 +206,8 @@ namespace Jularr.Backend.Service.User.Listening.V1
                     entry."FirstReleaseDate",
                     '/api/v1/audiobooks/new-episodes/' || item."Id" || '/cover' AS "CoverUrl",
                     item."ProposedAt",
-                    {{AudioSeriesLogic.InLibrary("@ProfileId", "entry.\"ReleaseGroupId\"")}} AS "IsInLibrary"
+                    {{AudioSeriesLogic.InLibrary("@ProfileId", "entry.\"ReleaseGroupId\"")}} AS "IsInLibrary",
+                    {{AudioSeriesLogic.Requested("@ProfileId", "entry.\"ReleaseGroupId\"")}} AS "IsRequested"
                 FROM
                     "AudioSeriesProposals" AS item
                     JOIN "AudioSeries" AS series ON series."Id" = item."SeriesId"
@@ -255,6 +258,37 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 CancellationToken, remembersMissing: true);
             Stream content = found.Path is { } path ? File.OpenRead(path) : new MemoryStream(found.Bytes!);
             return new WorkCoverFileV1(content, found.ContentType, found.ETag, found.LastModified, false, TimeSpan.FromDays(7));
+        }
+    }
+
+    // Requests the episode's audiobook, as any request of the profile goes: its rights, limit and approval. Asked again, it is the same request.
+    [ServiceEndpoint("POST", "/api/v1/audiobooks/new-episodes/{id:long}/request")]
+    public sealed class RequestNewEpisodeV1 : UserService<NewEpisodeParametersV1, NoData>
+    {
+        private readonly AcquisitionSearchSignal _searchSignal;
+        private bool _newlyApproved;
+
+        internal RequestNewEpisodeV1(AcquisitionSearchSignal searchSignal)
+        {
+            _searchSignal = searchSignal;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CreateRequestResultV1>()];
+        protected override ModuleRequirement GetInstanceModules(NewEpisodeParametersV1 parameters) => ModuleRequirement.All("Library", "Requests");
+        protected override ServicePermission GetPermission(NewEpisodeParametersV1 parameters, Type resultType) => new("profile.requests.update");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var data = new AudioSeriesEpisodeRequestData(Auth.ProfileId!.Value, Parameters.Id, Auth.AccountId!.Value, Auth.AccountRoleTypeId == AccountRoleType.Owner);
+            var (request, newlyApproved) = await Context.ExecuteBatchAsync((ctx, ct) => ctx.RequestEpisodeAsync(data, ct), CancellationToken);
+            _newlyApproved = newlyApproved;
+            return new CreateRequestResultV1(request.Id);
+        }
+
+        protected override void OnCommitted()
+        {
+            if (_newlyApproved) _searchSignal.RequestSearch();
         }
     }
 

@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Integrations.Data.MusicBrainz;
 using Jularr.Integrations.Logic.MusicBrainz;
 
@@ -28,6 +30,55 @@ namespace Jularr.Backend.Logic.Media
                     AND identity."Value" = {releaseGroupId}
             )
             """;
+
+        // True while the profile has a request for the episode's audiobook that still counts: rejected (7) and withdrawn (9) do not.
+        public static string Requested(string profile, string releaseGroupId) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "WorkExternalIdentities" AS identity
+                    JOIN "AcquisitionRequests" AS asked ON asked."WorkId" = identity."WorkId" AND asked."IsAudiobookWanted" AND asked."AcquisitionRequestStatusTypeId" NOT IN (7, 9)
+                WHERE
+                    identity."Namespace" = 'musicbrainz'
+                    AND identity."Value" = {releaseGroupId}
+                    AND asked."RequestedByProfileId" = {profile}
+            )
+            """;
+
+        // Requests the audiobook of a proposed episode of the profile: its Work, then the request with the profile's rights, limit and approval. All or nothing.
+        public static async Task<(AcquisitionRequestData Request, bool NewlyApproved)> RequestEpisodeAsync(this LogicContext ctx, AudioSeriesEpisodeRequestData data,
+            CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    item."ReleaseGroupId",
+                    entry."Title",
+                    entry."Number",
+                    entry."FirstReleaseDate",
+                    series."MusicBrainzId" AS "SeriesId",
+                    series."Name" AS "SeriesName",
+                    profile."UiLocaleId"
+                FROM
+                    "AudioSeriesProposals" AS item
+                    JOIN "AudioSeries" AS series ON series."Id" = item."SeriesId"
+                    JOIN "AudioSeriesEntries" AS entry ON entry."SeriesId" = item."SeriesId" AND entry."ReleaseGroupId" = item."ReleaseGroupId"
+                    JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
+                WHERE
+                    item."Id" = @ProposalId
+                    AND item."ProfileId" = @ProfileId
+                    AND item."DismissedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            var episode = await ctx.ReadSql.ReadOptionalAsync<AudioSeriesEpisodeData>(sql, ct) ?? throw new KeyNotFoundException("The episode was not found.");
+            var workId = await ctx.SaveEpisodeWorkAsync(episode, ct);
+            await ctx.RequireWorkNotExcludedAsync(workId, ct);
+            return await ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId, data.ProfileId, data.AccountId, episode.UiLocaleId, null, null, data.IsOwner,
+                isEbookWanted: false, isAudiobookWanted: true), ct);
+        }
 
         // An episode requested as an audiobook is a plain book, known by the release group's id; asked again, or by another profile, it is the same Work. A release group the
         // library already holds as an album stays an album.

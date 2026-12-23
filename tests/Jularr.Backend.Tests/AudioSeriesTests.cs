@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Jularr.Backend.Data;
+using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Media;
@@ -126,6 +127,88 @@ namespace Jularr.Backend.Tests
 
             using var follow = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/series-follows/11111111-0000-0000-0000-000000000000");
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, follow.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Request_MakesOneWorkOfTheSeries_AndOneRequestForTheAudiobookOnly()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var source = new FakeSeries();
+            source.Add(1, "242", Day(0));
+            await using var host = await CreateHostAsync(storage.Path, source);
+            await FollowAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            var episode = (await ReadAsync<PageResult<NewEpisodeV1>>(host, Episodes)).Items.Single();
+            Assert.IsFalse(episode.IsRequested);
+
+            var first = await RequestAsync(host, episode.Id);
+            var second = await RequestAsync(host, episode.Id);
+            Assert.AreEqual(first, second);
+            Assert.AreEqual("false|true|101|41", await host.ScalarAsync("""
+                SELECT "IsEbookWanted"::text || '|' || "IsAudiobookWanted" || '|' || "RequestedByProfileId" || '|' || "RequestedByAccountId" FROM "AcquisitionRequests"
+                """));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Works\""));
+            Assert.AreEqual($"3||Episode 1|{DateTime.UtcNow.Year}|https://coverartarchive.org/release-group/dddddddd-0000-0000-0000-000000000001/front-500", await host.ScalarAsync("""
+                SELECT "MediaTypeId" || '|' || coalesce("MediaSubtypeId"::text, '') || '|' || "CanonicalTitle" || '|' || "ReleaseYear" || '|' || "ImageUrl" FROM "Works"
+                """));
+            Assert.AreEqual("Die drei ???|musicbrainz|242.00", await host.ScalarAsync("""
+                SELECT franchise."Name" || '|' || identity."Namespace" || '|' || work."FranchisePosition"
+                FROM "Works" AS work
+                JOIN "Franchises" AS franchise ON franchise."Id" = work."FranchiseId"
+                JOIN "FranchiseExternalIdentities" AS identity ON identity."FranchiseId" = franchise."Id"
+                """));
+            Assert.IsTrue((await ReadAsync<PageResult<NewEpisodeV1>>(host, Episodes)).Items.Single().IsRequested);
+
+            // The release group is no catalog entry of the book: nothing refreshes it as one.
+            var workId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Works\""))!;
+            using var refreshed = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/works/{workId}/metadata");
+            Assert.AreEqual(HttpStatusCode.BadRequest, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
+        }
+
+        [TestMethod]
+        public async Task Request_OfAForeignOrRefusedEpisode_LeavesNothing()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var source = new FakeSeries();
+            source.Add(1, "1", Day(-2));
+            source.Add(2, "2", Day(-1));
+            await using var host = await CreateHostAsync(storage.Path, source);
+            await FollowAsync(host);
+            await host.Fixture.RunSqlAsync("""UPDATE "AudioSeriesFollows" SET "FollowedAt" = now() - interval '30 days'""");
+            await MusicArtistTests.RunAsync(host);
+            var mine = (await ReadAsync<PageResult<NewEpisodeV1>>(host, Episodes)).Items.ToDictionary(episode => episode.Title, episode => episode.Id);
+
+            // A user now, whose requests wait, one in the period.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "Accounts" SET "AccountRoleTypeId" = 2 WHERE "Id" = 41;
+                UPDATE "RequestRules" SET "IsAutomaticApproval" = FALSE, "RequestLimit" = 1 WHERE "IsDefault";
+                """);
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            await RequestAsync(host, mine["Episode 1"]);
+            using var over = await host.SendAsync(HttpMethod.Post, $"{Episodes}/{mine["Episode 2"]}/request");
+            Assert.AreEqual(HttpStatusCode.BadRequest, over.StatusCode);
+            StringAssert.Contains(await over.Content.ReadAsStringAsync(), "request_limit");
+
+            await host.Fixture.RunSqlAsync("""INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked") VALUES (101, 3, TRUE)""");
+            using var unseen = await host.SendAsync(HttpMethod.Post, $"{Episodes}/{mine["Episode 2"]}/request");
+            Assert.AreEqual(HttpStatusCode.NotFound, unseen.StatusCode);
+
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "AudioSeriesFollows" ("ProfileId", "SeriesId", "AccountId") SELECT 202, "SeriesId", 42 FROM "AudioSeriesFollows";
+                INSERT INTO "AudioSeriesProposals" ("ProfileId", "SeriesId", "ReleaseGroupId") SELECT 202, "SeriesId", "ReleaseGroupId" FROM "AudioSeriesProposals" WHERE "ProfileId" = 101;
+                """);
+            var theirs = (long)(await host.ScalarAsync("""SELECT "Id" FROM "AudioSeriesProposals" WHERE "ProfileId" = 202 AND "ReleaseGroupId" LIKE '%2'"""))!;
+            using var foreign = await host.SendAsync(HttpMethod.Post, $"{Episodes}/{theirs}/request");
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Works\""));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+        }
+
+        private static async Task<long> RequestAsync(Host host, long episodeId)
+        {
+            using var requested = await host.SendAsync(HttpMethod.Post, $"{Episodes}/{episodeId}/request");
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            return (await requested.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64();
         }
 
         private static string Day(int fromToday) => DateTime.UtcNow.AddDays(fromToday).ToString("yyyy-MM-dd");
