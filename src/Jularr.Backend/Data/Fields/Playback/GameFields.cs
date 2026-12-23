@@ -30,6 +30,8 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly StringArrayField NameTags = new() { MaximumLength = 40, ItemMaximumLength = 16 };
         public static readonly StringField Revised = new(NpgsqlDbType.Varchar) { MaximumLength = 100, Required = false };
         public static readonly BoolField HasPicture = new();
+        public static readonly BoolField IsFinished = new();
+        public static readonly IntField RecentLimit = new() { Minimum = 1, Maximum = 50 };
         public static readonly IntField SizeBytes = new() { Minimum = 1 };
         public static readonly DateTimeField CreatedAt = new();
         public static readonly IntField Limit = new() { Minimum = 1 };

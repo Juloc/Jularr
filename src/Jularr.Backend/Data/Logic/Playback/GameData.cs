@@ -163,4 +163,42 @@ namespace Jularr.Backend.Data.Logic.Playback
         [DataField(typeof(GameFields), nameof(GameFields.EmulatedPlatforms))]
         public int[] EmulatedPlatforms { get; }
     }
+
+    internal sealed class RecentGamesData : BaseData
+    {
+        public RecentGamesData(long profileId, bool unfinished, int limit, int[] emulatedPlatforms)
+        {
+            ProfileId = profileId;
+            Unfinished = unfinished;
+            Limit = limit;
+            EmulatedPlatforms = emulatedPlatforms;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(GameFields), nameof(GameFields.IsFinished))]
+        public bool Unfinished { get; }
+
+        [DataField(typeof(GameFields), nameof(GameFields.RecentLimit))]
+        public int Limit { get; }
+
+        [DataField(typeof(GameFields), nameof(GameFields.EmulatedPlatforms))]
+        public int[] EmulatedPlatforms { get; }
+    }
+
+    internal sealed class GameSessionsData : BaseData
+    {
+        public GameSessionsData(long profileId, long workId)
+        {
+            ProfileId = profileId;
+            WorkId = workId;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+    }
 }

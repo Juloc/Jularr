@@ -9,7 +9,7 @@ import de.juloc.jularr.core.app.media.RemovableFilter
 import de.juloc.jularr.core.app.media.YearSpan
 
 /** The orders the server knows for the library. */
-enum class LibrarySort(val id: Int) { ADDED(1), TITLE(2), YEAR(3) }
+enum class LibrarySort(val id: Int) { ADDED(1), TITLE(2), YEAR(3), RATING(5) }
 
 /** The server's watched state; [stateId] null asks for all. */
 enum class LibrarySeen(val stateId: Int?) { ALL(null), UNSEEN(1), SEEN(3) }
@@ -35,11 +35,6 @@ data class LibraryQuery(
 
     /** Everything off and the first order; the type stays. */
     fun reset(): LibraryQuery = LibraryQuery(type)
-
-    /** For a screen that offers one genre. */
-    val genre: String? get() = genres.with.singleOrNull()
-
-    fun withGenre(next: String?): LibraryQuery = copy(genres = GenreFilter(setOfNotNull(next)))
 
     /** Which media the type asks for, without the other filters. */
     fun typeFilters(): TvCatalogV1Filters = videoFilters(type)
