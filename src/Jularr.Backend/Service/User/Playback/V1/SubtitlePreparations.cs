@@ -94,7 +94,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var now = time.GetUtcNow();
             lock (_gate)
             {
-                if (now < _calmAt || _items.Count > 0 && _items.Exists(x => x.ReadyAt <= now))
+                if (now < _calmAt || _items.Exists(x => x.ReadyAt <= now))
                 {
                     return false;
                 }
