@@ -9008,6 +9008,10 @@
    "API key or read access token",
    "API-Schlüssel oder Lese-Token"
   ],
+  "admin.providers.projectKey": [
+   "Project API key",
+   "Projekt-API-Schlüssel"
+  ],
   "admin.providers.clientId": [
    "Twitch application client ID",
    "Client-ID der Twitch-Anwendung"
@@ -13945,6 +13949,10 @@
    "AcoustID",
    "AcoustID"
   ],
+  "provider.name.fanarttv": [
+   "fanart.tv",
+   "fanart.tv"
+  ],
   "provider.name.plex": [
    "Plex",
    "Plex"
@@ -13988,6 +13996,10 @@
   "provider.hint.acoustid": [
    "Untagged music",
    "Musik ohne Tags"
+  ],
+  "provider.hint.fanarttv": [
+   "Artist pictures",
+   "Bilder von Künstlern"
   ],
   "provider.hint.plex": [
    "Library · sign-in",
@@ -18304,12 +18316,12 @@
    "Abspielen"
   ],
   "tv.home_hero_remember": [
-   "Remember",
-   "Merken"
+   "Add to favorites",
+   "Zu Favoriten"
   ],
   "tv.home_hero_remembered": [
-   "Remembered",
-   "Gemerkt"
+   "Favorite",
+   "Favorit"
   ],
   "tv.home_menu_continue": [
    "Continue playing",
@@ -18538,6 +18550,14 @@
   "tv.player_subtitle_sync_title": [
    "Synchronise subtitles",
    "Untertitel synchronisieren"
+  ],
+  "tv.player_subtitle_sync_first": [
+   "First: {0}",
+   "Erster: {0}"
+  ],
+  "tv.player_subtitle_sync_second": [
+   "Second: {0}",
+   "Zweiter: {0}"
   ],
   "tv.player_appearance": [
    "Appearance",
@@ -19376,7 +19396,7 @@
    "Fehlt"
   ],
   "tv.favorites_empty": [
-   "Nothing remembered yet.",
+   "No favorites yet.",
    "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
