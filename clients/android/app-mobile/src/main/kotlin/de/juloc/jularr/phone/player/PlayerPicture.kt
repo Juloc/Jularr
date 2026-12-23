@@ -54,7 +54,8 @@ internal fun PlayerPicture(
 private fun BoxScope.Running(binding: PlayerBinding, window: PlayerWindow, landscape: Boolean, onBack: () -> Unit) {
     val state = binding.state
     val screen = binding.screen
-    val swiping = screen.level != null || screen.skip != null
+    val fast = binding.controller.hold.active
+    val swiping = screen.level != null || screen.skip != null || fast
     val shown = !state.endCard && screen.controls && !swiping && screen.panel != PlayerPanel.CHAPTERS
     val fade = rememberFade(shown)
     val leaving = !shown && !state.endCard && fade.present
@@ -71,7 +72,7 @@ private fun BoxScope.Running(binding: PlayerBinding, window: PlayerWindow, lands
     } else if (state.buffering) {
         CenterButtons(binding, side = 46.dp, main = 44.dp, gap = 34.dp, Modifier.align(Alignment.Center))
     }
-    GestureFeedback(screen, compact = !landscape)
+    GestureFeedback(screen, fast, compact = !landscape)
     val skip = state.skip
     if (skip != null && !state.endCard && screen.panel == null && screen.scrubMs == null) {
         val controls = screen.controls && !swiping

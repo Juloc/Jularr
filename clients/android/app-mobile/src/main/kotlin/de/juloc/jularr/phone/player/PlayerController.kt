@@ -66,6 +66,7 @@ internal class PlayerController(
     private var foreground = true
     private var released = false
     private val ticker = PlayerTicker(this, scope)
+    val hold = PlayerHold { player.player }
 
     init {
         running?.release()
@@ -90,6 +91,7 @@ internal class PlayerController(
         if (released) return
         assetScope?.cancel()
         close(completed)
+        hold.end()
         player.player.stop()
         player.player.clearMediaItems()
         stream.clear()
