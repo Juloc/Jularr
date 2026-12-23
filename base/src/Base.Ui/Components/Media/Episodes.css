@@ -96,7 +96,10 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .name-over .episode-pic > .media-pic { box-shadow: none; }
 .name-over .episode-tile { gap: var(--s1); padding-block-end: var(--s1); }
 .name-over .episode-text { position: static; flex-direction: row; align-items: center; gap: var(--s2); min-height: 2.25rem; }
-.name-over .episode-facts { flex: 1 1 auto; order: -1; min-width: 0; }
+.name-over .episode-facts { flex: 1 1 auto; order: -1; display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.name-over .episode-facts > .episode-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; }     /* one line: the date gives way, never the languages */
+.name-over .episode-facts > :is(.episode-langs, :first-child) { flex: none; }
+.name-over .episode-facts > .episode-langs { margin-inline-start: auto; padding-inline-start: var(--s2); }
 .name-over .episode-name { flex: none; }
 .name-over .episode-name > strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .name-over .episode-name > strong:has(.episode-link) { position: static; width: 0; height: auto; clip-path: none; overflow: visible; white-space: nowrap; }
