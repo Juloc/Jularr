@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.User.Game.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Tests.Infrastructure;
+using Jularr.Integrations.Logic.Igdb;
 using Jularr.Integrations.Logic.Libretro;
 using Microsoft.Extensions.DependencyInjection;
 using static Jularr.Backend.Tests.DatabaseBaselineTests;
@@ -244,11 +245,18 @@ namespace Jularr.Backend.Tests
 
             public Host Host { get; }
 
-            public static async Task<Games> StartAsync()
+            public static async Task<Games> StartAsync(HttpMessageHandler? igdb = null)
             {
                 var storage = new LibraryTests.TemporaryDirectory();
                 var host = await LibraryTests.CreateHostAsync(storage.Path,
-                    services: services => services.AddHttpClient<LibretroClient>().ConfigurePrimaryHttpMessageHandler(() => new UnknownDumps()));
+                    services: services =>
+                    {
+                        services.AddHttpClient<LibretroClient>().ConfigurePrimaryHttpMessageHandler(() => new UnknownDumps());
+                        if (igdb is not null)
+                        {
+                            services.AddHttpClient<IgdbClient>().ConfigurePrimaryHttpMessageHandler(() => igdb);
+                        }
+                    });
                 var games = new Games(storage, host) { _mountId = await LibraryTests.CreateMountAsync(host) };
                 Directory.CreateDirectory(Path.GetDirectoryName(games.PathOf("eq.sfc"))!);
                 File.WriteAllBytes(games.PathOf("eq.sfc"), Rom);
