@@ -63,15 +63,16 @@ namespace Jularr.Backend.Logic.Media
                     JOIN "MusicArtistReleases" AS release ON release."PersonId" = follow."PersonId"
                     CROSS JOIN LATERAL (
                         SELECT
-                            (CASE length(release."FirstReleaseDate")
-                                WHEN 10 THEN release."FirstReleaseDate"
-                                WHEN 7 THEN release."FirstReleaseDate" || '-01'
-                                ELSE release."FirstReleaseDate" || '-01-01'
-                            END)::date AS "First"
+                            release."FirstReleaseDate" || CASE length(release."FirstReleaseDate") WHEN 10 THEN '' WHEN 7 THEN '-01' ELSE '-01-01' END AS "Day"
+                    ) AS written
+                    -- A date that does not exist (30 February) counts as none; it must not stop the other proposals.
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            CASE WHEN pg_input_is_valid(written."Day", 'date') THEN written."Day"::date END AS "First"
                     ) AS out
                 WHERE
                     follow."PersonRoleId" = 9
-                    AND release."FirstReleaseDate" IS NOT NULL
+                    AND out."First" IS NOT NULL
                     AND out."First" >= follow."FollowedAt"::date
                     AND (out."First" + CASE length(release."FirstReleaseDate")
                         WHEN 10 THEN interval '0 days'

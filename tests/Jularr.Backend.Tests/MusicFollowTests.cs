@@ -29,6 +29,7 @@ namespace Jularr.Backend.Tests
             await AddReleaseAsync(host, 2, "New", Day(-5));
             await AddReleaseAsync(host, 3, "Ahead", Day(10));
             await AddReleaseAsync(host, 4, "Undated", "NULL");
+            await AddReleaseAsync(host, 9, "No Such Day", "to_char(current_date, 'YYYY') || '-02-30'");
             await AddReleaseAsync(host, 5, "Single", Day(-3), kind: 3);
             await AddReleaseAsync(host, 6, "Live", Day(-3), secondary: "1");
             await AddReleaseAsync(host, 7, "Last Month", "to_char(current_date - interval '1 month', 'YYYY-MM')");
