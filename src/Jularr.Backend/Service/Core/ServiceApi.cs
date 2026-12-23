@@ -721,6 +721,11 @@ namespace Jularr.Backend.Service.Core
                     .ProducesProblem(StatusCodes.Status403Forbidden)
                     .ProducesProblem(StatusCodes.Status404NotFound);
 
+                if (type.GetCustomAttribute<SentByItselfAttribute>() is { } sentByItself)
+                {
+                    route.WithMetadata(sentByItself);
+                }
+
                 if (definition.ServiceArea == ServiceArea.Public)
                 {
                     route.RequireRateLimiting(endpoint.RateLimit ?? "public").WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
