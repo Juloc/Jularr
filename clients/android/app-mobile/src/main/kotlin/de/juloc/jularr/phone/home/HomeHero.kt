@@ -2,6 +2,7 @@ package de.juloc.jularr.phone.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -53,6 +53,9 @@ import de.juloc.jularr.phone.ui.phoneString
 import de.juloc.jularr.phone.ui.ratingText
 
 private val HeroHeight = 492.dp
+private val PillsHeight = 48.dp
+/** Below the status bar: the pills and a little room, where a tap never opens the title. */
+private val PillsBand = PillsHeight + 16.dp
 
 /** The filter pills and the account circle. */
 @Composable
@@ -60,10 +63,10 @@ internal fun HomePills(filter: ContentFilter, account: HomeAccount, callbacks: H
     val settings = phoneString(R.string.mobile_settings_title)
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        // The pills touch each other, so no tap between them falls through to the title beneath.
+        Row(Modifier.weight(1f)) {
             ContentFilter.entries.forEach { entry ->
                 val label = when (entry) {
                     ContentFilter.ALL -> R.string.mobile_filter_all
@@ -75,7 +78,7 @@ internal fun HomePills(filter: ContentFilter, account: HomeAccount, callbacks: H
             }
         }
         Box(
-            Modifier.minimumInteractiveComponentSize().clickable(onClick = callbacks.onAccount)
+            Modifier.size(PillsHeight).clickable(onClick = callbacks.onAccount)
                 .semantics { contentDescription = settings },
             contentAlignment = Alignment.CenterEnd,
         ) {
@@ -121,7 +124,17 @@ private fun HeroPage(card: HomeCard, remembered: Boolean?, canRemember: Boolean,
                     0f to top, 0.25f to top.copy(alpha = 0f), 0.42f to page.copy(alpha = 0f),
                     0.78f to page.copy(alpha = 0.88f), 1f to page,
                 ),
-            ).clickable(onClickLabel = phoneString(R.string.mobile_details)) { callbacks.onDetails(card) },
+            ),
+        )
+        // Swipes of the pager still work above: only the taps end here.
+        Box(
+            Modifier.fillMaxSize().statusBarsPadding().padding(top = PillsBand).combinedClickable(
+                onClickLabel = phoneString(R.string.mobile_details),
+                onLongClickLabel = phoneString(R.string.mobile_card_menu),
+                onLongClick = { callbacks.onMenu(card, "hero", null) },
+                hapticFeedbackEnabled = true,
+                onClick = { callbacks.onDetails(card) },
+            ),
         )
         Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 29.dp)) {
             Text(
