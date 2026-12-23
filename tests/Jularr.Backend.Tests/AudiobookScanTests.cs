@@ -249,7 +249,7 @@ namespace Jularr.Backend.Tests
                 Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
         }
 
-        private sealed class Library : IDisposable
+        internal sealed class Library : IDisposable
         {
             private readonly TemporaryDirectory _storage = new();
             private long _rootId;
