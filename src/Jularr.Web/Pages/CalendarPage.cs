@@ -217,8 +217,10 @@ public sealed class CalendarBoard
     // the large one of a day comes first: what can be watched or read now, then what has a time, then the others; those after it stay in the order of the time
     private IEnumerable<CalendarRelease> TopFirst(DateOnly day)
     {
-        var all = On(day).ToArray();
-        return all.OrderBy(r => r.First.MediaAssetId is null).ThenBy(r => r.First.ReleasedAt is null).Take(1) is var top && all.Length > 0 ? top.Concat(all.Except(top)) : [];
+        var all = On(day).ToList();
+        if (all.OrderBy(r => r.First.MediaAssetId is null).ThenBy(r => r.First.ReleasedAt is null).FirstOrDefault() is not { } top) return all;
+        all.Remove(top);
+        return all.Prepend(top);
     }
 
     private string? Clock(DateTime? at) => at is { } utc ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone).ToString("HH:mm", CultureInfo.InvariantCulture) : null;
