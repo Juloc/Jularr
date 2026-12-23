@@ -20257,7 +20257,7 @@
   ],
   "mobile.menu_remove": [
    "Remove from this row",
-   "Aus der Reihe entfernen"
+   "Aus „Weiterschauen“ entfernen"
   ],
   "mobile.action_failed": [
    "That did not work.",
@@ -20365,7 +20365,7 @@
   ],
   "mobile.details_nowhere": [
    "Found nowhere. Jularr keeps searching and tells you.",
-   "Nirgends gefunden. Jularr sucht weiter und sagt dir Bescheid."
+   "Nicht gefunden. Jularr sucht weiter und sagt dir Bescheid."
   ],
   "mobile.details_versions": [
    "Versions",
@@ -20553,7 +20553,7 @@
   ],
   "mobile.player_forced": [
    "foreign parts only",
-   "nur fremde Sprache"
+   "nur fremdsprachige Dialoge"
   ],
   "mobile.player_look": [
    "Appearance",
@@ -20689,7 +20689,7 @@
   ],
   "mobile.player_error_storage": [
    "The server cannot reach its media storage. Your place is saved.",
-   "Der Server erreicht seinen Medienspeicher nicht. Deine Stelle ist gemerkt."
+   "Der Server erreicht die Festplatte nicht. Deine Stelle ist gemerkt."
   ],
   "mobile.player_error_other": [
    "The server cannot play this file. Your place is saved.",
@@ -20697,7 +20697,7 @@
   ],
   "mobile.player_waking": [
    "Waking the storage, try {0} of {1}",
-   "Speicher wird geweckt, Versuch {0} von {1}"
+   "Festplatte wird gestartet … ({0} von {1})"
   ],
   "mobile.player_play": [
    "Play",
@@ -20733,7 +20733,7 @@
   ],
   "mobile.player_seek": [
    "Position",
-   "Stelle"
+   "Position"
   ],
   "mobile.player_brightness": [
    "Brightness",
@@ -20989,7 +20989,7 @@
   ],
   "mobile.library_empty": [
    "Nothing here yet",
-   "Noch nichts da"
+   "Hier ist noch nichts"
   ],
   "mobile.look_accent": [
    "Accent colour",
@@ -21101,7 +21101,7 @@
   ],
   "mobile.settings_sign_out_question": [
    "Sign out of this account?",
-   "Von diesem Konto abmelden?"
+   "Von diesem Account abmelden?"
   ],
   "mobile.settings_statistics": [
    "Statistics",
@@ -21117,7 +21117,7 @@
   ],
   "mobile.skip_button": [
    "Show a button",
-   "Knopf zeigen"
+   "Button anzeigen"
   ],
   "mobile.skip_off": [
    "Off",
@@ -21141,7 +21141,7 @@
   ],
   "mobile.state_not_allowed": [
    "This account may not see this",
-   "Dieses Konto darf das nicht sehen"
+   "Dieser Account darf das nicht sehen"
   ],
   "mobile.statistics_empty": [
    "Nothing watched in this time",
@@ -21185,11 +21185,11 @@
   ],
   "mobile.subtitles_forced": [
    "Forced only",
-   "Nur erzwungene"
+   "Nur fremdsprachige Dialoge"
   ],
   "mobile.subtitles_foreign": [
    "With foreign sound",
-   "Bei fremdem Ton"
+   "Bei fremdsprachigem Ton"
   ],
   "mobile.subtitles_off": [
    "Off",
@@ -21265,7 +21265,7 @@
   ],
   "mobile.watchlist_empty": [
    "Nothing on the list yet",
-   "Noch nichts gemerkt"
+   "Deine Merkliste ist leer"
   ],
   "mobile.watchlist_empty_hint": [
    "Tap Remember on a title.",
@@ -21273,11 +21273,11 @@
   ],
   "mobile.watchlist_here": [
    "Here",
-   "Da"
+   "Verfügbar"
   ],
   "mobile.watchlist_missing": [
    "Still missing",
-   "Fehlt noch"
+   "Fehlt"
   ],
   "mobile.watchlist_requested": [
    "Requested",
