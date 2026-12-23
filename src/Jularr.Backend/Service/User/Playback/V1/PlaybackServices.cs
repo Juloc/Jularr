@@ -4,12 +4,14 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
@@ -17,6 +19,7 @@ using Jularr.Integrations.Data.Nas;
 using Jularr.Integrations.Logic.Nas;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.Extensions.Options;
+using OperationKind = Jularr.Backend.Data.Enums.Operation.OperationType;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
@@ -339,9 +342,11 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly PlaybackTranscodes _transcodes;
         private readonly TranscodeHardware _hardware;
         private readonly MediaOptions _options;
+        private readonly WorkSignals _signals;
 
-        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options)
+        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options, WorkSignals signals)
         {
+            _signals = signals;
             _storage = storage;
             _wake = wake;
             _transcodes = transcodes;
@@ -377,6 +382,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         file."Id" AS "StoredFileId",
                         file."RelativePath",
                         root."RelativePath" AS "RootRelativePath",
+                        root."Id" AS "LibraryRootId",
                         mount."Id" AS "StorageMountId",
                         mount."WakeMacAddress",
                         mount."WakeBroadcastAddress",
@@ -541,19 +547,37 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // Sleeping storage wakes only when the Owner allowed it; storage that refuses Jularr is awake already.
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
             StorageFiles files;
+            var isFileMissing = false;
             try
             {
                 var mount = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadStorageMountAsync(source.StorageMountId, ct), CancellationToken);
                 files = _storage.Open(mount);
                 if (await files.GetAsync(path, CancellationToken) is not { IsDirectory: false })
                 {
-                    throw new NasMountException("storage_unavailable");
+                    // With the library folder there, the storage answers and only the file is gone.
+                    if (await files.GetAsync(source.RootRelativePath, CancellationToken) is not { IsDirectory: true })
+                    {
+                        throw new NasMountException("storage_unavailable");
+                    }
+
+                    isFileMissing = true;
                 }
             }
             catch (NasMountException exception) when (exception.Code != NasMountException.AccessDenied && source is { WakeOnDemand: true, WakeMacAddress: { } macAddress })
             {
                 await _wake.SendAsync(macAddress, source.WakeBroadcastAddress, CancellationToken);
                 throw new ServiceUnavailableException("storage_waking");
+            }
+
+            if (isFileMissing)
+            {
+                // A scan removes the stale entry without anybody asking for it.
+                if (await Context.ExecuteBatchAsync((ctx, ct) => ctx.QueueMissingFileScanAsync(new OperationCreationData(OperationKind.LibraryScan, source.LibraryRootId, null), ct), CancellationToken) > 0)
+                {
+                    _signals.Scans.Notify();
+                }
+
+                throw new ServiceMissingException("playback_file_missing");
             }
 
             // The server's budget holds the conversion before the session exists: the wanted one, else a lighter one the Owner's ladder offers, else the server is busy.
