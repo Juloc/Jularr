@@ -263,6 +263,26 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Migration_GivesAnAlbumAnEditionToFollow_AndKeepsItsFacts()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Migration_GivesAnAlbumAnEditionToFollow_AndKeepsItsFacts));
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 102).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 6, 'Example Album');
+                INSERT INTO "MusicAlbums" ("WorkId", "AlbumKindId") VALUES (501, 1);
+                """);
+
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, options, tools, migrations: DatabaseBaseline.Migrations.ToArray()).StartAsync(CancellationToken.None);
+
+            Assert.AreEqual("1:-", await ScalarAsync(cs, """SELECT "AlbumKindId" || ':' || coalesce("ReleaseId", '-') FROM "MusicAlbums" WHERE "WorkId" = 501"""));
+            await ExecuteAsync(cs, """UPDATE "MusicAlbums" SET "ReleaseId" = 'aaaaaaaa-0000-0000-0000-000000000001'""");
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "MusicAlbums" SET "ReleaseId" = 'not-an-id'"""));
+        }
+
+        [TestMethod]
         public async Task Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside()
         {
             using var folder = new LibraryTests.TemporaryDirectory();

@@ -57,6 +57,14 @@ B2: a length within three seconds only decides between songs of the same name; t
 
 B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist is not built (open).
 
+A1, the API (no page yet), under `/api/v1/admin/music/albums/{workId}`, `media.manual.update`:
+
+- An album keeps the edition (MusicBrainz release) its tracklist is from (`MusicAlbums.ReleaseId`); a refresh reads that edition again, or the earliest official one when MusicBrainz no longer has it. A song with a file, like, playlist entry, queue place or play is never removed by a refresh or another edition.
+- `GET`: `songCount` and `presentCount` (of the edition), `sizeBytes`, `songs` (`workUnitId`, disc, number, title, length, `isInEdition`, `file`), `looseFiles` (the album's files on no song, `bestWorkUnitId`, `isBetter`). A file has `storedFileId`, name, size, length, quality, bit rate.
+- `GET /editions`: MusicBrainz's official releases (format, country, year, songs, `fittingFiles`, `isChosen`), kept an hour; a failure is an error.
+- `PUT /edition` (`releaseId`): songs of both (recording, else title and length) keep their unit. Songs only the old edition has go when nothing hangs on them, else they are numbered from 1001 and named in `keptSongs`; no import or scan expects a file for them. Loose files Jularr placed itself are then matched again.
+- `PUT /songs/{workUnitId}/file` (`storedFileId`, a file of this album) and `DELETE`: the file that was there stays with the album as a loose file; scans leave a person's choice alone.
+
 B4, as built (all under `/api/v1/music`, the profile's own data):
 
 - `GET /queue`: version, current item, place, shuffle, repeat (1 none, 2 all, 3 one) and the songs in play order. A song whose file is gone stays, without `mediaAssetId`.
@@ -84,6 +92,8 @@ B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `pr
 - Missing albums on `GET /artists/{personId}` (`missing`) also have `coverUrl` and `workId` (when Jularr has a title of it already). `GET /artists/{personId}/missing/{releaseGroupId}/cover?w=` fetches the Cover Art Archive's cover through Jularr, only for a release group Jularr stored; without one 404, and it is not asked for again while the cache keeps that.
 - `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
 - `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
+
+Unrecognised music files are listed with the audiobooks ([audiobooks.md](audiobooks.md), "Unrecognised files").
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
