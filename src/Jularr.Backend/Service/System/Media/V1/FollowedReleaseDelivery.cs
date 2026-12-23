@@ -127,38 +127,58 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
         }
 
-        // The same for the episodes of series that load at once: an ordinary request of the audiobook. A refused or failed one stays a proposal and stops no other.
+        // The same for the episodes of series that load at once: an ordinary request of the audiobook.
         public async Task LoadEpisodesAsync(LogicContext context, CancellationToken ct)
         {
             var due = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadDueEpisodeLoadsAsync(token), ct, mode: SqlAccessMode.ReadOnly);
             foreach (var item in due)
             {
-                try
-                {
-                    var data = new AudioSeriesEpisodeRequestData(item.ProfileId, item.Id, item.AccountId, item.IsOwner);
-                    var (_, newlyApproved) = await context.ExecuteBatchAsync((ctx, token) => ctx.RequestEpisodeAsync(data, token), ct);
-                    if (newlyApproved)
-                    {
-                        searchSignal.RequestSearch();
-                    }
-                }
-                catch (NpgsqlException exception)
-                {
-                    // Not written this time: the next pass tries again.
-                    logger.LogWarning(exception, "The request of proposed episode {ProposalId} was not written; the next run tries again.", item.Id);
-                    continue;
-                }
-                catch (Exception exception) when (exception is DataValidationException or KeyNotFoundException)
-                {
-                    // Blocked, over the limit, an album here or not for this profile.
-                }
-
-                await context.ExecuteBatchAsync(async (ctx, token) =>
-                {
-                    await ctx.MarkEpisodeLoadTriedAsync(new AudioSeriesProposalListData([item.Id]), token);
-                    return true;
-                }, ct);
+                var data = new AudioSeriesEpisodeRequestData(item.ProfileId, item.Id, item.AccountId, item.IsOwner);
+                await LoadProposalAsync(context, item.Id, (ctx, token) => ctx.RequestEpisodeAsync(data, token),
+                    (ctx, token) => ctx.MarkEpisodeLoadTriedAsync(new AudioSeriesProposalListData([item.Id]), token), ct);
             }
+        }
+
+        // The same for the titles of followed book authors that load at once.
+        public async Task LoadAudiobooksAsync(LogicContext context, CancellationToken ct)
+        {
+            var due = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadDueAudiobookLoadsAsync(token), ct, mode: SqlAccessMode.ReadOnly);
+            foreach (var item in due)
+            {
+                var data = new BookAuthorRequestData(item.ProfileId, item.Id, item.AccountId, item.IsOwner);
+                await LoadProposalAsync(context, item.Id, (ctx, token) => ctx.RequestNewAudiobookAsync(data, token),
+                    (ctx, token) => ctx.MarkAudiobookLoadTriedAsync(new BookAuthorProposalListData([item.Id]), token), ct);
+            }
+        }
+
+        // Requests one proposal and marks it tried. A refused or failed one stays a proposal and stops no other; one that could not be written is tried again.
+        private async Task LoadProposalAsync(LogicContext context, long proposalId, Func<LogicContext, CancellationToken, Task<(AcquisitionRequestData, bool)>> request,
+            Func<LogicContext, CancellationToken, Task> markTried, CancellationToken ct)
+        {
+            try
+            {
+                var (_, newlyApproved) = await context.ExecuteBatchAsync(request, ct);
+                if (newlyApproved)
+                {
+                    searchSignal.RequestSearch();
+                }
+            }
+            catch (NpgsqlException exception)
+            {
+                logger.LogWarning(exception, "The request of proposal {ProposalId} was not written; the next run tries again.", proposalId);
+                return;
+            }
+            catch (Exception exception) when (exception is DataValidationException or KeyNotFoundException)
+            {
+                // Blocked, over the limit, excluded or not for this profile.
+                logger.LogInformation(exception, "The request of proposal {ProposalId} was refused; it stays a proposal.", proposalId);
+            }
+
+            await context.ExecuteBatchAsync(async (ctx, token) =>
+            {
+                await markTried(ctx, token);
+                return true;
+            }, ct);
         }
 
         private async Task RequestAsync(LogicContext context, FollowedReleaseLoadData item, CancellationToken ct)

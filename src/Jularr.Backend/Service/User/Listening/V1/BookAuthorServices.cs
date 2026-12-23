@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Listening.V1;
+using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
@@ -14,7 +15,7 @@ using Jularr.Integrations.Logic.Dnb;
 
 namespace Jularr.Backend.Service.User.Listening.V1
 {
-    // Following book authors for their new audiobooks, per profile (docs/plans/audiobooks.md). Following only proposes.
+    // Following book authors for their new audiobooks, per profile (docs/plans/audiobooks.md). Following only proposes; a proposed title can be requested.
     internal static class BookAuthorProvider
     {
         public static async Task<T> AskAsync<T>(Func<Task<T>> ask)
@@ -216,7 +217,8 @@ namespace Jularr.Backend.Service.User.Listening.V1
                     entry."FirstReleaseDate",
                     entry."Isbns",
                     item."ProposedAt",
-                    {BookAuthorLogic.InLibrary("@ProfileId", "author", "entry")} AS "IsInLibrary"
+                    {BookAuthorLogic.InLibrary("@ProfileId", "author", "entry")} AS "IsInLibrary",
+                    {BookAuthorLogic.Requested("@ProfileId", "author", "entry")} AS "IsRequested"
                 FROM
                     "BookAuthorProposals" AS item
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
@@ -233,6 +235,37 @@ namespace Jularr.Backend.Service.User.Listening.V1
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<NewAudiobookV1>(sql, CancellationToken);
+        }
+    }
+
+    // Requests the audiobook of a proposed title, as any request of the profile goes: its rights, limit and approval. Asked again, it is the same request.
+    [ServiceEndpoint("POST", "/api/v1/audiobooks/new-audiobooks/{id:long}/request")]
+    public sealed class RequestNewAudiobookV1 : UserService<NewAudiobookParametersV1, NoData>
+    {
+        private readonly AcquisitionSearchSignal _searchSignal;
+        private bool _newlyApproved;
+
+        internal RequestNewAudiobookV1(AcquisitionSearchSignal searchSignal)
+        {
+            _searchSignal = searchSignal;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<CreateRequestResultV1>()];
+        protected override ModuleRequirement GetInstanceModules(NewAudiobookParametersV1 parameters) => ModuleRequirement.All("Library", "Requests");
+        protected override ServicePermission GetPermission(NewAudiobookParametersV1 parameters, Type resultType) => new("profile.requests.update");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            var data = new BookAuthorRequestData(Auth.ProfileId!.Value, Parameters.Id, Auth.AccountId!.Value, Auth.AccountRoleTypeId == AccountRoleType.Owner);
+            var (request, newlyApproved) = await Context.ExecuteBatchAsync((ctx, ct) => ctx.RequestNewAudiobookAsync(data, ct), CancellationToken);
+            _newlyApproved = newlyApproved;
+            return new CreateRequestResultV1(request.Id);
+        }
+
+        protected override void OnCommitted()
+        {
+            if (_newlyApproved) _searchSignal.RequestSearch();
         }
     }
 
