@@ -290,7 +290,6 @@
   --set-in-fill: var(--set-in-fill-deep);     /* one set-in ground (owner, 22 Dec): fields, trays, tracks and grooves all use --set-in-fill-deep; this name only points to it */
   --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground: fields, trays, the track of a switch, a segment, a bar or a slider, a check box */
   --tray-fill: var(--set-in-fill-deep);     /* a TRAY (a set-in plate that holds raised rows) is the same ground as every other set-in part */
-  --tray-solid: light-dark(var(--set-in-fill-deep), color-mix(in srgb, oklch(0 0 0) 30%, var(--bg)));     /* the tray, opaque */
   --set-in-notch: inset 0 2px 3px var(--m-sink-dark);
   --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */

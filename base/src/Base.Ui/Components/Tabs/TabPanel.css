@@ -1,5 +1,6 @@
 /* TabPanel: tabs joined to what they show. The panel is ONE tray (set in, as the tray of the explorer table); the chosen tab is a notch of the tray in the same ground, the others are quiet words beside it on the page. */
-.tab-panel { --tab-r: var(--r-l); position: relative; min-width: 0; scroll-margin-top: calc(var(--head-h) + env(safe-area-inset-top, 0px) + var(--s2)); }
+.tab-panel { --tab-r: var(--r-l); --tray-solid: light-dark(var(--tray-fill), color-mix(in srgb, black 30%, var(--bg)));     /* the ground of a tray as one opaque colour: the notch lies over its edge, the seasons over the list that scrolls under them */
+  position: relative; min-width: 0; scroll-margin-top: calc(var(--head-h) + env(safe-area-inset-top, 0px) + var(--s2)); }
 .tab-panel > .tabbar { position: relative; z-index: 1; display: flex; width: auto; min-width: 0; max-width: none; gap: 0; margin: 0; padding: 0 calc(var(--tab-r) + var(--s2)); border-radius: 0; background: none; box-shadow: none; }
 .tab-panel > .tabbar > .tabbar-item { flex: 0 0 auto; height: 46px; min-height: 46px; padding-inline: var(--s5); border-radius: var(--tab-r) var(--tab-r) 0 0; color: var(--text-2); font: 600 var(--text-m)/1.2 var(--font); scroll-initial-target: none; }
 .tab-panel > .tabbar > .tabbar-item:hover { color: var(--text); }
