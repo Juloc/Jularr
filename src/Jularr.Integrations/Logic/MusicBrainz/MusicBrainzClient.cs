@@ -127,6 +127,56 @@ namespace Jularr.Integrations.Logic.MusicBrainz
 
         private const int DiscographyPages = 10;
 
+        private const string SeriesType = "Release group series";
+        private const int SeriesMatches = 25;
+        private const int SeriesEntries = 5000;
+
+        // Series of release groups whose name matches, as MusicBrainz orders them. Several carry nearly the same name, so the disambiguation is kept.
+        public async Task<IReadOnlyList<MusicBrainzSeriesMatch>> SearchSeriesAsync(string query, CancellationToken ct)
+        {
+            var words = "(" + LuceneSpecial().Replace(query, @"\$0") + ") AND type:\"" + SeriesType + "\"";
+            using var document = await GetAsync("series?fmt=json&limit=" + SeriesMatches.ToString(CultureInfo.InvariantCulture) + "&query=" + Uri.EscapeDataString(words), ct);
+            return document.RootElement.TryGetProperty("series", out var list) && list.ValueKind == JsonValueKind.Array
+                ? [.. list.EnumerateArray()
+                    .Where(series => Text(series, "type") == SeriesType)
+                    .Select(series => Text(series, "id") is { } id && Mbid().IsMatch(id) && Text(series, "name") is { } name
+                        ? new MusicBrainzSeriesMatch(id, Limit(name, 500), Text(series, "disambiguation") is { } about ? Limit(about, 500) : null)
+                        : null)
+                    .OfType<MusicBrainzSeriesMatch>()
+                    .Take(SeriesMatches)]
+                : [];
+        }
+
+        // One series with its release groups. Anything else that carries this id (a series of works, a tour) is not found.
+        public async Task<MusicBrainzSeries> ReadSeriesAsync(string seriesId, CancellationToken ct)
+        {
+            using var document = await GetAsync("series/" + Valid(seriesId) + "?fmt=json&inc=release-group-rels", ct);
+            var root = document.RootElement;
+            if (Text(root, "type") != SeriesType)
+            {
+                throw new MusicBrainzException(MusicBrainzFailure.NotFound, "This is no series of release groups.");
+            }
+
+            if (Text(root, "name") is not { } name || !root.TryGetProperty("relations", out var relations) || relations.ValueKind != JsonValueKind.Array)
+            {
+                throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned a series without a name or entries.");
+            }
+
+            return new MusicBrainzSeries(seriesId, Limit(name, 500), [.. relations.EnumerateArray().Select(ReadSeriesEntry).OfType<MusicBrainzSeriesEntry>()
+                .DistinctBy(entry => entry.ReleaseGroupId).Take(SeriesEntries)]);
+        }
+
+        private static MusicBrainzSeriesEntry? ReadSeriesEntry(JsonElement relation)
+        {
+            if (relation.ValueKind != JsonValueKind.Object || !relation.TryGetProperty("release_group", out var group) || ReadAlbum(group) is not { } album)
+            {
+                return null;
+            }
+
+            var number = relation.TryGetProperty("attribute-values", out var values) ? Text(values, "number") : null;
+            return new MusicBrainzSeriesEntry(album.Id, number is null ? null : Limit(number, 50), album.Title, album.FirstReleaseDate, album.SecondaryTypes ?? []);
+        }
+
         private static string Valid(string id) => Mbid().IsMatch(id) ? id : throw new MusicBrainzException(MusicBrainzFailure.NotFound, "Invalid MusicBrainz id.");
 
         public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct, string? releaseId = null)
