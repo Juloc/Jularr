@@ -313,7 +313,7 @@ namespace Jularr.Backend.Tests
             Assert.IsTrue(results.Any(result => result.MediaTypeId == MediaType.Series && result.Title == "The Matrix Show"));
 
             // A request without a file stays out of the default library and appears through My requests.
-            await host.Fixture.RunSqlAsync("INSERT INTO \"WantedItems\" (\"WorkId\") SELECT \"Id\" FROM \"Works\" ON CONFLICT (\"WorkId\", \"GamePlatformId\") DO NOTHING");
+            await host.Fixture.RunSqlAsync("INSERT INTO \"WantedItems\" (\"WorkId\") SELECT \"Id\" FROM \"Works\" ON CONFLICT (\"WorkId\", \"GamePlatformId\", \"IsAudiobook\") DO NOTHING");
             using var library = await host.SendAsync(HttpMethod.Get, "/api/v1/library?query=matr");
             Assert.AreEqual(HttpStatusCode.OK, library.StatusCode, await library.Content.ReadAsStringAsync());
             Assert.AreEqual(0, (await library.Content.ReadFromJsonAsync<PageResult<LibraryItemV1>>())!.Items.Count);
@@ -660,6 +660,41 @@ namespace Jularr.Backend.Tests
             using var shelves = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1("anime"));
             var kept = (await shelves.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!;
             CollectionAssert.AreEquivalent(new[] { DiscoverFeedType.NextSeason, DiscoverFeedType.Popular, DiscoverFeedType.Top100 }, kept.Select(shelf => shelf.DiscoverFeedTypeId).ToArray());
+        }
+
+        [TestMethod]
+        public async Task Shelves_WithKeptLists_AnswerThemInTheirOrder_WithoutHiddenOrDisabledTitles()
+        {
+            var aniList = new FakeAniList();
+            await using var host = await CreateHostAsync(anime: aniList);
+            // AniList's trending list as the refresh keeps it, however old: the second title first, and an anime the list of another type would not hold.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle", "CatalogNamespace") VALUES
+                    (961, 2, 1, 'Kept second', 'anilist'), (962, 2, 1, 'Kept first', 'anilist'), (963, 3, 3, 'Kept novel', 'openlibrary'), (964, 3, NULL, 'Kept book', 'openlibrary');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (961, 'anilist', '961'), (962, 'anilist', '962'), (963, 'openlibrary', 'OL963W'), (964, 'openlibrary', 'OL964W');
+                INSERT INTO "ExternalWorkFeeds" ("Key", "Namespace", "MediaTypeId", "MediaSubtypeId", "DiscoverFeedTypeId", "Page", "RefreshedAt") VALUES
+                    ('kept:anime', 'anilist', 2, 1, 1, 1, now() - interval '30 days'), ('kept:books', 'openlibrary', 3, NULL, 1, 1, now());
+                INSERT INTO "ExternalWorkFeedItems" ("FeedId", "Position", "WorkId")
+                SELECT feed."Id", item."Position", item."WorkId" FROM "ExternalWorkFeeds" AS feed
+                    JOIN (VALUES ('kept:anime', 1, 962), ('kept:anime', 2, 961), ('kept:books', 1, 963), ('kept:books', 2, 964)) AS item ("Key", "Position", "WorkId") ON item."Key" = feed."Key";
+                """);
+            async Task<DiscoverShelfV1[]> ShelvesAsync(string scope, bool includeKept)
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/shelves", new ReadDiscoverShelvesDataV1(scope, [DiscoverFeedType.Trending], includeKept));
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+                return (await response.Content.ReadFromJsonAsync<BaseDataList<DiscoverShelfV1>>())!.ToArray();
+            }
+
+            Assert.IsEmpty(await ShelvesAsync("anime", false));
+            CollectionAssert.AreEqual(new long[] { 962, 961 }, (await ShelvesAsync("anime", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
+            CollectionAssert.AreEqual(new long[] { 963, 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
+
+            // A title of a category the profile hides leaves the list; a disabled medium gives nothing.
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsHidden\") VALUES (101, 3, TRUE)");
+            CollectionAssert.AreEqual(new long[] { 964 }, (await ShelvesAsync("books", true)).Single().CatalogItems.Select(item => item.WorkId).ToArray());
+            await host.Fixture.RunSqlAsync("INSERT INTO \"ProfileMediaRules\" (\"ProfileId\", \"MediaSubtypeId\", \"IsBlocked\") VALUES (101, 1, TRUE)");
+            Assert.IsEmpty(await ShelvesAsync("anime", true));
+            Assert.AreEqual(0, aniList.Variables.Count, "A shelf never asks a provider.");
         }
 
         [TestMethod]
@@ -1804,6 +1839,20 @@ namespace Jularr.Backend.Tests
             using var titled = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", 1, DiscoverSort.Title, genreIds: [Genre.Mecha]));
             Assert.AreEqual("303,302,301", string.Join(",", (await titled.Content.ReadFromJsonAsync<DiscoverFilteredV1>())!.CatalogItems.Select(item => item.ExternalId)));
 
+            // Excluded genres: none of them may be there; a minimum rating leaves out titles below it and titles without one.
+            await host.Fixture.RunSqlAsync("""UPDATE "Works" SET "Rating" = CASE "Id" WHEN 9301 THEN 8.4 WHEN 9302 THEN 7.5 WHEN 9303 THEN 6.0 END WHERE "Id" BETWEEN 9301 AND 9308""");
+            Assert.AreEqual("302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Mecha], excludedGenreIds: [Genre.Sports])));
+            Assert.AreEqual("", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Mecha, Genre.Sports])));
+            Assert.AreEqual("308:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", excludedGenreIds: [Genre.Sports], yearFrom: 2019)));
+            Assert.AreEqual("301:Tv,302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", minimumRating: 7.5m)));
+            Assert.AreEqual("301:Tv", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.ScienceFiction], minimumRating: 8, yearFrom: 2020, yearTo: 2021)));
+            Assert.AreEqual("302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Sports], minimumRating: 7, yearFrom: 2020, yearTo: 2021)));
+            Assert.AreEqual("", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", minimumRating: 0)));
+            using var both = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Mecha], excludedGenreIds: [Genre.Mecha]));
+            Assert.AreEqual(HttpStatusCode.BadRequest, both.StatusCode, "A genre cannot be both wanted and excluded.");
+            using var lacked = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Western]));
+            Assert.AreEqual(HttpStatusCode.BadRequest, lacked.StatusCode, "An excluded genre the scope lacks is refused like a wanted one.");
+
             // A choice the scope does not offer is refused, not ignored.
             using var foreign = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Western]));
             Assert.AreEqual(HttpStatusCode.BadRequest, foreign.StatusCode);
@@ -1848,6 +1897,19 @@ namespace Jularr.Backend.Tests
             var shows = QueryHelpers.ParseQuery(tmdb.Requests.Last(request => request.AbsolutePath == "/3/discover/tv").Query);
             Assert.AreEqual("10759,10765", shows["with_genres"].ToString());
             Assert.AreEqual("0", shows["with_status"].ToString());
+
+            // Excluded genres and a minimum rating go to the providers in their own names and scales.
+            using var rated = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.ScienceFiction], minimumRating: 7.5m));
+            Assert.AreEqual(HttpStatusCode.OK, rated.StatusCode, await rated.Content.ReadAsStringAsync());
+            using var narrowed = JsonDocument.Parse(aniList.Variables[^1]);
+            Assert.AreEqual("Sci-Fi", narrowed.RootElement.GetProperty("excludedGenres")[0].GetString());
+            Assert.AreEqual(75, narrowed.RootElement.GetProperty("minimumScore").GetInt32());
+
+            using var films = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("movies", excludedGenreIds: [Genre.Horror], minimumRating: 7.5m));
+            Assert.AreEqual(HttpStatusCode.OK, films.StatusCode, await films.Content.ReadAsStringAsync());
+            var without = QueryHelpers.ParseQuery(tmdb.Requests.Last(request => request.AbsolutePath == "/3/discover/movie").Query);
+            Assert.AreEqual("27", without["without_genres"].ToString());
+            Assert.AreEqual("7.5", without["vote_average.gte"].ToString());
         }
 
         [TestMethod]

@@ -38,6 +38,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
         public int? Year { get; }
         public string? PrimaryType { get; }
 
+        // "2019", "2019-05" or "2019-05-03", as precise as MusicBrainz knows it.
+        public string? FirstReleaseDate { get; init; }
+
         // The credited people with their ids at this provider.
         public IReadOnlyList<ProviderPerson> People { get; init; } = [];
 
@@ -47,6 +50,16 @@ namespace Jularr.Integrations.Data.MusicBrainz
         // The most voted genres, as MusicBrainz writes them; only a read of the album asks for them.
         public IReadOnlyList<string> Genres { get; init; } = [];
     }
+
+    // What MusicBrainz says about an artist itself: "Person", "Group" and so on, and its Wikidata entry.
+    internal sealed record MusicBrainzArtist(string? Type, string? WikidataId);
+
+    internal sealed record MusicBrainzSeriesMatch(string Id, string Name, string? Disambiguation);
+
+    internal sealed record MusicBrainzSeries(string Id, string Name, IReadOnlyList<MusicBrainzSeriesEntry> Entries);
+
+    // One release group of a series. The number is the source's text ("243", "1.5"); the date may name only a month or a year.
+    internal sealed record MusicBrainzSeriesEntry(string ReleaseGroupId, string? Number, string Title, string? FirstReleaseDate, IReadOnlyList<string> SecondaryTypes);
 
     internal sealed class MusicBrainzTrack
     {
@@ -70,6 +83,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
         public IReadOnlyList<ProviderPerson> People { get; init; } = [];
     }
 
+    // One official release of a release group with its songs; Format names its media, "2x CD".
+    internal sealed record MusicBrainzEdition(string Id, string Title, string? Disambiguation, string? Format, string? Country, string? Date, IReadOnlyList<MusicBrainzTrack> Tracks);
+
     internal sealed class MusicBrainzAlbumDetails
     {
         public MusicBrainzAlbumDetails(MusicBrainzAlbum album, IReadOnlyList<MusicBrainzTrack> tracks)
@@ -80,5 +96,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
 
         public MusicBrainzAlbum Album { get; }
         public IReadOnlyList<MusicBrainzTrack> Tracks { get; }
+
+        // The edition the tracks are from, and the release group MusicBrainz says it belongs to.
+        public string? ReleaseId { get; init; }
+        public string? ReleaseGroupId { get; init; }
     }
 }

@@ -40,11 +40,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         }
 
         public async Task<IReadOnlyList<OpenLibraryResult>> SearchFilteredAsync(IReadOnlyList<string> subjects, int? yearFrom, int? yearTo, string? language, bool newest, int page,
-            CancellationToken ct)
+            CancellationToken ct, IReadOnlyList<string>? excludedSubjects = null)
         {
             try
             {
-                return await openLibrary.SearchFilteredAsync(subjects, yearFrom, yearTo, language, newest, page, ct);
+                return await openLibrary.SearchFilteredAsync(subjects, yearFrom, yearTo, language, newest, page, ct, excludedSubjects);
             }
             catch (OpenLibraryException exception)
             {

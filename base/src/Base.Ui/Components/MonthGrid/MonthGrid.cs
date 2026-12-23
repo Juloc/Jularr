@@ -2,8 +2,11 @@ using System.Globalization;
 
 namespace Base.Ui;
 
-/// <summary>One entry of a day as a chip of the month grid: a short text and whether it is done or past (set quiet).</summary>
-public readonly record struct MonthChip(string Text, bool Muted = false);
+/// <summary>
+/// One entry of a day as a chip of the month grid: a short text and whether it is done or past (set quiet). With a <paramref name="Cat"/> (any whole number, a category colour modulo ten) the chip is a small plate in that colour with
+/// the 3D edges of the time blocks; a muted one is then pale instead of struck through.
+/// </summary>
+public readonly record struct MonthChip(string Text, bool Muted = false, int? Cat = null);
 
 /// <summary>
 /// What one day of a <see cref="MonthGrid"/> holds: how many entries there are in all, the first few as chips (the page cuts the list; the grid shows <see cref="MonthGrid.MaxChips"/> of them and "+n"), and where the day leads.
@@ -13,19 +16,30 @@ public sealed record MonthDay(int Total, IReadOnlyList<MonthChip> Chips, string?
 /// <summary>
 /// The month as a grid (decision 413, KIT-02): weeks in rows, seven days across, the person's first day of the week (Monday unless the page says otherwise), today marked, the days of the neighbouring months quiet and empty. Every day that has
 /// entries shows a few chips and a count and is a link (<see cref="MonthDay.Href"/>, usually the anchor of that day in a <see cref="DayList{TRow}"/> beside it); a day without entries is a link to <see cref="Add"/> when the page gives one, so a click
-/// on the day starts a new entry. The month itself is chosen with a <see cref="PeriodStepper"/> above it: the grid is only the picture of the period it is given. It is a real table, so it reads without style or script (PAGE-01); on a phone the chips
-/// give way to the count (a dot with a number) because seven narrow columns cut a title to a letter. The grid writes no style attribute and loads no script. The days are the page's data: one query for the month, passed as a dictionary.
+/// on the day starts a new entry. The month itself is chosen with a <see cref="PeriodStepper"/> above it: the grid is only the picture of the period it is given. It is a real table, so it reads without style or script (PAGE-01); on a phone the
+/// chips give way to the count (a dot with a number), but chips with a category colour stay, tiny (the first <see cref="MaxChips"/> and "+n"), as in a calendar. The grid writes no style attribute and loads no script. The days are the page's data: one query for the month, passed as a dictionary.
 /// </summary>
 public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IReadOnlyDictionary<DateOnly, MonthDay> days) : IComponent
 {
     /// <summary>The first column; Monday by default (the base has no setting for the first day of the week yet, so a page that knows the person's choice passes it).</summary>
     public DayOfWeek FirstDay { get; init; } = DayOfWeek.Monday;
 
-    /// <summary>How many chips a day shows before "+n"; two fit a day of a wide screen.</summary>
+    /// <summary>How many chips a day shows before "+n"; two fit a day of a wide screen. A coloured grid on a tall window shows as many more of the page's chips as fit whole (up to ten), with the rest in "+n".</summary>
     public int MaxChips { get; init; } = 2;
 
     /// <summary>The address a day without entries leads to (a new entry for that day); null for no link.</summary>
     public Func<DateOnly, string>? Add { get; init; }
+
+    // the most chips a tall day can show; the classes of the extra chips and of the "+n" of each count
+    private const int TallChips = 10;
+    private static readonly string[] ExtraClasses = [.. Enumerable.Range(0, TallChips + 1).Select(i => "mg-x" + i.ToString(CultureInfo.InvariantCulture))];
+    private static readonly string[] MoreClasses = [.. Enumerable.Range(0, TallChips + 1).Select(i => "mg-m" + i.ToString(CultureInfo.InvariantCulture))];
+    private bool _cats;
+
+    private static void More(ref Html h, string? count, int rest)
+    {
+        h.Open(Tag.Span); h.Class("mg-more"u8); if (count is not null) h.Class(count); h.T("month.more", ("n", rest)); h.Close(Tag.Span);
+    }
 
     private static readonly Attr DataDay = Attr.Data("day");
 
@@ -35,7 +49,8 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
         var lead = ((int)first.DayOfWeek - (int)FirstDay + 7) % 7;            // days of the month before in the first row
         var start = first.AddDays(-lead);
         var weeks = (lead + (month.To.DayNumber - first.DayNumber + 1) + 6) / 7;
-        h.Open(Tag.Table); h.Class("mgrid"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        _cats = days.Values.Any(d => d.Chips.Any(c => c.Cat is not null));
+        h.Open(Tag.Table); h.Class("mgrid"u8); if (_cats) h.Class("cats"u8); h.AttrT(Attr.AriaLabel, labelKey);
         h.Open(Tag.Thead); h.Open(Tag.Tr);
         for (var i = 0; i < 7; i++)
         {
@@ -73,14 +88,28 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
         {
             h.Open(Tag.Span); h.Class("mg-chips"u8);
             var shown = Math.Min(MaxChips, entry!.Chips.Count);
-            for (var i = 0; i < shown; i++)
+            // a coloured grid writes more chips than it first shows: a tall window shows them (MonthGrid.css), with the "+n" of that count
+            var written = _cats ? Math.Max(shown, Math.Min(TallChips, entry.Chips.Count)) : shown;
+            for (var i = 0; i < written; i++)
             {
-                h.Open(Tag.Span); h.Class("mg-chip"u8); if (entry.Chips[i].Muted) h.Class("muted"u8); h.Text(entry.Chips[i].Text); h.Close(Tag.Span);
+                var chip = entry.Chips[i];
+                h.Open(Tag.Span); h.Class("mg-chip"u8);
+                if (i >= shown) { h.Class("mg-x"u8); h.Class(ExtraClasses[i + 1]); }
+                if (chip.Cat is { } cat) { h.Class(PartWords.Category(cat)); if (chip.Muted) h.Class("past"u8); }
+                else if (chip.Muted) h.Class("muted"u8);
+                h.Text(chip.Text); h.Close(Tag.Span);
             }
-            if (entry.Total > shown) { h.Open(Tag.Span); h.Class("mg-more"u8); h.T("month.more", ("n", entry.Total - shown)); h.Close(Tag.Span); }
+            var more = written > shown;
+            if (entry.Total > shown) More(ref h, more && shown <= TallChips ? MoreClasses[shown] : null, entry.Total - shown);
+            if (more)
+                for (var k = shown + 1; k <= TallChips; k++)
+                {
+                    var rest = entry.Total - Math.Min(k, written);
+                    if (rest > 0) More(ref h, MoreClasses[k], rest);
+                }
             h.Close(Tag.Span);
             // the phone's form of the same: one dot with the count (the text is for a screen reader there and everywhere: the cell says how many entries the day has)
-            h.Open(Tag.Span); h.Class("mg-count"u8); h.Number(entry.Total); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("mg-count"u8); if (shown == 0) h.Class("solo"u8); h.Number(entry.Total); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural("month.entries", entry.Total); h.Close(Tag.Span);
         }
         h.Close(href is null ? Tag.Div : Tag.A);

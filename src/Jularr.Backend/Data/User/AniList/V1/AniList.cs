@@ -70,8 +70,9 @@ namespace Jularr.Backend.Data.User.AniList.V1
     public sealed class WorkAniListV1 : BaseResponse
     {
         public WorkAniListV1(bool isConnected, bool isOnList, string? status, bool isVolume, int progress, int? total, int localProgress, AniListSyncStateType? syncStateId,
-            AniListSyncProblemType? syncProblemId = null)
+            AniListSyncProblemType? syncProblemId = null, int? mediaId = null)
         {
+            MediaId = mediaId;
             SyncProblemId = syncProblemId;
             IsConnected = isConnected;
             IsOnList = isOnList;
@@ -85,6 +86,10 @@ namespace Jularr.Backend.Data.User.AniList.V1
 
         [DataField(typeof(AniListFields), nameof(AniListFields.IsConnected))]
         public bool IsConnected { get; }
+
+        // The entry's id on AniList, for a link to its page; null when the title is not on the list.
+        [DataField(typeof(AniListFields), nameof(AniListFields.OptionalMediaId))]
+        public int? MediaId { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.IsOnList))]
         public bool IsOnList { get; }
@@ -202,6 +207,18 @@ namespace Jularr.Backend.Data.User.AniList.V1
 
         [DataField(typeof(AniListFields), nameof(AniListFields.Code))]
         public string Code { get; }
+    }
+
+    // "Seen up to episode or volume N" for one title.
+    public sealed class SetWorkAniListProgressDataV1 : BaseData
+    {
+        public SetWorkAniListProgressDataV1(int progress)
+        {
+            Progress = progress;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Progress))]
+        public int Progress { get; }
     }
 
     public sealed class UpdateAniListPushDataV1 : BaseData

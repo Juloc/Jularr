@@ -14,6 +14,12 @@ namespace Jularr.Integrations.Logic.MusicBrainz
         public static readonly TimeSpan DefaultSpacing = TimeSpan.FromMilliseconds(1100);
         private readonly RequestPace<MusicBrainzClient> _pace = pace ?? new(DefaultSpacing);
 
+        [GeneratedRegex("^Q[1-9][0-9]{0,11}$")]
+        private static partial Regex WikidataEntity();
+
+        [GeneratedRegex("^[0-9]{4}(-[0-9]{2}){0,2}$")]
+        private static partial Regex ReleaseDate();
+
         [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")]
         private static partial Regex Mbid();
 
@@ -32,10 +38,12 @@ namespace Jularr.Integrations.Logic.MusicBrainz
         }
 
         // A page of albums carrying every one of the tags, first released within the years; MusicBrainz orders them by how well they match.
-        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct)
+        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct, IReadOnlyList<string>? excludedTags = null)
         {
+            static string Tag(string tag) => "tag:\"" + LuceneSpecial().Replace(tag, @"\$0") + "\"";
             var terms = new List<string> { "primarytype:album" };
-            terms.AddRange(tags.Select(tag => "tag:\"" + LuceneSpecial().Replace(tag, @"\$0") + "\""));
+            terms.AddRange(tags.Select(Tag));
+            terms.AddRange((excludedTags ?? []).Select(tag => "NOT " + Tag(tag)));
             if (yearFrom is not null || yearTo is not null)
             {
                 var from = yearFrom is { } low ? Math.Clamp(low, 1800, 2200).ToString(CultureInfo.InvariantCulture) : "*";
@@ -82,7 +90,98 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                 : null).OfType<MusicBrainzAlbum>()];
         }
 
-        public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct)
+        public async Task<MusicBrainzArtist> ReadArtistAsync(string artistId, CancellationToken ct)
+        {
+            using var artist = await GetAsync("artist/" + Valid(artistId) + "?fmt=json&inc=url-rels", ct);
+            var wikidata = artist.RootElement.TryGetProperty("relations", out var relations) && relations.ValueKind == JsonValueKind.Array
+                ? relations.EnumerateArray()
+                    .Where(relation => Text(relation, "type") == "wikidata" && relation.TryGetProperty("url", out _))
+                    .Select(relation => Text(relation.GetProperty("url"), "resource")?.Split('/')[^1])
+                    .FirstOrDefault(id => id is not null && WikidataEntity().IsMatch(id))
+                : null;
+            return new MusicBrainzArtist(Text(artist.RootElement, "type"), wikidata);
+        }
+
+        // Every release group of an artist, a page of a hundred at a time, at most ten pages; groups that only hold bootlegs are left out.
+        public async Task<IReadOnlyList<MusicBrainzAlbum>> ReadDiscographyAsync(string artistId, CancellationToken ct)
+        {
+            var albums = new List<MusicBrainzAlbum>();
+            var offset = 0;
+            for (var page = 0; page < DiscographyPages; page++)
+            {
+                using var document = await GetAsync("release-group?fmt=json&limit=100&release-group-status=website-default&artist=" + Valid(artistId)
+                    + "&offset=" + offset.ToString(CultureInfo.InvariantCulture), ct);
+                if (!document.RootElement.TryGetProperty("release-groups", out var groups) || groups.ValueKind != JsonValueKind.Array || groups.GetArrayLength() == 0)
+                {
+                    break;
+                }
+
+                albums.AddRange(groups.EnumerateArray().Select(ReadAlbum).OfType<MusicBrainzAlbum>());
+                offset += groups.GetArrayLength();
+                if (document.RootElement.TryGetProperty("release-group-count", out var count) && count.TryGetInt32(out var total) && offset >= total)
+                {
+                    break;
+                }
+            }
+
+            return albums;
+        }
+
+        private const int DiscographyPages = 10;
+
+        private const string SeriesType = "Release group series";
+        private const int SeriesMatches = 25;
+        private const int SeriesEntries = 5000;
+
+        // Series of release groups whose name matches, as MusicBrainz orders them. Several carry nearly the same name, so the disambiguation is kept.
+        public async Task<IReadOnlyList<MusicBrainzSeriesMatch>> SearchSeriesAsync(string query, CancellationToken ct)
+        {
+            var words = "(" + LuceneSpecial().Replace(query, @"\$0") + ") AND type:\"" + SeriesType + "\"";
+            using var document = await GetAsync("series?fmt=json&limit=" + SeriesMatches.ToString(CultureInfo.InvariantCulture) + "&query=" + Uri.EscapeDataString(words), ct);
+            return document.RootElement.TryGetProperty("series", out var list) && list.ValueKind == JsonValueKind.Array
+                ? [.. list.EnumerateArray()
+                    .Where(series => Text(series, "type") == SeriesType)
+                    .Select(series => Text(series, "id") is { } id && Mbid().IsMatch(id) && Text(series, "name") is { } name
+                        ? new MusicBrainzSeriesMatch(id, Limit(name, 500), Text(series, "disambiguation") is { } about ? Limit(about, 500) : null)
+                        : null)
+                    .OfType<MusicBrainzSeriesMatch>()
+                    .Take(SeriesMatches)]
+                : [];
+        }
+
+        // One series with its release groups. Anything else that carries this id (a series of works, a tour) is not found.
+        public async Task<MusicBrainzSeries> ReadSeriesAsync(string seriesId, CancellationToken ct)
+        {
+            using var document = await GetAsync("series/" + Valid(seriesId) + "?fmt=json&inc=release-group-rels", ct);
+            var root = document.RootElement;
+            if (Text(root, "type") != SeriesType)
+            {
+                throw new MusicBrainzException(MusicBrainzFailure.NotFound, "This is no series of release groups.");
+            }
+
+            if (Text(root, "name") is not { } name || !root.TryGetProperty("relations", out var relations) || relations.ValueKind != JsonValueKind.Array)
+            {
+                throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned a series without a name or entries.");
+            }
+
+            return new MusicBrainzSeries(seriesId, Limit(name, 500), [.. relations.EnumerateArray().Select(ReadSeriesEntry).OfType<MusicBrainzSeriesEntry>()
+                .DistinctBy(entry => entry.ReleaseGroupId).Take(SeriesEntries)]);
+        }
+
+        private static MusicBrainzSeriesEntry? ReadSeriesEntry(JsonElement relation)
+        {
+            if (relation.ValueKind != JsonValueKind.Object || !relation.TryGetProperty("release_group", out var group) || ReadAlbum(group) is not { } album)
+            {
+                return null;
+            }
+
+            var number = relation.TryGetProperty("attribute-values", out var values) ? Text(values, "number") : null;
+            return new MusicBrainzSeriesEntry(album.Id, number is null ? null : Limit(number, 50), album.Title, album.FirstReleaseDate, album.SecondaryTypes ?? []);
+        }
+
+        private static string Valid(string id) => Mbid().IsMatch(id) ? id : throw new MusicBrainzException(MusicBrainzFailure.NotFound, "Invalid MusicBrainz id.");
+
+        public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct, string? releaseId = null)
         {
             if (!Mbid().IsMatch(releaseGroupId))
             {
@@ -92,10 +191,11 @@ namespace Jularr.Integrations.Logic.MusicBrainz
             using var group = await GetAsync("release-group/" + releaseGroupId + "?fmt=json&inc=artist-credits+genres", ct);
             var album = ReadAlbum(group.RootElement) ?? throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned an album without a title.");
 
-            // The earliest official edition names the tracks; equal dates fall back to the id.
-            string? editionId;
-            using (var releases = await GetAsync("release?fmt=json&limit=100&status=official&release-group=" + releaseGroupId, ct))
+            // The edition asked for names the tracks, else the earliest official one; equal dates fall back to the id.
+            var editionId = releaseId is null ? null : Valid(releaseId);
+            if (editionId is null)
             {
+                using var releases = await GetAsync("release?fmt=json&limit=100&status=official&release-group=" + releaseGroupId, ct);
                 editionId = releases.RootElement.TryGetProperty("releases", out var list) && list.ValueKind == JsonValueKind.Array
                     ? list.EnumerateArray().Where(release => Text(release, "id") is { } id && Mbid().IsMatch(id))
                         .OrderBy(release => Text(release, "date") ?? "9999", StringComparer.Ordinal).ThenBy(release => Text(release, "id"), StringComparer.Ordinal)
@@ -103,40 +203,104 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                     : null;
             }
 
-            var tracks = new List<MusicBrainzTrack>();
             if (editionId is null)
             {
-                return new MusicBrainzAlbumDetails(album, tracks);
+                return new MusicBrainzAlbumDetails(album, []);
             }
 
-            using var edition = await GetAsync("release/" + editionId + "?fmt=json&inc=recordings+media+artist-credits", ct);
-            if (edition.RootElement.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Array)
+            using var edition = await GetAsync("release/" + editionId + "?fmt=json&inc=recordings+media+artist-credits+release-groups", ct);
+            var tracks = ReadTracks(edition.RootElement, album.People);
+
+            return new MusicBrainzAlbumDetails(album, tracks)
             {
-                var disc = 0;
-                foreach (var medium in media.EnumerateArray().OrderBy(medium => medium.TryGetProperty("position", out var position) && position.TryGetInt32(out var value) ? value : 0))
+                ReleaseId = editionId,
+                ReleaseGroupId = edition.RootElement.TryGetProperty("release-group", out var owner) ? Text(owner, "id") : null
+            };
+        }
+
+        // Every official release of the group with its songs, a page at a time; MusicBrainz shortens a page whose releases hold many songs.
+        public async Task<IReadOnlyList<MusicBrainzEdition>> ReadEditionsAsync(string releaseGroupId, CancellationToken ct)
+        {
+            var editions = new List<MusicBrainzEdition>();
+            var offset = 0;
+            for (var page = 0; page < EditionPages; page++)
+            {
+                using var document = await GetAsync("release?fmt=json&limit=100&status=official&inc=recordings+media&release-group=" + Valid(releaseGroupId)
+                    + "&offset=" + offset.ToString(CultureInfo.InvariantCulture), ct);
+                if (!document.RootElement.TryGetProperty("releases", out var list) || list.ValueKind != JsonValueKind.Array)
                 {
-                    disc++;
-                    if (!medium.TryGetProperty("tracks", out var entries) || entries.ValueKind != JsonValueKind.Array)
+                    throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned no list of releases.");
+                }
+
+                foreach (var release in list.EnumerateArray())
+                {
+                    if (Text(release, "id") is not { } id || !Mbid().IsMatch(id))
                     {
                         continue;
                     }
 
-                    foreach (var track in entries.EnumerateArray().Take(500 - tracks.Count))
-                    {
-                        var artists = Artists(track);
-                        var recording = track.TryGetProperty("recording", out var entry) && entry.ValueKind == JsonValueKind.Object ? entry : default;
-                        tracks.Add(new MusicBrainzTrack(tracks.Count + 1, Limit(Text(track, "title") ?? "Track " + (tracks.Count + 1).ToString(CultureInfo.InvariantCulture), 500))
-                        {
-                            Disc = disc,
-                            RecordingId = Text(recording, "id") is { } recordingId && Mbid().IsMatch(recordingId) ? recordingId : null,
-                            DurationMs = Milliseconds(track) ?? Milliseconds(recording),
-                            People = artists.Select(artist => artist.Id).SequenceEqual(album.People.Select(artist => artist.Id)) ? [] : artists
-                        });
-                    }
+                    var date = Text(release, "date");
+                    editions.Add(new MusicBrainzEdition(id, Limit(Text(release, "title") ?? "", 500), Text(release, "disambiguation"), Format(release), Text(release, "country"),
+                        date is not null && ReleaseDate().IsMatch(date) ? date : null, ReadTracks(release, [])));
+                }
+
+                offset += list.GetArrayLength();
+                if (list.GetArrayLength() == 0 || !document.RootElement.TryGetProperty("release-count", out var count) || !count.TryGetInt32(out var total) || offset >= total)
+                {
+                    break;
                 }
             }
 
-            return new MusicBrainzAlbumDetails(album, tracks);
+            return editions;
+        }
+
+        private const int EditionPages = 20;
+
+        private static string? Format(JsonElement release)
+        {
+            if (!release.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var formats = media.EnumerateArray().Select(medium => Text(medium, "format")).OfType<string>().GroupBy(format => format)
+                .Select(group => group.Count() > 1 ? group.Count().ToString(CultureInfo.InvariantCulture) + "x " + group.Key : group.Key);
+            return string.Join(" + ", formats) is { Length: > 0 } text ? text : null;
+        }
+
+        // The songs of a release, numbered through its discs; a track's own artists where they differ from the album's.
+        private static List<MusicBrainzTrack> ReadTracks(JsonElement release, IReadOnlyList<ProviderPerson> albumPeople)
+        {
+            var tracks = new List<MusicBrainzTrack>();
+            if (!release.TryGetProperty("media", out var media) || media.ValueKind != JsonValueKind.Array)
+            {
+                return tracks;
+            }
+
+            var disc = 0;
+            foreach (var medium in media.EnumerateArray().OrderBy(medium => medium.TryGetProperty("position", out var position) && position.TryGetInt32(out var value) ? value : 0))
+            {
+                disc++;
+                if (!medium.TryGetProperty("tracks", out var entries) || entries.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var track in entries.EnumerateArray().Take(500 - tracks.Count))
+                {
+                    var artists = Artists(track);
+                    var recording = track.TryGetProperty("recording", out var entry) && entry.ValueKind == JsonValueKind.Object ? entry : default;
+                    tracks.Add(new MusicBrainzTrack(tracks.Count + 1, Limit(Text(track, "title") ?? "Track " + (tracks.Count + 1).ToString(CultureInfo.InvariantCulture), 500))
+                    {
+                        Disc = disc,
+                        RecordingId = Text(recording, "id") is { } recordingId && Mbid().IsMatch(recordingId) ? recordingId : null,
+                        DurationMs = Milliseconds(track) ?? Milliseconds(recording),
+                        People = artists.Select(artist => artist.Id).SequenceEqual(albumPeople.Select(artist => artist.Id)) ? [] : artists
+                    });
+                }
+            }
+
+            return tracks;
         }
 
         private static MusicBrainzAlbum? ReadAlbum(JsonElement group)
@@ -154,7 +318,7 @@ namespace Jularr.Integrations.Logic.MusicBrainz
             var secondary = group.TryGetProperty("secondary-types", out var types) && types.ValueKind == JsonValueKind.Array
                 ? types.EnumerateArray().Where(type => type.ValueKind == JsonValueKind.String).Select(type => type.GetString()!).ToArray()
                 : null;
-            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { People = artists, SecondaryTypes = secondary, Genres = Genres(group) };
+            return new MusicBrainzAlbum(id, Limit(title, 500), Limit(artist.Trim(), 500), year, Text(group, "primary-type")) { FirstReleaseDate = date is not null && ReleaseDate().IsMatch(date) ? date : null, People = artists, SecondaryTypes = secondary, Genres = Genres(group) };
         }
 
         private static string[] Genres(JsonElement group) =>

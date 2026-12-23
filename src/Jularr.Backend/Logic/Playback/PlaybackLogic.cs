@@ -10,6 +10,9 @@ namespace Jularr.Backend.Logic.Playback
 {
     internal static class PlaybackLogic
     {
+        // FFmpeg's AC-3 and AAC conversions go up to 5.1.
+        private const int MaxEncodedChannels = 6;
+
         // What a device's quality allows at most; a limit of the instance can only lower it.
         public static PlaybackQualityTarget QualityTarget(PlaybackQuality quality, PlaybackQualityTarget? limit = null)
         {
@@ -47,9 +50,11 @@ namespace Jularr.Backend.Logic.Playback
             target.AudioKilobits is { } kilobits && Select(tracks, MediaTrackType.Video) is null && bitRate > kilobits * 1200L ? kilobits : null;
 
         public static PlaybackConversion? PlanConversion(IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
-            IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null)
+            IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null,
+            int maxAudioChannels = 2, bool synced = false)
         {
             // HLS delivers H.264 and AAC; matching streams within the target are copied, a chosen audio track replaces the default.
+            // For a device that takes more than two channels, surround sound stays: AC-3 and E-AC-3 are copied, the rest becomes AC-3 or AAC.
             var video = Select(tracks, MediaTrackType.Video);
             var audio = audioStreamIndex is { } chosen ? tracks.FirstOrDefault(track => track.StreamIndex == chosen) : Select(tracks, MediaTrackType.Audio);
             if (tracks.Count == 0 || !containers.Contains("hls") || video is not null && !videoCodecs.Contains("h264") || audio is not null && !audioCodecs.Contains("aac"))
@@ -58,11 +63,21 @@ namespace Jularr.Backend.Logic.Playback
             }
 
             var copyVideo = video is null || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
-            var copyAudio = audio is null || audioKilobits is null && audio.Codec is "aac" or "mp3" && audioCodecs.Contains(audio.Codec);
+            var channels = audio?.Channels ?? 0;
+            var surround = audioKilobits is null && maxAudioChannels > 2 && channels > 2;
+            var toAc3 = surround && audioCodecs.Contains("ac3");
+            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && codec switch
+            {
+                "ac3" or "eac3" => surround && channels <= maxAudioChannels,
+                "aac" or "mp3" => !surround || !toAc3 && channels <= Math.Min(maxAudioChannels, MaxEncodedChannels),
+                _ => false
+            });
             var mode = copyVideo && copyAudio ? PlaybackModeType.Remux : PlaybackModeType.Transcode;
             return new PlaybackConversion(mode, video?.StreamIndex, audio?.StreamIndex, copyVideo, copyAudio)
             {
-                AudioKilobits = copyAudio ? null : audioKilobits ?? 192,
+                AudioKilobits = copyAudio ? null : audioKilobits ?? (!surround ? 192 : toAc3 ? 640 : 448),
+                AudioEncoder = !copyAudio && toAc3 ? "ac3" : "aac",
+                AudioChannels = !copyAudio && surround ? Math.Min(Math.Min(channels, maxAudioChannels), MaxEncodedChannels) : 2,
                 MaxHeight = copyVideo ? null : target?.MaxHeight,
                 VideoKilobits = copyVideo ? null : target?.VideoKilobits
             };
@@ -97,6 +112,83 @@ namespace Jularr.Backend.Logic.Playback
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The timing a viewer set for one subtitle track of one file; one row per profile, file and track.
+        public static async Task SaveSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleSync" ("ProfileId", "StoredFileId", "TrackKey", "OffsetMs", "Tempo")
+                VALUES
+                    (@ProfileId, @StoredFileId, @TrackKey, @OffsetMs, @Tempo)
+                ON CONFLICT ("ProfileId", "StoredFileId", "TrackKey") DO UPDATE
+                SET
+                    "OffsetMs" = EXCLUDED."OffsetMs",
+                    "Tempo" = EXCLUDED."Tempo",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        public static async Task DeleteSubtitleSyncAsync(this LogicContext ctx, PlaybackSubtitleSyncData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "PlaybackSubtitleSync"
+                WHERE
+                    "ProfileId" = @ProfileId
+                    AND "StoredFileId" = @StoredFileId
+                    AND "TrackKey" = @TrackKey;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The subtitles chosen for the whole work of an asset the profile may open; false when it may not.
+        public static async Task<bool> SaveSubtitleChoiceAsync(this LogicContext ctx, PlaybackSourceParameters asset, PlaybackSubtitleChoiceData choice, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "PlaybackSubtitleChoice" ("ProfileId", "WorkId", "IsShown", "Language", "IsForced", "IsStyled", "HasSecond", "SecondLanguage", "SecondIsForced", "SecondIsStyled")
+                SELECT
+                    @ProfileId,
+                    asset."WorkId",
+                    @IsShown,
+                    @Language,
+                    @IsForced,
+                    @IsStyled,
+                    @HasSecond,
+                    @SecondLanguage,
+                    @SecondIsForced,
+                    @SecondIsStyled
+                FROM
+                    "MediaAssets" AS asset
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
+                ON CONFLICT ("ProfileId", "WorkId") DO UPDATE
+                SET
+                    "IsShown" = EXCLUDED."IsShown",
+                    "Language" = EXCLUDED."Language",
+                    "IsForced" = EXCLUDED."IsForced",
+                    "IsStyled" = EXCLUDED."IsStyled",
+                    "HasSecond" = EXCLUDED."HasSecond",
+                    "SecondLanguage" = EXCLUDED."SecondLanguage",
+                    "SecondIsForced" = EXCLUDED."SecondIsForced",
+                    "SecondIsStyled" = EXCLUDED."SecondIsStyled",
+                    "UpdatedAt" = now();
+                """;
+            sql.Parameters.Add(asset);
+            sql.Parameters.Add(choice);
+            return await ctx.ExecuteAsyncForAffectedRows(sql, ct) > 0;
         }
 
         public static async Task<Guid> CreatePlaybackSessionAsync(this LogicContext ctx, PlaybackSessionCreationData data, CancellationToken ct)

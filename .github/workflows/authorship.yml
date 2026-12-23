@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
+# Only a newer push of the same PR cancels a run; every other run (dev, main, manual) has a group of its own.
 concurrency:
-  group: authorship-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/dev' }}
+  group: authorship-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   authorship:

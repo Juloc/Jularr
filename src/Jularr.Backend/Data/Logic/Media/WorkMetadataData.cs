@@ -128,8 +128,9 @@ namespace Jularr.Backend.Data.Logic.Media
     // An album's kind as MusicBrainz names it; what it does not say keeps the stored value.
     internal sealed class MusicAlbumFactsData : BaseData
     {
-        public MusicAlbumFactsData(long id, AlbumKind? albumKindId, AlbumSecondaryKind[]? secondaryKindIds)
+        public MusicAlbumFactsData(long id, AlbumKind? albumKindId, AlbumSecondaryKind[]? secondaryKindIds, string? releaseId = null)
         {
+            ReleaseId = releaseId;
             Id = id;
             AlbumKindId = albumKindId;
             SecondaryKindIds = secondaryKindIds;
@@ -143,6 +144,9 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumSecondaryKindIds))]
         public AlbumSecondaryKind[]? SecondaryKindIds { get; }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumReleaseId))]
+        public string? ReleaseId { get; }
     }
 
     // A rating on a scale of ten and its number of votes; a catalog that gives none now keeps the stored one.
@@ -435,7 +439,7 @@ namespace Jularr.Backend.Data.Logic.Media
     internal sealed class LibraryPageFilterData : BaseData
     {
         public LibraryPageFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, int? releaseYearFrom, int? releaseYearTo, string? query,
-            LibraryAvailabilityType[] availabilityTypeIds, ProgressStateType? progressStateId, string[] genres, string[] audioLanguages, string[] subtitleLanguages, decimal? minimumRating)
+            LibraryAvailabilityType[] availabilityTypeIds, ProgressStateType? progressStateId)
         {
             MediaTypeIds = mediaTypeIds;
             MediaSubtypeIds = mediaSubtypeIds;
@@ -444,10 +448,6 @@ namespace Jularr.Backend.Data.Logic.Media
             Query = query;
             AvailabilityTypeIds = availabilityTypeIds;
             ProgressStateId = progressStateId;
-            Genres = genres;
-            AudioLanguages = audioLanguages;
-            SubtitleLanguages = subtitleLanguages;
-            MinimumRating = minimumRating;
         }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.MediaTypeIds))]
@@ -470,9 +470,25 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(WorkFields), nameof(WorkFields.ProgressStateId), false)]
         public ProgressStateType? ProgressStateId { get; }
+    }
+
+    // What a list of cards is narrowed to by the facts of its titles; empty or null narrows nothing.
+    internal sealed class WorkFactFilterData : BaseData
+    {
+        public WorkFactFilterData(string[] genres, string[] excludedGenres, string[] audioLanguages, string[] subtitleLanguages, decimal? minimumRating)
+        {
+            Genres = genres;
+            ExcludedGenres = excludedGenres;
+            AudioLanguages = audioLanguages;
+            SubtitleLanguages = subtitleLanguages;
+            MinimumRating = minimumRating;
+        }
 
         [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
         public string[] Genres { get; }
+
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
+        public string[] ExcludedGenres { get; }
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
         public string[] AudioLanguages { get; }
@@ -487,9 +503,11 @@ namespace Jularr.Backend.Data.Logic.Media
     // What a profile's personal list is narrowed to and how it is ordered; no scope lists every type.
     internal sealed class WorkListFilterData : BaseData
     {
-        public WorkListFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, int? releaseYearFrom, int? releaseYearTo, ProgressStateType? progressStateId, LibrarySortType? librarySortTypeId)
+        public WorkListFilterData(MediaType[] mediaTypeIds, MediaSubtype[] mediaSubtypeIds, int? releaseYearFrom, int? releaseYearTo, ProgressStateType? progressStateId, LibrarySortType? librarySortTypeId,
+            string? query = null)
         {
             ProgressStateId = progressStateId;
+            Query = query;
             MediaTypeIds = mediaTypeIds;
             MediaSubtypeIds = mediaSubtypeIds;
             ReleaseYearFrom = releaseYearFrom;
@@ -514,6 +532,9 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId), false)]
         public LibrarySortType? LibrarySortTypeId { get; }
+
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
     }
 
     // The provider's series of a Work and the Work's place in it, or none.

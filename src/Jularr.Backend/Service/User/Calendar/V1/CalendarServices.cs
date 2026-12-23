@@ -3,7 +3,9 @@ using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Calendar.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Playback.V1;
 
 namespace Jularr.Backend.Service.User.Calendar.V1
 {
@@ -20,7 +22,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
             // Both parts read only those Works (tied), so units and release dates of catalog titles are never scanned.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 WITH tied AS MATERIALIZED (
                     SELECT entry."WorkId" FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = @ProfileId
                     UNION
@@ -35,7 +37,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                     work."MediaTypeId",
                     visible."MediaSubtypeId",
                     visible."Title" AS "Title",
-                    (
+                    coalesce((
                         SELECT
                             fact."Value"
                         FROM
@@ -46,7 +48,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                         ORDER BY
                             fact."IsManual" DESC
                         LIMIT 1
-                    ) AS "PosterUrl",
+                    ), work."ImageUrl") AS "PosterUrl",
                     unit."WorkUnitTypeId",
                     unit."Number" AS "UnitNumber",
                     parent."Number" AS "ParentUnitNumber",
@@ -63,13 +65,50 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                             AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     ) AS "IsAvailable",
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted",
-                    EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested"
+                    EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested",
+                    unit."IsMonitored" AND EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id" AND NOT wanted."IsPaused") AS "IsMonitored",
+                    playable."Id" AS "MediaAssetId",
+                    playable."MediaAssetTypeId",
+                    tracks."AudioLanguages",
+                    tracks."SubtitleLanguages"
                 FROM
                     "WorkUnits" AS unit
                     JOIN "Works" AS work ON work."Id" = unit."WorkId"
                     JOIN "ProfileWorks" AS visible ON visible."ProfileId" = @ProfileId AND visible."WorkId" = work."Id" AND NOT visible."IsHidden"
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."ProfileId" = @ProfileId AND entry."WorkId" = work."Id"
+                    LEFT JOIN LATERAL (
+                        -- The first present file the profile can open; the audio of a book is listened to, not read.
+                        SELECT
+                            asset."Id",
+                            asset."MediaAssetTypeId"
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "InstanceModules" AS module ON module."Key" = CASE
+                                WHEN asset."MediaAssetTypeId" IN (3, 4) THEN 'Reading'
+                                WHEN asset."MediaAssetTypeId" IN (1, 2) THEN 'Playback'
+                            END AND module."IsEnabled"
+                        WHERE
+                            asset."WorkId" = work."Id"
+                            AND asset."WorkUnitId" = unit."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND EXISTS (SELECT 1 FROM "StoredFiles" AS file WHERE file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle")
+                        ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
+                            asset."Id"
+                        LIMIT 1
+                    ) AS playable ON TRUE
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            coalesce(array_agg(DISTINCT track."Language") FILTER (WHERE track."MediaTrackTypeId" = 2 AND track."Language" IS NOT NULL), '{}') AS "AudioLanguages",
+                            coalesce(array_agg(DISTINCT track."Language") FILTER (WHERE track."MediaTrackTypeId" = 3 AND track."Language" IS NOT NULL), '{}') AS "SubtitleLanguages"
+                        FROM
+                            "StoredFiles" AS file
+                            JOIN "MediaTracks" AS track ON track."StoredFileId" = file."Id"
+                        WHERE
+                            file."MediaAssetId" = playable."Id"
+                            AND file."MissingSince" IS NULL
+                    ) AS tracks
                 WHERE
                     unit."WorkId" = ANY(ARRAY(SELECT tied."WorkId" FROM tied))
                     AND visible."WorkId" = ANY(ARRAY(SELECT tied."WorkId" FROM tied))
@@ -90,7 +129,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                     work."MediaTypeId",
                     visible."MediaSubtypeId",
                     visible."Title" AS "Title",
-                    (
+                    coalesce((
                         SELECT
                             fact."Value"
                         FROM
@@ -101,7 +140,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                         ORDER BY
                             fact."IsManual" DESC
                         LIMIT 1
-                    ) AS "PosterUrl",
+                    ), work."ImageUrl") AS "PosterUrl",
                     NULL AS "WorkUnitTypeId",
                     NULL AS "UnitNumber",
                     NULL AS "ParentUnitNumber",
@@ -117,11 +156,47 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                             AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                     ) AS "IsAvailable",
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted",
-                    EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested"
+                    EXISTS (SELECT 1 FROM "AcquisitionRequests" AS asked WHERE asked."WorkId" = work."Id" AND asked."RequestedByProfileId" = @ProfileId) AS "IsRequested",
+                    EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id" AND NOT wanted."IsPaused") AS "IsMonitored",
+                    playable."Id" AS "MediaAssetId",
+                    playable."MediaAssetTypeId",
+                    tracks."AudioLanguages",
+                    tracks."SubtitleLanguages"
                 FROM
                     "Works" AS work
                     JOIN "ProfileWorks" AS visible ON visible."ProfileId" = @ProfileId AND visible."WorkId" = work."Id" AND NOT visible."IsHidden"
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."ProfileId" = @ProfileId AND entry."WorkId" = work."Id"
+                    LEFT JOIN LATERAL (
+                        -- The first present file the profile can open; the audio of a book is listened to, not read.
+                        SELECT
+                            asset."Id",
+                            asset."MediaAssetTypeId"
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "InstanceModules" AS module ON module."Key" = CASE
+                                WHEN asset."MediaAssetTypeId" IN (3, 4) THEN 'Reading'
+                                WHEN asset."MediaAssetTypeId" IN (1, 2) THEN 'Playback'
+                            END AND module."IsEnabled"
+                        WHERE
+                            asset."WorkId" = work."Id"
+                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND EXISTS (SELECT 1 FROM "StoredFiles" AS file WHERE file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle")
+                        ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
+                            asset."Id"
+                        LIMIT 1
+                    ) AS playable ON TRUE
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            coalesce(array_agg(DISTINCT track."Language") FILTER (WHERE track."MediaTrackTypeId" = 2 AND track."Language" IS NOT NULL), '{}') AS "AudioLanguages",
+                            coalesce(array_agg(DISTINCT track."Language") FILTER (WHERE track."MediaTrackTypeId" = 3 AND track."Language" IS NOT NULL), '{}') AS "SubtitleLanguages"
+                        FROM
+                            "StoredFiles" AS file
+                            JOIN "MediaTracks" AS track ON track."StoredFileId" = file."Id"
+                        WHERE
+                            file."MediaAssetId" = playable."Id"
+                            AND file."MissingSince" IS NULL
+                    ) AS tracks
                 WHERE
                     visible."WorkId" = ANY(ARRAY(SELECT tied."WorkId" FROM tied))
                     AND work."ReleasedOn" >= @From
@@ -142,6 +217,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                 """;
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<CalendarEntryV1>(await Context.ReadSql.ReadListAsync<CalendarEntryV1>(sql, CancellationToken));
         }
     }

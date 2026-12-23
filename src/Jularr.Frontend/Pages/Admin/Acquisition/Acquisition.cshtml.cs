@@ -12,6 +12,7 @@ using Jularr.Backend.Data.Enums.Storage;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Admin.Activity.V1;
 using Jularr.Backend.Service.Admin.Storage.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Jularr.Frontend.Modules.Live;
 using Microsoft.AspNetCore.Antiforgery;
@@ -22,6 +23,7 @@ namespace Jularr.Frontend.Pages.Admin.Acquisition
 {
     // Indexers, download clients and subtitle providers, each kind on its own page: indexers and subtitle providers as a compact list whose rows open an edit dialog
     // (Acquisition.Indexers.cs), download clients as a list with the opened one below it, the setup as cards whose settings are inputs saved by the pill; adding opens a dialog.
+    [SentByItself("Console")]
     public sealed partial class AcquisitionModel(ReadAcquisitionConnectionsV1 connections, ReadAcquisitionConnectionV1 connection, CreateAcquisitionConnectionV1 create,
         UpdateAcquisitionConnectionV1 update, DeleteAcquisitionConnectionV1 delete, TestAcquisitionConnectionV1 test, SearchAcquisitionConnectionV1 search, ReadDownloadStorageSettingsV1 downloadStorage, FrontendAssets assets,
         IAntiforgery antiforgery, UiText texts, ReadStorageMountsV1 mounts, ReadStorageDirectoriesV1 directories, InspectDownloadClientV1 inspect, ManageDownloadClientJobV1 manage,

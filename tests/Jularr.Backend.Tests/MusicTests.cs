@@ -18,6 +18,7 @@ using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Logic.Media;
+using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Newznab;
 using Jularr.Integrations.Logic.Sabnzbd;
@@ -196,17 +197,17 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"WorkUnits\" WHERE \"WorkUnitTypeId\" = 5"));
             CollectionAssert.AreEqual(new short[] { 1, 1, 2 }, (short[])(await host.ScalarAsync("SELECT array_agg(\"DiscNumber\" ORDER BY \"Number\") FROM \"WorkUnits\" WHERE \"WorkUnitTypeId\" = 5"))!);
             Assert.AreEqual("Example Artist", await host.ScalarAsync("SELECT person.\"Name\" FROM \"WorkPeople\" AS credit JOIN \"People\" AS person ON person.\"Id\" = credit.\"PersonId\" WHERE credit.\"PersonRoleId\" = 9"));
-            await host.Fixture.RunSqlAsync($"""
-                INSERT INTO "AcquisitionRequests" ("Id", "WorkId", "RequestedByProfileId", "RequestedByAccountId", "UiLocaleId", "AcquisitionRequestStatusTypeId", "DecidedByAccountId", "DecidedAt")
-                VALUES (700, {work.Id}, 202, 42, 1, 2, 41, now());
-                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (800, {work.Id});
-                INSERT INTO "RequestTargets" ("AcquisitionRequestId", "WantedItemId") VALUES (700, 800);
-                """);
+            // The album is wished for like any title.
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{work.Id}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\"::bigint FROM \"WantedItems\""))!;
 
             // Artist and album decide; another edition waits for a person, the best format wins.
-            using var searched = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/wanted/800/search", new SearchWantedDataV1());
+            using var searched = await host.SendAsync(HttpMethod.Post, $"/api/v1/admin/wanted/{wantedId}/search", new SearchWantedDataV1());
             Assert.AreEqual(HttpStatusCode.OK, searched.StatusCode, await searched.Content.ReadAsStringAsync());
             var candidates = (await searched.Content.ReadFromJsonAsync<BaseDataList<WantedReleaseCandidateV1>>())!.ToArray();
+            Assert.IsTrue(sources.Searches.Count > 0 && sources.Searches.All(query => query.Contains("cat=30", StringComparison.Ordinal) && !query.Contains("3030", StringComparison.Ordinal)), string.Join(" ", sources.Searches));
             Assert.AreEqual("FLAC", candidates.Single(candidate => candidate.Title == "Example Artist - Example Album (2019) [FLAC]").QualityKey);
             Assert.AreEqual("OtherEdition", candidates.Single(candidate => candidate.Title.Contains("Live", StringComparison.Ordinal)).ReasonCode);
             Assert.AreEqual(ReleaseDecisionType.Rejected, candidates.Single(candidate => candidate.Title.StartsWith("Other Artist", StringComparison.Ordinal)).ReleaseDecisionTypeId);
@@ -227,6 +228,81 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEquivalent(new[] { "01-01 - Opening {mbid-" + Album + "}.flac", "01-02 - Middle Song {mbid-" + Album + "}.flac", "02-01 - Closing {mbid-" + Album + "}.flac" }, Directory.GetFiles(folder).Select(Path.GetFileName).ToArray());
             Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"MediaAssetTypeId\" = 2"));
             Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+        }
+
+        [TestMethod]
+        public async Task Music_AnImportedAlbum_IsJudgedByItsFiles_AndIsNotWantedAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeAllowed":true,"UpgradeCutoffQuality":"FLAC"}' WHERE "Name" = 'Music'""");
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var workId = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!.Id;
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{workId}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, title, track) in new[] { ("01.flac", "Opening", 1u), ("02.flac", "Middle Song", 2u), ("03.flac", "Closing", 3u) })
+            {
+                WriteTaggedFlac(Path.Combine(job, name), title, track, Album);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            const string Qualities = """SELECT string_agg(coalesce("AudioCodec", '-') || ' ' || "QualityKey", ', ') FROM "StoredFiles" """;
+            Assert.AreEqual("flac FLAC, flac FLAC, flac FLAC", await host.ScalarAsync(Qualities));
+            const string Wanted = """SELECT count(*) FROM "WantedBelowCutoff" """;
+            const string Due = """UPDATE "WantedItems" SET "NextSearchAt" = NULL, "PeriodicSearchAt" = NULL""";
+            Assert.AreEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            // Asking for more than the files have wants the album, but never the release they came from.
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeCutoffQuality":"FLAC-24"}' WHERE "Name" = 'Music'""");
+            Assert.AreNotEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+        }
+
+        [TestMethod]
+        public async Task Music_Import_DoesNotExpectASongKeptBehindTheEdition()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            var work = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!;
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (900, {work.Id}, 5, 1001, 'Kept', 2);
+                INSERT INTO "MusicLikes" ("ProfileId", "WorkId", "WorkUnitId") SELECT "Id", {work.Id}, 900 FROM "Profiles" LIMIT 1;
+                """);
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{work.Id}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+
+            // Files that name no song are the edition's songs in order: as many as the edition has, without the kept one.
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, size) in new[] { ("x.flac", 3000), ("y.flac", 3100), ("z.flac", 3200) })
+            {
+                File.WriteAllBytes(Path.Combine(job, name), new byte[size]);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"WorkUnitId\" <> 900"));
+            Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            Assert.AreEqual((short)1, await host.ScalarAsync($"SELECT \"WorkListStatusId\" FROM \"WorkListEntries\" WHERE \"Id\" = {work.Id}"));
         }
 
         [TestMethod]
@@ -259,7 +335,7 @@ namespace Jularr.Backend.Tests
         {
             var offer = new ReleaseOffer("Metallica - Metallica (1991) [FLAC]", 1, "Indexer", 25, "guid", new Uri("https://indexer.example.test/guid"), null, 1_000_000, DateTimeOffset.UtcNow, ["title"]) { IsAudiobook = true };
             Assert.AreEqual("AudiobookNotWanted", MusicReleaseJudge.Judge(["Metallica"], "Metallica", offer).Rejection?.Code);
-            Assert.AreEqual(0, FeedMatcher.ReadMediaTypes(new FeedEntry("Metallica - Metallica [FLAC]", 3030, null, null, null), ReleaseParser.Parse("Metallica - Metallica [FLAC]")).Length);
+            CollectionAssert.AreEqual(new[] { MediaType.Book }, FeedMatcher.ReadMediaTypes(new FeedEntry("Metallica - Metallica [FLAC]", 3030, null, null, null), ReleaseParser.Parse("Metallica - Metallica [FLAC]")));
             CollectionAssert.AreEqual(new[] { 3040 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030, 3040], null));
             CollectionAssert.AreEqual(new[] { 3000 }, AcquisitionSelectionLogic.ReadCategories(AcquisitionKind.Music, [3030], null));
             Assert.IsFalse(LibraryFileTypes.GetImportExtensions(MediaType.Music, null)!.Contains(".m4b"));
@@ -555,6 +631,7 @@ namespace Jularr.Backend.Tests
             public string Edition { get; set; } = """{"media":[{"position":2,"tracks":[{"title":"Closing"}]},{"position":1,"tracks":[{"title":"Opening"},{"title":"Middle Song"}]}]}""";
 
             public List<string> Grabbed { get; } = [];
+            public List<string> Searches { get; } = [];
             public string History { get; set; } = """{"history":{"slots":[]}}""";
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -576,6 +653,7 @@ namespace Jularr.Backend.Tests
                               <categories><category id="3000" name="Audio"><subcat id="3040" name="Lossless" /></category></categories></caps>
                             """);
                     case "indexer.example.test":
+                        Searches.Add(uri.Query);
                         return Xml("""
                             <rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>
                               <item><title>Example Artist - Example Album (2019) [FLAC] SPOKEN</title><guid>spoken</guid><link>https://indexer.example.test/getnzb/spoken</link><size>300000000</size><newznab:attr name="category" value="3000" /><newznab:attr name="category" value="3030" /></item>

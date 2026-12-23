@@ -8,7 +8,7 @@ public enum MediaViewMode { Tiles, List }
 
 /// <summary>
 /// The "View" panel of a <see cref="MediaListBar"/>: the two large keys "Tiles" and "List" (links, so they work without script) and the size of the cards as a slider of <see cref="Steps"/> steps (1 small to 7 large).
-/// The slider is a field of the bar's GET form (<see cref="SizeField"/>, with a small button "Apply" under it, so it works without script; with script (<c>MediaView.js</c>) a change of the slider sends the form at once and the button is hidden); the page reads it with <see cref="ReadSize"/> and gives it to <see cref="MediaRow.Size"/>, which sets the card width by a class per step.
+/// The slider is a field of the bar's GET form (<see cref="SizeField"/>, with a small button "Apply" under it, so it works without script; with script (<c>MediaView.js</c>) the button is hidden and the slider acts at once on every <see cref="MediaRow"/> and <see cref="MediaItemList"/> of the page without loading it again, and on release writes <c>size</c> into the address, the links of the same path and the hidden size fields); the page reads it with <see cref="ReadSize"/> and gives it to <see cref="MediaRow.Size"/> and <see cref="MediaItemList.Size"/>, which set a class per step.
 /// </summary>
 /// <param name="Mode">The view the page shows now.</param>
 /// <param name="Size">The step the cards have now (1 to <see cref="Steps"/>); null for the row's own columns (the slider then stands in the middle, <see cref="Default"/>).</param>
@@ -68,6 +68,7 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
 
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h); h.Use("c/MediaSearch.css");
         h.Use("c/MediaBack.js");        // the page notes where the person is, so a details page can go back to it
         Form.Begin(ref h, action, TopBarSearch ? "media-bar media-bar-roomy" : "media-bar", get: true);
         h.Set(Attr.Role, "search"); h.AttrT(Attr.AriaLabel, "media.bar.label");
@@ -89,7 +90,7 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
         if (FilterHref is not null)
         {
             h.Open(Tag.A); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false); h.Class("media-bar-filter"u8); h.Set(Attr.Href, FilterHref);
-            Icon.Write(ref h, Ic.Filter);
+            Icon.WriteSmall(ref h, Ic.Filter);
             h.Open(Tag.Span); h.T("media.bar.filter"); h.Close(Tag.Span);
             if (FilterCount > 0) { h.Open(Tag.Span); h.Class("list-bar-count"u8); h.Number(FilterCount); h.Close(Tag.Span); }
             h.Close(Tag.A);
@@ -123,9 +124,9 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
         h.Open(Tag.BMenu);
         Menu.Begin(ref h, alignStart: false); h.Class("media-bar-sort"u8);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false);
-        Icon.Write(ref h, Ic.Sort);
+        Icon.WriteSmall(ref h, Ic.Sort);
         h.Open(Tag.Span); h.T(label); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
         Menu.Items(ref h, items);
         h.Close(Tag.Details);
@@ -139,7 +140,7 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
         h.Open(Tag.BMenu);
         Menu.Begin(ref h, alignStart: false); h.Class("media-bar-view"u8);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false);
-        Icon.Write(ref h, view.Mode == MediaViewMode.List ? Ic.List : Ic.Grid);
+        Icon.WriteSmall(ref h, view.Mode == MediaViewMode.List ? Ic.List : Ic.Grid);
         h.Open(Tag.Span); h.T("media.bar.view"); h.Close(Tag.Span);
         h.Close(Tag.Summary);
         h.Open(Tag.Div); h.Class("menu"u8); h.Class("media-view-panel"u8);
@@ -151,12 +152,12 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
         h.Use("c/MediaView.js");
         h.Open(Tag.BViewSize);
         h.Open(Tag.Div); h.Class("media-view-size"u8);
-        Icon.Write(ref h, Ic.Grid, "media-view-small");
+        Icon.WriteSmall(ref h, Ic.Grid, "media-view-small");
         h.Open(Tag.Input); h.Set(Attr.Id, "media-view-size"); h.Set(Attr.Type, "range"); h.Set(Attr.NameOf, MediaView.SizeField);
         h.Set(Attr.Min, "1"); h.Set(Attr.Max, MediaView.Steps.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Step, "1");
         h.Set(Attr.Value, (view.Size ?? MediaView.Default).ToString(System.Globalization.CultureInfo.InvariantCulture));
         h.Close(Tag.Input);
-        Icon.Write(ref h, Ic.Grid, "media-view-large");
+        Icon.WriteSmall(ref h, Ic.Grid, "media-view-large");
         h.Close(Tag.Div);
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: true); h.Set(Attr.Type, "submit"); h.T("media.view.apply"); h.Close(Tag.Button);
         h.Close(Tag.BViewSize);
@@ -168,7 +169,7 @@ public sealed class MediaListBar(string action, string tabsLabelKey, params NavL
     private static void WriteKey(ref Html h, string href, string key, string icon, bool current)
     {
         h.Open(Tag.A); h.Class("media-view-key"u8); h.Set(Attr.Href, href); if (current) h.Set(Attr.AriaCurrent, "true");
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Open(Tag.Span); h.T(key); h.Close(Tag.Span);
         h.Close(Tag.A);
     }
@@ -184,13 +185,14 @@ public sealed class MediaSwitch(string text, params MenuItem[] items) : ICompone
 {
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h);
         h.Open(Tag.Div); h.Class("slot-phone"u8); h.Class("media-switch"u8);
         h.Use("c/Menu.js");
         h.Open(Tag.BMenu);
         Menu.Begin(ref h, alignStart: true);
         h.Open(Tag.Summary); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false);
         h.Open(Tag.Span); h.Text(text); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
         Menu.Items(ref h, items);
         h.Close(Tag.Details);

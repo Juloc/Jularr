@@ -141,6 +141,48 @@ namespace Jularr.Backend.Tests
             }
         }
 
+        // The same for books to read: folders never asked come first, and the scans end when every folder was asked once.
+        [TestMethod]
+        public async Task UnknownBookFolders_BeyondTheLookupBudget_AreTakenByFurtherScans_WhichEnd()
+        {
+            using var library = await Library.CreateAsync();
+            library.File("Nowhere Known/Nowhere Known.epub");
+            library.File("Never Heard/Never Heard.epub");
+            library.File("Not Listed/Not Listed.epub");
+            const string queued = """SELECT count(*) FROM "Operations" WHERE "OperationTypeId" = 1 AND "OperationStatusTypeId" = 1 """;
+            const string open = """SELECT count(*) FROM "StoredFiles" WHERE "TagsCheckedAt" IS NULL""";
+            var budget = ExecuteLibraryScanV1.LookupBudget;
+            ExecuteLibraryScanV1.LookupBudget = TimeSpan.Zero;
+            try
+            {
+                for (var left = 2L; left >= 0; left--)
+                {
+                    await library.ScanAsync();
+                    Assert.AreEqual(left, await library.Host.ScalarAsync(open));
+                    Assert.AreEqual(left > 0 ? 1L : 0L, await library.Host.ScalarAsync(queued));
+                }
+
+                await library.ScanAsync();
+                Assert.AreEqual(0L, await library.Host.ScalarAsync(queued));
+            }
+            finally
+            {
+                ExecuteLibraryScanV1.LookupBudget = budget;
+            }
+        }
+
+        // While the catalog is down nothing is answered: the folders stay open for the next regular scan, and no scan follows at once.
+        [TestMethod]
+        public async Task CatalogDown_BookFoldersStayOpen_AndNoScanFollows()
+        {
+            using var library = await Library.CreateAsync(catalogDown: true);
+            library.File("Nowhere Known/Nowhere Known.epub");
+            library.File("Never Heard/Never Heard.epub");
+            await library.ScanAsync();
+            Assert.AreEqual(2L, await library.Host.ScalarAsync("""SELECT count(*) FROM "StoredFiles" WHERE "TagsCheckedAt" IS NULL"""));
+            Assert.AreEqual(0L, await library.Host.ScalarAsync("""SELECT count(*) FROM "Operations" WHERE "OperationTypeId" = 1 AND "OperationStatusTypeId" = 1 """));
+        }
+
         [TestMethod]
         public async Task ChangedNarrator_MovesThePlace_KeepsTheNewerOne_AndRemovesTheEmptyEdition()
         {
@@ -201,6 +243,12 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(AudiobookIdentification.Contradicts("Someone Else", null));
         }
 
+        private sealed class DownCatalog : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+        }
+
         private sealed class Library : IDisposable
         {
             private readonly TemporaryDirectory _storage = new();
@@ -209,13 +257,15 @@ namespace Jularr.Backend.Tests
             public Host Host { get; private set; } = null!;
             public long MountId { get; private set; }
 
-            public static async Task<Library> CreateAsync(params (long Id, string Title, string? Author)[] works)
+            public static Task<Library> CreateAsync(params (long Id, string Title, string? Author)[] works) => CreateAsync(false, works);
+
+            public static async Task<Library> CreateAsync(bool catalogDown, params (long Id, string Title, string? Author)[] works)
             {
                 var library = new Library();
                 library.Host = await LibraryTests.CreateHostAsync(library._storage.Path, services: services =>
                 {
-                    services.AddHttpClient<OpenLibraryClient>().ConfigurePrimaryHttpMessageHandler(() => new BookTests.FakeBookSources());
-                    services.AddHttpClient<HardcoverClient>().ConfigurePrimaryHttpMessageHandler(() => new BookTests.FakeBookSources());
+                    services.AddHttpClient<OpenLibraryClient>().ConfigurePrimaryHttpMessageHandler(() => catalogDown ? new DownCatalog() : new BookTests.FakeBookSources());
+                    services.AddHttpClient<HardcoverClient>().ConfigurePrimaryHttpMessageHandler(() => catalogDown ? new DownCatalog() : new BookTests.FakeBookSources());
                 });
                 library.MountId = await LibraryTests.CreateMountAsync(library.Host);
                 Directory.CreateDirectory(library.Folder("Books"));

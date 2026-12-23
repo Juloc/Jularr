@@ -100,7 +100,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     reasons.Add(why!);
                     if (isNew && !search.IsOpen)
                     {
-                        await context.ExecuteBatchAsync((ctx, token) => MarkCheckedAsync(ctx, new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
+                        await context.ExecuteBatchAsync((ctx, token) => ctx.MarkTagsCheckedAsync(new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
                     }
 
                     continue;
@@ -108,12 +108,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
                 // A volume a person chose stays.
                 var volume = files.FirstOrDefault(file => file.IsProtected && file.VolumeNumber is not null)?.VolumeNumber ?? book.VolumeNumber;
-                var narrators = book.FirstPartNarrators.Select(narrator => narrator.Name).ToArray();
-                var data = new AudiobookData(workId.Value, volume, book.IsAudioPlay ? EditionFormat.AudioPlay : EditionFormat.Audiobook, book.LanguageCode,
-                    book.IsAudioPlay ? book.Publisher : narrators.Length == 0 ? null : string.Join(", ", narrators), null, book.Publisher,
-                    book.Year is >= 1400 ? book.Year : null,
-                    [.. book.Narrators.Select(narrator => new AudiobookNarratorData(narrator.Name, narrator.Credit))],
-                    [.. book.Parts.Select(part => new AudiobookPartData(part.StoredFileId, part.PartNumber, part.PartTitle))]);
+                var data = AudiobookLogic.DataOf(book, workId.Value, volume);
                 await context.ExecuteBatchAsync((ctx, token) => ctx.SaveAudiobookAsync(data, token), ct);
             }
 
@@ -262,23 +257,6 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 """;
             sql.Parameters.Add(data);
             return ctx.ReadSql.ReadListAsync<AudiobookScanFileData>(sql, ct);
-        }
-
-        private static Task<int> MarkCheckedAsync(LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
-        {
-            var sql = new SqlStatement();
-            sql.Statement =
-                """
-                UPDATE
-                    "StoredFiles"
-                SET
-                    "TagsCheckedAt" = now()
-                WHERE
-                    "Id" = ANY(@Ids)
-                    AND "TagsCheckedAt" IS NULL;
-                """;
-            sql.Parameters.Add(data);
-            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         private static Task<IReadOnlyList<WorkIdData>> ReadIdentifiedWorksAsync(LogicContext ctx, AudiobookIdentityData data, CancellationToken ct)

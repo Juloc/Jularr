@@ -121,6 +121,37 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Start_DeletedFile_IsCalledMissingAndScannedOnce_AnUnreadableRootIsNot()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: true);
+            var sessions = "/api/v1/playback/assets/" + assetId + "/sessions";
+            const string Scans = "SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 1";
+            await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"CreatedAt\" = now() - interval '11 minutes'");
+            var before = (long)(await host.ScalarAsync(Scans))!;
+
+            File.Delete(Path.Combine(storage.Path, "1", "Movies", "Film (2001)", "Film.mp4"));
+            using var missing = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+            StringAssert.Contains(await missing.Content.ReadAsStringAsync(), "playback_file_missing");
+            using var again = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans), "One scan per root in ten minutes.");
+
+            // Without the library folder nothing says the file is gone: the storage may sleep, or be away for good.
+            Directory.Move(Path.Combine(storage.Path, "1", "Movies"), Path.Combine(storage.Path, "1", "Sleeping"));
+            using var waking = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            StringAssert.Contains(await waking.Content.ReadAsStringAsync(), "storage_waking");
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"WakeOnDemand\" = FALSE");
+            using var offline = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, offline.StatusCode);
+            StringAssert.Contains(await offline.Content.ReadAsStringAsync(), "storage_unavailable");
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackSessions\""));
+        }
+
+        [TestMethod]
         public async Task Stream_HangingStorage_HoldsNoDatabaseConnection()
         {
             if (!OperatingSystem.IsLinux())
@@ -386,6 +417,54 @@ namespace Jularr.Backend.Tests
             // Without HLS or H.264 there is nothing to convert to.
             Assert.IsNull(PlaybackLogic.PlanConversion(tracks, Browser.Containers.ToHashSet(), Browser.VideoCodecs.ToHashSet(), Browser.AudioCodecs.ToHashSet()));
             Assert.IsNull(PlaybackLogic.PlanConversion(tracks, Hls.Containers.ToHashSet(), new HashSet<string> { "vp9" }, Hls.AudioCodecs.ToHashSet()));
+        }
+
+        [TestMethod]
+        // The chosen track, its channels, the device's codecs and channels, then what a conversion does with the sound.
+        [DataRow("ac3", 6, "ac3", 6, false, true, "aac", 2)]
+        [DataRow("eac3", 6, "ac3,eac3", 8, false, true, "aac", 2)]
+        [DataRow("eac3", 8, "ac3,eac3", 6, false, false, "ac3", 6)]
+        [DataRow("dts", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("truehd", 8, "ac3", 8, false, false, "ac3", 6)]
+        [DataRow("dts", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("dts", 6, "ac3", 4, false, false, "ac3", 4)]
+        [DataRow("aac", 6, "", 6, false, true, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 6, false, false, "ac3", 6)]
+        [DataRow("aac", 8, "", 8, false, false, "aac", 6)]
+        [DataRow("ac3", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("dts", 2, "ac3", 6, false, false, "aac", 2)]
+        [DataRow("ac3", 6, "ac3", 6, true, false, "ac3", 6)]
+        [DataRow("aac", 6, "", 6, true, false, "aac", 6)]
+        // Without the field, or with two, everything is as before.
+        [DataRow("ac3", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("dts", 6, "ac3", 2, false, false, "aac", 2)]
+        [DataRow("aac", 6, "ac3", 2, false, true, "aac", 2)]
+        public void Plan_SurroundSound_StaysForADeviceThatTakesIt(string codec, int channels, string deviceCodecs, int maxChannels, bool synced, bool copied, string encoder, int encodedChannels)
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, "h264", true), new PlaybackTrackData(1, MediaTrackType.Audio, "aac", true, channels: 2),
+                new PlaybackTrackData(2, MediaTrackType.Audio, codec, false, channels: channels) };
+            var codecs = Hls.AudioCodecs.Concat(deviceCodecs.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
+            var conversion = PlaybackLogic.PlanConversion(tracks, Hls.Containers.ToHashSet(), Hls.VideoCodecs.ToHashSet(), codecs, 2, maxAudioChannels: maxChannels, synced: synced)!;
+            Assert.AreEqual(copied, conversion.CopyAudio);
+            Assert.AreEqual(encoder, conversion.AudioEncoder);
+            Assert.AreEqual(encodedChannels, conversion.AudioChannels);
+            Assert.AreEqual(copied ? PlaybackModeType.Remux : PlaybackModeType.Transcode, conversion.PlaybackModeTypeId);
+            int? rate = copied ? null : encodedChannels <= 2 ? 192 : encoder == "ac3" ? 640 : 448;
+            Assert.AreEqual(rate, conversion.AudioKilobits);
+        }
+
+        [TestMethod]
+        public void Subtitle_DrawingsAreNotShownAsWords()
+        {
+            // What FFmpeg makes of an ASS file: a drawing alone, words, a drawing before words, a drawing in tags and one on its own line.
+            const string vtt = "WEBVTT\n\n00:01.000 --> 00:05.000\nm -120 -100 l 2080 -100 2080 1260 -120 1260\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n"
+                + "00:06.000 --> 00:08.000\nm 0 0 b 1.5 2 3 4 5 6Hallo\nWelt\n\n00:09.000 --> 00:10.000\n<i>m 0 0 l 5 5</i>\n\n00:11.000 --> 00:12.000\nm 0 0 l 5 5 c\nEnde\n";
+            Assert.AreEqual(
+                "WEBVTT\n\n00:01.000 --> 00:05.000\nANINAR OF EREBUS\n\n00:06.000 --> 00:08.000\nHallo\nWelt\n\n00:11.000 --> 00:12.000\nEnde\n",
+                PlaybackTracks.WithoutDrawings(vtt));
+
+            const string words = "WEBVTT\n\n00:01.000 --> 00:02.000\nIch bin 5 m 20 groß, 100 m 10 5 Sekunden\n";
+            Assert.AreEqual(words, PlaybackTracks.WithoutDrawings(words));
         }
 
         [TestMethod]
@@ -724,6 +803,8 @@ namespace Jularr.Backend.Tests
             var token = cast.Url["/api/v1/cast/".Length..^"/playlist.m3u8".Length];
             using var forged = await anonymous.GetAsync("/api/v1/cast/" + token[..^3] + "AAA/playlist.m3u8");
             Assert.AreEqual(HttpStatusCode.NotFound, forged.StatusCode);
+            using var original = await anonymous.GetAsync("/api/v1/cast/" + token + "/stream");
+            Assert.AreEqual(HttpStatusCode.NotFound, original.StatusCode);
 
             // A deferred commit failure must leave the stream and its cache available.
             await host.Fixture.RunSqlAsync(
@@ -755,6 +836,52 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, gone.StatusCode);
             using var castGone = await anonymous.GetAsync(cast.Url);
             Assert.AreEqual(HttpStatusCode.NotFound, castGone.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task CastStream_DirectSession_SignedAddressServesRangesUntilTheSessionEnds()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false);
+            var plan = await StartAsync(host, assetId);
+            Assert.AreEqual(PlaybackModeType.DirectPlay, plan.PlaybackModeTypeId);
+            var address = "/api/v1/playback/sessions/" + plan.PlaybackSessionId + "/cast";
+            using var castAddress = await host.SendAsync(HttpMethod.Get, address);
+            Assert.AreEqual(HttpStatusCode.OK, castAddress.StatusCode, await castAddress.Content.ReadAsStringAsync());
+            var url = (await castAddress.Content.ReadFromJsonAsync<PlaybackCastV1>())!.Url;
+            StringAssert.StartsWith(url, "/api/v1/cast/");
+            StringAssert.EndsWith(url, "/stream");
+
+            // The player sends neither cookie nor Authorization header.
+            using var anonymous = ((TestServer)host.Services.GetRequiredService<IServer>()).CreateClient();
+            using var range = new HttpRequestMessage(HttpMethod.Get, url);
+            range.Headers.Range = new RangeHeaderValue(2, 5);
+            using var partial = await anonymous.SendAsync(range);
+            Assert.AreEqual(HttpStatusCode.PartialContent, partial.StatusCode);
+            Assert.AreEqual("lmno", await partial.Content.ReadAsStringAsync());
+            Assert.AreEqual("video/mp4", partial.Content.Headers.ContentType!.MediaType);
+            Assert.AreEqual("*", partial.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            using var head = await anonymous.SendAsync(new HttpRequestMessage(HttpMethod.Head, url));
+            Assert.AreEqual(HttpStatusCode.OK, head.StatusCode);
+            var token = url["/api/v1/cast/".Length..^"/stream".Length];
+            using var forged = await anonymous.GetAsync("/api/v1/cast/" + token[..^3] + "AAA/stream");
+            Assert.AreEqual(HttpStatusCode.NotFound, forged.StatusCode);
+
+            // Another profile's session hands out no address, and its token reads nothing of a session that is not that profile's.
+            var other = await StartAsync(host, assetId);
+            await host.Fixture.RunSqlAsync("BEGIN; INSERT INTO \"Profiles\" (\"Id\", \"OwnerAccountId\", \"DisplayName\", \"UiLocaleId\") SELECT 900, 41, 'Other', \"UiLocaleId\" FROM \"Profiles\" LIMIT 1; "
+                + "INSERT INTO \"AccountProfiles\" (\"AccountId\", \"ProfileId\") VALUES (41, 900); COMMIT;");
+            await host.Fixture.RunSqlAsync("UPDATE \"PlaybackSessions\" SET \"ProfileId\" = 900 WHERE \"PublicId\" = '" + other.PlaybackSessionId + "'");
+            using var foreign = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/sessions/" + other.PlaybackSessionId + "/cast");
+            Assert.AreEqual(HttpStatusCode.NotFound, foreign.StatusCode);
+
+            using var ended = await host.SendAsync(HttpMethod.Put, "/api/v1/playback/sessions/" + plan.PlaybackSessionId, new UpdatePlaybackDataV1(1_000, 60_000, true, false));
+            Assert.AreEqual(HttpStatusCode.OK, ended.StatusCode, await ended.Content.ReadAsStringAsync());
+            using var gone = await anonymous.GetAsync(url);
+            Assert.AreEqual(HttpStatusCode.NotFound, gone.StatusCode);
+            using var noAddress = await host.SendAsync(HttpMethod.Get, address);
+            Assert.AreEqual(HttpStatusCode.NotFound, noAddress.StatusCode);
         }
 
         [TestMethod]
@@ -916,9 +1043,13 @@ namespace Jularr.Backend.Tests
             var font = Path.Combine(media.Path, "Lettering.ttf");
             byte[] fontBytes = [0, 1, 0, 0, 7, 7, 7, 7];
             File.WriteAllBytes(font, fontBytes);
+            var second = Path.Combine(media.Path, "Signs.otf");
+            byte[] secondBytes = [(byte)'O', (byte)'T', (byte)'T', (byte)'O', 9, 9];
+            File.WriteAllBytes(second, secondBytes);
             var mkv = Path.Combine(media.Path, "clip.mkv");
             using (var generate = System.Diagnostics.Process.Start(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1", "-c:v", "mpeg4",
-                "-attach", font, "-metadata:s:t:0", "mimetype=application/x-truetype-font", mkv]))
+                "-attach", font, "-attach", second, "-metadata:s:t:0", "mimetype=application/x-truetype-font",
+                "-metadata:s:t:1", "mimetype=application/vnd.ms-opentype", mkv]))
             {
                 await generate.WaitForExitAsync();
                 Assert.AreEqual(0, generate.ExitCode);
@@ -937,15 +1068,18 @@ namespace Jularr.Backend.Tests
             using var listed = await host.SendAsync(HttpMethod.Get, route);
             Assert.AreEqual(HttpStatusCode.OK, listed.StatusCode, await listed.Content.ReadAsStringAsync());
             var fonts = (await listed.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!;
-            Assert.AreEqual(1, fonts.Count);
+            Assert.AreEqual(2, fonts.Count);
             Assert.AreEqual("Lettering.ttf", fonts[0].Name);
+            Assert.AreEqual("Signs.otf", fonts[1].Name);
+            CollectionAssert.AreEqual(secondBytes, await (await host.SendAsync(HttpMethod.Get, route + "/" + fonts[1].Key)).Content.ReadAsByteArrayAsync());
+            Assert.AreEqual((fonts[0].Key, (long)fontBytes.Length), (fonts[0].Index, fonts[0].SizeBytes));
             using var bytes = await host.SendAsync(HttpMethod.Get, route + "/" + fonts[0].Key);
             Assert.AreEqual(HttpStatusCode.OK, bytes.StatusCode);
             CollectionAssert.AreEqual(fontBytes, await bytes.Content.ReadAsByteArrayAsync());
 
             // The second ask reads the cache, and a number the file does not have is no font.
             using var again = await host.SendAsync(HttpMethod.Get, route);
-            Assert.AreEqual(1, (await again.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!.Count);
+            Assert.AreEqual(2, (await again.Content.ReadFromJsonAsync<BaseDataList<PlaybackFontV1>>())!.Count);
             using var other = await host.SendAsync(HttpMethod.Get, route + "/99");
             Assert.AreEqual(HttpStatusCode.NotFound, other.StatusCode);
         }

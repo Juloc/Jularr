@@ -236,6 +236,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             AND request."WorkId" = @WorkId
                             AND request."UiLocaleId" = @UiLocaleId
                             AND request."GamePlatformId" IS NOT DISTINCT FROM @GamePlatformId
+                            AND request."IsEbookWanted" = @IsEbookWanted AND request."IsAudiobookWanted" = @IsAudiobookWanted
                             AND request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
                     ) AS "ActiveRequestId"
                 FROM

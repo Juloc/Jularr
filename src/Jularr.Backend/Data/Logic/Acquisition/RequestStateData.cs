@@ -9,8 +9,11 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class RequestStateData : BaseData
     {
         public RequestStateData(long id, long workId, AcquisitionRequestStatusType acquisitionRequestStatusTypeId, bool isDownloading, int? progressPercent, string? outcomeKey,
-            string[]? searchedLanguages, string[] foundLanguages, string searchLanguage, bool isKeptSearching = false)
+            string[]? searchedLanguages, string[] foundLanguages, string searchLanguage, bool isKeptSearching = false,
+            bool isSearchPaused = false, string[]? attentionKeys = null)
         {
+            IsSearchPaused = isSearchPaused;
+            AttentionKeys = attentionKeys ?? [];
             Id = id;
             WorkId = workId;
             AcquisitionRequestStatusTypeId = acquisitionRequestStatusTypeId;
@@ -52,5 +55,13 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public string SearchLanguage { get; }
 
         public bool IsKeptSearching { get; }
+
+        // The worker job that searches the wanted titles is paused.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.IsSearchPaused))]
+        public bool IsSearchPaused { get; }
+
+        // Why the running downloads wait, when they do.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.AttentionKeys))]
+        public string[] AttentionKeys { get; }
     }
 }

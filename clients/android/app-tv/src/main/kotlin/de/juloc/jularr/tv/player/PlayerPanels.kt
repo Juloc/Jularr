@@ -4,7 +4,9 @@ import androidx.annotation.StringRes
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
 import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.TvLanguage
 import de.juloc.jularr.tv.TvTexts
+import de.juloc.jularr.tv.subtitles.AppearanceField
 import java.util.Locale
 
 /** A text of a panel: one of the app's (the server's version wins, see tvString) or plain data such as a language name. */
@@ -13,14 +15,31 @@ sealed interface PlayerText {
     data class Plain(val value: String) : PlayerText
 }
 
-private fun res(@StringRes id: Int, vararg args: Any) = PlayerText.Res(id, args.toList())
-private fun plain(value: String) = PlayerText.Plain(value)
+internal fun res(@StringRes id: Int, vararg args: Any) = PlayerText.Res(id, args.toList())
+internal fun plain(value: String) = PlayerText.Plain(value)
 
 sealed interface RowAction {
     data class Open(val panel: PanelId) : RowAction
     data class Audio(val key: String) : RowAction
     /** A null key turns subtitles off. */
     data class Subtitle(val key: String?) : RowAction
+    data class SecondSubtitle(val key: String?) : RowAction
+    data object SubtitleShift : RowAction
+    data object LineStartsNow : RowAction
+    data class SubtitleTempo(val tempo: Double) : RowAction
+    data object SubtitleCustomTempo : RowAction
+    data object SubtitleMarkPoint : RowAction
+    data object SubtitleApplyPoints : RowAction
+    data object SubtitleRestartPoints : RowAction
+    data object SubtitleRemember : RowAction
+    data object SubtitleReset : RowAction
+    data class Appearance(val field: AppearanceField) : RowAction
+    data object KeepOriginalStyle : RowAction
+    data object ResetAppearance : RowAction
+    data class SearchLanguage(val language: String) : RowAction
+    data class Offer(val id: String) : RowAction
+    /** A line that only says something. */
+    data class Note(val id: Int) : RowAction
     data object Offset : RowAction
     data class Tempo(val tempo: Double) : RowAction
     data object CustomTempo : RowAction
@@ -32,8 +51,6 @@ sealed interface RowAction {
     /** The server's quality id; null follows the device's setting. */
     data class Quality(val id: Int?) : RowAction
     data class Speed(val speed: Float) : RowAction
-    data class Size(val size: SubtitleSize) : RowAction
-    data class Color(val color: SubtitleColor) : RowAction
     data class IntroMode(val mode: Int) : RowAction
     data class CreditsMode(val mode: Int) : RowAction
     data class Autoplay(val on: Boolean) : RowAction
@@ -50,17 +67,20 @@ data class PanelRow(
     val stepper: Boolean = false,
     /** A quiet line above this row. */
     val heading: PlayerText? = null,
+    /** What this row chose is still on its way. */
+    val isBusy: Boolean = false,
 )
 
-enum class SubtitleSize { SMALL, MEDIUM, LARGE }
-enum class SubtitleColor { WHITE, YELLOW }
 enum class VideoFormat { FIT, ZOOM, STRETCH }
 
 /** Everything the panels show. */
 data class PanelData(
     val tracks: List<TvV1PlaybackTrack> = emptyList(),
     val selectedAudio: String? = null,
-    val selectedSubtitle: String? = null,
+    /** The two-letter codes of the languages the viewer wants to hear and read, which the track menus start with. */
+    val wantedAudio: String? = null,
+    val wantedSubtitle: String? = null,
+    val subtitles: SubtitlePanelData = SubtitlePanelData(),
     val sync: AudioSync = AudioSync(),
     val remember: Boolean = true,
     val firstPoint: SyncPoint? = null,
@@ -70,8 +90,6 @@ data class PanelData(
     val videoHeight: Int = 0,
     val speed: Float = 1f,
     val speeds: List<Float> = emptyList(),
-    val size: SubtitleSize = SubtitleSize.MEDIUM,
-    val color: SubtitleColor = SubtitleColor.WHITE,
     val introMode: Int = TvV1SkipModes.BUTTON,
     val creditsMode: Int = TvV1SkipModes.BUTTON,
     val autoplayNext: Boolean = true,
@@ -95,7 +113,12 @@ object PlayerPanels {
             PanelId.TWO_POINT -> R.string.tv_player_sync_two
             PanelId.QUALITY -> R.string.tv_player_quality
             PanelId.SPEED -> R.string.tv_player_speed
-            PanelId.STYLE -> R.string.tv_player_style
+            PanelId.APPEARANCE -> R.string.tv_player_appearance
+            PanelId.SECOND -> R.string.tv_player_subtitle_second
+            PanelId.SUBTITLE_SYNC -> R.string.tv_player_subtitle_sync_title
+            PanelId.SUBTITLE_TEMPO -> R.string.tv_player_sync_tempo
+            PanelId.SUBTITLE_TWO_POINT -> R.string.tv_player_sync_two
+            PanelId.SEARCH, PanelId.SEARCH_RESULTS -> R.string.tv_player_subtitle_search
             PanelId.SKIP -> R.string.tv_player_skip_settings
             PanelId.NEXT_EPISODE -> R.string.tv_player_next
             PanelId.FORMAT -> R.string.tv_player_format
@@ -104,7 +127,14 @@ object PlayerPanels {
 
     fun rows(panel: PanelId, data: PanelData, locale: Locale = TvTexts.locale): List<PanelRow> = when (panel) {
         PanelId.AUDIO -> audio(data, locale)
-        PanelId.SUBTITLES -> subtitles(data, locale)
+        PanelId.SUBTITLES -> SubtitlePanels.tracks(data.subtitles, data.wantedSubtitle, locale)
+        PanelId.APPEARANCE -> SubtitlePanels.appearance(data.subtitles)
+        PanelId.SECOND -> SubtitlePanels.second(data.subtitles, data.wantedSubtitle, locale)
+        PanelId.SUBTITLE_SYNC -> SubtitlePanels.sync(data.subtitles, locale)
+        PanelId.SUBTITLE_TEMPO -> SubtitlePanels.tempo(data.subtitles, locale)
+        PanelId.SUBTITLE_TWO_POINT -> SubtitlePanels.twoPoint(data.subtitles)
+        PanelId.SEARCH -> SubtitlePanels.languages(locale)
+        PanelId.SEARCH_RESULTS -> SubtitlePanels.offers(data.subtitles.search)
         PanelId.SETTINGS -> settings(data, locale)
         PanelId.SYNC -> sync(data, locale)
         PanelId.TEMPO -> tempo(data, locale)
@@ -115,7 +145,6 @@ object PlayerPanels {
         PanelId.SPEED -> data.speeds.map {
             PanelRow(RowAction.Speed(it), plain(speedText(it, locale)), checked = it == data.speed)
         }
-        PanelId.STYLE -> style(data)
         PanelId.SKIP -> skip(data)
         PanelId.NEXT_EPISODE -> listOf(true, false).map {
             PanelRow(RowAction.Autoplay(it), autoplayName(it), checked = data.autoplayNext == it)
@@ -128,10 +157,23 @@ object PlayerPanels {
     fun languageName(track: TvV1PlaybackTrack, locale: Locale = TvTexts.locale): String {
         val code = track.language?.takeIf { it.isNotBlank() }
             ?: return track.title?.takeIf { it.isNotBlank() } ?: track.key
-        return Locale.forLanguageTag(code).getDisplayLanguage(locale)
+        return Locale.forLanguageTag(TvLanguage.code(code)).getDisplayLanguage(locale)
             .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
             ?.replaceFirstChar { it.titlecase(locale) }
             ?: code
+    }
+
+    /** A track menu's order: the wanted language, then the app's, then the rest, each as the file has it. */
+    fun ordered(tracks: List<TvV1PlaybackTrack>, wanted: String?, locale: Locale): List<TvV1PlaybackTrack> {
+        val app = TvLanguage.code(locale.language)
+        return tracks.sortedBy {
+            when (it.language?.let(TvLanguage::code)) {
+                null -> 2
+                wanted -> 0
+                app -> 1
+                else -> 2
+            }
+        }
     }
 
     fun channelText(channels: Int?): String? = when (channels) {
@@ -143,17 +185,8 @@ object PlayerPanels {
         else -> channels.toString()
     }
 
-    private val hardOfHearing = Regex("""\b(SDH|CC)\b|hearing|hörgesch""", RegexOption.IGNORE_CASE)
-
-    private fun subtitleNote(track: TvV1PlaybackTrack): PlayerText? = when {
-        track.isForced -> res(R.string.tv_player_subtitle_forced)
-        track.title?.let(hardOfHearing::containsMatchIn) == true -> res(R.string.tv_player_subtitle_sdh)
-        track.language != null -> track.title?.takeIf { it.isNotBlank() }?.let(::plain)
-        else -> null
-    }
-
     private fun audio(data: PanelData, locale: Locale): List<PanelRow> {
-        val tracks = data.tracks.filter { it.isAudio && it.isSupported }.map {
+        val tracks = ordered(data.tracks.filter { it.isAudio && it.isSupported }, data.wantedAudio, locale).map {
             PanelRow(
                 RowAction.Audio(it.key),
                 plain(languageName(it, locale)),
@@ -169,27 +202,15 @@ object PlayerPanels {
         )
     }
 
-    private fun subtitles(data: PanelData, locale: Locale): List<PanelRow> {
-        val off = PanelRow(RowAction.Subtitle(null), res(R.string.tv_player_off), checked = data.selectedSubtitle == null)
-        return listOf(off) + data.tracks.filter { it.isSubtitle && it.isSupported }.map {
-            PanelRow(
-                RowAction.Subtitle(it.key),
-                plain(languageName(it, locale)),
-                subtitleNote(it),
-                checked = it.key == data.selectedSubtitle,
-            )
-        }
-    }
-
     private fun settings(data: PanelData, locale: Locale): List<PanelRow> = listOfNotNull(
         PanelRow(RowAction.Open(PanelId.QUALITY), res(R.string.tv_player_quality), qualityName(data.quality, data.videoHeight)),
         if (data.speeds.size > 1) {
             PanelRow(RowAction.Open(PanelId.SPEED), res(R.string.tv_player_speed), plain(speedText(data.speed, locale)))
         } else null,
         PanelRow(
-            RowAction.Open(PanelId.STYLE),
+            RowAction.Open(PanelId.APPEARANCE),
             res(R.string.tv_player_style),
-            res(R.string.tv_player_style_value, sizeName(data.size), colorName(data.color)),
+            SubtitlePanels.appearanceSummary(data.subtitles.appearance),
         ),
         PanelRow(RowAction.Open(PanelId.SYNC), res(R.string.tv_player_sync), syncSummary(data.sync, locale)),
         PanelRow(RowAction.Open(PanelId.SKIP), res(R.string.tv_player_skip_settings), skipName(data.introMode)),
@@ -252,23 +273,6 @@ object PlayerPanels {
         )
     }
 
-    private fun style(data: PanelData): List<PanelRow> =
-        SubtitleSize.entries.mapIndexed { index, size ->
-            PanelRow(
-                RowAction.Size(size),
-                sizeName(size),
-                checked = data.size == size,
-                heading = if (index == 0) res(R.string.tv_player_style_size) else null,
-            )
-        } + SubtitleColor.entries.mapIndexed { index, color ->
-            PanelRow(
-                RowAction.Color(color),
-                colorName(color),
-                checked = data.color == color,
-                heading = if (index == 0) res(R.string.tv_player_style_color) else null,
-            )
-        }
-
     private fun skip(data: PanelData): List<PanelRow> {
         val modes = listOf(TvV1SkipModes.OFF, TvV1SkipModes.BUTTON, TvV1SkipModes.AUTOMATIC)
         return modes.mapIndexed { index, mode ->
@@ -290,15 +294,15 @@ object PlayerPanels {
 
     fun syncSummary(sync: AudioSync, locale: Locale = TvTexts.locale): PlayerText = when {
         sync.isNeutral -> res(R.string.tv_player_off)
-        sync.tempo == 1.0 -> plain(AudioSyncMath.offsetText(sync.offsetMs))
+        sync.tempo == 1.0 -> plain(AudioSyncMath.offsetText(sync.offsetMs, locale))
         sync.offsetMs == 0 -> plain(AudioSyncMath.tempoText(sync.tempo, locale))
-        else -> plain(AudioSyncMath.offsetText(sync.offsetMs) + " · " + AudioSyncMath.tempoText(sync.tempo, locale))
+        else -> plain(AudioSyncMath.offsetText(sync.offsetMs, locale) + " · " + AudioSyncMath.tempoText(sync.tempo, locale))
     }
 
-    private fun tempoName(tempo: Double, locale: Locale): PlayerText =
+    internal fun tempoName(tempo: Double, locale: Locale): PlayerText =
         if (tempo in AudioSyncMath.presets) presetName(tempo) else plain(AudioSyncMath.tempoText(tempo, locale))
 
-    private fun presetName(tempo: Double) = res(
+    internal fun presetName(tempo: Double) = res(
         when (tempo) {
             AudioSyncMath.PAL_TO_FILM -> R.string.tv_player_tempo_25_23
             AudioSyncMath.FILM_TO_PAL -> R.string.tv_player_tempo_23_25
@@ -331,21 +335,6 @@ object PlayerPanels {
         val text = if (speed * 10 % 1f == 0f) String.format(locale, "%.1f", speed) else String.format(locale, "%.2f", speed)
         return "$text\u00d7"
     }
-
-    private fun sizeName(size: SubtitleSize) = res(
-        when (size) {
-            SubtitleSize.SMALL -> R.string.tv_player_size_small
-            SubtitleSize.MEDIUM -> R.string.tv_player_size_medium
-            SubtitleSize.LARGE -> R.string.tv_player_size_large
-        },
-    )
-
-    private fun colorName(color: SubtitleColor) = res(
-        when (color) {
-            SubtitleColor.WHITE -> R.string.tv_player_color_white
-            SubtitleColor.YELLOW -> R.string.tv_player_color_yellow
-        },
-    )
 
     private fun skipName(mode: Int) = res(
         when (mode) {

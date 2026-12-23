@@ -8,6 +8,7 @@ using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Service.User.Library.V1
@@ -87,34 +88,10 @@ namespace Jularr.Backend.Service.User.Library.V1
                     ))
                 """;
 
-            var genres = """
-                SELECT
-                    btrim(genre) AS "Genre"
-                FROM unnest(string_to_array((
-                    SELECT fact."Value" FROM "WorkMetadataFacts" AS fact
-                    WHERE fact."WorkId" = work."Id" AND fact."FactKey" = 'Genres'
-                    ORDER BY fact."IsManual" DESC LIMIT 1
-                ), ',')) AS genre
-                WHERE btrim(genre) <> ''
-                """;
-
-            var tracks = """
-                SELECT
-                    asset."WorkId",
-                    track."Language",
-                    track."MediaTrackTypeId"
-                FROM
-                    "MediaAssets" AS asset
-                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
-                    JOIN "MediaTracks" AS track ON track."StoredFileId" = file."Id"
-                WHERE
-                    track."Language" IS NOT NULL
-                    AND btrim(track."Language") <> ''
-                """;
-
             var sql = new SqlStatement();
             sql.Parameters.Add(new LibraryPageFilterData(parameters.MediaTypeIds, parameters.MediaSubtypeIds, parameters.ReleaseYearFrom, parameters.ReleaseYearTo,
-                parameters.Query, parameters.AvailabilityTypeIds, parameters.ProgressStateId, parameters.Genres, parameters.AudioLanguages, parameters.SubtitleLanguages, parameters.MinimumRating));
+                parameters.Query, parameters.AvailabilityTypeIds, parameters.ProgressStateId));
+            sql.Parameters.Add(new WorkFactFilterData(parameters.Genres, parameters.ExcludedGenres, parameters.AudioLanguages, parameters.SubtitleLanguages, parameters.MinimumRating));
             sql.Parameters.Add(new ProfileParameters(profileId));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.DisableJit = true;
@@ -126,11 +103,11 @@ namespace Jularr.Backend.Service.User.Library.V1
                         track."Language",
                         track."MediaTrackTypeId"
                     FROM
-                        ({{tracks}}) AS track
+                        ({{WorkCardFilters.Tracks}}) AS track
                         JOIN scoped AS work ON work."Id" = track."WorkId"
                 )
                 SELECT
-                    ARRAY(SELECT DISTINCT genre."Genre" FROM scoped AS work CROSS JOIN LATERAL ({{genres}}) AS genre ORDER BY genre."Genre" LIMIT 100) AS "Genres",
+                    ARRAY(SELECT DISTINCT genre."Genre" FROM scoped AS work CROSS JOIN LATERAL ({{WorkCardFilters.Genres}}) AS genre ORDER BY genre."Genre" LIMIT 100) AS "Genres",
                     ARRAY(SELECT DISTINCT "Language" FROM tracks WHERE "MediaTrackTypeId" = 2 ORDER BY "Language") AS "AudioLanguages",
                     ARRAY(SELECT DISTINCT "Language" FROM tracks WHERE "MediaTrackTypeId" = 3 ORDER BY "Language") AS "SubtitleLanguages"
                 """;
@@ -154,10 +131,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     {{(useProgress ? WorkCardProjection.PageProgressJoin : "")}}
                 WHERE TRUE
                     {{(parameters.ProgressStateId is null ? "" : "AND workProgress.\"ProgressStateId\" = @ProgressStateId")}}
-                    {{(parameters.Genres.Length == 0 ? "" : "AND EXISTS (SELECT 1 FROM (" + genres + ") AS genres WHERE genres.\"Genre\" = ANY(@Genres::text[]))")}}
-                    {{(parameters.AudioLanguages.Length == 0 ? "" : "AND work.\"Id\" IN (SELECT tracks.\"WorkId\" FROM (" + tracks + ") AS tracks WHERE tracks.\"MediaTrackTypeId\" = 2 AND tracks.\"Language\" = ANY(@AudioLanguages::text[]))")}}
-                    {{(parameters.SubtitleLanguages.Length == 0 ? "" : "AND work.\"Id\" IN (SELECT tracks.\"WorkId\" FROM (" + tracks + ") AS tracks WHERE tracks.\"MediaTrackTypeId\" = 3 AND tracks.\"Language\" = ANY(@SubtitleLanguages::text[]))")}}
-                    {{(parameters.MinimumRating is null ? "" : "AND (" + WorkCardProjection.Rating + ") >= @MinimumRating")}}
+                    {{WorkCardFilters.Where(parameters.Genres, parameters.ExcludedGenres, parameters.AudioLanguages, parameters.SubtitleLanguages, parameters.MinimumRating)}}
                 ORDER BY
                     {{orderBy}}
                 LIMIT @PageSize
@@ -165,7 +139,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 """,
                 """
                 EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId)
-                """);
+                """, parameters.IncludeDetails);
             sql.Page = page;
 
             return await readSql.ReadPageAsync<LibraryItemV1>(sql, cancellationToken);
@@ -194,7 +168,7 @@ namespace Jularr.Backend.Service.User.Library.V1
             // Started, unfinished items with a file that can be played now, and the next episode after a finished one, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
             var sql = new SqlStatement { DisableJit = true };
             sql.Statement =
-                """
+                $$"""
                 WITH started AS MATERIALIZED (
                     SELECT
                         progress."Id",
@@ -268,6 +242,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     ORDER BY
                         candidate."WorkId",
                         candidate."WorkUnitId",
+                        {{PreferredAssetOrder.Key("candidate")}} DESC,
                         candidate."Id"
                 ), playableStarted AS MATERIALIZED (
                     -- A begun unit, or the first unfinished episode after the one finished last (specials left out); the one the profile touched last wins per title.
@@ -361,6 +336,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 LIMIT 20;
                 """;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<ContinueItemV1>(await Context.ReadSql.ReadListAsync<ContinueItemV1>(sql, CancellationToken));
         }
     }

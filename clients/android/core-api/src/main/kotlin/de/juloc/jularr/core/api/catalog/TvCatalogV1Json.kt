@@ -49,6 +49,7 @@ internal fun JSONObject.requestState(): TvRequestStateV1 = TvRequestStateV1(
     searchLanguage = getString("searchLanguage"),
     foundLanguages = stringArray("foundLanguages"),
     isKeptSearching = optBoolean("isKeptSearching"),
+    blockedReasonKey = nullableString("blockedReasonKey"),
 )
 
 internal fun JSONObject.ownRequest(): TvOwnRequestV1 = TvOwnRequestV1(
@@ -79,6 +80,14 @@ internal fun JSONObject.workCard(): TvWorkCardV1 = TvWorkCardV1(
     subtitleLanguages = stringArray("subtitleLanguages"),
     progressStateId = getInt("progressStateId"),
     progressPercent = getInt("progressPercent"),
+)
+
+internal fun JSONObject.libraryState(): TvLibraryStateV1 = TvLibraryStateV1(
+    id = getLong("id"),
+    availabilityStateId = getInt("availabilityStateId"),
+    availableUnits = getInt("availableUnits"),
+    monitoredUnits = getInt("monitoredUnits"),
+    isWatchlisted = if (isNull("isWatchlisted")) null else getBoolean("isWatchlisted"),
 )
 
 internal fun JSONObject.continueItem(): TvContinueItemV1 = TvContinueItemV1(

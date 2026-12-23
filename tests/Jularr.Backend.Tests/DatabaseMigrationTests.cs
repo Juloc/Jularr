@@ -94,6 +94,28 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task QbittorrentLogin_UpgradeKeepsConnectionsAndAllowsItsUserNameAndPassword()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(QbittorrentLogin_UpgradeKeepsConnectionsAndAllowsItsUserNameAndPassword));
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 95).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey", "Username", "ProtectedPassword")
+                VALUES (901, 'Subtitles', 7, 'https://subtitles.example.test', '\x01'::bytea, 'test-user', '\x02'::bytea);
+                """);
+            await new DatabaseBaseline(cs, options, tools).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" WHERE "Id" = 901 AND "Username" = 'test-user' AND "ProtectedPassword" = '\x02'::bytea"""));
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "Username", "ProtectedPassword")
+                VALUES (902, 'qBit', 9, 'https://qbit.example.test', 'test-user', '\x03'::bytea);
+                """);
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "AcquisitionConnectionTypeId" = 1 WHERE "Id" = 902"""));
+            Assert.AreEqual(DatabaseBaseline.CurrentVersion, await ScalarAsync(cs, """SELECT max("Version") FROM "DatabaseSchemaVersions";"""));
+        }
+
+        [TestMethod]
         public async Task WorkCatalogColumns_UpgradeKeepsWorksMarksThemDetailedAndAddsDefaults()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
@@ -238,6 +260,48 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("Ebook:0-150,Illustrated:0-300,Manga:0-700", await ScalarAsync(cs,
                 """SELECT string_agg("Quality" || ':' || "MinimumMbPerMinute"::integer || '-' || "MaximumMbPerMinute"::integer, ',' ORDER BY "Quality") FROM "QualityDefinitions" WHERE "MediaTypeId" = 3"""));
             Assert.AreEqual(25, await ScalarAsync(cs, """SELECT "Version" FROM "DatabaseSchemaVersions" WHERE "Name" = '0025_book_volume_sizes'"""));
+        }
+
+        [TestMethod]
+        public async Task Migration_GivesAnAlbumAnEditionToFollow_AndKeepsItsFacts()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Migration_GivesAnAlbumAnEditionToFollow_AndKeepsItsFacts));
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 102).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 6, 'Example Album');
+                INSERT INTO "MusicAlbums" ("WorkId", "AlbumKindId") VALUES (501, 1);
+                """);
+
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, options, tools, migrations: DatabaseBaseline.Migrations.ToArray()).StartAsync(CancellationToken.None);
+
+            Assert.AreEqual("1:-", await ScalarAsync(cs, """SELECT "AlbumKindId" || ':' || coalesce("ReleaseId", '-') FROM "MusicAlbums" WHERE "WorkId" = 501"""));
+            await ExecuteAsync(cs, """UPDATE "MusicAlbums" SET "ReleaseId" = 'aaaaaaaa-0000-0000-0000-000000000001'""");
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "MusicAlbums" SET "ReleaseId" = 'not-an-id'"""));
+        }
+
+        [TestMethod]
+        public async Task Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(Migration_KeepsEveryWish_AsTheEbook_AndTakesTheAudiobookBeside));
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 100).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (501, 3, 'Example Book'), (502, 1, 'Example Film');
+                INSERT INTO "WantedItems" ("Id", "WorkId", "IsPaused") VALUES (1, 501, TRUE), (2, 502, FALSE);
+                """);
+
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, options, tools, migrations: DatabaseBaseline.Migrations.ToArray()).StartAsync(CancellationToken.None);
+
+            Assert.AreEqual("1:501:t:f,2:502:f:f", await ScalarAsync(cs, """
+                SELECT string_agg("Id" || ':' || "WorkId" || ':' || left("IsPaused"::text, 1) || ':' || left("IsAudiobook"::text, 1), ',' ORDER BY "Id") FROM "WantedItems"
+                """));
+            await ExecuteAsync(cs, """INSERT INTO "WantedItems" ("Id", "WorkId", "IsAudiobook") VALUES (3, 501, TRUE)""");
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """INSERT INTO "WantedItems" ("Id", "WorkId", "IsAudiobook") VALUES (4, 501, TRUE)"""));
         }
 
         [TestMethod]
@@ -1868,6 +1932,24 @@ namespace Jularr.Backend.Tests
             await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
             Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
             Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackAudioSync" """));
+        }
+
+        [TestMethod]
+        public async Task SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(SubtitleMemoryMigration_AddsTheTables_AndKeepsTheDataOfBefore));
+            var options = Backup(folder.Path, out _);
+            await new DatabaseBaseline(cs, migrations: []).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey") VALUES (8, 'Sab', 2, 'http://192.0.2.5:8080', decode('00', 'hex'));
+                """);
+
+            var sql = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "database", "migrations", "0099_subtitle_memory.sql"));
+            await new DatabaseBaseline(cs, options, Tools(cs, FakeDump(folder.Path, true), null), [Probe(2, sql)]).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleSync" """));
+            Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "PlaybackSubtitleChoice" """));
         }
 
         [TestMethod]

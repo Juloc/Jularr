@@ -26,6 +26,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace Jularr.Frontend.Pages.Admin.Downloads
 {
     // Every download in one place, SABnzbd style: a pill tab per client (All first) with the client's icon buttons, its figures with the speed line and limit, its queue and history, and below them what belongs to that client only.
+    [SentByItself("Live")]
     public sealed class DownloadsModel(ReadDownloadClientsV1 readClients, ReadActivityV1 read, ApplyActivityDownloadsV1 apply, PauseActivityQueueV1 pauseQueue, PauseActivityDownloadV1 pause,
         RemoveActivityDownloadV1 remove, RetryActivityV1 retry, RetryActivityImportV1 retryImport, SaveActivitySourceLinkV1 sourceLink, PrioritizeActivityDownloadsV1 prioritize,
         MoveActivityDownloadV1 move, DeleteActivityHistoryV1 deleteHistory, ClearActivityHistoryV1 clearHistory, ReadDownloadSpeedLimitV1 readSpeedLimit, SetDownloadSpeedLimitV1 setSpeedLimit,

@@ -99,7 +99,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded.", typeof(FoldCard))]
+    [Example("Lists", "Folding card", "A card whose head opens its body. It is the browser's own details element: it opens by mouse, touch and keyboard with no script, and a screen reader hears it as expanded or collapsed. Actions in the head work without opening it, and Values (figures of the whole card, such as a sum per currency) stay in the head when it is folded. Quiet = true is no card: a few fields folded away behind one small accent line.", typeof(FoldCard))]
     private static IComponent FoldCardExample()
     {
         // show
@@ -111,7 +111,8 @@ internal static partial class CatalogueExamples
                 Values = new Text("1,240.50 EUR · 80.00 USD"),
                 Actions = [new LinkButton("/base/catalog", "catalog.p7a.fold.action", ButtonKind.Quiet) { IconName = Ic.Right }],
             },
-            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true }).Class("stack");
+            new FoldCard("catalog.p7a.fold.title", new El(Tag.P, new T("catalog.p7a.fold.text")).Class("muted")) { Open = true },
+            new FoldCard("catalog.window.to", new FormControl("catalog-fold-to", "catalog.window.to", FormState.Empty)) { Quiet = true }).Class("stack");
         // end
     }
 
@@ -140,16 +141,16 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Lists", "Month grid", "The month as a table: weeks in rows, seven days across, today marked, the days of the neighbouring months quiet. A day with entries shows a few chips and \"+n\" and leads to its place in a list; an empty day leads to \"new entry\" when the page gives one. The month is chosen with the period stepper above it. On a phone the chips give way to a dot with the count. No script.", typeof(MonthGrid), typeof(MonthDay), typeof(MonthChip))]
+    [Example("Calendar", "Month grid", "The month as a table: weeks in rows, seven days across, today marked, the days of the neighbouring months quiet. A day with entries shows a few chips (in a category colour when the chip has one) and \"+n\" and leads to its place in a list; an empty day leads to \"new entry\" when the page gives one. The month is chosen with the period stepper above it. On a phone the chips stay, tiny. No script.", typeof(MonthGrid), typeof(MonthDay), typeof(MonthChip))]
     private static IComponent MonthGridExample()
     {
         // show
         var month = Period.Of(PeriodKind.Month, new DateOnly(2026, 11, 1));
         var days = new Dictionary<DateOnly, MonthDay>
         {
-            [new(2026, 11, 4)] = new(1, [new("Dentist")], "/base/catalog"),
-            [new(2026, 11, 12)] = new(3, [new("Team lunch"), new("Pick up the parcel", Muted: true), new("Call back")], "/base/catalog"),
-            [new(2026, 11, 26)] = new(2, [new("Training"), new("Birthday")], "/base/catalog"),
+            [new(2026, 11, 4)] = new(1, [new("Dentist", Cat: 0)], "/base/catalog"),
+            [new(2026, 11, 12)] = new(3, [new("Team lunch", Cat: 3), new("Pick up the parcel", Muted: true, Cat: 7), new("Call back", Cat: 5)], "/base/catalog"),
+            [new(2026, 11, 26)] = new(2, [new("Training", Cat: 2), new("Birthday")], "/base/catalog"),
         };
         return new El(Tag.Div,
             new PeriodStepper("/base/catalog", month) { Kinds = [PeriodKind.Month] },
@@ -227,6 +228,28 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Dialogs", "Floating window", "A window that floats over the pages of an app without blocking them (decision 930): not modal, no scrim. The app registers one IFloatWindow; while it answers a window, the server writes it on every page: a plate at the bottom right, the whole content area, or a bar above the action pill; a phone shows it as the whole screen. The state is a plain post to /window, so it works without script; with script it changes in place, Escape shrinks it, and the named form is saved a few seconds after typing stops and when the page is left. Here the three states stand in the flow.", typeof(FloatWindowView), typeof(FloatWindow), typeof(WindowAction), Wide = true)]
+    private static IComponent FloatingWindowExample()
+    {
+        // show
+        FloatWindow Reply(string key) => new()
+        {
+            Key = key, TitleKey = "catalog.window.title", BarTitle = "Lena Muster", Subtitle = "Re: Lunch on Thursday", FormId = "catalog-compose",
+            Body = new El(Tag.Div,
+                new FormControl(key + "_to", "catalog.window.to", FormState.Empty, start: "lena@example.com"),
+                new FormControl(key + "_subject", "catalog.window.subject", FormState.Empty, start: "Re: Lunch on Thursday"),
+                new FormControl(key + "_text", "catalog.window.text", FormState.Empty, ControlKind.Multiline, start: "Thursday at noon suits me. See you there.").First(),
+                FilePick.Field(key + "_files", "catalog.window.file", [new HeldFile("1", "Agenda.pdf", 86_016)], bare: true)).Class("stack"),
+            CloseHref = "/base/catalog",
+            Actions = [new("catalog.sheet.send", Ic.Send, WindowActionKind.Main) { Href = "#" }, new("catalog.window.file", Ic.Paperclip) { PickField = key + "_files" }, new("catalog.window.discard", Ic.Trash, WindowActionKind.Quiet) { Href = "#" }],
+        };
+        return new El(Tag.Div,
+            new FloatWindowView(Reply("catalog-open"), FloatState.Open) { Inline = true, Next = "/base/catalog" },
+            new FloatWindowView(Reply("catalog-full"), FloatState.Full) { Inline = true, Next = "/base/catalog" },
+            new FloatWindowView(Reply("catalog-small"), FloatState.Small) { Inline = true, Next = "/base/catalog" }).Class("stack");
+        // end
+    }
+
     [Example("Actions", "Add bar", "One wide link with a round plus and a label that opens a BottomSheet (Todo's add bar): fixed above the floating pill on a phone with room kept under the page for it, a plain bar in the page on a wide window. It writes only the link, so write the BottomSheet of the same id beside it. Here it stands in the flow so the catalogue stays readable.", typeof(AddBar))]
     private static IComponent AddBarExample()
     {
@@ -286,6 +309,19 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Check list with colours and sparks", "Rich rows with an icon in a category colour and a small line at the end, to choose what an import brings; the second line says in words what the line shows.", typeof(CheckList), typeof(CheckRow))]
+    private static IComponent CheckListSparkExample()
+    {
+        // show
+        return new Form(Here, new CheckList("kinds", "catalog.kinds.label", FormState.Empty,
+            [
+                new("weight", "catalog.kinds.weight", true, Sub: "212", Icon: Ic.Activity) { Cat = 1, Spark = [84, 83.5, 83, 83.4, 82.4] },
+                new("sleep", "catalog.kinds.sleep", true, Sub: "640", Icon: Ic.Moon) { Cat = 6, Spark = [6.5, 7.2, 6.1, 7.8, 7.0] },
+                new("water", "catalog.kinds.water", false, Sub: "3", Icon: Ic.Refresh) { Cat = 0, Spark = [1, 1.2, 0.8, 1.5] },
+            ]), Button.Primary("common.save"));
+        // end
+    }
+
     [Example("Forms", "Two forms on a page", "A page of several forms: each Form has an Id and posts it (hidden _form). After a failed post of the second form the first keeps its own values, and the error stands in the form that was sent.", typeof(Form))]
     private static IComponent TwoFormsExample()
     {
@@ -316,7 +352,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
+    [Example("Building blocks", "Badge with a text", "A badge or a category badge with a ready text of the page (a guessed category is italic; Badge.Fit ends a long one in dots inside its column), and a quiet mark for a side column.", typeof(Badge), typeof(QuietMark))]
     private static IComponent BadgeTextExample()
     {
         // show
@@ -422,6 +458,20 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Forms", "Choice tiles of kinds", "Up to twelve small tiles with an icon in its category colour over the name, the chosen one raised: what kind of thing is being added. As many in a row as have room, four on a phone; a long name breaks. Real radio buttons.", typeof(ChoiceTiles), typeof(Tile))]
+    private static IComponent ChoiceKindsExample()
+    {
+        // show
+        (string Value, string Icon, int Cat)[] kinds =
+        [
+            ("weight", Ic.Activity, 1), ("sleep", Ic.Moon, 6), ("pulse", Ic.Bolt, 3), ("steps", Ic.TrendUp, 2), ("water", Ic.Refresh, 0), ("food", Ic.Coin, 5),
+            ("sport", Ic.Clock, 4), ("mood", Ic.Sun, 7), ("medicine", Ic.Shield, 8), ("note", Ic.Edit, 9), ("photo", Ic.Image, 0), ("other", Ic.More, 6),
+        ];
+        return new ChoiceTiles("kind", "catalog.kinds.label", FormState.Empty,
+            [.. kinds.Select(k => new Tile(k.Value, "catalog.kinds." + k.Value) { Icon = k.Icon, Cat = k.Cat })], start: "weight");
+        // end
+    }
+
     [Example("Forms", "Shown when", "A block of fields that shows only while a chosen radio, segmented, tile or select option (or a ticked box) is picked, with no script: the controls mark their options, static CSS hides the block. Nest two for AND, give several values for OR, `Not` for the other way. No required fields inside; a browser without :has shows every block, so the server ignores what does not apply.", typeof(ShownWhen))]
     private static IComponent ShownWhenExample()
     {
@@ -459,6 +509,43 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Icons and marks", "Document view inline", "A document of pages as a card: a bar (zoom out, the zoom in %, zoom in; \"Page n of m\" with up and down; a link to full screen) over the pages stacked in a scroll box. Here a made-up long receipt of two pages. Every page is a path of THIS server (the check of Gallery); a URL, \"//host\" or \"..\" is an exception. The part draws nothing: the app gives page pictures (a PDF becomes pictures with Base.Ocr's PdfRender.RenderPageAsync). Without script the pages are stacked pictures with ids and the zoom and page keys are not shown; with script the zoom (fit width, 50 to 400 %, ctrl+wheel, pinch, the keys + - 0) and the current page that follows the scroll work.", typeof(DocView), typeof(DocPage), typeof(DocOutline))]
+    private static IComponent DocViewInlineExample()
+    {
+        // show
+        return new DocView("doc-inline", "Market receipt (made up)",
+            [new DocPage("/base/catalog/sample/receipt-1.svg", 360, 900), new DocPage("/base/catalog/sample/receipt-2.svg", 360, 700)])
+        { FullHref = "/base/catalog?only=document-view-full" };
+        // end
+    }
+
+    [Example("Icons and marks", "Document view full", "The same document over the whole window (here held in a box): a head with a close link, the title, the zoom (\"Fit width\" is 100 %) and the download link; wide, a side column with the outline (level 2 indented, the current line a raised key) and the page thumbnails (the current one ringed in the accent); on a phone no column, a foot bar with an \"Outline\" button that opens the outline as a sheet by its address, \"Page n of m\", previous and next. Here three made-up pages with an outline.", typeof(DocView), typeof(DocPage), typeof(DocOutline), Wide = true)]
+    private static IComponent DocViewFullExample()
+    {
+        // show
+        return new DocView("doc-full", "Invoice, furniture shop (made up)",
+            [new DocPage("/base/catalog/sample/doc-1.svg", 600, 849), new DocPage("/base/catalog/sample/doc-2.svg", 600, 849), new DocPage("/base/catalog/sample/doc-3.svg", 600, 849)],
+            new DocOutline("1 Invoice", 1), new DocOutline("Items", 1, 2), new DocOutline("Total and payment", 1, 2), new DocOutline("2 Delivery note", 2), new DocOutline("3 Terms", 3))
+        { Full = true, Held = true, CloseHref = "/base/catalog", DownloadHref = "/base/catalog/sample/doc-1.svg" };
+        // end
+    }
+
+    [Example("Icons and marks", "Video", "A video of THIS server in the browser's own player (decision 884): <video controls preload=\"metadata\" playsinline>, at most as wide as its box, as high as its picture, on a dark stage in both themes, with a Download link inside for a browser that cannot play it. The controls are the browser's; the address is checked like every address and the page's CSP lets it load from its own origin only. The example's file does not exist, so the player stays empty.", typeof(MediaPlayer))]
+    private static IComponent VideoExample()
+    {
+        // show
+        return MediaPlayer.Video("/media/example.mp4", "Example video");
+        // end
+    }
+
+    [Example("Icons and marks", "Sound", "A sound of THIS server in the browser's own player (decision 884): <audio controls preload=\"metadata\"> at the width of its box, with a Download link inside. The example's file does not exist, so the player stays empty.", typeof(MediaPlayer))]
+    private static IComponent SoundExample()
+    {
+        // show
+        return MediaPlayer.Audio("/media/example.mp3", "Example sound");
+        // end
+    }
+
     [Example("Icons and marks", "Avatar", "A round mark for who or what a row is about: a symbol on the soft colour of a category, or the first letter of a name. A picture is shown as it is; the shape is round or square (one list never mixes them), the size small, row or head.", typeof(Avatar), typeof(AvatarSize))]
     private static IComponent AvatarExample()
     {
@@ -485,6 +572,24 @@ internal static partial class CatalogueExamples
             new Meter(1, 1000) { LabelKey = "catalog.p7a.meter.storage", Cat = 4 },
             new Spark([12, 40, 33, 90, 120, 80, 340, 210]) { Label = "Requests of the last 24 hours: 12 to 340" },
             new Spark([5, 4, 6, 2, 1]) { Tone = "danger", Min = null }).Class("stack");
+        // end
+    }
+
+    [Example("Building blocks", "Learning card", "A card to learn from (lifted from Kata): the front, a dashed cut and the back once the page says it is revealed (without script a link to the same page with a flag, RevealHref), then the rating form: a button per rating with the time until the card comes back, Good as the main button with the focus, posting rating=again|hard|good|easy and the page's hidden fields. A page chooses its ratings (Hard, Good and Easy, or all four); four stand in a row, two by two on a phone. The scheduler is Fsrs and the words of a span are IntervalText.", typeof(LearnCard), typeof(RateButtons), typeof(RateChoice), typeof(IntervalText))]
+    private static IComponent LearnCardExample()
+    {
+        // show
+        return new LearnCard(new T("catalog.learn.front"))
+        {
+            Back = new T("catalog.learn.back"),
+            Revealed = true,
+            RevealHref = "/learn?show=1",
+            Rate = new RateButtons("/learn",
+                new RateChoice(Base.Core.Rating.Again, TimeSpan.FromMinutes(1)),
+                new RateChoice(Base.Core.Rating.Hard, TimeSpan.FromDays(2)),
+                new RateChoice(Base.Core.Rating.Good, TimeSpan.FromDays(5)),
+                new RateChoice(Base.Core.Rating.Easy, TimeSpan.FromDays(12))) { Fields = [("card", "42")] },
+        };
         // end
     }
 }

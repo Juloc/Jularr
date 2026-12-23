@@ -17,8 +17,9 @@ namespace Jularr.Backend.Logic.Acquisition
         internal static readonly JsonSerializerOptions DefinitionOptions = new() { Converters = { new JsonStringEnumConverter() } };
         private static readonly ConditionalWeakTable<WantedTargetData, Dictionary<long, InstalledFile[]>> InstalledEvidence = new();
 
-        public static AcquisitionKind GetKind(MediaType mediaType, MediaSubtype? subtype) => (mediaType, subtype) switch
+        public static AcquisitionKind GetKind(MediaType mediaType, MediaSubtype? subtype, bool isAudiobook = false) => (mediaType, subtype) switch
         {
+            (MediaType.Book, _) when isAudiobook => AcquisitionKind.Audiobook,
             (MediaType.Movie, _) => AcquisitionKind.Movie,
             (MediaType.Series, MediaSubtype.Anime) => AcquisitionKind.Anime,
             (MediaType.Series, _) => AcquisitionKind.Tv,
@@ -35,8 +36,11 @@ namespace Jularr.Backend.Logic.Acquisition
             var definition = JsonSerializer.Deserialize<AcquisitionProfileDefinition>(target.Definition!, DefinitionOptions)
                 ?? throw new InvalidOperationException("The acquisition profile is invalid.");
             var chain = target.MediaTypeId is MediaType.Book or MediaType.Movie or MediaType.Series ? Chain(target) : ([], 0, true);
-            var profile = new QualityProfile(target.AcquisitionProfileId!.Value.ToString(CultureInfo.InvariantCulture), target.ProfileName!, definition.AllowedQualities,
-                definition.QualityOrder, definition.UpgradeAllowed, definition.UpgradeCutoffQuality, definition.MinimumSizeBytes, definition.MaximumSizeBytes)
+            // A quality profile of books names e-book formats and their sizes: an audiobook keeps only its languages, terms, groups and format points (the judge ranks its file formats).
+            var audio = target.IsAudiobook;
+            var profile = new QualityProfile(target.AcquisitionProfileId!.Value.ToString(CultureInfo.InvariantCulture), target.ProfileName!, audio ? [] : definition.AllowedQualities,
+                audio ? [] : definition.QualityOrder, !audio && definition.UpgradeAllowed, audio ? null : definition.UpgradeCutoffQuality,
+                audio ? null : definition.MinimumSizeBytes, audio ? null : definition.MaximumSizeBytes)
             {
                 // A book is wanted once per language, each with its chain (first, second, the original): only the chains of the languages no file covers yet are asked for.
                 LanguageOrder = chain.Order.Length > 0 ? chain.Order : definition.LanguageOrder.Length > 0 ? definition.LanguageOrder : target.RequestedLocales,
@@ -48,11 +52,11 @@ namespace Jularr.Backend.Logic.Acquisition
                 IsMovie = target.MediaTypeId == MediaType.Movie,
                 IsBook = target.MediaTypeId == MediaType.Book && target.MediaSubtypeId != MediaSubtype.Manga,
                 Formats = Formats(target.Formats, definition.FormatScores),
-                MinimumFormatScore = definition.MinimumFormatScore,
-                CutoffFormatScore = definition.CutoffFormatScore,
+                MinimumFormatScore = audio ? 0 : definition.MinimumFormatScore,
+                CutoffFormatScore = audio ? 0 : definition.CutoffFormatScore,
                 MinimumUpgradeFormatScore = definition.MinimumUpgradeFormatScore,
-                QualityGroups = definition.QualityGroups,
-                Sizes = (JsonSerializer.Deserialize<QualitySize[]>(target.QualitySizes) ?? []).ToDictionary(size => size.Quality, StringComparer.OrdinalIgnoreCase),
+                QualityGroups = audio ? [] : definition.QualityGroups,
+                Sizes = (audio ? [] : JsonSerializer.Deserialize<QualitySize[]>(target.QualitySizes) ?? []).ToDictionary(size => size.Quality, StringComparer.OrdinalIgnoreCase),
                 RuntimeMinutes = target.RuntimeMinutes,
                 ReleaseProfiles = JsonSerializer.Deserialize<ReleaseTerms[]>(target.ReleaseProfiles) ?? [],
                 OriginalLanguage = target.OriginalLanguage,
@@ -83,7 +87,27 @@ namespace Jularr.Backend.Logic.Acquisition
         // The best present file by the profile's quality order, with the format score of its release name.
         public static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, WantedTargetData target, long? workUnitId = null)
         {
+            if (target.MediaTypeId == MediaType.Music && workUnitId is null)
+            {
+                return InstalledAlbum(profile, target);
+            }
+
             return ReadInstalledEvidence(target).TryGetValue(workUnitId ?? 0, out var files) ? Installed(profile, files) : null;
+        }
+
+        // An album is as good as the weakest of its present songs; files of no song count only while no song has one.
+        private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? InstalledAlbum(QualityProfile profile, WantedTargetData target)
+        {
+            var evidence = ReadInstalledEvidence(target);
+            var songs = evidence.Where(group => group.Key != 0).ToArray();
+            var weakest = (songs.Length > 0 ? songs : [.. evidence])
+                .Select(group => Installed(profile, group.Value))
+                .OfType<(string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)>()
+                .OrderByDescending(song => song.NeedsReplacement)
+                .ThenByDescending(song => UpgradePolicy.RankOf(profile, song.Quality) is var rank && rank != int.MaxValue ? rank : -1)
+                .ThenBy(song => song.FormatScore)
+                .Take(1).ToArray();
+            return weakest.Length == 0 ? null : weakest[0];
         }
 
         private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, IEnumerable<InstalledFile> files)
@@ -153,6 +177,12 @@ namespace Jularr.Backend.Logic.Acquisition
 
         public static int[] ReadCategories(AcquisitionKind kind, int[] configured, NewznabCapabilities? capabilities, int? igdbPlatform = null)
         {
+            // An audiobook is asked for in its own category alone, whatever an indexer's settings or listed categories say.
+            if (kind == AcquisitionKind.Audiobook)
+            {
+                return [NewznabItem.AudiobookCategory];
+            }
+
             // Configured categories count for their own Newznab range only; a game searches its platform's category.
             if (kind == AcquisitionKind.Game)
             {
@@ -165,7 +195,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 AcquisitionKind.Movie => 2000,
                 AcquisitionKind.Tv or AcquisitionKind.Anime => 5000,
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Manga => 7000,
-                AcquisitionKind.Audiobook or AcquisitionKind.Music => 3000,
+                AcquisitionKind.Music => 3000,
                 _ => 0
             };
             // An audiobook category holds no music.
@@ -197,13 +227,18 @@ namespace Jularr.Backend.Logic.Acquisition
             var blocked = target.ReleaseIdentities.ToHashSet(StringComparer.Ordinal);
 
             // The release names of the files present for this unit; one of them, or an imported release of the target, is the present file itself.
-            var presentNames = installed is null ? [] : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0)?.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) ?? [];
+            var present = installed is null ? [] : kind == AcquisitionKind.Music && scope is null ? ReadInstalledEvidence(target).Values.SelectMany(files => files)
+                : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0) ?? Enumerable.Empty<InstalledFile>();
+            var presentNames = present.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal);
+
+            // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
+            var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
-                AcquisitionKind.Book or AcquisitionKind.LightNovel => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target) })),
+                AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
-                AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer)),
+                AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer, target.ReleaseYear, target.TrackCount)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),
                 _ => Candidate(offer, VideoReleaseJudge.Judge(kind, [target.CanonicalTitle, .. target.Titles], target.ReleaseYear, scope, offer, automatic, target.OriginalLanguage))
             })]);
@@ -230,7 +265,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     LanguagesAssumedOriginal = judgement.LanguagesAssumedOriginal,
                     SubtitleLanguages = judgement.SubtitleLanguages,
                     SubtitlesInChain = judgement.SubtitleLanguages.Any(language => language == "*" || profile.LanguageOrder.Contains(language, StringComparer.OrdinalIgnoreCase)),
-                    InstalledQuality = installed?.Quality,
+                    InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
+                        ? null : installed?.Quality,
                     InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
                     IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal)),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes

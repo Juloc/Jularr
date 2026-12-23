@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Service.Admin.Media.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -14,6 +15,7 @@ namespace Jularr.Frontend.Pages.Admin.MediaImport
 {
     // A list of titles added at once: the file, what each entry is and would do, and what became of each.
     [RequestFormLimits(ValueCountLimit = 20_000, ValueLengthLimit = 4_194_304)]
+    [SentByItself("Job")]
     public sealed class MediaImportModel(PreviewMediaImportV1 preview, RunMediaImportV1 run, QueueMediaImportJobV1 queueJob, ReadMediaImportJobV1 readJob, LatestMediaImportJobV1 latestJob, ReadMediaImportEditionsV1 editions, IAntiforgery antiforgery, UiText texts, FrontendAssets assets) : JularrPage
     {
         private const string Address = "/Admin/Import";

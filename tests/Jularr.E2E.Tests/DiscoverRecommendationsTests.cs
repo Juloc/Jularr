@@ -37,8 +37,8 @@ namespace Jularr.E2E.Tests
             var page = browser.Page;
             await Owner.SetUpAndSignInAsync(page);
 
-            // The Anime and Manga mode: AniList's anime, manga and light novels read whole, forty titles each, of which the anime seasons stay empty; the series' provider
-            // does not answer, which the shelves say once.
+            // The Anime and Manga mode: AniList's anime, manga and light novels read whole, forty titles each. Anime's trending lists ("Trending this season" and
+            // "Trending") stay AniList's own lists; it does not answer, so both rows stay out and the shelves say that once.
             await jularr.RunSqlAsync("""
                 UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'LocalDiscovery';
                 UPDATE "ExternalWorkSyncs" SET "CompletedAt" = now() WHERE "Namespace" IN ('tmdb_movie', 'anilist');
@@ -106,7 +106,7 @@ namespace Jularr.E2E.Tests
                     Assert.IsFalse(failing, "The failed part offered its retry.");
 
                     await Assertions.Expect(page.Locator("#discover-recommendations [data-discover-recommendations]")).ToHaveCountAsync(0);
-                    await Assertions.Expect(page.Locator("#discover-recommendations > [role=status]")).ToHaveCountAsync(0);
+                    await Assertions.Expect(page.Locator("#discover-recommendations > [role=status]")).ToHaveTextAsync("Discovery is unavailable right now; your library still works.");
                     await Assertions.Expect(shown.Last.Locator("h2")).ToHaveTextAsync("Top 100 · Manga");
                     await Assertions.Expect(shown.Last).ToContainTextAsync("Manga 1");
 
