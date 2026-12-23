@@ -27,7 +27,8 @@ internal fun SubtitleNotice(state: PlayerState) {
     Box(Modifier.fillMaxSize()) {
         ToastLine(
             phoneString(R.string.mobile_player_subtitles_failed),
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp),
+            // At the start side: across, the panel with the choices stands at the end.
+            Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(bottom = 64.dp),
         )
     }
 }
