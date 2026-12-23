@@ -81,6 +81,7 @@ namespace Jularr.Backend.Logic.Acquisition
             var format = tokens.Contains("flac") ? HighResolution().IsMatch(title) ? "FLAC-24" : "FLAC"
                 : tokens.Contains("alac") ? "ALAC"
                 : tokens.Contains("mp3") ? Bitrate320().IsMatch(title) ? "MP3-320" : VariableV0().IsMatch(title) ? "MP3-V0" : "MP3"
+                : tokens.Contains("opus") ? "OPUS"
                 : tokens.Contains("aac") || tokens.Contains("m4a") ? "AAC"
                 : UnknownFormat;
             var name = string.Join(' ', ReleaseWords.Tokens(title).Where(token => !ReleaseWords.YearToken().IsMatch(token)));

@@ -32,6 +32,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
         public async Task IdentifyAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
         {
+            await MusicFileFacts.ReadAsync(context, libraryRootId, storage, directory, ct);
             await BindSongsAsync(context, libraryRootId, storage, directory, ct);
             var albums = new Dictionary<string, List<(long StoredFileId, string RelativePath, AudioTags? Tags)>>(StringComparer.Ordinal);
             var untagged = new List<(long StoredFileId, string RelativePath)>();

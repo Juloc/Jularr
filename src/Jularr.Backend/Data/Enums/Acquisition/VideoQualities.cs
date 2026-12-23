@@ -43,7 +43,7 @@ namespace Jularr.Backend.Data.Enums.Acquisition
     // Music formats, best first; AUDIO is a release that does not name its format.
     public static class MusicQualities
     {
-        public static IReadOnlyList<string> Order { get; } = ["FLAC-24", "FLAC", "ALAC", "MP3-320", "MP3-V0", "MP3", "AAC", "AUDIO"];
+        public static IReadOnlyList<string> Order { get; } = ["FLAC-24", "FLAC", "ALAC", "MP3-320", "MP3-V0", "MP3", "OPUS", "AAC", "AUDIO"];
     }
 
     // Game release forms, best first; GAME is a release that does not name its form.
