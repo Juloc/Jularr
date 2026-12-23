@@ -223,8 +223,9 @@ public sealed class DownloadTabsTests
         Assert.Contains("S01E05", body);
         Assert.Contains("WEBDL-1080p", body);
         Assert.Contains("Die Qualität der Dateien erlaubt das Profil nicht", body);
-        // retry import only on the row whose import waits; the manual import of a folder is the old page's flow
-        Assert.Single(Regex.Matches(body, "<button class=\"btn sm[^>]*value=\"retry_import\""));
+        // retrying the import is an action for the chosen rows now (base: at most one action in a row); the manual import of a folder is the old page's flow
+        Assert.DoesNotContain("<button class=\"btn sm[^>]*value=\"retry_import\"", body);
+        Assert.Contains("value=\"retry_import\"", body);
         Assert.Contains("href=\"/Admin/Queue?import=true\"", body);
         Assert.Contains("Ordner importieren", body);
 

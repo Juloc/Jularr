@@ -1,5 +1,8 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Logic.AniList;
+using Jularr.Backend.Data.Logic.Media;
+using Jularr.Backend.Data.Logic.Profile;
+using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
 
 namespace Jularr.Backend.Logic.AniList
@@ -412,6 +415,82 @@ namespace Jularr.Backend.Logic.AniList
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // The connection of one profile, for a write made for it at once.
+        public static Task<AniListSyncConnectionData> ReadAniListConnectionAsync(this LogicContext ctx, AniListProfileData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    connection."ProfileId",
+                    connection."ViewerId",
+                    connection."ProtectedToken",
+                    connection."ExpiresAt",
+                    connection."PushEnabledAt"
+                FROM
+                    "AniListConnections" AS connection
+                WHERE
+                    connection."ProfileId" = @ProfileId;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ReadSql.ReadRequiredAsync<AniListSyncConnectionData>(sql, ct);
+        }
+
+        // A person's own progress: the units after it are unwatched again, and the entry is what AniList answered. Sending has nothing left to look at for it.
+        public static async Task SetAniListProgressAsync(this LogicContext ctx, AniListSetData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "MediaProgress" AS progress
+                USING
+                    jsonb_to_recordset(@Undone::jsonb) AS item ("WorkId" bigint, "WorkUnitId" bigint)
+                WHERE
+                    progress."ProfileId" = @ProfileId
+                    AND progress."WorkId" = item."WorkId"
+                    AND progress."WorkUnitId" IS NOT DISTINCT FROM item."WorkUnitId"
+                    AND progress."ProgressPositionTypeId" IN (1, 2);
+
+                UPDATE
+                    "AniListEntries" AS entry
+                SET
+                    "Progress" = @Progress,
+                    "ProgressVolumes" = @ProgressVolumes,
+                    "Status" = @Status,
+                    "RemoteUpdatedAt" = @UpdatedAt,
+                    "ImportedUpdatedAt" = @UpdatedAt,
+                    "PushCheckedAt" = clock_timestamp(),
+                    "AttemptCount" = 0,
+                    "NextAttemptAt" = NULL,
+                    "LastError" = NULL
+                WHERE
+                    entry."ProfileId" = @ProfileId
+                    AND entry."MediaId" = @MediaId;
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // A Work the profile may open.
+        public static async Task RequireAniListWorkAsync(this LogicContext ctx, ProfileParameters profile, long workId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    visible."WorkId" AS "Id"
+                FROM
+                    "ProfileWorks" AS visible
+                WHERE
+                    visible."ProfileId" = @ProfileId
+                    AND visible."WorkId" = @WorkId;
+                """;
+            sql.Parameters.Add(profile);
+            sql.Parameters.Add(new WorkParametersV1(workId));
+            _ = await ctx.ReadSql.ReadRequiredAsync<ProgressWorkData>(sql, ct);
         }
 
         // Entries looked at for sending; only progress made after this moment is looked at again.

@@ -33,6 +33,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         work."MediaSubtypeId",
                         work."CanonicalTitle",
                         wanted."IsPaused",
+                        wanted."IsAudiobook",
                         wanted."WantedPriorityTypeId",
                         wanted."MonitorsNewUnits",
                         wanted."LastSearchedAt",
@@ -48,7 +49,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                 "MediaAssets" AS asset
                             WHERE
                                 asset."WorkId" = wanted."WorkId"
-                                AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                                 AND EXISTS (
                                     SELECT
                                         1
@@ -88,7 +89,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     WHERE
                                         asset."WorkId" = unit."WorkId"
                                         AND asset."WorkUnitId" = unit."Id"
-                                        AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                        AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                                         AND EXISTS (
                                             SELECT
                                                 1
@@ -133,6 +134,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         work."MediaSubtypeId",
                         work."CanonicalTitle",
                         wanted."IsPaused",
+                        wanted."IsAudiobook",
                         wanted."WantedPriorityTypeId",
                         wanted."MonitorsNewUnits",
                         wanted."LastSearchedAt",

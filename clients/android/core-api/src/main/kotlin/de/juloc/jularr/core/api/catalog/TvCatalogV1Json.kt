@@ -41,15 +41,6 @@ internal inline fun <T> JSONArray.objects(parse: JSONObject.() -> T): List<T> =
 internal inline fun <T> JSONObject.page(parse: JSONObject.() -> T): TvPageV1<T> =
     TvPageV1(getJSONArray("items").objects(parse), getInt("page"), getInt("pageSize"))
 
-internal fun JSONObject.collection(): TvCollectionV1 = TvCollectionV1(
-    id = getLong("id"),
-    name = getString("name"),
-    isSmart = getBoolean("isSmart"),
-    workCount = nullableInt("workCount"),
-    posterUrls = stringArray("posterUrls"),
-    version = getLong("version"),
-)
-
 internal fun JSONObject.requestState(): TvRequestStateV1 = TvRequestStateV1(
     id = getLong("id"),
     workId = getLong("workId"),

@@ -83,6 +83,11 @@ All under the modules `Library` and `Playback`, for the signed-in profile, with 
 - `PUT /api/v1/audiobooks/{mediaAssetId}/progress` with `isCompleted`: true is heard, false starts over.
 - `POST /api/v1/playback/assets/{mediaAssetId}/sessions` as today, with an optional `partNumber`; without one it starts the part the account is in. The position in the session is that of the part, as the file plays; the server keeps the place in the whole audiobook. So every existing player goes on at the right place without a change. Another part than the one the account is in starts at its beginning; the answer also names the part, the part count, the part's start and the whole length. Tracks, chapters, markers and fonts of the playback API are still those of the first part.
 
+The overview (all `profile.media.read`, only what the profile's library shows, no storage access):
+
+- `GET /api/v1/audiobooks?page=&pageSize=`: one entry per audiobook: `mediaAssetId`, `workId`, `title`, `volumeNumber`, `authors`, `narrators` (name, figure), `languageCode`, `kind` (audiobook or audio play), `seriesId`, `seriesName`, `seriesPosition`, `totalDurationMs`, `coverUrl`, `addedAt` and the own place (`positionMs`, `isCompleted`, `updatedAt`). Filters `kind`, `query` (title, author, narrator), `narratorId`, `seriesId`, `language`, `state` (new, started, finished; a finished one that grew is started). `sort`: added (newest first, the default), title, author, last heard.
+- `GET /api/v1/audiobooks/narrators` and `/series` (paged, by name): `id`, `name`, `number`, `coverUrl`.
+
 ## Slices
 
 Each is a branch from `dev`, under about 500 changed lines, with its tests, merged with green checks.
@@ -110,9 +115,25 @@ Slice 5 as built, where it differs:
 - A book's file list puts the e-book before the audiobook, so the page opens reading first; the pages themselves are unchanged.
 - Requests already completed because of an audio file stay completed.
 
+Slice 12, first part as built (the wish, search and judging; data and API, no page):
+
+- A plain book (no manga, no light novel) is wished for as e-book, audiobook or both (`bookWantTypeId` 1, 2, 3 on a request and on "monitor"; without it the e-book). Both make two wishes, `WantedItems.IsAudiobook`; each counts only its own kind of file, and the request completes when both are there.
+- A request asks only for the kinds no running request of the same profile and language asks for, so an approved request is never widened. Approval and limits apply as to any request.
+- Search and feed use category 3030 alone; the feed asks for it only while an audiobook wish is open. M4B ranks first, then MP3, M4A and FLAC; "unabridged" gets points; a release with German words of audiobooks (Hörbuch, Lesung, ungekürzt …) and no named language counts as German; "abridged" and audio plays (Hörspiel) wait for a person; e-book formats and their size limits do not apply.
+- Still open: narrators in the judging, LibriVox, any page.
+
+Getting audiobooks, as built (the import of a finished download, also by hand):
+
+- The work is the wish's, never guessed. The parts are read and ordered by the code of the library scan and saved as the scan saves them, so the next scan finds the same audiobook. "Title (CD 2)" as album tag is a disc of "Title".
+- Folder: the one the book's naming gives its e-book, else the whole name when that folder is not the book's own. A folder that holds audio already is left alone and the release goes to "Title (2)": two releases never share a folder. As with e-books a second release is another version beside the first.
+- File names stay, cleaned; of their folders only disc folders stay. A `cover`, `folder` or `front` picture beside them is copied into the folder.
+- Only audio is taken (beside an M4B no other audio); an e-book stays out. A download without audio is excluded and searched again. Files that are no one recording (two albums, two files of one name) wait for a person.
+- All parts are placed and then saved in one transaction; a failure or a cancel removes what was placed. A process that dies while copying can leave files in the folder.
+- Manual import: an audiobook wish takes audio only, an e-book wish never takes it. The answers of the manual import and of the admin wanted list carry `isAudiobook`.
+
 Not planned: making audio (Novel Studio does that), protected files (AAX), podcasts.
 
 ## Decisions
 
 - 2026-12-22, the owner: the look of the second pictures and the menu entry "Hörbücher" (see [music.md](music.md), which shares player and bar).
-- Open: whether a wanted book also means its audiobook; the plan says no, the request asks for e-book, audiobook or both.
+- A wanted book does not mean its audiobook: the request asks for e-book, audiobook or both.

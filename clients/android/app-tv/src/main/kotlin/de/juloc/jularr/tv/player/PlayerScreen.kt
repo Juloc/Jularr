@@ -1,5 +1,6 @@
 package de.juloc.jularr.tv.player
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -35,6 +36,8 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.tv.material3.Text
@@ -74,8 +77,9 @@ internal interface PlayerHost {
     fun nextEpisode(completed: Boolean)
     fun ended()
     fun failed(failure: TvPlaybackFailure)
+    fun soundUnplayable()
     fun position(positionMs: Long, durationMs: Long)
-    fun speedChanged()
+    fun speedChosen(speed: Float)
     fun activate(action: RowAction, positionMs: Long)
     fun adjust(action: RowAction, direction: Int, repeat: Int)
 }
@@ -93,8 +97,10 @@ internal fun PlayerScreen(
     subtitlesOn: Boolean,
     restarting: Boolean,
     speeds: List<Float>,
-    defaultSpeed: Float,
-    preferredAudioLanguage: String?,
+    /** The viewer's speed, else the profile's; null until it is known. */
+    defaultSpeed: Float?,
+    /** The stream that is open; the speed is set again on each. */
+    session: String?,
     host: PlayerHost,
     companionVisible: Boolean = false,
     onCloseCompanion: () -> Unit = {},
@@ -120,19 +126,33 @@ internal fun PlayerScreen(
     var videoHeight by remember { mutableIntStateOf(player.player.videoSize.height) }
     var countdown by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(player, defaultSpeed, preferredAudioLanguage) {
-        val wanted = defaultSpeed.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+    LaunchedEffect(player, defaultSpeed, session) {
+        val known = defaultSpeed ?: return@LaunchedEffect
+        val wanted = PlayerLogic.offeredSpeed(known, speeds)
         player.player.setPlaybackParameters(PlaybackParameters(wanted))
         speed = wanted
-        val tracks = player.player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-        preferredAudioLanguage?.takeIf { it.isNotBlank() }?.let { tracks.setPreferredAudioLanguage(it) }
-        player.player.trackSelectionParameters = tracks.build()
     }
+    // The server's session names the sound track. A file that carries several is switched to it here.
+    val audioKeys = panelData.tracks.filter { it.isAudio }.map { it.key }
+    val audio by rememberUpdatedState(audioKeys to panelData.selectedAudio)
+    LaunchedEffect(player, audio) { selectAudio(player.player, audio.first, audio.second) }
 
     DisposableEffect(player) {
         fun read() {
             positionMs = player.player.currentPosition.coerceAtLeast(0)
             durationMs = player.player.duration.takeIf { it > 0 } ?: durationMs
+        }
+        var refused: Uri? = null
+        // A picture no decoder takes (Dolby Vision profile 5) raises no error: the sound would run over a black screen.
+        fun checkPicture(tracks: Tracks) {
+            // Sound that no decoder and no output takes raises no error either.
+            if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)) currentHost.soundUnplayable()
+            if (!tracks.containsType(C.TRACK_TYPE_VIDEO) || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return
+            val stream = player.player.currentMediaItem?.localConfiguration?.uri ?: return
+            if (stream == refused) return
+            refused = stream
+            val format = tracks.groups.first { it.type == C.TRACK_TYPE_VIDEO }.getTrackFormat(0)
+            currentHost.failed(TvPlaybackFailure(PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, format.sampleMimeType))
         }
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(value: Boolean) {
@@ -143,7 +163,6 @@ internal fun PlayerScreen(
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                 speed = playbackParameters.speed
-                currentHost.speedChanged()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -166,12 +185,18 @@ internal fun PlayerScreen(
                 currentHost.position(positionMs, durationMs)
             }
 
+            override fun onTracksChanged(tracks: Tracks) {
+                selectAudio(player.player, audio.first, audio.second)
+                checkPicture(tracks)
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val format = (error as? ExoPlaybackException)?.rendererFormat
                 currentHost.failed(TvPlaybackFailure(error.errorCode, format?.sampleMimeType))
             }
         }
         player.player.addListener(listener)
+        checkPicture(player.player.currentTracks)
         onDispose { player.player.removeListener(listener) }
     }
 
@@ -215,7 +240,10 @@ internal fun PlayerScreen(
                 PlayerEffect.NextEpisode -> currentHost.nextEpisode(completed = step.ui.endCard != null)
                 PlayerEffect.Exit -> currentHost.exit(completed = ended)
                 is PlayerEffect.Activate -> when (val action = effect.action) {
-                    is RowAction.Speed -> player.player.setPlaybackParameters(PlaybackParameters(action.speed))
+                    is RowAction.Speed -> {
+                        player.player.setPlaybackParameters(PlaybackParameters(action.speed))
+                        currentHost.speedChosen(action.speed)
+                    }
                     is RowAction.Size -> prefs.chooseSize(action.size)
                     is RowAction.Color -> prefs.chooseColor(action.color)
                     is RowAction.Format -> prefs.chooseFormat(action.format)
@@ -311,7 +339,7 @@ internal fun PlayerScreen(
                     Key.DirectionDown -> press(PlayerKey.DOWN)
                     // A held OK must not press twice.
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (repeat == 0) press(PlayerKey.OK)
-                    Key.MediaPlayPause -> press(PlayerKey.PLAY_PAUSE)
+                    Key.MediaPlayPause -> if (repeat == 0) press(PlayerKey.PLAY_PAUSE)
                     Key.MediaPlay -> press(PlayerKey.PLAY)
                     Key.MediaPause -> press(PlayerKey.PAUSE)
                     Key.MediaNext -> if (media.hasNext) currentHost.nextEpisode(completed = false)
@@ -412,4 +440,15 @@ internal fun PlayerScreen(
             Box(Modifier.align(Alignment.Center)) { overlay() }
         }
     }
+}
+
+@OptIn(UnstableApi::class)
+private fun selectAudio(player: Player, serverKeys: List<String>, chosen: String?) {
+    val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+    val builder = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+    PlayerLogic.audioGroup(serverKeys, chosen, groups.size)?.let {
+        builder.addOverride(TrackSelectionOverride(groups[it].mediaTrackGroup, 0))
+    }
+    val wanted = builder.build()
+    if (wanted != player.trackSelectionParameters) player.trackSelectionParameters = wanted
 }

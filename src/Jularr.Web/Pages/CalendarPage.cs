@@ -88,10 +88,10 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadCalendarV1 read) 
             Today = _today,
             Square = true,
             Lead = static (ref Html h, CalendarEntryV1 e) =>
-                new Avatar(e.Title) { Square = true, Image = e.PosterUrl is { } url && url.StartsWith("/api/v1/covers/", StringComparison.Ordinal) ? url : null }.Write(ref h),
+                new Avatar(e.Title) { Square = true, Image = MediaCards.Image(e.PosterUrl) }.Write(ref h),
             Sub = static (ref Html h, CalendarEntryV1 e) => { var sub = SubOf(ref h, e); h.Text(sub); },
             Amount = static (ref Html h, CalendarEntryV1 e) => StateOf(e)?.Write(ref h),
-            Link = static (ref Html h, CalendarEntryV1 e) => h.Set(Attr.Href, "/Details/" + e.WorkId.ToString(CultureInfo.InvariantCulture)),
+            Link = static (ref Html h, CalendarEntryV1 e) => h.Set(Attr.Href, MediaCards.DetailsHref(e.WorkId)),
             Empty = new EmptyState(Ic.Calendar, "calendar.empty_day") { Compact = true },
         });
     }

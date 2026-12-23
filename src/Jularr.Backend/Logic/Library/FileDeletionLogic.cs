@@ -83,6 +83,7 @@ namespace Jularr.Backend.Logic.Library
                         WHERE
                             target."WorkId" = unit."WorkId"
                         ORDER BY
+                            target."IsAudiobook",
                             target."Id"
                         LIMIT 1
                     ) AS wanted ON TRUE

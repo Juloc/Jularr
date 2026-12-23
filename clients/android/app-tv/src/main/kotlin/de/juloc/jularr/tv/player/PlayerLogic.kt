@@ -5,6 +5,10 @@ import de.juloc.jularr.tv.R
 
 /** All key handling of the player as pure functions, so it can be tested without a TV. */
 object PlayerLogic {
+    /** A speed the player does not offer counts as 1x. */
+    fun offeredSpeed(speed: Float, offered: List<Float>): Float =
+        speed.takeIf { it > 0f && offered.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+
     /** A held key moves faster through a long film. */
     fun seekTarget(fromMs: Long, direction: Int, repeat: Int, durationMs: Long, backMs: Long, forwardMs: Long): Long {
         val factor = when {
@@ -23,6 +27,16 @@ object PlayerLogic {
     fun ownChapterTitle(title: String?): String? = title?.trim()?.takeIf { it.isNotEmpty() && !COUNTED_CHAPTER.matches(it) }
 
     private val COUNTED_CHAPTER = Regex("""(?:chapter|kapitel|chapitre|cap[ií]tulo|capitolo)?\s*\d+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Which of the player's [groups] audio groups carries the server's chosen track: the one at the same place, when both
+     * sides count as many tracks. Null leaves the player's own choice (one track, or lists that do not match).
+     */
+    fun audioGroup(serverKeys: List<String>, chosen: String?, groups: Int): Int? {
+        if (groups < 2 || groups != serverKeys.size) return null
+        // Server keys are "s<stream index>", and the file's groups come in stream order.
+        return serverKeys.sortedBy { it.drop(1).toIntOrNull() }.indexOf(chosen).takeIf { it >= 0 }
+    }
 
     fun activeSkipSegment(segments: List<ClientMediaSegment>, positionMs: Long): ClientMediaSegment? =
         segments.firstOrNull { it.canSkip && positionMs >= it.startMs && positionMs < it.endMs }

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import de.juloc.jularr.tv.TvCardMark
 import de.juloc.jularr.tv.TvContentFilter
 import de.juloc.jularr.tv.TvLanguages
-import de.juloc.jularr.tv.TvV1LegacyUiModels
+import de.juloc.jularr.tv.TvMediaTypes
 import de.juloc.jularr.tv.request.TvRequest
 
 internal enum class HomeFormat {
@@ -12,9 +12,9 @@ internal enum class HomeFormat {
 
     companion object {
         fun of(mediaTypeId: Int, mediaSubtypeId: Int?): HomeFormat = when {
-            mediaTypeId == TvV1LegacyUiModels.MOVIE && mediaSubtypeId == TvV1LegacyUiModels.ANIME -> ANIME_MOVIE
-            mediaTypeId == TvV1LegacyUiModels.MOVIE -> MOVIE
-            mediaSubtypeId == TvV1LegacyUiModels.ANIME -> ANIME
+            mediaTypeId == TvMediaTypes.MOVIE && mediaSubtypeId == TvMediaTypes.ANIME -> ANIME_MOVIE
+            mediaTypeId == TvMediaTypes.MOVIE -> MOVIE
+            mediaSubtypeId == TvMediaTypes.ANIME -> ANIME
             else -> SERIES
         }
     }

@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Logic.Playback
 {
@@ -13,12 +14,40 @@ namespace Jularr.Backend.Logic.Playback
     {
         public static async Task<long> StartQueueAsync(this LogicContext ctx, long profileId, StartPlayQueueDataV1 data, CancellationToken ct)
         {
-            var songs = await ctx.ReadSongIdsAsync(profileId, data.AlbumWorkId, data.WorkUnitIds, ct);
+            // A playlist, the liked songs and an artist name their songs themselves.
+            var isKept = data.PlaylistId is not null || data.Liked || data.ArtistId is not null;
+            var named = new[] { data.PlaylistId is not null, data.Liked, data.ArtistId is not null }.Count(given => given);
+            if (isKept && (data.AlbumWorkId is not null || data.WorkUnitIds is not null || named > 1))
+            {
+                throw new DataValidationException(nameof(data.WorkUnitIds), "required");
+            }
+
+            var songs = data.ArtistId is { } artist ? await ctx.ReadArtistSongIdsAsync(profileId, artist, ct)
+                : isKept ? await ctx.ReadKeptSongIdsAsync(profileId, data.PlaylistId, ct)
+                : await ctx.ReadSongIdsAsync(profileId, data.AlbumWorkId, data.WorkUnitIds, ct);
             var start = data.StartWorkUnitId is { } wanted ? songs.IndexOf(wanted)
                 : data.Shuffle ? Random.Shared.Next(songs.Count) : 0;
             if (start < 0)
             {
                 throw new DataValidationException(nameof(data.StartWorkUnitId), "unknown_reference");
+            }
+
+            // A playlist, the liked songs or an artist may be longer than a queue: it takes a stretch that holds the start song, shuffled any songs with it.
+            if (songs.Count > MusicQueueFields.MaximumSongs)
+            {
+                var first = songs[start];
+                if (data.Shuffle)
+                {
+                    var others = songs.Where(id => id != first).ToArray();
+                    Random.Shared.Shuffle(others);
+                    songs = [first, .. others.Take(MusicQueueFields.MaximumSongs - 1)];
+                }
+                else
+                {
+                    songs = songs.GetRange(Math.Min(start, songs.Count - MusicQueueFields.MaximumSongs), MusicQueueFields.MaximumSongs);
+                }
+
+                start = songs.IndexOf(first);
             }
 
             var queue = await ctx.LockQueueAsync(profileId, ct);
@@ -47,7 +76,7 @@ namespace Jularr.Backend.Logic.Playback
                 places[played[place]] = place;
             }
 
-            var source = data.AlbumWorkId is null ? data.Source ?? MusicPlaySource.Queue : MusicPlaySource.Album;
+            var source = data.ArtistId is not null ? MusicPlaySource.Artist : isKept ? MusicPlaySource.Playlist : data.AlbumWorkId is null ? data.Source ?? MusicPlaySource.Queue : MusicPlaySource.Album;
             var ids = await ctx.InsertItemsAsync(new PlayQueueOrderData(profileId, [.. songs], places, [.. Enumerable.Range(0, songs.Count)], source), ct);
             var version = queue.Version + 1;
             await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, ids[places[start]], 0, data.Shuffle, queue.RepeatModeId, version, version), ct);
@@ -151,7 +180,7 @@ namespace Jularr.Backend.Logic.Playback
             return version;
         }
 
-        // The place a device reached. The last report of the same queue wins; one of a queue replaced meanwhile changes nothing.
+        // The place a device reached. The last report of the same queue wins; one of a queue replaced or taken over meanwhile changes nothing.
         public static async Task<long> SaveQueueStateAsync(this LogicContext ctx, long profileId, SavePlayQueueStateDataV1 data, CancellationToken ct)
         {
             var queue = await ctx.LockQueueAsync(profileId, ct);
@@ -188,12 +217,12 @@ namespace Jularr.Backend.Logic.Playback
             }
 
             var version = queue.Version + 1;
-            await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, data.CurrentItemId, data.PositionMs, shuffled, data.Repeat ?? queue.RepeatModeId, version, queue.ReplacedVersion), ct);
+            await ctx.SaveQueueAsync(new PlayQueueStateData(profileId, data.CurrentItemId, data.PositionMs, shuffled, data.Repeat ?? queue.RepeatModeId, version, data.TakeOver ? version : queue.ReplacedVersion), ct);
             return version;
         }
 
         // The songs asked for that the profile's library shows: an album's with a file here, or exactly the list.
-        private static async Task<List<long>> ReadSongIdsAsync(this LogicContext ctx, long profileId, long? albumWorkId, long[]? workUnitIds, CancellationToken ct)
+        public static async Task<List<long>> ReadSongIdsAsync(this LogicContext ctx, long profileId, long? albumWorkId, long[]? workUnitIds, CancellationToken ct)
         {
             if (albumWorkId is null == workUnitIds is null || workUnitIds is { Length: 0 })
             {
@@ -227,6 +256,65 @@ namespace Jularr.Backend.Logic.Playback
 
             var known = found.ToHashSet();
             return workUnitIds!.All(known.Contains) ? [.. workUnitIds!] : throw new DataValidationException(nameof(workUnitIds), "unknown_reference");
+        }
+
+        // The songs with a file of a playlist the profile may see, else of its liked songs, that its library shows.
+        private static async Task<List<long>> ReadKeptSongIdsAsync(this LogicContext ctx, long profileId, long? playlistId, CancellationToken ct)
+        {
+            if (playlistId is { } playlist)
+            {
+                await ctx.ReadPlaylistAsync(profileId, playlist, false, ct);
+            }
+
+            var (table, owner, order) = playlistId is null ? ("MusicLikes", """kept."ProfileId" = @ProfileId""", """kept."LikedAt" DESC, unit."Id" DESC""")
+                : ("MusicPlaylistSongs", """kept."PlaylistId" = @PlaylistId""", """kept."SortOrder", kept."Id" """);
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    unit."Id"
+                FROM
+                    "{table}" AS kept
+                    JOIN "WorkUnits" AS unit ON unit."Id" = kept."WorkUnitId"
+                WHERE
+                    {owner}
+                    AND EXISTS ({PresentFile})
+                    AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."ProfileId" = @ProfileId AND visible."WorkId" = unit."WorkId")
+                ORDER BY
+                    {order}
+                LIMIT 10000;
+                """;
+            sql.Parameters.Add(new PlaylistKeyData(profileId, playlistId));
+            var found = (await ctx.ReadSql.ReadListAsync<SongIdRowData>(sql, ct)).Select(row => row.Id).ToList();
+            return found.Count == 0 ? throw new KeyNotFoundException("There is no song to play.") : found;
+        }
+
+        // The songs with a file of the albums credited to the artist that the profile's library shows.
+        private static async Task<List<long>> ReadArtistSongIdsAsync(this LogicContext ctx, long profileId, long personId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    unit."Id"
+                FROM
+                    "WorkUnits" AS unit
+                    JOIN "Works" AS work ON work."Id" = unit."WorkId" AND work."MediaTypeId" = 6
+                WHERE
+                    unit."WorkUnitTypeId" = 5
+                    AND unit."WorkId" IN (SELECT "WorkId" FROM "WorkPeople" WHERE "PersonId" = @PersonId AND "PersonRoleId" = 9 AND "WorkUnitId" IS NULL)
+                    AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."ProfileId" = @ProfileId AND visible."WorkId" = unit."WorkId" AND NOT visible."IsHidden")
+                    AND EXISTS ({PresentFile})
+                ORDER BY
+                    work."ReleaseYear" NULLS LAST,
+                    unit."WorkId",
+                    unit."DiscNumber" NULLS FIRST,
+                    unit."Number"
+                LIMIT 10000;
+                """;
+            sql.Parameters.Add(new ArtistSongLookupData(profileId, personId));
+            var found = (await ctx.ReadSql.ReadListAsync<SongIdRowData>(sql, ct)).Select(row => row.Id).ToList();
+            return found.Count == 0 ? throw new KeyNotFoundException("There is no song to play.") : found;
         }
 
         // A file of the song that is here; a subtitle beside it is none.
@@ -270,7 +358,8 @@ namespace Jularr.Backend.Logic.Playback
                 unit."Number",
                 coalesce(best."DurationMs", unit."DurationMs") AS "DurationMs",
                 {{Cover("unit.\"WorkId\"")}} AS "CoverUrl",
-                best."MediaAssetId"
+                best."MediaAssetId",
+                EXISTS (SELECT 1 FROM "MusicLikes" AS liked WHERE liked."ProfileId" = @ProfileId AND liked."WorkUnitId" = unit."Id") AS "IsLiked"
             FROM
                 wanted
                 JOIN "WorkUnits" AS unit ON unit."Id" = wanted."WorkUnitId"
@@ -288,7 +377,10 @@ namespace Jularr.Backend.Logic.Playback
             """;
 
         public static SongV1 Song(SongRowData row) =>
-            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, row.CoverUrl, row.MediaAssetId);
+            new(row.WorkUnitId, row.WorkId, row.AlbumTitle, row.Title, row.Artists, row.DiscNumber, row.Number, row.DurationMs, CoverAddress(row.CoverUrl), row.MediaAssetId, row.IsLiked);
+
+        // A cover a provider still holds is served through Jularr; the browser never asks a foreign host. Every music answer with a cover goes through here.
+        public static string? CoverAddress(string? url) => url is not null && CoverClient.IsProviderAddress(url) ? CoverPaths.External(url, CoverPaths.ExternalWidths[0]) : url;
 
         public static string Artists(string workId) =>
             $"""

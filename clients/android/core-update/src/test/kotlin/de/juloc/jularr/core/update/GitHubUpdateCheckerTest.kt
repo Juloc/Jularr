@@ -134,8 +134,8 @@ class GitHubUpdateCheckerTest {
 
         val result = checker.checkForUpdate("0.1.0", AppVariant.Mobile)
 
-        val error = result as? UpdateCheckResult.Error
-        assertTrue("expected Error but was $result", error != null)
+        // Never the TV package: a release without a phone app has nothing for the phone.
+        assertEquals(UpdateCheckResult.UpToDate, result)
     }
 
     @Test
@@ -192,14 +192,13 @@ class GitHubUpdateCheckerTest {
     }
 
     @Test
-    fun handlesMissingAssetGracefully() = runBlocking {
+    fun aReleaseWithoutAPackageIsAnErrorOnlyOnTheTv() = runBlocking {
         val release = releaseWithMobileApk("0.2.0").copy(assets = emptyList())
         val checker = GitHubUpdateChecker(api = FakeGitHubReleasesApi(release))
 
-        val result = checker.checkForUpdate("0.1.0", AppVariant.Mobile)
-
-        val error = result as? UpdateCheckResult.Error
-        assertTrue("expected Error but was $result", error != null)
+        assertEquals(UpdateCheckResult.UpToDate, checker.checkForUpdate("0.1.0", AppVariant.Mobile))
+        val result = checker.checkForUpdate("0.1.0", AppVariant.Tv)
+        assertTrue("expected Error but was $result", result is UpdateCheckResult.Error)
     }
 
     @Test
