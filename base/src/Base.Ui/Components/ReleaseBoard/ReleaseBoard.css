@@ -12,8 +12,7 @@
 .rb-w { color: var(--text-2); font: 650 14px/1 var(--font); }
 .rb-to:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
 .rb-none { margin: 0; color: var(--text-3); font-size: var(--text-s); text-wrap: balance; }
-.rb-more { color: var(--accent-ink); font: 650 var(--text-s)/1 var(--font); text-decoration: none; }
-.rb-more, .rb-plus { display: none; }
+.rb-more { display: none; color: var(--accent-ink); font: 650 var(--text-s)/1 var(--font); text-decoration: none; }
 .rb-cell { position: relative; min-width: 0; }
 .rb-cell > .swap-part { display: block; min-width: 0; }
 .rb-name { position: absolute; bottom: 100%; left: 0; margin: 0; padding-bottom: var(--s2); font: 620 22px/1.2 var(--font-head); letter-spacing: -0.02em; }     /* the name of a day or a month stands in the gap above it: the first one is out of the view, where the bar says it */
@@ -39,7 +38,6 @@
 @media (max-width: 1959px) { .rb-week .media-card.tiny .media-when ~ .media-kind > .media-kindic { display: none; } }     /* a narrow day: the time and the unit, the medium's icon only where no time stands */
 .rb .media-card.tiny .media-mark { --mark: 18px; }
 .rb .media-card.tiny .media-mark-words { display: none; }
-.media-when { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 @media (max-width: 599px) { .rb .media-card.tiny :is(.media-play, .media-plus) { display: none; } }
 
 /* ---------- the week, on a computer ---------- */
@@ -299,10 +297,9 @@
 .rb-what { color: var(--text-2); font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rb-what > b { color: var(--text); font-variant-numeric: tabular-nums; }
 .rb-words { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
-.rb-wds, .rb-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.rb-wds { height: 26px; color: var(--text-2); font: 600 var(--text-s)/22px var(--font); }
+.rb-wds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; height: 26px; color: var(--text-2); font: 600 var(--text-s)/22px var(--font); }
 .rb-wds > span { padding-inline-start: 13px; }
-.rb-grid { --lines: 5; grid-auto-rows: calc((100cqh - 30px - 6px * (var(--lines) - 1)) / var(--lines)); }
+.rb-grid { --lines: 5; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; grid-auto-rows: calc((100cqh - 30px - 6px * (var(--lines) - 1)) / var(--lines)); }
 .rb-grid.six { --lines: 6; }
 .from-1 { grid-column-start: 2; } .from-2 { grid-column-start: 3; } .from-3 { grid-column-start: 4; } .from-4 { grid-column-start: 5; } .from-5 { grid-column-start: 6; } .from-6 { grid-column-start: 7; }
 .rb-box { position: relative; min-width: 0; min-height: 0; padding: 6px; overflow: hidden; border-radius: var(--r-l); background: var(--tray); box-shadow: var(--set-in); }
@@ -314,7 +311,7 @@
 .rb-box.today .rb-box-n > b { --own: var(--accent); background: var(--own); color: var(--on-accent); box-shadow: var(--raised-small); }
 .rb-box > a.rb-box-n::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .rb-box:has(> a.rb-box-n:hover) { outline: 1.5px solid color-mix(in oklab, var(--accent) 45%, transparent); outline-offset: -1.5px; }
-.rb-plus { position: absolute; z-index: 6; top: 7px; right: 7px; place-items: center; min-width: 30px; height: 24px; padding: 0 8px; box-sizing: border-box; border-radius: var(--r-full); background: var(--surface); color: var(--accent-ink); box-shadow: var(--raised-small); font: 700 12.5px/1 var(--font); text-decoration: none; font-variant-numeric: tabular-nums; }
+.rb-plus { display: none; position: absolute; z-index: 6; top: 7px; right: 7px; place-items: center; min-width: 30px; height: 24px; padding: 0 8px; box-sizing: border-box; border-radius: var(--r-full); background: var(--surface); color: var(--accent-ink); box-shadow: var(--raised-small); font: 700 12.5px/1 var(--font); text-decoration: none; font-variant-numeric: tabular-nums; }
 .rb-plus:hover { background: var(--accent); color: var(--on-accent); }
 .rb-covers { position: absolute; z-index: 1; pointer-events: none; }
 .rb-covers > .rb-cover { pointer-events: auto; }
@@ -450,10 +447,9 @@
   /* a month */
   .rb-month .endless-items { gap: 0; padding-top: 0; }
   .rb-month .rb-stretch { position: relative; margin-bottom: 58px; }
-  .rb-wds, .rb-grid { gap: 4px; }
-  .rb-wds { text-align: center; font-size: 12px; }
+  .rb-wds { gap: 4px; text-align: center; font-size: 12px; }
   .rb-wds > span { padding: 0; }
-  .rb-grid { grid-auto-rows: auto; }
+  .rb-grid { gap: 4px; grid-auto-rows: auto; }
   .rb-box { min-height: 88px; padding: 2px; border-radius: var(--r-s); }
   .rb-box-n { margin-inline: auto; }
   .rb-box-n > b { min-width: 24px; height: 24px; font-size: 13.5px; }
