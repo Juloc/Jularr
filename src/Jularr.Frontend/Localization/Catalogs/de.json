@@ -18511,6 +18511,14 @@
    "Synchronise subtitles",
    "Untertitel synchronisieren"
   ],
+  "tv.player_subtitle_sync_first": [
+   "First: {0}",
+   "Erster: {0}"
+  ],
+  "tv.player_subtitle_sync_second": [
+   "Second: {0}",
+   "Zweiter: {0}"
+  ],
   "tv.player_appearance": [
    "Appearance",
    "Aussehen"

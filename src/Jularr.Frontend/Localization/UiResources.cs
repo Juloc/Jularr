@@ -5127,6 +5127,8 @@ namespace Jularr.Frontend.Localization
             new("tv.player_subtitle_second", "Second subtitle"),
             new("tv.player_subtitle_sync", "Synchronise"),
             new("tv.player_subtitle_sync_title", "Synchronise subtitles"),
+            new("tv.player_subtitle_sync_first", "First: {0}"),
+            new("tv.player_subtitle_sync_second", "Second: {0}"),
             new("tv.player_appearance", "Appearance"),
             new("tv.player_subtitle_search", "Search subtitles"),
             new("tv.player_subtitle_loading", "Loading subtitles …"),

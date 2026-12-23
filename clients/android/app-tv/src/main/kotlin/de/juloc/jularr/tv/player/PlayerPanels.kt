@@ -23,6 +23,8 @@ sealed interface RowAction {
     /** A null key turns subtitles off. */
     data class Subtitle(val key: String?) : RowAction
     data class SecondSubtitle(val key: String?) : RowAction
+    /** Which of the two subtitles the synchronise panel moves: 0 the first, 1 the second. */
+    data class SubtitleSyncTrack(val slot: Int) : RowAction
     data object SubtitleShift : RowAction
     data object LineStartsNow : RowAction
     data class SubtitleTempo(val tempo: Double) : RowAction
@@ -68,6 +70,8 @@ data class PanelRow(
     val heading: PlayerText? = null,
     /** What this row chose is still on its way. */
     val isBusy: Boolean = false,
+    /** A choice drawn side by side above the list; these come before every other row. */
+    val isPill: Boolean = false,
 )
 
 enum class VideoFormat { FIT, ZOOM, STRETCH }
