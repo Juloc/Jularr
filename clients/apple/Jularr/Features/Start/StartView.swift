@@ -104,12 +104,14 @@ struct StartView: View {
 
     private func hero(_ title: Title) -> some View {
         let page = model.details[title.id]
+        let marked = model.favorite(of: title) == true
         return HeroPicture(url: title.backdropURL ?? title.posterURL, height: heroHeight) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { model.tap(.text, on: title) } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine(seasons: page?.seasonCount, runtimeMinutes: page?.head?.runtimeMinutes))
+                        Text(title.factsLine(seasons: page?.seasonCount, runtimeMinutes: page?.head?.runtimeMinutes,
+                                             viewer: model.viewerLanguages))
                             .font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                         if wide, let overview = title.overview {
                             Text(overview).lineLimit(3).frame(maxWidth: 520, alignment: .leading)
@@ -130,27 +132,31 @@ struct StartView: View {
                     .buttonStyle(.glassProminent)
                     .tint(Theme.neutral)
                     Button { Task { await model.toggleWatchlist(title) } } label: {
-                        Label(Texts.favorite, systemImage: title.watchlisted == true ? "heart.fill" : "heart")
+                        Label(Texts.favorite, systemImage: marked ? "heart.fill" : "heart")
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glass)
-                    .accessibilityLabel(Texts.toggleFavorite(title.watchlisted == true))
+                    .accessibilityLabel(Texts.toggleFavorite(marked))
                 }
                 .controlSize(.large)
             }
         }
     }
 
-    @ViewBuilder
     private func shelf(_ row: StartRow) -> some View {
+        covers(row).task(id: row.cards.map(\.id)) { model.learn(about: row.cards) }
+    }
+
+    private func covers(_ row: StartRow) -> some View {
         Shelf(heading: heading(row.title), more: row.title == .requested ? .requested : nil) {
             switch row.style {
             case .wide:
                 ForEach(row.cards) {
-                    TitleCard(title: $0, format: .wide, width: wide ? 280 : 236, inContinueWatching: true)
+                    TitleCard(title: $0, place: row.place, format: .wide, width: wide ? 280 : 236,
+                              inContinueWatching: true)
                 }
             case .poster:
-                ForEach(row.cards) { TitleCard(title: $0, width: posterWidth) }
+                ForEach(row.cards) { TitleCard(title: $0, place: row.place, width: posterWidth) }
             case .ranked:
                 ForEach(Array(row.cards.enumerated()), id: \.element.id) { index, title in
                     HStack(alignment: .top, spacing: 0) {
@@ -159,7 +165,7 @@ struct StartView: View {
                             .foregroundStyle(.tertiary)
                             .frame(height: wide ? 225 : 183, alignment: .bottom)
                             .accessibilityHidden(true)
-                        TitleCard(title: title, width: posterWidth)
+                        TitleCard(title: title, place: row.place, width: posterWidth)
                     }
                 }
             }

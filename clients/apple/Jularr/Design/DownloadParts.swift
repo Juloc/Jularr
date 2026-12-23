@@ -66,7 +66,7 @@ struct CardStateBadge: View {
             .frame(width: 30, height: 30)
             .background(.regularMaterial, in: Circle())
             .padding(6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityLabel(label)
     }
 }

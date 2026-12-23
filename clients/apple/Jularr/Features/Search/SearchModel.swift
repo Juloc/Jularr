@@ -16,6 +16,12 @@ final class SearchModel {
     private(set) var suggestions: [Title] = []
     private(set) var results = SearchResults()
     private(set) var recents: RecentSearches
+    /// The last further page did not come.
+    private(set) var moreFailed = false
+    /// Counts the further pages that arrived; the end of the results asks again when it changes.
+    private(set) var turn = 0
+    @ObservationIgnored private var moreTask: Task<Void, Never>?
+    @ObservationIgnored private var isLoadingMore = false
     private let source: any TitleSource
     private let debounce: Duration
     @ObservationIgnored private var generation = 0
@@ -58,6 +64,29 @@ final class SearchModel {
         ask(after: .zero, suggesting: false)
     }
 
+    /// The next pages of the results on screen. Runs to its end even when the view that asked goes away; another
+    /// question drops it.
+    func loadMore() async {
+        guard phase == .results, let pages = results.next, !isLoadingMore else { return }
+        let (asked, text, kind) = (generation, self.text, self.kind)
+        (isLoadingMore, moreFailed) = (true, false)
+        let task = Task {
+            do {
+                let more = try await source.moreResults(text, kind: kind, at: pages)
+                guard asked == generation else { return }
+                results.append(more)
+                turn += 1
+            } catch {
+                guard asked == generation else { return }
+                if error as? APIError == .unauthorized { onUnauthorized() }
+                moreFailed = !(error is CancellationError)
+            }
+            isLoadingMore = false
+        }
+        moreTask = task
+        await task.value
+    }
+
     /// A title was opened from what this text found.
     func record() {
         recents.add(text)
@@ -90,6 +119,8 @@ final class SearchModel {
     private func ask(after wait: Duration, suggesting: Bool) {
         generation += 1
         task?.cancel()
+        moreTask?.cancel()
+        (isLoadingMore, moreFailed) = (false, false)
         let (asked, text, kind) = (generation, self.text, self.kind)
         guard !text.isEmpty, !suggesting || text.count >= Self.minimumLength else {
             (phase, suggestions, results) = (.start, [], SearchResults())

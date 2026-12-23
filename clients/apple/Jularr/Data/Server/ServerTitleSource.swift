@@ -18,6 +18,7 @@ struct ServerTitleSource: TitleSource {
     var settings: any SettingsSource { ServerSettings(client: client) }
 
     func continueWatching() async throws -> [Title]? { try await continueItems() }
+    func recentlyAdded() async throws -> [Title]? { try await library() }
 
     func remembered() async -> StartData? { snapshot?.read() }
     func remember(_ data: StartData) async { snapshot?.write(data) }

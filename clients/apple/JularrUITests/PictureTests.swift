@@ -128,6 +128,29 @@ final class PictureTests: XCTestCase {
         both("search-nothing", "suche-nichts")
     }
 
+    /// Search, favorites, Top 10 and the library are pictured by their own tests.
+    func testSimilarTitles() {
+        for appearance in ["dark", "light"] {
+            open("film", appearance: appearance)
+            app.swipeUp()
+            waitUntilLoaded()
+            picture("aehnliche-titel-\(appearance)")
+        }
+    }
+
+    /// The heart fills and nothing opens; the cover beside it still plays the title.
+    func testHeart() {
+        open("search-hits")
+        let heart = app.buttons["heart-panem"].firstMatch
+        tap("heart-panem")
+        XCTAssertEqual(heart.label, "Aus Favoriten entfernen")
+        XCTAssertFalse(app.sliders.firstMatch.exists, "the heart opened the player")
+        XCTAssertTrue(app.buttons["cover-panem"].firstMatch.exists, "the heart opened a page")
+        picture("suche-favorit-gesetzt")
+        tap("cover-panem")
+        XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 10))
+    }
+
     func testPerson() {
         both("person", "person")
         for state in ["loading", "empty", "error"] {
