@@ -43,7 +43,7 @@ public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState se
         if ((await setup.ReadAsync(c.Ct)).IsCompleted) return PageResult.Redirect("/");
 
         var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
-        if (scope is null && c.Caller is { Role: Base.Accounts.Roles.Admin } admin && await IsFirstAdminAsync(admin.UserId, c.Ct)
+        if (scope is null && c.Caller is { Role: Base.Accounts.Roles.Admin } admin && await FirstAdmin.IsAsync(users, admin.UserId, c.Ct)
             && await setup.CreateFirstOwnerAsync(admin.UserId, admin.Name, c.Ct) is not null)
         {
             scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
@@ -57,10 +57,6 @@ public sealed class SetupStartPage(BaseSessionBridge bridge, JularrSetupState se
 
         return PageResult.Redirect(SetupFrame.From(c) is { } key ? SetupFrame.AfterStep(key) : SetupFrame.Address);
     }
-
-    // only the administrator who did base's first setup becomes the first owner: the oldest active administrator (an administrator invited or let in by the emergency access later never does)
-    private async Task<bool> IsFirstAdminAsync(Guid person, CancellationToken ct) =>
-        (await users.ListAsync(ct)).Where(p => p.Role == Base.Accounts.Roles.Admin && p.State == "active").OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefault()?.Id == person;
 
     public override void Define(PageBody page)
     {

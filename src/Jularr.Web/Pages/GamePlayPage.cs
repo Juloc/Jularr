@@ -21,7 +21,7 @@ namespace Jularr.Web.Pages;
 /// </summary>
 // the mapped account (two trips through the session bridge), the game, its title and its saves
 [Page(Path, Permissions.Session), Budget(Trips = 8)]
-public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 readGame, ReadWorkV1 readWork, ReadGameSaveEntriesV1 readSaves) : Page
+public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 readGame, ReadWorkV1 readWork, ReadGameSaveEntriesV1 readSaves, HostedPages hosted) : Page
 {
     public const string Path = "/play/{mediaAssetId:long}";
 
@@ -67,7 +67,7 @@ public sealed partial class GamePlayPage(BaseSessionBridge bridge, ReadGameV1 re
         var system = GameSystems.Of(emulator, game.FileName);
         page.TitleOf(game.Title);
         page.WithoutHead();
-        page.Add(new GamePlayView(game, work, system, _saves, _person, _token, _state));
+        page.Add(new GamePlayView(game, work, system, _saves, _person, _token, _state, hosted.TitleAddress(game.WorkId)));
     }
 
     /// <summary>The state <c>?state=</c> asks to load after the start: digits only, and one of the person's own save states of this game; anything else is null and the game starts as usual.</summary>

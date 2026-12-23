@@ -2518,3 +2518,4 @@ explore.nohit = Keine Treffer
 explore.nohit_text = Kein gespeicherter Titel passt zu dieser Suche.
 explore.reset = Filter zurücksetzen
 mylibrary.reset = Filter zurücksetzen
+people.delete.last_owner = Diese Person ist der einzige Eigentümer von Jularr. Mache zuerst ein anderes Konto zum Eigentümer.

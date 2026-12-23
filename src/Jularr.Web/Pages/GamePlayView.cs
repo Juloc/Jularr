@@ -11,7 +11,7 @@ namespace Jularr.Web.Pages;
 /// The markup of the play page: the kit's parts, and around them only the layout of <c>Assets/game-play.css</c>. The script finds what it needs by the <c>data-</c> attributes, and takes every word it
 /// shows from them.
 /// </summary>
-internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem system, IReadOnlyList<GameSaveEntryV1> saves, Guid person, string token, long? startState) : IComponent
+internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem system, IReadOnlyList<GameSaveEntryV1> saves, Guid person, string token, long? startState, string backHref) : IComponent
 {
     private static readonly Attr Asset = Attr.Data("asset"), Person = Attr.Data("person"), Token = Attr.Data("token"), Core = Attr.Data("core"), File = Attr.Data("file"),
         Ratio = Attr.Data("ratio"), Root = Attr.Data("game-play"), Stage = Attr.Data("stage"), Screen = Attr.Data("screen"), Status = Attr.Data("status"),
@@ -52,7 +52,7 @@ internal sealed class GamePlayView(GameV1 game, WorkDetailsV1 work, GameSystem s
         // back to the game's page; who came from there goes back in the history (b-back)
         h.Use("c/MediaBack.js");
         h.Open(Tag.BBack);
-        new LinkButton(TitlePage.Path + N(game.WorkId), "common.back", ButtonKind.Outline) { IconName = Ic.Left }.Write(ref h);
+        new LinkButton(backHref, "common.back", ButtonKind.Outline) { IconName = Ic.Left }.Write(ref h);
         h.Close(Tag.BBack);
         h.Open(Tag.H1); h.Text(game.Title); h.Close(Tag.H1);
         h.Open(Tag.Span); h.Class("play-sub"u8);

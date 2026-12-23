@@ -51,8 +51,11 @@ public static class GameFrame
         </html>
         """;
 
-    /// <summary>Maps the endpoints. A missing folder does not stop the start: its files are then 404.</summary>
-    public static void MapGameFrame(this WebApplication app)
+    /// <summary>
+    /// Maps the endpoints. A missing folder does not stop the start: its files are then 404. <paramref name="emulatorFiles"/> false: the host serves
+    /// <c>/emulator</c> itself (and gives those files the same two headers, <see cref="AllowFrame"/>).
+    /// </summary>
+    public static void MapGameFrame(this IEndpointRouteBuilder endpoints, WebApplication app, bool emulatorFiles = true)
     {
         var folder = app.Configuration[FolderSetting] is { Length: > 0 } given ? given : Path.Combine("..", "Jularr.Frontend", "wwwroot", "emulator");
         var root = Path.GetFullPath(folder, app.Environment.ContentRootPath);
@@ -61,19 +64,22 @@ public static class GameFrame
         var types = new FileExtensionContentTypeProvider();
         types.Mappings[".data"] = "application/octet-stream";
 
-        app.MapMethods("/emulator/{**path}", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx, string? path) =>
+        if (emulatorFiles)
         {
-            AllowFrame(ctx);
-            if (files is null || string.IsNullOrEmpty(path) || path.Contains('\\') || files.GetFileInfo(path) is not { Exists: true, IsDirectory: false, PhysicalPath: { } file } info)
-                return Results.NotFound();
-            ctx.Response.Headers.CacheControl = "no-cache";       // the browser keeps it and asks with the ETag
-            var type = types.TryGetContentType(file, out var known) ? known : "application/octet-stream";
-            var tag = new EntityTagHeaderValue($"\"{info.LastModified.UtcTicks:x}-{info.Length:x}\"");
-            return Results.File(file, type, lastModified: info.LastModified, entityTag: tag);
-        }).ExcludeFromDescription();
+            endpoints.MapMethods("/emulator/{**path}", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx, string? path) =>
+            {
+                AllowFrame(ctx);
+                if (files is null || string.IsNullOrEmpty(path) || path.Contains('\\') || files.GetFileInfo(path) is not { Exists: true, IsDirectory: false, PhysicalPath: { } file } info)
+                    return Results.NotFound();
+                ctx.Response.Headers.CacheControl = "no-cache";       // the browser keeps it and asks with the ETag
+                var type = types.TryGetContentType(file, out var known) ? known : "application/octet-stream";
+                var tag = new EntityTagHeaderValue($"\"{info.LastModified.UtcTicks:x}-{info.Length:x}\"");
+                return Results.File(file, type, lastModified: info.LastModified, entityTag: tag);
+            }).ExcludeFromDescription();
+        }
 
         var document = Encoding.UTF8.GetBytes(Document);
-        app.MapMethods("/game-frame", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
+        endpoints.MapMethods("/game-frame", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
         {
             var allowed = Base.Service.SecurityHeaders.AncestorsOf(ctx);
             ctx.Response.Headers.ContentSecurityPolicy = FramePolicy + "; " + Ancestors(allowed);
@@ -85,7 +91,7 @@ public static class GameFrame
 
         var script = Script();
         var scriptTag = $"\"{Convert.ToHexStringLower(SHA256.HashData(script))[..16]}\"";
-        app.MapMethods("/game-frame.js", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
+        endpoints.MapMethods("/game-frame.js", [HttpMethods.Get, HttpMethods.Head], (HttpContext ctx) =>
         {
             // not under /a/: the files there are for this origin only, and the frame has none
             AllowFrame(ctx);
@@ -113,7 +119,7 @@ public static class GameFrame
     }
 
     // Base set its headers at the start of the request; a document without an origin may read these answers only with these two.
-    private static void AllowFrame(HttpContext ctx)
+    public static void AllowFrame(HttpContext ctx)
     {
         ctx.Response.Headers.AccessControlAllowOrigin = "*";
         ctx.Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
