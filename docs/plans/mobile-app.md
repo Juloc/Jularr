@@ -32,6 +32,14 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - Every card with a cover (poster, wide card, search row): a tap on the cover plays at once, a tap on the text below or beside it opens
   the details, holding either opens the bottom sheet menu with a short haptic. For a title that is not in the library the caller opens
   the details on the cover too, so nothing is downloaded by accident. The shared parts are in `ui/Cards.kt`.
+- Covers say what can be missing: "Verfügbar" (green) and "6 / 12" (orange) in Search, Top 10, the other Discover rows, Favorites,
+  similar titles and a person's titles; in the library and "Recently added" only "6 / 12"; none in "Continue watching" and "Requested".
+  A request's mark (requested, searching, percent) wins over the tag. The language (flag, with CC for subtitles only) stands at the end
+  of the title line, not on the cover.
+- Every cover but those on Favorites has a heart (48 dp) that adds or removes the favourite; while the state is unknown (an older
+  server) a tap only adds. A search result's cover is too small for both, so its heart and tag stand at the end of the row.
+- Units and favourites come from the list where it brings them, else from `GET /api/v1/library/availability`, asked once per loaded
+  page in the background (`CoverFacts`), again on pull to refresh and when a request moves on.
 
 ## Player gestures and settings
 

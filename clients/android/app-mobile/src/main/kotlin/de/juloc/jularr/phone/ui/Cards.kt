@@ -43,6 +43,8 @@ internal object CardDimens {
     val Corner = 10.dp
     /** The tap target of a card's text. */
     val TextHeight = 48.dp
+    /** The heart and the tag at the end of a search row. */
+    val RowEnd = 72.dp
     /** What one line under a cover takes in the layout. */
     val OneLine = 25.dp
     /** How far the target may reach into the space under the text: the gap of the grid. */
@@ -55,7 +57,7 @@ internal object CardDimens {
  * details as [onPlay] and says so with playsOnTap = false, which only changes what a screen reader announces.
  */
 
-/** A poster with its mark and its title below. A null [size] fills the width, for a grid. */
+/** A poster with its tag, its heart and its title below. A null [size] fills the width, for a grid. */
 @Composable
 internal fun PosterCard(
     title: String,
@@ -68,12 +70,17 @@ internal fun PosterCard(
     subtitle: String? = null,
     playsOnTap: Boolean = true,
     size: DpSize? = CardDimens.Poster,
+    look: CoverLook? = null,
 ) {
     val width = if (size == null) Modifier.fillMaxWidth() else Modifier.width(size.width)
     val cover = if (size == null) Modifier.fillMaxWidth().aspectRatio(CardDimens.GridRatio) else Modifier.size(size)
     Column(modifier.then(width)) {
-        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, cover) { CardMarkView(mark) }
-        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth(), hangs = true)
+        val tag = coverTag(look, mark)
+        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, cover, look, tagText(tag)) {
+            if (mark.onCover) CardMarkView(mark)
+            TagPill(tag, Modifier.align(Alignment.TopStart).padding(6.dp))
+        }
+        CardText(title, subtitle, onDetails, onMenu, Modifier.fillMaxWidth(), hangs = true, mark = mark)
     }
 }
 
@@ -89,9 +96,10 @@ internal fun WideCard(
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     playsOnTap: Boolean = true,
+    look: CoverLook? = null,
 ) {
     Column(modifier.width(CardDimens.Wide.width)) {
-        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, Modifier.size(CardDimens.Wide)) {
+        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, Modifier.size(CardDimens.Wide), look) {
             if (progress != null) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 7.dp)
@@ -105,7 +113,7 @@ internal fun WideCard(
     }
 }
 
-/** A search result: a small cover, the title beside it and the mark at the end. */
+/** A search result: a small cover, the title beside it, and the heart over the tag or the request's mark at the end. */
 @Composable
 internal fun CoverRow(
     title: String,
@@ -117,18 +125,26 @@ internal fun CoverRow(
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
     playsOnTap: Boolean = true,
+    look: CoverLook? = null,
 ) {
+    val tag = coverTag(look, mark)
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, Modifier.size(CardDimens.Row)) {}
+        // The cover is too small to carry either: the heart and the tag stand at the end of the row.
+        Cover(title, imageUrl, onPlay, onMenu, playsOnTap, Modifier.size(CardDimens.Row), tagSpoken = tagText(tag)) {}
         CardText(
             title, subtitle, onDetails, onMenu, Modifier.weight(1f).heightIn(min = CardDimens.Row.height),
-            titleSize = 15, titleWeight = FontWeight.Medium, verticalArrangement = Arrangement.Center, topSpace = 0,
+            titleSize = 15, titleWeight = FontWeight.Medium, verticalArrangement = Arrangement.Center, topSpace = 0, mark = mark,
         )
-        CardMarkPill(mark, onPicture = false)
+        Column(Modifier.width(CardDimens.RowEnd), horizontalAlignment = Alignment.End) {
+            if (look != null && look.heart) CoverHeart(look.workId, title)
+            Box(Modifier.height(24.dp), contentAlignment = Alignment.CenterEnd) {
+                if (mark.onCover) CardMarkPill(mark, onPicture = false) else TagPill(tag)
+            }
+        }
     }
 }
 
@@ -141,18 +157,25 @@ private fun Cover(
     onMenu: () -> Unit,
     playsOnTap: Boolean,
     modifier: Modifier,
+    look: CoverLook? = null,
+    tagSpoken: String? = null,
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
-    val spoken = phoneString(if (playsOnTap) R.string.mobile_card_play else R.string.mobile_card_details, title)
+    val action = phoneString(if (playsOnTap) R.string.mobile_card_play else R.string.mobile_card_details, title)
+    val spoken = listOfNotNull(action, tagSpoken).joinToString(", ")
     val menu = phoneString(R.string.mobile_card_menu)
-    Box(
-        modifier.clip(RoundedCornerShape(CardDimens.Corner))
-            // The long press gives its short haptic by itself.
-            .combinedClickable(onLongClickLabel = menu, onLongClick = onMenu, hapticFeedbackEnabled = true, onClick = onPlay)
-            .semantics { contentDescription = spoken },
-    ) {
-        Artwork(imageUrl, null, Modifier.fillMaxSize())
-        overlay()
+    // The heart lies over the cover, not in it, so the rounded corner does not cut its target.
+    Box(modifier) {
+        Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(CardDimens.Corner))
+                // The long press gives its short haptic by itself.
+                .combinedClickable(onLongClickLabel = menu, onLongClick = onMenu, hapticFeedbackEnabled = true, onClick = onPlay)
+                .semantics { contentDescription = spoken },
+        ) {
+            Artwork(imageUrl, null, Modifier.fillMaxSize())
+            overlay()
+        }
+        if (look != null && look.heart) CoverHeart(look.workId, title, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -171,8 +194,11 @@ private fun CardText(
     topSpace: Int = 8,
     /** Under a cover: the tap target is taller than the room the text takes. */
     hangs: Boolean = false,
+    mark: CardMark = CardMark.None,
 ) {
-    val spoken = phoneString(R.string.mobile_card_details, title)
+    val language = (mark as? CardMark.Audio)?.language ?: (mark as? CardMark.Subtitles)?.language
+    val details = phoneString(R.string.mobile_card_details, title)
+    val spoken = if (language == null) details else "$details, ${markDescription(mark)}"
     val menu = phoneString(R.string.mobile_card_menu)
     Column(
         modifier
@@ -186,7 +212,19 @@ private fun CardText(
             .padding(top = topSpace.dp),
         verticalArrangement = verticalArrangement,
     ) {
-        Text(title, fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The title gives way first; the language stands at the end of its line.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                title, Modifier.weight(1f), fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = titleWeight,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (language != null) {
+                Flag(language, width = 16.dp, height = 11.dp, color = Phone.colors.muted)
+                if (mark is CardMark.Subtitles) {
+                    Text("CC", color = Phone.colors.muted, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         if (subtitle != null) {
             Text(
                 subtitle, color = Phone.colors.muted, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

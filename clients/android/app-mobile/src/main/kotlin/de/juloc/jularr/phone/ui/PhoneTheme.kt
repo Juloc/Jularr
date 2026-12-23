@@ -52,6 +52,18 @@ internal fun phoneColors(light: Boolean, accentHex: String): PhoneColors {
     }
 }
 
+/** What lies on a cover: the same in the light and the dark look. */
+internal object CoverColors {
+    val There = Color(0xFF4ADE80)
+    val OnThere = Color(0xFF052E16)
+    val Partly = Color(0xFFFBBF5C)
+    val OnPartly = Color(0xFF3B1D04)
+    val Glass = Color(0x660F1013)
+    val GlassEdge = Color(0x40FFFFFF)
+    /** The website's favourite colour: --cat-3 of its dark look, mixed with a fifth of white. */
+    val Favourite = Color(0xFFFFA5D4)
+}
+
 /** The circles of the accounts on this phone, in the order they were added. */
 private val AccountColors = listOf(Color(0xFF5B6BD6), Color(0xFFB45329), Color(0xFF2F7D5B), Color(0xFF8E5AB5), Color(0xFF2B7C99))
 
