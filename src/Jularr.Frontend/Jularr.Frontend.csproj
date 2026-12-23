@@ -7,10 +7,14 @@
   <ItemGroup>
     <ProjectReference Include="../Jularr.Backend/Jularr.Backend.csproj" />
     <ProjectReference Include="../Jularr.Workers/Jularr.Workers.csproj" />
+    <!-- the pages on base, served by this program too while JULARR_NEW_PAGES is on -->
+    <ProjectReference Include="../Jularr.Web/Jularr.Web.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="QRCoder" Version="1.8.1" />
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <!-- Comes with base's sign-in. Pinned as base pins it (base/build/Packages.props): this project's own restore would take an older version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <Content Update="Assets/Generated/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
