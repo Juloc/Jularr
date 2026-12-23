@@ -20927,6 +20927,10 @@
    "Volume",
    "Lautstärke"
   ],
+  "mobile.player_brightness_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
   "mobile.player_less": [
    "Less",
    "Weniger"

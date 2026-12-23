@@ -34,6 +34,7 @@ import de.juloc.jularr.core.app.player.TimeText
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
+import java.text.NumberFormat
 
 /** A half ellipse that fills the side of the picture. */
 private fun sideShape(side: Int) = GenericShape { size, _ ->
@@ -66,14 +67,15 @@ internal fun BoxScope.GestureFeedback(screen: PlayerScreenState, fast: Boolean, 
                 .clip(RoundedCornerShape(22.dp)).background(PlayerShade.Button)
                 .semantics { contentDescription = label },
         ) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(swipe.level).background(Phone.colors.accent))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(swipe.level ?: 0f).background(Phone.colors.accent))
             Icon(
                 if (swipe.volume) PhoneIcons.Audio else PlayerIcons.Brightness, contentDescription = null,
-                tint = if (swipe.level > 0.15f) Phone.colors.onAccent else Color.White,
+                tint = if ((swipe.level ?: 0f) > 0.15f) Phone.colors.onAccent else Color.White,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(22.dp),
             )
         }
     }
+    screen.level?.let { LevelCard(it, compact, Modifier.align(Alignment.Center)) }
     screen.skip?.let { skip ->
         Box(
             Modifier.align(if (skip.side > 0) Alignment.CenterEnd else Alignment.CenterStart)
@@ -92,5 +94,24 @@ internal fun BoxScope.GestureFeedback(screen: PlayerScreenState, fast: Boolean, 
                 )
             }
         }
+    }
+}
+
+/** The level in figures in the middle of the picture, like the time while seeking. */
+@Composable
+private fun LevelCard(swipe: LevelSwipe, compact: Boolean, modifier: Modifier = Modifier) {
+    val text = swipe.level?.let { NumberFormat.getPercentInstance(playerLocale()).format(it.toDouble()) }
+        ?: phoneString(R.string.mobile_player_brightness_automatic)
+    Row(
+        modifier.clip(RoundedCornerShape(if (compact) 14.dp else 18.dp)).background(PlayerShade.Button)
+            .padding(horizontal = if (compact) 16.dp else 22.dp, vertical = if (compact) 10.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (swipe.volume) PhoneIcons.Audio else PlayerIcons.Brightness, contentDescription = null,
+            tint = Color.White, modifier = Modifier.size(if (compact) 22.dp else 30.dp),
+        )
+        Text(text, color = Color.White, fontSize = if (compact) 20.sp else 28.sp, fontWeight = FontWeight.Medium)
     }
 }
