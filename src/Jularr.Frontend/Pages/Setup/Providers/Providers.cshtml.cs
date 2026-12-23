@@ -18,9 +18,9 @@ namespace Jularr.Frontend.Pages.Setup.Providers
         ReadMediaServerV1 readServer, SaveMediaServerV1 saveServer, FrontendAssets assets, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         // Providers that take a key; IGDB and AniList add the application id the key belongs to.
-        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid"];
+        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid", "fanarttv"];
         private static readonly string[] Pairs = ["igdb", "anilist"];
-        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid"];
+        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid", "fanarttv"];
 
         private IReadOnlyList<ProviderDetailsV1> _providers = [];
         private SetupProgressV1? _progress;
@@ -63,7 +63,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
                             if (Pairs.Contains(provider.Key) && keyed) row.Text(data => data.ClientId, ClientIdText(provider.Key));
                             if (KeyProviders.Contains(provider.Key) && keyed)
                             {
-                                row.Password(data => data.Secret, Pairs.Contains(provider.Key) ? ClientSecretText(provider.Key) : "admin.providers.secret", "new-password",
+                                row.Password(data => data.Secret, Pairs.Contains(provider.Key) ? ClientSecretText(provider.Key) : provider.Key == "fanarttv" ? "admin.providers.projectKey" : "admin.providers.secret", "new-password",
                                     new FieldHelp(Placeholder: provider.HasSecret ? "setup.providers.keySaved" : null, Trailing: new PasswordReveal(assets)));
                             }
                         }, item => item.Key == provider.Key));

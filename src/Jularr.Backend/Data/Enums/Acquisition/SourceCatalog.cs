@@ -97,6 +97,7 @@ namespace Jularr.Backend.Data.Enums.Acquisition
             new("anilist", "AniList", SourceGroup.Manga, MetadataSearch, SourceAvailability.Ready, providerKey: "anilist"),
             new("musicbrainz", "MusicBrainz", SourceGroup.Music, MetadataSearch, SourceAvailability.Ready, providerKey: "musicbrainz"),
             new("acoustid", "AcoustID (untagged music by fingerprint)", SourceGroup.Music, SourceCapability.Metadata, SourceAvailability.Account, providerKey: "acoustid"),
+            new("fanarttv", "fanart.tv (artist pictures)", SourceGroup.Music, SourceCapability.Metadata, SourceAvailability.Account, providerKey: "fanarttv"),
             new("igdb", "IGDB (Twitch application)", SourceGroup.Games, MetadataSearch, SourceAvailability.Account, providerKey: "igdb"),
             new("screenscraper", "ScreenScraper", SourceGroup.Games, MetadataSearch, SourceAvailability.Planned),
             new("libretro", "Libretro database", SourceGroup.Games, MetadataSearch, SourceAvailability.Planned),

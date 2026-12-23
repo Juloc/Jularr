@@ -32,6 +32,7 @@ using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
+using Jularr.Integrations.Logic.Fanart;
 using Jularr.Integrations.Logic.Hardcover;
 using Jularr.Integrations.Logic.Opds;
 using Jularr.Integrations.Logic.OpenLibrary;
@@ -597,6 +598,8 @@ namespace Jularr.Backend.Service.Core
             // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
             AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
+            // Artist pictures with the Owner's key. It travels in a header; the default handler follows no redirect, so it reaches no other host.
+            AddClient<FanartClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, baseAddress: providers.Fanart, provider: "fanarttv");
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
             AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
             AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
