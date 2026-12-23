@@ -185,11 +185,22 @@ final class AppModel {
 
     /// The card of a title, with what its page knows better.
     func title(_ id: String) -> Title? {
-        let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
-            ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
-            ?? search.results.all.first { $0.id == id } ?? search.suggestions.first { $0.id == id }
-            ?? personLists.values.lazy.flatMap(\.titles).first { $0.id == id }
+        let card = card(id)
         return details[id]?.merged(into: card) ?? card
+    }
+
+    /// The card as the first place that shows it has it.
+    private func card(_ id: String) -> Title? {
+        func find(_ titles: [Title]) -> Title? { titles.first { $0.id == id } }
+        if let card = find(data.all) { return card }
+        for page in details.values {
+            if let card = find(page.related) { return card }
+        }
+        let shown = [library.titles, watchlist.titles, search.results.all, search.suggestions]
+        for titles in shown + personLists.values.map(\.titles) {
+            if let card = find(titles) { return card }
+        }
+        return nil
     }
 
     /// A card of a grid with what its page and its request know better.
