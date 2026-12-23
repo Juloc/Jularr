@@ -24,7 +24,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
@@ -82,7 +82,7 @@ private val sidebarItems = listOf(
     TvSidebarItem(TvRoute.Search, R.string.tv_sidebar_search, Icons.Outlined.Search, "search"),
     TvSidebarItem(TvRoute.Home, R.string.tv_sidebar_home, Icons.Outlined.Home, "home"),
     TvSidebarItem(TvRoute.Library, R.string.tv_library_title, LibraryBooksIcon, "library"),
-    TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.BookmarkBorder, "watchlist"),
+    TvSidebarItem(TvRoute.Watchlist, R.string.tv_sidebar_watchlist, Icons.Outlined.FavoriteBorder, "watchlist"),
     TvSidebarItem(TvRoute.ProfileSelect, R.string.tv_rail_account_switch, Icons.Outlined.AccountCircle, "profile_select"),
     TvSidebarItem(TvRoute.Settings, R.string.tv_sidebar_settings, Icons.Outlined.Tune, "settings"),
 ).associateBy { it.route }

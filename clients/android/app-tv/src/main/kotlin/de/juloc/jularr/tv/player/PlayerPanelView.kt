@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.TvLoadingCircle
+import de.juloc.jularr.tv.TvPill
+import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.tvString
 
 @Composable
@@ -48,7 +50,8 @@ internal fun PlayerPanel(panel: PanelId, rows: List<PanelRow>, focused: Int) {
     val width = panelWidth(panel)
     val list = rememberLazyListState()
     // Keeps the focused row on screen in a long list of tracks.
-    LaunchedEffect(panel, focused) { list.scrollToItem((focused - 6).coerceAtLeast(0)) }
+    val pills = rows.takeWhile { it.isPill }
+    LaunchedEffect(panel, focused) { list.scrollToItem((focused - pills.size - 6).coerceAtLeast(0)) }
     val dim = if (panel.isAboutSubtitles) PlayerColors.DimLight else PlayerColors.Dim
     Box(Modifier.fillMaxSize().background(dim), contentAlignment = Alignment.CenterEnd) {
         Column(
@@ -62,9 +65,10 @@ internal fun PlayerPanel(panel: PanelId, rows: List<PanelRow>, focused: Int) {
                 fontSize = PlayerDimens.PanelTitleSize,
                 fontWeight = FontWeight.Medium,
             )
+            if (pills.isNotEmpty()) PanelPills(pills, focused)
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(PlayerDimens.RowGap)) {
                 // Every row of a panel does something else, so its action names it.
-                itemsIndexed(rows, key = { _, row -> row.action.toString() }) { index, row ->
+                itemsIndexed(rows.drop(pills.size), key = { _, row -> row.action.toString() }) { index, row ->
                     Column {
                         row.heading?.let {
                             Text(
@@ -74,10 +78,36 @@ internal fun PlayerPanel(panel: PanelId, rows: List<PanelRow>, focused: Int) {
                                 fontSize = PlayerDimens.HeadingSize,
                             )
                         }
-                        PanelLine(row, index == focused)
+                        PanelLine(row, index + pills.size == focused)
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The choice above the list, in the app's pills. The chosen one is light while the remote is in the list; while it is on the
+ * pills only the remote's pill is filled strongly, so that the two are never mistaken for each other.
+ */
+@Composable
+private fun PanelPills(pills: List<PanelRow>, focused: Int) {
+    val isOnPills = focused in pills.indices
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        pills.forEachIndexed { index, pill ->
+            TvPill(
+                pill.label.resolve(),
+                onClick = {},
+                // Each may take half, so a long language name ends in dots.
+                modifier = Modifier.weight(1f, fill = false),
+                kind = if (isOnPills) TvPillKind.Filter else TvPillKind.Button,
+                selected = pill.checked,
+                isRemoteOn = index == focused,
+                isMarked = pill.checked && !isOnPills,
+            )
         }
     }
 }

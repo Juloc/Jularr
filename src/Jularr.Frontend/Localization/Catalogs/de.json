@@ -18316,12 +18316,12 @@
    "Abspielen"
   ],
   "tv.home_hero_remember": [
-   "Remember",
-   "Merken"
+   "Add to favorites",
+   "Zu Favoriten"
   ],
   "tv.home_hero_remembered": [
-   "Remembered",
-   "Gemerkt"
+   "Favorite",
+   "Favorit"
   ],
   "tv.home_menu_continue": [
    "Continue playing",
@@ -18550,6 +18550,14 @@
   "tv.player_subtitle_sync_title": [
    "Synchronise subtitles",
    "Untertitel synchronisieren"
+  ],
+  "tv.player_subtitle_sync_first": [
+   "First: {0}",
+   "Erster: {0}"
+  ],
+  "tv.player_subtitle_sync_second": [
+   "Second: {0}",
+   "Zweiter: {0}"
   ],
   "tv.player_appearance": [
    "Appearance",
@@ -19388,7 +19396,7 @@
    "Fehlt"
   ],
   "tv.favorites_empty": [
-   "Nothing remembered yet.",
+   "No favorites yet.",
    "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
