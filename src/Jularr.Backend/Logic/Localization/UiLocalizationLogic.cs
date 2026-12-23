@@ -139,7 +139,7 @@ namespace Jularr.Backend.Logic.Localization
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // A shipped language is added once, as it ships; its texts fill missing, machine-made and outdated ones and never replace what someone reviewed or wrote.
+        // A shipped language is added once, as it ships; a better text in a new version replaces the shipped one, but never what someone wrote (status 4).
         public static async Task SynchronizeShippedTranslationsAsync(this LogicContext ctx, UiShippedCatalogData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -176,7 +176,7 @@ namespace Jularr.Backend.Logic.Localization
                         "Version" = translation."Version" + 1,
                         "UpdatedAt" = now()
                     WHERE
-                        translation."UiTranslationStatusTypeId" IN (1, 2, 5)
+                        translation."UiTranslationStatusTypeId" <> 4
                         AND (translation."Text" IS DISTINCT FROM EXCLUDED."Text" OR translation."UiTranslationStatusTypeId" <> EXCLUDED."UiTranslationStatusTypeId"
                             OR translation."MessageVersion" <> EXCLUDED."MessageVersion")
                     RETURNING
