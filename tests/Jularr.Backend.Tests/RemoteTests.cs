@@ -7,6 +7,8 @@ using Jularr.Backend.Data.Public.Device.V1;
 using Jularr.Backend.Data.User.Device.V1;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Service.Core;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
@@ -212,6 +214,53 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.Forbidden, browserNext.StatusCode);
             using var browserReport = await host.SendAsync(HttpMethod.Put, "/api/v1/remote/state", Player("x"));
             Assert.AreEqual(HttpStatusCode.Forbidden, browserReport.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task WhatAppsAskByThemselves_IsNoUse_WhatAPersonDoesIs()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var clock = new MovingTime();
+            var activity = new UserActivity(clock);
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true, services: services => services.AddSingleton(activity));
+            var (_, tvToken) = await PrepareAsync(host, storage.Path);
+            bool Used() => activity.IsUsedWithin(TimeSpan.FromMinutes(5));
+
+            // The TV waits, reports and is listed for hours: the jobs that wait while Jularr is used go on.
+            clock.Now += TimeSpan.FromHours(1);
+            await NextAsync(host, tvToken);
+            Assert.IsFalse(Used(), "The TV's waiting call alone held the background jobs up.");
+            await ReportAsync(host, tvToken, Player("Dune"));
+            var tvId = (await ListAsync(host)).Single().Id;
+            await StateAsync(host, tvId);
+            using var oldLaunch = await host.SendAsAppAsync(HttpMethod.Post, "/api/v1/playback/launches/next", tvToken);
+            Assert.AreEqual(HttpStatusCode.OK, oldLaunch.StatusCode, await oldLaunch.Content.ReadAsStringAsync());
+            using var part = await host.SendAsync(HttpMethod.Get, "/Admin/Ai?handler=Activity");
+            Assert.AreEqual(HttpStatusCode.OK, part.StatusCode);
+            Assert.IsFalse(Used());
+
+            // A person opens a page or presses a button.
+            using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Ai");
+            Assert.AreEqual(HttpStatusCode.OK, page.StatusCode);
+            Assert.IsTrue(Used());
+            clock.Now += TimeSpan.FromHours(1);
+            await QueueAsync(host, tvId, new RemoteCommandDataV1(Guid.NewGuid(), "play"));
+            Assert.IsTrue(Used());
+
+            var marked = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+                .Where(endpoint => endpoint.Metadata.GetMetadata<SentByItselfAttribute>() is { Handlers.Length: 0 })
+                .Select(endpoint => endpoint.RoutePattern.RawText).ToList();
+            CollectionAssert.Contains(marked, "/api/v1/playback/launches/next");
+            CollectionAssert.Contains(marked, "/api/v1/remote/next");
+            CollectionAssert.DoesNotContain(marked, "/api/v1/playback/sessions/{playbackSessionId:guid}");
+            CollectionAssert.DoesNotContain(marked, "/api/v1/remote/tvs/{tvId:guid}/commands");
+        }
+
+        private sealed class MovingTime : TimeProvider
+        {
+            public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+
+            public override DateTimeOffset GetUtcNow() => Now;
         }
 
         [TestMethod]

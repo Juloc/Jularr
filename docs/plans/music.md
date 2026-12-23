@@ -109,6 +109,8 @@ A3, as built (no page changed):
 - A release whose years are all before the album's, or that names fewer than half its songs, waits for a person; the album's year and number of songs weigh more.
 - A manual import shows the name's quality until the next scan has read the file.
 
+Unrecognised music files are listed with the audiobooks ([audiobooks.md](audiobooks.md), "Unrecognised files").
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
