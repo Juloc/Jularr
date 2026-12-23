@@ -4,6 +4,7 @@ using Jularr.Backend.Data.Logic.Account;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.Enums.Account;
+using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.User.Request.V1;
 using Jularr.Backend.Infrastructure.Sql;
@@ -14,6 +15,7 @@ using Jularr.Backend.Service.Core;
 namespace Jularr.Backend.Service.User.Request.V1
 {
     [ServiceEndpoint("GET", "/api/v1/requests")]
+    [SentByItself]
     public sealed class ReadRequestsV1 : UserService<ReadRequestsParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PageResult<RequestDetailsV1>>()];
@@ -196,6 +198,7 @@ namespace Jularr.Backend.Service.User.Request.V1
 
     // The one stored state of the viewer's request for a Work, for TV and web: one indexed read, nothing is searched or asked of a source or a download client.
     [ServiceEndpoint("GET", "/api/v1/works/{workId:long}/request-state")]
+    [SentByItself]
     public sealed class ReadRequestStateV1 : UserService<CreateRequestParametersV1>
     {
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RequestStateV1>()];
@@ -218,7 +221,9 @@ namespace Jularr.Backend.Service.User.Request.V1
                     wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
                     coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
                     coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage",
-                    request."KeepSearching" AS "IsKeptSearching"
+                    request."KeepSearching" AS "IsKeptSearching",
+                    coalesce((SELECT job."IsPaused" FROM "WorkerJobs" AS job WHERE job."Key" = 'wantedSearch'), FALSE) AS "IsSearchPaused",
+                    download."AttentionKeys"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -232,7 +237,8 @@ namespace Jularr.Backend.Service.User.Request.V1
                 LEFT JOIN LATERAL (
                     SELECT
                         count(*) AS "Count",
-                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent"
+                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent",
+                        coalesce(array_agg(operation."AttentionKey") FILTER (WHERE operation."AttentionKey" IS NOT NULL), '{}')::text[] AS "AttentionKeys"
                     FROM
                         "AcquisitionReleases" AS release
                     INNER JOIN
@@ -256,7 +262,9 @@ namespace Jularr.Backend.Service.User.Request.V1
                     )
                 ORDER BY
                     request."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5) DESC,
-                    request."Id" DESC
+                    request."Id" DESC,
+                    -- A request for both shows the e-book's search.
+                    wanted."IsAudiobook"
                 LIMIT 1;
                 """;
             sql.Parameters.Add(Parameters);
@@ -431,7 +439,8 @@ namespace Jularr.Backend.Service.User.Request.V1
             await Context.ExecuteBatchAsync(async (ctx, ct) => { await ctx.RequireWorkNotExcludedAsync(Parameters.WorkId, ct); return true; }, CancellationToken);
             var workId = await _catalog.PrepareRequestAsync(Context, Parameters.WorkId, Auth.ProfileId!.Value, CancellationToken);
             var (request, newlyApproved) = await Context.ExecuteBatchAsync((ctx, ct) => ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId, Auth.ProfileId!.Value,
-                Auth.AccountId!.Value, Data.UiLocaleId, Data.GamePlatformId, Data.AcquisitionProfileId, Auth.AccountRoleTypeId == AccountRoleType.Owner), ct), CancellationToken);
+                Auth.AccountId!.Value, Data.UiLocaleId, Data.GamePlatformId, Data.AcquisitionProfileId, Auth.AccountRoleTypeId == AccountRoleType.Owner,
+                Data.BookWantTypeId != BookWantType.Audiobook, Data.BookWantTypeId is BookWantType.Audiobook or BookWantType.Both), ct), CancellationToken);
             _newlyApproved = newlyApproved;
             return new CreateRequestResultV1(request.Id);
         }

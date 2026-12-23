@@ -5,11 +5,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import de.juloc.jularr.core.app.details.DetailsRelated
+import de.juloc.jularr.phone.remote.TvSheet
 import de.juloc.jularr.phone.session.CurrentAccount
 import de.juloc.jularr.phone.session.MenuTitle
 
@@ -28,11 +31,14 @@ internal fun DetailsRoute(account: CurrentAccount, workId: Long, onBack: () -> U
         }
     }
     DisposableEffect(model) { onDispose { model.stopWaiting() } }
-    val callbacks = remember(model, titles, onBack, onPerson) {
+    val hasTv by account.remote.hasTv.collectAsState(false)
+    var tvAsset by remember { mutableStateOf<Long?>(null) }
+    val callbacks = remember(model, titles, onBack, onPerson, hasTv) {
         DetailsCallbacks(
             onBack = onBack,
             onRetry = model::retry,
             onPlay = { asset -> titles.play(workId, asset) },
+            onPlayOnTv = if (hasTv) { asset -> tvAsset = asset } else null,
             onRequest = model::request,
             onLoadLanguage = model::loadInLanguage,
             onNotify = model::notifyWhenFound,
@@ -41,6 +47,7 @@ internal fun DetailsRoute(account: CurrentAccount, workId: Long, onBack: () -> U
             onSeason = model::chooseSeason,
             onLocale = model::chooseLocale,
             onPerson = onPerson,
+            onRetryPeople = model::retryPeople,
             onRelatedPlay = { related: DetailsRelated ->
                 if (related.available) titles.play(related.workId) else titles.openDetails(related.workId)
             },
@@ -51,4 +58,10 @@ internal fun DetailsRoute(account: CurrentAccount, workId: Long, onBack: () -> U
         )
     }
     DetailsScreen(state, remembered[workId] ?: state.head?.remembered == true, callbacks)
+    tvAsset?.let { asset ->
+        TvSheet(
+            account.remote, onDismiss = { tvAsset = null }, onThisPhone = { titles.play(workId, asset) },
+            onPick = { account.remote.playOn(it, asset) },
+        )
+    }
 }

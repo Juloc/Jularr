@@ -38,10 +38,14 @@ class TitleGrid(private val scope: CoroutineScope, private val load: suspend (pa
     private var pages = 0
     private var job: Job? = null
 
+    /** The cards before the page being appended; null while none is. */
+    private var before: List<HomeCard>? = null
+
     /** Asks from the first page; with [keepCards] the old cards stay until the answer is there. */
     fun restart(keepCards: Boolean = false) {
         job?.cancel()
         pages = 0
+        before = null
         mutable.update { GridState(cards = if (keepCards) it.cards else emptyList()) }
         job = scope.launch { append(1, replace = true) }
     }
@@ -77,22 +81,31 @@ class TitleGrid(private val scope: CoroutineScope, private val load: suspend (pa
         }
     }
 
+    /** For [load]: what of its page is there already. The rest follows behind it. */
+    fun show(part: List<HomeCard>) {
+        val kept = before ?: return
+        mutable.update {
+            it.copy(cards = (kept + part).distinctBy { card -> card.workId }, loading = false, loadingMore = true)
+        }
+    }
+
     fun cancel() {
         job?.cancel()
     }
 
     private suspend fun append(page: Int, replace: Boolean) {
-        when (val answer = load(page)) {
+        val kept = if (replace) emptyList() else mutable.value.cards
+        before = kept
+        val answer = load(page)
+        before = null
+        when (answer) {
             is Answer.Failed -> mutable.update { it.copy(loading = false, loadingMore = false, error = answer.error) }
             is Answer.Ok -> {
                 pages = page
-                mutable.update {
-                    val before = if (replace) emptyList() else it.cards
-                    GridState(
-                        (before + answer.value.cards).distinctBy { card -> card.workId },
-                        loading = false, hasMore = answer.value.hasMore,
-                    )
-                }
+                mutable.value = GridState(
+                    (kept + answer.value.cards).distinctBy { card -> card.workId },
+                    loading = false, hasMore = answer.value.hasMore,
+                )
             }
         }
     }

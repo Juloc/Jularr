@@ -42,6 +42,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         base."MediaSubtypeId",
                         base."CanonicalTitle",
                         base."IsPaused",
+                        base."IsAudiobook",
                         base."WantedPriorityTypeId",
                         base."MonitorsNewUnits",
                         CASE WHEN language."Language" IS NULL THEN base."LastSearchedAt" ELSE searched."LastSearchedAt" END AS "LastSearchedAt",
@@ -71,6 +72,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         wanted_state."MediaSubtypeId",
                         wanted_state."CanonicalTitle",
                         wanted_state."IsPaused",
+                        wanted_state."IsAudiobook",
                         wanted_state."WantedPriorityTypeId",
                         wanted_state."MonitorsNewUnits",
                         wanted_state."LastSearchedAt",
@@ -101,6 +103,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         wanted_page."MediaSubtypeId",
                         wanted_page."CanonicalTitle",
                         wanted_page."IsPaused",
+                        wanted_page."IsAudiobook",
                         wanted_page."WantedPriorityTypeId",
                         ARRAY(SELECT tagged."TagId" FROM "WorkTags" AS tagged WHERE tagged."WorkId" = wanted_page."WorkId" ORDER BY tagged."TagId") AS "TagIds",
                         wanted_page."MonitorsNewUnits",
@@ -165,6 +168,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     wanted_rows."MediaSubtypeId",
                     wanted_rows."CanonicalTitle",
                     wanted_rows."IsPaused",
+                    wanted_rows."IsAudiobook",
                     wanted_rows."WantedPriorityTypeId",
                     wanted_rows."TagIds",
                     wanted_rows."MonitorsNewUnits",
@@ -257,6 +261,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     wanted_rows."MediaSubtypeId",
                     wanted_rows."CanonicalTitle",
                     wanted_rows."IsPaused",
+                    wanted_rows."IsAudiobook",
                     wanted_rows."WantedPriorityTypeId",
                     wanted_rows."TagIds",
                     wanted_rows."MonitorsNewUnits",
@@ -292,7 +297,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
             var first = rows.Items[0];
             var entries = rows.Items.Where(row => row.Id is not null).Select(row => new WantedDetailsV1(row.Id!.Value, row.WorkId!.Value, row.MediaTypeId!.Value, row.MediaSubtypeId, row.CanonicalTitle!,
                 row.PlatformName, row.IsPaused!.Value, row.WantedPriorityTypeId!.Value, row.Version!.Value, row.RequestedLanguages, row.HasMedia!.Value, row.IsDownloading!.Value, row.ProgressPercent,
-                row.LastSearchedAt, row.OutcomeKey, row.AcquisitionProfileId, row.LibraryRootId, row.MonitorsNewUnits!.Value, row.HasUnits!.Value, row.TagIds, row.BookLanguage, row.IsLanguageOpen!.Value));
+                row.LastSearchedAt, row.OutcomeKey, row.AcquisitionProfileId, row.LibraryRootId, row.MonitorsNewUnits!.Value, row.HasUnits!.Value, row.TagIds, row.BookLanguage, row.IsLanguageOpen!.Value, row.IsAudiobook ?? false));
             return new WantedPageV1(new PageResult<WantedDetailsV1>([.. entries], Page),
                 new WantedSummaryV1(first.TotalCount, first.MissingCount, first.CutoffUnmetCount, first.HighCount, first.PausedCount));
         }
@@ -301,7 +306,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         private sealed record WantedPageRow(long? Id, long? WorkId, MediaType? MediaTypeId, MediaSubtype? MediaSubtypeId, string? CanonicalTitle, bool? IsPaused, WantedPriorityType? WantedPriorityTypeId,
             long[] TagIds, bool? MonitorsNewUnits, long? Version, bool? HasUnits, bool? HasMedia, string? BookLanguage, bool? IsLanguageOpen, bool? IsDownloading, int? ProgressPercent,
             DateTime? LastSearchedAt, string? OutcomeKey, long? AcquisitionProfileId, long? LibraryRootId, string? PlatformName, string[] RequestedLanguages,
-            int TotalCount, int MissingCount, int CutoffUnmetCount, int HighCount, int PausedCount);
+            int TotalCount, int MissingCount, int CutoffUnmetCount, int HighCount, int PausedCount, bool? IsAudiobook);
     }
 
     [ServiceEndpoint("GET", "/api/v1/admin/wanted/{wantedItemId:long}")]
@@ -325,7 +330,8 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         wanted."AcquisitionProfileId",
                         wanted."LibraryRootId",
                         wanted."GamePlatformId",
-                        wanted."Version"
+                        wanted."Version",
+                        wanted."IsAudiobook"
                     FROM
                         "WantedItems" AS wanted
                     INNER JOIN
@@ -340,6 +346,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                     wanted_page."MediaSubtypeId",
                     wanted_page."CanonicalTitle",
                     wanted_page."IsPaused",
+                    wanted_page."IsAudiobook",
                     wanted_page."WantedPriorityTypeId",
                     ARRAY(SELECT tagged."TagId" FROM "WorkTags" AS tagged WHERE tagged."WorkId" = wanted_page."WorkId" ORDER BY tagged."TagId") AS "TagIds",
                     wanted_page."MonitorsNewUnits",
@@ -353,7 +360,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = wanted_page."WorkId"
-                            AND (wanted_page."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND (wanted_page."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted_page."IsAudiobook")
                             AND (
                                 wanted_page."GamePlatformId" IS NULL
                                 OR EXISTS (

@@ -53,8 +53,9 @@ namespace Jularr.Backend.Data.User.Request.V1
 
     public sealed class CreateRequestDataV1 : BaseData
     {
-        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null)
+        public CreateRequestDataV1(long uiLocaleId, long? gamePlatformId = null, long? acquisitionProfileId = null, BookWantType? bookWantTypeId = null)
         {
+            BookWantTypeId = bookWantTypeId;
             UiLocaleId = uiLocaleId;
             GamePlatformId = gamePlatformId;
             AcquisitionProfileId = acquisitionProfileId;
@@ -70,6 +71,10 @@ namespace Jularr.Backend.Data.User.Request.V1
         // One of the qualities the request rule offers for the Work.
         [DataField(typeof(AcquisitionProfileFields), nameof(AcquisitionProfileFields.Id), false)]
         public long? AcquisitionProfileId { get; }
+
+        // A book: e-book (without a value), audiobook or both.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.BookWantTypeId), false)]
+        public BookWantType? BookWantTypeId { get; }
     }
 
     public sealed class RequestProfileOptionV1 : BaseResponse
@@ -175,10 +180,13 @@ namespace Jularr.Backend.Data.User.Request.V1
     }
 
     // What a viewer sees of the request: its state, the percent while downloading, the language searched and, when nothing was found in it, the languages the last search saw.
+    // While searching or downloading it also names what on the server holds it up, if anything does.
     public sealed class RequestStateV1 : BaseResponse
     {
-        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages, bool isKeptSearching = false)
+        public RequestStateV1(long id, long workId, RequestStateType requestStateTypeId, int? progressPercent, string searchLanguage, string[] foundLanguages, bool isKeptSearching = false,
+            string? blockedReasonKey = null)
         {
+            BlockedReasonKey = blockedReasonKey;
             IsKeptSearching = isKeptSearching;
             Id = id;
             WorkId = workId;
@@ -209,6 +217,10 @@ namespace Jularr.Backend.Data.User.Request.V1
         public string[] FoundLanguages { get; }
 
         public bool IsKeptSearching { get; }
+
+        // search_paused, storage_full, storage_unavailable or sources_unavailable; null when nothing holds the request up.
+        [DataField(typeof(AcquisitionRequestFields), nameof(AcquisitionRequestFields.BlockedReasonKey), false)]
+        public string? BlockedReasonKey { get; }
     }
 
     public sealed class RequestParametersV1 : BaseParameters

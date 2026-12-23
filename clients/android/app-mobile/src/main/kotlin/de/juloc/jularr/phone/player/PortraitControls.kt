@@ -27,11 +27,21 @@ internal fun PortraitControls(binding: PlayerBinding, buttons: Boolean) {
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp),
         )
         RoundButton(
-            PlayerIcons.Pip, phoneString(R.string.mobile_player_pip), binding.host.pictureInPicture,
+            PlayerIcons.Gear, phoneString(R.string.mobile_settings_title), { screen.open(PlayerPanel.SETTINGS) },
             Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp),
         )
+        RoundButton(
+            PlayerIcons.Pip, phoneString(R.string.mobile_player_pip), binding.host.pictureInPicture,
+            Modifier.align(Alignment.TopEnd).padding(end = 56.dp, top = 6.dp),
+        )
+        if (screen.hasTv) {
+            RoundButton(
+                PhoneIcons.Tv, phoneString(R.string.mobile_remote_play_on), { screen.tvSheet = true },
+                Modifier.align(Alignment.TopEnd).padding(end = 104.dp, top = 6.dp),
+            )
+        }
         if (buttons) CenterButtons(binding, side = 46.dp, main = 58.dp, gap = 34.dp, Modifier.align(Alignment.Center))
-        screen.scrubMs?.let { ScrubPreview(binding.state, it, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 40.dp)) }
+        screen.scrubMs?.let { ScrubPreview(binding.state.sheets, binding.state.chapters, binding.state.durationMs, it, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = 40.dp)) }
         SeekBar(binding, 32.dp, Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp))
         if (screen.scrubMs == null) PortraitTime(binding, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 26.dp))
         RoundButton(

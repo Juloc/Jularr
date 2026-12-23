@@ -31,6 +31,8 @@ internal class DetailsCallbacks(
     val onBack: () -> Unit,
     val onRetry: () -> Unit,
     val onPlay: (assetId: Long?) -> Unit,
+    /** Null while the account has no TV. */
+    val onPlayOnTv: ((assetId: Long) -> Unit)?,
     val onRequest: (andPlay: Boolean) -> Unit,
     val onLoadLanguage: (String) -> Unit,
     val onNotify: () -> Unit,
@@ -39,6 +41,7 @@ internal class DetailsCallbacks(
     val onSeason: (Int) -> Unit,
     val onLocale: (Long) -> Unit,
     val onPerson: (personId: Long, roleId: Int) -> Unit,
+    val onRetryPeople: () -> Unit,
     val onRelatedPlay: (DetailsRelated) -> Unit,
     val onRelatedDetails: (DetailsRelated) -> Unit,
     val onRelatedMenu: (DetailsRelated) -> Unit,

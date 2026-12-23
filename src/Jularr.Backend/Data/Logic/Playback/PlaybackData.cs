@@ -102,8 +102,9 @@ namespace Jularr.Backend.Data.Logic.Playback
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
             string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long? durationMs, long? resumePositionMs, long? bitRate, PlaybackQuality playbackQuality,
-            int? audioOffsetMs, decimal? audioTempo)
+            int? audioOffsetMs, decimal? audioTempo, long libraryRootId)
         {
+            LibraryRootId = libraryRootId;
             AudioOffsetMs = audioOffsetMs;
             AudioTempo = audioTempo;
             BitRate = bitRate;
@@ -127,6 +128,9 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
         public string RootRelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
 
         [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
         public long StorageMountId { get; }
@@ -163,8 +167,12 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackTrackData : BaseData
     {
-        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null)
+        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null, int? bitDepth = null,
+            string? dynamicRange = null)
         {
+            BitDepth = bitDepth;
+            DynamicRange = dynamicRange;
+            Channels = channels;
             StreamIndex = streamIndex;
             MediaTrackTypeId = mediaTrackTypeId;
             Codec = codec;
@@ -190,6 +198,16 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Height))]
         public int? Height { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Channels), false)]
+        public int? Channels { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.BitDepth), false)]
+        public int? BitDepth { get; }
+
+        // HDR10, HLG, DV and so on as probed; none for a standard picture.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.DynamicRange), false)]
+        public string? DynamicRange { get; }
     }
 
     internal sealed class PlaybackSessionCreationData : BaseData
@@ -289,6 +307,29 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     }
 
+    internal sealed class PlaybackSessionFileData : BaseData
+    {
+        public PlaybackSessionFileData(string relativePath, string rootRelativePath, long storageMountId, PlaybackModeType playbackModeTypeId)
+        {
+            RelativePath = relativePath;
+            RootRelativePath = rootRelativePath;
+            StorageMountId = storageMountId;
+            PlaybackModeTypeId = playbackModeTypeId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
+        public string RootRelativePath { get; }
+
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
+        public long StorageMountId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.PlaybackModeTypeId))]
+        public PlaybackModeType PlaybackModeTypeId { get; }
+    }
+
     internal sealed class PlaybackUpdateData : BaseData
     {
         public PlaybackUpdateData(Guid playbackSessionId, long profileId, long positionMs, long? durationMs, bool isEnded, bool isCompleted, bool isStarted)
@@ -328,8 +369,10 @@ namespace Jularr.Backend.Data.Logic.Playback
     internal sealed class PlaybackTrackRowData : BaseData
     {
         public PlaybackTrackRowData(int? streamIndex, long? storedFileId, string? relativePath, MediaTrackType mediaTrackTypeId, string? codec, string? language, string? title, int? channels,
-            bool isDefault, bool isForced)
+            bool isDefault, bool isForced, int? offsetMs, decimal? tempo)
         {
+            OffsetMs = offsetMs;
+            Tempo = tempo;
             StreamIndex = streamIndex;
             StoredFileId = storedFileId;
             RelativePath = relativePath;
@@ -371,6 +414,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
         public bool IsForced { get; }
+
+        // The profile's remembered subtitle timing, none without one.
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs), false)]
+        public int? OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo), false)]
+        public decimal? Tempo { get; }
     }
 
     // Where a subtitle comes from: a subtitle file, or a text stream of the media file.
@@ -402,10 +452,39 @@ namespace Jularr.Backend.Data.Logic.Playback
         public long? DurationMs { get; }
     }
 
+    internal sealed class PlaybackSubtitleFileData : BaseData
+    {
+        public PlaybackSubtitleFileData(long storedFileId) => StoredFileId = storedFileId;
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+    }
+
+    internal sealed class PlaybackSubtitleStreamData : BaseData
+    {
+        public PlaybackSubtitleStreamData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec)
+        {
+            StreamIndex = streamIndex;
+            MediaTrackTypeId = mediaTrackTypeId;
+            Codec = codec;
+        }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.StreamIndex))]
+        public int StreamIndex { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.MediaTrackTypeId))]
+        public MediaTrackType MediaTrackTypeId { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
+        public string? Codec { get; }
+    }
+
     internal sealed class PlaybackSubtitleSourceData : BaseData
     {
-        public PlaybackSubtitleSourceData(long storedFileId, string relativePath, DateTime modifiedAt, string rootRelativePath, long storageMountId, string? codec)
+        public PlaybackSubtitleSourceData(long storedFileId, string relativePath, DateTime modifiedAt, string rootRelativePath, long storageMountId, string? codec, string? language, bool isForced)
         {
+            Language = language;
+            IsForced = isForced;
             StoredFileId = storedFileId;
             RelativePath = relativePath;
             ModifiedAt = modifiedAt;
@@ -431,6 +510,52 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
         public string? Codec { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? Language { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool IsForced { get; }
+    }
+
+    // What a viewer chose as subtitles of a whole work: language, forced and styled of the shown track and of the second one.
+    internal sealed class PlaybackSubtitleChoiceData : BaseData
+    {
+        public PlaybackSubtitleChoiceData(bool isShown, string? language, bool isForced, bool isStyled, bool hasSecond, string? secondLanguage, bool secondIsForced, bool secondIsStyled)
+        {
+            IsShown = isShown;
+            Language = language;
+            IsForced = isForced;
+            IsStyled = isStyled;
+            HasSecond = hasSecond;
+            SecondLanguage = secondLanguage;
+            SecondIsForced = secondIsForced;
+            SecondIsStyled = secondIsStyled;
+        }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSelected))]
+        public bool IsShown { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? Language { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool IsForced { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsStyled))]
+        public bool IsStyled { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsSecond))]
+        public bool HasSecond { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Language))]
+        public string? SecondLanguage { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.IsForced))]
+        public bool SecondIsForced { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.IsStyled))]
+        public bool SecondIsStyled { get; }
     }
 
     internal sealed class PlaybackSubtitleLookupData : BaseData
@@ -454,6 +579,33 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id), false)]
         public long? StoredFileId { get; }
+    }
+
+    internal sealed class PlaybackSubtitleSyncData : BaseData
+    {
+        public PlaybackSubtitleSyncData(long profileId, long storedFileId, string trackKey, int offsetMs, decimal tempo)
+        {
+            ProfileId = profileId;
+            StoredFileId = storedFileId;
+            TrackKey = trackKey;
+            OffsetMs = offsetMs;
+            Tempo = tempo;
+        }
+
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.TrackKey))]
+        public string TrackKey { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleOffsetMs))]
+        public int OffsetMs { get; }
+
+        [DataField(typeof(PlaybackFields), nameof(PlaybackFields.SubtitleTempo))]
+        public decimal Tempo { get; }
     }
 
     internal sealed class TrickplayFileData : BaseData

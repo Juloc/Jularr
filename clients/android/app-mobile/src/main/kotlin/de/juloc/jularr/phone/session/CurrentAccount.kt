@@ -12,20 +12,28 @@ import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.profile.HttpTvV1ProfileClient
 import de.juloc.jularr.core.api.profile.TvV1ProfileClient
+import de.juloc.jularr.core.api.remote.HttpRemoteV1Client
 import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.app.details.DetailsRepository
 import de.juloc.jularr.core.app.home.HomeData
 import de.juloc.jularr.core.app.home.HomeSnapshotStore
+import de.juloc.jularr.core.app.media.CoverFacts
 import de.juloc.jularr.core.app.media.Languages
 import de.juloc.jularr.core.app.media.Rights
 import de.juloc.jularr.core.app.media.Watchlist
+import de.juloc.jularr.core.app.request.RequestKind
 import de.juloc.jularr.core.app.request.RequestsStore
 import de.juloc.jularr.core.app.search.RecentSearches
+import de.juloc.jularr.core.app.search.SearchRepository
 import de.juloc.jularr.core.model.InstanceCapabilities
+import de.juloc.jularr.phone.remote.RemoteHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * What is alive for the current account: its clients, which share one token store, what the server said about it, and the
@@ -67,7 +75,27 @@ internal class CurrentAccount(
     }
     private val requests = RequestsStore(catalog, { rights })
     private val detailsRepository = DetailsRepository(catalog, { rights }, languages)
-    val titles = TitleActions(Watchlist(catalog), detailsRepository, scope)
+    private val watchlist = Watchlist(catalog)
+    val titles = TitleActions(watchlist, detailsRepository, requests, scope)
+
+    /** What the covers on screen say; a request that moves on is asked about again. */
+    val covers = CoverFacts(catalog, watchlist, scope)
+
+    init {
+        scope.launch {
+            var before = emptyMap<Long, RequestKind>()
+            requests.state.map { state -> state.byWork.mapValues { it.value.kind } }.distinctUntilChanged().collect { now ->
+                covers.refresh((now.keys + before.keys).filter { now[it] != before[it] })
+                before = now
+            }
+        }
+    }
+
+    /** The account's TVs and the steering of one of them. */
+    val remote = RemoteHolder(
+        HttpRemoteV1Client(origin, tokens), catalog, playbackExtras, detailsRepository,
+        SearchRepository(catalog, { rights }, languages),
+    )
 
     val pages = Pages(
         catalog, { rights }, languages, requests, detailsRepository, titles, homeSnapshots, homeKey,
@@ -75,6 +103,7 @@ internal class CurrentAccount(
     )
 
     fun close() {
+        remote.shutdown()
         pages.close()
         scope.cancel()
     }

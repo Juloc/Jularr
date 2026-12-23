@@ -35,7 +35,8 @@ internal fun lightStatusIcons(lightLook: Boolean, pictureUnder: Boolean): Boolea
 /** Which shown pages have a picture under the status bar; the window reads it to colour the icons. */
 internal object StatusPicture {
     private var holders by mutableIntStateOf(0)
-    val shown: Boolean get() = holders > 0
+    private var covers by mutableIntStateOf(0)
+    val shown: Boolean get() = holders > 0 && covers == 0
 
     fun add() {
         holders++
@@ -43,6 +44,15 @@ internal object StatusPicture {
 
     fun remove() {
         holders--
+    }
+
+    /** A whole page lies over those with a picture; call [uncover] when it goes. */
+    fun cover() {
+        covers++
+    }
+
+    fun uncover() {
+        covers--
     }
 }
 

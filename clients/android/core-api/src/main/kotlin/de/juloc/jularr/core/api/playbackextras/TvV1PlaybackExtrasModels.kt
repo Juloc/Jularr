@@ -83,6 +83,17 @@ data class TvV1PlaybackTrack(
     val isForced: Boolean,
     val isSupported: Boolean,
     val isSelected: Boolean,
+    /** ASS or SSA: the file brings its own style. */
+    val isStyled: Boolean = false,
+    /** PGS or VobSub; [isSupported] stays false for them, so that older apps skip them. */
+    val isPicture: Boolean = false,
+    /** The second subtitle the server chose for this account. */
+    val isSecond: Boolean = false,
+    /** The timing remembered for this file and account. */
+    val offsetMs: Int = 0,
+    val tempo: Double = 1.0,
+    /** The server keeps timing and choice and can search; an older one says nothing about it. */
+    val hasSubtitleTools: Boolean = false,
 ) {
     init {
         require(mediaTrackTypeId == 2 || mediaTrackTypeId == 3)

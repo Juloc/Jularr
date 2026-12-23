@@ -16,6 +16,12 @@ namespace Jularr.Backend.Data.Common
         string ContentType { get; }
     }
 
+    // An answer that holds only the beginning of its content up to a moment of the film; without it the content is whole.
+    public interface IWindowOutput
+    {
+        long? UntilMs { get; }
+    }
+
     // Authorized bytes from the database, such as cached book resources.
     // A file named by its content; browsers keep it for good.
     public interface IImmutableFileOutput : IFileOutput;
@@ -52,6 +58,12 @@ namespace Jularr.Backend.Data.Common
 
     // A required runtime resource is temporarily unavailable.
     public sealed class ServiceUnavailableException(string code, Exception? innerException = null) : Exception("The requested operation is temporarily unavailable.", innerException)
+    {
+        public string Code { get; } = code;
+    }
+
+    // What the request asks for is not there, told with its own code.
+    public sealed class ServiceMissingException(string code) : Exception("The requested resource is missing.")
     {
         public string Code { get; } = code;
     }

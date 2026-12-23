@@ -43,11 +43,13 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.tv.material3.Text
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.model.ClientMediaSegment
+import de.juloc.jularr.tv.remote.RemotePlayerPage
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.tv.R
 import de.juloc.jularr.tv.TvLoadingCircle
 import de.juloc.jularr.tv.TvPlaybackFailure
 import de.juloc.jularr.tv.TvPlayerDesignLoader
+import de.juloc.jularr.tv.subtitles.TvSubtitles
 import de.juloc.jularr.tv.tvString
 import kotlinx.coroutines.delay
 
@@ -68,6 +70,9 @@ internal data class PlayerMedia(
     /** "Folge 5 · name" of the next episode. */
     val nextLine: String = "",
     val nextThumbnails: PlayerThumbnails? = null,
+    /** What runs, for the phone remote. */
+    val mediaAssetId: Long? = null,
+    val workId: Long? = null,
 )
 
 /** What the screen asks of the host; everything that needs the server happens there. */
@@ -77,8 +82,9 @@ internal interface PlayerHost {
     fun nextEpisode(completed: Boolean)
     fun ended()
     fun failed(failure: TvPlaybackFailure)
+    fun soundUnplayable()
     fun position(positionMs: Long, durationMs: Long)
-    fun speedChanged()
+    fun speedChosen(speed: Float)
     fun activate(action: RowAction, positionMs: Long)
     fun adjust(action: RowAction, direction: Int, repeat: Int)
 }
@@ -93,11 +99,13 @@ internal fun PlayerScreen(
     player: JularrMedia3Player,
     media: PlayerMedia,
     panelData: PanelData,
-    subtitlesOn: Boolean,
+    subtitles: TvSubtitles,
     restarting: Boolean,
     speeds: List<Float>,
-    /** The profile's speed; null until it is known. */
+    /** The viewer's speed, else the profile's; null until it is known. */
     defaultSpeed: Float?,
+    /** The stream that is open; the speed is set again on each. */
+    session: String?,
     host: PlayerHost,
     companionVisible: Boolean = false,
     onCloseCompanion: () -> Unit = {},
@@ -123,9 +131,9 @@ internal fun PlayerScreen(
     var videoHeight by remember { mutableIntStateOf(player.player.videoSize.height) }
     var countdown by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(player, defaultSpeed) {
+    LaunchedEffect(player, defaultSpeed, session) {
         val known = defaultSpeed ?: return@LaunchedEffect
-        val wanted = known.takeIf { it > 0f && speeds.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+        val wanted = PlayerLogic.offeredSpeed(known, speeds)
         player.player.setPlaybackParameters(PlaybackParameters(wanted))
         speed = wanted
     }
@@ -142,6 +150,8 @@ internal fun PlayerScreen(
         var refused: Uri? = null
         // A picture no decoder takes (Dolby Vision profile 5) raises no error: the sound would run over a black screen.
         fun checkPicture(tracks: Tracks) {
+            // Sound that no decoder and no output takes raises no error either.
+            if (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)) currentHost.soundUnplayable()
             if (!tracks.containsType(C.TRACK_TYPE_VIDEO) || tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)) return
             val stream = player.player.currentMediaItem?.localConfiguration?.uri ?: return
             if (stream == refused) return
@@ -158,7 +168,6 @@ internal fun PlayerScreen(
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                 speed = playbackParameters.speed
-                currentHost.speedChanged()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -208,7 +217,7 @@ internal fun PlayerScreen(
     val skipSegment = PlayerLogic.activeSkipSegment(media.skipSegments, positionMs)
     val chapterStarts = remember(media.chapters) { media.chapters.map { it.startMs } }
     val data = panelData.copy(positionMs = positionMs, videoHeight = videoHeight, speed = speed, speeds = speeds,
-        size = prefs.size, color = prefs.color, format = prefs.format)
+        format = prefs.format)
     fun panelRows() = ui.panel?.let { PlayerPanels.rows(it.id, data) }.orEmpty()
 
     fun play() {
@@ -236,9 +245,10 @@ internal fun PlayerScreen(
                 PlayerEffect.NextEpisode -> currentHost.nextEpisode(completed = step.ui.endCard != null)
                 PlayerEffect.Exit -> currentHost.exit(completed = ended)
                 is PlayerEffect.Activate -> when (val action = effect.action) {
-                    is RowAction.Speed -> player.player.setPlaybackParameters(PlaybackParameters(action.speed))
-                    is RowAction.Size -> prefs.chooseSize(action.size)
-                    is RowAction.Color -> prefs.chooseColor(action.color)
+                    is RowAction.Speed -> {
+                        player.player.setPlaybackParameters(PlaybackParameters(action.speed))
+                        currentHost.speedChosen(action.speed)
+                    }
                     is RowAction.Format -> prefs.chooseFormat(action.format)
                     else -> currentHost.activate(action, player.player.currentPosition.coerceAtLeast(0))
                 }
@@ -299,7 +309,13 @@ internal fun PlayerScreen(
             apply(PlayerLogic.commitPreview(ui))
         }
     }
+    // A downloaded track is on screen: the search has done its work.
+    val downloadedBefore = remember(subtitles) { subtitles.downloaded }
+    LaunchedEffect(subtitles.downloaded) {
+        if (subtitles.downloaded > downloadedBefore) ui = ui.copy(panels = emptyList())
+    }
     LaunchedEffect(companionVisible) { if (!companionVisible) runCatching { root.requestFocus() } }
+    RemotePlayerPage(media, data, isPlaying, durationMs, onEffect = { apply(PlayerStep(ui, listOf(it))) }, onLeave = { currentHost.exit(completed = false) })
 
     BackHandler {
         when {
@@ -344,12 +360,19 @@ internal fun PlayerScreen(
             .focusRequester(root)
             .focusable(),
     ) {
+        // Beside a subtitle panel the controls give way, so that the lines show where they will be.
+        val subtitlePanel = ui.panel?.id?.takeIf { it.isAboutSubtitles }
+        // Also over its sub-lists, the track that is not moved steps back.
+        val isSyncing = ui.panels.any { it.id == PanelId.SUBTITLE_SYNC }
+        LaunchedEffect(subtitles, isSyncing) { if (!isSyncing) subtitles.syncPanelClosed() }
         PlayerVideo(
             player = player,
-            subtitlesOn = subtitlesOn,
-            prefs = prefs,
-            subtitleBottom = if (ui.controls) PlayerDimens.SubtitleBottomWithControls else PlayerDimens.SubtitleBottom,
+            subtitles = subtitles,
+            format = prefs.format,
+            subtitleFloor = if (ui.controls && subtitlePanel == null) PlayerDimens.SubtitleBottomWithControls else 0.dp,
+            subtitleEnd = subtitlePanel?.let(::panelWidth) ?: 0.dp,
             onHeight = { videoHeight = it },
+            dimmed = subtitles.unmoved.takeIf { isSyncing },
         )
 
         if (buffering || restarting) TvLoadingCircle(PlayerColors.Spinner, Modifier.align(Alignment.Center))
@@ -357,7 +380,7 @@ internal fun PlayerScreen(
         val card = ui.endCard
         when {
             card != null -> PlayerEndCard(media.nextLine, countdown, NEXT_EPISODE_SECONDS, media.nextThumbnails, card)
-            ui.controls -> {
+            ui.controls && subtitlePanel == null -> {
                 val idle = ui.panels.isEmpty() && ui.chapter == null
                 val focus = ui.focus.takeIf { idle }
                 val shownPosition = ui.previewMs

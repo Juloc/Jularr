@@ -6,14 +6,26 @@ using Jularr.Integrations.Data.Media;
 
 namespace Jularr.Integrations.Logic.Media
 {
+    // One subtitle stream of a file into one output file.
+    internal sealed record SubtitleOutput(int StreamIndex, string Format, string Path);
+
     internal sealed class MediaTranscoder
     {
         // Fast start and seek, then paced near real time.
         private const string ReadRate = "1.5";
         private const string InitialBurstSeconds = "30";
 
+        // With B-frames FFmpeg seeks 3/23 s before the asked time and would start a whole keyframe early; asking this much past the keyframe lands on it.
+        private const decimal KeyframeSeekMargin = 0.15m;
+
         // A read from the loopback stream server (a file on a direct share) that stalls this long, such as on a NAS that stopped answering, ends the run.
         internal static readonly TimeSpan DefaultInputTimeout = TimeSpan.FromSeconds(30);
+
+        // Attachments sit in the header of the container, so hardly any of the streams is analysed: in front of "-i".
+        internal static readonly string[] HeaderOnly = ["-probesize", "32768", "-analyzeduration", "100000"];
+
+        // A large file on a slow share is read whole for its embedded subtitles.
+        private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
 
         public string? ExecutablePath { get; set; }
         public bool IsAvailable => !string.IsNullOrWhiteSpace(ExecutablePath);
@@ -157,26 +169,11 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // A text subtitle stream or file as WebVTT; bounded so a stuck read never holds a request.
+        // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never runs for good.
         public async Task<bool> ConvertSubtitleAsync(string inputPath, string? inputFormat, int? streamIndex, string outputPath, CancellationToken ct, string outputFormat = "webvtt")
         {
-            if (!IsAvailable)
-            {
-                throw new ProviderUnavailableException();
-            }
-
-            var start = new ProcessStartInfo(ExecutablePath!)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            // Only local files; a subtitle file is read as what its name says, never sniffed.
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
-            {
-                start.ArgumentList.Add(argument);
-            }
+            var start = SubtitleStart(inputPath);
+            start.ArgumentList.Add("-nostdin");
 
             if (inputFormat is not null)
             {
@@ -193,7 +190,187 @@ namespace Jularr.Integrations.Logic.Media
                 start.ArgumentList.Add("0:" + stream.ToString(CultureInfo.InvariantCulture));
             }
 
-            foreach (var argument in (string[])["-f", outputFormat, outputPath])
+            foreach (var argument in (string[])[.. outputFormat == "matroska" ? (string[])["-c", "copy"] : [], "-f", outputFormat, outputPath])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            return await RunSubtitlesAsync(start, ct);
+        }
+
+        // Several subtitle streams of one file in a single read of it: text in the format of each output, "matroska" copies the stream as it is.
+        public async Task<bool> ExtractSubtitlesAsync(string inputPath, IReadOnlyList<SubtitleOutput> outputs, CancellationToken ct, bool yields = false)
+        {
+            var start = SubtitleStart(inputPath);
+            foreach (var argument in (string[])["-nostdin", "-i", inputPath])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            foreach (var output in outputs)
+            {
+                foreach (var argument in (string[])["-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                    .. output.Format == "matroska" ? (string[])["-c", "copy"] : [], "-f", output.Format, output.Path])
+                {
+                    start.ArgumentList.Add(argument);
+                }
+            }
+
+            return await RunSubtitlesAsync(start, ct, yields);
+        }
+
+        // One subtitle stream from a place in the film, the times staying the film's own (-copyts). FFmpeg would read on to the next cue behind the window,
+        // so the video is read along unwritten and its progress says when to stop: past the end, or past what is needed once the budget is spent.
+        // Returns how far the window reaches, null when the run failed.
+        public async Task<TimeSpan?> ExtractSubtitleWindowAsync(string inputPath, SubtitleOutput output, bool copy, bool hasVideo, TimeSpan from, TimeSpan length, TimeSpan needed,
+            TimeSpan budget, CancellationToken ct)
+        {
+            var start = SubtitleStart(inputPath);
+            start.RedirectStandardInput = true;
+            foreach (var argument in (string[])["-progress", "pipe:1", "-stats_period", "0.5", "-copyts", "-start_at_zero", "-ss", Seconds(from), "-i", inputPath, "-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                .. copy ? (string[])["-c", "copy"] : [], "-to", Seconds(from + length), "-f", output.Format, output.Path,
+                .. hasVideo ? (string[])["-map", "0:V:0", "-c", "copy", "-f", "null", "-"] : []])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                var clock = Stopwatch.StartNew();
+                TimeSpan? stopped = null;
+                try
+                {
+                    while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+                    {
+                        const string Progress = "out_time_us=";
+                        if (stopped is not null || !line.StartsWith(Progress, StringComparison.Ordinal)
+                            || !long.TryParse(line.AsSpan(Progress.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
+                        {
+                            continue;
+                        }
+
+                        stopped = WindowStop(from, length, needed, clock.Elapsed > budget, TimeSpan.FromMicroseconds(microseconds));
+                        if (stopped is not null)
+                        {
+                            try
+                            {
+                                await process.StandardInput.WriteAsync('q');
+                                await process.StandardInput.FlushAsync(timeout.Token);
+                            }
+                            catch (IOException)
+                            {
+                                // It ended on its own meanwhile.
+                            }
+                        }
+                    }
+
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return null;
+                }
+
+                return process.ExitCode == 0 && File.Exists(output.Path) ? stopped ?? from + length : null;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+        }
+
+        // How far a window reaches when it can end now, null while it has to read on. With -copyts FFmpeg counts its progress from where it began, not from the film's start.
+        internal static TimeSpan? WindowStop(TimeSpan from, TimeSpan length, TimeSpan needed, bool budgetSpent, TimeSpan progress)
+        {
+            // Cues this close behind the video's progress may not be written yet.
+            var complete = from + progress - TimeSpan.FromSeconds(5);
+            return complete > from + length ? from + length : budgetSpent && complete > needed ? complete : null;
+        }
+
+        private static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+
+        // Only local files.
+        private ProcessStartInfo SubtitleStart(string inputPath)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            return start;
+        }
+
+        private static async Task<bool> RunSubtitlesAsync(ProcessStartInfo start, CancellationToken ct, bool yields = false)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(SubtitleTimeout);
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                if (yields)
+                {
+                    YieldToPlayback(process);
+                }
+
+                var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                    await Task.WhenAll(output, errors);
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return false;
+                }
+
+                return process.ExitCode == 0;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+        }
+
+        // Takes attachments of a container (fonts) out in one run, into files of our own naming; the names inside the container are never used as paths.
+        // FFmpeg ends this run with a complaint that it has no output, the files are what counts. False when the run was cut off and a file may be half written.
+        public async Task<bool> DumpAttachmentsAsync(string inputPath, IReadOnlyList<(int StreamIndex, string Path)> outputs, CancellationToken ct)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout), .. HeaderOnly,
+                .. outputs.SelectMany(x => new[] { "-dump_attachment:" + x.StreamIndex.ToString(CultureInfo.InvariantCulture), x.Path }), "-i", inputPath])
             {
                 start.ArgumentList.Add(argument);
             }
@@ -217,53 +394,7 @@ namespace Jularr.Integrations.Logic.Media
                     return false;
                 }
 
-                return process.ExitCode == 0;
-            }
-            catch (Win32Exception)
-            {
-                throw new ProviderUnavailableException();
-            }
-        }
-
-        // Takes one attachment of a container (a font) out into a file of our own naming; the name inside the container is never used as a path.
-        // FFmpeg ends this run with a complaint that it has no output, the file is what counts.
-        public async Task DumpAttachmentAsync(string inputPath, int streamIndex, string outputPath, CancellationToken ct)
-        {
-            if (!IsAvailable)
-            {
-                throw new ProviderUnavailableException();
-            }
-
-            var start = new ProcessStartInfo(ExecutablePath!)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout),
-                "-dump_attachment:" + streamIndex.ToString(CultureInfo.InvariantCulture), outputPath, "-i", inputPath])
-            {
-                start.ArgumentList.Add(argument);
-            }
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
-            try
-            {
-                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
-                var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
-                try
-                {
-                    await process.WaitForExitAsync(timeout.Token);
-                    await Task.WhenAll(output, errors);
-                }
-                catch (OperationCanceledException)
-                {
-                    process.Kill(true);
-                    ct.ThrowIfCancellationRequested();
-                }
+                return true;
             }
             catch (Win32Exception)
             {
@@ -298,7 +429,11 @@ namespace Jularr.Integrations.Logic.Media
 
         internal static IReadOnlyList<string> BuildArguments(TranscodeRequest request, TimeSpan? inputTimeout = null)
         {
-            var offset = (request.StartSegment * request.SegmentSeconds).ToString(CultureInfo.InvariantCulture);
+            // Copied video starts where its keyframe is, everything else on the grid.
+            var fragmented = request.Fragmented;
+            var startSeconds = fragmented is null ? request.StartSegment * request.SegmentSeconds
+                : fragmented.StartSeconds > 0 ? fragmented.StartSeconds + KeyframeSeekMargin : 0m;
+            var offset = startSeconds.ToString("0.######", CultureInfo.InvariantCulture);
             var segment = request.SegmentSeconds.ToString(CultureInfo.InvariantCulture);
             var arguments = new List<string> { "-hide_banner", "-loglevel", "error", "-nostdin" };
 
@@ -307,11 +442,13 @@ namespace Jularr.Integrations.Logic.Media
             // A retimed audio does not start where the picture does: at video time v it plays the file's audio time (v - offset) * tempo. With a picture it therefore
             // comes from a second input of the same file with its own seek; audio alone needs just the one. Before the file's first moment there is silence.
             var retimed = !request.CopyAudio && request.AudioTempo != 1m;
-            var audioFrom = retimed ? (request.StartSegment * request.SegmentSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
+            var audioFrom = retimed ? (startSeconds - request.AudioOffsetMs / 1000m) * request.AudioTempo : 0m;
             var audioSeek = retimed ? Math.Max(audioFrom, 0m).ToString("0.######", CultureInfo.InvariantCulture) : offset;
             var secondInput = retimed && request.VideoStreamIndex is not null;
             var timeout = ReadTimeout(request.InputPath, inputTimeout ?? DefaultInputTimeout);
-            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. timeout, "-ss", secondInput ? offset : audioSeek, "-i", request.InputPath]);
+            // Converted audio then begins with the copied video's keyframe instead of being cut at the seek margin.
+            string[] seekMode = fragmented is not null && startSeconds > 0 && !request.CopyAudio && !retimed ? ["-noaccurate_seek"] : [];
+            arguments.AddRange(["-readrate", ReadRate, "-readrate_initial_burst", InitialBurstSeconds, .. timeout, .. seekMode, "-ss", secondInput ? offset : audioSeek, "-i", request.InputPath]);
             if (secondInput)
             {
                 // Paced by the audio it uses up: that is tempo times the video's time.
@@ -333,6 +470,8 @@ namespace Jularr.Integrations.Logic.Media
             else if (request.CopyVideo)
             {
                 arguments.AddRange(["-c:v", "copy"]);
+                // Apple plays HEVC in HLS only with this tag.
+                if (fragmented is { IsHevc: true }) arguments.AddRange(["-tag:v", "hvc1"]);
             }
             else
             {
@@ -353,7 +492,7 @@ namespace Jularr.Integrations.Logic.Media
                 arguments.AddRange(["-force_key_frames", "expr:gte(t,n_forced*" + segment + ")"]);
             }
 
-            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-ac", "2", "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
+            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", request.AudioEncoder, "-ac", request.AudioChannels.ToString(CultureInfo.InvariantCulture), "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
 
             // Later audio starts with silence; earlier audio drops its first moments. Both count from the point the conversion starts at, so a seek keeps the same shift.
             if (retimed)
@@ -371,6 +510,26 @@ namespace Jularr.Integrations.Logic.Media
             {
                 arguments.AddRange(["-af", "atrim=start=" + (-request.AudioOffsetMs / 1000d).ToString("0.###", CultureInfo.InvariantCulture) + ",asetpts=PTS-STARTPTS"]);
             }
+            if (fragmented is not null)
+            {
+                // Every keyframe starts a new piece; the fragments keep their real decode times after a seek. FFmpeg finds the init's folder by "/" only.
+                var folder = request.OutputDirectory.Replace(Path.DirectorySeparatorChar, '/');
+                arguments.AddRange([
+                    "-output_ts_offset", offset,
+                    "-f", "hls",
+                    "-hls_time", "0.1",
+                    "-hls_segment_type", "fmp4",
+                    "-hls_fmp4_init_filename", "init.mp4",
+                    "-hls_segment_options", "movflags=+frag_discont",
+                    "-hls_list_size", "0",
+                    "-hls_flags", "temp_file",
+                    "-start_number", "0",
+                    "-hls_segment_filename", folder + "/piece%d.m4s",
+                    folder + "/ffmpeg.m3u8"
+                ]);
+                return arguments;
+            }
+
             arguments.AddRange([
                 "-output_ts_offset", offset,
                 "-f", "hls",

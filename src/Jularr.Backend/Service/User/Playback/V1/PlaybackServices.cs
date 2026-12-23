@@ -4,19 +4,23 @@ using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Nas;
+using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Nas;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.Extensions.Options;
+using OperationKind = Jularr.Backend.Data.Enums.Operation.OperationType;
 
 namespace Jularr.Backend.Service.User.Playback.V1
 {
@@ -32,7 +36,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // Canonical identity and this profile's resume point.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     asset."Id" AS "MediaAssetId",
                     work."Id" AS "WorkId",
@@ -68,38 +72,13 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         ORDER BY
                             coalesce(otherParent."Number", 0) DESC,
                             otherUnit."Number" DESC,
+                            {{PreferredAssetOrder.Key("other")}}[1] DESC,
                             other."WorkVersionId" = asset."WorkVersionId" DESC,
+                            {{PreferredAssetOrder.Key("other")}} DESC,
                             other."Id"
                         LIMIT 1
                     ) AS "PreviousMediaAssetId",
-                    (
-                        SELECT
-                            other."Id"
-                        FROM
-                            "MediaAssets" AS other
-                            JOIN "WorkUnits" AS otherUnit ON otherUnit."Id" = other."WorkUnitId"
-                            LEFT JOIN "WorkUnits" AS otherParent ON otherParent."Id" = otherUnit."ParentWorkUnitId"
-                        WHERE
-                            other."WorkId" = asset."WorkId"
-                            AND other."MediaAssetTypeId" = asset."MediaAssetTypeId"
-                            AND (coalesce(otherParent."Number", 0), otherUnit."Number") > (coalesce(parent."Number", 0), unit."Number")
-                            AND EXISTS (
-                                SELECT
-                                    1
-                                FROM
-                                    "StoredFiles" AS file
-                                WHERE
-                                    file."MediaAssetId" = other."Id"
-                                    AND file."MissingSince" IS NULL
-                                    AND NOT file."IsSubtitle"
-                            )
-                        ORDER BY
-                            coalesce(otherParent."Number", 0),
-                            otherUnit."Number",
-                            other."WorkVersionId" = asset."WorkVersionId" DESC,
-                            other."Id"
-                        LIMIT 1
-                    ) AS "NextMediaAssetId",
+                    {{PlaybackNextAsset.Sql}} AS "NextMediaAssetId",
                     NULL::bigint AS "DurationMs"
                 FROM
                     "MediaAssets" AS asset
@@ -116,6 +95,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 """;
             var lookup = new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value);
             sql.Parameters.Add(lookup);
+            sql.Parameters.Add(LanguageCodes.Aliases);
             var item = await Context.ReadSql.ReadRequiredAsync<PlaybackItemV1>(sql, CancellationToken);
             var parts = await Context.ReadSql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(lookup), CancellationToken);
             if (parts.Count == 0)
@@ -176,10 +156,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     track."Title",
                     track."Channels",
                     track."IsDefault",
-                    track."IsForced"
+                    track."IsForced",
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "MediaTracks" AS track ON track."StoredFileId" = media."Id"
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = media."Id"
+                        AND track."MediaTrackTypeId" = 3 AND sync."TrackKey" = 's' || track."StreamIndex"
                 WHERE
                     track."MediaTrackTypeId" IN (2, 3)
                 UNION ALL
@@ -193,10 +177,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     NULL,
                     NULL,
                     FALSE,
-                    FALSE
+                    FALSE,
+                    sync."OffsetMs",
+                    sync."Tempo"
                 FROM
                     media
                     JOIN "StoredFiles" AS sidecar ON sidecar."MediaAssetId" = @MediaAssetId
+                    LEFT JOIN "PlaybackSubtitleSync" AS sync ON sync."ProfileId" = @ProfileId AND sync."StoredFileId" = sidecar."Id"
+                        AND sync."TrackKey" = 'f' || sidecar."Id"
                 WHERE
                     sidecar."MissingSince" IS NULL
                     AND sidecar."IsSubtitle"
@@ -215,13 +203,15 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     // An ASS file is drawn by the player as it is, so it needs no conversion.
                     var supported = PlaybackTracks.IsTextFile(row.RelativePath!) && (_subtitles.CanConvert || row.RelativePath!.EndsWith(".srt", StringComparison.OrdinalIgnoreCase)
                         || row.RelativePath!.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase) || PlaybackTracks.IsStyledFile(row.RelativePath!));
-                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language));
+                    return new PlaybackTrackV1(PlaybackTracks.FileKey(fileId), MediaTrackType.Subtitle, language, null, null, false, isForced, supported, false, supported && PlaybackTracks.IsStyledFile(row.RelativePath!), LanguageCodes.ToTwoLetter(language))
+                    { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m };
                 }
 
                 // Another audio track and embedded text subtitles need FFmpeg.
                 var playable = row.MediaTrackTypeId == MediaTrackType.Audio ? row.IsDefault || _subtitles.CanConvert : PlaybackTracks.IsText(row.Codec) && _subtitles.CanConvert;
                 return new PlaybackTrackV1(PlaybackTracks.StreamKey(row.StreamIndex!.Value), row.MediaTrackTypeId, row.Language, row.Title, row.Channels, row.IsDefault, row.IsForced, playable, false,
-                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language));
+                    row.MediaTrackTypeId == MediaTrackType.Subtitle && playable && PlaybackTracks.IsStyled(row.Codec), LanguageCodes.ToTwoLetter(row.Language))
+                { OffsetMs = row.OffsetMs ?? 0, Tempo = row.Tempo ?? 1m, IsPicture = row.MediaTrackTypeId == MediaTrackType.Subtitle && PlaybackTracks.IsPicture(row.Codec) };
             }).ToList();
 
             // The profile's preferences pick one audio and at most one subtitle track among the playable ones.
@@ -246,11 +236,44 @@ namespace Jularr.Backend.Service.User.Playback.V1
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var preference = await Context.ReadSql.ReadRequiredAsync<PlaybackChoiceData>(sql, CancellationToken);
             var choices = described.Where(track => track.IsSupported)
-                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced)).ToList();
+                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced, track.IsStyled)).ToList();
             var audio = PlaybackTracks.ChooseAudio(choices, preference.AudioLanguage);
             var subtitle = PlaybackTracks.ChooseSubtitle(choices, preference, audio);
+
+            // What the viewer chose for this work before goes ahead of the preference; a choice this file has no track for is left to the preference.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    choice."IsShown",
+                    choice."Language",
+                    choice."IsForced",
+                    choice."IsStyled",
+                    choice."HasSecond",
+                    choice."SecondLanguage",
+                    choice."SecondIsForced",
+                    choice."SecondIsStyled"
+                FROM
+                    "PlaybackSubtitleChoice" AS choice
+                    JOIN "MediaAssets" AS asset ON asset."WorkId" = choice."WorkId"
+                WHERE
+                    asset."Id" = @MediaAssetId
+                    AND choice."ProfileId" = @ProfileId;
+                """;
+            sql.Parameters.Add(new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value));
+            // A remembered choice may also be a picture track, after the text ones.
+            var choosable = described.Where(track => track.IsSupported || track.IsPicture && _subtitles.CanConvert).OrderBy(track => !track.IsSupported)
+                .Select(track => new PlaybackChoiceTrack(track.Key, track.MediaTrackTypeId, track.Language, track.IsDefault, track.IsForced, track.IsStyled)).ToList();
+            PlaybackChoiceTrack? second = null;
+            if (await Context.ReadSql.ReadOptionalAsync<PlaybackSubtitleChoiceData>(sql, CancellationToken) is { } chosen)
+            {
+                subtitle = !chosen.IsShown ? null : PlaybackTracks.ChooseRemembered(choosable, chosen.Language, chosen.IsForced, chosen.IsStyled) ?? subtitle;
+                second = chosen.IsShown && chosen.HasSecond ? PlaybackTracks.ChooseRemembered(choosable, chosen.SecondLanguage, chosen.SecondIsForced, chosen.SecondIsStyled, subtitle?.Key) : null;
+            }
+
             return new BaseDataList<PlaybackTrackV1>([.. described.Select(track => new PlaybackTrackV1(track.Key, track.MediaTrackTypeId, track.Language, track.Title, track.Channels,
-                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode))]);
+                track.IsDefault, track.IsForced, track.IsSupported, track.Key == audio?.Key || track.Key == subtitle?.Key, track.IsStyled, track.LanguageCode)
+            { OffsetMs = track.OffsetMs, Tempo = track.Tempo, IsSecond = track.Key == second?.Key, IsPicture = track.IsPicture })]);
         }
     }
 
@@ -282,7 +305,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 return File.Exists(translated) ? new PlaybackSubtitleV1(await File.ReadAllTextAsync(translated, CancellationToken)) : throw new KeyNotFoundException("The subtitle was not found.");
             }
 
-            return new PlaybackSubtitleV1(await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled, CancellationToken), Parameters.Styled);
+            var (text, untilMs) = await PlaybackSubtitleSources.ReadAsync(Context, _storage, _subtitles, Parameters.MediaAssetId, Auth.ProfileId!.Value, Parameters.Key, Parameters.Styled,
+                Parameters.PositionMs, CancellationToken);
+            return new PlaybackSubtitleV1(text, Parameters.Styled, untilMs);
         }
     }
 
@@ -294,9 +319,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly PlaybackTranscodes _transcodes;
         private readonly TranscodeHardware _hardware;
         private readonly MediaOptions _options;
+        private readonly WorkSignals _signals;
+        private readonly SubtitlePreparations _preparations;
 
-        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options)
+        // The next episode is prepared once the started video has had the storage to itself for a while.
+        private static readonly TimeSpan NextEpisodeDelay = TimeSpan.FromMinutes(2);
+
+        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options,
+            WorkSignals signals, SubtitlePreparations preparations)
         {
+            _signals = signals;
+            _preparations = preparations;
             _storage = storage;
             _wake = wake;
             _transcodes = transcodes;
@@ -332,6 +365,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         file."Id" AS "StoredFileId",
                         file."RelativePath",
                         root."RelativePath" AS "RootRelativePath",
+                        root."Id" AS "LibraryRootId",
                         mount."Id" AS "StorageMountId",
                         mount."WakeMacAddress",
                         mount."WakeBroadcastAddress",
@@ -388,7 +422,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         track."Codec",
                         track."IsDefault",
                         track."Language",
-                        track."Height"
+                        track."Height",
+                        track."Channels",
+                        track."BitDepth",
+                        track."DynamicRange"
                     FROM
                         "MediaTracks" AS track
                     WHERE
@@ -483,9 +520,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
             // A device asking for smaller music converts it when it can; otherwise the original plays.
             var kilobits = _transcodes.IsAvailable && source.DurationMs is not null ? PlaybackLogic.AudioKilobits(target, tracks, source.BitRate) : null;
-            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate);
+            var maxAudioChannels = Data.MaxAudioChannels ?? 2;
+            var smaller = kilobits is null ? null : PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, kilobits, target, source.BitRate, maxAudioChannels, synced);
             direct &= smaller is null && !synced;
-            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate);
+            var conversion = direct ? null : smaller ?? PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate, maxAudioChannels, synced);
             if (!direct && (conversion is null || source.DurationMs is null || !_transcodes.IsAvailable))
             {
                 throw new ServiceUnavailableException("playback_conversion_unavailable");
@@ -494,19 +532,48 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // Sleeping storage wakes only when the Owner allowed it; storage that refuses Jularr is awake already.
             var path = StoragePath.Combine(source.RootRelativePath, source.RelativePath);
             StorageFiles files;
+            var isFileMissing = false;
             try
             {
                 var mount = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadStorageMountAsync(source.StorageMountId, ct), CancellationToken);
                 files = _storage.Open(mount);
                 if (await files.GetAsync(path, CancellationToken) is not { IsDirectory: false })
                 {
-                    throw new NasMountException("storage_unavailable");
+                    // With the library folder there, the storage answers and only the file is gone.
+                    if (await files.GetAsync(source.RootRelativePath, CancellationToken) is not { IsDirectory: true })
+                    {
+                        throw new NasMountException("storage_unavailable");
+                    }
+
+                    isFileMissing = true;
                 }
             }
             catch (NasMountException exception) when (exception.Code != NasMountException.AccessDenied && source is { WakeOnDemand: true, WakeMacAddress: { } macAddress })
             {
                 await _wake.SendAsync(macAddress, source.WakeBroadcastAddress, CancellationToken);
                 throw new ServiceUnavailableException("storage_waking");
+            }
+
+            if (isFileMissing)
+            {
+                // A scan removes the stale entry without anybody asking for it.
+                if (await Context.ExecuteBatchAsync((ctx, ct) => ctx.QueueMissingFileScanAsync(new OperationCreationData(OperationKind.LibraryScan, source.LibraryRootId, null), ct), CancellationToken) > 0)
+                {
+                    _signals.Scans.Notify();
+                }
+
+                throw new ServiceMissingException("playback_file_missing");
+            }
+
+            // A client that takes fragmented MP4 gets an MKV's video copied, when the file's keyframes allow a playlist; else the plan stays as it is.
+            KeyframeSegments? segments = null;
+            if (conversion is not null && PlaybackLogic.CanCopyIntoFragments(LibraryFileTypes.GetStream(source.RelativePath).Container, tracks, containers, videoCodecs, target, source.BitRate))
+            {
+                segments = await ReadSegmentsAsync(files, path, TimeSpan.FromMilliseconds(source.DurationMs!.Value), CancellationToken);
+                if (segments is not null)
+                {
+                    conversion = PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate, maxAudioChannels, synced, true);
+                }
             }
 
             // The server's budget holds the conversion before the session exists: the wanted one, else a lighter one the Owner's ladder offers, else the server is busy.
@@ -523,28 +590,19 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var reduced = false;
             if (conversion is { } wanted)
             {
-                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights);
+                var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights, maxAudioChannels, synced);
                 var detected = limits.TranscodeAccelerationTypeId == TranscodeAcceleration.Software || candidates.All(candidate => candidate.Weight == 0) ? [] : await _hardware.GetAsync(CancellationToken);
                 var encoding = TranscodeLogic.ResolveEncoding(limits.TranscodeAccelerationTypeId, limits.BestTranscodeAccelerationTypeId, detected, _options.HardwareAccelerationArguments, _options.VideoEncoderArguments);
+                var isHevc = tracks.Any(track => track.StreamIndex == wanted.VideoStreamIndex && track.Codec == "hevc");
                 var chosen = _transcodes.Admit([.. candidates.Select(candidate => candidate.Weight)], limits.TranscodingPriority, limits.MaxTranscodes ?? _options.MaxTranscodes, index =>
                 {
                     var (plan, weight, _) = candidates[index];
-                    // Moving or retiming the audio re-encodes it, whatever the file offers.
-                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio && !synced,
-                        source.DurationMs!.Value, plan.AudioKilobits ?? (synced ? 192 : null), plan.MaxHeight, plan.VideoKilobits)
-                    { Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
+                    return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio,
+                        source.DurationMs!.Value, plan.AudioKilobits, plan.MaxHeight, plan.VideoKilobits)
+                    { AudioEncoder = plan.AudioEncoder, AudioChannels = plan.AudioChannels, Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds,
+                        Segments = segments, IsHevc = isHevc, ResumeMs = resume };
                 });
                 conversion = candidates[chosen].Plan;
-                if (synced && conversion.CopyAudio)
-                {
-                    conversion = new PlaybackConversion(PlaybackModeType.Transcode, conversion.VideoStreamIndex, conversion.AudioStreamIndex, conversion.CopyVideo, false)
-                    {
-                        AudioKilobits = 192,
-                        MaxHeight = conversion.MaxHeight,
-                        VideoKilobits = conversion.VideoKilobits
-                    };
-                }
-
                 reduced = candidates[chosen].IsReduced;
             }
 
@@ -571,6 +629,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 throw;
             }
 
+            _preparations.Ask(new(SubtitlePreparationKind.NextEpisode, Parameters.MediaAssetId, lookup.ProfileId), NextEpisodeDelay);
+
             // Conversions stream on-demand HLS segments.
             var url = "/api/v1/playback/sessions/" + sessionId.ToString("D");
             return new PlaybackPlanV1(sessionId, mode, url + (conversion is null ? "/stream" : "/playlist.m3u8"), resume, source.DurationMs, audioStreamIndex, quality, reduced)
@@ -584,6 +644,28 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 PartOffsetMs = timeline?.Offset(partIndex),
                 TotalDurationMs = timeline?.TotalMs
             };
+        }
+
+        // The segments along the video's keyframes; null when the file has no usable index or reading it takes too long. It is never a reason to fail the playback.
+        private static async Task<KeyframeSegments?> ReadSegmentsAsync(StorageFiles files, string path, TimeSpan duration, CancellationToken ct)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(5));
+            var token = limit.Token;
+            try
+            {
+                // A read a sleeping disk holds cannot be cancelled: it is left behind and closes its stream when it returns.
+                var reading = Task.Run(async () =>
+                {
+                    await using var stream = await files.OpenReadAsync(path, token);
+                    return await MkvKeyframes.ReadAsync(stream, token);
+                }, token);
+                return await reading.WaitAsync(token) is { } keyframes ? KeyframeSegments.Build(keyframes, duration) : null;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                return null;
+            }
         }
     }
 
@@ -633,13 +715,25 @@ namespace Jularr.Backend.Service.User.Playback.V1
         protected override async Task<IServiceOutput> OnRead()
         {
             // Only the owning profile's active session streams.
+            var file = await PlaybackSessionFiles.ReadAsync(Context, Parameters.PlaybackSessionId, Auth.ProfileId!.Value, CancellationToken);
+            var (content, contentType) = await PlaybackSessionFiles.OpenAsync(Context, _storage, file, CancellationToken);
+            return new PlaybackStreamV1(content, contentType);
+        }
+    }
+
+    // The file of a profile's running session, for the signed-in stream and the signed cast address alike.
+    internal static class PlaybackSessionFiles
+    {
+        public static Task<PlaybackSessionFileData> ReadAsync(LogicContext context, Guid playbackSessionId, long profileId, CancellationToken ct)
+        {
             var sql = new SqlStatement();
             sql.Statement =
                 """
                 SELECT
                     file."RelativePath",
                     root."RelativePath" AS "RootRelativePath",
-                    mount."Id" AS "StorageMountId"
+                    mount."Id" AS "StorageMountId",
+                    session."PlaybackModeTypeId"
                 FROM
                     "PlaybackSessions" AS session
                     JOIN "StoredFiles" AS file ON file."Id" = session."StoredFileId"
@@ -650,15 +744,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     AND session."ProfileId" = @ProfileId
                     AND session."EndedAt" IS NULL;
                 """;
-            sql.Parameters.Add(new PlaybackSessionLookupData(Parameters.PlaybackSessionId, Auth.ProfileId!.Value));
-            var stream = await Context.ReadSql.ReadRequiredAsync<PlaybackStreamData>(sql, CancellationToken);
-            var mount = await Context.ReadStorageMountAsync(stream.StorageMountId, CancellationToken);
-            await Context.EndReadAsync(CancellationToken);
+            sql.Parameters.Add(new PlaybackSessionLookupData(playbackSessionId, profileId));
+            return context.ReadSql.ReadRequiredAsync<PlaybackSessionFileData>(sql, ct);
+        }
 
-            // The HTTP adapter streams it with ranges.
-            var files = _storage.Open(mount);
-            var content = await files.OpenReadAsync(StoragePath.Combine(stream.RootRelativePath, stream.RelativePath), CancellationToken);
-            return new PlaybackStreamV1(content, LibraryFileTypes.GetStream(stream.RelativePath).ContentType);
+        // Ends the caller's read before the storage is touched. The HTTP adapter streams the file with ranges.
+        public static async Task<(Stream Content, string ContentType)> OpenAsync(LogicContext context, StorageAccess storage, PlaybackSessionFileData file, CancellationToken ct)
+        {
+            var mount = await context.ReadStorageMountAsync(file.StorageMountId, ct);
+            await context.EndReadAsync(ct);
+            var content = await storage.Open(mount).OpenReadAsync(StoragePath.Combine(file.RootRelativePath, file.RelativePath), ct);
+            return (content, LibraryFileTypes.GetStream(file.RelativePath).ContentType);
         }
     }
 
@@ -703,6 +799,49 @@ namespace Jularr.Backend.Service.User.Playback.V1
         {
             var path = await _transcodes.GetSegmentAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Parameters.Index, CancellationToken);
             return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp2t");
+        }
+    }
+
+    // The init segment of copied video; the playlist names it.
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/init.mp4")]
+    public sealed class ReadPlaybackInitV1 : UserService<PlaybackSessionParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackInitV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSessionParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSessionParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetInitAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/segments/{index:int}.m4s")]
+    public sealed class ReadPlaybackFragmentV1 : UserService<PlaybackSegmentParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackFragmentV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSegmentParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSegmentParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetFragmentAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Parameters.Index, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
         }
     }
 

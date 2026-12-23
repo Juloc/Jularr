@@ -99,13 +99,45 @@ class PlayerRulesTest {
         assertEquals(20_000L, taps.add(1, 500))
         assertEquals(10_000L, taps.add(1, 2_000))
         assertFalse(taps.continues(-1, 2_100))
-        assertEquals(1f, Gestures.level(0.5f, -1_000f, 400f), 0f)
-        assertEquals(0.5f, Gestures.level(0.5f, 0f, 400f), 0f)
         assertEquals(160_000L, Gestures.seekTarget(100_000, 400f, 800f, 1_000_000))
         assertEquals(0L, Gestures.seekTarget(10_000, -800f, 800f, 1_000_000))
         assertTrue(Gestures.fillAfterPinch(1.3f, false))
         assertFalse(Gestures.fillAfterPinch(1.02f, false))
         assertTrue(Gestures.inEdge(5f, 200f, 800f, 400f, 30f, 20f))
+    }
+
+    @Test
+    fun oneSwipeCoversTheWholeLevel() {
+        assertEquals(180f, Gestures.levelTravel(400f, 0f), 0.01f)
+        assertEquals(315f, Gestures.levelTravel(100f, 315f), 0f)
+        assertEquals(1f, Gestures.levelMove(0f, -180f, 180f), 0f)
+        assertEquals(0.5f, Gestures.levelMove(0.5f, 0f, 180f), 0f)
+        assertEquals(0f, Gestures.levelMove(0.5f, 1_000f, 180f), 0f)
+        assertEquals(0.5f, Gestures.levelMove(1f, 90f, 180f), 0.001f)
+    }
+
+    @Test
+    fun pullingPastTheBottomIsAutomatic() {
+        val floor = -Gestures.AUTOMATIC_SHARE
+        var place = Gestures.levelMove(0.1f, 10f, 100f, floor)
+        assertEquals(0f, Gestures.brightnessLevel(place)!!, 0.001f)
+        place = Gestures.levelMove(place, 11f, 100f, floor)
+        assertEquals(0f, Gestures.brightnessLevel(place)!!, 0f)
+        place = Gestures.levelMove(place, 500f, 100f, floor)
+        assertNull(Gestures.brightnessLevel(place))
+        // Pulling up leaves it at once, at nothing, and goes on from there.
+        place = Gestures.levelMove(place, -2f, 100f, floor)
+        assertEquals(0f, Gestures.brightnessLevel(place)!!, 0f)
+        place = Gestures.levelMove(place, -30f, 100f, floor)
+        assertEquals(0.2f, Gestures.brightnessLevel(place)!!, 0.001f)
+    }
+
+    @Test
+    fun theShownBrightnessFollowsTheEye() {
+        assertEquals(0.2176f, Gestures.windowBrightness(0.5f), 0.001f)
+        assertEquals(0.5f, Gestures.brightnessSeen(Gestures.windowBrightness(0.5f)), 0.001f)
+        assertEquals(1f, Gestures.windowBrightness(1f), 0f)
+        assertEquals(0f, Gestures.brightnessSeen(0f), 0f)
     }
 
     @Test

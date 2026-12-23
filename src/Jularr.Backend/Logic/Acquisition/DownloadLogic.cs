@@ -32,11 +32,22 @@ namespace Jularr.Backend.Logic.Acquisition
                 $$"""
                 SELECT
                     wanted."Id" AS "WantedItemId",
+                    wanted."IsAudiobook",
                     work."Id" AS "WorkId",
                     work."MediaTypeId",
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
                     work."ReleaseYear"::integer AS "ReleaseYear",
+                    (
+                        SELECT
+                            count(*)::integer
+                        FROM
+                            "WorkUnits" AS song
+                        WHERE
+                            song."WorkId" = work."Id"
+                            AND song."WorkUnitTypeId" = 5
+                            AND song."Number" <= 1000
+                    ) AS "TrackCount",
                     ARRAY(
                         SELECT DISTINCT
                             title."Title"
@@ -79,7 +90,7 @@ namespace Jularr.Backend.Logic.Acquisition
                             JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                         WHERE
                             asset."WorkId" = work."Id"
-                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                             AND (
                                 wanted."GamePlatformId" IS NULL
                                 OR EXISTS (
@@ -109,7 +120,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
                                     asset."WorkUnitId" = unit."Id"
-                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                    AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                             )
                     ) AS "HasMedia",
                     EXISTS (
@@ -131,6 +142,17 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             identity."WorkId" = work."Id"
                     ) AS "ExternalIdentities",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkExternalIdentities" AS episode
+                        WHERE
+                            episode."WorkId" = work."Id"
+                            AND episode."Namespace" = 'musicbrainz'
+                    ) AS "IsAudioPlayEpisode",
+                    (SELECT franchise."Name" FROM "Franchises" AS franchise WHERE franchise."Id" = work."FranchiseId") AS "SeriesName",
+                    work."FranchisePosition" AS "SeriesPosition",
                     ARRAY(
                         SELECT DISTINCT
                             coalesce(request."ContentLanguage", locale."Locale")
@@ -164,7 +186,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             evidence."WorkId" = work."Id"
                             AND evidence."QualityKey" IS NOT NULL
-                            AND NOT (work."MediaTypeId" = 3 AND EXISTS (SELECT 1 FROM "MediaAssets" AS heard WHERE heard."Id" = installed."MediaAssetId" AND heard."MediaAssetTypeId" = 2))
+                            AND (work."MediaTypeId" <> 3 OR EXISTS (SELECT 1 FROM "MediaAssets" AS heard WHERE heard."Id" = installed."MediaAssetId" AND heard."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                     ), '[]')::text AS "InstalledFiles",
                     ARRAY(
                         SELECT DISTINCT
@@ -231,7 +253,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
-                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
+                            AND coalesce(edition."EditionFormatId" IN (3, 5), FALSE) = wanted."IsAudiobook"
                             AND edition."IsMonitored"
                     ) AS "MonitoredEditionLanguages",
                     ARRAY(
@@ -242,7 +264,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             edition."WorkId" = work."Id"
                             AND edition."LanguageCode" IS NOT NULL
-                            AND edition."EditionFormatId" IS DISTINCT FROM 3 AND edition."EditionFormatId" IS DISTINCT FROM 5
+                            AND coalesce(edition."EditionFormatId" IN (3, 5), FALSE) = wanted."IsAudiobook"
                             AND NOT edition."IsMonitored"
                     ) AS "UnmonitoredEditionLanguages",
                     work."OriginalLanguage",
@@ -398,7 +420,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                 "MediaAssets" AS asset
                             WHERE
                                 asset."WorkId" = work."Id"
-                                AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                                 AND EXISTS (
                                     SELECT
                                         1
@@ -485,7 +507,7 @@ namespace Jularr.Backend.Logic.Acquisition
                                     WHERE
                                         asset."WorkId" = unit."WorkId"
                                         AND asset."WorkUnitId" = unit."Id"
-                                        AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                        AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                                         AND EXISTS (
                                             SELECT
                                                 1
@@ -818,7 +840,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             coverage."WorkId" = unit."WorkId"
                             AND coverage."WorkUnitId" = unit."Id"
-                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
                             AND EXISTS (
                                 SELECT
                                     1
@@ -986,6 +1008,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             track."WorkId" = work."Id"
                             AND track."WorkUnitTypeId" = 5
+                            AND track."Number" <= 1000
                     ) AS "TrackCount",
                     platform."Id" AS "GamePlatformId",
                     platform."Name" AS "PlatformName",
@@ -1944,42 +1967,57 @@ namespace Jularr.Backend.Logic.Acquisition
                     "AcquisitionRequestStatusTypeId" = 6,
                     "UpdatedAt" = now(),
                     "Version" = request."Version" + 1
-                FROM
-                    "RequestTargets" AS target
-                    JOIN "WantedItems" AS wanted ON wanted."Id" = target."WantedItemId"
-                    JOIN "Works" AS work ON work."Id" = wanted."WorkId"
                 WHERE
-                    target."WantedItemId" = @WantedItemId
-                    AND request."Id" = target."AcquisitionRequestId"
-                    AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 5
-                    AND EXISTS (
+                    request."Id" IN (
                         SELECT
-                            1
+                            asked."AcquisitionRequestId"
                         FROM
-                            "MediaAssets" AS asset
-                            JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
+                            "RequestTargets" AS asked
                         WHERE
-                            asset."WorkId" = work."Id"
-                            AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                            asked."WantedItemId" = @WantedItemId
                     )
+                    AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 5
+                    -- A request for e-book and audiobook waits for both.
                     AND NOT EXISTS (
                         SELECT
                             1
                         FROM
-                            "WorkUnits" AS unit
+                            "RequestTargets" AS target
+                            JOIN "WantedItems" AS wanted ON wanted."Id" = target."WantedItemId"
+                            JOIN "Works" AS work ON work."Id" = wanted."WorkId"
                         WHERE
-                            unit."WorkId" = work."Id"
-                            AND unit."IsMonitored" AND (unit."WorkUnitTypeId" = 2 OR unit."WorkUnitTypeId" = 3 AND work."MediaSubtypeId" = 2)
-                            AND (unit."ReleasedOn" <= current_date OR unit."WorkUnitTypeId" = 3 AND unit."ReleasedOn" IS NULL)
-                            AND NOT EXISTS (
+                            target."AcquisitionRequestId" = request."Id"
+                            AND NOT (
+                            EXISTS (
                                 SELECT
                                     1
                                 FROM
                                     "MediaAssets" AS asset
                                     JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
                                 WHERE
-                                    asset."WorkUnitId" = unit."Id"
-                                    AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
+                                    asset."WorkId" = work."Id"
+                                    AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
+                            )
+                            AND NOT EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    "WorkUnits" AS unit
+                                WHERE
+                                    unit."WorkId" = work."Id"
+                                    AND unit."IsMonitored" AND (unit."WorkUnitTypeId" = 2 OR unit."WorkUnitTypeId" = 3 AND work."MediaSubtypeId" = 2)
+                                    AND (unit."ReleasedOn" <= current_date OR unit."WorkUnitTypeId" = 3 AND unit."ReleasedOn" IS NULL)
+                                    AND NOT EXISTS (
+                                        SELECT
+                                            1
+                                        FROM
+                                            "MediaAssets" AS asset
+                                            JOIN "StoredFiles" AS available ON available."MediaAssetId" = asset."Id" AND available."MissingSince" IS NULL
+                                        WHERE
+                                            asset."WorkUnitId" = unit."Id"
+                                            AND (work."MediaTypeId" <> 3 OR (asset."MediaAssetTypeId" = 2) = wanted."IsAudiobook")
+                                    )
+                            )
                             )
                     );
                 """;

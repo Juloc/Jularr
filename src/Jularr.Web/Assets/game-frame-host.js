@@ -99,6 +99,8 @@ export function createGameFrame(container, handlers = {}) {
         setFastForward: on => post("fast-forward", { on }),
         /** Presses a button of the first player (EmulatorJS numbers). */
         buttonDown: button => post("button-down", { button }),
+        /** Binds the first player's buttons: { keyboard: { button: keyCode }, gamepad: { button: input } }. */
+        setControls: controls => post("controls", controls),
         /** Lifts a button. */
         buttonUp: button => post("button-up", { button }),
         /** Ends the game: waits for the last save memory, then removes the frame. */

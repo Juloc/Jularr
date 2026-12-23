@@ -8,6 +8,8 @@ using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Listening.V1;
 using Jularr.Integrations.Data.Common;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Data.Nas;
@@ -18,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace Jularr.Backend.Service.System.Operation.V1
 {
     // Makes the audio files of a book library the audiobooks of their books (docs/plans/audiobooks.md). I/O and catalog questions stay outside transactions.
-    internal sealed class AudiobookIdentification(BookWorkMatching books, ILogger<AudiobookIdentification> logger)
+    internal sealed class AudiobookIdentification(BookWorkMatching books, CoverStore covers, ILogger<AudiobookIdentification> logger)
     {
         private const int MaximumFolderFiles = 1000;
 
@@ -71,6 +73,35 @@ namespace Jularr.Backend.Service.System.Operation.V1
             return search.Deferred && search.Answered;
         }
 
+        // A book without an e-book and without a poster shows the audiobook's cover: the picture in its first file, else the one beside it. Asked for after the scan has placed the
+        // e-books.
+        public async Task KeepPostersAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
+        {
+            var targets = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAudiobookPosterTargetsAsync(libraryRootId, token), ct);
+            foreach (var target in targets)
+            {
+                try
+                {
+                    var path = StoragePath.Combine(directory, target.RelativePath);
+                    (byte[] Bytes, string ContentType)? cover;
+                    await using (var file = await storage.OpenReadAsync(path, ct))
+                    await using (var limited = new ReadBudgetStream(file, CoverClient.MaximumBytes + 4 * 1024 * 1024))
+                    {
+                        cover = await Task.Run(() => AudioTagReader.ReadCover(StoragePath.Name(path), limited), ct);
+                    }
+
+                    cover ??= await BesidePictures.ReadAsync(storage, await BesidePictures.FindAsync(storage, directory, target.RelativePath, ct), ct);
+
+                    // Without a picture the empty answer is remembered for a week.
+                    await covers.StoreFileAsync(context, target.WorkId, cover?.Bytes ?? [], cover?.ContentType ?? "", ct);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NasMountException or InvalidDataException)
+                {
+                    logger.LogWarning(exception, "Library scan {LibraryRootId}: the cover of {Example} could not be kept", libraryRootId, target.RelativePath);
+                }
+            }
+        }
+
         // Returns why recordings of this folder found no book.
         private async Task<IReadOnlyCollection<string>> IdentifyFolderAsync(LogicContext context, AudiobookScanFileData[] folder, Search search, StorageFiles storage, string directory,
             CancellationToken ct)
@@ -100,7 +131,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     reasons.Add(why!);
                     if (isNew && !search.IsOpen)
                     {
-                        await context.ExecuteBatchAsync((ctx, token) => MarkCheckedAsync(ctx, new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
+                        await context.ExecuteBatchAsync((ctx, token) => ctx.MarkTagsCheckedAsync(new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
                     }
 
                     continue;
@@ -108,13 +139,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
                 // A volume a person chose stays.
                 var volume = files.FirstOrDefault(file => file.IsProtected && file.VolumeNumber is not null)?.VolumeNumber ?? book.VolumeNumber;
-                var narrators = book.FirstPartNarrators.Select(narrator => narrator.Name).ToArray();
-                var data = new AudiobookData(workId.Value, volume, book.IsAudioPlay ? EditionFormat.AudioPlay : EditionFormat.Audiobook, book.LanguageCode,
-                    book.IsAudioPlay ? book.Publisher : narrators.Length == 0 ? null : string.Join(", ", narrators), null, book.Publisher,
-                    book.Year is >= 1400 ? book.Year : null,
-                    [.. book.Narrators.Select(narrator => new AudiobookNarratorData(narrator.Name, narrator.Credit))],
-                    [.. book.Parts.Select(part => new AudiobookPartData(part.StoredFileId, part.PartNumber, part.PartTitle))]);
-                await context.ExecuteBatchAsync((ctx, token) => ctx.SaveAudiobookAsync(data, token), ct);
+                var data = AudiobookLogic.DataOf(book, workId.Value, volume);
+                var handSet = files.FirstOrDefault(file => file.IsProtected && file.EditionFormatId is EditionFormat.Audiobook or EditionFormat.AudioPlay)?.Id;
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                    await ctx.SaveAudiobookAsync(handSet is { } fileId ? await ctx.KeepHandSetAsync(data, fileId, token) : data, token), ct);
             }
 
             return reasons;
@@ -262,23 +290,6 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 """;
             sql.Parameters.Add(data);
             return ctx.ReadSql.ReadListAsync<AudiobookScanFileData>(sql, ct);
-        }
-
-        private static Task<int> MarkCheckedAsync(LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
-        {
-            var sql = new SqlStatement();
-            sql.Statement =
-                """
-                UPDATE
-                    "StoredFiles"
-                SET
-                    "TagsCheckedAt" = now()
-                WHERE
-                    "Id" = ANY(@Ids)
-                    AND "TagsCheckedAt" IS NULL;
-                """;
-            sql.Parameters.Add(data);
-            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         private static Task<IReadOnlyList<WorkIdData>> ReadIdentifiedWorksAsync(LogicContext ctx, AudiobookIdentityData data, CancellationToken ct)

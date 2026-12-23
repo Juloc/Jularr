@@ -34,8 +34,12 @@ BOOT_METHODS = ("SetupTests.Razor_FirstOwner_ValidatesRollsBackAndSignsIn",
 REAL_TOOLS = ("CoverTests.Cover_WithFfmpegAndCjxl_KeepsOnlyJxlWidths_AndAnswersOtherBrowsersWithWebPOrJpeg",
               "CoverTests.JxlEncoder_WithCjxl_WritesAJxlFile",
               "MediaMarkerTests.Scan_ReadsChaptersAndSidecar_FromARealFile",
+              "HlsFragmentTests.HlsPieces_RealFfmpeg_KeyframeTimesAndDecodeTimesAgree",
+              "HlsFragmentTests.HlsFragmented_RealFfmpeg_PlayedThroughAndAfterASeek_GiveTheSameSegments",
               "PlaybackTests.Fonts_OfAMatroskaFile_AreTakenOutOnceAndServedOneByOne",
               "PlaybackTests.Hls_RealFfmpeg_TranscodesSeeksAndStaysWithinBudget",
+              "SubtitleDeliveryTests.Pictures_OfAPgsTrack_ArriveAsMatroskaWithTheirTiming",
+              "SubtitleDeliveryTests.Windows_AnswerAtOnceWithTheFilmsOwnTimes_AndSayWhereTheyEnd",
               "SmbStorageTests.Inputs_DirectShare_RealFfmpegTranscodesAndSeeksHls",
               "SmbStorageTests.Inputs_StallingLoopbackRead_EndsFfmpegWithinItsReadTimeout")
 # Too slow for a PR: the Backend Full shards run them once, the PR shards leave them out (--pr-exclude).

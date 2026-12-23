@@ -19,10 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.core.app.grid.GridState
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.grid.CardActions
 import de.juloc.jularr.phone.grid.TitleGridView
 import de.juloc.jularr.phone.grid.cardSubtitle
+import de.juloc.jularr.phone.ui.CoverLook
 import de.juloc.jularr.phone.ui.CoverRow
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.ListRow
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
@@ -35,10 +38,17 @@ internal fun PopularGrid(
     grid: GridState,
     scroll: LazyGridState,
     onlyOwn: Boolean,
+    filtered: Boolean,
     actions: CardActions,
     onMore: () -> Unit,
 ) {
-    val heading = phoneString(if (onlyOwn) R.string.mobile_search_own else R.string.mobile_search_popular)
+    val heading = phoneString(
+        when {
+            onlyOwn -> R.string.mobile_search_own
+            filtered -> R.string.mobile_search_hits
+            else -> R.string.mobile_search_popular
+        },
+    )
     TitleGridView(grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions, header = {
         item(span = { GridItemSpan(maxLineSpan) }, key = "heading") {
             Text(heading, fontSize = 17.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
@@ -56,6 +66,7 @@ internal fun ResultList(grid: GridState, scroll: LazyListState, actions: CardAct
         }
     }
     LaunchedEffect(nearEnd, grid.cards.size) { if (nearEnd && grid.cards.isNotEmpty()) onMore() }
+    SeeCovers(remember(grid.cards) { grid.cards.map { it.fact } })
     LazyColumn(Modifier.fillMaxSize(), scroll) {
         items(grid.cards, key = { it.key }) { card ->
             val subtitle = cardSubtitle(card)
@@ -63,6 +74,7 @@ internal fun ResultList(grid: GridState, scroll: LazyListState, actions: CardAct
                 card.title, subtitle, card.imageUrl, card.mark,
                 onPlay = { actions.play(card) }, onDetails = { actions.details(card) },
                 onMenu = { actions.menu(card, subtitle) }, playsOnTap = card.inLibrary,
+                look = CoverLook(card.workId, TagPlace.BOTH, units = card.units),
             )
         }
     }

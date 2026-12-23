@@ -1,9 +1,7 @@
 package de.juloc.jularr.tv
 
 import android.net.Uri
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
+import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
 import java.io.File
 import androidx.annotation.OptIn
@@ -41,6 +39,7 @@ import de.juloc.jularr.core.api.tvlegacy.HttpTvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.tvlegacy.TvV1LegacyFeaturesClient
 import de.juloc.jularr.core.api.tvlegacy.TvV1PlaybackAssetInfo
 import de.juloc.jularr.core.api.playbackextras.HttpTvV1PlaybackExtrasClient
+import de.juloc.jularr.core.api.playbackextras.HttpTvV1SubtitleClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackExtrasClient
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackChapter
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackMarker
@@ -52,26 +51,25 @@ import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
 import de.juloc.jularr.tv.player.PanelData
 import de.juloc.jularr.tv.player.PlayerFormat
 import de.juloc.jularr.tv.player.PlayerHost
+import de.juloc.jularr.tv.player.PlayerLogic
 import de.juloc.jularr.tv.player.PlayerMedia
 import de.juloc.jularr.tv.player.PlayerScreen
 import de.juloc.jularr.tv.player.PlayerSync
 import de.juloc.jularr.tv.player.PlayerThumbnails
 import de.juloc.jularr.tv.player.RowAction
-import de.juloc.jularr.tv.player.SUBTITLE_ID
 import java.net.URLEncoder
 import java.math.BigDecimal
 import java.math.RoundingMode
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.core.player.JularrPlaybackMetadata
+import de.juloc.jularr.tv.subtitles.TvSubtitles
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Runs [PlayerScreen] on a server session: the server decides DirectPlay, Remux or HLS Transcode and owns the progress.
@@ -117,6 +115,17 @@ internal fun TvV1PlaybackHost(
     var retry by remember(mediaAssetId) { mutableStateOf(0) }
     var finishing by remember(mediaAssetId) { mutableStateOf(false) }
     var convertedOnce by remember(mediaAssetId) { mutableStateOf(false) }
+    /** The running session asked for surround sound. */
+    var surround by remember(mediaAssetId) { mutableStateOf(false) }
+    var playbackPreferences by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackPreferences?>(null) }
+    var chosenSpeed by remember(mediaAssetId) { mutableStateOf<Float?>(null) }
+    val wantedSpeed = chosenSpeed ?: playbackPreferences?.speed?.toFloat()
+    val otherSpeed = PlayerLogic.offeredSpeed(wantedSpeed ?: 1f, SPEEDS) != 1f
+    /** Whether the running session was asked for a speed other than 1x, and whether the speed changes what is asked. */
+    var sessionOtherSpeed by remember(mediaAssetId) { mutableStateOf(false) }
+    var speedMatters by remember(mediaAssetId) { mutableStateOf(false) }
+    /** The session whose stream the player has open. */
+    var openedSession by remember(mediaAssetId) { mutableStateOf<String?>(null) }
     var positionMs by remember(mediaAssetId) { mutableStateOf(0L) }
     var durationMs by remember(mediaAssetId) { mutableStateOf<Long?>(null) }
     var companionVisible by remember(mediaAssetId) { mutableStateOf(false) }
@@ -126,7 +135,6 @@ internal fun TvV1PlaybackHost(
     var companionError by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
     var markers by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackMarker>>(emptyList()) }
     var chapters by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackChapter>>(emptyList()) }
-    var playbackPreferences by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackPreferences?>(null) }
     var thumbnails by remember(mediaAssetId) { mutableStateOf<PlayerThumbnails?>(null) }
     var nextThumbnails by remember(mediaAssetId) { mutableStateOf<PlayerThumbnails?>(null) }
     var currentAsset by remember(mediaAssetId) { mutableStateOf<TvV1PlaybackAssetInfo?>(null) }
@@ -142,24 +150,19 @@ internal fun TvV1PlaybackHost(
     var availableTracks by remember(mediaAssetId) { mutableStateOf<List<TvV1PlaybackTrack>>(emptyList()) }
     var selectedAudioKey by remember(mediaAssetId) { mutableStateOf<String?>(null) }
     var audioStreamIndex by remember(mediaAssetId) { mutableStateOf<Int?>(null) }
-    var selectedSubtitleKey by remember(mediaAssetId) { mutableStateOf<String?>(null) }
-    var selectedSubtitleConfig by remember(mediaAssetId) {
-        mutableStateOf<MediaItem.SubtitleConfiguration?>(null)
-    }
-    var subtitleJob by remember(mediaAssetId) { mutableStateOf<Job?>(null) }
-    // Done once the tracks and the profile's subtitle are there, or will not come.
-    val firstSubtitle = remember(mediaAssetId) { CompletableDeferred<Unit>() }
-    // Keep sidecars until the Media3 player is disposed, even across autoplay-next.
-    val subtitleFiles = remember(player) { mutableListOf<File>() }
-
     DisposableEffect(player) {
         onDispose {
             player.player.stop()
             player.close()
-            subtitleFiles.forEach { it.delete() }
-            subtitleFiles.clear()
         }
     }
+
+    // Keyed by the video: tracks, timing and the chosen second subtitle belong to it.
+    val subtitles = remember(mediaAssetId) {
+        TvSubtitles(context.applicationContext, player, mediaAssetId, extras, HttpTvV1SubtitleClient(origin, tokenStore), onUnauthorized)
+    }
+    // Declared after the player's, so it is taken down before the player is.
+    DisposableEffect(subtitles) { onDispose { subtitles.close() } }
 
     // Outlives the screen, so leaving never waits for the server.
     fun saveInBackground(session: String, position: Long, duration: Long?, isEnded: Boolean, isCompleted: Boolean) =
@@ -226,10 +229,15 @@ internal fun TvV1PlaybackHost(
             // The same video may just have been left: its position must be on the server before it is read.
             TvPlaybackSaves.await(mediaAssetId)
             // The codec list and the failed files take a while on a slow TV.
-            val capabilities = withContext(Dispatchers.IO) {
+            val (decodable, output) = withContext(Dispatchers.IO) {
                 TvV1PlaybackFallback.load(failedCodecFiles, appVersion)
-                TvV1PlaybackCapabilities.read()
+                TvV1PlaybackCapabilities.read() to TvV1PlaybackCapabilities.readOutput(context)
             }
+            val stereoOnly = TvV1PlaybackFallback.stereoOnly(mediaAssetId)
+            sessionOtherSpeed = otherSpeed
+            speedMatters = !stereoOnly && output.passthrough.isNotEmpty()
+            val capabilities = TvV1PlaybackCapabilities.claim(decodable, output, stereoOnly, sessionOtherSpeed)
+            surround = capabilities.maxAudioChannels != null || capabilities.audioCodecs.any { it in output.passthrough }
             val current = retryWhileStorageWaking(
                 start = {
                     api.start(
@@ -247,9 +255,6 @@ internal fun TvV1PlaybackHost(
             val credential = checkNotNull(tokenStore.current) { "The device token is no longer valid." }
             val uri = Uri.parse(current.streamUrl)
             check(uri.scheme == "http" || uri.scheme == "https")
-            // A moment for the profile's subtitle, so the stream is not opened a second time for it. It waits before the plan
-            // is set: with a plan, a subtitle that arrives opens the stream itself.
-            if (!started) withTimeoutOrNull(1_000L) { firstSubtitle.await() }
             // Every playback session has its own invitation and command revision.
             // A retry or audio-track change must not reuse a remote from the old session.
             companionEnabled = false
@@ -269,8 +274,8 @@ internal fun TvV1PlaybackHost(
                 playWhenReady = onScreen() && (restartAt?.second ?: true),
                 requestHeaders = mapOf("Authorization" to "Bearer $credential"),
                 metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
-                subtitleConfigurations = selectedSubtitleConfig?.let(::listOf).orEmpty(),
             )
+            openedSession = current.playbackSessionId
             restartAt = null
             started = true
         } catch (cancellation: CancellationException) {
@@ -294,6 +299,11 @@ internal fun TvV1PlaybackHost(
         } finally {
             loading = false
         }
+    }
+
+    // Passed-through sound plays at 1x only: another speed needs a session with decoded sound, and 1x brings it back.
+    LaunchedEffect(otherSpeed, plan?.playbackSessionId) {
+        if (plan != null && speedMatters && otherSpeed != sessionOtherSpeed) retry += 1
     }
 
     // A held key changes the sync many times; the session is replaced once it rests.
@@ -602,54 +612,6 @@ internal fun TvV1PlaybackHost(
         return true
     }
 
-    fun selectSubtitleTrack(key: String?): Boolean {
-        if (finishing) return false
-        val track = key?.let { requested ->
-            availableTracks.firstOrNull {
-                it.key == requested && it.isSubtitle && it.isSupported
-            } ?: return false
-        }
-        // The newest choice counts, however slowly the one before arrives.
-        subtitleJob?.cancel()
-        subtitleJob = scope.launch {
-            try {
-                val configuration = if (track == null) null else {
-                    val vtt = extras.subtitleVtt(mediaAssetId, track.key)
-                    val file = File.createTempFile("jularr-tv-sub-$mediaAssetId-", ".vtt", context.cacheDir)
-                    subtitleFiles.add(file)
-                    withContext(Dispatchers.IO) { file.writeText(vtt, Charsets.UTF_8) }
-                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(file))
-                        .setMimeType(MimeTypes.TEXT_VTT)
-                        .setId(SUBTITLE_ID)
-                        .setLanguage(track.language)
-                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                        .build()
-                }
-                selectedSubtitleConfig = configuration
-                selectedSubtitleKey = key
-                val current = plan ?: return@launch
-                val position = player.player.currentPosition.coerceAtLeast(0L)
-                val wasPlaying = player.player.playWhenReady
-                val credential = tokenStore.current ?: return@launch
-                player.open(
-                    uri = Uri.parse(current.streamUrl),
-                    startPositionMs = position,
-                    playWhenReady = wasPlaying,
-                    requestHeaders = mapOf("Authorization" to "Bearer $credential"),
-                    metadata = JularrPlaybackMetadata(mediaAssetId.toString(), shownTitle),
-                    subtitleConfigurations = configuration?.let(::listOf).orEmpty(),
-                )
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Exception) {
-                if (failure is AppApiException && failure.statusCode == 401) onUnauthorized()
-                // The film goes on; the panel shows what still runs, and nothing when none does.
-                else if (selectedSubtitleConfig == null) selectedSubtitleKey = null
-            }
-        }
-        return true
-    }
-
     // Optional extra endpoints are independent and load side by side. Missing metadata never prevents video playback.
     LaunchedEffect(mediaAssetId, extras) {
         suspend fun loadedOrUnauthorized(block: suspend () -> Unit) {
@@ -673,14 +635,10 @@ internal fun TvV1PlaybackHost(
                 availableTracks = fetched
                 if (selectedAudioKey == null) selectedAudioKey =
                     fetched.firstOrNull { it.isAudio && it.isSelected }?.key
-                if (selectedSubtitleKey == null) selectedSubtitleKey =
-                    fetched.firstOrNull { it.isSubtitle && it.isSelected }?.key
+                // Asked before the video is open, they would come for its beginning, not for where it goes on.
+                snapshotFlow { started }.first { it }
+                subtitles.start(fetched)
             }
-            // The server's choice from the profile is shown from the start, as the panel says it is.
-            val key = selectedSubtitleKey
-            if (key != null && selectedSubtitleConfig == null && !selectSubtitleTrack(key)) selectedSubtitleKey = null
-            subtitleJob?.join()
-            firstSubtitle.complete(Unit)
         }
         launch {
             loadedOrUnauthorized {
@@ -692,7 +650,6 @@ internal fun TvV1PlaybackHost(
     fun completePlayback(completed: Boolean, navigateTo: TvV1PlaybackAssetInfo? = null) {
         if (finishing) return
         finishing = true
-        subtitleJob?.cancel()
         val current = plan
         val finalPosition = player.player.currentPosition.coerceAtLeast(0L)
         val finalDuration = player.player.duration.takeIf { it > 0 } ?: durationMs
@@ -751,9 +708,20 @@ internal fun TvV1PlaybackHost(
             savePosition(positionMs, durationMs)
         }
 
+        override fun soundUnplayable() {
+            // Nothing on this TV takes the sound and no error comes: the film would run silent.
+            if (!surround) return
+            surround = false
+            TvV1PlaybackFallback.rememberStereo(mediaAssetId)
+            retry += 1
+        }
+
         override fun failed(failure: TvPlaybackFailure) {
-            val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce)
-            if (next is TvPlaybackFallback.RetryWithout) {
+            val next = TvV1PlaybackFallback.decide(failure, alreadyRetried = convertedOnce, surround = surround)
+            if (next == TvPlaybackFallback.RetryStereo) {
+                TvV1PlaybackFallback.rememberStereo(mediaAssetId)
+                retry += 1
+            } else if (next is TvPlaybackFallback.RetryWithout) {
                 // The server converts what this TV cannot decode; the new session resumes at the same second.
                 TvV1PlaybackFallback.remember(failedCodecFiles, appVersion, next, mediaAssetId)
                 convertedOnce = true
@@ -768,14 +736,15 @@ internal fun TvV1PlaybackHost(
             }
         }
 
-        override fun speedChanged() {
-            val speed = BigDecimal.valueOf(player.player.playbackParameters.speed.toDouble()).setScale(2, RoundingMode.HALF_UP)
+        override fun speedChosen(speed: Float) {
+            chosenSpeed = speed
+            val chosen = BigDecimal.valueOf(speed.toDouble()).setScale(2, RoundingMode.HALF_UP)
             // Without the preferences nobody knows what the viewer chose, so nothing is written over it.
             val known = playbackPreferences ?: return
-            if (known.speed.compareTo(speed) == 0) return
+            if (known.speed.compareTo(chosen) == 0) return
             scope.launch {
                 try {
-                    if (extras.saveSpeed(speed)) playbackPreferences = playbackPreferences?.copy(speed = speed)
+                    if (extras.saveSpeed(chosen)) playbackPreferences = playbackPreferences?.copy(speed = chosen)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: AppApiException) {
@@ -787,9 +756,9 @@ internal fun TvV1PlaybackHost(
         }
 
         override fun activate(action: RowAction, positionMs: Long) {
+            if (!finishing && subtitles.activate(action, positionMs)) return
             when (action) {
                 is RowAction.Audio -> selectAudioTrack(action.key)
-                is RowAction.Subtitle -> selectSubtitleTrack(action.key)
                 is RowAction.Tempo -> sync.choose(sync.shown.copy(tempo = action.tempo))
                 RowAction.MarkPoint -> sync.mark(positionMs)
                 RowAction.ApplyPoints -> sync.match(positionMs)
@@ -820,6 +789,7 @@ internal fun TvV1PlaybackHost(
         }
 
         override fun adjust(action: RowAction, direction: Int, repeat: Int) {
+            if (subtitles.adjust(action, direction, repeat)) return
             when (action) {
                 RowAction.Offset -> sync.shiftBy(direction, repeat)
                 RowAction.CustomTempo -> sync.tempoBy(direction)
@@ -870,6 +840,7 @@ internal fun TvV1PlaybackHost(
                     episode = { number -> episodeText.replace(NUMBER, number) },
                 )
             }
+            val wanted = playbackPreferences?.let { TvLanguages.of(it.audioLanguage, it.subtitleLanguage, it.profileLanguage) }
             PlayerScreen(
                 player = player,
                 media = PlayerMedia(
@@ -883,11 +854,15 @@ internal fun TvV1PlaybackHost(
                     hasNext = nextAsset != null,
                     nextLine = nextAsset?.let { next -> season(next).ifEmpty { tvV1PlaybackAssetTitle(next) } }.orEmpty(),
                     nextThumbnails = nextThumbnails,
+                    mediaAssetId = mediaAssetId,
+                    workId = currentAsset?.workId,
                 ),
                 panelData = PanelData(
                     tracks = availableTracks,
                     selectedAudio = selectedAudioKey,
-                    selectedSubtitle = selectedSubtitleKey,
+                    wantedAudio = wanted?.audio,
+                    wantedSubtitle = wanted?.subtitle,
+                    subtitles = subtitles.panelData(),
                     sync = sync.shown,
                     remember = sync.remember,
                     firstPoint = sync.firstPoint,
@@ -897,10 +872,11 @@ internal fun TvV1PlaybackHost(
                     creditsMode = playbackPreferences?.outroSkipModeTypeId ?: TvV1SkipModes.BUTTON,
                     autoplayNext = playbackPreferences?.autoplayNext == true,
                 ),
-                subtitlesOn = selectedSubtitleConfig != null,
+                subtitles = subtitles,
                 restarting = loading || plan == null,
-                speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f),
-                defaultSpeed = playbackPreferences?.speed?.toFloat(),
+                speeds = SPEEDS,
+                defaultSpeed = wantedSpeed,
+                session = openedSession,
                 host = host,
                 companionVisible = companionVisible,
                 onCloseCompanion = { companionVisible = false },
@@ -932,6 +908,8 @@ private suspend fun forgetSync(api: TvPlaybackV1Client, mediaAssetId: Long) {
         // A server without remembered sync has nothing to forget.
     }
 }
+
+private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 
 /** Stands for the number in the season and episode texts until the asset's is put in. */
 private const val NUMBER = "\u0000"

@@ -3,14 +3,19 @@ using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Admin.Media.V1;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Service.Admin.Media.V1;
+using Jularr.Backend.Service.User.Discover.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Logic.Media;
+using Jularr.Integrations.Logic.MusicBrainz;
 using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Backend.Service.User.Music.V1
@@ -50,6 +55,30 @@ namespace Jularr.Backend.Service.User.Music.V1
             COALESCE(
                 (SELECT cover."LocalUrl" FROM "WorkCovers" AS cover WHERE cover."WorkId" = album."WorkId" AND cover."CoverKindId" = 1 AND cover."LocalUrl" IS NOT NULL LIMIT 1),
                 (SELECT fact."Value" FROM "WorkMetadataFacts" AS fact WHERE fact."WorkId" = album."WorkId" AND fact."FactKey" = 'Poster' ORDER BY fact."IsManual" DESC LIMIT 1))
+            """;
+
+        // A release group of the artist that the library has no file of; one whose album the profile has hidden is not named either.
+        public const string Missing =
+            """
+            NOT EXISTS (
+                SELECT
+                    1
+                FROM
+                    "WorkExternalIdentities" AS identity
+                    JOIN "ProfileWorks" AS visible ON visible."WorkId" = identity."WorkId" AND visible."ProfileId" = @ProfileId
+                WHERE
+                    identity."Namespace" = 'musicbrainz'
+                    AND identity."Value" = release."ReleaseGroupId"
+                    AND (visible."IsHidden" OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                        WHERE
+                            asset."WorkId" = identity."WorkId"
+                    ))
+            )
             """;
 
         // Null when there is neither a Wikimedia picture nor an album with a cover.
@@ -155,7 +184,7 @@ namespace Jularr.Backend.Service.User.Music.V1
                 LIMIT 1000;
                 """, sql => Context.ReadSql.ReadListAsync<MusicArtistAlbumV1>(sql, CancellationToken));
 
-            // A release group is ours once its album has a file; one the profile has hidden is not named either.
+            // A release group is ours once its album has a file.
             var missing = await ReadAsync(
                 $$"""
                 SELECT
@@ -163,30 +192,24 @@ namespace Jularr.Backend.Service.User.Music.V1
                     release."Title",
                     release."AlbumKindId",
                     release."SecondaryKindIds",
-                    release."FirstReleaseDate"
+                    release."FirstReleaseDate",
+                    (
+                        SELECT
+                            known."WorkId"
+                        FROM
+                            "WorkExternalIdentities" AS known
+                            JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6
+                        WHERE
+                            known."Namespace" = 'musicbrainz'
+                            AND known."Value" = release."ReleaseGroupId"
+                        LIMIT 1
+                    ) AS "WorkId",
+                    '/api/v1/music/artists/' || release."PersonId" || '/missing/' || release."ReleaseGroupId" || '/cover' AS "CoverUrl"
                 FROM
                     "MusicArtistReleases" AS release
                 WHERE
                     release."PersonId" = @PersonId
-                    AND NOT EXISTS (
-                        SELECT
-                            1
-                        FROM
-                            "WorkExternalIdentities" AS identity
-                            JOIN "ProfileWorks" AS visible ON visible."WorkId" = identity."WorkId" AND visible."ProfileId" = @ProfileId
-                        WHERE
-                            identity."Namespace" = 'musicbrainz'
-                            AND identity."Value" = release."ReleaseGroupId"
-                            AND (visible."IsHidden" OR EXISTS (
-                                SELECT
-                                    1
-                                FROM
-                                    "MediaAssets" AS asset
-                                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
-                                WHERE
-                                    asset."WorkId" = identity."WorkId"
-                            ))
-                    )
+                    AND {{MusicArtistSql.Missing}}
                 ORDER BY
                     release."AlbumKindId" NULLS LAST,
                     release."SecondaryKindIds",
@@ -196,9 +219,11 @@ namespace Jularr.Backend.Service.User.Music.V1
                 LIMIT 1000;
                 """, sql => Context.ReadSql.ReadListAsync<MusicArtistReleaseV1>(sql, CancellationToken));
 
+            var own = albums.Count(album => album.AlbumKindId == AlbumKind.Album && album.SecondaryKindIds.Length == 0);
+            var all = own + missing.Count(release => release.AlbumKindId == AlbumKind.Album && release.SecondaryKindIds.Length == 0);
             return new MusicArtistV1(head, [.. albums.Select(album => album.PosterUrl is { } url && CoverClient.IsProviderAddress(url)
                 ? new MusicArtistAlbumV1(album.WorkId, album.Title, album.Year, album.AlbumKindId, album.SecondaryKindIds, CoverPaths.External(url, CoverPaths.ExternalWidths[0]))
-                : album)], missing);
+                : album)], missing, own, all);
         }
 
         private Task<T> ReadAsync<T>(string statement, Func<SqlStatement, Task<T>> read)
@@ -208,6 +233,92 @@ namespace Jularr.Backend.Service.User.Music.V1
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             return read(sql);
+        }
+    }
+
+    // The Cover Art Archive's cover of an album the library lacks, fetched by Jularr. Only for a release group Jularr stored itself: the address is never the caller's.
+    [ServiceEndpoint("GET", "/api/v1/music/artists/{personId:long}/missing/{releaseGroupId}/cover")]
+    public sealed class ReadMissingAlbumCoverV1 : UserService<MusicMissingAlbumParametersV1>
+    {
+        private readonly CoverStore _covers;
+        private readonly IHttpContextAccessor _http;
+
+        internal ReadMissingAlbumCoverV1(CoverStore covers, IHttpContextAccessor http)
+        {
+            _covers = covers;
+            _http = http;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkCoverFileV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicMissingAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicMissingAlbumParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var album = await MusicMissingAlbum.ReadAsync(Context, Parameters, Auth.ProfileId!.Value, CancellationToken);
+            var settings = await Context.ReadCoverCacheSettingsAsync(CancellationToken);
+            await Context.EndReadAsync(CancellationToken);
+            var accepts = CoverPaths.Accepts(_http.HttpContext?.Request.Headers.Accept.ToString());
+            var found = await _covers.ReadExternalAsync(MusicBrainzClient.CoverUrl(album.ReleaseGroupId), Parameters.W, accepts, settings.FormatId, settings.MaximumMegabytes > 0,
+                CancellationToken, remembersMissing: true);
+            Stream content = found.Path is { } path ? File.OpenRead(path) : new MemoryStream(found.Bytes!);
+            return new WorkCoverFileV1(content, found.ContentType, found.ETag, found.LastModified, false, TimeSpan.FromDays(7));
+        }
+    }
+
+    // The title of an album the library lacks, made as Discover makes the albums it shows, so the page can open and request it. Asked again, it is the same title.
+    [ServiceEndpoint("POST", "/api/v1/music/artists/{personId:long}/missing/{releaseGroupId}/work")]
+    public sealed class OpenMissingAlbumV1 : UserService<MusicMissingAlbumParametersV1, NoData>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumWorkV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicMissingAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicMissingAlbumParametersV1 parameters, Type resultType) => new("profile.media.read");
+
+        protected override async Task<IServiceOutput> OnExecute()
+        {
+            await DiscoverQueries.RequireCatalogTypeAsync(Context, MediaType.Music, null, Auth.ProfileId!.Value, CancellationToken);
+            var album = await Context.ExecuteBatchAsync((ctx, ct) => MusicMissingAlbum.ReadAsync(ctx, Parameters, Auth.ProfileId!.Value, ct), CancellationToken,
+                mode: SqlAccessMode.ReadOnly);
+            var released = album.FirstReleaseDate is { Length: >= 4 } date && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var year)
+                && year is >= 1800 and <= 2200 ? year : (int?)null;
+            var result = new MetadataSearchResultV1(MusicMetadata.Namespace, album.ReleaseGroupId, album.Title, null, released,
+                null, null, album.ArtistName, MusicBrainzClient.CoverUrl(album.ReleaseGroupId));
+            await Context.ExecuteBatchAsync(async (ctx, ct) => { await ctx.RequireReleaseGroupNotBookAsync(album.ReleaseGroupId, ct); return true; }, CancellationToken,
+                mode: SqlAccessMode.ReadOnly);
+            var works = await MetadataCatalog.KeepAsync(Context, MediaType.Music, null, [result], CancellationToken);
+            return new MusicAlbumWorkV1(works.Single().WorkId!.Value);
+        }
+    }
+
+    internal sealed record MusicMissingAlbumRowData(string ReleaseGroupId, string Title, string? FirstReleaseDate, string ArtistName);
+
+    internal static class MusicMissingAlbum
+    {
+        // The missing album of an artist the profile's library shows, else not found.
+        public static async Task<MusicMissingAlbumRowData> ReadAsync(LogicContext context, MusicMissingAlbumParametersV1 parameters, long profileId, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $$"""
+                WITH {{MusicArtistSql.Albums}}
+                SELECT
+                    release."ReleaseGroupId",
+                    release."Title",
+                    release."FirstReleaseDate",
+                    person."Name" AS "ArtistName"
+                FROM
+                    "MusicArtistReleases" AS release
+                    JOIN "People" AS person ON person."Id" = release."PersonId"
+                WHERE
+                    release."PersonId" = @PersonId
+                    AND release."ReleaseGroupId" = @ReleaseGroupId
+                    AND release."PersonId" IN (SELECT "PersonId" FROM albums)
+                    AND {{MusicArtistSql.Missing}};
+                """;
+            sql.Parameters.Add(parameters);
+            sql.Parameters.Add(new ProfileParameters(profileId));
+            return await context.ReadSql.ReadOptionalAsync<MusicMissingAlbumRowData>(sql, ct) ?? throw new KeyNotFoundException("The album was not found.");
         }
     }
 

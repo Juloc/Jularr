@@ -5,6 +5,10 @@ import de.juloc.jularr.tv.R
 
 /** All key handling of the player as pure functions, so it can be tested without a TV. */
 object PlayerLogic {
+    /** A speed the player does not offer counts as 1x. */
+    fun offeredSpeed(speed: Float, offered: List<Float>): Float =
+        speed.takeIf { it > 0f && offered.any { value -> kotlin.math.abs(value - it) < 0.01f } } ?: 1f
+
     /** A held key moves faster through a long film. */
     fun seekTarget(fromMs: Long, direction: Int, repeat: Int, durationMs: Long, backMs: Long, forwardMs: Long): Long {
         val factor = when {
@@ -54,8 +58,12 @@ object PlayerLogic {
     /** The row the open panel stands on. */
     fun panelRow(page: PanelPage, rows: List<PanelRow>): Int = when {
         page.row in rows.indices -> page.row
-        else -> rows.indexOfFirst { it.checked && it.action != RowAction.Remember }.coerceAtLeast(0)
+        else -> rows.indexOfFirst { it.checked && !it.isPill && it.action !in SWITCHES }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { !it.isPill }.coerceAtLeast(0)
     }
+
+    /** Ticked rows that switch something on, unlike the ticked choice of a list. */
+    private val SWITCHES = setOf(RowAction.Remember, RowAction.SubtitleRemember, RowAction.KeepOriginalStyle)
 
     fun autoHide(ui: PlayerUi, isPlaying: Boolean): PlayerUi =
         if (isPlaying && ui.controls && ui.panels.isEmpty() && ui.chapter == null && ui.previewMs == null) ui.copy(controls = false) else ui
@@ -201,8 +209,20 @@ object PlayerLogic {
         val index = panelRow(page, rows)
         val row = rows[index]
         fun stand(at: Int) = ui.copy(panels = ui.panels.dropLast(1) + page.copy(row = at))
+        val pills = rows.count { it.isPill }
+        // The pills stand side by side: LEFT and RIGHT move along them, DOWN leads into the list.
+        if (row.isPill) return when (key) {
+            PlayerKey.LEFT -> PlayerStep(stand((index - 1).coerceAtLeast(0)))
+            PlayerKey.RIGHT -> PlayerStep(stand((index + 1).coerceAtMost(pills - 1)))
+            PlayerKey.DOWN -> PlayerStep(stand(pills.coerceAtMost(rows.lastIndex)))
+            PlayerKey.OK -> activate(stand(index), row)
+            else -> PlayerStep(ui)
+        }
         return when (key) {
-            PlayerKey.UP -> PlayerStep(stand((index - 1).coerceAtLeast(0)))
+            // From the top of the list the remote lands on the chosen pill.
+            PlayerKey.UP -> PlayerStep(
+                stand(if (pills > 0 && index == pills) rows.indexOfFirst { it.isPill && it.checked }.coerceAtLeast(0) else (index - 1).coerceAtLeast(0)),
+            )
             PlayerKey.DOWN -> PlayerStep(stand((index + 1).coerceAtMost(rows.lastIndex)))
             PlayerKey.LEFT, PlayerKey.RIGHT ->
                 if (!row.stepper) PlayerStep(stand(index))
@@ -215,11 +235,16 @@ object PlayerLogic {
     private fun activate(ui: PlayerUi, row: PanelRow): PlayerStep {
         val action = row.action
         if (action is RowAction.Open) return PlayerStep(ui.copy(panels = ui.panels + PanelPage(action.panel)))
-        if (row.stepper) return PlayerStep(ui)
+        if (row.stepper || action is RowAction.Note) return PlayerStep(ui)
         val next = when (action) {
             // A track is the whole visit: the panel closes. So does the first point, to let the viewer move on in the film.
             is RowAction.Audio, is RowAction.Subtitle -> ui.copy(panels = emptyList())
-            RowAction.MarkPoint -> ui.copy(panels = emptyList(), controls = false)
+            RowAction.MarkPoint, RowAction.SubtitleMarkPoint -> ui.copy(panels = emptyList(), controls = false)
+            is RowAction.SearchLanguage -> ui.copy(panels = ui.panels + PanelPage(PanelId.SEARCH_RESULTS))
+            // These stay where they are: the change shows beside the panel, or the panel goes on to show it.
+            is RowAction.SecondSubtitle, is RowAction.SubtitleSyncTrack, is RowAction.Offer, RowAction.LineStartsNow, RowAction.KeepOriginalStyle,
+            RowAction.ResetAppearance, RowAction.SubtitleRemember, RowAction.SubtitleReset, RowAction.SubtitleRestartPoints,
+            -> ui
             RowAction.Phone -> ui.copy(panels = emptyList(), controls = false)
             RowAction.Remember, RowAction.Reset, RowAction.RestartPoints -> ui
             else -> ui.copy(panels = ui.panels.dropLast(1))

@@ -307,6 +307,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             // Books, manga and light novels: a folder whose title names one Work (here or in the catalog) is that Work.
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
+            if (root.MediaTypeId == MediaType.Book)
+            {
+                await _audiobooks.KeepPostersAsync(Context, root.Id, storage, directory, CancellationToken);
+            }
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
             if (unfinished || unfinishedBooks || unfinishedAudiobooks)
@@ -1060,15 +1064,20 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
         // The title of a book folder names its Work: a Work here whose title the folder's words contain (a download's release name carries it), else the
         // most relevant catalog entry with that title or with its title and author inside the path. Volumes keep their numbers, a single book is the whole Work.
-        // Returns whether folders were left because the catalog failed or the time was up, so that the next scan takes them.
+        // Files of folders never asked come first; an answer marks them ("TagsCheckedAt"), and later scans ask them again only after the new ones.
+        // Returns whether new folders were left because the catalog failed or the time was up while others were answered, so that the next scan takes them:
+        // without an answer to a new one, a catalog that is down or a long list of unknown titles would start one scan after the other.
         private async Task<bool> AssignBookFoldersAsync(long libraryRootId, MediaSubtype? subtype)
         {
             var folders = new Dictionary<string, long?>(StringComparer.Ordinal);
             var unresolved = new Dictionary<string, string>(StringComparer.Ordinal);
+            var open = new HashSet<string>(StringComparer.Ordinal);
             var lookups = Stopwatch.StartNew();
             var catalogLookups = 0;
             var catalogFailures = 0;
             var deferred = false;
+            var answered = false;
+            var isChecked = false;
             var knownWords = await _books.ReadKnownWordsAsync(Context, subtype, CancellationToken);
             for (var afterId = 0L; ;)
             {
@@ -1079,14 +1088,21 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         """
                         SELECT file."Id", file."RelativePath", file."SizeBytes", file."ModifiedAt", NULL::bigint AS "WorkId"
                         FROM "StoredFiles" AS file
-                        WHERE file."LibraryRootId" = @LibraryRootId AND file."Id" > @AfterId
+                        WHERE file."LibraryRootId" = @LibraryRootId AND file."Id" > @AfterId AND (file."TagsCheckedAt" IS NOT NULL) = @IsTagsChecked
                             AND file."MediaAssetId" IS NULL AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
                         ORDER BY file."Id"
                         LIMIT 100;
                         """;
-                    sql.Parameters.Add(new StoredFileCursorData(libraryRootId, afterId));
+                    sql.Parameters.Add(new BookFileCursorData(libraryRootId, afterId, isChecked));
                     return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
                 }, CancellationToken);
+                if (files.Count == 0 && !isChecked)
+                {
+                    isChecked = true;
+                    afterId = 0;
+                    continue;
+                }
+
                 if (files.Count == 0)
                 {
                     foreach (var (folder, example) in unresolved)
@@ -1094,9 +1110,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         _logger.LogWarning("Library scan {LibraryRootId}: the folder {Folder} names no single Work here or in the catalog, for example {Example}", libraryRootId, folder, example);
                     }
 
-                    return deferred && catalogLookups > 0;
+                    return deferred && answered;
                 }
 
+                var answeredIds = new List<long>();
                 foreach (var file in files)
                 {
                     afterId = file.Id;
@@ -1124,10 +1141,22 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         if (workId is null)
                         {
                             unresolved[key] = file.RelativePath + " (" + why + ")";
-                            deferred |= failed || !catalogAllowed;
+                            if (failed || !catalogAllowed)
+                            {
+                                open.Add(key);
+                            }
                         }
 
                         folders[key] = workId;
+                    }
+
+                    if (open.Contains(key))
+                    {
+                        deferred |= !isChecked;
+                    }
+                    else if (!isChecked)
+                    {
+                        answeredIds.Add(file.Id);
                     }
 
                     if (workId is null)
@@ -1144,6 +1173,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     {
                         // A volume or chapter structure the Work does not allow stays for manual review.
                     }
+                }
+
+                if (answeredIds.Count > 0)
+                {
+                    answered = true;
+                    await Context.ExecuteBatchAsync((ctx, ct) => ctx.MarkTagsCheckedAsync(new AudiobookIdsData([.. answeredIds]), ct), CancellationToken);
                 }
             }
         }

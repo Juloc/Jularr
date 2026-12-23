@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,7 @@ import de.juloc.jularr.tv.TvPalette
 import de.juloc.jularr.tv.TvPill
 import de.juloc.jularr.tv.TvPillKind
 import de.juloc.jularr.tv.TvPillTab
+import de.juloc.jularr.tv.remote.RemoteSwitch
 import de.juloc.jularr.tv.reportFocus
 import de.juloc.jularr.tv.tvString
 
@@ -205,8 +207,14 @@ private fun AvailableCard(info: UpdateCheckResult.UpdateAvailable, updates: TvUp
     }
 }
 
-/** The phone remote has no pairing on the server yet. */
 @Composable
 internal fun PhoneSection() {
-    SettingsHeading(tvString(R.string.tv_settings_phone), tvString(R.string.tv_settings_phone_soon))
+    val context = LocalContext.current
+    val isAllowed by RemoteSwitch.allowed.collectAsState()
+    SettingsRow(
+        tvString(R.string.tv_settings_phone_allow),
+        onClick = { RemoteSwitch.set(context, !isAllowed) },
+        detail = tvString(R.string.tv_settings_phone_allow_description),
+        checked = isAllowed,
+    )
 }

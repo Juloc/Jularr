@@ -30,8 +30,10 @@ using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
+using Jularr.Integrations.Logic.Dnb;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
+using Jularr.Integrations.Logic.Fanart;
 using Jularr.Integrations.Logic.Hardcover;
 using Jularr.Integrations.Logic.Opds;
 using Jularr.Integrations.Logic.OpenLibrary;
@@ -87,6 +89,8 @@ namespace Jularr.Backend.Service.Core
         public const string DevicePairingRateLimit = "device-pairing";
         // A cast device fetches a segment every few seconds, and several at once after a seek.
         public const string CastRateLimit = "cast";
+        // Generous, for several phones and TVs behind one address; a phone's commands are also counted on their own (RemoteSignals).
+        public const string RemoteRateLimit = "remote";
         public const string DeviceApprovalRateLimit = "device-approval";
         public const string SessionScheme = "jularr.session";
         public const string DeviceBearerScheme = "jularr.device";
@@ -316,6 +320,14 @@ namespace Jularr.Backend.Service.Core
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
                     }));
+                options.AddPolicy(RemoteRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+                    DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 3000,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
                 // A TV page asks every few seconds until a phone confirms it; several may share one address.
                 options.AddPolicy(CastRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
                     DeviceTokenFailures.Key(http.Connection.RemoteIpAddress),
@@ -415,6 +427,7 @@ namespace Jularr.Backend.Service.Core
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
             services.TryAddSingleton(provider => new Jularr.Backend.Service.System.Acquisition.V1.BaseNotices(provider.GetKeyedService<NpgsqlDataSource>("jularr.base")));
             services.TryAddSingleton<LiveChanges>();
+            services.TryAddSingleton<RemoteSignals>();
             services.TryAddSingleton<ActiveSearches>();
             services.TryAddSingleton<Admin.Acquisition.V1.IndexerSearchOffers>();
             services.TryAddSingleton<WorkSignals>();
@@ -431,6 +444,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(new RequestPace<OpenLibraryClient>(OpenLibraryClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<DnbClient>(DnbClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
             services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
             services.TryAddSingleton<HealthChecks>();
@@ -457,6 +471,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<AudioFingerprinter>();
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
+            services.TryAddSingleton<SubtitleExtractions>();
+            services.TryAddSingleton<SubtitlePreparations>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
@@ -484,12 +500,15 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<AniListAccounts>();
             services.TryAddTransient<MusicMetadata>();
             services.TryAddTransient<GameMetadata>();
+            services.TryAddTransient<GameMatcher>();
             services.TryAddTransient<DirectSources>();
             services.TryAddTransient<NyaaSources>();
             services.TryAddTransient<SubtitleProviders>();
             services.TryAddTransient<Jularr.Backend.Service.Admin.Acquisition.V1.AcquisitionConnectionProbe>();
             services.TryAddTransient<HealthProbes>();
             services.TryAddTransient<SubtitleFiles>();
+            services.TryAddTransient<SubtitleHandSearch>();
+            services.TryAddSingleton<SubtitleSearchBudget>();
             services.TryAddTransient<DownloadImport>();
             services.TryAddSingleton<UsenetDownloader>();
             services.TryAddSingleton<DownloadSpeeds>();
@@ -578,9 +597,12 @@ namespace Jularr.Backend.Service.Core
             AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            AddClient<DnbClient>(services, ExternalCallLimits.Answer(30), 8, agent: true, baseAddress: DnbClient.Address);
             // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
             AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
+            // Artist pictures with the Owner's key. It travels in a header; the default handler follows no redirect, so it reaches no other host.
+            AddClient<FanartClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, baseAddress: providers.Fanart, provider: "fanarttv");
             AddClient<IgdbClient>(services, ExternalCallLimits.Answer(20), 8, agent: true, provider: "igdb");
             AddClient<LibretroClient>(services, ExternalCallLimits.Answer(60), 16, agent: true, baseAddress: providers.Libretro);
             AddClient<SynologyClient>(services, ExternalCallLimits.Answer(30), 4, handler: SynologyClient.CreateHandler);
@@ -706,6 +728,11 @@ namespace Jularr.Backend.Service.Core
                     .ProducesProblem(StatusCodes.Status403Forbidden)
                     .ProducesProblem(StatusCodes.Status404NotFound);
 
+                if (type.GetCustomAttribute<SentByItselfAttribute>() is { } sentByItself)
+                {
+                    route.WithMetadata(sentByItself);
+                }
+
                 if (definition.ServiceArea == ServiceArea.Public)
                 {
                     route.RequireRateLimiting(endpoint.RateLimit ?? "public").WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
@@ -776,6 +803,11 @@ namespace Jularr.Backend.Service.Core
                 {
                     http.Response.Headers["Access-Control-Allow-Origin"] = "*";
                     http.Response.Headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges";
+                }
+
+                if (result is IWindowOutput { UntilMs: { } until })
+                {
+                    http.Response.Headers["Jularr-Subtitle-Until"] = until.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
                 }
 
                 // Authorized files stream after the service committed.

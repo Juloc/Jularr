@@ -2,7 +2,6 @@ package de.juloc.jularr.core.app.search
 
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
-import de.juloc.jularr.core.api.catalog.TvDiscoverFilterQueryV1
 import de.juloc.jularr.core.app.grid.marked
 import de.juloc.jularr.core.app.grid.wantedLanguages
 import de.juloc.jularr.core.app.home.HomeCard
@@ -23,8 +22,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PAGE_SIZE = 42
+/** A type that answers later than this is left out of the popular page. */
+private const val PATIENCE_MS = 8_000L
+/** Types that answer within this time of each other are shown mixed. */
+private const val GATHER_MS = 300L
 private const val UNAUTHORIZED = 401
 
 data class SearchResults(
@@ -36,13 +42,14 @@ data class SearchResults(
 
 /**
  * Without a text it reads the popular titles through Discover's filter; with a text the server only has a text search, so
- * that is read and narrowed by year. What is in the library comes first, and it is still found when the catalogs outside do
+ * that is read and narrowed by year and rating. What is in the library comes first, and it is still found when the catalogs outside do
  * not answer.
  */
 class SearchRepository(
     private val api: TvCatalogV1Client,
     private val rights: () -> Rights,
     private val languages: suspend () -> Languages,
+    private val patienceMs: Long = PATIENCE_MS,
 ) {
     private var libraryLanguages: Map<Long, HomeCard>? = null
 
@@ -53,47 +60,80 @@ class SearchRepository(
         }.awaitAll().filterNotNull().toMap()
     }
 
-    suspend fun page(query: String, filters: SearchFilters, page: Int, genres: ScopeGenres): Answer<SearchResults> {
+    /**
+     * Without a text, [onPart] is told the page so far as the types answer; what it was told stays in place and later types
+     * follow behind.
+     */
+    suspend fun page(
+        query: String,
+        filters: SearchFilters,
+        page: Int,
+        genres: ScopeGenres,
+        onPart: (List<HomeCard>) -> Unit = {},
+    ): Answer<SearchResults> {
         if (!rights().canRead) return Answer.Failed(LoadError.NotAllowed)
         return ask {
             coroutineScope {
                 val text = query.trim()
                 val own = async { if (text.isEmpty()) emptyList() else libraryCards(text, filters.type) }
                 val known = async { knownByWork() }
-                val found = if (text.isEmpty()) popular(filters, page, genres) else textSearch(text, filters, page, own.await())
-                val wanted = wantedLanguages(languages)
-                val byWork = known.await() + own.await().associateBy { it.workId }
-                found.copy(cards = found.cards.map { card ->
-                    val source = byWork[card.workId] ?: card
-                    card.copy(audioLanguages = source.audioLanguages, subtitleLanguages = source.subtitleLanguages).marked(wanted)
-                })
+                val wanted = async { wantedLanguages(languages) }
+                suspend fun marked(cards: List<HomeCard>): List<HomeCard> {
+                    val byWork = known.await() + own.await().associateBy { it.workId }
+                    val wantedNow = wanted.await()
+                    return cards.map { card ->
+                        val source = byWork[card.workId] ?: card
+                        card.copy(audioLanguages = source.audioLanguages, subtitleLanguages = source.subtitleLanguages)
+                            .marked(wantedNow)
+                    }
+                }
+                val found = if (text.isEmpty()) {
+                    popular(filters, page, genres) { onPart(marked(it)) }
+                } else {
+                    textSearch(text, filters, page, own.await())
+                }
+                found.copy(cards = marked(found.cards))
             }
         }
     }
 
-    private suspend fun popular(filters: SearchFilters, page: Int, genres: ScopeGenres): SearchResults = coroutineScope {
-        val answers = scopesFor(filters, genres).map { scope ->
-            async { runCatching { scopePage(scope, filters, page) } }
-        }.awaitAll()
+    private suspend fun popular(
+        filters: SearchFilters,
+        page: Int,
+        genres: ScopeGenres,
+        onPart: suspend (List<HomeCard>) -> Unit,
+    ): SearchResults = coroutineScope {
+        val asked = scopesFor(filters, genres).map { scope ->
+            async { within(patienceMs) { scopePage(scope, filters, genres, page) } }
+        }
+        // What arrives nearly together is mixed; a later type follows behind and never moves what is on screen.
+        var outside = emptyList<HomeCard>()
+        var waiting = asked
+        while (waiting.isNotEmpty()) {
+            select { waiting.forEach { answer -> answer.onJoin {} } }
+            withTimeoutOrNull(GATHER_MS) { waiting.joinAll() }
+            val (ready, late) = waiting.partition { it.isCompleted }
+            waiting = late
+            val cards = interleave(ready.map { it.await().getOrDefault(emptyList()) })
+            if (cards.isNotEmpty()) {
+                outside = (outside + cards).distinctBy { it.workId }
+                onPart(outside)
+            }
+        }
+        val answers = asked.awaitAll()
         val parts = answers.map { it.getOrDefault(emptyList()) }
         rethrowSignedOut(answers)
-        val outside = interleave(parts).distinctBy { it.workId }
         // A server without a catalog outside, or one that does not answer, still has its own titles.
-        if (outside.isEmpty() && page == 1 && filters.genre == null) {
-            val own = inYear(libraryCards(null, filters.type), filters.year)
+        if (outside.isEmpty() && page == 1 && filters.genres.isEmpty) {
+            val own = narrowed(libraryCards(null, filters.type), filters)
             if (own.isNotEmpty()) return@coroutineScope SearchResults(own, hasMore = false, onlyOwn = true)
         }
         if (answers.isNotEmpty() && answers.all { it.isFailure }) throw answers.first().exceptionOrNull()!!
         SearchResults(outside, hasMore = parts.any { it.isNotEmpty() })
     }
 
-    private suspend fun scopePage(scope: SearchScope, filters: SearchFilters, page: Int): List<HomeCard> {
-        val result = api.discoverFiltered(
-            TvDiscoverFilterQueryV1(
-                scopeSlug = scope.slug, page = page, genreIds = listOfNotNull(filters.genre),
-                yearFrom = filters.year, yearTo = filters.year,
-            ),
-        )
+    private suspend fun scopePage(scope: SearchScope, filters: SearchFilters, genres: ScopeGenres, page: Int): List<HomeCard> {
+        val result = api.discoverFiltered(scopeQuery(scope, filters, genres, page))
         return result.items.map { discoverCard("search:${scope.slug}:${it.workId}", it, scope.format) } +
             result.catalogItems.map { catalogCard("search:${scope.slug}:${it.workId}:${it.seasonNumber}", it, scope.format) }
     }
@@ -122,7 +162,7 @@ class SearchRepository(
             val failed = answers.isNotEmpty() && answers.all { it.isFailure }
             if (failed && own.isEmpty()) throw answers.first().exceptionOrNull()!!
             SearchResults(
-                inYear(withLibraryFirst(own, answers.map { it.getOrDefault(emptyList()) }), filters.year),
+                narrowed(withLibraryFirst(own, answers.map { it.getOrDefault(emptyList()) }), filters),
                 hasMore = videoAnswer?.getOrNull().orEmpty().isNotEmpty(),
                 onlyOwn = failed,
             )
