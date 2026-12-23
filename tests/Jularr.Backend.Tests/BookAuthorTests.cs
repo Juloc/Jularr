@@ -189,6 +189,7 @@ namespace Jularr.Backend.Tests
             var reading = proposed.Single(item => item.Kind == EditionFormat.Audiobook);
             var play = proposed.Single(item => item.Kind == EditionFormat.AudioPlay);
 
+            Assert.IsFalse(reading.IsRequested);
             var first = await RequestAsync(host, reading.Id);
             Assert.AreEqual(first, await RequestAsync(host, reading.Id));
             Assert.AreEqual(first, await RequestAsync(host, play.Id));
@@ -199,6 +200,8 @@ namespace Jularr.Backend.Tests
                 SELECT string_agg(work."MediaTypeId" || '|' || work."CanonicalTitle" || '|' || work."ReleaseYear" || '|' || creator."Creator", ',')
                 FROM "Works" AS work JOIN "WorkCreators" AS creator ON creator."WorkId" = work."Id"
                 """));
+
+            Assert.IsTrue((await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.All(item => item.IsRequested));
 
             // The search gets the author, the plain title and German.
             var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;

@@ -49,6 +49,24 @@ namespace Jularr.Backend.Logic.Media
             )
             """;
 
+        // True while the profile has a request for the audiobook of the book the title stands for that still counts: rejected (7) and withdrawn (9) do not. The arguments are
+        // those of InLibrary.
+        public static string Requested(string profile, string author, string entry) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "AcquisitionRequests" AS asked
+                    JOIN "Works" AS work ON work."Id" = asked."WorkId"
+                WHERE
+                    asked."RequestedByProfileId" = {profile}
+                    AND asked."IsAudiobookWanted"
+                    AND asked."AcquisitionRequestStatusTypeId" NOT IN (7, 9)
+                    AND {SameBook("work", author, entry)}
+            )
+            """;
+
         // A title as DnbTitles.Key writes it: without additions in brackets, "- Roman", punctuation and the leading article.
         private static string TitleKey(string title) =>
             $"""

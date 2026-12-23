@@ -217,7 +217,8 @@ namespace Jularr.Backend.Service.User.Listening.V1
                     entry."FirstReleaseDate",
                     entry."Isbns",
                     item."ProposedAt",
-                    {BookAuthorLogic.InLibrary("@ProfileId", "author", "entry")} AS "IsInLibrary"
+                    {BookAuthorLogic.InLibrary("@ProfileId", "author", "entry")} AS "IsInLibrary",
+                    {BookAuthorLogic.Requested("@ProfileId", "author", "entry")} AS "IsRequested"
                 FROM
                     "BookAuthorProposals" AS item
                     JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
