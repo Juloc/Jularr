@@ -44,9 +44,8 @@ public sealed class MediaFilterTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.DoesNotContain("A Made-Up Series", body);
-        var links = DownloadsPageTests.WithoutDraft(body);
-        Assert.DoesNotContain("nonsense", links);
-        Assert.DoesNotContain("abc", links);
+        Assert.DoesNotContain("nonsense", body);
+        Assert.DoesNotContain("abc", body);
         // the chip takes the genre off and keeps the view; the views, the sorts and the sheet's form keep the genre
         Assert.Contains("href=\"/library?view=liste\"", body);
         Assert.Contains("view=liste&amp;genre=Drama", body);

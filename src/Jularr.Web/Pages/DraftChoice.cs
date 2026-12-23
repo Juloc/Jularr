@@ -31,9 +31,6 @@ public sealed class DraftChoice
     /// <summary>The look chosen for a part: 'a', 'b', 'c' …</summary>
     public char this[string key] => _chosen[key];
 
-    /// <summary>Whether the page has more to choose than <paramref name="key"/>.</summary>
-    public bool HasMoreThan(string key) => _parts.Any(part => part.Key != key);
-
     public static DraftChoice Read(PageContext c, params (string Key, string Name, int Count)[] parts) => new(c, parts);
 
     /// <summary>The panel with one row of chips per part, folded open (or closed, <paramref name="open"/> false: only its line stands there); at the very top of the page.</summary>

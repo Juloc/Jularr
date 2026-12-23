@@ -145,7 +145,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
     private DiscoverQuery _query = null!;
     private TextSet _texts = TextSet.Empty;
     private int _year;
-    private DraftChoice _draft = null!;
     private IReadOnlyList<DiscoverStoredItemV1> _hero = [], _titles = [];
     private int _read;
     private IReadOnlyList<ContinueItemV1> _started = [];
@@ -158,7 +157,6 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         _query = DiscoverQuery.Read(c, kind, await MediaSizes.OfAsync(c));
         if (_query.Query.Filter.HasSliderEnds) { c.Redirect(_query.Query.Href); return; }
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
-        _draft = MediaPages.Draft(c);
         _year = DateTime.UtcNow.Year;
 
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
@@ -250,7 +248,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     public override void Define(PageBody page)
     {
-        MediaPages.Head(page, "explore.title", Route, _query.Query.Kind, _texts, _draft);
+        MediaPages.Head(page, "explore.title", Route, _query.Query.Kind, _texts);
         AddBar(page);
 
         if (_query.IsGrid) AddGrid(page);

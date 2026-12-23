@@ -134,7 +134,6 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
 
     private MediaListQuery _query = null!;
     private FavoriteTitles _titles = FavoriteTitles.Off;
-    private DraftChoice _draft = null!;
     private TextSet _texts = TextSet.Empty;
     private int _year;
     private bool _creating, _renaming, _selecting;
@@ -163,7 +162,6 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
     {
         LibraryKind? kind = null;
         if (c.Route("kind") is { } word && !LibraryKind.TryRead(word, out kind)) return Error.NotFound("favorites_kind_not_found", "No such kind.");
-        _draft = MediaPages.Draft(c);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _year = DateTime.UtcNow.Year;
         _query = FavoriteReads.Query(c, kind, await MediaSizes.OfAsync(c));
@@ -255,7 +253,7 @@ public abstract class FavoritesPageBase(BaseSessionBridge bridge, FavoriteReads 
         }
         if (_choosing is { } chosen) { ChooseForm(page, chosen); return; }
 
-        MediaPages.Head(page, "favorites.title", Path, kind, _texts, _draft, k => (_query with { Kind = k, Number = 1 }).Href);
+        MediaPages.Head(page, "favorites.title", Path, kind, _texts, k => (_query with { Kind = k, Number = 1 }).Href);
         if (_titles.IsOff) { page.Add(new EmptyState("heart", "favorites.off", "favorites.off_text")); return; }
         var pages = _titles.Total is { } total ? _query.Pages(total) : null;
         AddActions(page, own, pages);

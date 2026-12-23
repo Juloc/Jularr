@@ -98,7 +98,7 @@ public sealed class CalendarPageTests
         var monday = await Page("/calendar-stretch?view=day&day=2026-12-23&side=before");
         Assert.Equal(2, Regex.Count(monday, "rb-stretch rb-one")); Assert.DoesNotContain("wstrip", monday); Assert.Contains("day=2026-12-21&amp;side=before", monday);
         var earlier = await Page("/calendar-stretch?view=day&day=2026-12-21&side=before");
-        Assert.Equal(7, Regex.Count(earlier, "rb-stretch rb-one")); Assert.Contains("wstrip", earlier);
+        Assert.Equal(7, Regex.Count(earlier, "rb-stretch rb-one")); Assert.Contains("wstrip", earlier); Assert.DoesNotContain("ws-day on", earlier);
         // and the calendar ends two years away
         Assert.DoesNotContain("data-after", await Page("/calendar-stretch?view=week&day=2028-12-18&side=after"));
 

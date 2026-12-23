@@ -201,11 +201,9 @@ public sealed class FavoritesPagesTests
         await PostAsync(app, "/media-size", member, ("zoom", "73"));
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/favorites/filme", member);     // a device without the cookie
         Assert.Contains("sized pt-7 po-3", list);
-        // the three drafts of the medium on a phone: the key with its sheet, the row of icons, the heading
+        // a phone: the key with the page and its medium, and its sheet
         Assert.Contains("class=\"media-place-kind\"", list);
         Assert.Contains("class=\"media-kinds\"", list);
-        Assert.Contains("class=\"capsule swipe\"", (await DownloadsPageTests.GetAsync(app, "/favorites/filme?d_medium=b", member)).Body);
-        Assert.Contains("class=\"media-place-head\"", (await DownloadsPageTests.GetAsync(app, "/favorites/filme?d_medium=c", member)).Body);
         // the medium stays when one changes the group: the closed heads lead to the same medium
         Assert.Contains("ng-link\" href=\"/library/filme\"", list);
         Assert.Contains("ng-link\" href=\"/discover/filme\"", list);

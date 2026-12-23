@@ -25,7 +25,6 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
     private bool _off;
     private ProfileStatisticsV1? _statistics;
     private LibraryKind? _kind;
-    private DraftChoice _draft = null!;
     private TextSet _texts = TextSet.Empty;
     private int _size;
 
@@ -45,7 +44,6 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _kind = kind;
-        _draft = MediaPages.Draft(c);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         _size = await MediaSizes.OfAsync(c);
         _days = DaysOf(c.QueryInt("days"));
@@ -60,7 +58,7 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
 
     public override void Define(PageBody page)
     {
-        MediaPages.Head(page, "statistics.title", StatisticsPage.Path, _kind, _texts, _draft, k => Address(k, _days));
+        MediaPages.Head(page, "statistics.title", StatisticsPage.Path, _kind, _texts, k => Address(k, _days));
         page.Add(new Capsule("statistics.periods", [.. Periods.Select(days => new NavLink(Address(_kind, days), "statistics.period." + days.ToString(CultureInfo.InvariantCulture), days == _days))]));
         if (_off || _statistics is not { } statistics) { page.Add(new EmptyState(Ic.Activity, "statistics.off", "statistics.off_text")); return; }
 

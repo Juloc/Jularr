@@ -153,7 +153,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once; Form chooses one of three looks (under the name, a row of icons in the tray, the medium as the heading with a sheet of lines).", typeof(MediaPlace), typeof(MediaChoice), typeof(MediaPlaceForm))]
+    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once.", typeof(MediaPlace), typeof(MediaChoice))]
     private static IComponent MediaPlaceExample()
     {
         // show

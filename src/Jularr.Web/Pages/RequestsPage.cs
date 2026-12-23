@@ -103,19 +103,17 @@ public sealed record RequestList(LibraryKind? Kind, string List, int Number, int
 public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read, TextCatalog catalog) : Page
 {
     private RequestList _list = null!;
-    private DraftChoice _draft = null!;
     private TextSet _texts = TextSet.Empty;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
-        _draft = MediaPages.Draft(c);
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         if (await RequestList.Of(c, kind, await MediaSizes.OfAsync(c)).ReadAsync(c, bridge, read) is { } list) _list = list;
     }
 
     public override void Define(PageBody page)
     {
-        MediaPages.Head(page, "requests.title", RequestsPage.Path, _list.Kind, _texts, _draft, k => RequestList.Address(k, _list.List));
+        MediaPages.Head(page, "requests.title", RequestsPage.Path, _list.Kind, _texts, k => RequestList.Address(k, _list.List));
         page.Add(new Capsule("requests.tabs", [.. new[] { "open", "done", "all" }.Select(list => new NavLink(RequestList.Address(_list.Kind, list), "requests.tab." + list, _list.List == list))]));
         if (_list.Items.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "requests.empty", "requests.empty_text", LibraryKind.PlaceOf(DiscoverQuery.Route, _list.Kind), "requests.discover", Ic.Search)); return; }
         page.Add(new MediaItemList(_list.Rows(_texts)) { ListId = RequestList.ListId, Beside = true, Size = _list.Size, EagerFirst = MediaListQuery.FirstSeen }).Add(_list.Next());

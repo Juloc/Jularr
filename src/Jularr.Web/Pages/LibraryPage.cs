@@ -91,13 +91,11 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private LibraryTitles? _titles;
     private TextSet _texts = TextSet.Empty;
     private int _year;
-    private DraftChoice _draft = null!;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
-        _draft = MediaPages.Draft(c);
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
@@ -107,7 +105,7 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     public override void Define(PageBody page)
     {
         var titles = _titles!;
-        MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts, _draft);
+        MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts);
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
