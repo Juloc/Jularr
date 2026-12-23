@@ -39,6 +39,14 @@ export const padOf = core => Object.hasOwn(systems, core) ? systems[core] : syst
 
 export const minTarget = 44;
 
+export const padSizes = ["small", "medium", "large"];
+
+/** The size of the touch buttons is this device's own, kept in the browser per person. */
+export const sizeKey = person => `jularr-game-pad-size:${person}`;
+
+/** A kept size, or the middle one. */
+export const sizeOf = kept => padSizes.includes(kept) ? kept : "medium";
+
 /**
  * The buttons a point means. regions: { keys: [{ button, x, y, width, height }], cross: { x, y, radius, buttons: [up, down, left, right] } | null }, all in the same coordinates.
  * A small button counts over at least 44 px each way; where two reach the point, the nearer one. In the cross the middle is nothing and between two arms both are pressed.

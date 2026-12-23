@@ -40,6 +40,12 @@ internal fun JSONObject.tvPlaybackTrack(): TvV1PlaybackTrack = TvV1PlaybackTrack
     isForced = getBoolean("isForced"),
     isSupported = getBoolean("isSupported"),
     isSelected = getBoolean("isSelected"),
+    isStyled = optBoolean("isStyled"),
+    isPicture = optBoolean("isPicture"),
+    isSecond = optBoolean("isSecond"),
+    offsetMs = optInt("offsetMs"),
+    tempo = optDouble("tempo", 1.0),
+    hasSubtitleTools = has("offsetMs"),
 )
 
 internal fun JSONObject.tvPlaybackPreferences(): TvV1PlaybackPreferences = TvV1PlaybackPreferences(

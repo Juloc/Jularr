@@ -15,6 +15,10 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly BoolField IsGame = new();
         public static readonly BoolField IsPlatformListed = new();
         public static readonly BoolField IsOwner = new();
+        public static readonly BoolField IsEbookWanted = new();
+        public static readonly BoolField IsAudiobookWanted = new();
+        public static readonly BoolField IsPlainBook = new();
+        public static readonly EnumField BookWantTypeId = new(typeof(BookWantType)) { Required = false };
         public static readonly BoolField IsBlocked = new();
         public static readonly BoolField IsProfileAllowed = new();
         public static readonly LongField RecentCount = new() { Minimum = 0 };
@@ -24,6 +28,9 @@ namespace Jularr.Backend.Data.Fields.Acquisition
         public static readonly BoolField IsKeptSearching = new() { Required = false };
         public static readonly StringField ChosenLanguage = new(NpgsqlDbType.Varchar) { MaximumLength = 16, Required = false };
         public static readonly EnumField RequestStateTypeId = new(typeof(RequestStateType));
+        public static readonly BoolField IsSearchPaused = new();
+        public static readonly StringArrayField AttentionKeys = new() { ItemMaximumLength = 64 };
+        public static readonly StringField BlockedReasonKey = new(NpgsqlDbType.Varchar) { MaximumLength = 32, Required = false };
         public static readonly IntField ProgressPercent = new() { Minimum = 0, Required = false };
         public static readonly StringArrayField FoundLanguages = new() { ItemMaximumLength = 3 };
         public static readonly StringField SearchLanguage = new(NpgsqlDbType.Varchar) { MaximumLength = 3 };
@@ -31,6 +38,7 @@ namespace Jularr.Backend.Data.Fields.Acquisition
 
     public static class WantedItemFields
     {
+        public static readonly BoolField IsAudiobook = new();
         public static readonly LongField Id = new() { Minimum = 1 };
         public static readonly BoolField IsPaused = new();
         public static readonly BoolField MonitorsNewUnits = new();

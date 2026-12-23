@@ -45,6 +45,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.remote.RemoteTextTarget
 import de.juloc.jularr.tv.tvString
 
 private val SelectKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
@@ -70,6 +71,8 @@ internal fun SearchField(
     var editing by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var gained by remember { mutableStateOf(false) }
+    // The field owns what is typed: a value that comes back a frame later through the view model doubles or drops letters on a slow TV.
+    var typed by remember(editing) { mutableStateOf(query) }
     val lit = focused || editing
     val content = if (lit) scheme.inverseOnSurface else scheme.onSurface
     val style = TextStyle(color = content, fontSize = SearchDimens.FieldTextSize)
@@ -81,6 +84,18 @@ internal fun SearchField(
         runCatching { typing.requestFocus() }
         keyboard?.show()
     }
+
+    fun type(text: String) {
+        typed = text
+        onQueryChange(text)
+    }
+
+    fun search() {
+        keyboard?.hide()
+        focus.requestFocus()
+        onSearch()
+    }
+    RemoteTextTarget(lit, if (editing) typed else query, ::type, ::search)
 
     Row(
         modifier
@@ -108,17 +123,13 @@ internal fun SearchField(
         Box(Modifier.weight(1f)) {
             if (editing) {
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = typed,
+                    onValueChange = ::type,
                     singleLine = true,
                     textStyle = style,
                     cursorBrush = SolidColor(content),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        keyboard?.hide()
-                        focus.requestFocus()
-                        onSearch()
-                    }),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
                     modifier = Modifier
                         .onFocusChanged {
                             if (it.isFocused) gained = true else if (gained) { gained = false; editing = false }

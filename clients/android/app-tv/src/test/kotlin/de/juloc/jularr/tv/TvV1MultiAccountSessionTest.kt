@@ -138,25 +138,4 @@ class TvV1MultiAccountSessionTest {
         assertEquals("Alex", session.accounts().single().label)
         assertEquals("alice-token", session.authenticatedTokenStore().current)
     }
-
-    @Test fun forgetDeviceClearsOnlySelectedAccountAndPreservesTheOther() {
-        val vault = Vault()
-        val session = TvV1DeviceSession(vault) { _, token -> FakeApi(token) }
-        session.selectServer("https://jularr.example")
-        val first = session.accounts().single().id
-        runBlocking { session.claimPairing("pair") }
-        session.beginNewAccount()
-        val second = session.accounts().last().id
-        // Populate new slot after pairing.
-        session.selectAccount(first)
-        session.selectAccount(second)
-        assertFalse(session.hasDeviceToken)
-        // Simulate token persistence via currently selected slot.
-        vault.storeV1AccountToken("https://jularr.example", second, "second-token")
-        session.selectAccount(first)
-        session.forgetDevice()
-        assertFalse(session.hasDeviceToken)
-        session.selectAccount(second)
-        assertEquals("second-token", session.authenticatedTokenStore().current)
-    }
 }

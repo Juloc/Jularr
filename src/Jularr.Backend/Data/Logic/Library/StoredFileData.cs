@@ -378,6 +378,25 @@ namespace Jularr.Backend.Data.Logic.Library
         public long AfterId { get; }
     }
 
+    internal sealed class BookFileCursorData : BaseData
+    {
+        public BookFileCursorData(long libraryRootId, long afterId, bool isTagsChecked)
+        {
+            LibraryRootId = libraryRootId;
+            AfterId = afterId;
+            IsTagsChecked = isTagsChecked;
+        }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.AfterId))]
+        public long AfterId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.IsTagsChecked))]
+        public bool IsTagsChecked { get; }
+    }
+
     internal sealed class WorkTitleLookupData : BaseData
     {
         public WorkTitleLookupData(string[] titles)

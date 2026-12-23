@@ -274,7 +274,7 @@ namespace Jularr.Backend.Data.Logic.Media
             Shelf = shelf;
             Namespace = @namespace;
             MediaTypeId = (short)mediaTypeId;
-            // JSON rows carry no NULL numbers here; 0 stands for no subtype.
+            // 0 stands for no subtype.
             MediaSubtypeId = mediaSubtypeId is { } subtype ? (short)subtype : (short)0;
             Feed = (short)(feed ?? 0);
         }
@@ -414,11 +414,15 @@ namespace Jularr.Backend.Data.Logic.Media
     {
         public ExternalWorkShelfQueryData(IReadOnlyList<ExternalWorkShelfData> shelves, long profileId, DateOnly today, int offset = 0)
         {
+            ShelfList = shelves;
             Shelves = JsonSerializer.Serialize(shelves);
             ProfileId = profileId;
             Today = today;
             Offset = offset;
         }
+
+        // The whole catalog's statement binds each shelf by itself; kept lists take them as JSON.
+        internal IReadOnlyList<ExternalWorkShelfData> ShelfList { get; }
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Shelves))]
         public string Shelves { get; }
@@ -478,7 +482,7 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     // A catalog title on a shelf or among the suggestions, with the profile's Work when it already is one.
-    internal sealed class ExternalWorkShelfItemData : BaseData
+    internal class ExternalWorkShelfItemData : BaseData
     {
         public ExternalWorkShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
             string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId)
@@ -552,6 +556,20 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(PlexFields), nameof(PlexFields.Url))]
         public string? PlexUrl { get; }
+    }
+
+    // An entry of a kept list, which also names the season it stands for.
+    internal sealed class ExternalKeptShelfItemData : ExternalWorkShelfItemData
+    {
+        public ExternalKeptShelfItemData(int shelf, string @namespace, string value, string title, int? releaseYear, string? overview, string? creator, string? imageUrl,
+            string? backdropUrl, decimal? rating, long workId, MediaStateType? mediaStateTypeId, string? plexUrl, CatalogFormat? catalogFormatId, int? seasonNumber)
+            : base(shelf, @namespace, value, title, releaseYear, overview, creator, imageUrl, backdropUrl, rating, workId, mediaStateTypeId, plexUrl, catalogFormatId)
+        {
+            SeasonNumber = seasonNumber;
+        }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.SeasonNumber), false)]
+        public int? SeasonNumber { get; }
     }
 
     // A typed search over the scopes of kept catalogs: Shelf numbers each scope.

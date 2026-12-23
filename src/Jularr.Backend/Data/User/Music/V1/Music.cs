@@ -43,16 +43,20 @@ namespace Jularr.Backend.Data.User.Music.V1
         public int PageSize { get; }
     }
 
-    // Exactly one of an album and a list of songs. Without a start song the first one starts, with shuffle any.
+    // Exactly one of an album, a list of songs, a playlist, the liked songs and an artist. Without a start song the first one starts, with shuffle any.
     public sealed class StartPlayQueueDataV1 : BaseData
     {
-        public StartPlayQueueDataV1(long? albumWorkId = null, long[]? workUnitIds = null, long? startWorkUnitId = null, bool shuffle = false, MusicPlaySource? source = null)
+        public StartPlayQueueDataV1(long? albumWorkId = null, long[]? workUnitIds = null, long? startWorkUnitId = null, bool shuffle = false, MusicPlaySource? source = null,
+            long? playlistId = null, bool liked = false, long? artistId = null)
         {
+            ArtistId = artistId;
             AlbumWorkId = albumWorkId;
             WorkUnitIds = workUnitIds;
             StartWorkUnitId = startWorkUnitId;
             Shuffle = shuffle;
             Source = source;
+            PlaylistId = playlistId;
+            Liked = liked;
         }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id), false)]
@@ -67,7 +71,19 @@ namespace Jularr.Backend.Data.User.Music.V1
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
         public bool Shuffle { get; }
 
-        // Where a list of songs comes from; an album is its own source.
+        // Its songs with a file, in its order.
+        [DataField(typeof(MusicPlaylistFields), nameof(MusicPlaylistFields.Id), false)]
+        public long? PlaylistId { get; }
+
+        // The liked songs with a file, latest first.
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Flag))]
+        public bool Liked { get; }
+
+        // The songs with a file of the artist's albums, by the album's year, then disc and number.
+        [DataField(typeof(PersonFields), nameof(PersonFields.Id), false)]
+        public long? ArtistId { get; }
+
+        // Where a list of songs comes from; an album, a playlist, the liked songs and an artist are their own source.
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.SourceId), false)]
         public MusicPlaySource? Source { get; }
     }
@@ -104,16 +120,17 @@ namespace Jularr.Backend.Data.User.Music.V1
         public long? BeforeItemId { get; }
     }
 
-    // Version is the one the device read. Shuffle and repeat stay as they are without a value.
+    // Version is the one the device read. Shuffle and repeat stay as they are without a value. TakeOver: this device plays from now on, so the saves of any other are outdated.
     public sealed class SavePlayQueueStateDataV1 : BaseData
     {
-        public SavePlayQueueStateDataV1(long version, long? currentItemId, long positionMs, bool? isShuffled = null, RepeatMode? repeat = null)
+        public SavePlayQueueStateDataV1(long version, long? currentItemId, long positionMs, bool? isShuffled = null, RepeatMode? repeat = null, bool takeOver = false)
         {
             Version = version;
             CurrentItemId = currentItemId;
             PositionMs = positionMs;
             IsShuffled = isShuffled;
             Repeat = repeat;
+            TakeOver = takeOver;
         }
 
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.Version))]
@@ -130,6 +147,9 @@ namespace Jularr.Backend.Data.User.Music.V1
 
         [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.RepeatModeId), false)]
         public RepeatMode? Repeat { get; }
+
+        [DataField(typeof(MusicQueueFields), nameof(MusicQueueFields.TakeOver), false)]
+        public bool TakeOver { get; }
     }
 
     public sealed class PlayQueueVersionV1(long version) : BaseResponse
@@ -139,7 +159,7 @@ namespace Jularr.Backend.Data.User.Music.V1
 
     // A song as a listener sees it. Without a media asset no file of it is here and it cannot play.
     public sealed class SongV1(long workUnitId, long albumWorkId, string albumTitle, string? title, IReadOnlyList<string> artists, int? discNumber, decimal number, long? durationMs,
-        string? coverUrl, long? mediaAssetId) : BaseResponse
+        string? coverUrl, long? mediaAssetId, bool isLiked) : BaseResponse
     {
         public long WorkUnitId { get; } = workUnitId;
         public long AlbumWorkId { get; } = albumWorkId;
@@ -152,6 +172,7 @@ namespace Jularr.Backend.Data.User.Music.V1
         public string? CoverUrl { get; } = coverUrl;
         public long? MediaAssetId { get; } = mediaAssetId;
         public bool IsPlayable => MediaAssetId is not null;
+        public bool IsLiked { get; } = isLiked;
     }
 
     public sealed class PlayQueueItemV1(long itemId, SongV1 song) : BaseResponse

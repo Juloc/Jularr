@@ -40,7 +40,8 @@ namespace Jularr.Backend.Service.User.Game.V1
                     JOIN "Works" AS work ON work."Id" = asset."WorkId"
                     JOIN LATERAL (
                         SELECT
-                            candidate."RelativePath"
+                            candidate."RelativePath",
+                            candidate."Sha1"
                         FROM
                             "StoredFiles" AS candidate
                         WHERE
@@ -51,7 +52,8 @@ namespace Jularr.Backend.Service.User.Game.V1
                         LIMIT 1
                     ) AS file ON TRUE
                     LEFT JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
-                    LEFT JOIN "GamePlatforms" AS platform ON platform."Id" = release."GamePlatformId"
+                """ + "\n" + GamePlayLogic.PlatformOfFile +
+                """
                     LEFT JOIN "MediaProgress" AS progress ON progress."ProfileId" = @ProfileId
                         AND progress."WorkId" = asset."WorkId"
                         AND progress."WorkUnitId" IS NOT DISTINCT FROM asset."WorkUnitId"
@@ -63,7 +65,8 @@ namespace Jularr.Backend.Service.User.Game.V1
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             var game = await Context.ReadSql.ReadRequiredAsync<GameSourceData>(sql, CancellationToken);
-            return new GameV1(game.MediaAssetId, game.WorkId, game.Title, Path.GetFileName(game.RelativePath), GameRomMatching.Emulated(game.IgdbId)?.Emulator, game.PlayedMs);
+            var name = Path.GetFileName(game.RelativePath);
+            return new GameV1(game.MediaAssetId, game.WorkId, game.Title, name, GameRomMatching.Played(game.IgdbId, name)?.Emulator, game.PlayedMs);
         }
     }
 
@@ -93,15 +96,18 @@ namespace Jularr.Backend.Service.User.Game.V1
                     mount."Id" AS "StorageMountId"
                 FROM
                     "MediaAssets" AS asset
-                    JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
-                    JOIN "GamePlatforms" AS platform ON platform."Id" = release."GamePlatformId"
+                    LEFT JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
                     JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
                     JOIN "LibraryRoots" AS root ON root."Id" = file."LibraryRootId"
                     JOIN "StorageMounts" AS mount ON mount."Id" = root."StorageMountId"
+                """ + "\n" + GamePlayLogic.PlatformOfFile +
+                """
                 WHERE
                     asset."Id" = @MediaAssetId
                     AND asset."MediaAssetTypeId" = 5
-                    AND platform."IgdbId" = ANY(@EmulatedPlatforms)
+                    AND
+                """ + " " + GamePlayLogic.Played("platform.\"IgdbId\"", "file.\"RelativePath\"") + "\n" +
+                """
                     AND file."MissingSince" IS NULL
                     AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
                 ORDER BY

@@ -95,7 +95,7 @@ namespace Jularr.Integrations.Logic.Media
                 CreateNoWindow = true
             };
             foreach (var argument in (string[])["-v", "error", "-print_format", "json", "-show_entries", "stream=index,codec_type:stream_tags=filename,mimetype",
-                .. MediaTranscoder.ReadTimeout(location, MediaTranscoder.DefaultInputTimeout), "--", location])
+                .. MediaTranscoder.ReadTimeout(location, MediaTranscoder.DefaultInputTimeout), .. MediaTranscoder.HeaderOnly, "--", location])
             {
                 start.ArgumentList.Add(argument);
             }
@@ -107,11 +107,21 @@ namespace Jularr.Integrations.Logic.Media
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
                 var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
                 var errors = process.StandardError.ReadToEndAsync(timeout.Token);
-                await process.WaitForExitAsync(timeout.Token);
-                await errors;
+                try
+                {
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    throw;
+                }
+
+                // A failed reading is not a file without attachments.
                 if (process.ExitCode != 0)
                 {
-                    return [];
+                    throw new InvalidDataException("The media file could not be analysed.");
                 }
 
                 return ParseAttachments(await output);
@@ -119,7 +129,7 @@ namespace Jularr.Integrations.Logic.Media
             catch (OperationCanceledException)
             {
                 ct.ThrowIfCancellationRequested();
-                return [];
+                throw new InvalidDataException("The media analysis timed out.");
             }
             catch (Win32Exception)
             {
