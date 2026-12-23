@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 
+enum AppTab: Hashable { case start, library, watchlist, search }
+
 enum Route: Hashable {
     case details(String)
     case requested
@@ -14,36 +16,97 @@ final class AppModel {
     static let pollInterval = Duration.seconds(5)
 
     let source: any TitleSource
-    var path: [Route] = []
+    var tab = AppTab.start
+    /// Every tab has its own stack of pages.
+    var paths: [AppTab: [Route]] = [:]
+    /// The stack of the tab on screen.
+    var path: [Route] {
+        get { paths[tab] ?? [] }
+        set { paths[tab] = newValue }
+    }
+    var showsFilter = false
     var playing: Title?
     /// Something to tell in an alert.
     var notice: String?
     var filter: TitleKind?
     private(set) var data = StartData()
+    let library: TitleList
+    let watchlist: TitleList
+    let search: SearchModel
+    var watchlistView = WatchlistView.Choice.all
+    /// Marks on their way to the server; a page read meanwhile does not undo them.
+    @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
+    private(set) var libraryFilter = LibraryFilter()
     private(set) var details: [String: DetailsData] = [:]
     /// The essential load that failed last time.
     private(set) var failure: APIError?
     private(set) var hasLoaded = false
     /// Titles that are done but stay in the list of requests; only the demo has one.
-    private let extraRequested: [String]
+    private var extraRequested: [String] = []
     @ObservationIgnored private var lastLoad: Date?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored var onUnauthorized: () -> Void = {}
     @ObservationIgnored var now: () -> Date = { .now }
 
-    init(source: any TitleSource) {
+    init(source: any TitleSource, recents: RecentSearches = RecentSearches()) {
         self.source = source
-        extraRequested = []
+        search = SearchModel(source: source, recents: recents)
+        let filter = LibraryFilter()
+        library = TitleList { try await source.library(filter, page: $0) }
+        watchlist = TitleList { try await source.watchlist(page: $0) }
+        search.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+        for list in [library, watchlist] {
+            list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+            list.adjust = { [weak self] title in
+                var title = title
+                if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
+                return title
+            }
+        }
     }
 
     /// Filled from the start, without loading: the demo screens.
-    init(demo: DemoSource) throws {
-        source = demo
+    convenience init(demo: DemoSource) throws {
+        self.init(source: demo)
         let snapshot = try demo.snapshot()
         data = snapshot.start
         details = snapshot.details
         hasLoaded = true
         extraRequested = ["panem"]
+        library.seed(demo.libraryPage(libraryFilter))
+        watchlist.seed(demo.watchlistPage())
+    }
+
+    // MARK: Library
+
+    func setLibraryFilter(_ filter: LibraryFilter) {
+        guard filter != libraryFilter else { return }
+        libraryFilter = filter
+        let source = source
+        library.restart { try await source.library(filter, page: $0) }
+        Task { await library.loadIfNeeded() }
+    }
+
+    // MARK: Watchlist
+
+    /// What is marked right now: unmarking takes a title out at once, and a refused change brings it back to its place.
+    var watchlisted: [Title] { watchlist.titles.filter { $0.watchlisted != false } }
+
+    /// The TV app's views of the list: the server has no such filter, and "requested" is the viewer's requests.
+    var watchlistShown: [Title] {
+        switch watchlistView {
+        case .all: watchlisted
+        case .here: watchlisted.filter { shown($0).state == .available }
+        case .missing: watchlisted.filter { shown($0).state != .available }
+        case .requested: data.requested
+        }
+    }
+
+    // MARK: Search
+
+    /// What the search page offers before anything is typed: the start page's Top 10.
+    func popular(_ kind: TitleKind?) -> [Title] {
+        (data.ranked ?? StartRows.topTen(data.feeds)).filter { StartRows.includes($0, kind) }
     }
 
     // MARK: Start
@@ -59,6 +122,7 @@ final class AppModel {
     func refreshIfStale() async {
         guard let lastLoad, now().timeIntervalSince(lastLoad) > Self.staleAfter else { return }
         await reload()
+        for list in [library, watchlist] where list.hasLoaded { await list.reload() }
     }
 
     /// One load at a time; a second call waits for the running one.
@@ -95,7 +159,27 @@ final class AppModel {
     /// The card of a title, with what its page knows better.
     func title(_ id: String) -> Title? {
         let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
+            ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
+            ?? search.results.all.first { $0.id == id } ?? search.suggestions.first { $0.id == id }
         return details[id]?.merged(into: card) ?? card
+    }
+
+    /// A card of a grid with what its page and its request know better.
+    func shown(_ card: Title) -> Title {
+        var title = details[card.id]?.merged(into: card) ?? card
+        if title.state != .available, let request = data.requested.first(where: { $0.id == card.id }) {
+            title.state = request.state
+            title.requestID = request.requestID
+        }
+        return title
+    }
+
+    /// Changes every copy of one title.
+    private func update(_ id: String, _ change: (inout Title) -> Void) {
+        data.update(id, change)
+        library.update(id, change)
+        watchlist.update(id, change)
+        search.update(id, change)
     }
 
     func openDetails(_ id: String) async {
@@ -127,7 +211,7 @@ final class AppModel {
         details[id]?.request = request
         details[id]?.head?.isRequested = request != nil && request?.kind != .rejected && request?.kind != .done
         let state = request?.titleState ?? .missing
-        data.update(id) {
+        update(id) {
             if $0.state != .available { $0.state = state }
             $0.requestID = request?.id
         }
@@ -166,7 +250,8 @@ final class AppModel {
 
     func toggleWatchlist(_ title: Title) async {
         let id = title.id
-        var known = self.title(id)?.watchlisted ?? title.watchlisted
+        // What the viewer sees is what they flip.
+        var known = title.watchlisted ?? self.title(id)?.watchlisted
         if known == nil {
             do {
                 known = try await source.isWatchlisted(id)
@@ -175,17 +260,24 @@ final class AppModel {
             }
         }
         let was = known ?? false
+        var card = self.title(id) ?? title
+        card.watchlisted = true
+        pendingMarks[id] = !was
         setWatchlisted(!was, of: id)
+        if !was { watchlist.insert(card) }
         do {
             try await source.setWatchlisted(id, !was)
+            pendingMarks[id] = nil
+            if was { watchlist.serverLostOne() }
         } catch {
+            pendingMarks[id] = nil
             setWatchlisted(was, of: id)
             refused(error)
         }
     }
 
     private func setWatchlisted(_ value: Bool, of id: String) {
-        data.update(id) { $0.watchlisted = value }
+        update(id) { $0.watchlisted = value }
         details[id]?.head?.title.watchlisted = value
     }
 
@@ -219,7 +311,7 @@ final class AppModel {
         let id = title.id
         let before = (data: data.requested, page: details[id]?.request, state: title.state)
         details[id]?.request = RequestState(id: before.page?.id, kind: .searching)
-        data.update(id) { $0.state = state }
+        update(id) { $0.state = state }
         if !data.requested.contains(where: { $0.id == id }) {
             var card = title
             card.state = state
@@ -230,7 +322,7 @@ final class AppModel {
         } catch {
             details[id]?.request = before.page
             data.requested = before.data
-            data.update(id) { $0.state = before.state }
+            update(id) { $0.state = before.state }
             return refused(error)
         }
         if let request = try? await source.requestState(id) { apply(request, to: id) }
@@ -241,7 +333,7 @@ final class AppModel {
         var request = title.requestID ?? details[id]?.request?.id
         let before = (requested: data.requested, page: details[id], state: title.state)
         data.requested.removeAll { $0.id == id }
-        data.update(id) { $0.state = .missing }
+        update(id) { $0.state = .missing }
         details[id]?.request = nil
         details[id]?.head?.isRequested = false
         do {
@@ -251,7 +343,7 @@ final class AppModel {
             // The demo has no request to read.
         } catch {
             data.requested = before.requested
-            data.update(id) { $0.state = before.state }
+            update(id) { $0.state = before.state }
             details[id]?.request = before.page?.request
             details[id]?.head?.isRequested = before.page?.head?.isRequested ?? false
             refused(error)

@@ -15,7 +15,7 @@ struct Catalog: Sendable {
     let topTen: [String]
     let recentlyAdded: [String]
     let related: [String]
-    let titles: [Title]
+    var titles: [Title]
     let extras: [String: Extra]
 }
 

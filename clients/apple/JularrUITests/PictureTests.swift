@@ -101,6 +101,33 @@ final class PictureTests: XCTestCase {
         }
     }
 
+    private func both(_ screen: String, _ name: String) {
+        for appearance in ["dark", "light"] {
+            open(screen, appearance: appearance)
+            picture("\(name)-\(appearance)")
+        }
+    }
+
+    func testLibrary() {
+        both("library", "bibliothek")
+        both("library-filter", "bibliothek-filter")
+        both("library-filtered", "bibliothek-gefiltert")
+        both("library-empty", "bibliothek-leer")
+        open("library-nothing")
+        picture("bibliothek-nichts-dark")
+    }
+
+    func testWatchlist() {
+        both("watchlist", "merkliste")
+        both("watchlist-empty", "merkliste-leer")
+    }
+
+    func testSearch() {
+        both("search", "suche")
+        both("search-hits", "suche-treffer")
+        both("search-nothing", "suche-nichts")
+    }
+
     func testPlayer() {
         open("player", landscape: true)
         picture("player")

@@ -6,7 +6,8 @@ struct TitleCard: View {
 
     let title: Title
     var format = Format.poster
-    var width: CGFloat = 122
+    /// Nil fills the column of a grid.
+    var width: CGFloat? = 122
     var inContinueWatching = false
     @Environment(AppModel.self) private var model
 

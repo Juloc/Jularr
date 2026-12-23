@@ -312,7 +312,7 @@ struct ServerTitleSource: TitleSource {
 
     // MARK: Requests
 
-    private func post<Value: Decodable>(_ type: Value.Type, _ path: String, _ body: some Encodable) async throws -> Value {
+    func post<Value: Decodable>(_ type: Value.Type, _ path: String, _ body: some Encodable) async throws -> Value {
         try client.decode(type, from: try await client.send(path, method: "POST", body: try JSONEncoder().encode(body)).data)
     }
 
