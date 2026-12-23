@@ -26,7 +26,8 @@ struct PlayerSettingsView: View {
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
                 case .audioSync: AudioSyncPage(model: model)
-                case .subtitleStyle: SubtitleStylePage(model: model)
+                case .subtitleStyle:
+                    SubtitleStylePage(style: Binding(get: { model.subtitleStyle }, set: { model.subtitleStyle = $0 }))
                 case .subtitleTiming: SubtitleTimingPage(model: model)
                 }
             }

@@ -1,10 +1,10 @@
 import SwiftUI
+import UIKit
 
 /// The one place for the accent and the corners; colours, type and materials are otherwise the system's.
 enum Theme {
-    /// Neutral: black in light, white in dark. It is the app's AccentColor asset, so the system itself tints bars,
-    /// buttons and alerts; no `.tint` at the root, which reached alerts already resolved.
-    static let accent = Color.accentColor
+    /// The same black and white whatever accent the viewer chose: the one filled button of a page stays neutral.
+    static let neutral = Color(uiColor: .label)
     /// Text and symbols on the one button filled with the accent.
     static let onAccent = Color(.systemBackground)
     /// Posters and wide cards, episode pictures, small pictures in rows.
@@ -20,6 +20,10 @@ enum Flags {
             case "de": "🇩🇪"
             case "en": "🇺🇸"
             case "ja": "🇯🇵"
+            case "es": "🇪🇸"
+            case "fr": "🇫🇷"
+            case "it": "🇮🇹"
+            case "ko": "🇰🇷"
             default: ""
             }
         }.joined(separator: " ")
@@ -49,5 +53,16 @@ extension Title {
         case .notInLanguage(let language, _): Texts.notIn(language)
         case .nowhere: Texts.nowhere
         }
+    }
+}
+
+extension AccentChoice {
+    /// Nil leaves the system's black and white.
+    var tint: Color? {
+        guard let dark = colour, let light = colourOnLight else { return nil }
+        return Color(uiColor: UIColor { traits in
+            let part = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: part.red, green: part.green, blue: part.blue, alpha: 1)
+        })
     }
 }

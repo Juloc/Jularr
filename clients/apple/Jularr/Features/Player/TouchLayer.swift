@@ -4,7 +4,9 @@ import SwiftUI
 /// takes no touch from them.
 struct TouchLayer: View {
     let model: PlayerModel
-    let toggleControls: () -> Void
+    @Binding var controls: Bool
+    /// True while a tap that showed the controls may still become a double tap.
+    @Binding var settling: Bool
     let close: () -> Void
     @State private var taps = TapCounter()
     /// A single tap waiting to see whether a second one follows.
@@ -48,19 +50,30 @@ struct TouchLayer: View {
             .glassEffect(.regular, in: Capsule())
     }
 
+    /// The first tap was half of a double tap: controls it brought go again.
+    private func takeBack() {
+        single?.cancel()
+        if settling { (controls, settling) = (false, false) }
+    }
+
     private func tap(_ x: Double, _ width: Double) {
         let zone = TapCounter.Zone(x: x, width: width)
         switch taps.tap(zone, at: ProcessInfo.processInfo.systemUptime) {
-        case .wait:
+        case .first:
+            single?.cancel()
+            // They come at once; only hiding waits, so a double tap does not take them away.
+            let hides = controls && !settling
+            if !hides { (controls, settling) = (true, true) }
             single = Task {
                 do { try await Task.sleep(for: .seconds(TapCounter.firstWindow)) } catch { return }
-                toggleControls()
+                settling = false
+                if hides { controls = false }
             }
         case .format:
-            single?.cancel()
+            takeBack()
             model.format = model.format.doubleTapped
         case .seek(let step, let total):
-            single?.cancel()
+            takeBack()
             guard model.duration > 0 else { return }
             model.seek(to: model.position + Double(step))
             seeked = total

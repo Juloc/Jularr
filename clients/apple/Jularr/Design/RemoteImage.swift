@@ -9,6 +9,8 @@ final class LoadCounter {
 
 extension EnvironmentValues {
     @Entry var imageStore: ImageStore = ImageStore.shared
+    /// Set in the demo: a sheet hides the page under it from the picture tests, so it counts the loads itself.
+    @Entry var showsLoadCount = false
 }
 
 /// A picture that fills the frame its parent gives it. Loading stops when it goes away.

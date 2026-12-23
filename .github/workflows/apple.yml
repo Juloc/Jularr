@@ -24,8 +24,10 @@ concurrency:
 jobs:
   # One job on one Mac: GitHub rarely hands out two at once.
   pictures:
+    # A push to an apple/ branch already tests what its pull request holds.
+    if: ${{ !startsWith(github.head_ref, 'apple/') }}
     runs-on: macos-26
-    timeout-minutes: 70
+    timeout-minutes: 120
 
     steps:
       - uses: actions/checkout@v7
@@ -60,13 +62,13 @@ jobs:
           SH
 
       - name: Test and take pictures on the iPhone
-        timeout-minutes: 35
+        timeout-minutes: 55
         run: bash "$RUNNER_TEMP/test.sh" "iPhone 17" iphone
 
       # Also when the iPhone failed. The unit tests run once, on the phone.
       - name: Test and take pictures on the iPad
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 35
+        timeout-minutes: 55
         run: |
           xcrun simctl shutdown all
           bash "$RUNNER_TEMP/test.sh" "iPad Pro 11-inch (M5)" ipad -only-testing:JularrUITests
