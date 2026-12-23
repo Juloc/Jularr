@@ -21,7 +21,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
     {
         private readonly int? _weight;
 
-        public int SegmentCount => (int)Math.Ceiling(DurationMs / (PlaybackTranscodes.SegmentSeconds * 1000d));
+        public int SegmentCount => Segments?.Segments.Count ?? (int)Math.Ceiling(DurationMs / (PlaybackTranscodes.SegmentSeconds * 1000d));
+
+        // Copied into fragmented MP4: the segments follow the video's keyframes instead of the even grid.
+        public KeyframeSegments? Segments { get; init; }
+        public bool IsHevc { get; init; }
+
+        // Where the player is expected to begin.
+        public long ResumeMs { get; init; }
 
         public int Weight
         {

@@ -2,6 +2,9 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Jularr.Backend.Data.Enums.Account;
+using Jularr.Backend.Data.Enums.Library;
+using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Logic.Playback;
 using Jularr.Integrations.Logic.Media;
 
@@ -10,6 +13,59 @@ namespace Jularr.Backend.Tests
     [TestClass]
     public sealed class HlsFragmentTests
     {
+        [TestMethod]
+        [DataRow("hevc", 10, "HDR10", true)]
+        [DataRow("hevc", null, null, true)]
+        [DataRow("hevc", 10, "DV HDR10", true)]
+        [DataRow("hevc", 10, "DV", false)]
+        [DataRow("hevc", 12, null, false)]
+        [DataRow("h264", 8, null, true)]
+        [DataRow("h264", null, null, true)]
+        [DataRow("h264", 10, null, false)]
+        [DataRow("av1", 8, null, false)]
+        public void Decision_ByVideo(string codec, int? bitDepth, string? dynamicRange, bool expected)
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, codec, true, height: 2160, bitDepth: bitDepth, dynamicRange: dynamicRange) };
+
+            Assert.AreEqual(expected, PlaybackLogic.CanCopyIntoFragments("mkv", tracks, Set("hls", "hls-fmp4"), Set("h264", "hevc", "av1"), PlaybackQualityTarget.Uncapped, null));
+        }
+
+        [TestMethod]
+        public void Decision_NeedsTheOptInAnMkvTheCodecAndTheTarget()
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, "hevc", true, height: 2160) };
+            bool Decide(string container, string[] containers, string[] codecs, PlaybackQualityTarget target) =>
+                PlaybackLogic.CanCopyIntoFragments(container, tracks, Set(containers), Set(codecs), target, null);
+
+            Assert.IsTrue(Decide("mkv", ["hls", "hls-fmp4"], ["hevc"], PlaybackQualityTarget.Uncapped));
+            Assert.IsFalse(Decide("mkv", ["hls"], ["hevc"], PlaybackQualityTarget.Uncapped), "not named");
+            Assert.IsFalse(Decide("mkv", ["hls-fmp4"], ["hevc"], PlaybackQualityTarget.Uncapped), "without hls");
+            Assert.IsFalse(Decide("mp4", ["hls", "hls-fmp4"], ["hevc"], PlaybackQualityTarget.Uncapped), "not an MKV");
+            Assert.IsFalse(Decide("mkv", ["hls", "hls-fmp4"], ["h264"], PlaybackQualityTarget.Uncapped), "codec not named");
+            Assert.IsFalse(Decide("mkv", ["hls", "hls-fmp4"], ["hevc"], PlaybackLogic.QualityTarget(PlaybackQuality.High)), "above the target");
+        }
+
+        [TestMethod]
+        [DataRow("aac", true)]
+        [DataRow("mp3", false)]
+        [DataRow("flac", false)]
+        public void Decision_Plan_CopiesTheVideoAndConvertsMp3(string audio, bool copiesAudio)
+        {
+            var tracks = new[] { new PlaybackTrackData(0, MediaTrackType.Video, "hevc", true), new PlaybackTrackData(1, MediaTrackType.Audio, audio, true) };
+            var containers = Set("hls", "hls-fmp4");
+            var videoCodecs = Set("h264", "hevc");
+            var audioCodecs = Set("aac", "mp3");
+
+            var today = PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs)!;
+            var copied = PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, fragmented: true)!;
+
+            Assert.IsFalse(today.CopyVideo, "without the new way HEVC is converted as before");
+            Assert.IsTrue(copied.CopyVideo);
+            Assert.AreEqual(copiesAudio, copied.CopyAudio);
+        }
+
+        private static HashSet<string> Set(params string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
+
         [TestMethod]
         public void Segments_KeyframeEverySecond_EndAfterSixSeconds()
         {
