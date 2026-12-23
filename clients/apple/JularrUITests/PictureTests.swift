@@ -257,10 +257,14 @@ final class PictureTests: XCTestCase {
                      ("player", "player"), ("player-next", "player-naechste-folge")]
         for (screen, name) in pages {
             open(screen, width: width)
-            XCTAssertEqual(app.windows.firstMatch.frame.width, CGFloat(width), accuracy: 1, screen)
+            // The player's first window has no size of its own; its picture shows the width.
+            if !screen.hasPrefix("player") {
+                XCTAssertEqual(app.windows.firstMatch.frame.width, CGFloat(width), accuracy: 1, screen)
+            }
             picture("\(prefix)-\(name)")
             if screen == "start" || screen == "series" {
-                app.swipeUp()
+                // The app's middle is beside the narrow window, so the swipe goes to the window.
+                app.windows.firstMatch.swipeUp()
                 waitUntilLoaded()
                 picture("\(prefix)-\(name)-unten")
             }
