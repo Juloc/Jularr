@@ -1,14 +1,12 @@
 using System.Text.Json;
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Enums.Media;
-using Jularr.Backend.Data.Enums.Operation;
-using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Media;
-using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Logic.Playback;
 
 namespace Jularr.Backend.Logic.Library
