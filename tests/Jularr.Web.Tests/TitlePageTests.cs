@@ -359,6 +359,8 @@ public sealed class TitlePageTests
             INSERT INTO "People" ("Id", "Name") VALUES (1, 'Ada Made-Up'), (2, 'Ben Made-Up'), (3, 'Cleo Made-Up');
             INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position", "Credit") VALUES (502, 1, 1, 1, 'The Keeper'), (502, 2, 3, 1, NULL), (502, 3, 5, 1, NULL);
             INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (502, 'anilist', '4711');
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "CatalogNamespace", "ImageUrl") VALUES (504, 1, 'A Made-Up Neighbour', 'tmdb_movie', 'https://images.example.com/504.jpg');
+            INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (504, 'tmdb_movie', '504');
             """);
         await using var app = await DownloadsPageTests.StartAsync(db);
         var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
@@ -366,12 +368,16 @@ public sealed class TitlePageTests
         async Task<string> Page(string path) => WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, path, member)).Body);
 
         var people = await Page("/title/502?tab=people");
-        Assert.Contains("href=\"/person/1\"", people);
+        Assert.Contains("href=\"/person/1?from=%2Ftitle%2F502", people);       // with the way back to the tab
         Assert.Contains("The Keeper", people);
         var person = await Page("/person/1");
         Assert.Contains("Ada Made-Up", person);
         Assert.Contains("href=\"/title/502\"", person);
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/person/999", member)).Status);
+        // the covers are as large as the person set them on Discover, on a person's page and among the similar titles
+        await DownloadsPageTests.PostAsync(app, "/media-size", member, ("zoom", "73"));
+        Assert.Contains("sized pt-7 po-3", await Page("/person/1"));
+        Assert.Contains("sized pt-7 po-3", await Page("/title-similar/502"));
 
         // without an account one invitation; with one the entry changes field by field, a wrong value changes nothing, and the undo brings the last one back
         Assert.Contains("Verbinde dein AniList-Konto", await Page("/title/502?tab=anilist"));
