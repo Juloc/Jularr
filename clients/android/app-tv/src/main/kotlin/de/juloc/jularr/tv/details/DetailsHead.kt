@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VideoLibrary
@@ -197,7 +197,7 @@ private fun HeadButtons(state: DetailsState, head: DetailsHead, buttons: Details
         if (state.canRemember) {
             HeadButton(
                 tvString(if (head.remembered) R.string.tv_home_hero_remembered else R.string.tv_home_hero_remember),
-                if (head.remembered) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                if (head.remembered) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                 buttons.remember, KEY_REMEMBER, actions.onFocused, onClick = actions.onRemember,
             )
         }
