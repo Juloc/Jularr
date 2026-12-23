@@ -75,8 +75,8 @@
     <string name="tv_home_row_top_ten">Top 10 today</string>
     <string name="tv_home_row_for_you">For you</string>
     <string name="tv_home_hero_play">Play</string>
-    <string name="tv_home_hero_remember">Remember</string>
-    <string name="tv_home_hero_remembered">Remembered</string>
+    <string name="tv_home_hero_remember">Add to favorites</string>
+    <string name="tv_home_hero_remembered">Favorite</string>
     <string name="tv_home_error_unreachable_stale">Server not reachable. Showing the last known state.</string>
     <string name="tv_home_error_unreachable">Server not reachable.</string>
     <string name="tv_home_retry">Try again</string>
@@ -308,7 +308,7 @@
     <string name="tv_favorites_all">All</string>
     <string name="tv_favorites_available">Available</string>
     <string name="tv_favorites_missing">Still missing</string>
-    <string name="tv_favorites_empty">Nothing remembered yet.</string>
+    <string name="tv_favorites_empty">No favorites yet.</string>
     <string name="tv_favorites_filter_empty">Nothing in this view.</string>
     <string name="tv_favorites_requested_empty">Nothing requested.</string>
     <string name="tv_favorites_unreachable">Favorites are not reachable right now.</string>

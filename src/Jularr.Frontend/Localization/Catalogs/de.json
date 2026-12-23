@@ -18300,12 +18300,12 @@
    "Abspielen"
   ],
   "tv.home_hero_remember": [
-   "Remember",
-   "Merken"
+   "Add to favorites",
+   "Zu Favoriten"
   ],
   "tv.home_hero_remembered": [
-   "Remembered",
-   "Gemerkt"
+   "Favorite",
+   "Favorit"
   ],
   "tv.home_menu_continue": [
    "Continue playing",
@@ -19372,7 +19372,7 @@
    "Fehlt"
   ],
   "tv.favorites_empty": [
-   "Nothing remembered yet.",
+   "No favorites yet.",
    "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
