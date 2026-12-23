@@ -156,7 +156,7 @@ struct DetailsView: View {
         }
         if let related = data?.related, !related.isEmpty {
             Shelf(heading: Texts.related) {
-                ForEach(related.map(shownRelated)) {
+                ForEach(related.map { shownRelated($0) }) {
                     TitleCard(title: $0, place: .related, width: wide ? 150 : 122)
                 }
             }

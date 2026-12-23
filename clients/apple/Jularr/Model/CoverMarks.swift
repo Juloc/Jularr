@@ -27,10 +27,10 @@ struct CoverMarks: Equatable, Sendable {
     static func marks(for title: Title, at place: CoverPlace) -> CoverMarks {
         // Everything on the favorites page is a favorite.
         let heart = place != .favorites && place != .favoriteRequests
-        return CoverMarks(tag: tag(for: title, at: place), heart: heart)
+        return CoverMarks(tag: shownTag(for: title, at: place), heart: heart)
     }
 
-    private static func tag(for title: Title, at place: CoverPlace) -> CoverTag? {
+    private static func shownTag(for title: Title, at place: CoverPlace) -> CoverTag? {
         guard title.state == .available else { return nil }
         switch place {
         case .favoriteRequests, .continueWatching, .requested: return nil

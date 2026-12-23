@@ -46,15 +46,18 @@ struct CoverMarksTests {
     }
 }
 
+/// Availability state, available and monitored units, and what a card makes of them.
+private let countCases: [(Int, Int?, Int?, EpisodeCount?)] = [
+    (2, 6, 12, EpisodeCount(here: 6, total: 12)),
+    (1, 12, 12, EpisodeCount(here: 12, total: 12)),
+    (2, 12, 12, EpisodeCount(here: 0, total: 0)),
+    (9, nil, nil, EpisodeCount(here: 0, total: 0)),
+    (1, nil, nil, nil),
+    (3, 0, 0, nil)
+]
+
 struct PartialMappingTests {
-    @Test(arguments: [
-        (2, 6 as Int?, 12 as Int?, EpisodeCount(here: 6, total: 12) as EpisodeCount?),
-        (1, 12, 12, EpisodeCount(here: 12, total: 12)),
-        (2, 12, 12, EpisodeCount(here: 0, total: 0)),
-        (9, nil, nil, EpisodeCount(here: 0, total: 0)),
-        (1, nil, nil, nil),
-        (3, 0, 0, nil)
-    ])
+    @Test(arguments: countCases)
     func episodes(state: Int, available: Int?, monitored: Int?, count: EpisodeCount?) {
         #expect(ServerMapping.episodes(availability: state, available: available, monitored: monitored) == count)
     }
@@ -101,6 +104,7 @@ extension ServerStubTests {
         #expect(model.favorite(of: series) == nil)
         await model.toggleWatchlist(series)
         #expect(model.favorite(of: series) == true)
-        #expect(!ServerStub.sent.withLock { $0 }.contains { $0.method == "PUT" })
+        let sent = ServerStub.sent.withLock { $0 }
+        #expect(!sent.contains { $0.method == "PUT" })
     }
 }
