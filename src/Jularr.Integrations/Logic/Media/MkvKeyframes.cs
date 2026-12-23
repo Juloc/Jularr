@@ -352,7 +352,7 @@ namespace Jularr.Integrations.Logic.Media
         }
 
         // The next child element of a parent held in memory.
-        private static bool TryChild(ReadOnlySpan<byte> data, ref int offset, ref int budget, out uint id, out ReadOnlySpan<byte> content)
+        private static bool TryChild(ReadOnlySpan<byte> data, scoped ref int offset, scoped ref int budget, out uint id, out ReadOnlySpan<byte> content)
         {
             content = default;
             if (!TryHeader(data[offset..], out id, out var size, out var used) || --budget < 0 || size is not { } known || known > (ulong)(data.Length - offset - used))
