@@ -174,7 +174,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ShippedLanguages_FillMissingAndMachineTexts_ButNeverWhatSomeoneWrote()
+        public async Task ShippedLanguages_RenewTheirTexts_ButNeverWhatSomeoneWrote()
         {
             await using var fixture = await Fixture.CreateAsync();
             UiTextResource[] resources = [new("greet", "Hello {name}"), new("bye", "Bye"), new("count", "{0} titles")];
@@ -190,6 +190,12 @@ namespace Jularr.Backend.Tests
                 SELECT string_agg(message."Key" || '=' || translation."Text" || ':' || translation."UiTranslationStatusTypeId", ',')
                 FROM "UiTranslations" AS translation JOIN "UiTranslationMessages" AS message ON message."Id" = translation."UiTranslationMessageId"
                 WHERE translation."UiLocaleId" = {locale}
+                """));
+
+            // A reviewed text follows the next shipped one although its English stayed the same.
+            await SynchronizeAsync(fixture, [Catalog("xx", true, "Hi {name}")], resources);
+            Assert.AreEqual("Hi {name}:3", await ScalarAsync<string>(fixture, $"""
+                SELECT "Text" || ':' || "UiTranslationStatusTypeId" FROM "UiTranslations" WHERE "UiLocaleId" = {locale}
                 """));
 
             // What someone wrote stays; a machine-made text follows the next shipped one.
