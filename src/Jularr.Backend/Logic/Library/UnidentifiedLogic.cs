@@ -115,6 +115,7 @@ namespace Jularr.Backend.Logic.Library
             return ctx.ReadSql.ReadListAsync<UnidentifiedWorkData>(sql, ct);
         }
 
+        // An album's songs; a number above 1000 is a song its edition no longer has.
         public static Task<IReadOnlyList<UnidentifiedSongData>> ReadUnidentifiedSongsAsync(this LogicContext ctx, UnidentifiedWorkIdsData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -132,6 +133,7 @@ namespace Jularr.Backend.Logic.Library
                     unit."WorkId" = ANY(@WorkIds)
                     AND unit."WorkUnitTypeId" = 5
                     AND unit."Number" = trunc(unit."Number")
+                    AND unit."Number" <= 1000
                 ORDER BY
                     unit."WorkId",
                     unit."Number";
