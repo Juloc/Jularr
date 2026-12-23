@@ -92,6 +92,7 @@ namespace Jularr.Backend.Service.User.Game.V1
             sql.Statement =
                 """
                 SELECT
+                    file."Id" AS "StoredFileId",
                     file."RelativePath",
                     root."RelativePath" AS "RootRelativePath",
                     mount."Id" AS "StorageMountId"
@@ -117,7 +118,7 @@ namespace Jularr.Backend.Service.User.Game.V1
                 LIMIT 1;
                 """;
             sql.Parameters.Add(new GameLookupData(Auth.ProfileId!.Value, Parameters.MediaAssetId, GameRomMatching.EmulatedPlatforms));
-            var stream = await Context.ReadSql.ReadRequiredAsync<PlaybackStreamData>(sql, CancellationToken);
+            var stream = await Context.ReadSql.ReadRequiredAsync<GameServedFileData>(sql, CancellationToken);
             if (!string.Equals(Path.GetFileName(stream.RelativePath), Parameters.FileName, StringComparison.Ordinal))
             {
                 throw new KeyNotFoundException("The game file was not found.");
@@ -126,7 +127,11 @@ namespace Jularr.Backend.Service.User.Game.V1
             var mount = await Context.ReadStorageMountAsync(stream.StorageMountId, CancellationToken);
             await Context.EndReadAsync(CancellationToken);
             var files = _storage.Open(mount);
-            return new GameFileV1(await files.OpenReadAsync(StoragePath.Combine(stream.RootRelativePath, stream.RelativePath), CancellationToken));
+            var path = StoragePath.Combine(stream.RootRelativePath, stream.RelativePath);
+            // The mark of the bytes as they lie on the disk now, so a replaced file has another one.
+            var entry = await files.GetAsync(path, CancellationToken);
+            var mark = entry is null ? null : $"\"{stream.StoredFileId:x}-{entry.Length:x}-{entry.ModifiedAt.Ticks:x}\"";
+            return new GameFileV1(await files.OpenReadAsync(path, CancellationToken), mark);
         }
     }
 
@@ -323,7 +328,7 @@ namespace Jularr.Backend.Service.User.Game.V1
             var mount = await Context.ReadStorageMountAsync(file.StorageMountId, CancellationToken);
             await Context.EndReadAsync(CancellationToken);
             var files = _storage.Open(mount);
-            return new GameFileV1(await files.OpenReadAsync(StoragePath.Combine(file.RootRelativePath, file.RelativePath), CancellationToken));
+            return new GameFileV1(await files.OpenReadAsync(StoragePath.Combine(file.RootRelativePath, file.RelativePath), CancellationToken), null);
         }
     }
 

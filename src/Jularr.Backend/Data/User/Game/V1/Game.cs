@@ -3,6 +3,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Playback;
+using Jularr.Backend.Data.Fields.Storage;
 
 namespace Jularr.Backend.Data.User.Game.V1
 {
@@ -152,16 +153,44 @@ namespace Jularr.Backend.Data.User.Game.V1
 
     public sealed class GameFileV1 : BaseResponse, IFileOutput
     {
-        public GameFileV1(Stream content)
+        public GameFileV1(Stream content, string? mark)
         {
             Content = content;
+            Mark = mark;
         }
+
+        /// <summary>The quoted entity tag of these bytes, null when the storage gave none.</summary>
+        [JsonIgnore]
+        public string? Mark { get; }
 
         [JsonIgnore]
         public Stream Content { get; }
 
         [JsonIgnore]
         public string ContentType => "application/octet-stream";
+    }
+
+    internal sealed class GameServedFileData : BaseData
+    {
+        public GameServedFileData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId)
+        {
+            StoredFileId = storedFileId;
+            RelativePath = relativePath;
+            RootRelativePath = rootRelativePath;
+            StorageMountId = storageMountId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
+        public string RootRelativePath { get; }
+
+        [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
+        public long StorageMountId { get; }
     }
 
     public sealed class RecordGamePlayDataV1 : BaseData

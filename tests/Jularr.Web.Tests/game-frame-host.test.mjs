@@ -1,7 +1,7 @@
 // The checks of what the emulator frame sends back (src/Jularr.Web/Assets/game-frame-host.js): run with `node --test tests/Jularr.Web.Tests/*.test.mjs`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFrameMessage } from "../../src/Jularr.Web/Assets/game-frame-host.js";
+import { fetchEmulatorFile, isEmulatorFile, readFrameMessage } from "../../src/Jularr.Web/Assets/game-frame-host.js";
 
 const frame = {};
 const from = (data, source = frame, origin = "null") => readFrameMessage({ source, origin, data }, frame);
@@ -33,4 +33,26 @@ test("data and picture are limited in size", () => {
 
 test("only the checked fields are passed on", () => {
     assert.deepEqual(from({ kind: "paused", paused: true, extra: 1 }), { kind: "paused", paused: true, ended: false });
+});
+
+test("the frame is given files below the emulator's data folder only", () => {
+    const core = "/emulator/data/cores/mgba-legacy-wasm.data";
+    assert.equal(isEmulatorFile(core), true);
+    assert.deepEqual(from({ kind: "file", id: 1, path: core }), { kind: "file", id: 1, path: core });
+    for (const path of ["/emulator/data/../version.json", "/emulator/data/a/../../x", "//example.com/emulator/data/x", "/emulator/data//x", "/emulator/data/x?y=1", "/emulator/data/x#y",
+        "/emulator/data/%2e%2e/x", "/emulator/x.js", "/play/1/memory", "https://example.com/emulator/data/x", "/emulator/data/", "cores/x", 5, undefined]) {
+        assert.equal(isEmulatorFile(path), false, String(path));
+        assert.equal(from({ kind: "file", id: 1, path }), null, String(path));
+    }
+    assert.equal(from({ kind: "file", id: "1", path: core }), null);
+    assert.equal(from({ kind: "file", id: 1, path: core }, {}), null);
+});
+
+test("a file that is refused, missing or too large is left to the frame", async () => {
+    const answer = (count, ok = true) => async () => ({ ok, headers: new Headers({ "content-length": String(count) }), arrayBuffer: async () => size(count) });
+    assert.equal((await fetchEmulatorFile("/emulator/data/loader.js", answer(8))).byteLength, 8);
+    assert.equal(await fetchEmulatorFile("/emulator/data/loader.js", answer(8, false)), null);
+    assert.equal(await fetchEmulatorFile("/emulator/data/loader.js", answer(32 * 1024 * 1024 + 1)), null);
+    assert.equal(await fetchEmulatorFile("/emulator/data/loader.js", async () => { throw new Error("offline"); }), null);
+    assert.equal(await fetchEmulatorFile("/play/1/memory", answer(8)), null);
 });
