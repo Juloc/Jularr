@@ -1,3 +1,4 @@
+using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 
 namespace Jularr.Backend.Logic.Media
@@ -88,6 +89,93 @@ namespace Jularr.Backend.Logic.Media
                     AND {Open("follow.\"ProfileId\"")}
                 ON CONFLICT ("ProfileId", "PersonRoleId", "ReleaseKey") DO NOTHING;
                 """;
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Proposals not told about yet that still wait, while the notifications module is on. A profile whose account has no base person is not listed.
+        public static Task<IReadOnlyList<FollowedReleaseNoticeData>> ReadDueReleaseNoticesAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    item."Id",
+                    item."ProfileId",
+                    who."BaseUserId",
+                    release."Title",
+                    person."Name" AS "ArtistName",
+                    locale."Locale"
+                FROM
+                    "FollowedReleases" AS item
+                    JOIN "PersonFollows" AS follow ON follow."ProfileId" = item."ProfileId" AND follow."PersonId" = item."PersonId" AND follow."PersonRoleId" = item."PersonRoleId"
+                    JOIN "AccountBaseUsers" AS who ON who."AccountId" = follow."AccountId"
+                    JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
+                    JOIN "UiLocales" AS locale ON locale."Id" = profile."UiLocaleId"
+                    JOIN "People" AS person ON person."Id" = item."PersonId"
+                    JOIN "MusicArtistReleases" AS release ON release."PersonId" = item."PersonId" AND release."ReleaseGroupId" = item."ReleaseKey"
+                    JOIN "InstanceModules" AS module ON module."Key" = 'Notifications' AND module."IsEnabled"
+                WHERE
+                    item."NotifiedAt" IS NULL
+                    AND item."DismissedAt" IS NULL
+                    AND {Open("item.\"ProfileId\"")}
+                ORDER BY
+                    item."ProfileId",
+                    item."Id"
+                LIMIT 200;
+                """;
+            return ctx.ReadSql.ReadListAsync<FollowedReleaseNoticeData>(sql, ct);
+        }
+
+        public static async Task MarkReleaseNoticesSentAsync(this LogicContext ctx, FollowedReleaseListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "FollowedReleases" AS item SET "NotifiedAt" = now() WHERE item."Id" = ANY(@ReleaseIds);""";
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Proposals to request at once: proposed since the switch is on, not tried yet, while requests are on and the account that switched it on may still act for the profile.
+        public static Task<IReadOnlyList<FollowedReleaseLoadData>> ReadDueReleaseLoadsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    item."Id",
+                    item."ProfileId",
+                    follow."AccountId",
+                    follow."IsOwnerSession" AND account."AccountRoleTypeId" = 1 AS "IsOwner",
+                    profile."UiLocaleId",
+                    release."ReleaseGroupId",
+                    release."Title",
+                    release."FirstReleaseDate",
+                    person."Name" AS "ArtistName"
+                FROM
+                    "FollowedReleases" AS item
+                    JOIN "PersonFollows" AS follow ON follow."ProfileId" = item."ProfileId" AND follow."PersonId" = item."PersonId" AND follow."PersonRoleId" = item."PersonRoleId"
+                    JOIN "Accounts" AS account ON account."Id" = follow."AccountId" AND account."IsEnabled"
+                    JOIN "AccountProfiles" AS member ON member."AccountId" = follow."AccountId" AND member."ProfileId" = item."ProfileId"
+                    JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
+                    JOIN "People" AS person ON person."Id" = item."PersonId"
+                    JOIN "MusicArtistReleases" AS release ON release."PersonId" = item."PersonId" AND release."ReleaseGroupId" = item."ReleaseKey"
+                    JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
+                WHERE
+                    item."LoadTriedAt" IS NULL
+                    AND item."DismissedAt" IS NULL
+                    AND follow."LoadsAtOnceSince" <= item."ProposedAt"
+                    AND {Open("item.\"ProfileId\"")}
+                ORDER BY
+                    item."Id"
+                LIMIT 5;
+                """;
+            return ctx.ReadSql.ReadListAsync<FollowedReleaseLoadData>(sql, ct);
+        }
+
+        public static async Task MarkReleaseLoadTriedAsync(this LogicContext ctx, FollowedReleaseListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "FollowedReleases" AS item SET "LoadTriedAt" = now() WHERE item."Id" = ANY(@ReleaseIds);""";
+            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
     }

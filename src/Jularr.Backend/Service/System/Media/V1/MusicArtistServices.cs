@@ -8,6 +8,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.MusicBrainz;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
@@ -22,11 +23,13 @@ namespace Jularr.Backend.Service.System.Media.V1
         private const int PassSize = 3;
         private readonly MusicBrainzClient _musicBrainz;
         private readonly WikimediaClient _wikimedia;
+        private readonly FollowedReleaseDelivery _delivery;
 
-        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia)
+        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
         {
             _musicBrainz = musicBrainz;
             _wikimedia = wikimedia;
+            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal);
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -110,6 +113,8 @@ namespace Jularr.Backend.Service.System.Media.V1
                 await ctx.ProposeFollowedReleasesAsync(ct);
                 return true;
             }, CancellationToken);
+            await _delivery.NotifyAsync(Context, CancellationToken);
+            await _delivery.LoadAsync(Context, CancellationToken);
             return new UpdateResult(!isAway && due.Count > PassSize);
         }
 

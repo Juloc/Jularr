@@ -64,4 +64,17 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(PersonFollowFields), nameof(PersonFollowFields.ReleaseId))]
         public long ReleaseId { get; } = releaseId;
     }
+
+    // A proposal not yet told about, with whom to tell.
+    internal sealed record FollowedReleaseNoticeData(long Id, long ProfileId, Guid BaseUserId, string Title, string ArtistName, string Locale);
+
+    internal sealed class FollowedReleaseListData(long[] releaseIds) : BaseData
+    {
+        [DataField(typeof(PersonFollowFields), nameof(PersonFollowFields.ReleaseIds))]
+        public long[] ReleaseIds { get; } = releaseIds;
+    }
+
+    // A proposal to request at once, as the account that switched it on.
+    internal sealed record FollowedReleaseLoadData(long Id, long ProfileId, long AccountId, bool IsOwner, long UiLocaleId, string ReleaseGroupId, string Title,
+        string? FirstReleaseDate, string ArtistName);
 }
