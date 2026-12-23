@@ -350,7 +350,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 throw new DataValidationException("ApiKey", "required");
             }
 
-            // Preserve an omitted API key of the same type; a new address or type needs a new check.
+            // Preserve an omitted API key or password of the same type; a new address or type needs a new check.
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -389,7 +389,10 @@ namespace Jularr.Backend.Logic.Acquisition
                     "GrabLimit" = @GrabLimit,
                     "FailureCount" = 0,
                     "RetryAt" = NULL,
-                    "ProtectedPassword" = CASE WHEN @AcquisitionConnectionTypeId = 7 THEN COALESCE(@ProtectedPassword, connection."ProtectedPassword") END,
+                    "ProtectedPassword" = CASE
+                        WHEN connection."AcquisitionConnectionTypeId" = @AcquisitionConnectionTypeId THEN COALESCE(@ProtectedPassword, connection."ProtectedPassword")
+                        ELSE @ProtectedPassword
+                    END,
                     "Capabilities" = CASE
                         WHEN connection."BaseUrl" IS NOT DISTINCT FROM @BaseUrl AND connection."Host" IS NOT DISTINCT FROM @Host
                             AND connection."Port" IS NOT DISTINCT FROM @Port AND connection."UseSsl" IS NOT DISTINCT FROM @UseSsl

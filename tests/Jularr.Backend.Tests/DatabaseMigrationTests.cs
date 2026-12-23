@@ -94,6 +94,28 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task QbittorrentLogin_UpgradeKeepsConnectionsAndAllowsItsUserNameAndPassword()
+        {
+            using var folder = new LibraryTests.TemporaryDirectory();
+            var cs = TestPostgres.ResolveConnectionString(nameof(QbittorrentLogin_UpgradeKeepsConnectionsAndAllowsItsUserNameAndPassword));
+            var options = Backup(folder.Path, out _);
+            var tools = Tools(cs, FakeDump(folder.Path, true), null);
+            await new DatabaseBaseline(cs, migrations: DatabaseBaseline.Migrations.Where(migration => migration.Version < 95).ToArray()).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "ProtectedApiKey", "Username", "ProtectedPassword")
+                VALUES (901, 'Subtitles', 7, 'https://subtitles.example.test', '\x01'::bytea, 'test-user', '\x02'::bytea);
+                """);
+            await new DatabaseBaseline(cs, options, tools).StartAsync(CancellationToken.None);
+            Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "AcquisitionConnections" WHERE "Id" = 901 AND "Username" = 'test-user' AND "ProtectedPassword" = '\x02'::bytea"""));
+            await ExecuteAsync(cs, """
+                INSERT INTO "AcquisitionConnections" ("Id", "Name", "AcquisitionConnectionTypeId", "BaseUrl", "Username", "ProtectedPassword")
+                VALUES (902, 'qBit', 9, 'https://qbit.example.test', 'test-user', '\x03'::bytea);
+                """);
+            await Assert.ThrowsExactlyAsync<PostgresException>(() => ExecuteAsync(cs, """UPDATE "AcquisitionConnections" SET "AcquisitionConnectionTypeId" = 1 WHERE "Id" = 902"""));
+            Assert.AreEqual(DatabaseBaseline.CurrentVersion, await ScalarAsync(cs, """SELECT max("Version") FROM "DatabaseSchemaVersions";"""));
+        }
+
+        [TestMethod]
         public async Task WorkCatalogColumns_UpgradeKeepsWorksMarksThemDetailedAndAddsDefaults()
         {
             using var folder = new LibraryTests.TemporaryDirectory();
