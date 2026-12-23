@@ -286,14 +286,14 @@ struct PlayerSettingRuleTests {
         #expect(ShiftText.milliseconds(0) == "0 ms")
     }
 
-    @Test func tapsAddUpAndASingleOneWaits() {
+    @Test func tapsAddUp() {
         var taps = TapCounter()
         let touches: [(TapCounter.Zone, Double)] = [(.right, 1), (.right, 1.2), (.right, 1.7), (.right, 3), (.left, 3.1),
                                                     (.left, 3.2), (.middle, 5), (.middle, 5.2), (.middle, 5.3)]
         var outcomes: [TapCounter.Outcome] = []
         for (zone, time) in touches { outcomes.append(taps.tap(zone, at: time)) }
-        #expect(outcomes == [.wait, .seek(step: 10, total: 10), .seek(step: 10, total: 20), .wait, .wait,
-                             .seek(step: -10, total: -10), .wait, .format, .wait])
+        #expect(outcomes == [.first, .seek(step: 30, total: 30), .seek(step: 30, total: 60), .first, .first,
+                             .seek(step: -10, total: -10), .first, .format, .first])
         #expect(TapCounter.Zone(x: 10, width: 300) == .left)
         #expect(TapCounter.Zone(x: 150, width: 300) == .middle)
         #expect(TapCounter.Zone(x: 290, width: 300) == .right)

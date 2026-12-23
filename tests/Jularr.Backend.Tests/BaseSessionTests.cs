@@ -19,7 +19,7 @@ namespace Jularr.Backend.Tests
     {
         private const string Schema = "base";
 
-        private sealed class BasePeople(NpgsqlDataSource db) : IAsyncDisposable
+        internal sealed class BasePeople(NpgsqlDataSource db) : IAsyncDisposable
         {
             public UserStore Users { get; } = new(db, new SecretBox(Convert.ToBase64String(Enumerable.Repeat((byte)7, 32).ToArray())));
             public SessionStore Sessions { get; } = new(db);

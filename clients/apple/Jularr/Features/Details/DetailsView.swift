@@ -78,8 +78,8 @@ struct DetailsView: View {
         .background { PageBackdrop(url: title.backdropURL ?? title.posterURL) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(title.watchlisted == true ? Texts.remembered : Texts.remember,
-                       systemImage: title.watchlisted == true ? "bookmark.fill" : "bookmark") {
+                Button(Texts.toggleFavorite(title.watchlisted == true),
+                       systemImage: title.watchlisted == true ? "heart.fill" : "heart") {
                     Task { await model.toggleWatchlist(title) }
                 }
             }
@@ -139,11 +139,15 @@ struct DetailsView: View {
         if let cast = data?.cast, !cast.isEmpty {
             Shelf(heading: Texts.cast) {
                 ForEach(cast) { member in
-                    VStack(spacing: 6) {
-                        face(member)
-                        Text(member.name).font(.caption).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+                    NavigationLink(value: Route.person(member)) {
+                        VStack(spacing: 6) {
+                            PersonPicture(person: member, size: 76)
+                            Text(member.name).font(.caption).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+                        }
+                        .frame(width: 84)
                     }
-                    .frame(width: 84)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("person-\(member.id)")
                 }
             }
         }
@@ -153,21 +157,6 @@ struct DetailsView: View {
                     TitleCard(title: $0, width: wide ? 150 : 122)
                 }
             }
-        }
-    }
-
-    @ViewBuilder private func face(_ member: CastMember) -> some View {
-        if let url = member.imageURL {
-            RemoteImage(url: url)
-                .frame(width: 76, height: 76)
-                .clipShape(Circle())
-        } else {
-            Text(verbatim: member.name.split(separator: " ").compactMap(\.first).map(String.init).joined())
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .frame(width: 76, height: 76)
-                .background(Color(.tertiarySystemFill), in: Circle())
-                .accessibilityHidden(true)
         }
     }
 }

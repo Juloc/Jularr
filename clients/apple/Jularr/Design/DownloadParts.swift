@@ -11,7 +11,6 @@ struct LoadRing: View {
             Image(systemName: "stop.fill").font(.footnote)
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Theme.accent)
         .accessibilityValue("\(percent) %")
     }
 }
@@ -146,6 +145,7 @@ struct MainAction: View {
             Label(text, systemImage: symbol).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
+        .tint(Theme.neutral)
         .controlSize(.large)
     }
 

@@ -182,14 +182,14 @@ namespace Jularr.Backend.Tests
             return (await read.Content.ReadFromJsonAsync<MusicArtistV1>())!;
         }
 
-        private static async Task RunAsync(Host host)
+        internal static async Task RunAsync(Host host)
         {
             await using var scope = host.Services.CreateAsyncScope();
             await scope.ServiceProvider.GetRequiredService<RefreshMusicArtistsV1>().ExecuteAsync<UpdateResult>(new CoverParametersV1(), default);
         }
 
         // One band with one album of ours, and "Various Artists" with another.
-        private static async Task<Host> CreateHostAsync(string storage, FakeArtistSources sources)
+        internal static async Task<Host> CreateHostAsync(string storage, FakeArtistSources sources)
         {
             var host = await LibraryTests.CreateHostAsync(storage, services: services =>
             {
@@ -217,7 +217,7 @@ namespace Jularr.Backend.Tests
             return host;
         }
 
-        private sealed class FakeArtistSources : HttpMessageHandler
+        internal sealed class FakeArtistSources : HttpMessageHandler
         {
             public int ArtistReads { get; private set; }
             // Release groups the Cover Art Archive has no cover of.

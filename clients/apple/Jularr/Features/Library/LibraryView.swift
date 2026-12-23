@@ -24,6 +24,7 @@ struct LibraryView: View {
                 Button(Texts.filterTitle, systemImage: "line.3.horizontal.decrease") { model.showsFilter = true }
             }
         }
+        .accountMenu()
         .sheet(isPresented: $model.showsFilter) { FilterSheet() }
     }
 
