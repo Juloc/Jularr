@@ -94,7 +94,8 @@ namespace Jularr.Backend.Service.System.Media.V1
                     }
                     catch (Exception exception) when (exception is KeyNotFoundException or DataValidationException)
                     {
-                        // IGDB dropped the entry or the game changed meanwhile; the next pass looks again.
+                        // IGDB dropped the entry or the game changed meanwhile: asked again like one without a hit, so it never keeps the others waiting.
+                        await SaveAsync(game.WorkId, IdentityMatchStatusType.NoMatch, []);
                     }
                 }
             }
@@ -122,12 +123,20 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
 
             var status = match.Proposed.Count > 0 ? IdentityMatchStatusType.Review : IdentityMatchStatusType.NoMatch;
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
-            {
-                await GameMatcher.SaveAsync(ctx, game.WorkId, status, GameMatcher.Candidates(match.Proposed), false, ct);
-                return true;
-            }, CancellationToken);
+            await SaveAsync(game.WorkId, status, match.Proposed);
             return true;
         }
+
+        private Task<bool> SaveAsync(long workId, IdentityMatchStatusType status, IReadOnlyList<IgdbGame> proposed) =>
+            Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                // Meanwhile gone or with an entry: nothing to keep.
+                if (await ctx.LockUnmatchedGameAsync(workId, ct) is not null)
+                {
+                    await GameMatcher.SaveAsync(ctx, workId, status, GameMatcher.Candidates(proposed), false, ct);
+                }
+
+                return true;
+            }, CancellationToken);
     }
 }
