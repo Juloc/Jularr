@@ -236,6 +236,10 @@ namespace Jularr.Backend.Logic.Acquisition
                 : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0) ?? Enumerable.Empty<InstalledFile>();
             var presentNames = present.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal);
 
+            // An imported release with files present for other units and none for this one does not hold this unit: taking it again would only bring those files a second time.
+            var heldNames = installed is null && target.ImportedReleaseIdentities.Length > 0
+                ? ReadInstalledEvidence(target).Values.SelectMany(files => files).Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) : [];
+
             // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
             var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
@@ -273,7 +277,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
                         ? null : installed?.Quality,
                     InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
-                    IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal)),
+                    IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal))
+                        || heldNames.Contains(TextLimit.Cut(offer.Title, 500)!) && target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes
                         ? (decimal)minutes * scope.Units.All.Count : null,
                     InstalledFormatScore = installed?.FormatScore,
