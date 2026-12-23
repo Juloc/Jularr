@@ -231,6 +231,49 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Music_AnImportedAlbum_IsJudgedByItsFiles_AndIsNotWantedAgain()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeAllowed":true,"UpgradeCutoffQuality":"FLAC"}' WHERE "Name" = 'Music'""");
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            Assert.AreEqual(HttpStatusCode.OK, imported.StatusCode, await imported.Content.ReadAsStringAsync());
+            var workId = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!.Id;
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{workId}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, title, track) in new[] { ("01.flac", "Opening", 1u), ("02.flac", "Middle Song", 2u), ("03.flac", "Closing", 3u) })
+            {
+                WriteTaggedFlac(Path.Combine(job, name), title, track, Album);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            await LibraryTests.ScanAsync(host, (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"LibraryRoots\""))!);
+            const string Qualities = """SELECT string_agg(coalesce("AudioCodec", '-') || ' ' || "QualityKey", ', ') FROM "StoredFiles" """;
+            Assert.AreEqual("flac FLAC, flac FLAC, flac FLAC", await host.ScalarAsync(Qualities));
+            const string Wanted = """SELECT count(*) FROM "WantedBelowCutoff" """;
+            const string Due = """UPDATE "WantedItems" SET "NextSearchAt" = NULL, "PeriodicSearchAt" = NULL""";
+            Assert.AreEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+
+            // Asking for more than the files have wants the album, but never the release they came from.
+            await host.Fixture.RunSqlAsync("""UPDATE "AcquisitionProfiles" SET "Definition" = "Definition" || '{"UpgradeCutoffQuality":"FLAC-24"}' WHERE "Name" = 'Music'""");
+            Assert.AreNotEqual(0L, await host.ScalarAsync(Wanted));
+            await host.Fixture.RunSqlAsync(Due);
+            await RunAsync<SearchDueWantedV1>(host);
+            Assert.AreEqual(1, sources.Grabbed.Count);
+        }
+
+        [TestMethod]
         [DataRow("Metallica", "Metallica", "Metallica - Metallica (1991) [FLAC]", "Matches")]
         [DataRow("Metallica", "Metallica", "Metallica - Load (1996) [FLAC]", "WrongTitle")]
         [DataRow("Led Zeppelin", "Led Zeppelin", "Led_Zeppelin-Led_Zeppelin_III-REMASTERED-WEB-FLAC-2014-GRP", "AmbiguousTitle")]
