@@ -151,6 +151,19 @@ namespace Jularr.Backend.Logic.Acquisition
                             episode."WorkId" = work."Id"
                             AND episode."Namespace" = 'musicbrainz'
                     ) AS "IsAudioPlayEpisode",
+                    (
+                        SELECT
+                            CASE WHEN count(*) = count(request."AudioEditionFormatId") AND min(request."AudioEditionFormatId") = max(request."AudioEditionFormatId")
+                                THEN min(request."AudioEditionFormatId") END
+                        FROM
+                            "RequestTargets" AS target
+                            JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId"
+                        WHERE
+                            wanted."IsAudiobook"
+                            AND target."WantedItemId" = wanted."Id"
+                            AND request."IsAudiobookWanted"
+                            AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
+                    ) AS "AudioEditionFormatId",
                     (SELECT franchise."Name" FROM "Franchises" AS franchise WHERE franchise."Id" = work."FranchiseId") AS "SeriesName",
                     work."FranchisePosition" AS "SeriesPosition",
                     ARRAY(

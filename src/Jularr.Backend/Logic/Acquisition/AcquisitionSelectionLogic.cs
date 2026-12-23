@@ -167,9 +167,11 @@ namespace Jularr.Backend.Logic.Acquisition
 
             // An episode is also asked for by its series and number; release names write "???" as "Fragezeichen" as well.
             string[] episodeNames = Episode(target) is { Series: { } series, Number: { } number } ? [$"{series} {number}", $"{series.Replace("???", "Fragezeichen")} {number}"] : [];
+            // An audio play is also asked for by the word release names carry.
+            string[] playNames = kind == AcquisitionKind.Audiobook && target.AudioEditionFormatId == EditionFormat.AudioPlay && !target.IsAudioPlayEpisode ? [$"{target.CanonicalTitle} Hörspiel"] : [];
             return new SearchIntent(kind, target.CanonicalTitle)
             {
-                Aliases = [.. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
+                Aliases = [.. playNames, .. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
                 Episode = kind == AcquisitionKind.Manga ? null : scope?.UnitNumber, Volume = kind == AcquisitionKind.Manga ? scope?.UnitNumber : null,
                 AbsoluteEpisode = kind == AcquisitionKind.Anime && scope?.UnitNumber is not null ? scope.Unit.Absolute : null,
                 AirDate = kind == AcquisitionKind.Tv && scope is { UnitNumber: not null, ParentNumber: >= 1900 } ? scope.Unit.ReleasedOn : null,
@@ -245,7 +247,8 @@ namespace Jularr.Backend.Logic.Acquisition
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook, Episode = Episode(target) })),
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook,
+                        WantsAudioPlay = target.AudioEditionFormatId == EditionFormat.AudioPlay, Episode = Episode(target) })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
                 AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer, target.ReleaseYear, target.TrackCount)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),

@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Logic.Media;
+using Jularr.Backend.Data.User.Listening.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Integrations.Data.Dnb;
 using Jularr.Integrations.Logic.Dnb;
 
@@ -38,25 +41,222 @@ namespace Jularr.Backend.Logic.Media
                                 AND replace(isbn."Value", '-', '') = ANY({entry}."Isbns")
                         )
                         OR (
-                            regexp_replace(btrim(regexp_replace(regexp_replace(lower(work."CanonicalTitle"), '\([^)]*\)|\[[^]]*\]', ' ', 'g'), '[^[:alnum:]]+', ' ', 'g')),
-                                '^(der|die|das|ein|eine|the|a|an) (?=.)', '') = {entry}."TitleKey"
+                            {Titled("work", entry)}
                             AND (edition."EditionFormatId" IS NOT DISTINCT FROM 5) = ({entry}."EditionFormatId" = 5)
-                            AND EXISTS (
-                                SELECT
-                                    1
-                                FROM
-                                    "WorkPeople" AS credit
-                                    JOIN "People" AS person ON person."Id" = credit."PersonId"
-                                WHERE
-                                    credit."WorkId" = work."Id"
-                                    AND credit."PersonRoleId" = 7
-                                    AND (person."Id" = {author}."PersonId" OR lower(person."Name") = lower({author}."Name"))
-                            )
+                            AND {WrittenBy("work", author)}
                         )
                     )
                     AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = work."Id" AND visible."ProfileId" = {profile} AND NOT visible."IsHidden")
             )
             """;
+
+        // True while the profile has a request for this recording of the book the title stands for that still counts: rejected (7) and withdrawn (9) do not. A request that
+        // names no recording counts for both. The arguments are those of InLibrary.
+        public static string Requested(string profile, string author, string entry) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "AcquisitionRequests" AS asked
+                    JOIN "Works" AS work ON work."Id" = asked."WorkId"
+                WHERE
+                    asked."RequestedByProfileId" = {profile}
+                    AND asked."IsAudiobookWanted"
+                    AND (asked."AudioEditionFormatId" IS NULL OR asked."AudioEditionFormatId" = {entry}."EditionFormatId")
+                    AND asked."AcquisitionRequestStatusTypeId" NOT IN (7, 9)
+                    AND {SameBook("work", author, entry)}
+            )
+            """;
+
+        // A title as DnbTitles.Key writes it: without additions in brackets, "- Roman", punctuation and the leading article.
+        private static string TitleKey(string title) =>
+            $"""
+            regexp_replace(btrim(regexp_replace(regexp_replace(regexp_replace(lower({title}), '\([^)]*\)|\[[^]]*\]', ' ', 'g'),
+                '(\s+[-–—]|\s*:)\s+((kein|ein)\s+)?(psycho-?)?(thriller|roman|kriminalroman|krimi)\s*$', ''), '[^[:alnum:]]+', ' ', 'g')),
+                '^(der|die|das|ein|eine|the|a|an) (?=.)', '')
+            """;
+
+        // One of the work's titles (its own, an edition's, a localized one) is the proposed one.
+        private static string Titled(string work, string entry) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    (
+                        SELECT {work}."CanonicalTitle" AS "Title"
+                        UNION ALL
+                        SELECT other."Title" FROM "WorkEditions" AS other WHERE other."WorkId" = {work}."Id" AND other."Title" IS NOT NULL
+                        UNION ALL
+                        SELECT localized."Title" FROM "WorkTitles" AS localized WHERE localized."WorkId" = {work}."Id"
+                    ) AS named
+                WHERE
+                    {TitleKey("named.\"Title\"")} = {entry}."TitleKey"
+            )
+            """;
+
+        private static string WrittenBy(string work, string author) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "WorkPeople" AS credit
+                    JOIN "People" AS person ON person."Id" = credit."PersonId"
+                WHERE
+                    credit."WorkId" = {work}."Id"
+                    AND credit."PersonRoleId" = 7
+                    AND (person."Id" = {author}."PersonId" OR lower(person."Name") = lower({author}."Name"))
+            )
+            """;
+
+        // The plain book a proposed title stands for: it holds one of the ISBNs, or is the author's book of this title.
+        private static string SameBook(string work, string author, string entry) =>
+            $"""
+            {work}."MediaTypeId" = 3
+            AND {work}."MediaSubtypeId" IS NULL
+            AND (
+                EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        "WorkEditions" AS printed
+                        JOIN "WorkEditionExternalIdentities" AS isbn ON isbn."WorkEditionId" = printed."Id" AND isbn."Namespace" = 'isbn'
+                    WHERE
+                        printed."WorkId" = {work}."Id"
+                        AND replace(isbn."Value", '-', '') = ANY({entry}."Isbns")
+                )
+                OR {Titled(work, entry)} AND {WrittenBy(work, author)}
+            )
+            """;
+
+        // Requests the audiobook of a proposed title of the profile: the book it stands for, made when the library has none, then the request with the profile's rights, limit
+        // and approval, searched in German, for the proposed reading or audio play. All or nothing.
+        public static async Task<(AcquisitionRequestData Request, bool NewlyApproved)> RequestNewAudiobookAsync(this LogicContext ctx, BookAuthorRequestData data,
+            CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            // Asked twice at once, a title must not become two Works.
+            sql.Statement = "SELECT pg_advisory_xact_lock(hashtextextended('catalog-works:dnb', 0));";
+            await ctx.Sql.ExecuteScalarAsync(sql, ct);
+
+            const string proposal =
+                """
+                    "BookAuthorProposals" AS item
+                    JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                """;
+            sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    profile."UiLocaleId",
+                    item."EditionFormatId" AS "AudioEditionFormatId",
+                    (
+                        SELECT
+                            work."Id"
+                        FROM
+                            "Works" AS work
+                        WHERE
+                            {SameBook("work", "author", "entry")}
+                        ORDER BY
+                            EXISTS (SELECT 1 FROM "MediaAssets" AS asset WHERE asset."WorkId" = work."Id") DESC,
+                            work."Id"
+                        LIMIT 1
+                    ) AS "WorkId"
+                FROM
+                    {proposal}
+                    JOIN "Profiles" AS profile ON profile."Id" = item."ProfileId"
+                WHERE
+                    item."Id" = @ProposalId
+                    AND item."ProfileId" = @ProfileId
+                    AND item."DismissedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            var title = await ctx.ReadSql.ReadOptionalAsync<BookAuthorTitleData>(sql, ct) ?? throw new KeyNotFoundException("The audiobook was not found.");
+            var workId = title.WorkId;
+            if (workId is null)
+            {
+                sql = new SqlStatement();
+                sql.Statement =
+                    $"""
+                    WITH source AS (
+                        SELECT
+                            entry."Title",
+                            left(entry."FirstReleaseDate", 4)::int AS "Year",
+                            author."Name",
+                            COALESCE(author."PersonId", (SELECT min(known."Id") FROM "People" AS known WHERE lower(known."Name") = lower(author."Name"))) AS "PersonId"
+                        FROM
+                            {proposal}
+                        WHERE
+                            item."Id" = @ProposalId
+                    ), added AS (
+                        INSERT INTO "People" ("Name") SELECT source."Name" FROM source WHERE source."PersonId" IS NULL RETURNING "Id"
+                    ), created AS (
+                        INSERT INTO "Works" ("MediaTypeId", "CanonicalTitle", "ReleaseYear") SELECT 3, source."Title", source."Year" FROM source RETURNING "Id"
+                    )
+                    INSERT INTO
+                        "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position")
+                    SELECT
+                        created."Id",
+                        COALESCE(source."PersonId", added."Id"),
+                        7,
+                        1
+                    FROM
+                        created
+                        CROSS JOIN source
+                        LEFT JOIN added ON TRUE
+                    RETURNING
+                        "WorkId" AS "Id";
+                    """;
+                sql.Parameters.Add(data);
+                workId = (await ctx.ReadRequiredAsync<WorkIdData>(sql, ct)).Id;
+            }
+
+            await ctx.RequireWorkNotExcludedAsync(workId.Value, ct);
+            // A book has one audiobook wish so far: beside the other recording it could not be met, or would be met by it.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "MediaAssets" AS asset
+                            JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                            JOIN "WorkVersions" AS version ON version."Id" = asset."WorkVersionId"
+                            JOIN "WorkEditions" AS edition ON edition."Id" = version."WorkEditionId"
+                        WHERE
+                            asset."WorkId" = @WorkId
+                            AND asset."MediaAssetTypeId" = 2
+                            AND (edition."EditionFormatId" IS NOT DISTINCT FROM 5) <> (@AudioEditionFormatId = 5)
+                    )
+                    OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "AcquisitionRequests" AS asked
+                        WHERE
+                            asked."WorkId" = @WorkId
+                            AND asked."IsAudiobookWanted"
+                            AND asked."AcquisitionRequestStatusTypeId" IN (1, 2, 3, 4, 5)
+                            -- A reading goes on beside a request that names no recording, as before.
+                            AND asked."AudioEditionFormatId" IS DISTINCT FROM @AudioEditionFormatId
+                            AND (@AudioEditionFormatId = 5 OR asked."AudioEditionFormatId" IS NOT NULL)
+                    );
+                """;
+            sql.Parameters.Add(new BookAuthorRecordingData(workId.Value, title.AudioEditionFormatId));
+            if (await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true)
+            {
+                throw new DataValidationException(nameof(NewAudiobookParametersV1.Id), "in_use");
+            }
+
+            return await ctx.CreateAcquisitionRequestAsync(new AcquisitionRequestCreationData(workId.Value, data.ProfileId, data.AccountId, title.UiLocaleId, null, null, data.IsOwner,
+                isEbookWanted: false, isAudiobookWanted: true, contentLanguage: "de",
+                audioEditionFormatId: title.AudioEditionFormatId), ct);
+        }
 
         // The author of the same name in the library, where there is exactly one.
         private const string LibraryPerson =
@@ -185,6 +385,46 @@ namespace Jularr.Backend.Logic.Media
                     END
                 ON CONFLICT ("ProfileId", "AuthorId", "EditionFormatId", "TitleKey") DO NOTHING;
                 """;
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Proposals to request at once. Proposed since the switch is on, not tried yet, without what the library has or the profile asked for, while requests are on and the account that switched it on may still act for the profile.
+        public static Task<IReadOnlyList<BookAuthorLoadData>> ReadDueAudiobookLoadsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    item."Id",
+                    item."ProfileId",
+                    follow."AccountId",
+                    follow."IsOwnerSession" AND account."AccountRoleTypeId" = 1 AS "IsOwner"
+                FROM
+                    "BookAuthorProposals" AS item
+                    JOIN "BookAuthorFollows" AS follow ON follow."ProfileId" = item."ProfileId" AND follow."AuthorId" = item."AuthorId"
+                    JOIN "Accounts" AS account ON account."Id" = follow."AccountId" AND account."IsEnabled"
+                    JOIN "AccountProfiles" AS member ON member."AccountId" = follow."AccountId" AND member."ProfileId" = item."ProfileId"
+                    JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
+                WHERE
+                    item."LoadTriedAt" IS NULL
+                    AND item."DismissedAt" IS NULL
+                    AND follow."LoadsAtOnceSince" <= item."ProposedAt"
+                    AND NOT {InLibrary("item.\"ProfileId\"", "author", "entry")}
+                    AND NOT {Requested("item.\"ProfileId\"", "author", "entry")}
+                ORDER BY
+                    item."Id"
+                LIMIT 5;
+                """;
+            return ctx.ReadSql.ReadListAsync<BookAuthorLoadData>(sql, ct);
+        }
+
+        public static async Task MarkAudiobookLoadTriedAsync(this LogicContext ctx, BookAuthorProposalListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "BookAuthorProposals" AS item SET "LoadTriedAt" = now() WHERE item."Id" = ANY(@ProposalIds);""";
+            sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 

@@ -62,6 +62,8 @@ struct DemoLaunch: Sendable {
     let screen: DemoScreen?
     /// `-appearance light|dark`, so the picture tests do not depend on the simulator setting.
     let appearance: ColorScheme?
+    /// `-demo-width <points>`, only with `-demo`: the window is that narrow, as beside another app on an iPad.
+    let width: CGFloat?
 
     init(arguments: [String]) {
         if let index = arguments.firstIndex(of: "-demo"), index + 1 < arguments.count {
@@ -69,10 +71,14 @@ struct DemoLaunch: Sendable {
         } else {
             screen = nil
         }
-        appearance = switch arguments.firstIndex(of: "-appearance").flatMap({ arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }) {
+        func value(of name: String) -> String? {
+            arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        }
+        appearance = switch value(of: "-appearance") {
         case "light": .light
         case "dark": .dark
         default: nil
         }
+        width = screen == nil ? nil : value(of: "-demo-width").flatMap { Double($0) }.map { CGFloat($0) }
     }
 }

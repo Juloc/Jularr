@@ -187,8 +187,8 @@ struct PlayerView: View {
     private var bottom: some View {
         VStack(spacing: 8) {
             // The skip button and the card stay when the controls are hidden.
-            HStack {
-                Spacer()
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 if model.cardDue {
                     NextEpisodeCard(line: nextLine, secondsLeft: model.countdown,
                                     cancel: { model.cancelNext() }, play: { model.playNext() })
@@ -199,12 +199,15 @@ struct PlayerView: View {
             .opacity(isScrubbing ? 0 : 1)
             VStack(spacing: 8) {
                 slider
-                HStack(spacing: 10) {
+                HStack(spacing: 0) {
                     Text(verbatim: "\(clock(dragged ?? model.position)) / \(clock(model.duration))")
                         .font(.subheadline.monospacedDigit())
+                        // Stays one line beside the buttons in a narrow window.
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .accessibilityIdentifier("player-time")
-                    Spacer()
-                    if skipsInRow { skipButton }
+                    Spacer(minLength: 8)
+                    if skipsInRow { skipButton.padding(.trailing, 10) }
                     menus
                 }
             }
