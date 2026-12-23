@@ -5,6 +5,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.User.Playback.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Service.Core;
@@ -39,6 +40,25 @@ namespace Jularr.Backend.Service.Admin.Library.V1
             return new AdminAudiobookV1(asset.MediaAssetId, asset.EditionFormatId, [.. recording.Narrators.Select(narrator => new AdminAudiobookNarratorV1(narrator.Name, narrator.Credit))],
                 asset.LanguageCode, asset.VolumeNumber, duration, present.Sum(part => part.File.SizeBytes), present.Select(part => part.File.QualityKey).FirstOrDefault(key => key is not null),
                 [.. present.Select(part => new AdminAudiobookPartV1(part.Number, part.File.PartTitle, part.File.DurationMs, part.File.StoredFileId))], missing);
+        }
+    }
+
+    // Book, volume, kind, narrators and language for all parts at once. What is set here stays through scans; listening places move along.
+    [ServiceEndpoint("PUT", "/api/v1/admin/audiobooks/{mediaAssetId:long}")]
+    public sealed class UpdateAdminAudiobookV1 : AdminService<MediaAssetParametersV1, UpdateAdminAudiobookDataV1>
+    {
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<AssignLibraryFileResultV1>()];
+        protected override ModuleRequirement GetInstanceModules(MediaAssetParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MediaAssetParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            var recording = await Context.ReadRecordingAsync(Parameters.MediaAssetId, CancellationToken) ?? throw new KeyNotFoundException("The audiobook was not found.");
+            var assetId = await Context.CorrectAudiobookAsync(recording, Data.WorkId, Data.VolumeNumber, Data.Kind, Data.LanguageCode,
+                [.. Data.Narrators.Select(narrator => new AudiobookNarratorData(narrator.Name, narrator.Figure))], CancellationToken);
+            await Context.RequestLibraryRenamePlanAsync(CancellationToken);
+            return new AssignLibraryFileResultV1(assetId);
         }
     }
 }

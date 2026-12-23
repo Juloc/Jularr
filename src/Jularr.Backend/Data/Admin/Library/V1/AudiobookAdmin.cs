@@ -1,5 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Fields.Library;
+using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Library.V1
 {
@@ -31,5 +33,48 @@ namespace Jularr.Backend.Data.Admin.Library.V1
         public string? Quality { get; } = quality;
         public IReadOnlyList<AdminAudiobookPartV1> Parts { get; } = parts;
         public IReadOnlyList<int> MissingPartNumbers { get; } = missingPartNumbers;
+    }
+
+    // In an audio play the figure is the role the narrator speaks.
+    public sealed class AdminAudiobookNarratorDataV1 : BaseData
+    {
+        public AdminAudiobookNarratorDataV1(string name, string? figure = null)
+        {
+            Name = name;
+            Figure = figure;
+        }
+
+        [DataField(typeof(AudiobookAdminFields), nameof(AudiobookAdminFields.Name))]
+        public string Name { get; }
+
+        [DataField(typeof(AudiobookAdminFields), nameof(AudiobookAdminFields.Figure), false)]
+        public string? Figure { get; }
+    }
+
+    // The whole recording: what is left out is emptied.
+    public sealed class UpdateAdminAudiobookDataV1 : BaseData
+    {
+        public UpdateAdminAudiobookDataV1(long workId, decimal? volumeNumber, EditionFormat kind, BaseDataList<AdminAudiobookNarratorDataV1> narrators, string? languageCode)
+        {
+            WorkId = workId;
+            VolumeNumber = volumeNumber;
+            Kind = kind;
+            Narrators = narrators;
+            LanguageCode = languageCode;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? VolumeNumber { get; }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.EditionFormatId), true)]
+        public EditionFormat Kind { get; }
+
+        public BaseDataList<AdminAudiobookNarratorDataV1> Narrators { get; }
+
+        [DataField(typeof(WorkManagementFields), nameof(WorkManagementFields.LanguageCode), false)]
+        public string? LanguageCode { get; }
     }
 }

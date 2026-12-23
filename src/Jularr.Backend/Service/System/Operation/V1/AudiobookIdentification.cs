@@ -109,7 +109,9 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 // A volume a person chose stays.
                 var volume = files.FirstOrDefault(file => file.IsProtected && file.VolumeNumber is not null)?.VolumeNumber ?? book.VolumeNumber;
                 var data = AudiobookLogic.DataOf(book, workId.Value, volume);
-                await context.ExecuteBatchAsync((ctx, token) => ctx.SaveAudiobookAsync(data, token), ct);
+                var handSet = files.FirstOrDefault(file => file.IsProtected && file.EditionFormatId is EditionFormat.Audiobook or EditionFormat.AudioPlay)?.Id;
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                    await ctx.SaveAudiobookAsync(handSet is { } fileId ? await ctx.KeepHandSetAsync(data, fileId, token) : data, token), ct);
             }
 
             return reasons;

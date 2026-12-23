@@ -93,6 +93,7 @@ The overview (all `profile.media.read`, only what the profile's library shows, n
 Module `Library`, permission `media.manual.update`. A recording is corrected whole, never part by part.
 
 - `GET /api/v1/admin/works/{workId}/audiobooks`: every recording of a book: `mediaAssetId`, `kind` (null for files that are no audiobook yet), `narrators` (name, figure), `languageCode`, `volumeNumber`, `durationMs` (null when a part's length is unknown), `sizeBytes`, `quality`, `parts` (number, title, durationMs, storedFileId) and `missingPartNumbers` (only numbers below the highest one a file of the recording has).
+- `PUT /api/v1/admin/audiobooks/{mediaAssetId}` with `workId`, `volumeNumber`, `kind`, `narrators` (name, figure) and `languageCode`: all files of the recording at once; what is left out is emptied. Listening places move along. The answer is `mediaAssetId`, which can be a new one. The recording is then protected: a scan saves later parts as it was set, not as the tags say.
 
 ## Slices
 

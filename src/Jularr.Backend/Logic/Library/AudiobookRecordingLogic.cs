@@ -13,6 +13,57 @@ namespace Jularr.Backend.Logic.Library
         public static async Task<AudiobookRecording?> ReadRecordingAsync(this LogicContext ctx, long mediaAssetId, CancellationToken ct) =>
             (await ctx.ReadRecordingsAsync("""asset."Id" = @MediaAssetId""", new AudiobookRecordingQueryData(mediaAssetId: mediaAssetId), ct)).SingleOrDefault();
 
+        // Puts all files of the recording where the admin says and marks it, so that no scan takes that back. Returns the asset it now is.
+        public static async Task<long> CorrectAudiobookAsync(this LogicContext ctx, AudiobookRecording recording, long workId, decimal? volumeNumber, EditionFormat format,
+            string? languageCode, IReadOnlyList<AudiobookNarratorData> narrators, CancellationToken ct)
+        {
+            var asset = recording.Asset;
+            // The name tells two recordings apart; it only changes with what it is made of.
+            var isSameVoice = asset.EditionFormatId == format && recording.Narrators.SequenceEqual(narrators);
+            var name = isSameVoice ? asset.EditionName
+                : format == EditionFormat.AudioPlay ? asset.Publisher
+                : narrators.Count == 0 ? null : string.Join(", ", narrators.Select(narrator => narrator.Name));
+            var parts = recording.Files.Select((file, index) => new AudiobookPartData(file.StoredFileId, file.PartNumber ?? index + 1, file.PartTitle)).ToArray();
+            var assetId = await ctx.SaveAudiobookAsync(new AudiobookData(workId, volumeNumber, format, languageCode, name, asset.EditionTitle, asset.Publisher, asset.ReleaseYear,
+                narrators, parts), ct);
+
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "MediaAssets"
+                SET
+                    "IsProtected" = TRUE
+                WHERE
+                    "Id" = @MediaAssetId
+                    AND NOT "IsProtected";
+                """;
+            sql.Parameters.Add(new AudiobookRecordingQueryData(mediaAssetId: assetId));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            return assetId;
+        }
+
+        // A scan saves a recording a person set as it is set, not as the tags say; its files and their order still come from the scan.
+        public static async Task<AudiobookData> KeepHandSetAsync(this LogicContext ctx, AudiobookData fromFiles, long handSetFileId, CancellationToken ct)
+        {
+            var recording = (await ctx.ReadRecordingsAsync("""asset."Id" = (SELECT held."MediaAssetId" FROM "StoredFiles" AS held WHERE held."Id" = @StoredFileId)""",
+                new AudiobookRecordingQueryData(storedFileId: handSetFileId), ct)).SingleOrDefault();
+            return recording?.Asset is { EditionFormatId: { } format } asset
+                ? fromFiles with
+                {
+                    WorkId = asset.WorkId,
+                    VolumeNumber = asset.VolumeNumber,
+                    Format = format,
+                    LanguageCode = asset.LanguageCode,
+                    Name = asset.EditionName,
+                    Title = asset.EditionTitle,
+                    Publisher = asset.Publisher,
+                    ReleaseYear = asset.ReleaseYear,
+                    Narrators = recording.Narrators
+                }
+                : fromFiles;
+        }
+
         private static async Task<IReadOnlyList<AudiobookRecording>> ReadRecordingsAsync(this LogicContext ctx, string filter, AudiobookRecordingQueryData data, CancellationToken ct)
         {
             var sql = new SqlStatement();
