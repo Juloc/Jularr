@@ -3,7 +3,7 @@ namespace Jularr.Backend.Logic.Playback
     internal sealed record KeyframeSegment(TimeSpan Start, TimeSpan Duration);
 
     // The segments of a playlist whose video is copied: it can only be cut at keyframes.
-    internal sealed record KeyframeSegments(IReadOnlyList<KeyframeSegment> Segments, TimeSpan Longest)
+    internal sealed record KeyframeSegments(IReadOnlyList<KeyframeSegment> Segments, TimeSpan Longest, TimeSpan FirstKeyframe)
     {
         private static readonly TimeSpan Shortest = TimeSpan.FromSeconds(6);
         private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
@@ -31,7 +31,19 @@ namespace Jularr.Backend.Logic.Playback
 
             segments.Add(new KeyframeSegment(start, duration - start));
             var longest = segments.Max(segment => segment.Duration);
-            return longest > Limit ? null : new KeyframeSegments(segments, longest);
+            return longest > Limit ? null : new KeyframeSegments(segments, longest, times[0]);
+        }
+
+        // The last segment that starts at or before this time.
+        public int IndexAt(TimeSpan time)
+        {
+            var index = Segments.Count - 1;
+            while (index > 0 && Segments[index].Start > time)
+            {
+                index--;
+            }
+
+            return index;
         }
     }
 }

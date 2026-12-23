@@ -90,7 +90,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 }
             }
 
-            _sweep = new Timer(_ => Sweep(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+            _sweep = new Timer(_ => _ = SweepAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
         }
 
         public bool IsAvailable => _transcoder.IsAvailable;
@@ -145,6 +145,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
             // Seeks outside the running window restart the job.
             var path = job.SegmentPath(index);
+            if (job.Source.Segments is not null) await JoinAsync(job);
             lock (job)
             {
                 if (job.Evicted)
@@ -164,6 +165,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var started = Stopwatch.GetTimestamp();
             while (!File.Exists(path))
             {
+                // Of copied video, what FFmpeg wrote has to be joined before its end means anything.
+                var joined = job.Source.Segments is null ? null : await JoinAsync(job);
                 lock (job)
                 {
                     // A conversion stopped for room is no failure to retry in software.
@@ -173,7 +176,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     }
                     if (job.CacheUnavailable) throw new ServiceUnavailableException("playback_cache_unavailable");
 
-                    if (job.Process is { HasExited: true } process && !File.Exists(path))
+                    if (job.Process is { HasExited: true } process && !File.Exists(path) && (job.Source.Segments is null || ReferenceEquals(process, joined)))
                     {
                         // A failing hardware encoder falls back to software once.
                         if (process.ExitCode != 0 && !job.SoftwareFallback && !job.Source.CopyVideo && !ReferenceEquals(EncodingOf(job), TranscodePipelines.Software))
@@ -220,8 +223,29 @@ namespace Jularr.Backend.Service.User.Playback.V1
             }
         }
 
+        // Joins what FFmpeg wrote of copied video. The process is returned when it had ended before the join, so that everything it wrote is joined by now.
+        private static async Task<Process?> JoinAsync(Job job)
+        {
+            PlaybackFragments? fragments;
+            Process? ended = null;
+            var succeeded = false;
+            lock (job)
+            {
+                fragments = job.Fragments;
+                if (job.Process is { HasExited: true } exited)
+                {
+                    ended = exited;
+                    succeeded = exited.ExitCode == 0;
+                }
+            }
+
+            return fragments is not null && await fragments.JoinAsync(succeeded) ? ended : null;
+        }
+
         internal static string BuildPlaylist(PlaybackTranscodeSource source)
         {
+            if (source.Segments is { } segments) return PlaybackFragments.BuildPlaylist(segments);
+
             // VOD playlist on a fixed grid; segments are produced on demand.
             var playlist = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:" + SegmentSeconds + "\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n");
             for (var index = 0; index < source.SegmentCount; index++)
@@ -241,8 +265,18 @@ namespace Jularr.Backend.Service.User.Playback.V1
             Kill(job);
             RequireCacheCapacity();
 
+            // Copied video is written into a new folder per run and starts at its segment's keyframe.
+            PlaybackFragments? fragments = null;
+            FragmentedOutput? fragmented = null;
+            if (job.Source.Segments is { } segments)
+            {
+                PlaybackFragments.RemoveRuns(job.Directory);
+                fragments = new PlaybackFragments(job.Directory, ++job.Runs, index, segments);
+                fragmented = new FragmentedOutput(segments.Segments[index].Start.Ticks / (decimal)TimeSpan.TicksPerSecond, job.Source.IsHevc);
+            }
+
             var encoding = job.SoftwareFallback ? TranscodePipelines.Software : EncodingOf(job);
-            var request = new TranscodeRequest(job.Source.Input.Location, job.Directory, index, SegmentSeconds, job.Source.VideoStreamIndex, job.Source.AudioStreamIndex,
+            var request = new TranscodeRequest(job.Source.Input.Location, fragments?.RunDirectory ?? job.Directory, index, SegmentSeconds, job.Source.VideoStreamIndex, job.Source.AudioStreamIndex,
                 job.Source.CopyVideo, job.Source.CopyAudio, encoding.VideoArguments, encoding.HardwareArguments)
             {
                 AudioKilobits = job.Source.AudioKilobits ?? 192,
@@ -252,7 +286,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 AudioTempo = job.Source.AudioTempo,
                 MaxHeight = job.Source.MaxHeight,
                 VideoKilobits = job.Source.VideoKilobits,
-                ScaleFilter = encoding.ScaleFilter
+                ScaleFilter = encoding.ScaleFilter,
+                Fragmented = fragmented
             };
 
             // Counting and starting share one reservation, so parallel starts respect the budget; copying never waits for room.
@@ -270,6 +305,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 }
 
                 job.Process = _transcoder.Start(request);
+                job.Fragments = fragments;
             }
 
             job.StartSegment = index;
@@ -297,7 +333,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             }
         }
 
-        private void Sweep()
+        private async Task SweepAsync()
         {
             // An external FFmpeg process can grow its segments without an API request.
             if (!CacheWithinBudget())
@@ -336,6 +372,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     Stop(sessionId);
                     continue;
                 }
+
+                // Copied video is joined here too, so what was produced counts for the bound below.
+                if (job.Source.Segments is not null && !job.Evicted) await JoinAsync(job);
 
                 // Bound work while idle or far ahead of the viewer.
                 lock (job)
@@ -460,6 +499,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             public long Order { get; } = order;
             public Process? Process { get; set; }
             public int StartSegment { get; set; }
+            public int Runs { get; set; }
+            public PlaybackFragments? Fragments { get; set; }
             public int LastRequested { get; set; }
             public long LastAccess { get; set; } = Stopwatch.GetTimestamp();
             public bool SoftwareFallback { get; set; }
@@ -484,7 +525,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // A conversion holds budget while it runs and for the moment before its first segment or the next seek; an idle one is stopped by the sweep.
             public bool CountsAgainstLimit => Source.Weight > 0 && !Evicted && (IsRunning || Stopwatch.GetElapsedTime(LastAccess) <= IdleTimeout);
 
-            public string SegmentPath(int index) => Path.Combine(Directory, "segment" + index.ToString(CultureInfo.InvariantCulture) + ".ts");
+            public string SegmentPath(int index) => Source.Segments is not null ? PlaybackFragments.SegmentPath(Directory, index)
+                : Path.Combine(Directory, "segment" + index.ToString(CultureInfo.InvariantCulture) + ".ts");
 
             public int Produced()
             {

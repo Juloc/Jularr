@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Logic.Playback;
+using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Logic.Media;
 
@@ -96,6 +97,57 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("0", first[first.IndexOf("-ss") + 1]);
             CollectionAssert.DoesNotContain(first, "-noaccurate_seek");
             CollectionAssert.DoesNotContain(first, "-tag:v");
+        }
+
+        [TestMethod]
+        public async Task Joining_PutsEachPieceIntoTheSegmentOfItsTime_AndPublishesTheFirstInitOnce()
+        {
+            var plan = KeyframeSegments.Build(Times(0, 10_400, 20_800), TimeSpan.FromSeconds(30))!;
+            using var cache = new LibraryTests.TemporaryDirectory();
+
+            // Entered at the second segment: FFmpeg landed one keyframe early, and the index lacks the keyframe at 14 s. Times in units of 1/12800 s.
+            var fragments = new PlaybackFragments(cache.Path, 1, 1, plan);
+            Directory.CreateDirectory(fragments.RunDirectory);
+            File.WriteAllBytes(Path.Combine(fragments.RunDirectory, "init.mp4"), Init(0));
+            uint[] times = [0, 132_096, 179_200, 265_216];
+            for (var number = 0; number < times.Length; number++)
+            {
+                File.WriteAllBytes(Path.Combine(fragments.RunDirectory, "piece" + number + ".m4s"), Piece(0, times[number]));
+            }
+
+            Assert.IsTrue(await fragments.JoinAsync(false));
+
+            CollectionAssert.AreEqual(Init(0), File.ReadAllBytes(PlaybackFragments.InitPath(cache.Path)));
+            Assert.IsFalse(File.Exists(PlaybackFragments.SegmentPath(cache.Path, 0)));
+            var joined = File.ReadAllBytes(PlaybackFragments.SegmentPath(cache.Path, 1));
+            Assert.AreEqual("styp", Encoding.ASCII.GetString(joined, 4, 4));
+            byte[] expected = [.. Fragment(0, times[1]), .. Box("mdat", new byte[32]), .. Fragment(0, times[2]), .. Box("mdat", new byte[32])];
+            CollectionAssert.AreEqual(expected, joined[24..]);
+            Assert.IsFalse(File.Exists(PlaybackFragments.SegmentPath(cache.Path, 2)), "the next one is not whole yet");
+
+            Assert.IsTrue(await fragments.JoinAsync(true));
+            Assert.IsTrue(File.Exists(PlaybackFragments.SegmentPath(cache.Path, 2)));
+            Assert.IsEmpty(Directory.GetFiles(fragments.RunDirectory, "piece*"));
+
+            // A later run keeps the published init segment.
+            PlaybackFragments.RemoveRuns(cache.Path);
+            var later = new PlaybackFragments(cache.Path, 2, 0, plan);
+            Directory.CreateDirectory(later.RunDirectory);
+            File.WriteAllBytes(Path.Combine(later.RunDirectory, "init.mp4"), Init(1));
+            File.WriteAllBytes(Path.Combine(later.RunDirectory, "piece0.m4s"), Piece(1, 0));
+            Assert.IsTrue(await later.JoinAsync(true));
+            CollectionAssert.AreEqual(Init(0), File.ReadAllBytes(PlaybackFragments.InitPath(cache.Path)));
+            Assert.IsTrue(File.Exists(PlaybackFragments.SegmentPath(cache.Path, 0)));
+            Assert.IsFalse(Directory.Exists(fragments.RunDirectory));
+        }
+
+        [TestMethod]
+        public void Playlist_NamesTheInitAndTheRealDurations()
+        {
+            var plan = KeyframeSegments.Build(Times(0, 10_400, 20_800), TimeSpan.FromSeconds(30))!;
+
+            Assert.AreEqual("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:11\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init.mp4\"\n"
+                + "#EXTINF:10.400000,\nsegments/0.m4s\n#EXTINF:10.400000,\nsegments/1.m4s\n#EXTINF:9.200000,\nsegments/2.m4s\n#EXT-X-ENDLIST\n", PlaybackFragments.BuildPlaylist(plan));
         }
 
         private static HashSet<string> Set(params string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
