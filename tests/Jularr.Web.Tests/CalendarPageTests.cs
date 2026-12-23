@@ -73,7 +73,8 @@ public sealed class CalendarPageTests
             {
                 var week = await Page($"/calendar?view=week&form={form}&d_cal={look}");
                 Assert.Equal(7, Regex.Count(week, "<section class=\"rb-day")); Assert.Contains("rb-day today\" id=\"d-2026-12-23\"", week);
-                Assert.Contains("Example Film", week); Assert.Contains("Example Anime", week); Assert.Contains("S1 · F5", week); Assert.Contains("17:30", week); Assert.DoesNotContain("Not On The List", week);
+                // the person of the test has told no zone, so a time is the installation's: UTC
+                Assert.Contains("Example Film", week); Assert.Contains("Example Anime", week); Assert.Contains("S1 · F5", week); Assert.Contains("16:30", week); Assert.DoesNotContain("Not On The List", week);
                 Assert.Contains("data-axis=\"x\"", week); Assert.Contains("21.–27. Dezember 2026", week);
                 Assert.Contains("href=\"/calendar?view=day&amp;form=" + form + "&amp;list=mine&amp;day=2026-12-25\"", week);     // the head of a day leads to that day
                 var month = await Page($"/calendar?view=month&form={form}&d_cal={look}");

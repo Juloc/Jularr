@@ -13,13 +13,15 @@ public sealed class MenuPlacesTests
     }
 
     [Fact]
-    public void TheThreeListsHaveTheSameMediaUnderThem()
+    public void EveryPageOfMediaHasTheSameMediaUnderIt()
     {
         var places = JularrWebHost.Options.Places;
         string[] Under(string head) => [.. places.Where(p => p.Under == head).Select(p => p.Path[head.Length..])];
         Assert.Equal(["/alles", "/filme", "/serien", "/anime", "/manga", "/lightnovels", "/buecher", "/musik", "/spiele"], Under("/discover"));
         Assert.Equal(Under("/discover"), Under("/library"));
-        Assert.Equal(Under("/discover"), Under("/favorites"));
+        foreach (var page in new[] { "/favorites", "/calendar", "/requests", "/statistics" }) Assert.Equal(Under("/discover"), Under(page));
+        // a phone's bar: the first four, the rest behind "More"
+        Assert.Equal(["/discover", "/library", "/favorites", "/calendar"], places.Where(p => p.PhoneBar).Select(p => p.Path));
         Assert.Equal(["/discover", "/library", "/favorites", "/calendar", "/requests", "/statistics"], places.Where(p => !p.IsArea && p.Under is null).Select(p => p.Path));
     }
 
@@ -28,7 +30,8 @@ public sealed class MenuPlacesTests
     {
         var places = JularrWebHost.Options.Places;
         Assert.All(places, p => Assert.Equal(p.Permission != Base.Service.Permissions.Session, p.IsAdminArea));
-        Assert.All(places.Where(p => p.IsAdminArea), p => Assert.NotNull(p.SubKey));
+        // no description line: sixteen places have to fit, and their names say it
+        Assert.All(places.Where(p => p.IsAdminArea), p => Assert.Null(p.SubKey));
     }
 
     [Fact]

@@ -374,13 +374,9 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
     public override void Define(PageBody page)
     {
         var query = _board.Query;
-        page.Title("calendar.title").Add(_draft.Panel());
+        MediaPages.Head(page, "calendar.title", CalendarPage.Path, query.Kind, _board.Texts, k => (query with { Kind = k }).Href);
+        page.Add(_draft.Panel(open: false));
         if (query.All) page.Add(FavoriteHearts.Script);
-        page.Place(LibraryKind.PlaceOf(CalendarPage.Path, query.Kind));
-        // a phone says in its top bar where one is and which medium, and changes it there
-        var title = MediaCards.Plain(_board.Texts, "calendar.title");
-        page.TopBarSlot(new MediaSwitch(query.Kind is { } kind ? title + " · " + MediaCards.Plain(_board.Texts, kind.TextKey) : title,
-            [MenuItem.Link("mylibrary.all", (query with { Kind = null }).Href, Ic.Grid, current: query.Kind is null), .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, (query with { Kind = k }).Href, MediaCards.KindIcon(k.Type, k.Subtype), current: query.Kind == k))]));
 
         var start = _board.Start;
         string Key(CalendarView view) => "calendar.view." + view.ToString().ToLowerInvariant();

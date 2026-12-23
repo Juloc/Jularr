@@ -145,6 +145,7 @@ number-boxes
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
+page-of-a-long-list
 pager
 pager-that-loads-in-place
 part-that-arrives-later
@@ -248,6 +249,7 @@ week-of-releases--programme
 week-of-releases--shelf
 week-square-year-grid
 weekday-chips
+which-medium-a-page-shows--on-a-phone
 widget-grid
 widget-tiles
 words-of-time

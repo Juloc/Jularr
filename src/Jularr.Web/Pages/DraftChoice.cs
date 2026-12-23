@@ -33,10 +33,10 @@ public sealed class DraftChoice
 
     public static DraftChoice Read(PageContext c, params (string Key, string Name, int Count)[] parts) => new(c, parts);
 
-    /// <summary>The panel with one row of chips per part, folded open; at the very top of the page.</summary>
-    public IComponent Panel() => new FoldCard("draft.title", [.. _parts.Select(part => (IComponent)new Chips("draft.title",
+    /// <summary>The panel with one row of chips per part, folded open (or closed, <paramref name="open"/> false: only its line stands there); at the very top of the page.</summary>
+    public IComponent Panel(bool open = true) => new FoldCard("draft.title", [.. _parts.Select(part => (IComponent)new Chips("draft.title",
         [.. Enumerable.Range(0, part.Count).Select(i => (char)('a' + i)).Select(letter =>
-            new Chip(_path + "?" + (_query.Length > 0 ? _query + "&" : "") + "d_" + part.Key + "=" + letter, null, _chosen[part.Key] == letter, part.Name + " " + char.ToUpperInvariant(letter)))]))]) { Open = true };
+            new Chip(_path + "?" + (_query.Length > 0 ? _query + "&" : "") + "d_" + part.Key + "=" + letter, null, _chosen[part.Key] == letter, part.Name + " " + char.ToUpperInvariant(letter)))]))]) { Open = open };
 
     private static char? Letter(string? value, int count) => value is { Length: 1 } && value[0] >= 'a' && value[0] < 'a' + count ? value[0] : null;
 }

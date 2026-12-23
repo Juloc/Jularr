@@ -252,7 +252,8 @@ public sealed class MediaHero(string title, string text) : IComponent
         {
             h.Open(Tag.P); h.Class("media-facts"u8);
             if (Rating is not null) { h.Open(Tag.Span); h.Class("media-rating"u8); Icon.WriteSmall(ref h, Ic.Star); h.Open(Tag.Span); h.Text(Rating); h.Close(Tag.Span); h.Close(Tag.Span); }
-            if (Facts.Length > 0) { h.Open(Tag.Span); h.Text((Rating is not null ? " \u00b7 " : "") + string.Join(" \u00b7 ", Facts)); h.Close(Tag.Span); }
+            // each fact by itself, so on a narrow banner the last ones drop out whole instead of being cut (Media.css)
+            for (var i = 0; i < Facts.Length; i++) { h.Open(Tag.Span); h.Text((i > 0 || Rating is not null ? "\u00b7 " : "") + Facts[i]); h.Close(Tag.Span); }
             h.Close(Tag.P);
         }
         if (!TextLast) WriteText(ref h);
