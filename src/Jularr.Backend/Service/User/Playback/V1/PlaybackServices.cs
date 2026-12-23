@@ -32,7 +32,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             // Canonical identity and this profile's resume point.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     asset."Id" AS "MediaAssetId",
                     work."Id" AS "WorkId",
@@ -72,34 +72,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                             other."Id"
                         LIMIT 1
                     ) AS "PreviousMediaAssetId",
-                    (
-                        SELECT
-                            other."Id"
-                        FROM
-                            "MediaAssets" AS other
-                            JOIN "WorkUnits" AS otherUnit ON otherUnit."Id" = other."WorkUnitId"
-                            LEFT JOIN "WorkUnits" AS otherParent ON otherParent."Id" = otherUnit."ParentWorkUnitId"
-                        WHERE
-                            other."WorkId" = asset."WorkId"
-                            AND other."MediaAssetTypeId" = asset."MediaAssetTypeId"
-                            AND (coalesce(otherParent."Number", 0), otherUnit."Number") > (coalesce(parent."Number", 0), unit."Number")
-                            AND EXISTS (
-                                SELECT
-                                    1
-                                FROM
-                                    "StoredFiles" AS file
-                                WHERE
-                                    file."MediaAssetId" = other."Id"
-                                    AND file."MissingSince" IS NULL
-                                    AND NOT file."IsSubtitle"
-                            )
-                        ORDER BY
-                            coalesce(otherParent."Number", 0),
-                            otherUnit."Number",
-                            other."WorkVersionId" = asset."WorkVersionId" DESC,
-                            other."Id"
-                        LIMIT 1
-                    ) AS "NextMediaAssetId",
+                    {{PlaybackNextAsset.Sql}} AS "NextMediaAssetId",
                     NULL::bigint AS "DurationMs"
                 FROM
                     "MediaAssets" AS asset
@@ -339,9 +312,15 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly PlaybackTranscodes _transcodes;
         private readonly TranscodeHardware _hardware;
         private readonly MediaOptions _options;
+        private readonly SubtitlePreparations _preparations;
 
-        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options)
+        // The next episode is prepared once the started video has had the storage to itself for a while.
+        private static readonly TimeSpan NextEpisodeDelay = TimeSpan.FromMinutes(2);
+
+        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options,
+            SubtitlePreparations preparations)
         {
+            _preparations = preparations;
             _storage = storage;
             _wake = wake;
             _transcodes = transcodes;
@@ -606,6 +585,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 _transcodes.Stop(sessionId);
                 throw;
             }
+
+            _preparations.Ask(new(SubtitlePreparationKind.NextEpisode, Parameters.MediaAssetId, lookup.ProfileId), NextEpisodeDelay);
 
             // Conversions stream on-demand HLS segments.
             var url = "/api/v1/playback/sessions/" + sessionId.ToString("D");

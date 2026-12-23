@@ -196,7 +196,7 @@ namespace Jularr.Integrations.Logic.Media
         }
 
         // Several subtitle streams of one file in a single read of it: text in the format of each output, "matroska" copies the stream as it is.
-        public async Task<bool> ExtractSubtitlesAsync(string inputPath, IReadOnlyList<SubtitleOutput> outputs, CancellationToken ct)
+        public async Task<bool> ExtractSubtitlesAsync(string inputPath, IReadOnlyList<SubtitleOutput> outputs, CancellationToken ct, bool yields = false)
         {
             var start = SubtitleStart(inputPath);
             foreach (var argument in (string[])["-nostdin", "-i", inputPath])
@@ -213,7 +213,7 @@ namespace Jularr.Integrations.Logic.Media
                 }
             }
 
-            return await RunSubtitlesAsync(start, ct);
+            return await RunSubtitlesAsync(start, ct, yields);
         }
 
         // One subtitle stream from a place in the film, the times staying the film's own: input seeking, and the offset back. FFmpeg would read on to the next cue
@@ -310,13 +310,18 @@ namespace Jularr.Integrations.Logic.Media
             return start;
         }
 
-        private static async Task<bool> RunSubtitlesAsync(ProcessStartInfo start, CancellationToken ct)
+        private static async Task<bool> RunSubtitlesAsync(ProcessStartInfo start, CancellationToken ct, bool yields = false)
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(SubtitleTimeout);
             try
             {
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                if (yields)
+                {
+                    YieldToPlayback(process);
+                }
+
                 var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
                 var errors = process.StandardError.ReadToEndAsync(timeout.Token);
                 try
