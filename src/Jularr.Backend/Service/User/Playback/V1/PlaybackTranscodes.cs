@@ -353,7 +353,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 && StorageFileSystem.DownloadFilesystemIdentity(parent) == _cacheFilesystemIdentity;
         }
 
-        // What the cache holds. Another session ending removes its folder and files while this counts: what is gone no longer counts, it is no failure.
+        // What the cache holds against the conversions' budget; subtitles and fonts have their own (SubtitleCache). Another session ending removes its folder and files while this counts: what is gone no longer counts, it is no failure.
         internal static long CacheBytes(string path)
         {
             var options = new EnumerationOptions { AttributesToSkip = 0 };
@@ -368,7 +368,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     {
                         if (entry is DirectoryInfo)
                         {
-                            pending.Push(entry.FullName);
+                            if (folder != path || !SubtitleCache.Folders.Contains(entry.Name))
+                            {
+                                pending.Push(entry.FullName);
+                            }
                         }
                         else if (entry is FileInfo file)
                         {
