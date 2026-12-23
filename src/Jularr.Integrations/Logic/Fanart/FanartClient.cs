@@ -65,10 +65,10 @@ namespace Jularr.Integrations.Logic.Fanart
         private static string? Best(JsonElement root) =>
             root.ValueKind == JsonValueKind.Object && root.TryGetProperty("artistthumb", out var images) && images.ValueKind == JsonValueKind.Array
                 ? images.EnumerateArray()
-                    .Where(image => IsPictureAddress(Text(image, "url")))
+                    .Where(image => IsPictureAddress(Address(image)))
                     .OrderByDescending(image => Text(image, "lang") is null or "00")
                     .ThenByDescending(Likes)
-                    .Select(image => Text(image, "url"))
+                    .Select(Address)
                     .FirstOrDefault()
                 : null;
 
@@ -77,6 +77,10 @@ namespace Jularr.Integrations.Logic.Fanart
             image.TryGetProperty("likes", out var likes) && likes.ValueKind == JsonValueKind.Number
                 ? likes.TryGetInt32(out var number) ? number : 0
                 : int.TryParse(Text(image, "likes"), NumberStyles.None, CultureInfo.InvariantCulture, out var written) ? written : 0;
+
+        // An address written without TLS is asked for with it.
+        private static string? Address(JsonElement image) =>
+            Text(image, "url") is { } url && url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? "https://" + url["http://".Length..] : Text(image, "url");
 
         private static bool IsPictureAddress(string? url) =>
             url is { Length: <= 500 } && Uri.TryCreate(url, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps && address.UserInfo.Length == 0
