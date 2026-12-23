@@ -31,6 +31,26 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
   the details, holding either opens the bottom sheet menu with a short haptic. For a title that is not in the library the caller opens
   the details on the cover too, so nothing is downloaded by accident. The shared parts are in `ui/Cards.kt`.
 
+## Player gestures and settings
+
+- A tap shows or hides the controls at once; they fade in 90 ms and out 160 ms, without sliding (less motion: no fade). A second tap on
+  the same outer third within 300 ms is a jump and hides them again; further taps jump on. The middle third only ever toggles.
+- Jumping back and forward have their own seconds (5, 10, 15, 30, 60; back 10, forward 30), used by the double tap, the round buttons
+  and picture in picture.
+- Holding the picture for 400 ms while it plays runs at 2x until the finger leaves; the former speed comes back and nothing is saved.
+  Not while paused or locked.
+- The gear at the top right opens the settings: quality, speed, sound, subtitles, the two jumps, the swipe for brightness and volume, and
+  picture in picture on leaving.
+- Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
+  decides. A choice in the player holds for that file only.
+
+## Home and card menu
+
+- The band of the filter pills (status bar, pills, 16 dp) opens no title; swiping the hero there works. Holding the hero picture opens
+  the card menu.
+- The card menu of a title that is not in the library and not asked for offers "Load" to who may request, with the rules of the details
+  page. Where the language is not clear (several offered, none the viewer's audio language) the details page opens instead.
+
 ## Steps
 
 1. Foundation: `core-app`, theme and shared parts, texts, connect, sign in, accounts, the four tabs.
