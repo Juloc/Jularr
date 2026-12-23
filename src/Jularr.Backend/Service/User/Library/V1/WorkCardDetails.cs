@@ -42,10 +42,11 @@ namespace Jularr.Backend.Service.User.Library.V1
         public const string Joins =
             """
             CROSS JOIN LATERAL (
-                -- Specials (season 0) count neither as a season nor as episodes.
+                -- Specials (season 0) count neither as a season nor as episodes. A song kept behind its album's edition (above MusicEditionLogic.LeftOverNumber) counts only with a file.
                 SELECT
                     nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" = 1 AND unit."Number" > 0), 0)::integer AS "SeasonCount",
-                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0), 0)::integer AS "UnitCount"
+                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0 AND (unit."WorkUnitTypeId" <> 5 OR unit."Number" <= 1000
+                        OR EXISTS (SELECT 1 FROM "MediaAssetUnitCoverage" AS held WHERE held."WorkUnitId" = unit."Id"))), 0)::integer AS "UnitCount"
                 FROM
                     "WorkUnits" AS unit
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"

@@ -407,6 +407,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                 WHERE
                     unit."WorkId" = @WorkId
                     AND unit."WorkUnitTypeId" = 5
+                    -- A song kept behind the edition (MusicEditionLogic.LeftOverNumber) is not missing.
+                    AND unit."Number" <= 1000
                     AND NOT EXISTS (
                         SELECT
                             1
