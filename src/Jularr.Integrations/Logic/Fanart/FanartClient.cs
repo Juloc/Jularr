@@ -50,6 +50,11 @@ namespace Jularr.Integrations.Logic.Fanart
                 using var document = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
                 return Best(document.RootElement) is { } url ? new FanartPicture(url, "https://fanart.tv/artist/" + id + "/") : null;
             }
+            catch (FormatException exception)
+            {
+                // A key that no header can carry.
+                throw new FanartException(FanartFailure.KeyRefused, exception);
+            }
             catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException || exception is TaskCanceledException && !ct.IsCancellationRequested)
             {
                 throw new FanartException(FanartFailure.Unavailable, exception);
@@ -62,10 +67,16 @@ namespace Jularr.Integrations.Logic.Fanart
                 ? images.EnumerateArray()
                     .Where(image => IsPictureAddress(Text(image, "url")))
                     .OrderByDescending(image => Text(image, "lang") is null or "00")
-                    .ThenByDescending(image => int.TryParse(Text(image, "likes"), NumberStyles.None, CultureInfo.InvariantCulture, out var likes) ? likes : 0)
+                    .ThenByDescending(Likes)
                     .Select(image => Text(image, "url"))
                     .FirstOrDefault()
                 : null;
+
+        // fanart.tv writes the number as text; a number is read as well.
+        private static int Likes(JsonElement image) =>
+            image.TryGetProperty("likes", out var likes) && likes.ValueKind == JsonValueKind.Number
+                ? likes.TryGetInt32(out var number) ? number : 0
+                : int.TryParse(Text(image, "likes"), NumberStyles.None, CultureInfo.InvariantCulture, out var written) ? written : 0;
 
         private static bool IsPictureAddress(string? url) =>
             url is { Length: <= 500 } && Uri.TryCreate(url, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps && address.UserInfo.Length == 0

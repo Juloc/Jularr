@@ -17,7 +17,7 @@ namespace Jularr.Backend.Tests
                 {"artistthumb":[
                     {"url":"https://assets.fanart.tv/fanart/english.jpg","lang":"en","likes":"9"},
                     {"url":"https://assets.fanart.tv/fanart/plain.jpg","lang":"","likes":"2"},
-                    {"url":"https://assets.fanart.tv/fanart/liked.jpg","lang":"00","likes":"5"},
+                    {"url":"https://assets.fanart.tv/fanart/liked.jpg","lang":"00","likes":5},
                     {"url":"https://pictures.example.com/foreign.jpg","lang":"","likes":"99"},
                     {"url":"http://assets.fanart.tv/fanart/open.jpg","lang":"","likes":"99"}]}
                 """);
