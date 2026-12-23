@@ -1,25 +1,26 @@
 package de.juloc.jularr.phone.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-
-/** The seconds a double tap can jump. */
-internal val DoubleTapChoices = listOf(5, 10, 15, 30)
-
-private const val DEFAULT_DOUBLE_TAP = 10
+import de.juloc.jularr.core.app.player.JumpSeconds
 
 /** The settings that belong to this phone and not to the profile: read when a window starts, then only from memory. */
 internal object PhoneSettings {
     private const val PREFERENCES = "jularr_mobile_phone"
-    private const val KEY_DOUBLE_TAP = "double_tap_seconds"
+    /** The one number of earlier versions, read once. */
+    private const val KEY_OLD_JUMP = "double_tap_seconds"
+    private const val KEY_JUMP_BACK = "jump_back_seconds"
+    private const val KEY_JUMP_FORWARD = "jump_forward_seconds"
     private const val KEY_SWIPE = "swipe_levels"
     private const val KEY_PIP = "pip_on_leave"
     private const val KEY_MOTION = "less_motion"
 
-    var doubleTapSeconds by mutableStateOf(DEFAULT_DOUBLE_TAP)
+    /** How far a double tap and the round buttons jump. */
+    var jump by mutableStateOf(JumpSeconds(JumpSeconds.BACK, JumpSeconds.FORWARD))
         private set
     /** Swiping up and down on the video changes brightness and volume. */
     var swipeLevels by mutableStateOf(true)
@@ -30,11 +31,15 @@ internal object PhoneSettings {
     var lessMotion by mutableStateOf(false)
         private set
 
-    val skipMs: Long get() = doubleTapSeconds * 1000L
+    val backMs: Long get() = jump.back * 1000L
+    val forwardMs: Long get() = jump.forward * 1000L
+
+    /** The step of one jump to [side]: -1 back, 1 forward. */
+    fun jumpMs(side: Int): Long = if (side < 0) backMs else forwardMs
 
     fun restore(context: Context) {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        doubleTapSeconds = doubleTapOf(stored.getInt(KEY_DOUBLE_TAP, DEFAULT_DOUBLE_TAP))
+        restoreJump(stored)
         swipeLevels = stored.getBoolean(KEY_SWIPE, true)
         pipOnLeave = stored.getBoolean(KEY_PIP, true)
         lessMotion = if (stored.contains(KEY_MOTION)) {
@@ -44,9 +49,18 @@ internal object PhoneSettings {
         }
     }
 
-    fun chooseDoubleTap(context: Context, seconds: Int) {
-        doubleTapSeconds = doubleTapOf(seconds)
-        edit(context).putInt(KEY_DOUBLE_TAP, doubleTapSeconds).apply()
+    fun chooseJump(context: Context, seconds: JumpSeconds) {
+        jump = seconds
+        edit(context).putInt(KEY_JUMP_BACK, seconds.back).putInt(KEY_JUMP_FORWARD, seconds.forward).apply()
+    }
+
+    private fun restoreJump(stored: SharedPreferences) {
+        fun read(key: String) = if (stored.contains(key)) stored.getInt(key, 0) else null
+        val old = read(KEY_OLD_JUMP)
+        jump = JumpSeconds.of(read(KEY_JUMP_BACK), read(KEY_JUMP_FORWARD), old)
+        if (old != null) {
+            stored.edit().remove(KEY_OLD_JUMP).putInt(KEY_JUMP_BACK, jump.back).putInt(KEY_JUMP_FORWARD, jump.forward).apply()
+        }
     }
 
     fun chooseSwipeLevels(context: Context, on: Boolean) {
@@ -66,6 +80,3 @@ internal object PhoneSettings {
 
     private fun edit(context: Context) = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
 }
-
-/** A stored value that is not offered falls back to the default. */
-internal fun doubleTapOf(seconds: Int): Int = seconds.takeIf { it in DoubleTapChoices } ?: DEFAULT_DOUBLE_TAP

@@ -20759,10 +20759,6 @@
    "Player",
    "Player"
   ],
-  "mobile.playback_double_tap": [
-   "Double tap jumps",
-   "Doppeltipp springt"
-  ],
   "mobile.playback_swipe": [
    "Swipe for brightness and volume",
    "Wischen für Helligkeit und Ton"
@@ -21286,6 +21282,14 @@
   "mobile.year": [
    "Year",
    "Jahr"
+  ],
+  "mobile.player_jump_back": [
+   "Jump back",
+   "Zurück springen"
+  ],
+  "mobile.player_jump_forward": [
+   "Jump forward",
+   "Vorwärts springen"
   ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",

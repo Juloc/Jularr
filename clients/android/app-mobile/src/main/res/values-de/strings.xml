@@ -300,7 +300,6 @@
     <string name="mobile_year">Jahr</string>
     <string name="mobile_look_less_motion">Weniger Bewegung</string>
     <string name="mobile_playback_player">Player</string>
-    <string name="mobile_playback_double_tap">Doppeltipp springt</string>
     <string name="mobile_playback_swipe">Wischen für Helligkeit und Ton</string>
     <string name="mobile_playback_pip">Bild-in-Bild beim Verlassen</string>
     <string name="mobile_remote_play_on">Abspielen auf</string>
@@ -325,4 +324,6 @@
     <string name="mobile_remote_left">Nach links</string>
     <string name="mobile_remote_right">Nach rechts</string>
     <string name="mobile_remote_previous">Vorherige Folge</string>
+    <string name="mobile_player_jump_back">Zurück springen</string>
+    <string name="mobile_player_jump_forward">Vorwärts springen</string>
 </resources>

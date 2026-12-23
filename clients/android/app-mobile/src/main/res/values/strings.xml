@@ -327,7 +327,6 @@
     <string name="mobile_year">Year</string>
     <string name="mobile_look_less_motion">Less motion</string>
     <string name="mobile_playback_player">Player</string>
-    <string name="mobile_playback_double_tap">Double tap jumps</string>
     <string name="mobile_playback_swipe">Swipe for brightness and volume</string>
     <string name="mobile_playback_pip">Picture in picture when leaving</string>
     <string name="mobile_remote_play_on">Play on</string>
@@ -352,4 +351,6 @@
     <string name="mobile_remote_left">Left</string>
     <string name="mobile_remote_right">Right</string>
     <string name="mobile_remote_previous">Previous episode</string>
+    <string name="mobile_player_jump_back">Jump back</string>
+    <string name="mobile_player_jump_forward">Jump forward</string>
 </resources>

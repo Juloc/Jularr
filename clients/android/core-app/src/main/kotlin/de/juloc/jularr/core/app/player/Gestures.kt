@@ -45,7 +45,7 @@ object Gestures {
 }
 
 /** Double taps add up: two quick ones on a side are one step, each further tap one step more. */
-class SkipTaps(private val stepMs: () -> Long = { Gestures.DOUBLE_TAP_STEP_MS }) {
+class SkipTaps(private val stepMs: (side: Int) -> Long = { Gestures.DOUBLE_TAP_STEP_MS }) {
     private var side = 0
     private var at = 0L
     private var total = 0L
@@ -60,7 +60,7 @@ class SkipTaps(private val stepMs: () -> Long = { Gestures.DOUBLE_TAP_STEP_MS })
 
     /** The total of this run in milliseconds, after one more step. */
     fun add(tapSide: Int, nowMs: Long): Long {
-        total = if (continues(tapSide, nowMs)) total + stepMs() else stepMs()
+        total = if (continues(tapSide, nowMs)) total + stepMs(tapSide) else stepMs(tapSide)
         side = tapSide
         at = nowMs
         return total
@@ -80,7 +80,7 @@ sealed interface PictureTap {
  * The controls react to the first tap at once. A second tap on the same side soon after is a jump, and further taps jump on.
  * Taps in the middle only ever toggle.
  */
-class PictureTaps(stepMs: () -> Long = { Gestures.DOUBLE_TAP_STEP_MS }) {
+class PictureTaps(stepMs: (side: Int) -> Long = { Gestures.DOUBLE_TAP_STEP_MS }) {
     private val skips = SkipTaps(stepMs)
     /** The side of a first tap that a second one may still turn into a jump; 0 for none. */
     private var first = 0

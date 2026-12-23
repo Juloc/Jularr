@@ -58,7 +58,7 @@ internal fun RoundButton(
 /** The skip buttons: the arc with its number of seconds inside. */
 @Composable
 internal fun SkipButton(forward: Boolean, size: Dp, onClick: () -> Unit) {
-    val seconds = PhoneSettings.doubleTapSeconds
+    val seconds = if (forward) PhoneSettings.jump.forward else PhoneSettings.jump.back
     val label = phoneString(if (forward) R.string.mobile_player_forward else R.string.mobile_player_rewind, seconds)
     Box(
         Modifier.minimumInteractiveComponentSize().size(size).clip(CircleShape).background(PlayerShade.Button)

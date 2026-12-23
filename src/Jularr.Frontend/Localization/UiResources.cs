@@ -5624,7 +5624,6 @@ namespace Jularr.Frontend.Localization
             new("mobile.player_more", "More"),
             new("mobile.look_less_motion", "Less motion"),
             new("mobile.playback_player", "Player"),
-            new("mobile.playback_double_tap", "Double tap jumps"),
             new("mobile.playback_swipe", "Swipe for brightness and volume"),
             new("mobile.playback_pip", "Picture in picture when leaving"),
             new("mobile.accent_amber", "Amber"),
@@ -5756,6 +5755,8 @@ namespace Jularr.Frontend.Localization
             new("mobile.watchlist_missing", "Still missing"),
             new("mobile.watchlist_requested", "Requested"),
             new("mobile.year", "Year"),
+            new("mobile.player_jump_back", "Jump back"),
+            new("mobile.player_jump_forward", "Jump forward"),
         ];
     }
 }

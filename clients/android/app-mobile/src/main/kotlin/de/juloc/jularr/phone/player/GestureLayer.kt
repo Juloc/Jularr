@@ -29,7 +29,7 @@ private class Touches(
     private val window: PlayerWindow,
     private val haptic: HapticFeedback,
 ) : PictureTouches {
-    private val taps = PictureTaps { PhoneSettings.skipMs }
+    private val taps = PictureTaps(PhoneSettings::jumpMs)
     private var startMs = 0L
     private var startLevel = 0f
 
@@ -38,7 +38,7 @@ private class Touches(
         if (tap is PictureTap.Jump) {
             // The first tap of a jump has toggled the controls: they go again.
             binding.screen.controls = false
-            binding.controller.seekBy(tap.side * PhoneSettings.skipMs)
+            binding.controller.seekBy(tap.side * PhoneSettings.jumpMs(tap.side))
             binding.screen.skip = SkipFlash(tap.side, tap.totalMs)
         } else {
             binding.screen.controls = !binding.screen.controls
