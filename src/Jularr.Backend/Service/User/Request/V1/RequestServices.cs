@@ -219,7 +219,9 @@ namespace Jularr.Backend.Service.User.Request.V1
                     wanted."SearchedLanguages"::text[] AS "SearchedLanguages",
                     coalesce(wanted."FoundLanguages", '{}')::text[] AS "FoundLanguages",
                     coalesce(own."FirstLanguage", request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::text AS "SearchLanguage",
-                    request."KeepSearching" AS "IsKeptSearching"
+                    request."KeepSearching" AS "IsKeptSearching",
+                    coalesce((SELECT job."IsPaused" FROM "WorkerJobs" AS job WHERE job."Key" = 'wantedSearch'), FALSE) AS "IsSearchPaused",
+                    download."AttentionKeys"
                 FROM
                     "AcquisitionRequests" AS request
                 INNER JOIN
@@ -233,7 +235,8 @@ namespace Jularr.Backend.Service.User.Request.V1
                 LEFT JOIN LATERAL (
                     SELECT
                         count(*) AS "Count",
-                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent"
+                        round(avg(coalesce(operation."ProgressPercent", 0)))::integer AS "Percent",
+                        coalesce(array_agg(operation."AttentionKey") FILTER (WHERE operation."AttentionKey" IS NOT NULL), '{}')::text[] AS "AttentionKeys"
                     FROM
                         "AcquisitionReleases" AS release
                     INNER JOIN
