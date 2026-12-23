@@ -17,7 +17,7 @@ using Npgsql;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // What happens with new proposals: the bell, and for artists that load at once the request.
+    // What happens with new proposals: the bell, and for artists and series that load at once the request.
     internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
     {
         // One notice per profile for all that is new since the last one; the bell is base's (see BaseNotices).
@@ -105,6 +105,39 @@ namespace Jularr.Backend.Service.System.Media.V1
                 await context.ExecuteBatchAsync(async (ctx, token) =>
                 {
                     await ctx.MarkReleaseLoadTriedAsync(new FollowedReleaseListData([item.Id]), token);
+                    return true;
+                }, ct);
+            }
+        }
+
+        // The same for the episodes of series that load at once: an ordinary request of the audiobook. A refused or failed one stays a proposal and stops no other.
+        public async Task LoadEpisodesAsync(LogicContext context, CancellationToken ct)
+        {
+            var due = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadDueEpisodeLoadsAsync(token), ct, mode: SqlAccessMode.ReadOnly);
+            foreach (var item in due)
+            {
+                try
+                {
+                    var data = new AudioSeriesEpisodeRequestData(item.ProfileId, item.Id, item.AccountId, item.IsOwner);
+                    var (_, newlyApproved) = await context.ExecuteBatchAsync((ctx, token) => ctx.RequestEpisodeAsync(data, token), ct);
+                    if (newlyApproved)
+                    {
+                        searchSignal.RequestSearch();
+                    }
+                }
+                catch (NpgsqlException)
+                {
+                    // Not written this time: the next pass tries again.
+                    continue;
+                }
+                catch (Exception exception) when (exception is DataValidationException or KeyNotFoundException)
+                {
+                    // Blocked, over the limit, an album here or not for this profile.
+                }
+
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    await ctx.MarkEpisodeLoadTriedAsync(new AudioSeriesProposalListData([item.Id]), token);
                     return true;
                 }, ct);
             }

@@ -45,10 +45,23 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public int PageSize { get; }
     }
 
-    public sealed class SeriesFollowV1(string seriesId, string name, DateTime followedAt) : BaseResponse
+    // LoadsAtOnce: episodes proposed from now on are requested as audiobooks at once.
+    public sealed class SaveSeriesFollowDataV1 : BaseData
+    {
+        public SaveSeriesFollowDataV1(bool loadsAtOnce = false)
+        {
+            LoadsAtOnce = loadsAtOnce;
+        }
+
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.Switch))]
+        public bool LoadsAtOnce { get; }
+    }
+
+    public sealed class SeriesFollowV1(string seriesId, string name, bool loadsAtOnce, DateTime followedAt) : BaseResponse
     {
         public string SeriesId { get; } = seriesId;
         public string Name { get; } = name;
+        public bool LoadsAtOnce { get; } = loadsAtOnce;
         public DateTime FollowedAt { get; } = followedAt;
     }
 

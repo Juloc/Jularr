@@ -25,7 +25,7 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     // One profile's follow of one series.
-    internal sealed class AudioSeriesFollowData(long profileId, string musicBrainzId, long accountId) : BaseData
+    internal sealed class AudioSeriesFollowData(long profileId, string musicBrainzId, long accountId, bool isOwnerSession = false, bool loadsAtOnce = false) : BaseData
     {
         [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
         public long ProfileId { get; } = profileId;
@@ -35,6 +35,12 @@ namespace Jularr.Backend.Data.Logic.Media
 
         [DataField(typeof(AccountFields), nameof(AccountFields.Id))]
         public long AccountId { get; } = accountId;
+
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.Switch))]
+        public bool IsOwnerSession { get; } = isOwnerSession;
+
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.Switch))]
+        public bool LoadsAtOnce { get; } = loadsAtOnce;
     }
 
     internal sealed class AudioSeriesProposalKeyData(long profileId, long proposalId) : BaseData
@@ -60,6 +66,9 @@ namespace Jularr.Backend.Data.Logic.Media
 
         public bool IsOwner { get; } = isOwner;
     }
+
+    // A proposed episode to request at once, as the account that switched it on.
+    internal sealed record AudioSeriesLoadData(long Id, long ProfileId, long AccountId, bool IsOwner);
 
     internal sealed class AudioSeriesProposalListData(long[] proposalIds) : BaseData
     {

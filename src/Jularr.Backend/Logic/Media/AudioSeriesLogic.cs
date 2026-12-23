@@ -261,6 +261,46 @@ namespace Jularr.Backend.Logic.Media
             return ctx.ReadSql.ReadListAsync<FollowedReleaseNoticeData>(sql, ct);
         }
 
+        // Proposals to request at once: proposed since the switch is on, not tried yet, without what the library has or the profile asked for, while requests are on and the
+        // account that switched it on may still act for the profile.
+        public static Task<IReadOnlyList<AudioSeriesLoadData>> ReadDueEpisodeLoadsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    item."Id",
+                    item."ProfileId",
+                    follow."AccountId",
+                    follow."IsOwnerSession" AND account."AccountRoleTypeId" = 1 AS "IsOwner"
+                FROM
+                    "AudioSeriesProposals" AS item
+                    JOIN "AudioSeriesFollows" AS follow ON follow."ProfileId" = item."ProfileId" AND follow."SeriesId" = item."SeriesId"
+                    JOIN "Accounts" AS account ON account."Id" = follow."AccountId" AND account."IsEnabled"
+                    JOIN "AccountProfiles" AS member ON member."AccountId" = follow."AccountId" AND member."ProfileId" = item."ProfileId"
+                    JOIN "AudioSeriesEntries" AS entry ON entry."SeriesId" = item."SeriesId" AND entry."ReleaseGroupId" = item."ReleaseGroupId"
+                    JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
+                WHERE
+                    item."LoadTriedAt" IS NULL
+                    AND item."DismissedAt" IS NULL
+                    AND follow."LoadsAtOnceSince" <= item."ProposedAt"
+                    AND NOT {InLibrary("item.\"ProfileId\"", "item.\"ReleaseGroupId\"")}
+                    AND NOT {Requested("item.\"ProfileId\"", "item.\"ReleaseGroupId\"")}
+                ORDER BY
+                    item."Id"
+                LIMIT 5;
+                """;
+            return ctx.ReadSql.ReadListAsync<AudioSeriesLoadData>(sql, ct);
+        }
+
+        public static async Task MarkEpisodeLoadTriedAsync(this LogicContext ctx, AudioSeriesProposalListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "AudioSeriesProposals" AS item SET "LoadTriedAt" = now() WHERE item."Id" = ANY(@ProposalIds);""";
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static async Task MarkEpisodeNoticesSentAsync(this LogicContext ctx, AudioSeriesProposalListData data, CancellationToken ct)
         {
             var sql = new SqlStatement();

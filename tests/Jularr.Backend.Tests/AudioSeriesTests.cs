@@ -39,7 +39,7 @@ namespace Jularr.Backend.Tests
             var follow = (await ReadAsync<PageResult<SeriesFollowV1>>(host, "/api/v1/audiobooks/series-follows")).Items.Single();
             Assert.AreEqual((Series, "Die drei ???"), (follow.SeriesId, follow.Name));
 
-            using var unknown = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/series-follows/00000000-0000-0000-0000-000000000000");
+            using var unknown = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/series-follows/00000000-0000-0000-0000-000000000000", new SaveSeriesFollowDataV1());
             Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
         }
 
@@ -125,7 +125,7 @@ namespace Jularr.Backend.Tests
             // Due again on the next pass.
             Assert.AreEqual(true, await host.ScalarAsync("SELECT \"ReadAt\" < now() - interval '1 day' FROM \"AudioSeries\""));
 
-            using var follow = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/series-follows/11111111-0000-0000-0000-000000000000");
+            using var follow = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/series-follows/11111111-0000-0000-0000-000000000000", new SaveSeriesFollowDataV1());
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, follow.StatusCode);
         }
 
@@ -204,6 +204,53 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
         }
 
+        [TestMethod]
+        public async Task SwitchOff_RequestsNothing_SwitchOn_RequestsEachNewEpisodeOnce()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var source = new FakeSeries();
+            source.Add(1, "1", Day(-3));
+            await using var host = await CreateHostAsync(storage.Path, source);
+            await FollowAsync(host);
+            await host.Fixture.RunSqlAsync("""UPDATE "AudioSeriesFollows" SET "FollowedAt" = now() - interval '30 days'""");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+
+            await FollowAsync(host, loadsAtOnce: true);
+            Assert.IsTrue((await ReadAsync<PageResult<SeriesFollowV1>>(host, "/api/v1/audiobooks/series-follows")).Items.Single().LoadsAtOnce);
+            // Episode 2 is an album here, so its request is refused; 3 is requested all the same, and 1 was proposed before the switch.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") OVERRIDING SYSTEM VALUE VALUES (900, 6, 'Episode 2');
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (900, 'musicbrainz', 'dddddddd-0000-0000-0000-000000000002');
+                UPDATE "AudioSeries" SET "ReadAt" = now() - interval '2 days';
+                """);
+            source.Add(2, "2", Day(-2));
+            source.Add(3, "3", Day(-1));
+            await MusicArtistTests.RunAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual("Episode 3|false|true", await host.ScalarAsync("""
+                SELECT string_agg(work."CanonicalTitle" || '|' || request."IsEbookWanted"::text || '|' || request."IsAudiobookWanted", ',')
+                FROM "AcquisitionRequests" AS request JOIN "Works" AS work ON work."Id" = request."WorkId"
+                """));
+            var episodes = (await ReadAsync<PageResult<NewEpisodeV1>>(host, Episodes)).Items;
+            CollectionAssert.AreEqual(new[] { "Episode 3|True", "Episode 2|False", "Episode 1|False" },
+                episodes.Select(episode => episode.Title + "|" + episode.IsRequested).ToArray());
+
+            // Once: withdrawn, it is not asked for again. Another profile gets the same Work.
+            await host.Fixture.RunSqlAsync("""
+                UPDATE "AcquisitionRequests" SET "AcquisitionRequestStatusTypeId" = 9;
+                INSERT INTO "AudioSeriesFollows" ("ProfileId", "SeriesId", "AccountId", "LoadsAtOnceSince") SELECT 202, "SeriesId", 42, now() - interval '1 day' FROM "AudioSeriesFollows";
+                INSERT INTO "AudioSeriesProposals" ("ProfileId", "SeriesId", "ReleaseGroupId")
+                    SELECT 202, "SeriesId", "ReleaseGroupId" FROM "AudioSeriesProposals" WHERE "ReleaseGroupId" LIKE '%3';
+                """);
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual("101|9,202|1", await host.ScalarAsync("""
+                SELECT string_agg("RequestedByProfileId" || '|' || CASE "AcquisitionRequestStatusTypeId" WHEN 9 THEN 9 ELSE 1 END, ',' ORDER BY "RequestedByProfileId")
+                FROM "AcquisitionRequests"
+                """));
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"Works\" WHERE \"MediaTypeId\" = 3"));
+        }
+
         private static async Task<long> RequestAsync(Host host, long episodeId)
         {
             using var requested = await host.SendAsync(HttpMethod.Post, $"{Episodes}/{episodeId}/request");
@@ -220,9 +267,9 @@ namespace Jularr.Backend.Tests
             services.AddHttpClient<CoverClient>().ConfigurePrimaryHttpMessageHandler(() => source);
         });
 
-        private static async Task FollowAsync(Host host)
+        private static async Task FollowAsync(Host host, bool loadsAtOnce = false)
         {
-            using var followed = await host.SendAsync(HttpMethod.Put, Follow);
+            using var followed = await host.SendAsync(HttpMethod.Put, Follow, new SaveSeriesFollowDataV1(loadsAtOnce));
             Assert.AreEqual(HttpStatusCode.OK, followed.StatusCode, await followed.Content.ReadAsStringAsync());
         }
 

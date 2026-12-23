@@ -61,9 +61,9 @@ namespace Jularr.Backend.Service.User.Listening.V1
         }
     }
 
-    // Follows a series. A series not stored yet is read first, so its name and entries are there at once; followed again, nothing changes but the account.
+    // Follows a series, or changes its switch. A series not stored yet is read first, so its name and entries are there at once.
     [ServiceEndpoint("PUT", "/api/v1/audiobooks/series-follows/{seriesId}")]
-    public sealed class SaveSeriesFollowV1 : UserService<SeriesFollowParametersV1, NoData>
+    public sealed class SaveSeriesFollowV1 : UserService<SeriesFollowParametersV1, SaveSeriesFollowDataV1>
     {
         private readonly MusicBrainzClient _musicBrainz;
 
@@ -101,19 +101,24 @@ namespace Jularr.Backend.Service.User.Listening.V1
             sql.Statement =
                 """
                 INSERT INTO
-                    "AudioSeriesFollows" AS follow ("ProfileId", "SeriesId", "AccountId")
+                    "AudioSeriesFollows" AS follow ("ProfileId", "SeriesId", "AccountId", "IsOwnerSession", "LoadsAtOnceSince")
                 SELECT
                     @ProfileId,
                     series."Id",
-                    @AccountId
+                    @AccountId,
+                    @IsOwnerSession,
+                    CASE WHEN @LoadsAtOnce THEN now() END
                 FROM
                     "AudioSeries" AS series
                 WHERE
                     series."MusicBrainzId" = @MusicBrainzId
                 ON CONFLICT ("ProfileId", "SeriesId") DO UPDATE SET
-                    "AccountId" = excluded."AccountId";
+                    "AccountId" = excluded."AccountId",
+                    "IsOwnerSession" = excluded."IsOwnerSession",
+                    "LoadsAtOnceSince" = CASE WHEN @LoadsAtOnce THEN COALESCE(follow."LoadsAtOnceSince", now()) END;
                 """;
-            sql.Parameters.Add(new AudioSeriesFollowData(Auth.ProfileId!.Value, Parameters.SeriesId, Auth.AccountId!.Value));
+            sql.Parameters.Add(new AudioSeriesFollowData(Auth.ProfileId!.Value, Parameters.SeriesId, Auth.AccountId!.Value, Auth.AccountRoleTypeId == AccountRoleType.Owner,
+                Data.LoadsAtOnce));
             await Context.ExecuteAsyncForAffectedRows(sql, CancellationToken);
             return new UpdateResult(true);
         }
@@ -165,6 +170,7 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 SELECT
                     series."MusicBrainzId" AS "SeriesId",
                     series."Name",
+                    follow."LoadsAtOnceSince" IS NOT NULL AS "LoadsAtOnce",
                     follow."FollowedAt"
                 FROM
                     "AudioSeriesFollows" AS follow

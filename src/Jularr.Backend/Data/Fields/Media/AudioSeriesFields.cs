@@ -9,6 +9,7 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly StringField MusicBrainzId = new(NpgsqlDbType.Varchar) { MaximumLength = 36, AllowBlank = false };
         public static readonly StringField Name = new(NpgsqlDbType.Varchar) { MaximumLength = 500, AllowBlank = false };
         public static readonly StringField Query = new() { MaximumLength = 200, AllowBlank = false, Trim = true, Format = StringFormat.SingleLine };
+        public static readonly BoolField Switch = new();
         public static readonly StringField CoverUrl = new(NpgsqlDbType.Varchar) { MaximumLength = 500, AllowBlank = false };
         // The entries of a series as JSON rows.
         public static readonly StringField Entries = new();
