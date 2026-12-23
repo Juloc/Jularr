@@ -1,0 +1,63 @@
+using Jularr.Backend.Data.Admin.Music.V1;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Data.Logic.Media;
+using Jularr.Backend.Data.User.Music.V1;
+using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
+using Jularr.Backend.Service.Core;
+
+namespace Jularr.Backend.Service.Admin.Music.V1
+{
+    // One album as the administrator tidies it: its songs with their files, and the files that hang on no song.
+    [ServiceEndpoint("GET", "/api/v1/admin/music/albums/{workId:long}")]
+    public sealed class ReadMusicAlbumAdminV1 : AdminService<MusicAlbumParametersV1>
+    {
+        private readonly StorageAccess _storage;
+
+        internal ReadMusicAlbumAdminV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnRead() => await ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+
+        public static async Task<MusicAlbumAdminV1> ReadAsync(LogicContext context, StorageAccess storage, long workId, CancellationToken ct)
+        {
+            var work = new WorkIdData(workId);
+            var (head, units, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
+                (await ctx.ReadMusicAlbumHeadAsync(work, token) ?? throw new KeyNotFoundException("This album does not exist."),
+                    await ctx.ReadMusicUnitsAsync(work, token), await ctx.ReadMusicAlbumFilesAsync(work, token)), ct, mode: SqlAccessMode.ReadOnly);
+
+            var songs = units.Select(MusicAlbumFiles.Song).ToArray();
+            var positions = MusicTrackMatching.Positions(songs);
+            var unitIds = units.Select(unit => unit.Id).ToHashSet();
+
+            // A song shows its best file.
+            var current = files.Where(file => file.WorkUnitId is not null).GroupBy(file => file.WorkUnitId!.Value)
+                .ToDictionary(group => group.Key, group => group.Aggregate((best, file) => MusicAlbumFiles.IsBetter(file, best) ? file : best));
+            var loose = files.Where(file => file.WorkUnitId is not { } unit || !unitIds.Contains(unit)).ToArray();
+            var claims = await MusicAlbumFiles.ReadClaimsAsync(context, storage, loose, ct);
+            var looseFiles = loose.Select(file =>
+            {
+                var claim = claims[file.Id];
+                var match = MusicTrackMatching.Match(songs, [claim], sharesSongs: false);
+                var unit = match.TryGetValue(claim.Path, out var number) ? units.First(entry => entry.Number == number) : null;
+                var isBetter = unit is not null && current.TryGetValue(unit.Id, out var there) && MusicAlbumFiles.IsBetter(file, there);
+                return new MusicLooseFileV1(MusicAlbumFiles.Describe(file, claim.DurationMs), unit?.Id, isBetter);
+            }).ToArray();
+
+            var list = units.OrderBy(unit => positions[unit.Number].Disc).ThenBy(unit => unit.Number).Select(unit => new MusicAlbumSongV1(unit.Id, positions[unit.Number].Disc,
+                positions[unit.Number].Track, unit.Title, unit.DurationMs, unit.Number <= MusicEditionLogic.LeftOverNumber,
+                current.TryGetValue(unit.Id, out var file) ? MusicAlbumFiles.Describe(file) : null)).ToArray();
+            var edition = list.Where(song => song.IsInEdition).ToArray();
+            return new MusicAlbumAdminV1(workId, head.Title, head.Artists, head.Year, head.ReleaseGroupId, head.ReleaseId, edition.Length, edition.Count(song => song.File is not null),
+                files.Sum(file => file.SizeBytes), list, looseFiles);
+        }
+    }
+}
