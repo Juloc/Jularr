@@ -112,7 +112,7 @@
   --sign-cut: drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 1px 2px oklch(0 0 0 / 0.55));     /* a filter: a sign on a picture */
   --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* a top ten's number: outline, shadow */
   --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
-  /* the ground of a picture that is not there yet, never white; the dark one under white words */
+  /* the ground of a picture that is not there yet, never white */
   --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
   --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
@@ -283,7 +283,7 @@
   --on-glass: oklch(1 0 0);
   --on-glass-key: oklch(0.27 0.045 285);     /* on a white key of the glass */
   --raised-glass: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.72), inset 0 -2px var(--m-edge) oklch(0 0 0 / 0.36), inset 0 0 0 1px oklch(1 0 0 / 0.2), 0 1px 2px oklch(0 0 0 / 0.35), 0 8px 16px -6px oklch(0 0 0 / 0.65);
-  --picture-edge: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.17), inset 0 -2.5px var(--m-edge) oklch(0 0 0 / 0.36);     /* RAISED on a picture: laid over it */
+  --picture-edge: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.17), inset 0 -2.5px var(--m-edge) oklch(0 0 0 / 0.36);     /* over a picture */
   --picture-edge-large: inset 0 2px var(--m-edge) oklch(1 0 0 / 0.15), inset 0 -4px var(--m-edge) oklch(0 0 0 / 0.4);
   --glass-down: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.5), inset 0 -1px var(--m-edge) oklch(0 0 0 / 0.3);
   --glass-well: oklch(0 0 0 / 0.36);     /* a hollow in the glass */

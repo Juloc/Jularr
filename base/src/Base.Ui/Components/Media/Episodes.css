@@ -96,11 +96,9 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .name-over .episode-pic > .media-pic { box-shadow: none; }
 .name-over .episode-tile { gap: var(--s1); padding-block-end: var(--s1); }
 .name-over .episode-text { position: static; flex-direction: row; align-items: center; gap: var(--s2); min-height: 2.25rem; }
-.name-over .episode-facts { flex: 1 1 auto; order: -1; display: flex; align-items: center; min-width: 0; white-space: nowrap; }
-.name-over .episode-facts > .episode-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; }     /* one line: the date gives way, never the languages */
-.name-over .episode-tile:is(.current, .missing:not(:has(.media-mark.soon))) .episode-date { display: none; }     /* "next" and "not available" take the room: no date that breaks off in its year; what is still to come keeps its day */
-.name-over .episode-facts > :is(.episode-langs, :first-child) { flex: none; }
-.name-over .episode-facts > .episode-langs { margin-inline-start: auto; padding-inline-start: var(--s2); }
+.name-over .episode-facts { position: relative; flex: 1 1 auto; order: -1; display: flex; flex-wrap: wrap; height: 1.75em; min-width: 0; overflow: hidden; line-height: 1.75em; }     /* one line: a date without room falls to the unseen second one, whole; the languages have their place at the end */
+.name-over .episode-facts:has(> .episode-langs) { padding-inline-end: 3.5rem; }
+.name-over .episode-facts > .episode-langs { position: absolute; inset: 0 0 0 auto; margin: 0; }
 .name-over .episode-name { flex: none; }
 .name-over .episode-name > strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .name-over .episode-name > strong:has(.episode-link) { position: static; width: 0; height: auto; clip-path: none; overflow: visible; white-space: nowrap; }
@@ -127,7 +125,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   .episode-over { padding: var(--s3) 2.25rem 6px 8px; }
   .episode-over > b { font-size: var(--text-s); }
   .name-over .episode-text { gap: 0; padding-inline: var(--s1) 0; }
-  .name-over .episode-facts > .episode-langs { padding-inline-start: var(--s1); }
+  .name-over .episode-facts:has(> .episode-langs) { padding-inline-end: 2.75rem; }
   .name-over .episode-menu { margin-inline: -2px -4px; }
 }
 /* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
@@ -150,7 +148,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 /* the seasons (SeasonTabs): the set-in track of the family with a raised white key for the chosen one, each with its name and how far the person is in it. ONE row at every width: it scrolls sideways under a soft edge, with a round key at each end for a mouse */
 .season-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .season-track { position: relative; min-width: 0; border-radius: calc(var(--r-l) + 4px); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
-.season-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; padding: 4px 4px 6px; border-radius: inherit; }
+.season-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; padding: 4px 4px 6px; border-radius: inherit; scroll-padding-inline: 52px; }     /* a season that is brought into view (by the keyboard) never ends under the key at the end */
 .season-tab { flex: none; display: grid; align-content: center; gap: 3px; min-width: 7.25rem; min-height: 50px; padding: var(--s1) var(--s3); border-radius: var(--r-l); color: var(--text-2); text-decoration: none; }
 .season-tab > strong { color: var(--text); font: 600 var(--text-s)/1.25 var(--font); white-space: nowrap; }
 .season-tab[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); }
