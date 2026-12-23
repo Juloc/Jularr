@@ -144,6 +144,35 @@ namespace Jularr.Backend.Logic.Session
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // The base person mapped to the account of a browser's password session, when that session and account are still good. Read only. A paired device is
+        // not a proof: it is a lesser sign-in than the password of the account.
+        public static async Task<Guid?> FindPersonOfSessionAsync(this LogicContext ctx, SessionParameters proof, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    person."BaseUserId"
+                FROM
+                    "AccountSessions" AS session
+                INNER JOIN
+                    "Accounts" AS account ON account."Id" = session."AccountId"
+                INNER JOIN
+                    "AccountBaseUsers" AS person ON person."AccountId" = account."Id"
+                WHERE
+                    session."PublicId" = @SessionPublicId
+                    AND session."RotationRevision" = @SessionRevision
+                    AND session."TokenHash" = @SessionTokenHash
+                    AND session."DevicePlatform" IS NULL
+                    AND session."RevokedAt" IS NULL
+                    AND session."ExpiresAt" > statement_timestamp()
+                    AND session."CredentialRevision" = account."CredentialRevision"
+                    AND account."IsEnabled" = TRUE;
+                """;
+            sql.Parameters.Add(proof);
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is Guid person ? person : null;
+        }
+
         public static async Task RevokeOutdatedAccountSessionsAsync(this LogicContext ctx, AccountParameters parameters, CancellationToken ct)
         {
             // Revoke obsolete credential proofs.
