@@ -1,5 +1,9 @@
 package de.juloc.jularr.tv.subtitles
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import de.juloc.jularr.core.player.subtitles.CueTimeline
 import de.juloc.jularr.core.player.subtitles.SubtitleTiming
 import de.juloc.jularr.tv.player.AudioSync
@@ -52,5 +56,57 @@ data class SubtitleSync(
     private companion object {
         const val OFFSET_STEP_MS = 50
         const val NEAR_LINE_MS = 5_000L
+    }
+}
+
+/**
+ * Which of the two chosen tracks (0 first, 1 second) the synchronise panel moves, with that track's [state]. Timings are kept
+ * for each track of the file.
+ */
+internal class SyncedTracks {
+    private val keys = arrayOfNulls<String>(2)
+    private val timings = mutableMapOf<String, SubtitleTiming>()
+    private val remembered = mutableMapOf<String, Boolean>()
+
+    var slot by mutableIntStateOf(0)
+        private set
+    var state by mutableStateOf(SubtitleSync())
+        private set
+
+    fun timingOf(key: String?): SubtitleTiming = timings[key] ?: SubtitleTiming()
+
+    /** The timing the server has for a track; what was moved here stays. */
+    fun keep(key: String, timing: SubtitleTiming) {
+        timings.getOrPut(key) { timing }
+    }
+
+    /** A track came into a place or left it. When the moved second one goes, the first is moved again. */
+    fun put(index: Int, key: String?) {
+        val changed = keys[index] != key
+        keys[index] = key
+        if (index != slot || (index == 1 && !changed)) return
+        if (index == 1) slot = 0
+        reload()
+    }
+
+    /** Moves the other track from now on; a two-point helper that was running ends. */
+    fun choose(index: Int) {
+        if (index == slot || keys[index] == null) return
+        slot = index
+        reload()
+    }
+
+    /** Takes [next] for the chosen track and names that track; null when there is none. */
+    fun apply(next: SubtitleSync): String? {
+        state = next
+        val key = keys[slot] ?: return null
+        timings[key] = next.timing
+        remembered[key] = next.remember
+        return key
+    }
+
+    private fun reload() {
+        val key = keys[slot]
+        state = SubtitleSync(timingOf(key), remembered[key] ?: true)
     }
 }

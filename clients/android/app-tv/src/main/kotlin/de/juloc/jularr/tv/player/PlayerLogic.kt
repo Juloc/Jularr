@@ -58,7 +58,8 @@ object PlayerLogic {
     /** The row the open panel stands on. */
     fun panelRow(page: PanelPage, rows: List<PanelRow>): Int = when {
         page.row in rows.indices -> page.row
-        else -> rows.indexOfFirst { it.checked && it.action !in SWITCHES }.coerceAtLeast(0)
+        else -> rows.indexOfFirst { it.checked && !it.isPill && it.action !in SWITCHES }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { !it.isPill }.coerceAtLeast(0)
     }
 
     /** Ticked rows that switch something on, unlike the ticked choice of a list. */
@@ -208,8 +209,20 @@ object PlayerLogic {
         val index = panelRow(page, rows)
         val row = rows[index]
         fun stand(at: Int) = ui.copy(panels = ui.panels.dropLast(1) + page.copy(row = at))
+        val pills = rows.count { it.isPill }
+        // The pills stand side by side: LEFT and RIGHT move along them, DOWN leads into the list.
+        if (row.isPill) return when (key) {
+            PlayerKey.LEFT -> PlayerStep(stand((index - 1).coerceAtLeast(0)))
+            PlayerKey.RIGHT -> PlayerStep(stand((index + 1).coerceAtMost(pills - 1)))
+            PlayerKey.DOWN -> PlayerStep(stand(pills.coerceAtMost(rows.lastIndex)))
+            PlayerKey.OK -> activate(stand(index), row)
+            else -> PlayerStep(ui)
+        }
         return when (key) {
-            PlayerKey.UP -> PlayerStep(stand((index - 1).coerceAtLeast(0)))
+            // From the top of the list the remote lands on the chosen pill.
+            PlayerKey.UP -> PlayerStep(
+                stand(if (pills > 0 && index == pills) rows.indexOfFirst { it.isPill && it.checked }.coerceAtLeast(0) else (index - 1).coerceAtLeast(0)),
+            )
             PlayerKey.DOWN -> PlayerStep(stand((index + 1).coerceAtMost(rows.lastIndex)))
             PlayerKey.LEFT, PlayerKey.RIGHT ->
                 if (!row.stepper) PlayerStep(stand(index))
@@ -229,7 +242,7 @@ object PlayerLogic {
             RowAction.MarkPoint, RowAction.SubtitleMarkPoint -> ui.copy(panels = emptyList(), controls = false)
             is RowAction.SearchLanguage -> ui.copy(panels = ui.panels + PanelPage(PanelId.SEARCH_RESULTS))
             // These stay where they are: the change shows beside the panel, or the panel goes on to show it.
-            is RowAction.SecondSubtitle, is RowAction.Offer, RowAction.LineStartsNow, RowAction.KeepOriginalStyle,
+            is RowAction.SecondSubtitle, is RowAction.SubtitleSyncTrack, is RowAction.Offer, RowAction.LineStartsNow, RowAction.KeepOriginalStyle,
             RowAction.ResetAppearance, RowAction.SubtitleRemember, RowAction.SubtitleReset, RowAction.SubtitleRestartPoints,
             -> ui
             RowAction.Phone -> ui.copy(panels = emptyList(), controls = false)
