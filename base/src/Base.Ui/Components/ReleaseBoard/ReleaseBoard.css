@@ -384,23 +384,25 @@
 .rb-line-cells .rb-what { order: -1; }
 @media (hover: hover) { .rb-line-cells > .rb-cover:hover .rb-title { color: var(--accent-ink); } }
 @media (min-width: 600px) {
-  .rb-line { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 10px 10px 8px; border-radius: var(--r-l); background: var(--tray); box-shadow: var(--set-in); }
+  .rb-line { box-sizing: border-box; width: fit-content; max-width: 100%; display: grid; grid-template-columns: 74px auto; gap: 10px; align-items: start; padding: 8px 10px 10px 8px; border-radius: var(--r-l); background: var(--tray); box-shadow: var(--set-in); }
   .rb-lines { display: flex; flex-direction: column; gap: 8px; }
   .rb-line .rb-to { flex-direction: column; align-items: center; gap: 3px; padding: 9px 0; border-radius: var(--r-m); }
   .rb-line .rb-to:hover { background: color-mix(in oklab, var(--surface) 65%, transparent); }
   .rb-line.today { background: var(--tray-now); }
   .rb-line.today .rb-to { --own: var(--accent); background: var(--own); box-shadow: var(--raised-small); }
   .rb-line.today :is(.rb-n, .rb-w) { color: var(--on-accent); }
-  .rb-line-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 8px; }
+  .rb-line-cells { --one: 254px; display: flex; flex-wrap: wrap; gap: 8px; }     /* a day is as wide as its releases; on a very wide window the days stand beside each other */
+  .rb-line-cells > .rb-cover { box-sizing: border-box; width: var(--one); max-width: 100%; }
+  @container rb (min-width: 1700px) { .rb-lines { flex-flow: row wrap; align-items: flex-start; } }
   /* b: the days as trays beside each other, read from left to right */
   .rb-b .rb-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); align-items: start; gap: var(--gap); }
-  .rb-b .rb-line { display: block; }
+  .rb-b .rb-line { display: block; width: auto; }
   .rb-b .rb-line .rb-to { flex-direction: row; align-items: center; justify-content: space-between; height: 38px; margin-bottom: 7px; padding: 0 12px; border-radius: var(--r-full); }
-  .rb-b .rb-line-cells { grid-template-columns: minmax(0, 1fr); gap: 0; border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised-small); }
+  .rb-b .rb-line-cells { --one: 100%; gap: 0; border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised-small); }
   .rb-b .rb-line-cells > .rb-cover { --mini: 30px; padding: 5px 10px 5px 5px; border-radius: 0; background: none; box-shadow: none; }
   .rb-b .rb-line-cells > .rb-cover + .rb-cover { border-top: 1px solid var(--hair-2); }
   /* c: a line for each day, the covers larger */
-  .rb-c .rb-line-cells { --mini: 58px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+  .rb-c .rb-line-cells { --mini: 58px; --one: 278px; }
 }
 
 /* ---------- a phone: one raised level, no trays; a week or a day fills the view, scrolls by itself and is swiped ---------- */
