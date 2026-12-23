@@ -277,10 +277,11 @@ b-picture { display: none; }
 /* one plate: the card with the cover on top to its edges (a little taller than 2:3), the lower part under it; the heart a round key at the cover's corner (a favourite filled pink; on a wide screen with a mouse shown on hover and focus only) */
 /* the card is two blobs: the cover (a plate of its own) and under it the lower part (a plate of its own, floating a little below); the wrapper has no plate look */
 :root .media-card .media-plate.card { --pad-card: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s1); padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
-.media-plate > .media-pic { aspect-ratio: 169 / 249; border-radius: var(--r-card); box-shadow: var(--raised); }     /* the cover is a plate with all four corners round, sitting on the card; the white lower part is under it */
+.media-plate > .media-pic { grid-area: 1 / 1; aspect-ratio: 169 / 249; border-radius: var(--r-card); box-shadow: var(--raised); }     /* the cover is a plate with all four corners round, sitting on the card; the white lower part is under it */
 .media-plate > .media-pic::after { border-radius: inherit; }
 .media-plate > .media-pic > img { border-radius: inherit; }
 .media-pill { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s2) var(--s2) var(--s2); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised); }
+.media-plate > .media-pill { grid-area: 2 / 1; }     /* the picture and the words have their places, so the heart (MediaHeart.css) can lie over one of them */
 .media-split .media-pill { position: relative; }
 .media-pill > .media-title { margin: 0; color: var(--text); font-size: 0.875rem; font-weight: 600; display: block; white-space: nowrap; text-overflow: ellipsis; }     /* one line with "…" (owner, 21 Dec): every card of a row has the same height */
 .media-pill > .media-meta { gap: var(--s1); }
@@ -296,8 +297,7 @@ b-picture { display: none; }
   .media-card:is(:hover, :focus-within) :is(.media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus)), .media-tools .menu-wrap[open] { opacity: 1; }
 }
 
-.media-plate > .media-pic { grid-area: 1 / 1; }     /* in named places, so the heart (MediaHeart.css) can lie over one of them */
-.media-plate > .media-pill { grid-area: 2 / 1; }
+
 
 /* the head of a row: the title at its size (22 px, 660), at the right the link (13 px, 600) and two round arrows that scroll the row (shown by MediaRow.js only) */
 .media-row > b-rowscroll { display: none; }     /* the script element is no box: it left a gap of the stack at the row's foot */

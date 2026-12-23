@@ -10,5 +10,6 @@
 .ng.open > .ng-list { display: flex; flex-direction: column; gap: 2px; }
 .ng.open { margin: 4px -4px; padding: 4px; border-radius: calc(22px * var(--r-k, 1)); background: var(--accent-soft); }
 @media (min-width: 900px) { .side .nav:has(.ng) { margin-inline: -4px; padding-inline: 4px; overflow-x: hidden; } }     /* the tray's 4 px on each side have room in the scrolling list: no sideways scroll bar */
+@media (min-width: 900px) { .side .nav:has(.ng) > * { flex: none; } }     /* with a group open in a low window the list scrolls; without this the places after the group shrank to nothing and lay over each other */
 .ng-sub { min-height: 38px; padding-block: 7px; }
 @media (prefers-reduced-motion: reduce) { .ng-chev { transition: none; } }
