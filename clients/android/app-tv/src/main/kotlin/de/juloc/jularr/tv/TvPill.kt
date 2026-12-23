@@ -26,6 +26,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,17 +83,23 @@ internal fun TvPill(
     leading: (@Composable () -> Unit)? = null,
     /** A small ring filled this far, in the text's colour, before the text. */
     ring: Float? = null,
+    /** For the player, which keeps the remote's place itself: the pill looks focused without holding the focus. */
+    isRemoteOn: Boolean = false,
+    /** The chosen one of a few, filled light. */
+    isMarked: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val soft = scheme.onSurface.copy(alpha = SOFT_FILL)
     val fill = when {
-        focused -> scheme.inverseSurface
+        focused || isRemoteOn -> scheme.inverseSurface
+        isMarked -> scheme.onSurface
         selected || kind == TvPillKind.Button -> soft
         else -> null
     }
     val content = when {
-        focused -> scheme.inverseOnSurface
+        focused || isRemoteOn -> scheme.inverseOnSurface
+        isMarked -> scheme.surface
         selected || kind != TvPillKind.Filter -> scheme.onSurface
         else -> scheme.onSurfaceVariant
     }
@@ -119,7 +126,7 @@ internal fun TvPill(
             drawArc(content, -90f, 360f * ring.coerceIn(0f, 1f), false, inset, arc, style = Stroke(stroke))
         }
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))
-        Text(text, style = tvCenteredStyle(TvPillSize.TextSize), color = content, maxLines = 1)
+        Text(text, style = tvCenteredStyle(TvPillSize.TextSize), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (trailingIcon != null) {
             if (kind == TvPillKind.MenuLine) Spacer(Modifier.weight(1f))
             Icon(trailingIcon, contentDescription = null, tint = content, modifier = Modifier.size(TvPillSize.Icon))

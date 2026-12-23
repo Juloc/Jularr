@@ -82,4 +82,23 @@ class SubtitlePanelsTest {
         val empty = PanelData(subtitles = data.subtitles.copy(search = SubtitleSearch(SearchStatus.RUNNING)))
         assertTrue(press(PanelId.SEARCH_RESULTS, rows(PanelId.SEARCH_RESULTS, empty).single().action, empty).effects.isEmpty())
     }
+
+    @Test fun withTwoSubtitlesThePanelChoosesTheMovedOneInPillsAndStillOpensOnShift() {
+        val two = PanelData(subtitles = data.subtitles.copy(second = "s3"))
+        assertEquals(listOf(RowAction.SubtitleSyncTrack(0), RowAction.SubtitleSyncTrack(1)), actions(PanelId.SUBTITLE_SYNC, two).take(2))
+        assertFalse(actions(PanelId.SUBTITLE_SYNC).any { it is RowAction.SubtitleSyncTrack })
+
+        val rows = rows(PanelId.SUBTITLE_SYNC, two)
+        assertEquals(2, PlayerLogic.panelRow(PanelPage(PanelId.SUBTITLE_SYNC), rows))
+        fun key(at: Int, key: PlayerKey): PlayerStep {
+            val ui = PlayerUi(controls = true, panels = listOf(PanelPage(PanelId.SUBTITLE_SYNC, at)))
+            return PlayerLogic.key(ui, key, PlayerContext(rows = rows))
+        }
+        assertEquals(0, key(2, PlayerKey.UP).ui.panel?.row)
+        assertEquals(1, key(0, PlayerKey.RIGHT).ui.panel?.row)
+        assertEquals(2, key(1, PlayerKey.DOWN).ui.panel?.row)
+        val chosen = key(1, PlayerKey.OK)
+        assertEquals(PanelId.SUBTITLE_SYNC, chosen.ui.panel?.id)
+        assertEquals(listOf(PlayerEffect.Activate(RowAction.SubtitleSyncTrack(1))), chosen.effects)
+    }
 }
