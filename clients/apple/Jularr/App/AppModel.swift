@@ -1,0 +1,265 @@
+import Foundation
+import Observation
+
+enum Route: Hashable {
+    case details(String)
+    case requested
+}
+
+/// The titles of one source and everything the viewer does with them.
+@MainActor @Observable
+final class AppModel {
+    /// How old the start page may be before coming back to the app loads it again.
+    static let staleAfter: TimeInterval = 5 * 60
+    static let pollInterval = Duration.seconds(5)
+
+    let source: any TitleSource
+    var path: [Route] = []
+    var playing: Title?
+    /// Something to tell in an alert.
+    var notice: String?
+    var filter: TitleKind?
+    private(set) var data = StartData()
+    private(set) var details: [String: DetailsData] = [:]
+    /// The essential load that failed last time.
+    private(set) var failure: APIError?
+    private(set) var hasLoaded = false
+    /// Titles that are done but stay in the list of requests; only the demo has one.
+    private let extraRequested: [String]
+    @ObservationIgnored private var lastLoad: Date?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored var onUnauthorized: () -> Void = {}
+    @ObservationIgnored var now: () -> Date = { .now }
+
+    init(source: any TitleSource) {
+        self.source = source
+        extraRequested = []
+    }
+
+    /// Filled from the start, without loading: the demo screens.
+    init(demo: DemoSource) throws {
+        source = demo
+        let snapshot = try demo.snapshot()
+        data = snapshot.start
+        details = snapshot.details
+        hasLoaded = true
+        extraRequested = ["panem"]
+    }
+
+    // MARK: Start
+
+    var rows: [StartRow] { StartRows.build(data, filter: filter) }
+    var hero: Title? { StartRows.hero(data, filter: filter) }
+    var requestedList: [Title] { data.requested + extraRequested.compactMap { title($0) } }
+
+    func loadIfNeeded() async {
+        if !hasLoaded { await reload() }
+    }
+
+    func refreshIfStale() async {
+        guard let lastLoad, now().timeIntervalSince(lastLoad) > Self.staleAfter else { return }
+        await reload()
+    }
+
+    /// One load at a time; a second call waits for the running one.
+    func reload() async {
+        if let loadTask { return await loadTask.value }
+        let task = Task { await load() }
+        loadTask = task
+        await task.value
+        loadTask = nil
+    }
+
+    private func load() async {
+        if data.layout == nil, let old = await source.remembered() { data = old }
+        var failed: APIError?
+        for await part in source.start() {
+            if case .failed(let failing, let error) = part {
+                if error == .unauthorized {
+                    (failure, hasLoaded) = (error, true)
+                    return onUnauthorized()
+                }
+                if failing.isEssential { failed = error }
+                continue
+            }
+            data.apply(part)
+        }
+        failure = failed
+        hasLoaded = true
+        lastLoad = now()
+        if failed == nil { await source.remember(data) }
+    }
+
+    // MARK: Titles
+
+    /// The card of a title, with what its page knows better.
+    func title(_ id: String) -> Title? {
+        let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
+        return details[id]?.merged(into: card) ?? card
+    }
+
+    func openDetails(_ id: String) async {
+        for await part in source.details(id) {
+            if case .unauthorized = part { return onUnauthorized() }
+            details[id, default: DetailsData()].apply(part)
+        }
+    }
+
+    /// Asks every few seconds while the title is searched or loaded; the caller cancels when the page goes away.
+    func watchRequest(_ id: String) async {
+        while title(id)?.state.isInProgress == true {
+            do {
+                try await Task.sleep(for: Self.pollInterval)
+                let request = try await source.requestState(id)
+                apply(request, to: id)
+                if request?.kind == .done { await openDetails(id) }
+            } catch is CancellationError {
+                return
+            } catch APIError.unauthorized {
+                return onUnauthorized()
+            } catch {
+                // Offline for a moment: the next round asks again.
+            }
+        }
+    }
+
+    private func apply(_ request: RequestState?, to id: String) {
+        details[id]?.request = request
+        details[id]?.head?.isRequested = request != nil && request?.kind != .rejected && request?.kind != .done
+        let state = request?.titleState ?? .missing
+        data.update(id) {
+            if $0.state != .available { $0.state = state }
+            $0.requestID = request?.id
+        }
+    }
+
+    // MARK: Actions
+
+    func tap(_ target: TapTarget, on title: Title) {
+        switch TapRules.action(for: target, state: title.state) {
+        case .play:
+            // Without a player the cover opens the page instead.
+            if source.playsVideo { playing = title } else { path.append(.details(title.id)) }
+        case .details: path.append(.details(title.id))
+        }
+    }
+
+    func play(_ title: Title) {
+        if source.playsVideo { playing = title } else { notice = Texts.playerSoon }
+    }
+
+    func perform(_ item: MenuItem, on title: Title) {
+        switch item {
+        case .resume, .play: play(title)
+        case .details: path.append(.details(title.id))
+        case .watchlist: Task { await toggleWatchlist(title) }
+        case .removeFromContinue: Task { await removeFromContinue(title) }
+        case .load:
+            // Which language, or to be told, is chosen on the page.
+            switch title.state {
+            case .notInLanguage, .nowhere: path.append(.details(title.id))
+            default: Task { await load(title) }
+            }
+        case .cancelLoad: Task { await cancelLoad(title) }
+        }
+    }
+
+    func toggleWatchlist(_ title: Title) async {
+        let id = title.id
+        var known = self.title(id)?.watchlisted ?? title.watchlisted
+        if known == nil {
+            do {
+                known = try await source.isWatchlisted(id)
+            } catch {
+                return refused(error)
+            }
+        }
+        let was = known ?? false
+        setWatchlisted(!was, of: id)
+        do {
+            try await source.setWatchlisted(id, !was)
+        } catch {
+            setWatchlisted(was, of: id)
+            refused(error)
+        }
+    }
+
+    private func setWatchlisted(_ value: Bool, of id: String) {
+        data.update(id) { $0.watchlisted = value }
+        details[id]?.head?.title.watchlisted = value
+    }
+
+    func removeFromContinue(_ title: Title) async {
+        guard let index = data.continueItems.firstIndex(where: { $0.id == title.id }) else { return }
+        let item = data.continueItems.remove(at: index)
+        do {
+            try await source.removeFromContinue(title.id)
+        } catch {
+            data.continueItems.insert(item, at: min(index, data.continueItems.count))
+            refused(error)
+        }
+    }
+
+    func load(_ title: Title) async {
+        await ask(for: title, state: .searching) { try await self.source.request(title.id) }
+    }
+
+    func chooseLanguage(_ code: String, for title: Title) async {
+        guard let request = title.requestID ?? details[title.id]?.request?.id else { return await load(title) }
+        await ask(for: title, state: .searching) { try await self.source.changeLanguage(request: request, to: code) }
+    }
+
+    func notify(_ title: Title) async {
+        guard let request = title.requestID ?? details[title.id]?.request?.id else { return await load(title) }
+        await ask(for: title, state: .searching) { try await self.source.keepSearching(request: request) }
+    }
+
+    /// Shows the new state at once and goes back when the server refuses.
+    private func ask(for title: Title, state: TitleState, _ call: () async throws -> Void) async {
+        let id = title.id
+        let before = (data: data.requested, page: details[id]?.request, state: title.state)
+        details[id]?.request = RequestState(id: before.page?.id, kind: .searching)
+        data.update(id) { $0.state = state }
+        if !data.requested.contains(where: { $0.id == id }) {
+            var card = title
+            card.state = state
+            data.requested.insert(card, at: 0)
+        }
+        do {
+            try await call()
+        } catch {
+            details[id]?.request = before.page
+            data.requested = before.data
+            data.update(id) { $0.state = before.state }
+            return refused(error)
+        }
+        if let request = try? await source.requestState(id) { apply(request, to: id) }
+    }
+
+    func cancelLoad(_ title: Title) async {
+        let id = title.id
+        var request = title.requestID ?? details[id]?.request?.id
+        let before = (requested: data.requested, page: details[id], state: title.state)
+        data.requested.removeAll { $0.id == id }
+        data.update(id) { $0.state = .missing }
+        details[id]?.request = nil
+        details[id]?.head?.isRequested = false
+        do {
+            if request == nil { request = try await source.requestState(id)?.id }
+            if let request { try await source.withdraw(request: request) }
+        } catch is CancellationError {
+            // The demo has no request to read.
+        } catch {
+            data.requested = before.requested
+            data.update(id) { $0.state = before.state }
+            details[id]?.request = before.page?.request
+            details[id]?.head?.isRequested = before.page?.head?.isRequested ?? false
+            refused(error)
+        }
+    }
+
+    private func refused(_ error: Error) {
+        if error as? APIError == .unauthorized { return onUnauthorized() }
+        if !(error is CancellationError) { notice = Texts.actionFailed }
+    }
+}
