@@ -14,8 +14,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         public ReadWatchlistParametersV1(int page = 1, int pageSize = 25, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
             int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType librarySortTypeId = LibrarySortType.RecentlyAdded,
             string? query = null,
-            string[]? genres = null, string[]? excludedGenres = null, string[]? audioLanguages = null, string[]? subtitleLanguages = null, decimal? minimumRating = null, bool includeDetails = false)
+            string[]? genres = null, string[]? excludedGenres = null, string[]? audioLanguages = null, string[]? subtitleLanguages = null, decimal? minimumRating = null, bool includeDetails = false,
+            LibraryAvailabilityType[]? availabilityTypeIds = null)
         {
+            AvailabilityTypeIds = availabilityTypeIds ?? [];
             Genres = genres ?? [];
             ExcludedGenres = excludedGenres ?? [];
             AudioLanguages = audioLanguages ?? [];
@@ -76,12 +78,12 @@ namespace Jularr.Backend.Data.User.Media.V1
         [DataField(typeof(WorkFields), nameof(WorkFields.Rating), false)]
         public decimal? MinimumRating { get; }
 
+        // Only titles that are here or that the profile asked for; none lists every favorite.
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.AvailabilityTypeIds))]
+        public LibraryAvailabilityType[] AvailabilityTypeIds { get; }
+
         // As in the library: fills the detail fields of the items.
         public bool IncludeDetails { get; }
-    }
-
-    public sealed class ReadWatchlistCountParametersV1 : BaseParameters
-    {
     }
 
     public sealed class WatchlistCountV1 : BaseResponse
@@ -91,7 +93,7 @@ namespace Jularr.Backend.Data.User.Media.V1
             Total = total;
         }
 
-        // Every favorite the profile can open, whatever a list narrows it to.
+        // Every favorite the profile can open, narrowed only by the filters asked with.
         [DataField(typeof(WorkFields), nameof(WorkFields.AvailableUnits))]
         public int Total { get; }
     }

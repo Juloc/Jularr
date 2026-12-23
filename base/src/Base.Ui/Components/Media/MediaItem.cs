@@ -39,6 +39,12 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>The availability as a tag with its word, at the right; <see cref="MediaAvailability.None"/> for none.</summary>
     public MediaAvailability Availability { get; init; }
 
+    /// <summary>A state of the page's own (a <see cref="Badge"/>: "waiting", "rejected") in the place of the availability, for a list of something else than titles (requests); not together with <see cref="Availability"/>.</summary>
+    public IComponent? State { get; init; }
+
+    /// <summary>One line of the page's own under the facts ("asked for 3 hours ago"); null for none.</summary>
+    public IComponent? Line { get; init; }
+
     /// <summary>Whole percent 0 to 100 for <see cref="MediaAvailability.Partial"/> and <see cref="MediaAvailability.Downloading"/> (the arc of the ring and the number in the word).</summary>
     public int? AvailabilityPercent { get; init; }
 
@@ -105,6 +111,7 @@ public sealed class MediaItem(string title, string href) : IComponent
         h.Open(Tag.Div); h.Class("media-item-main"u8);
         h.Open(Tag.H3); h.Class("media-item-title"u8); h.Open(Tag.A); h.Class("media-link"u8); h.Set(Attr.Href, href); h.Set(Attr.Title, title); h.Text(title); h.Close(Tag.A); h.Close(Tag.H3);
         WriteMeta(ref h);
+        if (Line is not null) { h.Open(Tag.P); h.Class("media-item-line"u8); Line.Write(ref h); h.Close(Tag.P); }
         if (Text is not null) { h.Open(Tag.P); h.Class("media-item-text"u8); h.Text(Text); h.Close(Tag.P); }
         if (Progress is > 0 and { } pr)
         {
@@ -156,6 +163,7 @@ public sealed class MediaItem(string title, string href) : IComponent
     {
         h.Open(Tag.Div); h.Class("media-item-side"u8);
         if (Availability != MediaAvailability.None) WriteState(ref h);
+        else if (State is not null) { h.Open(Tag.Span); h.Class("media-item-state"u8); State.Write(ref h); h.Close(Tag.Span); }
         if (Languages is { Length: > 0 } langs) { h.Open(Tag.Span); h.Class("media-item-langs"u8); new LanguageFlags(langs.Length > 2 ? langs[..2] : langs) { Region = LanguageRegion }.Write(ref h); h.Close(Tag.Span); }
         h.Close(Tag.Div);
     }
@@ -279,7 +287,7 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
 
     public void Write(ref Html h)
     {
-        MediaStyles.Use(ref h); h.Use("c/MediaItems.css");
+        MediaStyles.Use(ref h); h.Use("c/MediaItems.css"); h.Use("c/MediaBack.js");
         MediaCard.CheckId(ListId, nameof(ListId));
         MediaView.CheckSize(Size, nameof(Size));
         h.Open(Tag.Section); h.Class("media-row"u8); h.Class("media-item-list"u8); h.Class("stack"u8); h.Class("s"u8);

@@ -109,4 +109,16 @@ public sealed class MediaFilterTests
         Assert.DoesNotContain("A Made-Up", rows);
         await app.StopAsync();
     }
+
+    // the data holds a genre in the words of the catalog it came from: one entry finds both
+    [Fact]
+    public void AGenreInTwoLanguagesIsOneGenre()
+    {
+        Assert.Equal("Comedy", GenreWords.Canonical("Komödie"));
+        Assert.Equal(["Comedy", "Drama"], GenreWords.Order(Base.Ui.TextSet.Empty, ["Komödie", "Drama", "Comedy"]));
+        Assert.Contains("Komödie", GenreWords.Stored(["Comedy"]));
+        Assert.Contains("Comedy", GenreWords.Stored(["Komödie"]));
+        Assert.Equal(["Unknown Word"], GenreWords.Stored(["Unknown Word"]));
+        Assert.Equal(GenreWords.TextKey("Comedy"), GenreWords.TextKey("Komödie"));
+    }
 }

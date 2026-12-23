@@ -131,13 +131,14 @@ namespace Jularr.Backend.Service.User.Collection.V1
                 $$"""
                 SELECT
                     {{WorkCardProjection.Columns}},
-                    EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = collection."ProfileId" AND entry."WorkId" = work."Id") AS "IsWatchlisted"
+                    EXISTS (SELECT 1 FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = collection."ProfileId" AND entry."WorkId" = work."Id") AS "IsWatchlisted"{{(Parameters.IncludeDetails ? ",\n" + WorkCardDetails.Columns : "")}}
                 FROM
                     "Collections" AS collection
                     JOIN "ProfileWorks" AS visible ON visible."ProfileId" = collection."ProfileId" AND NOT visible."IsHidden"
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"
                     {{WorkCardProjection.Joins}}
                     LEFT JOIN "CollectionWorks" AS item ON item."CollectionId" = collection."Id" AND item."WorkId" = work."Id"
+                    {{(Parameters.IncludeDetails ? WorkCardDetails.Joins : "")}}
                 WHERE
                     collection."Id" = @CollectionId
                     AND collection."ProfileId" = @ProfileId
@@ -152,6 +153,12 @@ namespace Jularr.Backend.Service.User.Collection.V1
                     AND (@ReleaseYearFrom::integer IS NULL OR work."ReleaseYear" >= @ReleaseYearFrom)
                     AND (@ReleaseYearTo::integer IS NULL OR work."ReleaseYear" <= @ReleaseYearTo)
                     AND (@ProgressStateId::smallint IS NULL OR workProgress."ProgressStateId" = @ProgressStateId)
+                    {{WorkCardFilters.Where(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating)}}
+                    {{WorkCardFilters.Availability(Parameters.AvailabilityTypeIds)}}
+                    AND (@Query::text IS NULL OR EXISTS (
+                        SELECT 1 FROM "WorkTitles" AS title WHERE title."WorkId" = work."Id"
+                            AND title."Title" ILIKE '%' || replace(replace(replace(@Query, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+                    ))
                     AND (collection."ReleaseYearFrom" IS NULL OR work."ReleaseYear" >= collection."ReleaseYearFrom")
                     AND (collection."ReleaseYearTo" IS NULL OR work."ReleaseYear" <= collection."ReleaseYearTo")
                     AND (
@@ -214,7 +221,9 @@ namespace Jularr.Backend.Service.User.Collection.V1
                 OFFSET @Offset;
                 """;
             sql.Parameters.Add(new CollectionOwnerData(Auth.ProfileId!.Value, Parameters.CollectionId));
-            sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId));
+            sql.Parameters.Add(new WorkListFilterData(Parameters.MediaTypeIds, Parameters.MediaSubtypeIds, Parameters.ReleaseYearFrom, Parameters.ReleaseYearTo, Parameters.ProgressStateId, Parameters.LibrarySortTypeId,
+                string.IsNullOrWhiteSpace(Parameters.Query) ? null : Parameters.Query.Trim()));
+            sql.Parameters.Add(new WorkFactFilterData(Parameters.Genres, Parameters.ExcludedGenres, Parameters.AudioLanguages, Parameters.SubtitleLanguages, Parameters.MinimumRating));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);

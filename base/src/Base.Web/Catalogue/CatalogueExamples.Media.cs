@@ -144,12 +144,29 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaListBar.TopBarSearch = true makes the shell's search icon in the top bar open the bar's search (the key in the buttons' row is gone, so Filter and View show their words), and Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
+    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaPlace says more (the page and its medium) and is what a page with media uses; Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
     private static IComponent MediaSwitchExample()
     {
         // show
         return new MediaSwitch("All",
             MenuItem.Link(null, "/base/catalog", current: true, text: "All"), MenuItem.Link(null, "/base/catalog", text: "Films"), MenuItem.Link(null, "/base/catalog", text: "Series"), MenuItem.Link(null, "/base/catalog", text: "Anime"));
+        // end
+    }
+
+    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once; Row = true shows the media as a row of icons in the same tray under the bar instead.", typeof(MediaPlace), typeof(MediaChoice))]
+    private static IComponent MediaPlaceExample()
+    {
+        // show
+        return new MediaPlace("catalog.title", new MediaChoice("catalog.media.tab.for_you", "/base/catalog", Ic.Grid), new MediaChoice("catalog.media.tab.trending", "/base/catalog", Ic.Film, true), new MediaChoice("catalog.media.tab.top", "/base/catalog", Ic.Tv)).Tiles;
+        // end
+    }
+
+    [Example("Media", "Page of a long list", "ListPages: a list goes on by itself, and \"Page 2 of 4\" (an action of the page: in the pill of a computer, in the dots of a phone) opens this sheet to go to another place of it: the range shown, one bar with the arrows and the number to type, and how many entries a page has. Links and a GET form, no script.", typeof(ListPages))]
+    private static IComponent ListPagesExample()
+    {
+        // show
+        var pages = new ListPages(2, 50, 183, (page, size) => "/base/catalog?page=" + page + "&size=" + size) { Path = "/base/catalog" };
+        return new El(Tag.Div, pages.Action, pages).Class("stack");
         // end
     }
 

@@ -5,7 +5,7 @@ using Jularr.Web.Pages;
 namespace Jularr.Web;
 
 /// <summary>
-/// The menu: a person's places (Discover, Library and Favourites as foldable groups with the same media under each, then the single places), the administration as a menu of its own behind "Administration" at the foot
+/// The menu: a person's places (Discover, Library, Favourites, Calendar, Requests and Statistics, each a foldable group with the same media under it; the medium stays when one changes the group; a phone's bar has the first four and "More"), the administration as a menu of its own behind "Administration" at the foot
 /// (base swaps the side menu and writes the way back; the order is the owner's, docs/plans/admin-menu.md, "On base") and a person's settings areas. A place the person may not open is not shown.
 /// </summary>
 internal static class JularrMenu
@@ -15,9 +15,9 @@ internal static class JularrMenu
         .. Group(DiscoverQuery.Route, "explore.title", Ic.Spark),
         .. Group(MyLibraryPage.Path, "mylibrary.title", Ic.Library),
         .. Group(FavoritesPageBase.Path, "favorites.title", "heart"),
-        new Place(CalendarPage.Path, "calendar.title", Ic.Calendar, Permissions.Session),
-        new Place(RequestsPage.Path, "requests.place", Ic.Inbox, Permissions.Session),
-        new Place(StatisticsPage.Path, "statistics.title", Ic.Clock, Permissions.Session),
+        .. Group(CalendarPage.Path, "calendar.title", Ic.Calendar),
+        .. Group(RequestsPage.Path, "requests.place", Ic.Inbox, phoneBar: false),
+        .. Group(StatisticsPage.Path, "statistics.title", Ic.Clock, phoneBar: false),
         .. Administration,
         // settings areas of a person: the same data as the old Settings page
         Area(PlaybackSettingsPage.Path, "playback.title", Ic.Video, "playback.sub"),
@@ -28,9 +28,9 @@ internal static class JularrMenu
     ];
 
     // the head has the path of the list itself, so its first place, every medium, needs an address of its own ("alles")
-    private static IEnumerable<Place> Group(string path, string textKey, string icon)
+    private static IEnumerable<Place> Group(string path, string textKey, string icon, bool phoneBar = true)
     {
-        yield return new Place(path, textKey, icon, Permissions.Session) { KeepsPlace = true, ShowIcon = true };     // the medium stays when one changes the group; every medium has its icon
+        yield return new Place(path, textKey, icon, Permissions.Session) { KeepsPlace = true, ShowIcon = true, PhoneBar = phoneBar };     // the medium stays when one changes the group; every medium has its icon
         yield return new Place(LibraryKind.PlaceOf(path, null), "mylibrary.all", Ic.Grid, Permissions.Session) { Under = path };
         foreach (var kind in LibraryKind.All)
             yield return new Place(LibraryKind.PlaceOf(path, kind), kind.TextKey, MediaCards.KindIcon(kind.Type, kind.Subtype), Permissions.Session, Check: _ => kind.IsOn) { Under = path };

@@ -52,7 +52,7 @@ namespace Jularr.Backend.Service.User.Library.V1
         // Where the profile stands with the title: finished when its own progress or every unit is completed,
         // in progress when anything was started, else not started. Needs only the Work as "work" and the profile.
         // Only Works with progress of the profile are counted: without any, the state is "not started" either way, and catalog units are never read.
-        private const string ProgressCounts =
+        public const string ProgressCounts =
             """
                 SELECT
                     leaf."WorkId",

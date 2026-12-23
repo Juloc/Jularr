@@ -49,8 +49,8 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
                     MediaType[]? types = query.Kind?.Type is { } type ? [type] : null;
                     MediaSubtype[]? subtypes = query.Kind?.Subtype is { } subtype ? [subtype] : null;
                     var f = query.Filter;
-                    var parameters = new ReadLibraryParametersV1(types, query.Search.Length > 0 ? query.Search : null, query.Sort, query.Number, MediaListQuery.PageSize, subtypes, f.YearFrom, f.YearTo,
-                        f.AvailabilityTypeIds, f.ProgressStateId, f.Genres, f.Sound, f.Subtitles, f.MinimumRating, f.NotGenres, includeDetails: query.List);
+                    var parameters = new ReadLibraryParametersV1(types, query.Search.Length > 0 ? query.Search : null, query.Sort, query.Number, query.Per, subtypes, f.YearFrom, f.YearTo,
+                        f.AvailabilityTypeIds, f.ProgressStateId, f.StoredGenres, f.Sound, f.Subtitles, f.MinimumRating, f.StoredNotGenres, includeDetails: query.List);
                     var titles = read.ExecuteAsync<Jularr.Backend.Data.PageResult<LibraryItemV1>>(parameters, c.Ct);
                     // the choices are those of the medium, not narrowed by what is chosen already
                     var choosing = options?.ExecuteAsync<LibraryFilterOptionsV1>(new ReadLibraryParametersV1(types, mediaSubtypeIds: subtypes, availabilityTypeIds: f.AvailabilityTypeIds), c.Ct);
@@ -72,7 +72,7 @@ public sealed record LibraryTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnly
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, FirstLanguage, SecondLanguage);
 
-    public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here)))];
+    public MediaCard[] Cards(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Card(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here))];
 
     public MediaItem[] Rows(TextSet texts, MediaListQuery query) => [.. Items.Select(x => MediaCards.Item(x, texts, query.Kind is null, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, query.Here), back: query.Here))];
 
@@ -91,11 +91,13 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
     private LibraryTitles? _titles;
     private TextSet _texts = TextSet.Empty;
     private int _year;
+    private DraftChoice _draft = null!;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         _query = MediaListQuery.Read(c, MyLibraryPage.Path, kind, MediaFilterParts.All, await MediaSizes.OfAsync(c), hereIsDefault: true);
         if (_query.Filter.HasSliderEnds) { c.Redirect(_query.Href); return; }
+        _draft = MediaPages.Draft(c);
         _year = DateTime.UtcNow.Year;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
         var withStarted = kind is null && !_query.List && _query.Search.Length == 0 && _query.Filter.Count == 0 && _query.Number == 1;
@@ -104,22 +106,12 @@ public abstract class LibraryBase(BaseSessionBridge bridge, ReadAuthenticationV1
 
     public override void Define(PageBody page)
     {
-        var kind = _query.Kind;
         var titles = _titles!;
-        var word = kind?.TextKey ?? "mylibrary.title";
-        // no title row (the owner's choice for wide screens): the page is named for screen readers by a hidden heading
-        page.Title(word);
-        page.WithoutHead().Add(new El(Tag.H1, new Compose((ref Html h) => h.T(word))).Class("sr-only"));
-        page.Place(LibraryKind.PlaceOf(MyLibraryPage.Path, kind));
-        page.TopBarSlot(new MediaSwitch(System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(_texts.Get(kind?.TextKey ?? "mylibrary.all"))),
-        [
-            MenuItem.Link("mylibrary.all", MyLibraryPage.Path, current: kind is null),
-            .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, MyLibraryPage.Path + "/" + k.Key, current: k == kind)),
-        ]));
+        MediaPages.Head(page, "mylibrary.title", MyLibraryPage.Path, _query.Kind, _texts, _draft);
 
         page.Add(new MediaListBar(_query.Path, "mylibrary.lists")
         {
-            TopBarSearch = true, Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
+            Query = _query.Search.Length > 0 ? _query.Search : null, Keep = _query.Keep,
             FilterHref = FilterSheet.Opener(SheetId), FilterCount = _query.Filter.Count,
             SortFields = [.. MediaListQuery.SortFields.Select(f => new MediaSortField("mylibrary.sort." + f.Word, _query.SortHref(f.Sort), f.Sort == _query.Sort))],
             View = new MediaView(_query.List ? MediaViewMode.List : MediaViewMode.Tiles, _query.Size, _query.ViewHref(false), _query.ViewHref(true)) { SaveTo = MediaSizePage.Path },
