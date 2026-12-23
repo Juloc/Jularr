@@ -17,7 +17,9 @@ enum RequestPolling {
 
     /// Twice as long after every failed round, up to the longest pause.
     static func pause(after failures: Int) -> Duration {
-        min(interval * (1 << min(max(failures, 0), 4)), longestPause)
+        let doublings: Int = min(max(failures, 0), 4)
+        let factor: Int = 1 << doublings
+        return min(interval * factor, longestPause)
     }
 
     /// The one to ask about now: the longest not asked. `asked` holds the round each title was asked in last.
