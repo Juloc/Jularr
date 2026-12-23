@@ -4,12 +4,14 @@ using Jularr.Backend.Data.Admin.Translation.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Public.Localization.V1;
 using Jularr.Backend.Service.Admin.Translation.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Jularr.Frontend.Pages.Admin.Translation
 {
+    [SentByItself("Progress")]
     public sealed class TranslationModelPage(ReadLocalTranslationModelsV1 read, ReadBookTranslationProgressV1 readProgress, ReadTranslatedBooksV1 readBooks, PullLocalTranslationModelV1 pull,
         BenchmarkLocalTranslationModelV1 benchmark, SaveTranslationMachinesV1 saveMachines, SaveTranslationFreeBytesV1 saveFreeBytes, SaveTranslationModelV1 saveModel,
         CheckTranslationMachinesV1 check, IAntiforgery antiforgery, FrontendAssets assets, UiText texts) : JularrPage
