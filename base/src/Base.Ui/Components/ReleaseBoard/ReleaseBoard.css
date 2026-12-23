@@ -402,7 +402,7 @@
   .rb-b .rb-line-cells > .rb-cover { --mini: 30px; padding: 5px 10px 5px 5px; border-radius: 0; background: none; box-shadow: none; }
   .rb-b .rb-line-cells > .rb-cover + .rb-cover { border-top: 1px solid var(--hair-2); }
   /* c: a line for each day, the covers larger */
-  .rb-c .rb-line-cells { --mini: 58px; --one: 278px; }
+  .rb-c .rb-line-cells { --mini: 58px; --one: 274px; }
 }
 
 /* ---------- a phone: one raised level, no trays; a week or a day fills the view, scrolls by itself and is swiped ---------- */
