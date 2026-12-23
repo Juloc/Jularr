@@ -32,6 +32,14 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - Every card with a cover (poster, wide card, search row): a tap on the cover plays at once, a tap on the text below or beside it opens
   the details, holding either opens the bottom sheet menu with a short haptic. For a title that is not in the library the caller opens
   the details on the cover too, so nothing is downloaded by accident. The shared parts are in `ui/Cards.kt`.
+- Covers say what can be missing: "Verfügbar" (green) and "6 / 12" (orange) in Search, Top 10, the other Discover rows, Favorites,
+  similar titles and a person's titles; in the library and "Recently added" only "6 / 12"; none in "Continue watching" and "Requested".
+  A request's mark (requested, searching, percent) wins over the tag. The language (flag, with CC for subtitles only) stands at the end
+  of the title line, not on the cover.
+- Every cover but those on Favorites has a heart (48 dp) that adds or removes the favourite; while the state is unknown (an older
+  server) a tap only adds. A search result's cover is too small for both, so its heart and tag stand at the end of the row.
+- Units and favourites come from the list where it brings them, else from `GET /api/v1/library/availability`, asked once per loaded
+  page in the background (`CoverFacts`), again on pull to refresh and when a request moves on.
 
 ## Player gestures and settings
 
@@ -41,8 +49,21 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
   and picture in picture.
 - Holding the picture for 400 ms while it plays runs at 2x until the finger leaves; the former speed comes back and nothing is saved.
   Not while paused or locked.
+- A swipe up or down on the left half sets the brightness, on the right half the volume. 45 % of the picture's height (in portrait
+  at least 120 dp) go from nothing to full. The shown brightness follows the eye (window value = level^2.2). Pulling on past the
+  bottom gives the brightness back to the phone ("Automatic"); the level stands large in the middle of the picture.
+- In landscape Chapters, Sound, Subtitles, Speed and Quality stand together at the right end (scrolling, from the right, on a
+  narrow phone); "Next episode" stands above the seek bar at the right.
 - The gear at the top right opens the settings: quality, speed, sound, subtitles, the two jumps, the swipe for brightness and volume, and
   picture in picture on leaving.
+- The side panel in landscape keeps clear of the cutout at its own edge only and is 82 % opaque over the running picture, with
+  brighter quiet words (4.5:1 even over white); the controls under it are hidden. A row that opens another panel ends in a chevron.
+  Sheets in portrait are opaque.
+- Subtitles: the app reads the WebVTT itself and draws the cue of the player's position; Media3 shows no text track, and choosing,
+  switching off or shifting never reopens the stream. The server is asked with `positionMs` and may answer with a part
+  (`Jularr-Subtitle-Until`); the next part is asked for 60 s before its end, or at once after a jump outside it. A server without
+  parts sends the whole track. A failed load is said once and tried again after 10 s, at most three times; the choice stays.
+- A playback start answered with `playback_file_missing` says on the error page that the file is no longer on the server.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
   decides. A choice in the player holds for that file only.
 

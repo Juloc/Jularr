@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,8 +31,12 @@ import de.juloc.jularr.R
 import de.juloc.jularr.core.app.details.DetailsPerson
 import de.juloc.jularr.core.app.details.DetailsState
 import de.juloc.jularr.core.app.media.CardMark
+import de.juloc.jularr.core.app.media.CoverFact
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.ui.Artwork
 import de.juloc.jularr.phone.ui.Chip
+import de.juloc.jularr.phone.ui.CoverLook
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PosterCard
 import de.juloc.jularr.phone.ui.phoneString
@@ -44,6 +49,7 @@ internal fun LazyListScope.castAndRelated(state: DetailsState, callbacks: Detail
         item(key = "related", contentType = "related") {
             Column {
                 SectionTitle(phoneString(R.string.mobile_details_related))
+                SeeCovers(remember(state.related) { state.related.map { CoverFact(it.workId) } })
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(state.related, key = { it.workId }) { title ->
                         PosterCard(
@@ -52,6 +58,7 @@ internal fun LazyListScope.castAndRelated(state: DetailsState, callbacks: Detail
                             onDetails = { callbacks.onRelatedDetails(title) },
                             onMenu = { callbacks.onRelatedMenu(title) },
                             playsOnTap = title.available,
+                            look = CoverLook(title.workId, TagPlace.BOTH),
                         )
                     }
                 }

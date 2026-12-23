@@ -40,7 +40,7 @@ class PagesTest {
 
     @Test
     fun filtersBecomeTheServersRequest() {
-        val anime = LibraryQuery(ContentFilter.ANIME, "Drama", seen = LibrarySeen.UNSEEN).filters()
+        val anime = LibraryQuery(ContentFilter.ANIME, seen = LibrarySeen.UNSEEN).withGenre("Drama").filters()
         assertEquals(emptyList<Int>(), anime.mediaTypeIds)
         assertEquals(listOf(1), anime.mediaSubtypeIds)
         assertEquals(listOf("Drama"), anime.genres)
@@ -49,7 +49,7 @@ class PagesTest {
         assertEquals(listOf(1, 2), all.mediaTypeIds)
         assertEquals(listOf(1), all.mediaSubtypeIds)
         assertNull(all.progressStateId)
-        assertNull(LibraryQuery(genre = "Drama").withType(ContentFilter.MOVIES).genre)
+        assertNull(LibraryQuery().withGenre("Drama").withType(ContentFilter.MOVIES).genre)
     }
 
     @Test

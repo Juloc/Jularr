@@ -92,6 +92,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 """;
             var lookup = new PlaybackSourceParameters(Parameters.MediaAssetId, Auth.ProfileId!.Value);
             sql.Parameters.Add(lookup);
+            sql.Parameters.Add(LanguageCodes.Aliases);
             var item = await Context.ReadSql.ReadRequiredAsync<PlaybackItemV1>(sql, CancellationToken);
             var parts = await Context.ReadSql.ReadListAsync<AudiobookPlaceRowData>(AudiobookPlaceLogic.PartsStatement(lookup), CancellationToken);
             if (parts.Count == 0)

@@ -36,7 +36,12 @@ internal fun PlayerPicture(
         Subtitles(
             state.cue, binding.prefs,
             small = if (inPip) 0.5f else if (landscape) 1f else 0.75f,
-            bottom = if (inPip) 4.dp else if (controlsShown) (if (landscape) 118.dp else 52.dp) else (if (landscape) 40.dp else 10.dp),
+            bottom = when {
+                inPip -> 4.dp
+                !controlsShown -> if (landscape) 40.dp else 10.dp
+                !landscape -> 52.dp
+                else -> if (state.neighbours.next != null) AboveNextEpisode else 118.dp
+            },
         )
         if (inPip) return@Box
         val phase = state.phase
@@ -82,7 +87,7 @@ private fun BoxScope.Running(binding: PlayerBinding, window: PlayerWindow, lands
                 Modifier.align(Alignment.BottomEnd).padding(
                     end = if (landscape) 34.dp else 12.dp,
                     bottom = when {
-                        landscape -> if (controls) 125.dp else 31.dp
+                        landscape -> if (!controls) 31.dp else if (state.neighbours.next != null) AboveNextEpisode else 125.dp
                         else -> if (controls) 58.dp else 8.dp
                     },
                 ),

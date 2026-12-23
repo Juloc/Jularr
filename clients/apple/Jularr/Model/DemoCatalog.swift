@@ -41,6 +41,9 @@ extension Catalog {
         let kind: TitleKind
         let languages: [String]
         let percent, runtimeMinutes, seasons: Int?
+        /// Episodes of a series that is only partly there.
+        let here, total: Int?
+        let subtitles: [String]?
         let episodes: [DemoEpisode]?
         let cast: [String]?
         let resume: Resume?
@@ -49,11 +52,16 @@ extension Catalog {
     static func parse(_ data: Data) throws -> Catalog {
         let file = try JSONDecoder().decode(File.self, from: data)
         let titles = try file.titles.map { entry in
-            Title(id: entry.id, name: entry.title, year: entry.year, rating: entry.rating, kind: entry.kind,
+            var title = Title(id: entry.id, name: entry.title, year: entry.year, rating: entry.rating, kind: entry.kind,
                   isMovie: entry.kind == .movie, state: try state(entry.state, percent: entry.percent),
                   posterURL: URL(string: "https://image.tmdb.org/t/p/w500\(entry.poster)"),
                   backdropURL: URL(string: "https://image.tmdb.org/t/p/w1280\(entry.backdrop)"),
                   overview: entry.overview, languages: entry.languages, resume: entry.resume, watchlisted: false)
+            title.subtitleLanguages = entry.subtitles
+            if !title.isMovie && title.state == .available {
+                title.episodes = EpisodeCount(here: entry.here ?? entry.total ?? 1, total: entry.total ?? 1)
+            }
+            return title
         }
         let known = Set(titles.map(\.id))
         let used = [file.hero] + file.continueWatching + file.requested + file.topTen + file.recentlyAdded + file.related

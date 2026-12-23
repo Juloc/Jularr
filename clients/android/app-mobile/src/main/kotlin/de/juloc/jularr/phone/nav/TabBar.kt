@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,8 +38,8 @@ private object TabBarDimens {
 internal fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val colors = Phone.colors
     Row(
-        Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().height(TabBarDimens.Height)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().heightIn(min = TabBarDimens.Height)
+            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
     ) {
         Tab.entries.forEach { tab ->
             val (icon, label) = when (tab) {

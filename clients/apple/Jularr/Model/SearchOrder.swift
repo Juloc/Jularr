@@ -4,6 +4,8 @@ struct SearchResults: Equatable, Sendable {
     var missing: [Title] = []
     /// The online catalogs did not answer.
     var onlyOwn = false
+    /// The pages that come next; nil when everything is shown.
+    var next: SearchPages?
 
     var isEmpty: Bool { here.isEmpty && missing.isEmpty }
     var all: [Title] { here + missing }
@@ -12,6 +14,38 @@ struct SearchResults: Equatable, Sendable {
         for index in here.indices where here[index].id == id { change(&here[index]) }
         for index in missing.indices where missing[index].id == id { change(&missing[index]) }
     }
+
+    /// Puts further pages behind what is shown. A shown title keeps its place and none is there twice. The catalogs
+    /// outside are at their end when their page brought nothing new.
+    mutating func append(_ more: MoreResults) {
+        var known = Set(all.map(\.id))
+        for title in more.library where known.insert(title.id).inserted { here.append(title) }
+        var brought = false
+        for title in more.online ?? [] where known.insert(title.id).inserted {
+            brought = true
+            if title.state == .available { here.append(title) } else { missing.append(title) }
+        }
+        var pages = more.next
+        if more.online != nil && !brought { pages.online = nil }
+        next = pages.orNil
+    }
+}
+
+/// The page to ask next of the own library and of the catalogs outside; nil where there is none.
+struct SearchPages: Equatable, Sendable {
+    var library: Int?
+    var online: Int?
+
+    var orNil: SearchPages? { library == nil && online == nil ? nil : self }
+}
+
+/// What one further round of pages brought.
+struct MoreResults: Equatable, Sendable {
+    var library: [Title] = []
+    /// Nil when the catalogs outside were not asked or did not answer.
+    var online: [Title]?
+    /// What to ask after this; a part that did not answer keeps its page.
+    var next: SearchPages
 }
 
 enum SearchOrder {
