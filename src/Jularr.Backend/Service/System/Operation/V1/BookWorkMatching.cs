@@ -41,7 +41,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
         ];
 
         // The words of a path or title that name the book: release tags, years and a trailing "-GROUP" are noise.
-        private static HashSet<string> BookWords(string value)
+        internal static HashSet<string> BookWords(string value)
         {
             var words = TitleMatcher.SignificantWords(global::System.Text.RegularExpressions.Regex.Replace(value, @"-[A-Za-z0-9]+$", string.Empty));
             words.RemoveWhere(word => ReleaseNoise.Contains(word, StringComparer.OrdinalIgnoreCase) || word.Length == 4 && word.All(char.IsAsciiDigit));
