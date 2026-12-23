@@ -18,6 +18,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
         // The segment type box in front of every joined segment.
         private static readonly byte[] SegmentType = [0, 0, 0, 24, .. "styp"u8, .. "msdh"u8, 0, 0, 0, 0, .. "msdh"u8, .. "msix"u8];
 
+        private readonly string _directory = directory;
+        private readonly int _run = run;
+
         // The pieces of the segment that is being collected.
         private readonly List<string> _pieces = [];
         private Fmp4VideoTrack? _track;
@@ -154,7 +157,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
         // The first run's init segment serves the whole session; it is written aside so that a reader never sees half of it.
         private void Publish(string init)
         {
-            var target = InitPath(directory);
+            var target = InitPath(_directory);
             if (!File.Exists(target))
             {
                 var part = target + PartExtension;
@@ -170,10 +173,10 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 return;
             }
 
-            var target = SegmentPath(directory, _collected);
+            var target = SegmentPath(_directory, _collected);
             if (!File.Exists(target))
             {
-                var part = target + "." + run.ToString(CultureInfo.InvariantCulture) + PartExtension;
+                var part = target + "." + _run.ToString(CultureInfo.InvariantCulture) + PartExtension;
                 await using (var output = File.Create(part))
                 {
                     await output.WriteAsync(SegmentType);
