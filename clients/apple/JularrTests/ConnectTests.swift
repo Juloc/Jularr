@@ -212,6 +212,7 @@ private final class ScriptedGateway: ServerGateway {
     }
 
     func checkServer(_ origin: ServerOrigin) async throws {}
+    func publicURL(_ origin: ServerOrigin) async throws -> String? { nil }
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
     func accountID(_ origin: ServerOrigin, token: SessionToken) async throws -> Int64 { 1 }
@@ -407,6 +408,7 @@ private final class FailingCheck: ServerGateway {
         throw error
     }
 
+    func publicURL(_ origin: ServerOrigin) async throws -> String? { nil }
     func startPairing(_ origin: ServerOrigin, deviceName: String, replacing: String?) async throws -> Pairing { throw APIError.unreachable }
     func claim(_ origin: ServerOrigin, pairingID: String) async throws -> String? { nil }
     func profileName(_ origin: ServerOrigin, token: SessionToken) async throws -> String { "Mira" }
@@ -420,7 +422,8 @@ struct HttpFallbackTests {
     private func asked(after error: APIError) async -> (origins: [String], address: ConnectModel.Address) {
         let gateway = FailingCheck(error)
         let store = AccountStore(secrets: MemorySecrets(), defaults: nil)
-        let model = ConnectModel(store: store, gateway: gateway, defaults: nil, deviceName: "iPhone")
+        let model = ConnectModel(store: store, gateway: gateway, search: DemoSearch(screen: .nothing), defaults: nil,
+                                 deviceName: "iPhone")
         model.input = "192.168.1.20:8097"
         model.connect()
         await model.connectTask?.value

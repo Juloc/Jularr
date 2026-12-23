@@ -15,6 +15,16 @@ struct ConnectTexts: Equatable, Sendable {
     var next: String { text("Weiter", "Continue") }
     var connecting: String { text("Verbindung wird hergestellt …", "Connecting …") }
 
+    var homeNetwork: String { text("Im Heimnetz", "In your home network") }
+    var searching: String { text("Server wird gesucht …", "Looking for a server …") }
+    var noneFound: String { text("Kein Server gefunden. Gib die Adresse von Hand ein.", "No server found. Enter the address by hand.") }
+    var searchAgain: String { text("Erneut suchen", "Search again") }
+    var searchDenied: String {
+        text("Jularr darf dein Heimnetz nicht durchsuchen. Erlaube es in den Einstellungen oder gib die Adresse von Hand ein.",
+             "Jularr may not search your home network. Allow it in Settings or enter the address by hand.")
+    }
+    var openSettings: String { text("Einstellungen öffnen", "Open Settings") }
+
     var pairTitle: String { text("Gerät koppeln", "Pair this device") }
     var pairHint: String { text("Melde dich im Browser an. Der Code ist schon eingetragen.", "Sign in in the browser. The code is already filled in there.") }
     var gettingCode: String { text("Code wird angefordert …", "Getting a code …") }

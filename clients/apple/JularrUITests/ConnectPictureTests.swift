@@ -31,6 +31,15 @@ final class ConnectPictureTests: XCTestCase {
         picture("connect-error", "verbinden-fehler")
     }
 
+    func testSearchInTheHomeNetwork() {
+        picture("connect-searching", "verbinden-suche-dark")
+        picture("connect-found", "verbinden-gefunden-dark")
+        picture("connect-found", "verbinden-gefunden-light", appearance: "light")
+        picture("connect-nothing", "verbinden-nichts-dark")
+        picture("connect-denied", "verbinden-verboten-dark")
+        picture("connect-denied", "verbinden-verboten-light", appearance: "light")
+    }
+
     func testPairing() {
         picture("pair", "koppeln-dark")
         picture("pair", "koppeln-light", appearance: "light")
