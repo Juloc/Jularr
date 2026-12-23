@@ -30,7 +30,8 @@ public sealed class MenuPlacesTests
     {
         var places = JularrWebHost.Options.Places;
         Assert.All(places, p => Assert.Equal(p.Permission != Base.Service.Permissions.Session, p.IsAdminArea));
-        Assert.All(places.Where(p => p.IsAdminArea), p => Assert.NotNull(p.SubKey));
+        // no description line: sixteen places have to fit, and their names say it
+        Assert.All(places.Where(p => p.IsAdminArea), p => Assert.Null(p.SubKey));
     }
 
     [Fact]
