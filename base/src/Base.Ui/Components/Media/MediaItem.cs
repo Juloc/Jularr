@@ -30,6 +30,9 @@ public sealed class MediaItem(string title, string href) : IComponent
     /// <summary>Several genres, written joined with ", " where <see cref="Genre"/> stands; when given they replace it.</summary>
     public string[] Genres { get; init; } = [];
 
+    /// <summary>A time before the line of facts ("17:30", a calendar of releases); null for none.</summary>
+    public string? When { get; init; }
+
     /// <summary>The rating as the page writes it ("7.9"), behind a star in the line of facts.</summary>
     public string? Rating { get; init; }
 
@@ -125,12 +128,13 @@ public sealed class MediaItem(string title, string href) : IComponent
     private void WriteMeta(ref Html h)
     {
         var genre = Genres.Length > 0 ? string.Join(", ", Genres) : Genre;
-        if (Kind is null && Year is null && genre is null && Rating is null && Facts.Length == 0) return;
+        if (When is null && Kind is null && Year is null && genre is null && Rating is null && Facts.Length == 0) return;
         h.Open(Tag.P); h.Class("media-item-meta"u8);
         var before = false;
-        if (Kind is not null || Year is not null || genre is not null)
+        if (When is not null || Kind is not null || Year is not null || genre is not null)
         {
             h.Open(Tag.Span); h.Class("media-item-info"u8);
+            if (When is not null) { h.Open(Tag.B); h.Class("media-when"u8); h.Text(When); h.Close(Tag.B); h.Text(" "); }
             if (Kind is not null)
             {
                 if (KindAsIcon) { h.Open(Tag.Span); h.Class("media-kindic"u8); Icon.WriteSmall(ref h, KindIcon); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(Kind); h.Close(Tag.Span); h.Close(Tag.Span); if (Year is not null || genre is not null) h.Text(" "); }

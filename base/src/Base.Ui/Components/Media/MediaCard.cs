@@ -110,6 +110,9 @@ public sealed class MediaCard(string title, string href) : IComponent
     /// <summary>The compact form for a narrow column (a day of a week): a small cover, <see cref="When"/> and the info line beside it and the title below over the whole width, up to three lines; where the card is wide the title stands beside the cover too.</summary>
     public bool Slim { get; init; }
 
+    /// <summary>The smallest form (a day of a <see cref="ReleaseBoard"/>, whose stylesheet has its look): a small cover, beside it <see cref="When"/> and the info line and under them the title on up to three lines; no key on the cover but the one a pointer brings.</summary>
+    public bool Mini { get; init; }
+
     /// <summary>A time or a day before the info line ("17:30"); null for none.</summary>
     public string? When { get; init; }
 
@@ -127,7 +130,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         if (Availability != MediaAvailability.None && SelectName is not null) throw new InvalidOperationException("A card with an availability mark has no check box (both stand at the top left of the cover).");
         if (CoverHref is not null && CoverPost is not null) throw new InvalidOperationException("A card's cover is a link (CoverHref) or a post (CoverPost), not both.");
         var split = CoverHref is not null || CoverPost is not null;
-        h.Open(Tag.Div); h.Class("media-card"u8); if (split) h.Class("media-split"u8); if (Corners) h.Class("corners"u8); if (Slim) h.Class("slim"u8); if (Rank is not null) h.Class("ranked"u8); if (Selecting) h.Class("selecting"u8);
+        h.Open(Tag.Div); h.Class("media-card"u8); if (split) h.Class("media-split"u8); if (Corners) h.Class("corners"u8); if (Slim) h.Class("slim"u8); if (Mini) h.Class("tiny"u8); if (Rank is not null) h.Class("ranked"u8); if (Selecting) h.Class("selecting"u8);
         if (Rank is { } rank) { h.Open(Tag.Span); h.Class("media-rank"u8); if (rank > 9) h.Class("two"u8); h.Set(Attr.AriaHidden, "true"); h.Text(rank.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Close(Tag.Span); }
         // ONE plate (the kit's card): the cover on top to its edges, under it the lower part with the title and the kind line
         h.Open(Tag.Div); h.Class("media-body"u8); h.Class("media-plate"u8); h.Class("card"u8); if (Id is not null) h.Set(Attr.Id, Id);
@@ -285,21 +288,21 @@ public sealed class MediaCard(string title, string href) : IComponent
         // the info line: the kind (a word, or a small icon with the word for a screen reader), the year, the genre, the languages; each later part has its dot in front. On a narrow card the genre drops out first, whole,
         // then the languages, then the year (container queries on the pill); the kind stays
         var before = false;
-        var dot = Slim ? "" : "\u00b7 ";        // the compact card wraps its facts, so a dot would stand at the start of a line
+        var dot = Slim || Mini ? "" : "\u00b7 ";        // the compact card wraps its facts, so a dot would stand at the start of a line
         if (Kind is not null)
         {
             h.Open(Tag.Span);
             if (KindAsIcon) { h.Class("media-kindic"u8); Icon.WriteSmall(ref h, KindIcon); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(Kind); h.Close(Tag.Span); }
             else h.Text(Kind);
             h.Close(Tag.Span);
-            before = true;
+            before = !KindAsIcon;       // no dot after an icon, as in a row (MediaItem)
         }
         if (Year is not null) { h.Open(Tag.Span); h.Class("media-yr"u8); h.Text((before ? dot : "") + Year); h.Close(Tag.Span); before = true; }
         if (Genre is not null) { h.Open(Tag.Span); h.Class("media-genre"u8); h.Text((before ? dot : "") + Genre); h.Close(Tag.Span); before = true; }
         if (langs is not null)
         {
             h.Open(Tag.Span); h.Class("media-langs"u8);
-            if (before && !Slim) h.Text("\u00b7 ");
+            if (before && !Slim && !Mini) h.Text("\u00b7 ");
             new LanguageFlags(langs) { Region = LanguageRegion }.Write(ref h);
             h.Close(Tag.Span);
         }

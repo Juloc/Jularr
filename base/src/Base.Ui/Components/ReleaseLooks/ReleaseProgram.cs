@@ -19,7 +19,7 @@ public sealed class ReleaseProgram(DateOnly today, IReadOnlyList<ReleaseProgramD
 
     public void Write(ref Html h)
     {
-        MediaStyles.Use(ref h); h.Use("c/ReleaseProgram.css"); h.Use("c/ReleaseItem.css"); h.Use("c/ReleaseKeys.css"); h.Use("c/MediaRow.js"); h.Use("c/Swipe.js");
+        MediaStyles.Use(ref h); h.Use("c/ReleaseProgram.css"); h.Use("c/MediaRow.js"); h.Use("c/Swipe.js");
         h.Open(Tag.Div); h.Class("prog"u8);
         foreach (var d in days)
         {
@@ -63,11 +63,12 @@ public sealed class ReleaseTile(ReleaseItem item) : IComponent
 {
     public void Write(ref Html h)
     {
+        MediaStyles.Use(ref h); h.Use("c/ReleaseTile.css"); h.Use("c/ReleaseItem.css"); h.Use("c/ReleaseKeys.css");
         item.BeginSwap(ref h, "rl-tile-part");
         h.Open(Tag.Section); h.Class("rl-tile"u8); if (item.Backdrop is null) h.Class("no-wide"u8);
         h.Open(Tag.Div); h.Class("media-bg"u8); h.Set(Attr.AriaHidden, "true");
-        if (item.Backdrop is { } wide) MediaPicture.Write(ref h, wide, MediaLoad.Lazy, item.BackdropSources, "(max-width: 599px) 84vw, 440px");
-        else if (item.Cover is { } cover) MediaPicture.Write(ref h, cover, MediaLoad.Lazy, [], "250px");
+        if (item.Backdrop is { } wide) MediaPicture.Write(ref h, wide, item.Load, item.BackdropSources, "(max-width: 599px) 84vw, 440px");
+        else if (item.Cover is { } cover) MediaPicture.Write(ref h, cover, item.Load, [], "250px");
         h.Close(Tag.Div);
         if (item.Backdrop is null) item.WriteCover(ref h, "(max-width: 599px) 110px, 150px");
         h.Open(Tag.Div); h.Class("rl-tile-words"u8);

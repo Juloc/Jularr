@@ -167,6 +167,45 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    // a release on a board: the first of a day large, the others small
+    private static ReleaseSlot KitSlot(string title, string? time, MediaAvailability state, bool mini) => new(new MediaCard(title, "/base/catalog") { Mini = mini, When = mini ? time : null, Kind = "Series", KindAsIcon = true, Year = "S1 · E5", Availability = state }, mini ? null : time);
+
+    [Example("Calendar", "Releases, a week", "A week of releases, a tray for each day, on one screen without scrolling down: what has no room stands behind \"+n more\", which leads to that day (the stylesheet shows the number that fits the height, no script). The mouse wheel scrolls it sideways, a phone swipes from week to week. Three drafts of the arrangement (ReleaseLook), each as tiles or rows.", typeof(ReleaseBoard), typeof(ReleaseBoardDay))]
+    private static IComponent KitReleaseBoardExample()
+    {
+        // show
+        var monday = new DateOnly(2026, 12, 21);
+        var week = new ReleaseBoard(new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog") { Today = "2026-12-22" }, monday.AddDays(1), [
+            new(monday, "/base/catalog", [KitSlot("The Lighthouse", "17:30", MediaAvailability.Have, false), KitSlot("Night Train", null, MediaAvailability.Missing, true), KitSlot("Paper Garden", "19:00", MediaAvailability.Requested, true)]),
+            new(monday.AddDays(1), "/base/catalog", [KitSlot("Paper Garden", "15:00", MediaAvailability.Requested, false)]), .. Enumerable.Range(2, 5).Select(i => new ReleaseBoardDay(monday.AddDays(i), "/base/catalog", []))]) { NoneKey = "catalog.releases.none" };
+        return new Endless("catalog-board", "catalog.kp2.week", week) { Sideways = true, WheelSideways = true, Class = ReleaseBoard.Class(ReleaseLook.Stage, rows: false) };
+        // end
+    }
+
+    [Example("Calendar", "Releases, a day", "Everything that comes out on one day, the next day below it (a phone swipes from day to day); here parted by the time.", typeof(ReleaseDayBoard), typeof(ReleaseHour))]
+    private static IComponent KitReleaseDayExample()
+    {
+        // show
+        var day = new DateOnly(2026, 12, 22);
+        ReleaseHour[] hours = [new("15:00", [KitSlot("Paper Garden", null, MediaAvailability.Have, true), KitSlot("The Lighthouse", null, MediaAvailability.Requested, true)]), new(null, [KitSlot("Night Train", null, MediaAvailability.Upcoming, true)])];
+        var board = new ReleaseDayBoard(new Stretch("2026-12-22", "Tuesday, 22 December 2026", "Tue, 22 Dec", "/base/catalog") { Today = "2026-12-22" }, day, new ReleaseBoardDay(day, "/base/catalog", [.. hours.SelectMany(h => h.Slots)])) { NoneKey = "catalog.releases.none", Hours = hours };
+        return new Endless("catalog-day-board", "catalog.kp2.week", board) { PhoneSideways = true, Class = ReleaseBoard.Class(ReleaseLook.Board, rows: false, "day") };
+        // end
+    }
+
+    [Example("Calendar", "Releases, a month", "A month of releases with small covers: \"+n\" always says what a day does not show, and it and the day lead to that day. With rows only the days with releases are there, each release a compact row.", typeof(ReleaseMonth), typeof(ReleaseMonthDay))]
+    private static IComponent KitReleaseMonthExample()
+    {
+        // show
+        var first = new DateOnly(2026, 12, 1);
+        ReleaseCover Cover(string title, MediaAvailability state, string? time = null) => new(title, "/base/catalog", null, Ic.Film, state, time, "S1 · E5");
+        ReleaseMonthDay[] days = [new(first.AddDays(3), "/base/catalog", [Cover("Paper Garden", MediaAvailability.Have, "15:00")]),
+            new(first.AddDays(21), "/base/catalog", [Cover("The Lighthouse", MediaAvailability.Have, "17:30"), Cover("Night Train", MediaAvailability.Requested), Cover("Paper Garden", MediaAvailability.Upcoming), Cover("Harbour", MediaAvailability.Missing), Cover("North", MediaAvailability.Have)])];
+        var month = new ReleaseMonth(new Stretch("2026-12-01", "December 2026", "Dec 2026", "/base/catalog"), first, first.AddDays(21), days, ReleaseLook.Shelf, rows: false) { NoneKey = "catalog.releases.none" };
+        return new Endless("catalog-month-board", "catalog.kp2.week", month) { Class = ReleaseBoard.Class(ReleaseLook.Shelf, rows: false, "month") };
+        // end
+    }
+
     [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries, today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
     private static IComponent KitYearMonthsExample()
     {

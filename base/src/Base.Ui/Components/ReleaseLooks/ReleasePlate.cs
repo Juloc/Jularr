@@ -11,7 +11,7 @@ public sealed class ReleasePlate(ReleaseItem item) : IComponent
         MediaStyles.Use(ref h); h.Use("c/ReleasePlate.css"); h.Use("c/ReleaseItem.css"); h.Use("c/ReleaseKeys.css");
         var window = "w-" + item.Id;
         h.Open(Tag.Div); h.Class("rl-box"u8);
-        h.Open(Tag.Button); h.Class("rl-plate"u8); h.Class(PartWords.Category(item.Cat)); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, window); h.Set(Attr.Title, item.Title);
+        h.Open(Tag.Button); h.Class("rl-plate"u8); h.Class(PartWords.Category(item.Cat ?? 0)); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, window); h.Set(Attr.Title, item.Title);
         item.WriteCover(ref h, "60px");
         h.Open(Tag.Span); h.Class("rl-words"u8);
         h.Open(Tag.B); h.Class("rl-title"u8); h.Text(item.Title); h.Close(Tag.B);
