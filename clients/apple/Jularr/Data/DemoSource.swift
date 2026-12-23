@@ -2,7 +2,24 @@ import Foundation
 
 /// The demo data, for the picture tests and as a preview. Every change succeeds and stays on the device.
 struct DemoSource: TitleSource {
+    /// Makes the settings pages empty or failing, for their pictures.
+    var trouble: DemoSettings.Trouble?
+
     var playback: any PlaybackSource { DemoPlayback() }
+    var settings: any SettingsSource { DemoSettings(trouble: trouble) }
+
+    /// The demo's person pages: a few titles, or the state their id asks for.
+    func personWorks(_ id: String, page: Int) async throws -> TitlePage {
+        switch id {
+        case "demo-loading": try await Task.sleep(for: .seconds(600))
+        case "demo-error": throw APIError.unreachable
+        case "demo-empty": return TitlePage(titles: [], hasMore: false)
+        default: break
+        }
+        let titles = (try? catalog().titles) ?? []
+        let shown = ["hailmary", "frieren", "godzilla", "spiderman", "breakingbad", "arcane"]
+        return TitlePage(titles: shown.compactMap { id in titles.first { $0.id == id } }, hasMore: false)
+    }
 
     func catalog() throws -> Catalog {
         guard let url = Bundle.main.url(forResource: "demo", withExtension: "json") else {
@@ -54,7 +71,7 @@ struct DemoSource: TitleSource {
                 })
             }
         }
-        data.cast = (extra?.cast ?? []).map { CastMember(id: $0, name: $0) }
+        data.cast = (extra?.cast ?? []).map { CastMember(id: $0, name: $0, roleID: PersonRole.actor.rawValue) }
         data.related = related
         data.resume = title.resume.map { WorkResume(resume: $0) }
         return data

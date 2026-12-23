@@ -15,6 +15,7 @@ struct ServerTitleSource: TitleSource {
     }
 
     var playback: any PlaybackSource { ServerPlayback(client: client) }
+    var settings: any SettingsSource { ServerSettings(client: client) }
 
     func continueWatching() async throws -> [Title]? { try await continueItems() }
 

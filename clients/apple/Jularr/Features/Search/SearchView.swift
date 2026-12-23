@@ -26,6 +26,7 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(Texts.search)
+        .accountMenu()
         .searchable(text: Binding(get: { search.query }, set: { search.type($0) }), prompt: Text(Texts.searchPrompt))
         .onSubmit(of: .search) { search.submit() }
         .onChange(of: model.paths[.search]?.count ?? 0) { old, new in

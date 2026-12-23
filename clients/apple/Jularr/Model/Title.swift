@@ -77,6 +77,9 @@ struct Season: Sendable, Hashable, Identifiable {
 struct CastMember: Sendable, Hashable, Identifiable {
     let id: String
     let name: String
+    /// The part played or the job, as the server names it.
     var role: String?
+    /// The server's role number.
+    var roleID: Int?
     var imageURL: URL?
 }

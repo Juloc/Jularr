@@ -1,5 +1,4 @@
-/// Tells single, double and further taps apart. A single tap is acted on only after `firstWindow`, so a double
-/// tap never shows and hides the controls first.
+/// Tells single, double and further taps apart.
 struct TapCounter: Sendable, Equatable {
     enum Zone: Sendable {
         case left, middle, right
@@ -10,8 +9,8 @@ struct TapCounter: Sendable, Equatable {
     }
 
     enum Outcome: Equatable {
-        /// Maybe a single tap: act when `firstWindow` passed without another one.
-        case wait
+        /// A first tap; until `firstWindow` has passed it may become a double tap.
+        case first
         case format
         /// Seek by `step` seconds; `total` is what these taps added up to.
         case seek(step: Int, total: Int)
@@ -21,7 +20,8 @@ struct TapCounter: Sendable, Equatable {
     static let firstWindow = 0.3
     /// Seconds in which more taps add to a double tap.
     static let moreWindow = 0.6
-    static let seekSeconds = 10
+    static let backSeconds = 10
+    static let forwardSeconds = 30
 
     private var zone = Zone.middle
     private var count = 0
@@ -32,12 +32,12 @@ struct TapCounter: Sendable, Equatable {
         count = count > 0 && tapped == zone && time - last <= window ? count + 1 : 1
         zone = tapped
         last = time
-        guard count > 1 else { return .wait }
+        guard count > 1 else { return .first }
         if tapped == .middle {
             count = 0
             return .format
         }
-        let step = tapped == .left ? -TapCounter.seekSeconds : TapCounter.seekSeconds
+        let step = tapped == .left ? -TapCounter.backSeconds : TapCounter.forwardSeconds
         return .seek(step: step, total: step * (count - 1))
     }
 }

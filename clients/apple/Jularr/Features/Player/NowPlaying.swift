@@ -11,13 +11,13 @@ final class NowPlaying {
 
     func attach(_ model: PlayerModel) {
         let center = MPRemoteCommandCenter.shared()
-        center.skipForwardCommand.preferredIntervals = [10]
-        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: TapCounter.forwardSeconds)]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: TapCounter.backSeconds)]
         on(center.playCommand, model) { model, _ in model.play() }
         on(center.pauseCommand, model) { model, _ in model.pause() }
         on(center.togglePlayPauseCommand, model) { model, _ in model.toggle() }
-        on(center.skipForwardCommand, model) { model, _ in model.seek(to: model.position + 10) }
-        on(center.skipBackwardCommand, model) { model, _ in model.seek(to: model.position - 10) }
+        on(center.skipForwardCommand, model) { model, _ in model.seek(to: model.position + Double(TapCounter.forwardSeconds)) }
+        on(center.skipBackwardCommand, model) { model, _ in model.seek(to: model.position - Double(TapCounter.backSeconds)) }
         on(center.changePlaybackPositionCommand, model) { model, time in model.seek(to: time) }
         on(center.nextTrackCommand, model) { model, _ in model.playNext() }
         center.nextTrackCommand.isEnabled = false

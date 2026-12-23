@@ -7,6 +7,8 @@ struct PlayerView: View {
     @State private var model: PlayerModel
     @State private var pictureInPicture = PictureInPicture()
     @State private var controlsShown = true
+    /// The controls just came with a tap that may become a double tap, so they take no touch yet.
+    @State private var settling = false
     /// Where the slider is while it is dragged; the player seeks when it is let go.
     @State private var dragged: Double?
     @State private var dragging = false
@@ -32,16 +34,17 @@ struct PlayerView: View {
             Color.black.ignoresSafeArea()
             VideoLayer(player: model.player, pictureInPicture: pictureInPicture, format: model.format)
                 .ignoresSafeArea()
-            TouchLayer(model: model, toggleControls: { controlsShown.toggle() }, close: { dismiss() })
+            TouchLayer(model: model, controls: $controlsShown, settling: $settling, close: { dismiss() })
             if shown { shade }
             let first = model.subtitles.text(atMs: model.positionMs)
-            let second = model.secondSubtitles.text(atMs: model.positionMs)
+            // On a phone held sideways two lines do not fit between the buttons and the slider.
+            let second = height == .compact && shown ? nil : model.secondSubtitles.text(atMs: model.positionMs)
             if first != nil || second != nil {
                 SubtitleOverlay(first: first, second: second, style: model.subtitleStyle)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, !shown ? 24 : height == .compact ? 90 : 130)
             }
-            status
+            status.allowsHitTesting(!settling)
             VStack(spacing: 0) {
                 top.outOfSight(!shown)
                 Spacer()
@@ -49,6 +52,7 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
+            .allowsHitTesting(!settling)
         }
         .foregroundStyle(.white)
         .tint(.white)
@@ -137,7 +141,9 @@ struct PlayerView: View {
     private var center: some View {
         GlassEffectContainer(spacing: 40) {
             HStack(spacing: 48) {
-                round(Texts.back, "10.arrow.trianglehead.counterclockwise") { model.seek(to: model.position - 10) }
+                round(Texts.back, "10.arrow.trianglehead.counterclockwise") {
+                    model.seek(to: model.position - Double(TapCounter.backSeconds))
+                }
                 Button {
                     touches += 1
                     model.toggle()
@@ -149,7 +155,9 @@ struct PlayerView: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .accessibilityLabel(model.wantsPlay ? Texts.pause : Texts.play)
-                round(Texts.forward, "10.arrow.trianglehead.clockwise") { model.seek(to: model.position + 10) }
+                round(Texts.forward, "30.arrow.trianglehead.clockwise") {
+                    model.seek(to: model.position + Double(TapCounter.forwardSeconds))
+                }
             }
         }
         .controlSize(.large)
