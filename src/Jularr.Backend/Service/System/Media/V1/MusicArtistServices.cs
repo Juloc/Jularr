@@ -5,26 +5,31 @@ using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.MusicBrainz;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // Kind, discography and picture of the artists whose albums the library has files of, a few per pass and each again after 30 days; true while more are due.
+    // Kind, discography and picture of the artists whose albums the library has files of and of the followed ones, a few per pass, each again after 30 days and a followed
+    // one after a day; then the new releases of followed artists are proposed. True while more are due.
     // MusicBrainz's own pace applies. "Various Artists" and MusicBrainz's other stand-ins are no artist and are never asked about.
     public sealed class RefreshMusicArtistsV1 : SystemService<CoverParametersV1, NoData>
     {
         private const int PassSize = 3;
         private readonly MusicBrainzClient _musicBrainz;
         private readonly WikimediaClient _wikimedia;
+        private readonly FollowedReleaseDelivery _delivery;
 
-        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia)
+        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
         {
             _musicBrainz = musicBrainz;
             _wikimedia = wikimedia;
+            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal);
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
@@ -48,22 +53,28 @@ namespace Jularr.Backend.Service.System.Media.V1
                         JOIN "PersonExternalIdentities" AS identity ON identity."PersonId" = person."Id" AND identity."Namespace" = 'musicbrainz'
                         LEFT JOIN "MusicArtists" AS artist ON artist."PersonId" = person."Id"
                     WHERE
-                        (artist."PersonId" IS NULL OR artist."ReadAt" < now() - interval '30 days')
+                        (artist."PersonId" IS NULL OR artist."ReadAt" < now() - CASE
+                            WHEN EXISTS (SELECT 1 FROM "PersonFollows" AS follow WHERE follow."PersonId" = person."Id" AND follow."PersonRoleId" = 9) THEN interval '1 day'
+                            ELSE interval '30 days'
+                        END)
                         AND lower(person."Name") NOT IN ('various artists', '[unknown]', '[anonymous]', '[no artist]', '[traditional]')
                         AND identity."Value" NOT IN ('89ad4ac3-39f7-470e-963a-56509c546377', '125ec42a-7229-4250-afc5-e057484327fe',
                             'f731ccc4-e22a-43af-a747-64213329e088', 'eec63d3c-3b81-4ad4-b1e4-7c147d4d2b61')
-                        AND EXISTS (
-                            SELECT
-                                1
-                            FROM
-                                "WorkPeople" AS credit
-                                JOIN "Works" AS work ON work."Id" = credit."WorkId" AND work."MediaTypeId" = 6
-                                JOIN "MediaAssets" AS asset ON asset."WorkId" = work."Id"
-                                JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
-                            WHERE
-                                credit."PersonId" = person."Id"
-                                AND credit."PersonRoleId" = 9
-                                AND credit."WorkUnitId" IS NULL
+                        AND (
+                            EXISTS (SELECT 1 FROM "PersonFollows" AS follow WHERE follow."PersonId" = person."Id" AND follow."PersonRoleId" = 9)
+                            OR EXISTS (
+                                SELECT
+                                    1
+                                FROM
+                                    "WorkPeople" AS credit
+                                    JOIN "Works" AS work ON work."Id" = credit."WorkId" AND work."MediaTypeId" = 6
+                                    JOIN "MediaAssets" AS asset ON asset."WorkId" = work."Id"
+                                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
+                                WHERE
+                                    credit."PersonId" = person."Id"
+                                    AND credit."PersonRoleId" = 9
+                                    AND credit."WorkUnitId" IS NULL
+                            )
                         )
                     GROUP BY
                         person."Id",
@@ -76,6 +87,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 return ctx.ReadSql.ReadListAsync<MusicArtistDueData>(sql, ct);
             }, CancellationToken);
 
+            var isAway = false;
             foreach (var artist in due.Take(PassSize))
             {
                 try
@@ -90,11 +102,20 @@ namespace Jularr.Backend.Service.System.Media.V1
                 catch (MusicBrainzException)
                 {
                     // MusicBrainz is away or limits us: the next pass asks again.
-                    return new UpdateResult(false);
+                    isAway = true;
+                    break;
                 }
             }
 
-            return new UpdateResult(due.Count > PassSize);
+            // Also when nothing was read: a release with a date ahead becomes due on its day.
+            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.ProposeFollowedReleasesAsync(ct);
+                return true;
+            }, CancellationToken);
+            await _delivery.NotifyAsync(Context, CancellationToken);
+            await _delivery.LoadAsync(Context, CancellationToken);
+            return new UpdateResult(!isAway && due.Count > PassSize);
         }
 
         private async Task RefreshAsync(MusicArtistDueData artist)

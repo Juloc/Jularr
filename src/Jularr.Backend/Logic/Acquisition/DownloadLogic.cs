@@ -997,6 +997,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             track."WorkId" = work."Id"
                             AND track."WorkUnitTypeId" = 5
+                            AND track."Number" <= 1000
                     ) AS "TrackCount",
                     platform."Id" AS "GamePlatformId",
                     platform."Name" AS "PlatformName",

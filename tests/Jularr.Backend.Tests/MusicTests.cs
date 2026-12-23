@@ -274,6 +274,38 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Music_Import_DoesNotExpectASongKeptBehindTheEdition()
+        {
+            using var storage = new TemporaryDirectory();
+            using var downloads = new TemporaryDirectory();
+            var sources = new FakeMusicSources();
+            await using var host = await CreateHostAsync(storage.Path, downloads.Path, sources);
+            using var imported = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/metadata", new ImportMetadataWorkDataV1(MediaType.Music, Album));
+            var work = (await imported.Content.ReadFromJsonAsync<WorkDetailsV1>())!;
+            await host.Fixture.RunSqlAsync($"""
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (900, {work.Id}, 5, 1001, 'Kept', 2);
+                INSERT INTO "MusicLikes" ("ProfileId", "WorkId", "WorkUnitId") SELECT "Id", {work.Id}, 900 FROM "Profiles" LIMIT 1;
+                """);
+            var locale = (long)(await host.ScalarAsync("SELECT min(\"Id\")::bigint FROM \"UiLocales\""))!;
+            using var requested = await host.SendAsync(HttpMethod.Post, $"/api/v1/works/{work.Id}/requests", new CreateRequestDataV1(locale));
+            Assert.AreEqual(HttpStatusCode.OK, requested.StatusCode, await requested.Content.ReadAsStringAsync());
+            await RunAsync<SearchDueWantedV1>(host);
+
+            // Files that name no song are the edition's songs in order: as many as the edition has, without the kept one.
+            var job = Directory.CreateDirectory(Path.Combine(downloads.Path, "Example Artist - Example Album")).FullName;
+            foreach (var (name, size) in new[] { ("x.flac", 3000), ("y.flac", 3100), ("z.flac", 3200) })
+            {
+                File.WriteAllBytes(Path.Combine(job, name), new byte[size]);
+            }
+
+            sources.History = """{"history":{"slots":[{"nzo_id":"SABnzbd_nzo_1","name":"Album","status":"Completed","storage":"/downloads/Example Artist - Example Album"}]}}""";
+            await RunAsync<MonitorDownloadsV1>(host);
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"MediaAssets\" WHERE \"WorkUnitId\" IS NOT NULL AND \"WorkUnitId\" <> 900"));
+            Assert.AreEqual((short)6, await host.ScalarAsync("SELECT \"AcquisitionRequestStatusTypeId\" FROM \"AcquisitionRequests\""));
+            Assert.AreEqual((short)1, await host.ScalarAsync($"SELECT \"WorkListStatusId\" FROM \"WorkListEntries\" WHERE \"Id\" = {work.Id}"));
+        }
+
+        [TestMethod]
         [DataRow("Metallica", "Metallica", "Metallica - Metallica (1991) [FLAC]", "Matches")]
         [DataRow("Metallica", "Metallica", "Metallica - Load (1996) [FLAC]", "WrongTitle")]
         [DataRow("Led Zeppelin", "Led Zeppelin", "Led_Zeppelin-Led_Zeppelin_III-REMASTERED-WEB-FLAC-2014-GRP", "AmbiguousTitle")]

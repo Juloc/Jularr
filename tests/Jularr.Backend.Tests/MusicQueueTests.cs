@@ -7,6 +7,7 @@ using Jularr.Backend.Data.Enums.Playback;
 using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Data.User.Playback.V1;
+using Microsoft.Extensions.DependencyInjection;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 using TemporaryDirectory = Jularr.Backend.Tests.LibraryTests.TemporaryDirectory;
 
@@ -293,9 +294,9 @@ namespace Jularr.Backend.Tests
         }
 
         // Album 10 with four songs (the last without a file), album 20 with one, film 40, series 50 with two episodes and book 60.
-        internal static async Task<Host> CreateAsync(string storagePath)
+        internal static async Task<Host> CreateAsync(string storagePath, Action<IServiceCollection>? services = null)
         {
-            var host = await LibraryTests.CreateHostAsync(storagePath);
+            var host = await LibraryTests.CreateHostAsync(storagePath, services: services);
             await host.Fixture.RunSqlAsync($"""
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ImageUrl") VALUES (10, 6, 'Album', 'https://example.com/cover.jpg'), (20, 6, 'Other Album', NULL),
                     (40, {(int)MediaType.Movie}, 'Film', NULL), (50, {(int)MediaType.Series}, 'Series', NULL), (60, {(int)MediaType.Book}, 'Book', NULL);
