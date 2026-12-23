@@ -73,11 +73,11 @@ public sealed class TakeCard(string title) : IComponent
 /// <summary>The picture of a <see cref="TakeCard"/> and of a <see cref="VolumeShelf"/> row: the raised plate of a cover with the small disc of its kind, or the large icon alone.</summary>
 internal static class TakePicture
 {
-    public static void Write(ref Html h, string? image, MediaSource[] sources, string icon, bool square, bool disc = true)
+    public static void Write(ref Html h, string? image, MediaSource[] sources, string icon, bool square, bool disc = true, string room = "168px")
     {
         h.Open(Tag.Div); h.Class("take-pic"u8); if (square) h.Class("square"u8); if (image is null) h.Class("bare"u8); h.Set(Attr.AriaHidden, "true");
         h.Open(Tag.Div); h.Class("media-pic"u8);
-        if (image is not null) MediaPicture.Write(ref h, image, MediaLoad.Lazy, sources, "168px"); else Icon.Write(ref h, icon, "l");
+        if (image is not null) MediaPicture.Write(ref h, image, MediaLoad.Lazy, sources, room); else Icon.Write(ref h, icon, "l");
         h.Close(Tag.Div);
         if (image is not null && disc) { h.Open(Tag.Span); h.Class("take-kind"u8); Icon.WriteSmall(ref h, icon); h.Close(Tag.Span); }
         h.Close(Tag.Div);

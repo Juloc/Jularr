@@ -13,10 +13,13 @@ public sealed class TabPanel(Tabs? tabs, params IComponent[] children) : ICompon
     /// <summary>The name of the panel as a part of the page (<see cref="Swap.PartAttr"/>): a form of <see cref="Swap"/> may name it too. Null: every link inside loads the page.</summary>
     public string? Name { get; init; }
 
+    /// <summary>True (the default): one tray, the chosen tab is its notch. False: the bar is the family's own set-in track with the raised chosen part, as everywhere else, and what it shows stands on the page under it, without a tray round it.</summary>
+    public bool Tray { get; init; } = true;
+
     public void Write(ref Html h)
     {
         h.Use("c/TabPanel.css");
-        h.Open(Tag.Section); h.Class("tab-panel"u8);
+        h.Open(Tag.Section); h.Class("tab-panel"u8); if (!Tray) h.Class("open"u8);
         if (Name is { } name)
         {
             if (!Swap.IsName(name)) throw new ArgumentException("A part name is 1 to 40 characters of a-z, 0-9, dot, dash, underscore.", nameof(Name));

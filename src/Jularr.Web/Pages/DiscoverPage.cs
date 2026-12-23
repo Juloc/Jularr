@@ -55,7 +55,7 @@ public sealed record DiscoverQuery(MediaListQuery Query)
 
     public static DiscoverQuery Read(PageContext c, LibraryKind? kind, int size)
     {
-        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, size, hereIsDefault: false, "list", "sort", "dir");
+        var query = MediaListQuery.Read(c, Route, kind, MediaFilterParts.All, size, keep: ["list", "sort", "dir"]);
         // only known words of Discover's own fields stay in its addresses
         var found = new DiscoverQuery(query);
         return new(found.With(found.List, found.Sort, found.Reversed).Query with { Number = Math.Min(query.Number, LastNumber) });
@@ -117,7 +117,7 @@ public static class DiscoverEntries
     public const string Route = "/discover-rows";
 
     public static MediaCard[] Cards(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
-        MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here)))];
+        MediaCards.Card(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), back: query.Query.Here))];
 
     public static MediaItem[] Rows(IReadOnlyList<DiscoverStoredItemV1> items, DiscoverQuery query, TextSet texts, string? first, string? second) => [.. items.Select(x =>
         MediaCards.Item(x, texts, query.Query.Kind is null, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, first, second), FavoriteHearts.Of(x, query.Query.Here), genres: GenreWords.Of(x.GenreIds), back: query.Query.Here))];
@@ -248,17 +248,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     public override void Define(PageBody page)
     {
-        var query = _query.Query;
-        var word = query.Kind?.TextKey ?? "explore.title";
-        // no title row (the owner's choice for wide screens): the page is named for screen readers by a hidden heading
-        page.Title(word);
-        page.WithoutHead().Add(new El(Tag.H1, new Compose((ref Html h) => h.T(word))).Class("sr-only"));
-        page.Place(LibraryKind.PlaceOf(Route, query.Kind));
-        page.TopBarSlot(new MediaSwitch(WebUtility.HtmlDecode(Encoding.UTF8.GetString(_texts.Get(query.Kind?.TextKey ?? "mylibrary.all"))),
-        [
-            MenuItem.Link("mylibrary.all", Route, current: query.Kind is null),
-            .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, Route + "/" + k.Key, current: k == query.Kind)),
-        ]));
+        MediaPages.Head(page, "explore.title", Route, _query.Query.Kind, _texts);
         AddBar(page);
 
         if (_query.IsGrid) AddGrid(page);
@@ -272,7 +262,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new MediaListBar(query.Path, "explore.lists",
             [new NavLink(_query.ListHref(""), "explore.list.foryou", _query.List.Length == 0), .. DiscoverQuery.Lists.Select(l => new NavLink(_query.ListHref(l.Word), l.TextKey, _query.List == l.Word))])
         {
-            TopBarSearch = true, Query = query.Search.Length > 0 ? query.Search : null, Keep = query.Keep,
+            Query = query.Search.Length > 0 ? query.Search : null, Keep = query.Keep,
             FilterHref = FilterSheet.Opener(SheetId), FilterCount = query.Filter.Count,
             SortFields = [.. DiscoverQuery.Sorts.Select(s => new MediaSortField("explore.sort." + (s.Word.Length == 0 ? "recommended" : s.Word), _query.SortHref(s.Word), s.Word == _query.Sort))],
             DirectionHref = _query.DirectionHref, Descending = !_query.Reversed,
@@ -338,7 +328,7 @@ public abstract class DiscoverBase(BaseSessionBridge bridge, ReadAuthenticationV
 
     private LanguageFlag[] Flags(LibraryItemV1 x) => MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, _first, _second);
 
-    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank);
+    private MediaCard Card(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Card(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank, back: _query.Query.Here);
 
     private MediaItem Item(LibraryItemV1 x, bool mixed, int? rank = null) => MediaCards.Item(x, _texts, mixed, MediaCards.DetailsHref(x.Id), Flags(x), FavoriteHearts.Of(x, _query.Query.Here), rank: rank,
         genres: x is DiscoverStoredItemV1 stored ? GenreWords.Of(stored.GenreIds) : null, back: _query.Query.Here);

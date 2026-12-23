@@ -103,16 +103,16 @@
   --income: light-dark(oklch(0.51 0.19 152), oklch(0.85 0.25 152));
   --warn: light-dark(oklch(0.74 0.18 68), oklch(0.85 0.18 82));
   --warn-soft: color-mix(in oklab, var(--warn) 18%, var(--surface));
-  /* media: a title that is there, and one that is partly there: clear fills, the same in light and dark, with a dark ink of their hue (7:1; owner, 22 Dec). The green is a friendly, light one: not neon, not dark (owner, 23 Dec) */
+  /* media: a title that is there, and one that is partly there: clear fills with a dark ink (7:1), the green a friendly, light one (owner, 23 Dec) */
   --have: oklch(0.84 0.14 152);
   --on-have: oklch(0.32 0.075 155);
   --partly: oklch(0.82 0.165 77);
   --on-partly: oklch(0.31 0.075 62);
-  --like: oklch(0.65 0.215 14);     /* the heart of a favourite; 3:1 or more on a card, light and dark */
-  --sign-cut: drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 1px 2px oklch(0 0 0 / 0.55));     /* a filter: a sign on a picture without a plate, clear on any */
-  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* the outline of a top ten's number and its one soft shadow */
+  --like: oklch(0.65 0.215 14);     /* the heart of a favourite, 3:1 on a card */
+  --sign-cut: drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 0 0.7px oklch(1 0 0)) drop-shadow(0 1px 2px oklch(0 0 0 / 0.55));     /* a filter: a sign on a picture */
+  --rank-line: light-dark(oklch(1 0 0), oklch(from var(--accent-base) 0.93 min(c, 0.05) h));     /* a top ten's number: outline, shadow */
   --rank-shade: light-dark(oklch(from var(--accent) 0.35 min(c, 0.12) h / 0.45), oklch(0 0 0 / 0.7));
-  /* the ground of a picture that is not there yet, never white; the dark one under white words */
+  /* the ground of a picture that is not there yet, never white */
   --picture-wait: linear-gradient(160deg, light-dark(oklch(from var(--accent-base) 0.92 min(c, 0.03) h), oklch(from var(--accent-base) 0.3 min(c, 0.03) h)), light-dark(oklch(from var(--accent-base) 0.86 min(c, 0.045) h), oklch(from var(--accent-base) 0.24 min(c, 0.035) h)));
   --picture-wait-dark: linear-gradient(160deg, oklch(from var(--accent-base) 0.42 min(c, 0.06) h), oklch(from var(--accent-base) 0.28 min(c, 0.05) h));
   --on-warn-soft: light-dark(oklch(0.42 0.13 65), oklch(0.92 0.12 85));
@@ -283,15 +283,17 @@
   --on-glass: oklch(1 0 0);
   --on-glass-key: oklch(0.27 0.045 285);     /* on a white key of the glass */
   --raised-glass: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.72), inset 0 -2px var(--m-edge) oklch(0 0 0 / 0.36), inset 0 0 0 1px oklch(1 0 0 / 0.2), 0 1px 2px oklch(0 0 0 / 0.35), 0 8px 16px -6px oklch(0 0 0 / 0.65);
+  --picture-edge: inset 0 1.5px var(--m-edge) oklch(1 0 0 / 0.17), inset 0 -2.5px var(--m-edge) oklch(0 0 0 / 0.36);     /* over a picture */
+  --picture-edge-large: inset 0 2px var(--m-edge) oklch(1 0 0 / 0.15), inset 0 -4px var(--m-edge) oklch(0 0 0 / 0.4);
   --glass-down: inset 0 1px var(--m-edge) oklch(1 0 0 / 0.5), inset 0 -1px var(--m-edge) oklch(0 0 0 / 0.3);
-  --glass-well: oklch(0 0 0 / 0.36);     /* a hollow in the glass and its shade */
+  --glass-well: oklch(0 0 0 / 0.36);     /* a hollow in the glass */
   --set-in-glass: inset 0 1px 2px oklch(0 0 0 / 0.5), inset 0 -1px var(--m-edge) oklch(1 0 0 / 0.4);
   --set-in: inset 0 2px 3px var(--m-sink-dark), inset 0 -1.5px var(--m-edge) var(--m-sink-lip);
-  --set-in-fill: var(--set-in-fill-deep);     /* one set-in ground (owner, 22 Dec): fields, trays, tracks and grooves all use --set-in-fill-deep; this name only points to it */
-  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground: fields, trays, the track of a switch, a segment, a bar or a slider, a check box */
-  --tray-fill: var(--set-in-fill-deep);     /* a TRAY (a set-in plate that holds raised rows) is the same ground as every other set-in part */
-  --set-in-notch: inset 0 2px 3px var(--m-sink-dark);
-  --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, the chosen item of the side list, the tab of the pill */
+  --set-in-fill: var(--set-in-fill-deep);     /* the same ground, an older name */
+  --set-in-fill-deep: light-dark(oklch(from var(--accent-base) 0.955 min(c, 0.01) h), oklch(0 0 0 / 0.3));     /* THE set-in ground (owner, 22 Dec): fields, trays, tracks, grooves */
+  --tray-fill: var(--set-in-fill-deep);     /* a TRAY: a set-in plate that holds raised rows */
+  --set-in-notch: inset 0 5px 3px -3px var(--m-sink-dark);
+  --key-fill: light-dark(var(--surface), oklch(0.36 0 0));                          /* a white key: the chosen part of a segment, a side list, the pill */
   --switch-off: light-dark(oklch(from var(--accent-base) 0.9 min(c, 0.02) h), oklch(0 0 0 / 0.4));     /* the track of a switch that is off: set in, clearly darker than the card */
   --switch-on: light-dark(color-mix(in oklab, var(--accent) 38%, oklch(from var(--accent-base) 0.93 min(c, 0.02) h)), color-mix(in oklab, var(--accent) 45%, oklch(0.16 0 0)));     /* on: the track takes the accent too (a deep tint), the knob is the full accent key */
   --knob: light-dark(oklch(1 0 0), oklch(0.62 0 0));                                 /* the knob of a switch: a raised key, white (a grey in dark); on, it takes the accent */

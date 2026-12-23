@@ -25,7 +25,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Jularr.Web.Pages;
 
 /// <summary>What <see cref="TitlePage"/> has read for its head and gives on to the panels under it.</summary>
-internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1> Seasons, IReadOnlyList<WorkEpisodeV1> Episodes, IReadOnlyList<WorkUnitItemV1> Units, IReadOnlyList<WorkCreditV1> Credits, IReadOnlyList<WorkAvailabilityV1> Files, TitleNext? Next);
+internal sealed record TitleKnown(WorkDetailsV1 Work, IReadOnlyList<WorkSeasonV1> Seasons, IReadOnlyList<WorkEpisodeV1> Episodes, IReadOnlyList<WorkUnitItemV1> Units, IReadOnlyList<WorkCreditV1> Credits, IReadOnlyList<WorkAvailabilityV1> Files, TitleNext? Next, WorkAniListV1? AniList);
 
 /// <summary>
 /// What stands under the head of a title: which tabs its kind has (the overview first and open first) and what each shows. <see cref="ReadAsync"/> reads only what the open tab needs. The episodes of a series are the page's own (<see cref="TitlePage"/>); everything else is one file per subject:
@@ -52,6 +52,9 @@ internal sealed class TitleBody
     /// <summary>The chapters of the recording are shown in the place of the text's.</summary>
     public bool Listens { get; init; }
     public string Tab { get; private set; } = Over;
+
+    /// <summary>How large the covers of a row of titles are: as the person set them on Discover.</summary>
+    public int Size { get; private init; }
 
     public WorkLanguagesV1? Languages { get; private set; }
     public IReadOnlyList<WorkEditionV1> BookEditions { get; private set; } = [];
@@ -88,7 +91,7 @@ internal sealed class TitleBody
         return [.. parts];
     }
 
-    private static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
+    public static bool HasAniList(WorkDetailsV1 work) => work.AniListId is not null || work.MediaSubtypeId is not null;
 
     /// <summary>The tabs that make sense for this title, in the order they stand: the overview first.</summary>
     public IEnumerable<(string Key, string Text)> Tabs()
@@ -127,15 +130,17 @@ internal sealed class TitleBody
 
     public string Day(DateOnly day) => TitlePage.Day(Texts, day);
 
-    public static async Task<TitleBody> ReadAsync(PageContext c, TitleKnown known, TextSet texts, string? from, bool admin)
+    public static async Task<TitleBody> ReadAsync(PageContext c, TitleKnown known, TextSet texts, DraftChoice draft, string? from, bool admin)
     {
         var number = CultureInfo.InvariantCulture;
         var body = new TitleBody
         {
-            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = DraftChoice.Read(c, Drafts(known.Work, known.Units)),
+            Size = await MediaSizes.OfAsync(c),
+            Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = draft,
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
             ChosenEdition = long.TryParse(c.Query(Edition), NumberStyles.None, number, out var edition) ? edition : null,
         };
+        if (known.AniList is { } entry) body.AniListState = await TitleAniListState.ReadAsync(c, known.Work.Id, entry);
         body.Tab = c.Query("tab") is { } asked && body.Tabs().Any(tab => tab.Key == asked) ? asked : Over;
         await body.ReadTabAsync(c);
         return body;
@@ -191,11 +196,6 @@ internal sealed class TitleBody
                 await ReadFiles();
                 await ReadSaves();
                 break;
-            case AniList:
-                WorkAniListV1? entry = null;
-                await Try(async () => entry = await Of<ReadWorkAniListV1>().ExecuteAsync<WorkAniListV1>(title, c.Ct));
-                AniListState = entry is null ? null : await TitleAniListState.ReadAsync(c, Work.Id, entry);
-                break;
         }
     }
 
@@ -219,5 +219,5 @@ internal sealed class TitleBody
         },
     };
 
-    private MediaRow Shelf(IReadOnlyList<LibraryItemV1> titles) => new([.. titles.Select(x => TitleShelf.Card(x, Texts, Profile, Href()))]) { Wrap = true, Size = TitleShelf.Size, EagerFirst = 8 };
+    private MediaRow Shelf(IReadOnlyList<LibraryItemV1> titles) => new([.. titles.Select(x => TitleShelf.Card(x, Texts, Profile, Href()))]) { Wrap = true, Size = Size, EagerFirst = 8 };
 }

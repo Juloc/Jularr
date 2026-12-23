@@ -137,6 +137,12 @@ public sealed class EpisodeCard(string label, string title) : IComponent
     /// <summary>The number in the first column of a slim row (<see cref="EpisodeLayout.Rows"/>); null for none (a chapter whose name is its number).</summary>
     public string? Number { get; init; }
 
+    /// <summary>What is there of the episode, as the round sign of a media card at the top left of the picture (the fresh green disc: available; a magnifier: searched for; a clock, a calendar), which widens into its words under the pointer; None for no sign.</summary>
+    public MediaAvailability Availability { get; init; }
+
+    /// <summary>The languages of its sound and its subtitles as the small flags of a media card, at the end of the facts; null for none.</summary>
+    public LanguageFlag[]? Languages { get; init; }
+
     /// <summary>The id of the tile, so an address can lead to it (<c>#e12</c>); null for none.</summary>
     public string? Id { get; init; }
 
@@ -154,7 +160,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
 
     /// <summary>The tile form for a grid: the still (16:9; the cover, upright, when <paramref name="poster"/>), number and title (the one link when there is a <see cref="PlayHref"/>, stretched over the tile), the facts with the air date (<see cref="HereText"/> in the accent for the
     /// current one), what it is about, and the bar of a started one: over the whole width under the picture, or in the column of the words in a row (<paramref name="side"/>). A seen one is quiet: a dimmed picture with a small tick. The keys of <see cref="SeenPost"/> come last.</summary>
-    internal void WriteTile(ref Html h, bool poster = false, bool side = false)
+    internal void WriteTile(ref Html h, bool poster = false, bool side = false, bool over = false)
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css");
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
@@ -166,7 +172,12 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         // the picture plays too; the link a person tabs to and a screen reader hears is the title
         if (PlayHref is not null && MenuItems is not null) { h.Open(Tag.A); h.Class("episode-pic-link"u8); h.Set(Attr.Href, PlayHref); h.Set(Attr.Tabindex, "-1"); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.A); }
         if (PlayHref is not null) { h.Open(Tag.Span); h.Class("episode-play"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, poster ? Ic.Book : "play"); h.Close(Tag.Span); }      // the sign of the key the whole tile is: it answers the pointer, the link itself is the title
-        if (seen) SeenSign.Write(ref h, SeenPost?.Word ?? default, "episode-tick");
+        if (Availability != MediaAvailability.None) { h.Open(Tag.Div); h.Class("media-corner"u8); MediaCard.WriteMark(ref h, Availability); h.Close(Tag.Div); }
+        // the sign for seen is the key that changes it where the tile has its form: the disc of a seen one, a white key under the pointer on the others, in the same place
+        var marks = SeenPost is not null && MenuItems is not null && FormId is not null;
+        if (marks) WriteSeenKey(ref h, seen);
+        else if (seen) SeenSign.Write(ref h, SeenPost?.Word ?? default, "episode-tick");
+        if (over) { h.Open(Tag.Div); h.Class("episode-over"u8); h.Set(Attr.AriaHidden, "true"); h.Open(Tag.B); h.Text(FullName); h.Close(Tag.B); h.Close(Tag.Div); }      // decoration: the name itself is the link under it
         h.Close(Tag.Div);
         if (!side) Bar(ref h);
         h.Open(Tag.Div); h.Class("episode-text"u8);
@@ -177,24 +188,69 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         else h.Text(FullName);
         h.Close(Tag.Strong);
         if (beside) { WriteMenu(ref h); h.Close(Tag.Div); }
-        if (HereText is not null || Facts is not null || Aired is not null)
+        if (HereText is not null || Facts is not null || Aired is not null || Languages is { Length: > 0 })
         {
             h.Open(Tag.Span); h.Class("episode-facts"u8);
             if (HereText is not null) { h.Open(Tag.B); h.Class("episode-here"u8); h.Text(HereText); h.Close(Tag.B); }
             else if (Facts is not null) { h.Open(Tag.Span); h.Text(Facts); h.Close(Tag.Span); }
             if (Aired is not null) { h.Open(Tag.Span); h.Class("episode-date"u8); h.Text(Aired); h.Close(Tag.Span); }
+            if (Languages is { Length: > 0 }) { h.Open(Tag.Span); h.Class("episode-langs"u8); new LanguageFlags(Languages).Write(ref h); h.Close(Tag.Span); }
             h.Close(Tag.Span);
         }
-        if (Summary is not null) { h.Open(Tag.P); h.Class("episode-about"u8); h.Text(Summary); h.Close(Tag.P); }
         if (side) Bar(ref h);
+        h.Open(Tag.Div); h.Class("episode-info"u8);
+        if (Summary is not null) { h.Open(Tag.P); h.Class("episode-about"u8); h.Text(Summary); h.Close(Tag.P); }
         if (SheetHref is not null)
         {
             h.Use("c/DialogHost.js");
             h.Open(Tag.A); h.Class("episode-more"u8); h.Set(Attr.Href, SheetHref); h.Flag(Attr.DataDialog); h.AttrT(Attr.AriaLabel, "media.episode.about", ("title", FullName)); if (MenuItems is null) Icon.WriteSmall(ref h, Ic.More); h.Close(Tag.A);
         }
         h.Close(Tag.Div);
-        SeenPost?.Write(ref h, FullName, seen, MenuItems is null ? null : FormId);
-        if (side) WriteMenu(ref h);
+        h.Close(Tag.Div);
+        SeenPost?.Write(ref h, FullName, seen, MenuItems is null ? null : FormId, keys: !marks);
+        if (side) { WriteActs(ref h); WriteMenu(ref h); }
+        h.Close(Tag.Div);
+    }
+
+    // the round key at the lower end of the picture: it sends the form of the tile
+    private void WriteSeenKey(ref Html h, bool seen)
+    {
+        var key = EpisodeSeen.TextKey(SeenPost!.Word, undo: seen);
+        h.Open(Tag.Button); h.Class("episode-tick"u8); h.Class("seen-sign"u8); if (!seen) h.Class("open"u8);
+        h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, FormId!); h.Set(Attr.NameOf, EpisodeSeen.Field); h.Set(Attr.Value, seen ? "false" : "true");
+        h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key);
+        Icon.WriteSmall(ref h, Ic.Check);
+        h.Close(Tag.Button);
+    }
+
+    /// <summary>How many actions of a row a computer shows as keys.</summary>
+    internal const int Acts = 3;
+
+    /// <summary>A row on a computer has the room: the first lines of the menu stand under each other as keys at its end, in the place of the "⋮" (owner, 23 Dec). A phone draws the "⋮" alone.</summary>
+    private void WriteActs(ref Html h)
+    {
+        if (MenuItems is not { Length: > 0 } lines) return;
+        h.Open(Tag.Div); h.Class("episode-acts"u8); h.Set(Attr.Role, "group"); h.Set(Attr.AriaLabel, FullName);
+        var n = 0;
+        foreach (var x in lines)
+        {
+            if (n == Acts) break;
+            if (x.TextKey is not { } key) continue;
+            switch (x.Kind)
+            {
+                case MenuKind.Link: new LinkButton(x.Target!, key, ButtonKind.Neutral) { IconName = x.IconName, Mini = true, Dialog = x.Dialog }.Write(ref h); break;
+                case MenuKind.Post: new PostButton(x.Target!, key) { Kind = ButtonKind.Neutral, IconName = x.IconName, Fields = x.Fields ?? [] }.Write(ref h); break;
+                case MenuKind.Submit:
+                    h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Neutral, iconOnly: false, wide: false); h.Class("sm"u8);
+                    h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, x.FormId ?? FormId!); h.Set(Attr.NameOf, x.Name!); h.Set(Attr.Value, x.Value ?? "");
+                    if (x.IconName is { } icon) Icon.WriteSmall(ref h, icon);
+                    h.Open(Tag.Span); h.T(key); h.Close(Tag.Span);
+                    h.Close(Tag.Button);
+                    break;
+                default: continue;
+            }
+            n++;
+        }
         h.Close(Tag.Div);
     }
 
@@ -265,13 +321,16 @@ public sealed class EpisodeGrid(params EpisodeCard[] cards) : IComponent
     /// <summary>The picture is the upright cover (2:3) instead of the still (16:9): volumes, books, albums.</summary>
     public bool Poster { get; init; }
 
+    /// <summary>The tiles have their name on the foot of the picture and one line of facts under it: less words, more picture. False: the name stands under the picture with two lines of what it is about.</summary>
+    public bool NameOnPicture { get; init; }
+
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h);
         h.Open(Tag.Div); h.Class("episode-wrap"u8);      // the columns follow the room the grid has (a container), not the window
         var rows = Layout == EpisodeLayout.Rows;
-        h.Open(Tag.Ul); h.Class("episode-grid"u8); h.Class(rows ? "slim"u8 : Poster ? "posters"u8 : Layout == EpisodeLayout.List ? "pic-side"u8 : "pic-top"u8);     // own words: the kit has .tiles and .list
-        foreach (var c in cards) { h.Open(Tag.Li); if (rows) c.WriteRow(ref h); else c.WriteTile(ref h, Poster, !Poster && Layout == EpisodeLayout.List); h.Close(Tag.Li); }
+        h.Open(Tag.Ul); h.Class("episode-grid"u8); h.Class(rows ? "slim"u8 : Poster ? "posters"u8 : Layout == EpisodeLayout.List ? "pic-side"u8 : "pic-top"u8); if (NameOnPicture && Layout == EpisodeLayout.Tiles && !Poster) h.Class("name-over"u8);     // own words: the kit has .tiles and .list
+        foreach (var c in cards) { h.Open(Tag.Li); if (rows) c.WriteRow(ref h); else c.WriteTile(ref h, Poster, !Poster && Layout == EpisodeLayout.List, NameOnPicture && Layout == EpisodeLayout.Tiles && !Poster); h.Close(Tag.Li); }
         h.Close(Tag.Ul);
         h.Close(Tag.Div);
     }
@@ -297,7 +356,7 @@ public sealed record SeasonTab(string Href, string Name, bool Current, int Done,
 
 /// <summary>
 /// The second level under the tabs of a title: a small plate for each season (or the volumes and the chapters, or the hundreds of a long season) with its name and how far the person is in it: the sign and "Seen", "3 / 12" with a thin bar, or "New". The chosen one is the
-/// white raised key, the others lie flat on the tray, so the level reads as belonging to the tab above. More than <see cref="Many"/> become small numbered plates with the sign alone, so twenty seasons still stand together; a phone swipes the row.
+/// white raised key, all in ONE set-in track of one row that never wraps: it scrolls sideways (swipe, the wheel, a key at each end) and opens with the chosen one in view. More than <see cref="Many"/> become small numbered plates with the sign alone.
 /// </summary>
 public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : IComponent
 {
@@ -311,8 +370,11 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css"); h.Use("c/Swipe.js");
         var many = items.Length > Many && items.All(x => x.Short is not null);
-        h.Open(Tag.Nav); h.Class("season-tabs"u8); h.Class("swipe"u8); if (many) h.Class("many"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/SeasonTabs.js");
+        h.Open(Tag.Div); h.Class("season-row"u8); if (many) h.Class("many"u8);
         if (many) { h.Open(Tag.Span); h.Class("season-word"u8); h.Set(Attr.AriaHidden, "true"); h.T(labelKey); h.Close(Tag.Span); }
+        h.Open(Tag.Div); h.Class("season-track"u8);
+        h.Open(Tag.Nav); h.Class("season-tabs"u8); h.Class("swipe"u8); if (many) h.Class("many"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var x in items)
         {
             if (x.Done < 0 || x.Of < 0 || x.Done > x.Of) throw new ArgumentOutOfRangeException(nameof(items), "How far a season is seen is 0 to its episodes.");
@@ -337,6 +399,12 @@ public sealed class SeasonTabs(string labelKey, params SeasonTab[] items) : ICom
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);
         h.Close(Tag.Nav);
+        // for a mouse: a key at each end where more follows, shown by the script; the row swipes and follows the wheel all the same
+        MediaRow.WriteArrow(ref h, "media.row.previous", Ic.Left, "-1");
+        MediaRow.WriteArrow(ref h, "media.row.next", Ic.Right, "1");
+        h.Open(Tag.BSeasons); h.Close(Tag.BSeasons);
+        h.Close(Tag.Div);
+        h.Close(Tag.Div);
     }
 }
 

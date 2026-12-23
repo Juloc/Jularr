@@ -12,7 +12,7 @@ namespace Jularr.Web.Pages;
 internal static class TitleOverview
 {
     /// <summary>As many next episodes as the widest row shows; a narrower one leaves the rest out.</summary>
-    private const int NextCount = 5;
+    private const int NextCount = 7;
 
     public static IComponent[] Show(TitleBody t) => t.Draft["ueber"] switch { 'b' => Bands(t), 'c' => Lead(t), _ => Columns(t) };
 

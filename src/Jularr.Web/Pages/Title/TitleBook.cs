@@ -131,7 +131,7 @@ internal static class TitleBook
 
     /// <summary>The books of the series in one row (its arrows need its own heading), with the way to the tab that has them all.</summary>
     private static MediaRow? SeriesRow(TitleBody t) => t.SeriesTitles.Count < 2 ? null
-        : new MediaRow([.. t.SeriesTitles.Select(x => TitleShelf.Card(x, t.Texts, t.Profile, t.Href()))]) { Size = TitleShelf.Size, Title = t.Work.FranchiseName, AllHref = t.Href(TitleBody.Series) };
+        : new MediaRow([.. t.SeriesTitles.Select(x => TitleShelf.Card(x, t.Texts, t.Profile, t.Href()))]) { Size = t.Size, Title = t.Work.FranchiseName, AllHref = t.Href(TitleBody.Series) };
 
     public static IComponent[] Overview(TitleBody t) => t.Draft["buch"] switch { 'b' => WhereIAm(t), 'c' => Choose(t), _ => AllInOne(t) };
 

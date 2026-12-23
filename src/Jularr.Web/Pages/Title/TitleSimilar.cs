@@ -21,9 +21,6 @@ namespace Jularr.Web.Pages;
 /// <summary>The cards of titles on a title's or a person's page: exactly the library's (<see cref="MediaCards.Card(LibraryItemV1, TextSet, bool, string, LanguageFlag[], MediaHeart, bool?, int?, string)"/>), with its heart, its tag, the kind's icon, the person's own flags and the key on the cover.</summary>
 internal static class TitleShelf
 {
-    /// <summary>The size of the covers (the scale of the library's slider): seven to eight beside each other on a 1600 px screen, about thirteen on 2560.</summary>
-    public const int Size = 32;
-
     public static MediaCard Card(LibraryItemV1 x, TextSet texts, ReadProfileResultV1? profile, string back) =>
         MediaCards.Card(x, texts, true, MediaCards.DetailsHref(x.Id), MediaCards.Languages(x.AudioLanguages, x.SubtitleLanguages, profile?.FirstContentLanguage, profile?.SecondContentLanguage), FavoriteHearts.Of(x, back), back: back);
 
@@ -42,7 +39,7 @@ internal static class TitleShelf
 /// The titles like this one, right after the page (base's Deferred): what the title's catalog recommends, else the most popular stored titles of the same kind and first genre, filled up with the most popular of the kind when those are few. The recommended ones are read again from the stored titles,
 /// so every card says the same as in the library. A title with none of either says so.
 /// </summary>
-[Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 8, Trips = 30, Kb = 120)]
+[Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 8, Trips = 32, Kb = 120)]
 public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkRecommendationsV1 readRecommended, ReadDiscoverStoredV1 readStored, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog) : Part
 {
     public const string Route = "/title-similar/";
@@ -52,6 +49,7 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
     private ReadProfileResultV1? _profile;
     private TextSet _texts = TextSet.Empty;
     private string _back = "/";
+    private int _size;
 
     public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
 
@@ -63,6 +61,7 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
         if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("title_not_found", "No such title.")); return; }
         _back = TitlePage.AddressOf(id) + "?tab=" + TitleBody.Similar;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        _size = await MediaSizes.OfAsync(c);      // as the person set the covers on Discover
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var title = new WorkParametersV1(id);
@@ -93,5 +92,5 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
     }
 
     public override IComponent Define() => _titles.Count == 0 ? new EmptyState(Ic.Spark, "title.similar_none") { Compact = true }
-        : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { Wrap = true, Size = TitleShelf.Size, EagerFirst = 8 };
+        : new MediaRow([.. _titles.Select(x => TitleShelf.Card(x, _texts, _profile, _back))]) { Wrap = true, Size = _size, EagerFirst = 8 };
 }

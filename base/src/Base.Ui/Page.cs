@@ -538,6 +538,22 @@ public sealed class PageBody
         return this;
     }
 
+    /// <summary>The words of the phone's bar when they are not the page's title, see <see cref="HeadInPage"/>.</summary>
+    internal string? BarText { get; private set; }
+
+    /// <summary>The page's heading stands in its own body, the phone's bar says something all the same (<see cref="HeadInPage"/>).</summary>
+    internal bool OwnHeading { get; private set; }
+
+    /// <summary>
+    /// A page whose heading is a part of its body (the banner of a title): no page head is written, and the bar of a phone says <paramref name="barText"/> (where the person is, "Anime") with the way back of <see cref="Back"/> before it, in the place of
+    /// the app's name. A computer has no bar, so nothing of it shows there. Null: the page's own title.
+    /// </summary>
+    public PageBody HeadInPage(string? barText = null)
+    {
+        (NoHead, OwnHeading, BarText) = (true, true, barText);
+        return this;
+    }
+
     /// <summary>
     /// A page that shows no head but keeps its heading (decision 893): like <see cref="WithoutHead"/>, and the page's title (<see cref="Title"/> or <see cref="TitleOf"/>, set before or after) is written once as an unseen
     /// <c>h1</c> at the start of the page, for a screen reader and for a page without style (PAGE-01). A page that writes its own heading uses <see cref="WithoutHead"/>.

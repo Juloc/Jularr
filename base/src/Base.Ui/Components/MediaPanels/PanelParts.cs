@@ -56,7 +56,7 @@ public sealed class NextEpisodes(params EpisodeCard[] cards) : IComponent
         if (cards.Length == 0) return;
         h.Use("c/MediaPanels.css");
         if (Side) { h.Open(Tag.Div); h.Class("next-side"u8); new EpisodeGrid(cards) { Layout = EpisodeLayout.List }.Write(ref h); h.Close(Tag.Div); return; }
-        h.Open(Tag.Div); h.Class("next-episodes"u8); if (cards.Length < 4) h.Class(cards.Length == 1 ? "just-1"u8 : cards.Length == 2 ? "just-2"u8 : "just-3"u8);
+        h.Open(Tag.Div); h.Class("next-episodes"u8);
         new EpisodeGrid(cards).Write(ref h);
         h.Close(Tag.Div);
     }

@@ -81,7 +81,7 @@ internal static class TitleVolumes
             var open = t.OpenVolume is { } asked ? volumes.FirstOrDefault(x => x.Number == asked)?.Number : current?.Number;
             var view = new Capsule("title.view", new NavLink(t.Href(list: false), "title.view.tiles", !t.List, "grid"), new NavLink(t.Href(list: true), "title.view.list", t.List, Ic.List));
             var done = volumes.Count(x => x.IsCompleted);
-            parts.Add(new PanelPart("title.tab.volumes", new VolumeShelf([.. volumes.Select((x, at) => Volume(t, x, x.Number == open, x == current, at == 0))]) { List = t.List }) { Side = view, Note = MediaCards.Fill(t.Texts, "title.volumes_read", done, volumes.Length) });
+            parts.Add(new PanelPart("title.tab.volumes", new VolumeShelf([.. volumes.Select((x, at) => Volume(t, x, x.Number == open, x == current, at == 0))]) { List = t.List, Size = t.Size }) { Side = view, Note = MediaCards.Fill(t.Texts, "title.volumes_read", done, volumes.Length) });
         }
         if (loose.Length > 0) parts.Add(new PanelPart(volumes.Length > 0 ? "title.chapters_loose" : "title.tab.chapters", Rows(t, loose, null, null)) { Note = volumes.Length > 0 ? MediaCards.Plain(t.Texts, "title.chapters_loose_note") : null });
         return parts.Count == 0 ? [new EmptyState(Ic.Book, "title.no_units") { Compact = true }] : [.. parts];

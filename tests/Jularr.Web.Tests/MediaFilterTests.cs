@@ -94,7 +94,7 @@ public sealed class MediaFilterTests
         var (app, member) = await LibraryPageTests.StartAsync(db);
         await using var owner = app;
         await db.ExecAsync("""
-            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleaseYear") SELECT id, 1, 'More ' || id, 2001 FROM generate_series(901, 950) AS id;
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle", "ReleaseYear") SELECT id, 1, 'More ' || id, 2001 FROM generate_series(901, 960) AS id;
             INSERT INTO "WorkEditions" ("WorkId") SELECT "Id" FROM "Works" WHERE "Id" >= 901;
             INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") SELECT "WorkId", "WorkId", "Id" FROM "WorkEditions" WHERE "WorkId" >= 901;
             INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") SELECT "Id", "Id", "Id", 1 FROM "Works" WHERE "Id" >= 901;
@@ -108,5 +108,17 @@ public sealed class MediaFilterTests
         Assert.Contains("More ", rows);
         Assert.DoesNotContain("A Made-Up", rows);
         await app.StopAsync();
+    }
+
+    // the data holds a genre in the words of the catalog it came from: one entry finds both
+    [Fact]
+    public void AGenreInTwoLanguagesIsOneGenre()
+    {
+        Assert.Equal("Comedy", GenreWords.Canonical("Komödie"));
+        Assert.Equal(["Comedy", "Drama"], GenreWords.Order(Base.Ui.TextSet.Empty, ["Komödie", "Drama", "Comedy"]));
+        Assert.Contains("Komödie", GenreWords.Stored(["Comedy"]));
+        Assert.Contains("Comedy", GenreWords.Stored(["Komödie"]));
+        Assert.Equal(["Unknown Word"], GenreWords.Stored(["Unknown Word"]));
+        Assert.Equal(GenreWords.TextKey("Comedy"), GenreWords.TextKey("Komödie"));
     }
 }

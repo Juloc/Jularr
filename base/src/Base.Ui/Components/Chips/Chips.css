@@ -135,3 +135,4 @@ a.chip.ok:hover { background: color-mix(in oklab, var(--ok-soft) 88%, var(--on-o
 
 /* ---- the pair of the filter dialog (FilterSheet.Sections): with, without, off; "without" is red ---- */
 .chip-pair:has(.chip-not input:checked) > .chip:first-child { background: var(--danger-soft); color: var(--on-danger-soft); }
+b-filter[data-tri] .chip-pair > .chip-not { display: none; }

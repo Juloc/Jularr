@@ -146,6 +146,7 @@ own-entry
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
+page-of-a-long-list
 pager
 pager-that-loads-in-place
 part-that-arrives-later
@@ -165,6 +166,9 @@ qr-code-and-steps
 quiet-link
 raised-number-tiles-with-icon--tag-and-graph
 range-with-two-ends
+releases--a-day
+releases--a-month
+releases--a-week
 result-box
 result-card
 ring--meter-and-spark
@@ -225,6 +229,7 @@ time-rail
 time-zone-pick
 timeline
 title--back-link-and-big-head
+title-head
 title-panels
 title-tabs
 toast-with-undo
@@ -248,6 +253,7 @@ week-of-releases--programme
 week-of-releases--shelf
 week-square-year-grid
 weekday-chips
+which-medium-a-page-shows--on-a-phone
 widget-grid
 widget-tiles
 words-of-time

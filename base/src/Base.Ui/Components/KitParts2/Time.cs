@@ -321,11 +321,15 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
     /// <summary>The text key of the count in words for a screen reader (with <c>.one</c> and <c>.other</c>).</summary>
     public string DueKey { get; init; } = "strip.due";
 
+    /// <summary>How many things a day has stands under it as the number in a small tag, not as dots (the owner, 23 Dec: no dots in marks).</summary>
+    public bool Numbers { get; init; }
+
     /// <summary>How many dots a day with <paramref name="due"/> things shows: none, one, two or three.</summary>
     public static int Dots(int due) => Math.Clamp(due, 0, 3);
 
     public void Write(ref Html h)
     {
+        if (Numbers) h.Use("c/StripNumbers.css");
         h.Open(Tag.Nav); h.Class("wstrip"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var d in days)
         {
@@ -334,9 +338,18 @@ public sealed class WeekStrip(string labelKey, IReadOnlyList<StripDay> days) : I
             if (link) h.Set(Attr.Href, d.Href!);
             h.Open(Tag.Span); h.Class("ws-name"u8); h.T(WeekdayKeys[Math.Clamp(d.Head.Weekday, 1, 7)]); h.Close(Tag.Span);
             h.Open(Tag.B); h.Class("ws-num"u8); h.Number(d.Head.DayOfMonth); h.Close(Tag.B);
-            h.Open(Tag.Span); h.Class("ws-dots"u8); h.Set(Attr.AriaHidden, "true");
-            for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
-            h.Close(Tag.Span);
+            if (Numbers)
+            {
+                h.Open(Tag.Span); h.Class("ws-much"u8); h.Set(Attr.AriaHidden, "true");
+                if (d.Due > 0) { h.Open(Tag.Span); h.Class("ws-count"u8); h.Number(d.Due); h.Close(Tag.Span); }
+                h.Close(Tag.Span);
+            }
+            else
+            {
+                h.Open(Tag.Span); h.Class("ws-dots"u8); h.Set(Attr.AriaHidden, "true");
+                for (var i = 0; i < Dots(d.Due); i++) { h.Open(Tag.I); h.Close(Tag.I); }
+                h.Close(Tag.Span);
+            }
             if (d.Due > 0) { h.Open(Tag.Span); h.Class("sr-only"u8); h.Plural(DueKey, d.Due); h.Close(Tag.Span); }
             h.Close(link ? Tag.A : Tag.Div);
         }

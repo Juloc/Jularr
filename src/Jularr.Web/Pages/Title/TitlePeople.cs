@@ -37,7 +37,7 @@ internal static class TitlePeople
 }
 
 /// <summary>A person: their picture, their name and every title of theirs the profile may see, as the library's cards. Reached from the people of a title.</summary>
-[Page(Start + "{id}", Base.Service.Permissions.Session), Budget(Calls = 5, Trips = 16, Kb = 200)]
+[Page(Start + "{id}", Base.Service.Permissions.Session), Budget(Calls = 5, Trips = 18, Kb = 200)]
 public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, ReadPersonWorksV1 readWorks, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog) : Page
 {
     public const string Start = "/person/";
@@ -47,6 +47,7 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
     private ReadProfileResultV1? _profile;
     private TextSet _texts = TextSet.Empty;
     private string _back = MyLibraryPage.Path;
+    private int _size;
 
     /// <param name="from">The page the person comes from, for the way back; null: the library.</param>
     public static string AddressOf(long id, string? from = null) => Start + id.ToString(CultureInfo.InvariantCulture) + (from is null ? "" : "?from=" + Uri.EscapeDataString(from));
@@ -56,6 +57,7 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
         if (!TitlePage.TryId(c.Route("id"), out var id)) { c.Fail(Error.NotFound("person_not_found", "No such person.")); return; }
         _back = RequestChecks.LocalOrNull(c.Query("from")) ?? MyLibraryPage.Path;
         _texts = catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage);
+        _size = await MediaSizes.OfAsync(c);
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         try
@@ -76,6 +78,6 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
         page.WithoutHead();
         page.Add(new PersonHead(person.Name, MediaCards.Image(person.ImageUrl, 500), new Text(MediaCards.Fill(_texts, _works.Count == 1 ? "person.one_title" : "person.titles", _works.Count))) { Back = _back });
         page.Add(FavoriteHearts.Script);
-        page.Add(_works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. _works.Select(x => TitleShelf.Card(x, _texts, _profile, AddressOf(person.Id)))]) { Wrap = true, Size = TitleShelf.Size, EagerFirst = 8 });
+        page.Add(_works.Count == 0 ? new EmptyState(Ic.Film, "person.none") { Compact = true } : new MediaRow([.. _works.Select(x => TitleShelf.Card(x, _texts, _profile, AddressOf(person.Id)))]) { Wrap = true, Size = _size, EagerFirst = 8 });
     }
 }

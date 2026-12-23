@@ -27,34 +27,31 @@ public sealed class CalendarPageTests
         """;
 
     [Fact]
-    public void AViewStartsOnMondayTheFirstOrTheQuarterAndStepsByItself()
+    public void AViewStartsAtItsFirstDayAndStepsByItself()
     {
         var day = new DateOnly(2026, 12, 27);
         Assert.Equal(new DateOnly(2026, 12, 21), CalendarStep.First(CalendarView.Week, day));
-        Assert.Equal(new DateOnly(2026, 12, 28), CalendarStep.First(CalendarView.List, day.AddDays(1)));
+        Assert.Equal(day, CalendarStep.First(CalendarView.Day, day));
         Assert.Equal(new DateOnly(2026, 12, 1), CalendarStep.First(CalendarView.Month, day));
-        // the year's quarters are the seasons: 31 December is autumn, 1 January winter
-        Assert.Equal(new DateOnly(2026, 10, 1), CalendarStep.First(CalendarView.Season, new DateOnly(2026, 12, 31)));
-        Assert.Equal(new DateOnly(2027, 1, 1), CalendarStep.First(CalendarView.Season, new DateOnly(2027, 1, 1)));
-        Assert.Equal(new DateOnly(2027, 1, 1), CalendarStep.Move(CalendarView.Season, new DateOnly(2026, 10, 1), 1));
-        Assert.Equal(92, CalendarStep.Days(CalendarView.Season, new DateOnly(2026, 10, 1)));
+        Assert.Equal(day.AddDays(1), CalendarStep.Move(CalendarView.Day, day, 1));
         Assert.Equal(29, CalendarStep.Days(CalendarView.Month, new DateOnly(2028, 2, 1)));
+        // a day is read with the rest of its week
+        Assert.Equal(1, CalendarStep.Days(CalendarView.Day, day)); Assert.Equal(5, CalendarStep.Days(CalendarView.Day, new DateOnly(2026, 12, 23)));
     }
 
     [Fact]
-    public void TheAddressKeepsTheViewTheDayTheMediaAndTheList()
+    public void TheAddressKeepsTheViewTheFormTheDayAndTheListAndTheMediumIsItsPath()
     {
         var anime = LibraryKind.All.Single(k => k.Key == "anime");
-        var query = new CalendarQuery(CalendarView.Month, new DateOnly(2026, 12, 1), [], true);
-        Assert.Equal("/calendar?view=month&day=2026-12-01&list=all", query.Href);
-        Assert.Equal("/calendar?view=month&day=2026-12-01&kind=anime&list=all", query.Flip(anime).Href);
-        Assert.Equal(query.Href, query.Flip(anime).Flip(anime).Href);
-        Assert.Equal("/calendar", new CalendarQuery(CalendarView.Week, null, [], false).Href);
-        Assert.Equal("/calendar-stretch?view=list&side=before", new CalendarQuery(CalendarView.List, null, [], false).Part(before: true));
+        var query = new CalendarQuery(CalendarView.Month, new DateOnly(2026, 12, 1), null, true, true);
+        Assert.Equal("/calendar?view=month&form=list&list=all&day=2026-12-01", query.Href);
+        Assert.Equal("/calendar/anime?view=month&form=list&list=all&day=2026-12-01", (query with { Kind = anime }).Href);
+        Assert.Equal("/calendar/anime?view=day&form=list&list=all&day=2026-12-24", (query with { Kind = anime }).DayHref(new DateOnly(2026, 12, 24)));
+        Assert.Equal("/calendar-stretch?view=week&form=tiles&list=mine&kind=anime&side=before", new CalendarQuery(CalendarView.Week, null, anime, false, false).Part(before: true));
     }
 
     [Fact]
-    public async Task TheFourViewsShowThePersonsReleasesAndTheirTimes()
+    public async Task DayWeekAndMonthShowThePersonsReleasesInEveryLookAndForm()
     {
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
@@ -70,62 +67,43 @@ public sealed class CalendarPageTests
             return body;
         }
 
-        // the week: seven days, the film without a time in the all-day line, the episode in its hour of the person's zone, one place for every key
-        var week = await Page("/calendar");
-        Assert.Equal(7, Regex.Count(week, "<section class=\"rw-day"));
-        Assert.Contains("21.–27. Dezember 2026", week);
-        var at = Regex.Match(week, "<span class=\"rl-at\">(\\d\\d):30</span>");
-        Assert.True(at.Success);
-        Assert.Contains("rh-" + int.Parse(at.Groups[1].Value) + " on", week);
-        Assert.Matches("class=\"rw-all\">(?:(?!</section>).)*Example Film", week);
-        Assert.Contains("href=\"/title/7001\"", week);
-        Assert.Contains("src=\"/api/v1/covers/", week);
-        Assert.DoesNotContain("images.example.com/film.jpg\"", week);
-        Assert.Contains("action=\"/title/7002/request\"", week);
-        Assert.Contains("media-state soon", week); Assert.Contains("media-state gone", week);        // the episode comes, the film is out and not here
-        Assert.Contains("rl-plate cat-1", week); Assert.Contains("rl-plate cat-3", week);            // a film and an anime, each in the colour of its medium
-        Assert.Matches("popovertarget=\"(w-c-[0-9-]+)\".*<div class=\"rl-window\" id=\"\\1\" popover=\"auto\"", week);
-        Assert.DoesNotContain("Not On The List", week);
-        Assert.Contains("data-before=\"/calendar-stretch?day=2026-12-21&amp;side=before\"", week);
-        Assert.Contains("Not On The List", await Page("/calendar?list=all"));
-        // the media narrow it, several at once
-        var films = await Page("/calendar?kind=filme");
-        Assert.Contains("Example Film", films); Assert.DoesNotContain("Example Anime", films);
-        Assert.Contains("Example Anime", await Page("/calendar?kind=filme,anime"));
+        // every look has every view in both forms, with the person's own titles only
+        foreach (var look in "abc")
+            foreach (var form in new[] { "tiles", "list" })
+            {
+                var week = await Page($"/calendar?view=week&form={form}&d_cal={look}");
+                Assert.Equal(7, Regex.Count(week, "<section class=\"rb-day")); Assert.Contains("rb-day today\" id=\"d-2026-12-23\"", week);
+                // the person of the test has told no zone, so a time is the installation's: UTC
+                Assert.Contains("Example Film", week); Assert.Contains("Example Anime", week); Assert.Contains("S1 · F5", week); Assert.Contains("16:30", week); Assert.DoesNotContain("Not On The List", week);
+                Assert.Contains("data-axis=\"x\"", week); Assert.Contains("21.–27. Dezember 2026", week);
+                Assert.Contains("href=\"/calendar?view=day&amp;form=" + form + "&amp;list=mine&amp;day=2026-12-25\"", week);     // the head of a day leads to that day
+                var month = await Page($"/calendar?view=month&form={form}&d_cal={look}");
+                Assert.Equal(2, Regex.Count(month, "class=\"rb-cover\"")); Assert.Contains("Dezember 2026", month);
+                var day = await Page($"/calendar?view=day&form={form}&d_cal={look}");
+                Assert.Equal(5, Regex.Count(day, "rb-stretch rb-one")); Assert.Contains("Mittwoch, 23. Dezember 2026", day); Assert.Contains("class=\"wstrip\"", day); Assert.Contains("Example Film", day);
+            }
+
+        // what is not the person's own comes with "all", and with it the hearts; the medium is the place
+        var all = await Page("/calendar?view=week&form=tiles&list=all&d_cal=c");
+        Assert.Contains("Not On The List", all); Assert.Contains("media-heart", all); Assert.DoesNotContain("media-heart", await Page("/calendar?list=mine&view=week&form=tiles&d_cal=c"));
+        var films = await Page("/calendar/filme?view=week");
+        Assert.Contains("Example Film", films); Assert.DoesNotContain("Example Anime", films); Assert.Contains("Kalender · Filme", films);
+        Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/calendar/nonsense", member)).Status);
 
         // the part beside it is the next week alone and names only the one behind it
-        var next = await Page("/calendar-stretch?day=2026-12-21&side=after");
+        var next = await Page("/calendar-stretch?view=week&day=2026-12-21&side=after");
         Assert.Contains("data-key=\"2026-12-28\"", next); Assert.Contains("S1 · F6", next);
-        Assert.Contains("data-after=\"/calendar-stretch?day=2026-12-28&amp;side=after\"", next); Assert.DoesNotContain("data-before", next);
+        Assert.Contains("side=after\"", next); Assert.DoesNotContain("data-before", next);
+        // before a day come the days of its week the page left out, without the strip that is there already; then whole weeks with theirs
+        var monday = await Page("/calendar-stretch?view=day&day=2026-12-23&side=before");
+        Assert.Equal(2, Regex.Count(monday, "rb-stretch rb-one")); Assert.DoesNotContain("wstrip", monday); Assert.Contains("day=2026-12-21&amp;side=before", monday);
+        var earlier = await Page("/calendar-stretch?view=day&day=2026-12-21&side=before");
+        Assert.Equal(7, Regex.Count(earlier, "rb-stretch rb-one")); Assert.Contains("wstrip", earlier); Assert.DoesNotContain("ws-day on", earlier);
         // and the calendar ends two years away
-        Assert.DoesNotContain("data-after", await Page("/calendar-stretch?day=2028-12-11&side=after"));
-
-        // the two other drafts of the week: trays with the library's cards, and a programme that runs down; each keeps itself in every address
-        var shelf = await Page("/calendar?look=b");
-        Assert.Equal(7, Regex.Count(shelf, "<section class=\"shelf-day")); Assert.Contains("class=\"shelf-time\"", shelf); Assert.Contains("data-axis=\"x\"", shelf);
-        Assert.Contains("data-before=\"/calendar-stretch?look=b&amp;day=2026-12-21&amp;side=before\"", shelf);
-        var program = await Page("/calendar?look=c");
-        Assert.Equal(7, Regex.Count(program, "<section class=\"prog-day")); Assert.Equal(2, Regex.Count(program, "<section class=\"rl-tile")); Assert.Contains("data-axis=\"y\"", program);
-        Assert.Contains("href=\"/calendar?look=c&amp;view=month\"", program);
-
-        var month = await Page("/calendar?view=month");
-        Assert.Contains("Dezember 2026", month); Assert.Equal(2, Regex.Count(month, "class=\"mg-chip cat-"));
-        Assert.Equal(2, Regex.Count(await Page("/calendar?look=b&view=month"), "class=\"mg-cover\""));
-        Assert.Contains("href=\"/calendar/day?view=month&amp;day=2026-12-23\" data-dialog", month);
-        var day = await Page("/calendar/day?view=month&day=2026-12-23");
-        Assert.Contains("Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.DoesNotContain("Example Anime", day);
-
-        var list = await Page("/calendar?view=list");
-        Assert.Equal(2, Regex.Count(list, "class=\"srow\""));
-        Assert.Contains("Example Film", list); Assert.Contains("Example Anime", list);
-
-        // the season: a title once, under the weekday of its next episode; a film is not a series
-        var season = await Page("/calendar?view=season");
-        Assert.Contains("Herbst 2026", season); Assert.Contains("Freitag", season); Assert.Equal(1, Regex.Count(season, "id=\"t-7002\"")); Assert.DoesNotContain("Example Film", season);
-        Assert.Contains("In dieser Saison läuft nichts", await Page("/calendar?view=season&day=2027-04-01"));
+        Assert.DoesNotContain("data-after", await Page("/calendar-stretch?view=week&day=2028-12-18&side=after"));
 
         // nonsense is today's week, and a day beyond the calendar is not found
-        Assert.Contains("21.–27. Dezember 2026", await Page("/calendar?view=nonsense&day=nonsense&kind=nonsense"));
+        Assert.Contains("21.–27. Dezember 2026", await Page("/calendar?view=nonsense&day=nonsense&form=nonsense"));
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/calendar?day=2090-01-01", member)).Status);
 
         // a person nobody maps to a Jularr account gets the no-account answer and no calendar
@@ -133,7 +111,7 @@ public sealed class CalendarPageTests
         var token = await app.Services.GetRequiredService<SessionStore>().CreateAsync(stranger.Id, "192.0.2.7", "test");
         var (refused, body) = await DownloadsPageTests.GetAsync(app, "/calendar", token);
         Assert.NotEqual(HttpStatusCode.OK, refused);
-        Assert.DoesNotContain("rw-day", body);
+        Assert.DoesNotContain("rb-day", body);
         await app.StopAsync();
     }
 }

@@ -144,12 +144,29 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaListBar.TopBarSearch = true makes the shell's search icon in the top bar open the bar's search (the key in the buttons' row is gone, so Filter and View show their words), and Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
+    [Example("Media", "Phone top bar switch", "A small dropdown for the phone's top bar: a page puts it into the bar's slot (PageBody.TopBarSlot(new MediaSwitch(...))) and the bar reads \"icon, All v\"; the menu opens below it with the media as links (the current one ticked). It is drawn on a phone only (class slot-phone), and a page whose slot holds only this has no empty first row on a computer. Opt-in with the rest of the phone frame: MediaPlace says more (the page and its medium) and is what a page with media uses; Place.PhoneBar = true on the places an app wants in the phone's bottom bar adds a last key \"More\" that opens the whole menu as a sheet. An app that sets none of them has the frame as before.", typeof(MediaSwitch))]
     private static IComponent MediaSwitchExample()
     {
         // show
         return new MediaSwitch("All",
             MenuItem.Link(null, "/base/catalog", current: true, text: "All"), MenuItem.Link(null, "/base/catalog", text: "Films"), MenuItem.Link(null, "/base/catalog", text: "Series"), MenuItem.Link(null, "/base/catalog", text: "Anime"));
+        // end
+    }
+
+    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once.", typeof(MediaPlace), typeof(MediaChoice))]
+    private static IComponent MediaPlaceExample()
+    {
+        // show
+        return new MediaPlace("catalog.title", new MediaChoice("catalog.media.tab.for_you", "/base/catalog", Ic.Grid), new MediaChoice("catalog.media.tab.trending", "/base/catalog", Ic.Film, true), new MediaChoice("catalog.media.tab.top", "/base/catalog", Ic.Tv)).Choices;
+        // end
+    }
+
+    [Example("Media", "Page of a long list", "ListPages: a list goes on by itself, and \"Page 2 of 4\" (an action of the page: in the pill of a computer, in the dots of a phone) opens this sheet to go to another place of it: the range shown, one bar with the arrows and the number to type, and how many entries a page has. Links and a GET form, no script.", typeof(ListPages))]
+    private static IComponent ListPagesExample()
+    {
+        // show
+        var pages = new ListPages(2, 50, 183, (page, size) => "/base/catalog?page=" + page + "&size=" + size) { Path = "/base/catalog" };
+        return new El(Tag.Div, pages.Action, pages).Class("stack");
         // end
     }
 
@@ -190,6 +207,22 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Title head", "The head of a title's own page, three looks of one markup (MediaHero.Look): Wide (the picture is the head, the words at the left, the poster raised at the right), Cover (a low strip, a large poster over its lower edge, the keys on the page) and Panel (the picture clean on its own plate, the facts beside it in the colours of the title). The way back is a round key that takes no height, the heart stands at the top right, there is one strong key; the key that asks stays after the click and says so (Ask), a small sign says that another place is in step (Sync).", typeof(MediaHero))]
+    private static IComponent TitleHeadExample()
+    {
+        // show
+        MediaHero Head(MediaHeroLook look, bool asked) => new("The Long Harbour", "A ferry line, one winter and the people who keep it running. The captain counts the days to spring, the cook counts the passengers, and the boy at the rail counts the lights of the coast.")
+        {
+            Look = look, Image = "/icon.svg", Poster = "/icon.svg", Back = "/base/catalog", Heart = new MediaHeart("/base/catalog", false),
+            Tags = [new MediaTag("Anime"), new MediaTag("2026"), new MediaTag("7.9", Lead: "AniList", IconName: Ic.Star)], Availability = MediaAvailability.Partial, AvailabilityCount = (16, 24),
+            Sync = new MediaSync(true, "In step with AniList", "Last compared: today 17:37", "/base/catalog"),
+            Progress = new MediaHeroProgress("4 of 24 episodes seen", "Next: S1 E5 \"Thaw\"", 17), Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" },
+            Ask = new MediaAsk("catalog.media.details", "catalog.media.preview", asked) { Post = new MediaPost("/base/catalog") }, MenuItems = MediaMenu(),
+        };
+        return new El(Tag.Div, Head(MediaHeroLook.Wide, false), Head(MediaHeroLook.Cover, true), Head(MediaHeroLook.Panel, false)).Class("stack");
+        // end
+    }
+
     [Example("Media", "Title tabs", "The body of a details page: TabPanel, tabs that are joined to what they show (the chosen tab is the notch of ONE set-in tray, the others are words beside it; links, so the choice lives in the address; with a Name the panel changes in place), under it SeasonTabs, a plate for each season with how far the person is: the sign and \"Seen\", \"3 / 12\" with a thin bar, \"New\"; more than eight become small numbered plates. Then the slim rows of an album or of chapters (EpisodeLayout.Rows, two columns where there is room) with the menu each row and tile may have (MenuItems). Facts with Cells is one calm block of small names over their values, MediaCredits the people of a work.", typeof(TabPanel), typeof(SeasonTabs), typeof(SeasonTab), typeof(MediaCredits), typeof(MediaCredit))]
     private static IComponent TitleTabsExample()
     {
@@ -207,7 +240,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (portraits, or large faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TakePicker (choose at the left, see at the right).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(TakePicker), typeof(TakeChoice), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(LeadEpisode))]
+    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (portraits, or large faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TakePicker (choose at the left, see at the right), TrackList (the tracks of an album as slim rows).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(TakePicker), typeof(TakeChoice), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(LeadEpisode), typeof(TrackList), typeof(Track))]
     private static IComponent TitlePanelsExample()
     {
         // show
@@ -219,7 +252,8 @@ internal static partial class CatalogueExamples
             new PanelPart("catalog.title", new TakeGrid(
                 new TakeCard("E-book") { Sub = new Text("English"), Lines = [(Ic.List, new Text("24 chapters"))], Availability = MediaAvailability.Have, Progress = 32, ProgressText = "32 % read", Current = true, Key = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book } },
                 new TakeCard("Audiobook") { KindIcon = Ic.Headphones, Sub = new Text("English"), Lines = [(Ic.Clock, new Text("9 h 25 min"))], Availability = MediaAvailability.Have, Key = new LinkButton("/base/catalog", "catalog.media.play", ButtonKind.Neutral) { IconName = Ic.Headphones } })) { MoreHref = "/base/catalog" },
-            new PanelCols([people], [facts]));
+            new PanelCols([people], [facts]),
+            new PanelPart("catalog.media.details", new TrackList(new Track("1", "Low Tide", "/base/catalog", "2:41"), new Track("2", "Night Ferry", "/base/catalog", "3:15") { Current = true }, new Track("3", "Beacon", null, null) { Note = "not available" })));
         // end
     }
 
@@ -238,7 +272,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Own entry", "What a person says of a title and how an account elsewhere agrees: SyncLine (in step, on its way, needs the person), SyncTable (two places line by line), OwnTiles with OwnTile, OwnValue and PressRow (a choice where a press counts at once), FormStepper (a number with its two keys), InviteCard (one invitation while something is not connected).", typeof(SyncLine), typeof(SyncTable), typeof(SyncRow), typeof(OwnTiles), typeof(OwnTile), typeof(OwnValue), typeof(PressRow), typeof(FormStepper), typeof(InviteCard))]
+    [Example("Media", "Own entry", "What a person says of a title and how an account elsewhere agrees: SyncLine (in step, on its way, needs the person), SyncTable (two places line by line), OwnTiles with OwnTile, OwnValue and PressRow (a choice where a press counts at once), FormStepper (a number with its two keys), FormPick (the same choice as a field that is saved with a key), InviteCard (one invitation while something is not connected).", typeof(SyncLine), typeof(SyncTable), typeof(SyncRow), typeof(OwnTiles), typeof(OwnTile), typeof(OwnValue), typeof(PressRow), typeof(FormStepper), typeof(FormPick), typeof(InviteCard))]
     private static IComponent OwnEntryExample()
     {
         // show
@@ -248,6 +282,7 @@ internal static partial class CatalogueExamples
                 new OwnTile(Ic.Check, "catalog.title", new OwnValue("14", "of 25", (14, 25)), new Form("/base/catalog", new FormStepper("n", "catalog.title", FormState.Empty, 0, 25, 14) { After = "of 25" })),
                 new OwnTile(Ic.Star, "catalog.media.details", new OwnValue("8", "of 10"), new Form("/base/catalog", new PressRow("score", "catalog.title", "8", [("7", "7"), ("8", "8"), ("9", "9")]) { Narrow = true }))),
             new SyncTable("Here", "There", new SyncRow("catalog.title", "15 of 25", "14 of 25", false), new SyncRow("catalog.media.details", "Watching", "Watching", true)),
+            new Form("/base/catalog", new FormPick("status", "catalog.title", FormState.Empty, [("now", "Watching"), ("later", "Planned"), ("done", "Done")], "now")),
             new InviteCard(Ic.Link, "catalog.title", "catalog.media.details", new LinkButton("/base/catalog", "catalog.media.play", true))).Class("stack");
         // end
     }

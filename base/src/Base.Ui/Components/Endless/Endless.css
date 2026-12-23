@@ -26,3 +26,6 @@
   .endless-strips { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-bottom: var(--s2); }
   .endless-strip { flex: 0 0 100%; scroll-snap-align: start; }
 }
+.endless.wheeling > .endless-view { scroll-snap-type: none; }     /* Endless.js moves it to a day itself */
+.endless.phone-x > .endless-strips { position: relative; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-bottom: var(--s2); }
+.endless.phone-x > .endless-strips > .endless-strip { flex: 0 0 100%; scroll-snap-align: start; }

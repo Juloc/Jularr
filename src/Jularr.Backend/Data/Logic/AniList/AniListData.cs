@@ -450,6 +450,9 @@ namespace Jularr.Backend.Data.Logic.AniList
         [DataField(typeof(AniListFields), nameof(AniListFields.ListEntryId))]
         public long ListEntryId { get; }
 
+        [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
+        public DateTime? SyncedAt { get; }
+
         [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
         public int MediaId { get; }
 
@@ -486,9 +489,6 @@ namespace Jularr.Backend.Data.Logic.AniList
 
         [DataField(typeof(AniListFields), nameof(AniListFields.Count))]
         public int Score { get; }
-
-        [DataField(typeof(AniListFields), nameof(AniListFields.Moment))]
-        public DateTime? SyncedAt { get; }
     }
 
     internal sealed class AniListStatusData : BaseData

@@ -40,17 +40,20 @@ public sealed class VolumeShelf(params Volume[] volumes) : IComponent
 
     public bool List { get; init; }
 
+    /// <summary>The size of the covers from 0 to 100, the person's own (<see cref="MediaRow.Size"/>): a volume is as large as a title in a grid. Not used by <see cref="List"/>; null for the usual size.</summary>
+    public int? Size { get; init; }
+
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h); h.Use("c/Episodes.css"); h.Use("c/MediaPanels.css");
         h.Open(Tag.Div); h.Class("volume-wrap"u8);
-        h.Open(Tag.Ul); h.Class("volume-shelf"u8); h.Class(List ? "rows"u8 : "covers"u8);
+        h.Open(Tag.Ul); h.Class("volume-shelf"u8); h.Class(List ? "rows"u8 : "covers"u8); if (!List && Size is { } size) { MediaView.CheckSize(size, nameof(Size)); h.Class("sized"u8); PercentClass.Write(ref h, size); }
         foreach (var v in volumes)
         {
             if (v.Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(volumes), "A progress is a whole percent from 0 to 100.");
             h.Open(Tag.Li); h.Class("volume"u8); if (v.Open) h.Class("open"u8); if (v.State == EpisodeState.Seen) h.Class("seen"u8); if (v.State == EpisodeState.Missing) h.Class("missing"u8);
             h.Open(Tag.A); h.Class("volume-key"u8); h.Set(Attr.Href, v.Href); h.Flag(PanelStay.Mark); if (v.Id is not null) { MediaCard.CheckId(v.Id, nameof(v.Id)); h.Set(Attr.Id, v.Id); } h.Set(Expanded, v.Open ? "true" : "false");
-            TakePicture.Write(ref h, v.Image, v.Sources, v.KindIcon, false, disc: false);
+            TakePicture.Write(ref h, v.Image, v.Sources, v.KindIcon, false, disc: false, room: List ? "44px" : MediaPicture.CardRoom(Size, true));
             if (v.State == EpisodeState.Seen) SeenSign.Write(ref h, EpisodeWord.Read, List ? "small" : "volume-sign");
             h.Open(Tag.Span); h.Class("volume-words"u8);
             h.Open(Tag.Strong); h.Text(v.Name); h.Close(Tag.Strong);
