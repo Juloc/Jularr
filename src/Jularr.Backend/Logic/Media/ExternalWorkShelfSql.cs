@@ -18,6 +18,8 @@ namespace Jularr.Backend.Logic.Media
             Of("Feed", shelf => shelf.Feed),
             Of("Sort", shelf => shelf.Sort),
             Of("Genres", shelf => shelf.Genres),
+            Of("ExcludedGenres", shelf => shelf.ExcludedGenres),
+            Of("MinimumRating", shelf => shelf.MinimumRating),
             Of("Tags", shelf => shelf.Tags),
             Of("Formats", shelf => shelf.Formats),
             Of("Statuses", shelf => shelf.Statuses),
@@ -69,6 +71,7 @@ namespace Jularr.Backend.Logic.Media
             type == typeof(int) ? "integer"
             : type == typeof(short) ? "smallint"
             : type == typeof(bool) ? "boolean"
+            : type == typeof(decimal) ? "numeric"
             : type == typeof(string) ? "text"
             : type == typeof(int[]) ? "integer[]"
             : type == typeof(short[]) ? "smallint[]"
