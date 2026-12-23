@@ -146,7 +146,7 @@
 
 /* beside a cover the words stand in its middle: the facts end there, the state begins there */
 @container media-items (max-width: 639px) {
-  .rb:is(.down, .rb-a, .rb-week).rb-rows .media-item { grid-template-rows: 1fr 1fr; }
+  .rb:is(.down, .rb-a, .rb-week).rb-rows .media-item { grid-template-rows: auto auto; }
   .rb-rows .media-item > .media-item-main { align-self: end; }
   .rb-rows .media-item > .media-item-side:not(:has(.media-state:not(.soon), .media-item-langs)) { display: none; }
   .rb-rows .media-item:not(:has(> .media-item-side :is(.media-state:not(.soon), .media-item-langs))) > .media-item-main { grid-row: 1 / -1; align-self: center; }
@@ -186,12 +186,15 @@
   @container rb (min-width: 1960px) { .rb-week.rb-b.rb-rows .media-item { --item-cover: 47px; --key: 38px; height: 80px; padding: 5px 12px 5px 6px; gap: 14px; } .rb-week.rb-b.rb-rows .media-item-title { font-size: 16px; } }
 
   /* c: a line for each day, its releases beside each other: the week as a timetable */
-  .rb-week.rb-c.rb-rows .rb-stretch { display: grid; grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: auto; grid-auto-flow: row; gap: 7px; align-items: stretch; width: 100cqw; height: 100%; }
-  .rb-week.rb-c.rb-rows .rb-day { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: center; gap: 10px; padding: 0 10px 0 8px; border-radius: var(--r-l); }
+  .rb-week.rb-c.rb-rows .rb-stretch { --line: calc((100cqh - 42px) / 7);     /* the covers are as high as a line lets them */ display: grid; grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: auto; grid-auto-flow: row; gap: 7px; align-items: stretch; width: 100cqw; height: 100%; }
+  .rb-week.rb-c.rb-rows .rb-day { justify-self: start; display: grid; grid-template-columns: 74px auto; align-items: center; gap: 10px; padding: 0 10px 0 8px; border-radius: var(--r-l); }
   .rb-week.rb-c.rb-rows .rb-to { flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: auto; margin: 0; padding: 8px 0; border-radius: var(--r-m); }
   .rb-week.rb-c.rb-rows .rb-none { padding: 0; text-align: start; }
-  .rb-week.rb-c.rb-rows .rb-cells { --per: 3; display: grid; grid-template-columns: repeat(var(--per), minmax(0, 1fr)) 62px; align-items: center; gap: 8px; }
-  .rb-week.rb-c.rb-rows .media-item { --item-cover: 42px; --key: 32px; }
+  .rb-week.rb-c.rb-rows .rb-cells { --per: 3; display: flex; align-items: center; gap: 8px; }
+  .rb-week.rb-c.rb-rows .rb-cells > .rb-cell { flex: 0 0 calc((100cqw - 178px) / var(--per) - 8px); }
+  .rb-week.rb-c.rb-rows .rb-cells > .rb-more { flex: 0 0 70px; }
+  .rb-week.rb-c.rb-rows .media-item { --item-cover: clamp(34px, calc((var(--line) - 26px) * 169 / 249), 110px); --key: 32px; }
+  @container rb (min-width: 1960px) { .rb-week.rb-c.rb-rows .media-item { --key: 38px; } .rb-week.rb-c.rb-rows .media-item-title { font-size: 16px; -webkit-line-clamp: 3; } }
   .rb-week.rb-c.rb-rows .media-item-main { gap: 2px; }
   .rb-week.rb-c.rb-rows .media-item-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.22; }
   .rb-week.rb-c.rb-rows .rb-more { height: 40px; margin: 0; text-align: center; }
