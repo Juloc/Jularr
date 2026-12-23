@@ -150,10 +150,11 @@ struct StartView: View {
             switch row.style {
             case .wide:
                 ForEach(row.cards) {
-                    TitleCard(title: $0, format: .wide, width: wide ? 280 : 236, inContinueWatching: true)
+                    TitleCard(title: $0, place: row.place, format: .wide, width: wide ? 280 : 236,
+                              inContinueWatching: true)
                 }
             case .poster:
-                ForEach(row.cards) { TitleCard(title: $0, width: posterWidth) }
+                ForEach(row.cards) { TitleCard(title: $0, place: row.place, width: posterWidth) }
             case .ranked:
                 ForEach(Array(row.cards.enumerated()), id: \.element.id) { index, title in
                     HStack(alignment: .top, spacing: 0) {
@@ -162,7 +163,7 @@ struct StartView: View {
                             .foregroundStyle(.tertiary)
                             .frame(height: wide ? 225 : 183, alignment: .bottom)
                             .accessibilityHidden(true)
-                        TitleCard(title: title, width: posterWidth)
+                        TitleCard(title: title, place: row.place, width: posterWidth)
                     }
                 }
             }

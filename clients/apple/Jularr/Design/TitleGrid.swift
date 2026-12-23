@@ -3,12 +3,13 @@ import SwiftUI
 /// Covers in as many columns as fit; the one grid of library, watchlist and search.
 struct TitleGrid: View {
     let titles: [Title]
+    let place: CoverPlace
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         LazyVGrid(columns: Self.columns(sizeClass), alignment: .leading, spacing: 18) {
-            ForEach(titles) { TitleCard(title: model.shown($0), width: nil) }
+            ForEach(titles) { TitleCard(title: model.shown($0), place: place, width: nil) }
         }
         .padding(.horizontal, 20)
     }
@@ -58,6 +59,7 @@ struct TitleListPage<Header: View, Empty: View>: View {
     let list: TitleList
     let titles: [Title]
     let unreachable: String
+    let place: CoverPlace
     @ViewBuilder var header: Header
     @ViewBuilder var empty: Empty
     @Environment(AppModel.self) private var model
@@ -82,7 +84,7 @@ struct TitleListPage<Header: View, Empty: View>: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                     }
-                    TitleGrid(titles: titles)
+                    TitleGrid(titles: titles, place: place)
                     if list.hasMore {
                         GridEnd(failed: list.moreFailed, turn: list.turn) { await list.loadMore() }
                     }

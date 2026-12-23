@@ -72,6 +72,17 @@ struct StartRow: Identifiable, Equatable, Sendable {
     var title: RowTitle
     var style = Style.poster
     var cards: [Title]
+
+    var place: CoverPlace {
+        switch id {
+        case "continue": .continueWatching
+        case "requested": .requested
+        case "top-ten": .topTen
+        // Recently added and the library's films and series.
+        case "recent", "series", "movies": .library
+        default: .discover
+        }
+    }
 }
 
 /// The same rows as the TV app, from whatever is known.

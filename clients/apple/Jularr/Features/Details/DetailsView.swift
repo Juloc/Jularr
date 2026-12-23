@@ -156,7 +156,7 @@ struct DetailsView: View {
         if let related = data?.related, !related.isEmpty {
             Shelf(heading: Texts.related) {
                 ForEach(related.map(shownRelated)) {
-                    TitleCard(title: $0, width: wide ? 150 : 122)
+                    TitleCard(title: $0, place: .related, width: wide ? 150 : 122)
                 }
             }
             .task(id: related.map(\.id)) { model.learn(about: related) }

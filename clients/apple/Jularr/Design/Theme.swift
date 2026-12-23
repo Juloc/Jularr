@@ -11,6 +11,11 @@ enum Theme {
     static let cardShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
     static let episodeShape = RoundedRectangle(cornerRadius: 16, style: .continuous)
     static let rowShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    /// The tags on covers, the same in light and dark.
+    static let availableFill = Color(red: 0.290, green: 0.871, blue: 0.502)
+    static let availableInk = Color(red: 0.020, green: 0.180, blue: 0.086)
+    static let partialFill = Color(red: 0.984, green: 0.749, blue: 0.361)
+    static let partialInk = Color(red: 0.231, green: 0.114, blue: 0.016)
 }
 
 enum Flags {

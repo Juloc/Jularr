@@ -64,7 +64,7 @@ struct SearchView: View {
         }
         if !popular.isEmpty {
             heading(Texts.popular)
-            TitleGrid(titles: popular)
+            TitleGrid(titles: popular, place: .topTen)
         }
         if recents.isEmpty && popular.isEmpty {
             EmptyPage(text: Texts.searchPrompt, image: "magnifyingglass")
@@ -102,11 +102,11 @@ struct SearchView: View {
         }
         if !found.here.isEmpty {
             heading(Texts.inLibrary)
-            TitleGrid(titles: found.here)
+            TitleGrid(titles: found.here, place: .search)
         }
         if !found.missing.isEmpty {
             heading(Texts.notYetThere)
-            TitleGrid(titles: found.missing)
+            TitleGrid(titles: found.missing, place: .search)
         }
         if found.next != nil {
             GridEnd(failed: model.search.moreFailed, turn: model.search.turn) { await model.search.loadMore() }

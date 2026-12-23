@@ -224,6 +224,22 @@ enum Texts {
     static func removeFilter(_ name: String) -> String { text("Filter „{0}“ entfernen", "Remove filter “{0}”", name) }
 
     static var watchlistHere: String { text("Verfügbar", "Available", key: "tv.favorites_available") }
+    static func tag(_ tag: CoverTag) -> String {
+        switch tag {
+        case .available: watchlistHere
+        case .episodes(let here, let total): "\(here) / \(total)"
+        }
+    }
+
+    /// The tag as VoiceOver says it with the cover.
+    static func spokenTag(_ tag: CoverTag) -> String {
+        switch tag {
+        case .available: watchlistHere
+        case .episodes(let here, let total):
+            text("{0} von {1} Folgen verfügbar", "{0} of {1} episodes available", "\(here)", "\(total)")
+        }
+    }
+
     static var watchlistMissing: String { text("Fehlt", "Missing", key: "tv.favorites_missing") }
     static var watchlistEmpty: String { text("Du hast noch keine Favoriten.", "You have no favorites yet.", key: "media.favorites.empty") }
     static var viewEmpty: String { text("Keine passenden Titel.", "No matching titles.", key: "tv.favorites_filter_empty") }

@@ -5,6 +5,7 @@ struct TitleCard: View {
     enum Format { case poster, wide }
 
     let title: Title
+    let place: CoverPlace
     var format = Format.poster
     /// Nil fills the column of a grid.
     var width: CGFloat? = 122
@@ -12,10 +13,11 @@ struct TitleCard: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let marks = CoverMarks.marks(for: model.counted(title), at: place)
         VStack(alignment: .leading, spacing: 6) {
-            Button { model.tap(.cover, on: title) } label: { cover }
+            Button { model.tap(.cover, on: title) } label: { cover(marks) }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(title.name), \(title.state == .available ? Texts.play : Texts.details)")
+                .accessibilityLabel(coverLabel(marks.tag))
                 .accessibilityIdentifier("cover-\(title.id)")
                 .contextMenu { TitleMenu(title: title, inContinueWatching: inContinueWatching) }
             Button { model.tap(.text, on: title) } label: { caption }
@@ -27,7 +29,13 @@ struct TitleCard: View {
         .frame(width: width)
     }
 
-    private var cover: some View {
+    private func coverLabel(_ tag: CoverTag?) -> String {
+        let action = title.state == .available ? Texts.play : Texts.details
+        let parts = [title.name, action, tag.map(Texts.spokenTag)]
+        return parts.compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func cover(_ marks: CoverMarks) -> some View {
         RemoteImage(url: format == .wide ? title.backdropURL ?? title.guessedBackdropURL ?? title.posterURL : title.posterURL,
                     fallback: format == .wide ? title.posterURL : nil)
             .aspectRatio(format == .wide ? 16 / 9 : 2 / 3, contentMode: .fit)
@@ -44,6 +52,9 @@ struct TitleCard: View {
                 }
             }
             .overlay { CardStateBadge(state: title.state) }
+            .overlay {
+                if let tag = marks.tag { CoverTagLabel(tag: tag, besideHeart: marks.heart) }
+            }
             .clipShape(Theme.cardShape)
             .contentShape(.contextMenuPreview, Theme.cardShape)
     }
