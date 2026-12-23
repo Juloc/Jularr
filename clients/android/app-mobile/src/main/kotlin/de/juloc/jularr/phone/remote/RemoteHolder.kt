@@ -82,7 +82,7 @@ internal class RemoteHolder(
         }
     }
 
-    /** The list at once, then every half minute; more often while the steered TV takes no commands. */
+    /** The list at once, then every ten seconds while the app is on screen; more often while the steered TV takes no commands. */
     suspend fun keepTvs() {
         mutable.map { (it.pageOpen && it.blocked) to (it.playback?.state?.onPlayer == true) }.distinctUntilChanged()
             .collectLatest { (hurry, _) ->
@@ -229,7 +229,7 @@ internal class RemoteHolder(
     fun shutdown() = scope.cancel()
 
     private companion object {
-        const val TVS_MS = 30_000L
+        const val TVS_MS = 10_000L
         const val HURRY_MS = 5_000L
         const val WAIT_SECONDS = 25
         const val MIN_ROUND_MS = 1_000L
