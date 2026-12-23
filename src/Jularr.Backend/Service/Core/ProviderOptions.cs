@@ -14,6 +14,8 @@ namespace Jularr.Backend.Service.Core
         public Uri Hardcover { get; set; } = new("https://api.hardcover.app/v1/");
         public Uri AcoustId { get; set; } = new("https://api.acoustid.org/v2/");
 
+        public Uri Fanart { get; set; } = new("https://webservice.fanart.tv/v3.2/");
+
         // The AniBridge mappings release (AniList to TheTVDB) of the current schema version.
         public Uri AnimeMappings { get; set; } = new("https://github.com/anibridge/anibridge-mappings/releases/download/v3/");
 
@@ -32,7 +34,7 @@ namespace Jularr.Backend.Service.Core
         // Keys travel along, so plain HTTP only stays on this machine.
         internal ProviderOptions Validated()
         {
-            Uri[] addresses = [Tmdb, Tvdb, MusicBrainz, AniList, AniListAccount, OpenLibrary, Hardcover, AcoustId, AnimeMappings, AnimeDubs, OcrModels, Libretro, .. Images.Values];
+            Uri[] addresses = [Tmdb, Tvdb, MusicBrainz, AniList, AniListAccount, OpenLibrary, Hardcover, AcoustId, Fanart, AnimeMappings, AnimeDubs, OcrModels, Libretro, .. Images.Values];
             return addresses.All(address => address.IsAbsoluteUri && (address.Scheme == "https" || address.Scheme == "http" && address.IsLoopback)
                 && address.AbsolutePath.EndsWith('/') && address.UserInfo.Length == 0 && address.Query.Length == 0)
                 ? this

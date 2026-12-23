@@ -99,7 +99,7 @@ A book without an e-book and without a poster shows its audiobook's cover (the p
 
 ## Following an audio play series
 
-As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed episode can be requested, and a switch per series requests new ones at once. Authors and any page come later.
+As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed episode can be requested, and a switch per series requests new ones at once. Authors: see below; any page comes later.
 
 - The source is MusicBrainz's "Release group series" (no new service, no key). Several series carry nearly the same name, so the person picks one from the search.
 - `GET /api/v1/audiobooks/series-sources?query=` (`profile.requests.update`): `id` (MusicBrainz), `name`, `disambiguation`.
@@ -111,6 +111,19 @@ As built (data and API, no page; module `Library`; per profile). Following propo
 - With the switch on, the daily run requests each episode proposed from then on, as the account that switched it on, five per run and each once. A refused one stays a proposal and stops no other; the notice goes out as before.
 - The episode's Work is a plain book with title, year, the release group as `musicbrainz` identity, the Cover Art Archive's cover address, and the series as franchise (place from a plain number). Such a book takes no details from MusicBrainz, and a release group that is a book is neither opened nor loaded as an album. One already held as an album is refused (`in_use`).
 - Finding it: for such a wish a release that says audio play is not marked. It has to name the title's words and the episode's number (leading zeros and "Folge" count as nothing, `ß` and umlauts as release names write them); beside them only the series' words, "Fragezeichen" for "???" and a bit rate. Any other word or number (another episode or series, a box) keeps it from the automatic choice. The search also asks for series and number. Other books are judged as before.
+
+## Following a book author
+
+As built (data and API, no page; module `Library`; per profile). Following only proposes: nothing is requested, and `loadsAtOnce` is only stored.
+
+- The source is the catalog of the Deutsche Nationalbibliothek (`services.dnb.de/sru/dnb`, no key, one request a second). A person is known by the GND id. Read are all records of the author (`aunidref`, at most ten pages of a hundred), of them the spoken word (336 `spw`) in German. The catalog's own language filter is not used: it leaves older audiobooks out, and their reissues would look new.
+- One title is one entry across CDs, downloads and reissues: without article, additions in brackets, "X liest Y," and "- Kein Thriller". An audio play is an entry of its own. Its date is the earliest of its records: the month of the imprint or the announced month, else the year.
+- `GET /api/v1/audiobooks/author-sources?query=` (`profile.requests.update`): `authorId` (GND), `name`, `lifeDates`, `recordCount` (among the first hundred records found).
+- `PUT` (`loadsAtOnce`) and `DELETE /api/v1/audiobooks/author-follows/{authorId}` (`profile.requests.update`): of an author not stored yet only the first page is read, for name and life dates (503 when the DNB is away, 404 when it shows no such author), and the job is woken to read the titles. Ending drops the proposals. `GET /author-follows?page=&pageSize=`: `authorId`, `name`, `lifeDates`, `personId` (the library's author of the same name, else null), `loadsAtOnce`, `followedAt`.
+- The job `musicArtists` reads an author just followed first, then each followed one once a day, three per run, and proposes, once per profile and title: a title of a month from the month of following on, when that month begins; a title of a year alone (most new downloads) when that year has begun, is not before the year of following and the title appeared after following. What the first full read of an author found counts as there before. A failure keeps what was stored.
+- `GET /api/v1/audiobooks/new-audiobooks?page=&pageSize=`: newest first: `id`, `authorId`, `authorName`, `title`, `kind` (edition format 3 audiobook, 5 audio play), `narrators`, `firstReleaseDate`, `isbns`, `proposedAt`, `isInLibrary` (an audio file of one of the ISBNs, or of a book of the author with this title, read or played alike). `DELETE /new-audiobooks/{id}` puts one away.
+- One notice per profile and run at base's bell, without titles the library has, to the account that followed.
+- Later: requesting a proposed title, Open Library for other languages, a page.
 
 ## Slices
 
