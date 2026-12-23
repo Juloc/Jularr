@@ -3,9 +3,6 @@
 .rb { --gap: 10px; --tray: light-dark(var(--set-in-fill-deep), color-mix(in oklab, var(--surface) 72%, var(--bg))); --tray-now: color-mix(in oklab, var(--accent) 13%, var(--surface)); --mini: 44px; }
 .rb > .endless-view, .endless.sideways.rb > .endless-view { container: rb / size; border-radius: 0; background: none; box-shadow: none; }
 .rb.to-foot { --endless-free: calc(184px - var(--s6)); }
-/* DRAFT: the panel that chooses the look stands above the bar */
-.fold-card ~ .rb.rb.to-foot { --endless-free: 226px; }
-.fold-card[open] ~ .rb.rb.to-foot { --endless-free: 302px; }
 .rb-head { margin: 0; font: inherit; }
 .rb-to { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--text); text-decoration: none; border-radius: var(--r-full); }
 .rb-n { font: 620 28px/1 var(--font-head); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }

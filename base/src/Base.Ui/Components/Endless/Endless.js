@@ -12,6 +12,7 @@ import { fragment, styled } from './dom.js';
 
 const LIMIT_MS = 20000;
 const KEEP = 6;               // stretches on each side of the one on the screen that stay in the page
+const TRIES = 5;
 const REST_MS = 1000;         // no scrolling for so long before stretches are put away
 const PHONE = matchMedia('(max-width: 599px)');
 const DAYS = '.rb-day';       // where a wheel rests
@@ -23,6 +24,10 @@ class BEndless extends HTMLElement {
   #strips = null;
   #x = false;
   #run = { before: null, after: null };
+  #tries = { before: 0, after: 0 };       // failed answers in a row, and when the next may be asked for
+  #later = { before: 0, after: 0 };
+  #sizes = null;
+  #top = -1;
   #away = { before: [], after: [] };      // the stretches put away on each side, the nearest one last: { items, strips } as markup
   #moving = 0;
   #aim = '';
@@ -75,6 +80,11 @@ class BEndless extends HTMLElement {
     document.addEventListener('keydown', this.#onKey);
     document.addEventListener('click', this.#onBar);
     document.addEventListener('base-swapped', this.#onSwap);      // the card may have left the page with its form
+    if (this.classList.contains('to-foot')) {      // it reaches to the foot of the window whatever stands above it: the stylesheet's height is a good guess, this is the measure
+      this.#sizes = new ResizeObserver(() => this.#fit());
+      this.#sizes.observe(this.parentElement);
+      this.#fit();
+    }
     const named = location.hash.length > 1 ? this.#items.querySelector(`#${CSS.escape(location.hash.slice(1))}`) : null;
     const spot = named ? (this.#x ? named.closest('[data-key]') : named) : this.#spot(this.#items.querySelector('[data-key]')?.dataset.key);
     if (spot) { this.#go(spot, false); this.#down(spot, false); if (Math.abs(this.#edge(spot)) > 2) this.#wish = spot; }
@@ -85,6 +95,7 @@ class BEndless extends HTMLElement {
   disconnectedCallback() {
     removeEventListener('resize', this.#onScroll);
     PHONE.removeEventListener('change', this.#onWide);
+    this.#sizes?.disconnect();
     if (this.#glide) cancelAnimationFrame(this.#glide);
     clearTimeout(this.#calm);
     this.#glide = 0;
@@ -98,6 +109,13 @@ class BEndless extends HTMLElement {
   }
 
   get #axis() { return (PHONE.matches && this.dataset.phoneAxis || this.dataset.axis) === 'x'; }
+
+  #fit() {
+    const top = Math.round(this.#view.getBoundingClientRect().top + scrollY);
+    if (top === this.#top) return;
+    this.#top = top;
+    this.style.setProperty('--endless-free', top + 'px');
+  }
 
   /* ---- places ---- */
   get #size() { return this.#x ? this.#view.clientWidth - this.#rail : this.#view.clientHeight; }
@@ -268,7 +286,7 @@ class BEndless extends HTMLElement {
       return this.#run.before;
     }
     if (this.#away[side].length) { this.#bring(side); return Promise.resolve(true); }
-    if (!this.dataset[side]) return Promise.resolve(false);
+    if (!this.dataset[side] || performance.now() < this.#later[side]) return Promise.resolve(false);
     this.#run[side] ??= this.#fetch(side).finally(() => { this.#run[side] = null; this.#onScroll(); });
     return this.#run[side];
   }
@@ -288,9 +306,14 @@ class BEndless extends HTMLElement {
       if (!this.isConnected) return false;
       this.#into(side, items, strips);
       if (box.dataset[side]) this.dataset[side] = box.dataset[side]; else delete this.dataset[side];
+      this.#tries[side] = 0;
       return items.length > 0;
     } catch {
-      delete this.dataset[side];                // no more asking on this side; the arrows are links
+      // a slow or broken answer is asked for again, each time later; after TRIES the side ends and the arrows are links
+      const tries = this.#tries[side] += 1;
+      if (tries >= TRIES) { delete this.dataset[side]; return false; }
+      this.#later[side] = performance.now() + 2000 * 2 ** tries;
+      setTimeout(this.#onScroll, 2000 * 2 ** tries + 50);
       return false;
     }
   }
