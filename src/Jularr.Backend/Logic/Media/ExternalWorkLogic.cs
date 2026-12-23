@@ -612,6 +612,8 @@ namespace Jularr.Backend.Logic.Media
                             WHERE work."CatalogNamespace" = shelf."Namespace" AND work."MediaTypeId" = shelf."MediaTypeId" AND coalesce(work."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
                                 AND (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
                                 AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."ExcludedGenres" IS NULL OR NOT work."GenreIds" && shelf."ExcludedGenres")
+                                AND (shelf."MinimumRating" IS NULL OR work."Rating" >= shelf."MinimumRating")
                                 AND (shelf."Tags" IS NULL OR work."TagIds" @> shelf."Tags")
                                 AND (shelf."Sites" IS NULL OR work."SiteIds" && shelf."Sites")
                                 AND (shelf."Formats" IS NULL OR work."CatalogFormatId" = ANY(shelf."Formats"))
@@ -636,6 +638,8 @@ namespace Jularr.Backend.Logic.Media
                                 AND (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
                                 -- Discover's filters: genres and tags all, the lists any one; a season counts its own year.
                                 AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."ExcludedGenres" IS NULL OR NOT work."GenreIds" && shelf."ExcludedGenres")
+                                AND (shelf."MinimumRating" IS NULL OR work."Rating" >= shelf."MinimumRating")
                                 -- A profile's own shelf: any of its genres, and nothing it has seen or kept.
                                 AND (shelf."AnyGenres" IS NULL OR work."GenreIds" && shelf."AnyGenres"
                                     -- Only the most popular titles of the liked genres are ranked by shared genres, so the sort never reads a catalog of a million films.

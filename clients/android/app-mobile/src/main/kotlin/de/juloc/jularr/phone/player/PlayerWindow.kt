@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import de.juloc.jularr.core.app.player.Gestures
 import kotlin.math.roundToInt
 
 /** The system bars, the brightness of this window only and the media volume. */
@@ -30,15 +31,19 @@ internal class PlayerWindow(private val activity: Activity) {
         if (hide) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
+    /** The brightness as the eye sees it, 0 to 1: this window's own, else the phone's. */
     fun brightness(): Float {
         val own = activity.window.attributes.screenBrightness
-        if (own >= 0f) return own
-        return Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+        val value = if (own >= 0f) own else Settings.System.getInt(activity.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+        return Gestures.brightnessSeen(value)
     }
 
-    fun setBrightness(value: Float) {
+    /** Null gives the brightness back to the phone. */
+    fun setBrightness(level: Float?) {
         // Zero would switch the screen off on some phones.
-        activity.window.attributes = activity.window.attributes.apply { screenBrightness = value.coerceIn(0.01f, 1f) }
+        val value = level?.let { Gestures.windowBrightness(it).coerceAtLeast(DARKEST) }
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = value }
     }
 
     fun volume(): Float = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume()
@@ -47,4 +52,8 @@ internal class PlayerWindow(private val activity: Activity) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value.coerceIn(0f, 1f) * maxVolume()).roundToInt(), 0)
 
     private fun maxVolume(): Int = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+
+    private companion object {
+        const val DARKEST = 0.002f
+    }
 }

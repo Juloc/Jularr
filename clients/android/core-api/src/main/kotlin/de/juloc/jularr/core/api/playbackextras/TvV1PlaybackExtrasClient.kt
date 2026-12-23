@@ -15,6 +15,11 @@ interface TvV1PlaybackExtrasClient {
     suspend fun tracks(mediaAssetId: Long): List<TvV1PlaybackTrack>
     /** Only use a supported subtitle track key returned by tracks(); returns literal WebVTT text. */
     suspend fun subtitleVtt(mediaAssetId: Long, key: String): String
+    /**
+     * The WebVTT around [positionMs] and up to where it reaches, so a player need not wait for the whole track; a null end
+     * is the whole track (also from a server that does not know parts).
+     */
+    suspend fun subtitlePart(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<String>
     suspend fun preferences(): TvV1PlaybackPreferences
     /** Saves all editable profile settings, not read-only deviceQuality or profileLanguage. */
     suspend fun savePreferences(update: TvV1PlaybackPreferencesUpdate): Boolean

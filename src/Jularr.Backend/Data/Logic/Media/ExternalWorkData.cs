@@ -289,6 +289,8 @@ namespace Jularr.Backend.Data.Logic.Media
 
         // Discover's filters on a sorted shelf; null narrows nothing.
         public short[]? Genres { get; init; }
+        public short[]? ExcludedGenres { get; init; }
+        public decimal? MinimumRating { get; init; }
         public int[]? Tags { get; init; }
         public short[]? Formats { get; init; }
         public short[]? Statuses { get; init; }

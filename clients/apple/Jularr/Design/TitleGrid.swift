@@ -3,12 +3,13 @@ import SwiftUI
 /// Covers in as many columns as fit; the one grid of library, watchlist and search.
 struct TitleGrid: View {
     let titles: [Title]
+    let place: CoverPlace
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         LazyVGrid(columns: Self.columns(sizeClass), alignment: .leading, spacing: 18) {
-            ForEach(titles) { TitleCard(title: model.shown($0), width: nil) }
+            ForEach(titles) { TitleCard(title: model.shown($0), place: place, width: nil) }
         }
         .padding(.horizontal, 20)
     }
@@ -58,8 +59,10 @@ struct TitleListPage<Header: View, Empty: View>: View {
     let list: TitleList
     let titles: [Title]
     let unreachable: String
+    let place: CoverPlace
     @ViewBuilder var header: Header
     @ViewBuilder var empty: Empty
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         ScrollView {
@@ -81,25 +84,35 @@ struct TitleListPage<Header: View, Empty: View>: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 20)
                     }
-                    TitleGrid(titles: titles)
-                    if list.hasMore { end }
+                    TitleGrid(titles: titles, place: place)
+                    if list.hasMore {
+                        GridEnd(failed: list.moreFailed, turn: list.turn) { await list.loadMore() }
+                    }
                 }
             }
             .padding(.vertical, 12)
         }
         .refreshable { await list.reload() }
         .task { await list.loadIfNeeded() }
+        .task(id: titles.map(\.id)) { model.learn(about: titles) }
     }
+}
 
-    /// Reaching it asks for the next page; after a failure it waits for a tap.
-    @ViewBuilder private var end: some View {
+/// The end of a paged grid. Reaching it asks for the next page; after a failure it waits for a tap.
+struct GridEnd: View {
+    let failed: Bool
+    /// Changes with every page that arrived.
+    let turn: Int
+    let load: @MainActor () async -> Void
+
+    var body: some View {
         Group {
-            if list.moreFailed {
-                Button(Texts.tryAgain) { Task { await list.loadMore() } }
+            if failed {
+                Button(Texts.tryAgain) { Task { await load() } }
                     .buttonStyle(.glass)
             } else {
                 ProgressView()
-                    .task(id: list.turn) { await list.loadMore() }
+                    .task(id: turn) { await load() }
             }
         }
         .frame(maxWidth: .infinity)

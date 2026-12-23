@@ -8,7 +8,8 @@ struct PersonView: View {
 
     var body: some View {
         let list = model.works(of: person.id)
-        TitleListPage(list: list, titles: list.titles, unreachable: Texts.personTitlesUnreachable) {
+        TitleListPage(list: list, titles: list.titles, unreachable: Texts.personTitlesUnreachable,
+                      place: .person) {
             head
             if !list.titles.isEmpty {
                 Text(Texts.titles)
