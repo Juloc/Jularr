@@ -88,6 +88,9 @@ struct NextEpisodeCard: View {
                 .buttonStyle(.glassProminent)
             }
             .controlSize(.large)
+            // A third of an iPad is too narrow for both at full size.
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .padding(16)
         .glassEffect(.regular, in: Theme.cardShape)
