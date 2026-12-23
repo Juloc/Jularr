@@ -149,7 +149,7 @@ namespace Jularr.Backend.Tests
             await using var host = await LibraryTests.CreateHostAsync(storage.Path, razor: true);
             await host.Fixture.RunSqlAsync("""
                 INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (10, 6, 'Album');
-                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (101, 10, 5, 1, 'Opening Song', 1), (102, 10, 5, 2, 'Lost Song', 1), (103, 10, 5, 3, 'Far Song', 2);
+                INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DiscNumber") VALUES (101, 10, 5, 1, 'Opening Song', 1), (104, 10, 5, 1001, 'Kept Song', 2), (102, 10, 5, 2, 'Lost Song', 1), (103, 10, 5, 3, 'Far Song', 2);
                 INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (1, 10);
                 INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (1, 10, 1);
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (1, 10, 1, 101, 2);
@@ -160,7 +160,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId", "MissingSince") VALUES ({rootId}, 'Album/01.flac', 1, now(), now(), 1, NULL);
                 """);
 
-            // The tracks the metadata names and no file is here for, in their order on the discs.
+            // The tracks the metadata names and no file is here for, in their order on the discs; a song kept behind the edition is not missing.
             using var read = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/missing-tracks");
             Assert.AreEqual(HttpStatusCode.OK, read.StatusCode, await read.Content.ReadAsStringAsync());
             var missing = (await read.Content.ReadFromJsonAsync<BaseDataList<Jularr.Backend.Data.User.Media.V1.WorkMissingTrackV1>>())!;
