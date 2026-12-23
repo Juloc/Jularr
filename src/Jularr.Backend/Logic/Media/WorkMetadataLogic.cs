@@ -2,6 +2,7 @@ using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
 
 namespace Jularr.Backend.Logic.Media
 {
@@ -796,10 +797,10 @@ namespace Jularr.Backend.Logic.Media
             sql.Parameters.Add(new WorkIdData(workId.Value));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
 
-            // An album's tracks follow its edition; tracks holding files stay.
+            // An album's tracks follow its edition; tracks holding files, likes, playlist entries or plays stay.
             sql = new SqlStatement();
             sql.Statement =
-                """
+                $"""
                 DELETE FROM
                     "WorkUnits" AS track
                 WHERE
@@ -819,14 +820,7 @@ namespace Jularr.Backend.Logic.Media
                         FROM
                             jsonb_to_recordset(@Units::jsonb) AS item ("Track" integer)
                     )
-                    AND NOT EXISTS (
-                        SELECT
-                            1
-                        FROM
-                            "MediaAssets" AS asset
-                        WHERE
-                            asset."WorkUnitId" = track."Id"
-                    );
+                    AND NOT {MusicEditionLogic.HoldsSomething("track")};
                 """;
             sql.Parameters.Add(data);
             sql.Parameters.Add(new WorkIdData(workId.Value));
@@ -841,13 +835,14 @@ namespace Jularr.Backend.Logic.Media
             sql.Statement =
                 """
                 INSERT INTO
-                    "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds")
+                    "MusicAlbums" ("WorkId", "AlbumKindId", "SecondaryKindIds", "ReleaseId")
                 VALUES
-                    (@Id, @AlbumKindId, COALESCE(@SecondaryKindIds, '{}'::smallint[]))
+                    (@Id, @AlbumKindId, COALESCE(@SecondaryKindIds, '{}'::smallint[]), @ReleaseId)
                 ON CONFLICT ("WorkId") DO UPDATE
                 SET
                     "AlbumKindId" = COALESCE(EXCLUDED."AlbumKindId", "MusicAlbums"."AlbumKindId"),
-                    "SecondaryKindIds" = COALESCE(@SecondaryKindIds, "MusicAlbums"."SecondaryKindIds");
+                    "SecondaryKindIds" = COALESCE(@SecondaryKindIds, "MusicAlbums"."SecondaryKindIds"),
+                    "ReleaseId" = COALESCE(EXCLUDED."ReleaseId", "MusicAlbums"."ReleaseId");
                 """;
             sql.Parameters.Add(data);
             return ctx.ExecuteAsyncForAffectedRows(sql, ct);
