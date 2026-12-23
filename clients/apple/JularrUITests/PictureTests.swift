@@ -118,8 +118,8 @@ final class PictureTests: XCTestCase {
     }
 
     func testWatchlist() {
-        both("watchlist", "merkliste")
-        both("watchlist-empty", "merkliste-leer")
+        both("watchlist", "favoriten")
+        both("watchlist-empty", "favoriten-leer")
     }
 
     func testSearch() {

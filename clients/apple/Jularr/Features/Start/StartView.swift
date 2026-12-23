@@ -130,11 +130,11 @@ struct StartView: View {
                     .buttonStyle(.glassProminent)
                     .tint(Theme.neutral)
                     Button { Task { await model.toggleWatchlist(title) } } label: {
-                        Label(title.watchlisted == true ? Texts.remembered : Texts.remember,
-                              systemImage: title.watchlisted == true ? "bookmark.fill" : "bookmark")
+                        Label(Texts.favorite, systemImage: title.watchlisted == true ? "heart.fill" : "heart")
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glass)
+                    .accessibilityLabel(Texts.toggleFavorite(title.watchlisted == true))
                 }
                 .controlSize(.large)
             }

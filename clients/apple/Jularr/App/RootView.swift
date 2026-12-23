@@ -121,7 +121,7 @@ struct MainTabs: View {
             Tab(Texts.library, systemImage: "books.vertical", value: AppTab.library) {
                 stack(.library) { LibraryView() }
             }
-            Tab(Texts.watchlist, systemImage: "bookmark", value: AppTab.watchlist) {
+            Tab(Texts.watchlist, systemImage: "heart", value: AppTab.watchlist) {
                 stack(.watchlist) { WatchlistView() }
             }
             Tab(value: AppTab.search, role: .search) {
