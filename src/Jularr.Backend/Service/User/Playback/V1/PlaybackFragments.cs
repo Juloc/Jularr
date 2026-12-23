@@ -95,17 +95,20 @@ namespace Jularr.Backend.Service.User.Playback.V1
                     if (_track is null)
                     {
                         var init = InitPath(RunDirectory);
+                        Fmp4VideoTrack? track;
                         await using (var stream = File.OpenRead(init))
                         {
-                            _track = await Fmp4Fragments.ReadVideoTrackAsync(stream, CancellationToken.None);
+                            track = await Fmp4Fragments.ReadVideoTrackAsync(stream, CancellationToken.None);
                         }
 
-                        if (_track is null)
+                        if (track is null)
                         {
                             return true;
                         }
 
+                        // Kept only once published, so that a failed publish is tried again.
                         Publish(init);
+                        _track = track;
                     }
 
                     var piece = PiecePath(_next);
@@ -160,7 +163,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var target = InitPath(_directory);
             if (!File.Exists(target))
             {
-                var part = target + PartExtension;
+                var part = target + "." + _run.ToString(CultureInfo.InvariantCulture) + PartExtension;
                 File.Copy(init, part, true);
                 File.Move(part, target);
             }

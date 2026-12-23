@@ -386,6 +386,18 @@ namespace Jularr.Backend.Tests
             transcodes.Register(Source(seek, 22_000));
             var seekInit = await transcodes.GetInitAsync(seek, 7, CancellationToken.None);
             var entered = await transcodes.GetFragmentAsync(seek, 7, 2, CancellationToken.None);
+
+            // The first run's init segment serves the whole session, wherever that run began: both must place the tracks alike and delay none.
+            var fromStart = EditLists(File.ReadAllBytes(init));
+            var fromSeek = EditLists(File.ReadAllBytes(seekInit));
+            Assert.HasCount(2, fromStart);
+            Assert.HasCount(2, fromSeek);
+            for (var track = 0; track < fromStart.Count; track++)
+            {
+                CollectionAssert.AreEqual(fromStart[track], fromSeek[track], "edit list of track " + track);
+                AssertNoEmptyEdit(fromStart[track]);
+            }
+
             Assert.AreEqual(times[2], await DecodeTimeAsync(seekInit, entered), 0.1);
             var part = Path.Combine(media.Path, "part.mp4");
             File.WriteAllBytes(part, [.. File.ReadAllBytes(seekInit), .. File.ReadAllBytes(entered)]);
@@ -393,6 +405,43 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(times[2], double.Parse(sound[0], CultureInfo.InvariantCulture), 0.5);
             var last = await transcodes.GetFragmentAsync(seek, 7, 3, CancellationToken.None);
             Assert.AreEqual(times[3], await DecodeTimeAsync(seekInit, last), 0.1);
+        }
+
+        // The elst box of every track of an init segment, empty for a track without one.
+        private static List<byte[]> EditLists(byte[] init) => Children(Children(init, "moov").Single(), "trak")
+            .Select(trak => Children(trak, "edts").SelectMany(edts => Children(edts, "elst")).SingleOrDefault() ?? []).ToList();
+
+        private static IEnumerable<byte[]> Children(byte[] data, string type)
+        {
+            for (var offset = 0; offset + 8 <= data.Length;)
+            {
+                var size = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset));
+                Assert.IsTrue(size >= 8 && size <= data.Length - offset, "box size");
+                if (Encoding.ASCII.GetString(data, offset + 4, 4) == type)
+                {
+                    yield return data[(offset + 8)..(offset + size)];
+                }
+
+                offset += size;
+            }
+        }
+
+        // An entry with media time -1 is an empty edit: it shifts its track.
+        private static void AssertNoEmptyEdit(byte[] editList)
+        {
+            if (editList.Length == 0)
+            {
+                return;
+            }
+
+            var isWide = editList[0] == 1;
+            var count = BinaryPrimitives.ReadUInt32BigEndian(editList.AsSpan(4));
+            for (var entry = 0; entry < count; entry++)
+            {
+                var at = 8 + entry * (isWide ? 20 : 12);
+                var mediaTime = isWide ? BinaryPrimitives.ReadInt64BigEndian(editList.AsSpan(at + 8)) : BinaryPrimitives.ReadInt32BigEndian(editList.AsSpan(at + 4));
+                Assert.AreNotEqual(-1L, mediaTime);
+            }
         }
 
         private static async Task<double> DecodeTimeAsync(string initPath, string segmentPath)
