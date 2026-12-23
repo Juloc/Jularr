@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -40,17 +41,19 @@ import de.juloc.jularr.tv.tvString
  * moves the drawing, unscaled, into the middle of what stays visible.
  */
 @Composable
-internal fun SubtitlePictures(subtitles: TvSubtitles, end: Dp) {
+internal fun SubtitlePictures(subtitles: TvSubtitles, end: Dp, dimmed: Int?) {
     val first = subtitles.first
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val target = remember { RectF() }
+    // Only the first is ever a picture or styled.
+    val drawing = Modifier.fillMaxSize().offset(x = -end / 2).alpha(strength(dimmed, 0))
     when (first) {
-        is PictureLayer -> Canvas(Modifier.fillMaxSize().offset(x = -end / 2)) {
+        is PictureLayer -> Canvas(drawing) {
             drawIntoCanvas { canvas ->
                 first.cues.forEach { cue -> if (cue.place(size.width, size.height, target)) canvas.nativeCanvas.drawBitmap(cue.bitmap!!, null, target, paint) }
             }
         }
-        is StyledLayer -> Canvas(Modifier.fillMaxSize().offset(x = -end / 2)) {
+        is StyledLayer -> Canvas(drawing) {
             val frame = first.frame ?: return@Canvas
             val across = size.width / frame.size.width
             val down = size.height / frame.size.height
@@ -86,7 +89,7 @@ private fun Cue.place(width: Float, height: Float, into: RectF): Boolean {
  * [floor] is the lowest the lines may go, above the controls; [end] keeps them clear of an open panel.
  */
 @Composable
-internal fun SubtitleLines(subtitles: TvSubtitles, area: IntSize, floor: Dp, end: Dp) {
+internal fun SubtitleLines(subtitles: TvSubtitles, area: IntSize, floor: Dp, end: Dp, dimmed: Int?) {
     val look = subtitles.appearance
     val notice = subtitles.notice?.let { tvString(it) }
     val first = (subtitles.first as? TextLayer)?.lines.orEmpty().takeUnless { subtitles.isFirstLoading }.orEmpty()
@@ -104,11 +107,15 @@ internal fun SubtitleLines(subtitles: TvSubtitles, area: IntSize, floor: Dp, end
     val sides = Modifier.fillMaxSize().padding(start = PlayerDimens.Edge * 2, end = PlayerDimens.Edge * 2 + end)
     Layout(
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.alpha(strength(dimmed, 0)),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 if (first.isNotEmpty()) Line(first, look.size, look.color, look)
                 if (notice != null) Line(notice, look.size, look.color, look)
             }
-            if (above.isNotEmpty()) Line(above, look.secondSize, look.secondColor, look)
+            if (above.isNotEmpty()) Line(above, look.secondSize, look.secondColor, look, Modifier.alpha(strength(dimmed, 1)))
         },
         modifier = sides,
     ) { measurables, constraints ->
@@ -128,12 +135,16 @@ internal fun SubtitleLines(subtitles: TvSubtitles, area: IntSize, floor: Dp, end
     }
     if (look.secondPlace == SecondPlace.TOP && second.isNotEmpty()) {
         Box(sides) {
-            Box(Modifier.align(Alignment.TopCenter).padding(top = PlayerDimens.TopEdge)) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = PlayerDimens.TopEdge).alpha(strength(dimmed, 1))) {
                 Line(second, look.secondSize, look.secondColor, look)
             }
         }
     }
 }
+
+private const val DIMMED = 0.4f
+
+private fun strength(dimmed: Int?, slot: Int) = if (dimmed == slot) DIMMED else 1f
 
 /** What a drawn first subtitle covers of the picture [area]; empty for plain text, which is measured as laid out. */
 private fun spans(layer: SubtitleLayer?, area: IntSize, rect: RectF): List<Span> = when (layer) {
@@ -148,7 +159,7 @@ private fun spans(layer: SubtitleLayer?, area: IntSize, rect: RectF): List<Span>
 }
 
 @Composable
-private fun Line(text: String, size: SubtitleSize, color: SubtitleColor, look: SubtitleAppearance) {
+private fun Line(text: String, size: SubtitleSize, color: SubtitleColor, look: SubtitleAppearance, modifier: Modifier = Modifier) {
     val style = TextStyle(
         fontSize = when (size) {
             SubtitleSize.SMALL -> PlayerDimens.SubtitleSmallSp
@@ -165,7 +176,7 @@ private fun Line(text: String, size: SubtitleSize, color: SubtitleColor, look: S
         SubtitleBackground.DARK -> PlayerColors.SubtitleBoxDark
         SubtitleBackground.BLACK -> PlayerColors.SubtitleBoxBlack
     }
-    Box(Modifier.background(back, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 1.dp)) {
+    Box(modifier.background(back, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 1.dp)) {
         if (look.outline == SubtitleOutline.OUTLINE) {
             Text(
                 text,
