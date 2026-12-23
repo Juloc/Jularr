@@ -4043,6 +4043,7 @@ namespace Jularr.Frontend.Localization
             new("player.status.storage_waking", "The storage device is waking up. Playback starts automatically when it is ready."),
             new("player.status.storage_unavailable", "The storage holding this file is unavailable."),
             new("player.status.playback_conversion_unavailable", "This browser cannot play the file directly, and conversion is not available yet."),
+            new("player.status.playback_file_missing", "The file is no longer in the library folder. Scan the library again."),
             new("player.status.not_found", "This media is no longer available."),
             new("player.status.failed", "Playback could not be started."),
             new("details.play", "Play"),
