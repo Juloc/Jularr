@@ -138,7 +138,7 @@
   --chart-1: light-dark(oklch(0.62 0.20 300), oklch(0.76 0.15 300));
   --chart-2: light-dark(oklch(0.62 0.21 350), oklch(0.76 0.17 350));
   --chart-3: light-dark(oklch(0.62 0.20 27), oklch(0.76 0.16 27));
-  --chart-4: light-dark(oklch(0.65 0.17 52), oklch(0.80 0.15 55));
+  --chart-4: var(--cat-5);
   --chart-5: light-dark(oklch(0.65 0.14 85), oklch(0.86 0.15 90));
   --chart-6: light-dark(oklch(0.62 0.17 150), oklch(0.80 0.17 150));
   --chart-7: light-dark(oklch(0.62 0.11 205), oklch(0.82 0.11 205));
@@ -324,6 +324,8 @@
   --ring-wait: inset 0 0 0 2px var(--surface-4);                                    /* a step that waits */
   --ring-drop-pin: inset 0 0 0 2px var(--accent-fill);                              /* the taskbar while an icon is held over it to be pinned */
   --ring-key-on: inset 0 0 0 1px color-mix(in oklab, var(--accent-ink) 30%, transparent);      /* the active app's key under the pointer */
+  --edge-bar: inset 0 1px color-mix(in oklab, var(--text) 9%, transparent);                     /* the taskbar at the lower edge: its one fine line */
+  --edge-snap: 0 0 0 1px color-mix(in oklab, var(--text) 9%, transparent);                      /* a snapped window beside its neighbour */
   --ring-group: inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent);           /* the thin edge of the remote group in the taskbar */
   --ring-battery: inset 0 0 0 1.4px currentColor;                                   /* the shell of the battery sign */
   --ring-now: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-ink);                /* today in the year grid */
