@@ -39,8 +39,9 @@ extension StartData {
 
 /// Where titles come from: the demo data or the account's server.
 protocol TitleSource: Sendable {
-    /// The server's videos have no player yet.
-    var playsVideo: Bool { get }
+    var playback: any PlaybackSource { get }
+    /// Continue Watching as it is now; nil where playing changes nothing.
+    func continueWatching() async throws -> [Title]?
 
     /// What was shown last time.
     func remembered() async -> StartData?
@@ -67,4 +68,8 @@ protocol TitleSource: Sendable {
     func withdraw(request: Int64) async throws
     /// Nil when there is no request.
     func requestState(_ id: String) async throws -> RequestState?
+}
+
+extension TitleSource {
+    func continueWatching() async throws -> [Title]? { nil }
 }

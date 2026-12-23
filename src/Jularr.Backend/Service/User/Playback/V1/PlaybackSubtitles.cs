@@ -90,6 +90,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
             var cached = extractions.Cached(cacheKey + extension);
             if (File.Exists(cached))
             {
+                SubtitleCache.Used(cached);
                 return (cached, null);
             }
 

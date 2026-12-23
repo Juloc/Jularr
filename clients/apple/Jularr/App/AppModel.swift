@@ -3,6 +3,15 @@ import Observation
 
 enum AppTab: Hashable { case start, library, watchlist, search }
 
+/// What the player is opened with.
+struct PlayRequest: Identifiable, Equatable {
+    var title: Title
+    /// Nil lets the player find the file.
+    var assetID: Int64?
+
+    var id: String { "\(title.id) \(assetID ?? 0)" }
+}
+
 enum Route: Hashable {
     case details(String)
     case requested
@@ -25,7 +34,7 @@ final class AppModel {
         set { paths[tab] = newValue }
     }
     var showsFilter = false
-    var playing: Title?
+    var playing: PlayRequest?
     /// Something to tell in an alert.
     var notice: String?
     var filter: TitleKind?
@@ -221,15 +230,22 @@ final class AppModel {
 
     func tap(_ target: TapTarget, on title: Title) {
         switch TapRules.action(for: target, state: title.state) {
-        case .play:
-            // Without a player the cover opens the page instead.
-            if source.playsVideo { playing = title } else { path.append(.details(title.id)) }
+        case .play: play(title)
         case .details: path.append(.details(title.id))
         }
     }
 
-    func play(_ title: Title) {
-        if source.playsVideo { playing = title } else { notice = Texts.playerSoon }
+    func play(_ title: Title, assetID: Int64? = nil) {
+        playing = PlayRequest(title: title, assetID: assetID)
+    }
+
+    /// The player is gone: the new progress shows without loading everything again.
+    func playbackClosed(_ id: String) async {
+        if let items = try? await source.continueWatching() {
+            data.continueItems = items
+            await source.remember(data)
+        }
+        if details[id] != nil { await openDetails(id) }
     }
 
     func perform(_ item: MenuItem, on title: Title) {
