@@ -25,7 +25,7 @@ The state below was read from the code, not from running it.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
 5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
 6. **Sets of files fall apart.** Of two discs only the larger becomes the game; of `.cue` and `.bin` only the `.cue` is known, and deleting it leaves the rest on the disk.
-7. **Games named by their file stay bare.** They never get a cover, a year or a description, and cannot be requested, because nobody looks them up at IGDB afterwards.
+7. **Repaired (A3).** Games named by their file stayed bare: no cover, year or description, no request, because nobody looked them up at IGDB afterwards.
 8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
 9. **Upgrades pile up.** A better file never replaces the old one, and the saves stay with the old file.
 
@@ -52,7 +52,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | B4 | The platform follows the file; a renamed ROM is known again by its hash (trap 4). Built: region, languages and revision per version, read from the name (`ReadGameVersionsV1`) | no |
 | A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
-| A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
+| A3 | Built: games named by their file are looked up at IGDB (trap 7, see "Lookup of file-named games"); the page for the proposals waits for the owner | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
 | B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished, without a button on a page yet | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
@@ -73,7 +73,7 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | --- | --- |
 | #725, #799, #803, #804 | Goal reached another way (one work model, the shared import and services); what is left is A1, A2, W2, W3. |
 | #771 | Built for cartridge systems; open: disc systems, DOS, patches. |
-| #778 | Built (hash lists and IGDB); open: A3. |
+| #778 | Built (hash lists, IGDB and the lookup of A3). |
 | #800 | Not needed as a part of its own, see Model. |
 | #801 | Not built: W4. |
 | #802 | Built in a first form; open: B1 to B3, B5. |
@@ -91,6 +91,15 @@ Built without a page of their own:
 - Finished is the title's progress mark (`IsCompleted`), set and taken away by the progress service. It lives on the row of the play time, which stays.
 
 Open (2026-12-23): how a game looks on `/title/{id}`, the shared title page of the redesign or the pictures of 2026-12-22 (PR 2348). The owner wants to see both first; until then no page is built.
+
+## Lookup of file-named games (A3)
+
+The job `metadataFill` asks IGDB for three games a pass (`MatchGamesV1`): games in the library without an IGDB entry whose title nobody edited.
+
+- **Clear hit** (`GameMatching`): the only candidate on one of the game's platforms with its name, else with its title as an alternative name. Accents and "&" do not set names apart. A game without a known platform takes none by itself.
+- An entry no game holds: the game takes it as with the admin's match. An entry another game holds: that game takes the files with their platform, the saves, play time and finished marks, lists and requests, and the file-named game goes. With something that cannot move (facts set by hand, a franchise set by hand) it waits for a person.
+- No clear hit: up to five proposals wait (`GET /api/v1/admin/games/matches`, decided with `POST /api/v1/admin/games/matches/{workId}`: an IGDB id or "none"). Nothing to propose is asked again after 30 days. IGDB not set up or not reachable marks nothing.
+- No page shows the proposals yet; it waits for the owner.
 
 ## The play screen (W1)
 
