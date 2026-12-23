@@ -6,7 +6,8 @@ struct LibraryView: View {
     var body: some View {
         @Bindable var model = model
         let filter = model.libraryFilter
-        TitleListPage(list: model.library, titles: model.library.titles, unreachable: Texts.libraryUnreachable) {
+        TitleListPage(list: model.library, titles: model.library.titles, unreachable: Texts.libraryUnreachable,
+                      place: .library) {
             KindPicker(kind: Binding(get: { filter.kind }, set: { model.setLibraryFilter(filter.with(kind: $0)) }))
             chips(filter)
         } empty: {

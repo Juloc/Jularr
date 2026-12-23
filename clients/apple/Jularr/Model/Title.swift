@@ -31,6 +31,20 @@ struct Resume: Codable, Sendable, Hashable {
     var progress: Double?
 }
 
+/// How many of a series' episodes are there. A total of zero: only some are there, and no number was said.
+struct EpisodeCount: Codable, Sendable, Hashable {
+    var here: Int
+    var total: Int
+    var isComplete: Bool { total > 0 && here >= total }
+    var isPartial: Bool { total > 0 && here < total }
+}
+
+/// What a card can come without. Nil is unknown.
+struct WorkPresence: Sendable, Equatable {
+    var episodes: EpisodeCount?
+    var watchlisted: Bool?
+}
+
 /// What a card knows. Everything else belongs to the details page.
 struct Title: Codable, Sendable, Identifiable, Hashable {
     /// The server's work id as text.
@@ -52,6 +66,10 @@ struct Title: Codable, Sendable, Identifiable, Hashable {
     /// Nil while the server has not said.
     var watchlisted: Bool?
     var requestID: Int64?
+    /// Only series have it, and only where the server counted.
+    var episodes: EpisodeCount?
+    /// Subtitle languages, two letters each.
+    var subtitleLanguages: [String]?
 }
 
 struct Episode: Sendable, Hashable, Identifiable {
