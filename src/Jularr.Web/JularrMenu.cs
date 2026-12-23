@@ -5,7 +5,7 @@ using Jularr.Web.Pages;
 namespace Jularr.Web;
 
 /// <summary>
-/// The menu: a person's places (Discover, Library and Favourites as foldable groups with the same media under each, then the single places), the administration as a menu of its own behind "Administration" at the foot
+/// The menu: a person's places (Discover, Library, Favourites and the Calendar as foldable groups with the same media under each, then the single places), the administration as a menu of its own behind "Administration" at the foot
 /// (base swaps the side menu and writes the way back; the order is the owner's, docs/plans/admin-menu.md, "On base") and a person's settings areas. A place the person may not open is not shown.
 /// </summary>
 internal static class JularrMenu
@@ -15,7 +15,7 @@ internal static class JularrMenu
         .. Group(DiscoverQuery.Route, "explore.title", Ic.Spark),
         .. Group(MyLibraryPage.Path, "mylibrary.title", Ic.Library),
         .. Group(FavoritesPageBase.Path, "favorites.title", "heart"),
-        new Place(CalendarPage.Path, "calendar.title", Ic.Calendar, Permissions.Session),
+        .. Group(CalendarPage.Path, "calendar.title", Ic.Calendar),
         new Place(RequestsPage.Path, "requests.place", Ic.Inbox, Permissions.Session),
         new Place(StatisticsPage.Path, "statistics.title", Ic.Clock, Permissions.Session),
         .. Administration,
