@@ -60,8 +60,8 @@ namespace Jularr.Integrations.Logic.Dnb
                 .Take(20)];
         }
 
-        // All German spoken-word records the person wrote. The language is judged here: the catalog's own language filter leaves older audiobooks out.
-        public async Task<DnbAuthorRecords> ReadAuthorAsync(string gndId, CancellationToken ct)
+        // All German spoken-word records the person wrote, newest first, from as many pages as asked for. The language is judged here: the catalog's own language filter leaves older audiobooks out.
+        public async Task<DnbAuthorRecords> ReadAuthorAsync(string gndId, CancellationToken ct, int pages = Pages)
         {
             if (!IsGndId(gndId))
             {
@@ -71,7 +71,7 @@ namespace Jularr.Integrations.Logic.Dnb
             var records = new List<DnbRecord>();
             Person? author = null;
             var total = 0;
-            for (var page = 0; page < Pages; page++)
+            for (var page = 0; page < pages; page++)
             {
                 var (read, count) = await GetAsync("aunidref=" + gndId, page * PageSize + 1, ct);
                 total = count;
@@ -97,7 +97,7 @@ namespace Jularr.Integrations.Logic.Dnb
 
             return author is null
                 ? throw new DnbException(DnbFailure.NotFound, "The catalog knows no author of this id.")
-                : new DnbAuthorRecords(gndId, author.Name, author.LifeDates, records, total > Pages * PageSize);
+                : new DnbAuthorRecords(gndId, author.Name, author.LifeDates, records, total > pages * PageSize);
         }
 
         private static IEnumerable<XElement> Fields(XElement record, string tag) => record.Elements(Marc + "datafield").Where(field => (string?)field.Attribute("tag") == tag);

@@ -19,11 +19,12 @@ namespace Jularr.Backend.Tests
         private const string New = "/api/v1/audiobooks/new-audiobooks";
 
         [TestMethod]
-        public async Task Author_IsSearched_AndFollowedWithTheirTitles()
+        public async Task Follow_ReadsOnePage_AndTheJobReadsTheTitlesOnce()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
             var dnb = new FakeDnb();
             dnb.Add("Die Therapie", "2006", narrator: "Jäger, Simon");
+            for (var i = 0; i < 100; i++) dnb.Add("Filler " + i, "2001", content: "txt");
             await using var host = await CreateHostAsync(storage.Path, dnb);
             await host.Fixture.RunSqlAsync("""
                 INSERT INTO "People" ("Id", "Name") OVERRIDING SYSTEM VALUE VALUES (900, 'Sebastian Fitzek');
@@ -32,22 +33,35 @@ namespace Jularr.Backend.Tests
                 """);
 
             var found = await ReadAsync<AuthorSourceV1[]>(host, "/api/v1/audiobooks/author-sources?query=sebastian%20fitzek");
-            Assert.AreEqual((FakeDnb.Fitzek, "Sebastian Fitzek", "1971-", 1), (found.Single().AuthorId, found.Single().Name, found.Single().LifeDates, found.Single().RecordCount));
+            Assert.AreEqual((FakeDnb.Fitzek, "Sebastian Fitzek", "1971-", 100), (found.Single().AuthorId, found.Single().Name, found.Single().LifeDates, found.Single().RecordCount));
 
+            dnb.Queries.Clear();
             await FollowAsync(host);
-            var reads = dnb.Queries.Count;
             await FollowAsync(host, loadsAtOnce: true);
-            Assert.AreEqual(reads, dnb.Queries.Count);
+            Assert.AreEqual(1, dnb.Queries.Count);
             var follow = (await ReadAsync<PageResult<AuthorFollowV1>>(host, Follows)).Items.Single();
             Assert.AreEqual((FakeDnb.Fitzek, "Sebastian Fitzek", (long?)900, true), (follow.AuthorId, follow.Name, follow.PersonId, follow.LoadsAtOnce));
-            Assert.AreEqual("therapie|2006|Simon Jäger", await host.ScalarAsync("SELECT \"TitleKey\" || '|' || \"FirstReleaseDate\" || '|' || \"Narrators\"[1] FROM \"BookAuthorEntries\""));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"ReadAt\" IS NULL AND NOT EXISTS (SELECT 1 FROM \"BookAuthorEntries\") FROM \"BookAuthors\""));
+            // A second profile follows before the job ran.
+            await host.Fixture.RunSqlAsync("""INSERT INTO "BookAuthorFollows" ("ProfileId", "AuthorId", "AccountId", "IsOwnerSession") SELECT 202, "Id", 42, FALSE FROM "BookAuthors";""");
+
+            // Away at first: still unread, so the next run asks again.
+            dnb.Status = HttpStatusCode.ServiceUnavailable;
+            await MusicArtistTests.RunAsync(host);
+            dnb.Status = HttpStatusCode.OK;
+            dnb.Queries.Clear();
+            await MusicArtistTests.RunAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual(2, dnb.Queries.Count);
+            Assert.AreEqual("therapie|2006|Simon Jäger|true", await host.ScalarAsync(
+                "SELECT \"TitleKey\" || '|' || \"FirstReleaseDate\" || '|' || \"Narrators\"[1] || '|' || (\"SeenAt\" IS NULL)::text FROM \"BookAuthorEntries\""));
 
             using var unknown = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/author-follows/999999999", new SaveAuthorFollowDataV1());
             Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
         }
 
         [TestMethod]
-        public async Task NewTitles_AreProposedAndToldOnce_ReissuesNever_AnnouncedInTheirMonth_PutAwayStaysAway()
+        public async Task NewTitles_AreProposedAndToldOnce_FromTheMonthOfFollowing_AYearOnlyWhenItAppearsLater()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
             var dnb = new FakeDnb();
@@ -55,16 +69,16 @@ namespace Jularr.Backend.Tests
             await using var people = await BaseSessionTests.BasePeople.CreateAsync(host);
             var person = await people.SignInAsync("Listener");
             await host.Fixture.RunSqlAsync($"INSERT INTO \"AccountBaseUsers\" (\"AccountId\", \"BaseUserId\") VALUES (41, '{person.Person.Id}')");
+            var year = DateTime.UtcNow.Year;
             dnb.Add("Die Therapie", "2006");
             dnb.Add("Die Therapie (Ungekürzte Lesung)", Month(0));
+            dnb.Add("Vormonat", Month(-1)[..4], announced: Month(-1).Replace("-", ""));
             dnb.Add("Noah", Month(0), isbn: "9783839822814");
             dnb.Add("Der Nachbar", Month(1)[..4], announced: Month(1).Replace("-", ""));
             dnb.Add("Splitter", Month(0));
             dnb.Add("Splitter (Das Hörspiel)", Month(0));
-            dnb.Add("Nur Jahr", DateTime.UtcNow.Year.ToString());
+            dnb.Add("Nur Jahr", year.ToString());
             await FollowAsync(host);
-            // Followed on the first of last month: this month is after it, next month is not there yet.
-            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthorFollows\" SET \"FollowedAt\" = date_trunc('month', now()) - interval '1 month'");
             // The library hears "Splitter" as a reading, and has an audio file of Noah's ISBN under another name.
             var rootId = await LibraryTests.CreateRootAsync(host, await LibraryTests.CreateMountAsync(host), "Books", MediaType.Book);
             await host.Fixture.RunSqlAsync($"""
@@ -82,8 +96,7 @@ namespace Jularr.Backend.Tests
             await MusicArtistTests.RunAsync(host);
             await MusicArtistTests.RunAsync(host);
             var proposed = (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items;
-            Assert.AreEqual("Noah|Audiobook|True,Splitter|AudioPlay|False,Splitter|Audiobook|True",
-                string.Join(",", proposed.Select(item => item.Title + "|" + item.Kind + "|" + item.IsInLibrary).Order(StringComparer.Ordinal)));
+            Assert.AreEqual("Noah|Audiobook|True,Splitter|AudioPlay|False,Splitter|Audiobook|True", Listed(proposed));
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM base.notifications"));
             var told = (string)(await host.ScalarAsync("SELECT title || '|' || body FROM base.notifications"))!;
             Assert.IsTrue(told is "Splitter|Neu von Sebastian Fitzek." or "Splitter|New from Sebastian Fitzek.", told);
@@ -91,15 +104,29 @@ namespace Jularr.Backend.Tests
             var play = proposed.Single(item => item.Kind == EditionFormat.AudioPlay);
             using var away = await host.SendAsync(HttpMethod.Delete, New + "/" + play.Id);
             Assert.AreEqual(HttpStatusCode.OK, away.StatusCode, await away.Content.ReadAsStringAsync());
-            // Read again after a day: the announced month has come; what was put away stays away.
+            // Read again after a day: the announced month has come, a year's title appeared; what was put away stays away.
             dnb.Clear();
             dnb.Add("Splitter (Das Hörspiel)", Month(0));
             dnb.Add("Der Nachbar", Month(0)[..4], announced: Month(0).Replace("-", ""));
-            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"ReadAt\" = now() - interval '2 days'");
+            dnb.Add("Nur Jahr", year.ToString());
+            dnb.Add("Neu im Jahr", year.ToString());
+            dnb.Add("Aus dem Vorjahr", (year - 1).ToString());
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
             await MusicArtistTests.RunAsync(host);
-            Assert.AreEqual("Der Nachbar", (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Single().Title);
+            Assert.AreEqual("Der Nachbar|Audiobook|False,Neu im Jahr|Audiobook|False", Listed((await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items));
             Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM base.notifications"));
+            // Read once more: what appeared keeps when it did.
+            const string appeared = "SELECT string_agg(\"Title\" || \"SeenAt\"::text, ',' ORDER BY \"Title\") FROM \"BookAuthorEntries\" WHERE \"SeenAt\" IS NOT NULL";
+            var seen = (string)(await host.ScalarAsync(appeared))!;
+            StringAssert.StartsWith(seen, "Aus dem Vorjahr");
+            StringAssert.Contains(seen, "Neu im Jahr");
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual(seen, await host.ScalarAsync(appeared));
         }
+
+        private static string Listed(IEnumerable<NewAudiobookV1> items) =>
+            string.Join(",", items.Select(item => item.Title + "|" + item.Kind + "|" + item.IsInLibrary).Order(StringComparer.Ordinal));
 
         [TestMethod]
         public async Task FollowsAndProposals_AreTheProfilesOwn()
@@ -135,11 +162,11 @@ namespace Jularr.Backend.Tests
             await MusicArtistTests.RunAsync(host);
 
             dnb.Status = HttpStatusCode.ServiceUnavailable;
-            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"ReadAt\" = now() - interval '2 days'");
+            await host.Fixture.RunSqlAsync("UPDATE \"BookAuthors\" SET \"TriedAt\" = now() - interval '2 days'");
             await MusicArtistTests.RunAsync(host);
             Assert.AreEqual("Noah", (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.Single().Title);
             // Due again on the next pass.
-            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"ReadAt\" < now() - interval '1 day' FROM \"BookAuthors\""));
+            Assert.AreEqual(true, await host.ScalarAsync("SELECT \"TriedAt\" < now() - interval '1 day' FROM \"BookAuthors\""));
 
             using var follow = await host.SendAsync(HttpMethod.Put, "/api/v1/audiobooks/author-follows/999999999", new SaveAuthorFollowDataV1());
             Assert.AreEqual(HttpStatusCode.ServiceUnavailable, follow.StatusCode);

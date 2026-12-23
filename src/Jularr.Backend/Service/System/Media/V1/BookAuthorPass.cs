@@ -8,7 +8,8 @@ using Jularr.Integrations.Logic.Dnb;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // Followed book authors: each is read again after a day, a few per run and only while somebody follows them, then their new audiobooks are proposed and told.
+    // Followed book authors: one just followed is read first, each again after a day, a few per run and only while somebody follows them; then their new audiobooks are proposed
+    // and told.
     internal sealed class BookAuthorPass(DnbClient dnb, FollowedReleaseDelivery delivery)
     {
         private const int PassSize = 3;
@@ -26,10 +27,11 @@ namespace Jularr.Backend.Service.System.Media.V1
                     FROM
                         "BookAuthors" AS author
                     WHERE
-                        author."ReadAt" < now() - interval '1 day'
+                        (author."TriedAt" IS NULL OR author."TriedAt" < now() - interval '1 day')
                         AND EXISTS (SELECT 1 FROM "BookAuthorFollows" AS follow WHERE follow."AuthorId" = author."Id")
                     ORDER BY
-                        author."ReadAt",
+                        author."ReadAt" IS NOT NULL,
+                        author."TriedAt" NULLS FIRST,
                         author."Id"
                     LIMIT 4;
                     """;
@@ -54,7 +56,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                     await context.ExecuteBatchAsync(async (ctx, token) =>
                     {
                         var sql = new SqlStatement();
-                        sql.Statement = """UPDATE "BookAuthors" AS author SET "ReadAt" = now() WHERE author."GndId" = @GndId;""";
+                        sql.Statement = """UPDATE "BookAuthors" AS author SET "TriedAt" = now() WHERE author."GndId" = @GndId;""";
                         sql.Parameters.Add(new BookAuthorKeyData(author.GndId));
                         await ctx.ExecuteAsyncForAffectedRows(sql, token);
                         return true;

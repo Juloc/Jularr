@@ -58,7 +58,39 @@ namespace Jularr.Backend.Logic.Media
             )
             """;
 
-        // Stores what a read found: the author and these titles. The library's author of the same name is linked.
+        // The author of the same name in the library, where there is exactly one.
+        private const string LibraryPerson =
+            """
+            (
+                SELECT
+                    min(person."Id")
+                FROM
+                    "People" AS person
+                WHERE
+                    lower(person."Name") = lower(@Name)
+                    AND EXISTS (SELECT 1 FROM "WorkPeople" AS credit WHERE credit."PersonId" = person."Id" AND credit."PersonRoleId" = 7)
+                HAVING
+                    count(*) = 1
+            )
+            """;
+
+        // An author just followed: name and life dates only. The daily job reads the titles.
+        public static async Task SaveNewBookAuthorAsync(this LogicContext ctx, DnbAuthorRecords found, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                INSERT INTO
+                    "BookAuthors" ("GndId", "Name", "LifeDates", "PersonId")
+                VALUES
+                    (@GndId, @Name, @LifeDates, {LibraryPerson})
+                ON CONFLICT ("GndId") DO NOTHING;
+                """;
+            sql.Parameters.Add(new BookAuthorData(found.GndId, found.Name, found.LifeDates, "[]", false));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
+        // Stores what a full read found: the author and these titles.
         public static async Task SaveBookAuthorAsync(this LogicContext ctx, DnbAuthorRecords read, CancellationToken ct)
         {
             var entries = JsonSerializer.Serialize(DnbTitles.Group(read.Records, read.Name).Select(title => new
@@ -72,26 +104,15 @@ namespace Jularr.Backend.Logic.Media
             }));
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $"""
                 INSERT INTO
-                    "BookAuthors" AS author ("GndId", "Name", "LifeDates", "PersonId")
+                    "BookAuthors" ("GndId", "Name", "LifeDates", "PersonId")
                 VALUES
-                    (@GndId, @Name, @LifeDates, (
-                        SELECT
-                            min(person."Id")
-                        FROM
-                            "People" AS person
-                        WHERE
-                            lower(person."Name") = lower(@Name)
-                            AND EXISTS (SELECT 1 FROM "WorkPeople" AS credit WHERE credit."PersonId" = person."Id" AND credit."PersonRoleId" = 7)
-                        HAVING
-                            count(*) = 1
-                    ))
+                    (@GndId, @Name, @LifeDates, {LibraryPerson})
                 ON CONFLICT ("GndId") DO UPDATE SET
                     "Name" = excluded."Name",
                     "LifeDates" = excluded."LifeDates",
-                    "PersonId" = excluded."PersonId",
-                    "ReadAt" = now();
+                    "PersonId" = excluded."PersonId";
 
                 DELETE FROM
                     "BookAuthorEntries" AS entry
@@ -106,7 +127,7 @@ namespace Jularr.Backend.Logic.Media
                     );
 
                 INSERT INTO
-                    "BookAuthorEntries" AS entry ("AuthorId", "EditionFormatId", "TitleKey", "Title", "Narrators", "FirstReleaseDate", "Isbns")
+                    "BookAuthorEntries" AS entry ("AuthorId", "EditionFormatId", "TitleKey", "Title", "Narrators", "FirstReleaseDate", "Isbns", "SeenAt")
                 SELECT
                     author."Id",
                     item."EditionFormatId",
@@ -114,7 +135,8 @@ namespace Jularr.Backend.Logic.Media
                     item."Title",
                     item."Narrators",
                     item."FirstReleaseDate",
-                    item."Isbns"
+                    item."Isbns",
+                    CASE WHEN author."ReadAt" IS NOT NULL THEN now() END
                 FROM
                     "BookAuthors" AS author
                     CROSS JOIN jsonb_to_recordset(@Entries::jsonb)
@@ -127,12 +149,15 @@ namespace Jularr.Backend.Logic.Media
                     -- With records left unread an earlier date already known stays.
                     "FirstReleaseDate" = CASE WHEN @IsTruncated THEN LEAST(entry."FirstReleaseDate", excluded."FirstReleaseDate") ELSE excluded."FirstReleaseDate" END,
                     "Isbns" = excluded."Isbns";
+
+                UPDATE "BookAuthors" AS author SET "ReadAt" = now(), "TriedAt" = now() WHERE author."GndId" = @GndId;
                 """;
             sql.Parameters.Add(new BookAuthorData(read.GndId, read.Name, read.LifeDates, entries, read.IsTruncated));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Proposes every title first out (or announced) not before the profile followed: a month is due when it begins, a year alone when it is over. Once per profile.
+        // Proposes, once per profile: a title of a month from the month of following on, when that month begins; a title of a year alone when the year has begun, is not before the
+        // year of following and the title appeared after following.
         public static async Task ProposeNewAudiobooksAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -153,8 +178,11 @@ namespace Jularr.Backend.Logic.Media
                             (entry."FirstReleaseDate" || CASE length(entry."FirstReleaseDate") WHEN 7 THEN '-01' ELSE '-01-01' END)::date AS "Day"
                     ) AS out
                 WHERE
-                    out."Day" >= follow."FollowedAt"::date
-                    AND CASE length(entry."FirstReleaseDate") WHEN 7 THEN out."Day" ELSE (out."Day" + interval '1 year' - interval '1 day')::date END <= current_date
+                    out."Day" <= current_date
+                    AND CASE length(entry."FirstReleaseDate")
+                        WHEN 7 THEN out."Day" >= date_trunc('month', follow."FollowedAt")::date
+                        ELSE out."Day" >= date_trunc('year', follow."FollowedAt")::date AND entry."SeenAt" > follow."FollowedAt"
+                    END
                 ON CONFLICT ("ProfileId", "AuthorId", "EditionFormatId", "TitleKey") DO NOTHING;
                 """;
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);

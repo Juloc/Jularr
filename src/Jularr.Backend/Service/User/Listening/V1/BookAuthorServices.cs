@@ -55,15 +55,17 @@ namespace Jularr.Backend.Service.User.Listening.V1
         }
     }
 
-    // Follows an author, or changes the switch. An author not stored yet is read first, so their name and titles are there at once.
+    // Follows an author, or changes the switch. Of an author not stored yet only the first page is read, for the name; the job reads the titles and is woken for it.
     [ServiceEndpoint("PUT", "/api/v1/audiobooks/author-follows/{authorId}")]
     public sealed class SaveAuthorFollowV1 : UserService<AuthorFollowParametersV1, SaveAuthorFollowDataV1>
     {
         private readonly DnbClient _dnb;
+        private readonly WorkerJobs _jobs;
 
-        internal SaveAuthorFollowV1(DnbClient dnb)
+        internal SaveAuthorFollowV1(DnbClient dnb, WorkerJobs jobs)
         {
             _dnb = dnb;
+            _jobs = jobs;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
@@ -81,14 +83,14 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 sql.Parameters.Add(new BookAuthorKeyData(Parameters.AuthorId));
                 return ctx.ReadSql.ReadListAsync<BookAuthorIdData>(sql, ct);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
-            return known.Count > 0 ? null : await BookAuthorProvider.AskAsync(() => _dnb.ReadAuthorAsync(Parameters.AuthorId, CancellationToken));
+            return known.Count > 0 ? null : await BookAuthorProvider.AskAsync(() => _dnb.ReadAuthorAsync(Parameters.AuthorId, CancellationToken, pages: 1));
         }
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            if (Prepared is DnbAuthorRecords read)
+            if (Prepared is DnbAuthorRecords found)
             {
-                await Context.SaveBookAuthorAsync(read, CancellationToken);
+                await Context.SaveNewBookAuthorAsync(found, CancellationToken);
             }
 
             var sql = new SqlStatement();
@@ -115,6 +117,11 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 Data.LoadsAtOnce));
             await Context.ExecuteAsyncForAffectedRows(sql, CancellationToken);
             return new UpdateResult(true);
+        }
+
+        protected override void OnCommitted()
+        {
+            if (Prepared is not null) _jobs.RequestRun("musicArtists");
         }
     }
 
