@@ -72,7 +72,7 @@ extension Texts {
         case 1: text("Nie", "Never")
         case 2: text("Nur fremdsprachige Dialoge", "Foreign speech only", key: "tv.player_subtitle_forced")
         case 3: text("Immer", "Always", key: "tv.settings_subtitle_always")
-        default: text("Bei fremder Sprache", "When the audio is foreign")
+        default: text("Bei fremdsprachigem Ton", "Only for foreign audio", key: "tv.settings_subtitle_foreign")
         }
     }
 
