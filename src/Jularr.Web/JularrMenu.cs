@@ -1,7 +1,6 @@
 using Base.Service;
 using Base.Ui;
 using Jularr.Web.Pages;
-using Jularr.Web.Pages.Media;
 
 namespace Jularr.Web;
 

@@ -34,7 +34,7 @@ public sealed class DeskDock(IReadOnlyList<AppEntry> pinned, string action) : IC
         var act = action;
         h.Open(Tag.Nav); h.Class(Inline ? "d-dock bottom inline" : "d-dock bottom"); h.AttrT(Attr.AriaLabel, "desk.dock");
         h.Open(Tag.Button); h.Class("d-dk"u8); h.Class("d-start-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.StartId); h.AttrT(Attr.AriaLabel, "desk.start");
-        h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.Write(ref h, Ic.Grid); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("ico"u8); h.Class("soft"u8); Icon.WriteSmall(ref h, Ic.Grid); h.Close(Tag.Span);
         h.Close(Tag.Button);
         foreach (var app in apps)
         {

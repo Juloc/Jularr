@@ -78,7 +78,7 @@ public sealed class QuietLine(string icon, IComponent words) : IComponent
 {
     public void Write(ref Html h)
     {
-        h.Open(Tag.P); h.Class("quiet"u8); Icon.Write(ref h, icon); words.Write(ref h); h.Close(Tag.P);
+        h.Open(Tag.P); h.Class("quiet"u8); Icon.WriteSmall(ref h, icon); words.Write(ref h); h.Close(Tag.P);
     }
 }
 

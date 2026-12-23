@@ -34,7 +34,7 @@ public sealed class DeskWin(AppEntry app, DeskWindow place, IComponent body) : I
     private static void Control(ref Html h, string act, string labelKey, string? icon)
     {
         h.Open(Tag.Button); h.Class("d-wc"u8); if (icon is null) h.Class("max"u8); h.Set(Attr.Type, "button"); h.Set(DataAct, act); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
-        if (icon is null) { h.Open(Tag.I); h.Close(Tag.I); } else Icon.Write(ref h, icon);
+        if (icon is null) { h.Open(Tag.I); h.Close(Tag.I); } else Icon.WriteSmall(ref h, icon);
         h.Close(Tag.Button);
     }
 
@@ -324,16 +324,16 @@ public sealed class DeskFrame(DeskState state, IReadOnlyList<AppEntry> apps, str
         h.Open(Tag.Span); h.Class("d-tray"u8);
         // the overview of all windows: a button that only the script of the switcher shows (Alt+O is its key)
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("d-sw-btn"u8); h.Set(Attr.Type, "button"); h.Set(DataSwitch, "overview"); h.AttrT(Attr.AriaLabel, "desk.overview"); h.AttrT(Attr.Title, "desk.overview");
-        Icon.Write(ref h, Ic.Monitor);
+        Icon.WriteSmall(ref h, Ic.Monitor);
         h.Close(Tag.Button);
         // the search opens the panel of the search when the page has one (decision 398), else the start popover, whose first line is the search field
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, SearchAt is null ? StartId : SearchPanel.Id); h.AttrT(Attr.AriaLabel, SearchAt is null ? "desk.search" : "search.title");
         if (SearchAt is not null) h.AttrT(Attr.Title, "desk.search_key");
-        Icon.Write(ref h, Ic.Search);
+        Icon.WriteSmall(ref h, Ic.Search);
         h.Close(Tag.Button);
         h.Open(Tag.Button); h.Class("d-mb"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, NoticesId); h.AttrT(Attr.AriaLabel, "desk.notices");
         h.Open(Tag.Span); h.Class("d-rel"u8);
-        Icon.Write(ref h, Ic.Bell);
+        Icon.WriteSmall(ref h, Ic.Bell);
         Bell.Count(ref h, unread, "d-cnt"u8);
         h.Close(Tag.Span);
         h.Close(Tag.Button);

@@ -113,7 +113,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
         h.Set(Attr.Type, "submit");
         if (name is not null) { h.Set(Attr.NameOf, name); h.Set(Attr.Value, value ?? ""); }
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
-        ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, icon, iconOnly, large: iconOnly && !mini);
         h.Close(Tag.Button);
     }
 
@@ -121,7 +121,7 @@ public sealed class PostButton(string action, string labelKey) : IComponent
     {
         h.Open(Tag.A); ButtonLook.Classes(ref h, kind, iconOnly, false); if (mini) h.Class("sm"u8); h.Set(Attr.Href, href); if (newTab) h.NewTab();
         ButtonLook.Content(ref h, labelKey, icon, iconOnly);
-        ButtonLook.Inside(ref h, labelKey, icon, iconOnly);
+        ButtonLook.Inside(ref h, labelKey, icon, iconOnly, large: iconOnly && !mini);
         h.Close(Tag.A);
     }
 }

@@ -18,7 +18,7 @@ public sealed record MonthDay(int Total, IReadOnlyList<MonthChip> Chips, string?
 }
 
 /// <summary>A small cover on a day of a <see cref="MonthGrid"/>: its words (the tooltip and the name of the link), where it leads, the picture (null: a quiet tile with <paramref name="KindIcon"/>) and its state as a small mark in the corner, as on a <see cref="MediaCard"/>.</summary>
-public readonly record struct MonthCover(string Title, string Href, string? Image, string KindIcon = Ic.Video, MediaAvailability State = MediaAvailability.None);
+public readonly record struct MonthCover(string Title, string Href, string? Image, string KindIcon = Ic.Film, MediaAvailability State = MediaAvailability.None);
 
 /// <summary>
 /// The month as a grid (decision 413, KIT-02): weeks in rows, seven days across, the person's first day of the week (Monday unless the page says otherwise), today marked, the days of the neighbouring months quiet and empty. Every day that has

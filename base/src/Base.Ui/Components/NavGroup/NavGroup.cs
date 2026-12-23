@@ -42,7 +42,7 @@ internal static class NavGroups
 }
 
 /// <summary>
-/// One foldable group of the side menu (decision 876, the owner's look B): the head (icon, name, a chevron) and the places under it, which stand without icons in a list of their own. The group of the current page is written OPEN and its head does not close it;
+/// One foldable group of the side menu (decision 876, the owner's look B): the head (icon, name, a chevron) and the places under it, which stand without icons in a list of their own (with their icons for a place or a head with <see cref="Place.ShowIcon"/>). The group of the current page is written OPEN and its head does not close it;
 /// every other group is written closed. Written by the shell from the places that name a head in <see cref="Place.Under"/>; the catalogue shows it. Without script a closed head is a link to the group's first place, so every place can be reached; with script
 /// (<c>c/NavGroup.js</c>, linked only by a page that has a group) a click on a head opens or closes its group. The closed head of a group with <see cref="Place.KeepsPlace"/> stays a link (decision 942).
 /// </summary>
@@ -61,14 +61,16 @@ public sealed class NavGroupView(Place head, IReadOnlyList<Place> places, Place?
         h.Open(open ? Tag.Button : Tag.A); h.Class("nav-item"u8); h.Class("ng-head"u8); if (leads) h.Class("ng-link"u8);
         if (open) h.Set(Attr.Type, "button"); else h.Set(Attr.Href, places.Count > 0 ? NavGroups.Lead(head, places, current).Path : head.Path);
         if (!leads) { h.Set(Expanded, open ? "true" : "false"); h.Set(Controls, list); }
-        Icon.Write(ref h, head.Icon);
+        Icon.WriteSmall(ref h, head.Icon);
         h.Open(Tag.Span); h.T(head.TextKey); h.Close(Tag.Span);
-        Icon.Write(ref h, Ic.Down, "ng-chev");
+        Icon.WriteSmall(ref h, Ic.Down, "ng-chev");
         h.Close(open ? Tag.Button : Tag.A);
-        h.Open(Tag.Div); h.Class("ng-list"u8); h.Set(Attr.Id, list); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, head.TextKey);
+        var icons = head.ShowIcon || places.Any(p => p.ShowIcon);
+        h.Open(Tag.Div); h.Class("ng-list"u8); if (icons) h.Class("with-icons"u8); h.Set(Attr.Id, list); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, head.TextKey);
         foreach (var p in places)
         {
             h.Open(Tag.A); h.Class("nav-item"u8); h.Class("ng-sub"u8); h.Set(Attr.Href, p.Path); h.Set(Attr.DataNav, p.Path); if (current is not null && p.Path == current.Path) h.Set(Attr.AriaCurrent, "page");
+            if (head.ShowIcon || p.ShowIcon) Icon.WriteSmall(ref h, p.Icon);
             h.Open(Tag.Span); h.T(p.TextKey); h.Close(Tag.Span);
             (badge?.Invoke(p) ?? MenuBadge.None).Write(ref h);
             h.Close(Tag.A);

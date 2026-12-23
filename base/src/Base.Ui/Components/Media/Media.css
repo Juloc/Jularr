@@ -47,11 +47,11 @@ b-picture { display: none; }
 .selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
 .media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised-ticked); }     /* a ticked card: an accent ring on the cover */
 /* the keys on a cover (the heart, the "..." menu, play and plus) grow and shrink with it, as the sign does: their strip or layer is as wide as the cover, so 1cqi is 1 % of it.
-   The top corners of the cover: the availability mark at the top left, at the top right one column with the heart and under it the "..." menu (the same size, the kit's gap, so they never overlap) */
-.media-tools { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
+   The top corners of the cover: the availability mark at the top left, at the top right the "..." menu (and above it the heart in its looks a and c, below) */
+.media-tools { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
 .media-tools > * { margin: 0; pointer-events: auto; }
 .media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
-.media-tools :is(.menu-wrap > summary, .media-heart > .btn) .icon { width: 52%; height: 52%; }
+.media-tools .menu-wrap > summary .icon { width: 52%; height: 52%; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
 /* the number of a top ten: a full digit in the accent with a light outline and one soft shadow. The outline is painted UNDER the fill (paint-order): the glyphs of the font are drawn from overlapping pieces, and an outline over them showed the strokes running into each other (the 4) */
@@ -96,7 +96,7 @@ b-picture { display: none; }
 @media (min-width: 900px) { .media-ranks > .media-rank-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* the banner: the kit's card; with a picture it is the background behind the words, darkened by the kit's cover scrim, the words white on it in both schemes */
-.media-hero { position: relative; overflow: hidden; isolation: isolate; --glass-fill: color-mix(in oklab, var(--on-scrim) 14%, transparent); --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }     /* the glass of the pills and keys on a picture: white at 14 % with a ring at 24 %, and the lift: a light top edge, a shade at the bottom and a soft drop shadow (3D) */
+.media-hero { position: relative; overflow: hidden; isolation: isolate; --glass-fill: color-mix(in oklab, var(--on-scrim) 14%, transparent); }     /* the track of a bar on a picture */
 .media-hero h2 { font-weight: 700; letter-spacing: -0.025em; }     /* the banner title is bold in the draft (700; the kit's .h1 is a light 400 that is meant for page titles) */
 .media-hero.has-image :is(h2, p) { color: var(--on-scrim); }     /* the words only: the buttons keep their own colours */
 .media-hero > .media-bg { position: absolute; inset: 0; z-index: -2; background: var(--picture-wait-dark); }     /* dark until the picture is there: the words on it are white */
@@ -127,29 +127,30 @@ b-picture { display: none; }
 .hero-carousel { display: grid; gap: 0; position: relative; }
 .hero-slides { position: relative; display: flex; gap: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0; scrollbar-width: none; }
 .hero-slides::-webkit-scrollbar { display: none; }
-.hero-slides > li { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }
+.hero-slides > li { display: grid; grid-template-columns: minmax(0, 1fr); flex: 0 0 100%; min-width: 0; scroll-snap-align: start; }     /* a grid: a banner with less text is as high as the highest, so the controls stand inside every one */
 .hero-slides:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; border-radius: var(--r-card); }
 .hero-pause[hidden] { display: none; }
-/* the controls lie inside the banner: the nav covers the carousel and lets clicks through; the arrows sit at the sides (wide only, vertically centred), pause and dots in one glass pill at the bottom centre (the dark scrim and white marks of the cover) */
+/* the controls lie inside the banner: the nav covers the carousel and lets clicks through; the arrows sit at the sides (wide only, vertically centred), pause and dots in one glass pill at the bottom centre (the raised glass, tokens.css) */
 .hero-controls { position: absolute; inset: 0; pointer-events: none; }
 .hero-controls > * { pointer-events: auto; }
-.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: 32px; padding-inline: var(--s1) var(--s2); border-radius: var(--r-full); background: color-mix(in oklab, var(--scrim-cover) 55%, transparent); border: 0; backdrop-filter: blur(10px); box-shadow: var(--glass-key); color: var(--on-scrim); }     /* dark glass with a ring and a lift */
+.hero-pill { position: absolute; inset-inline-start: 50%; bottom: var(--s4); translate: -50% 0; display: flex; align-items: center; gap: var(--s1); height: 40px; padding-inline: 5px var(--s2); border-radius: var(--r-full); background: var(--glass-face); backdrop-filter: var(--glass-back); box-shadow: var(--raised-glass); color: var(--on-glass); }     /* a raised plate of glass, as high as the arrows; the dots are hollows in it, the pause key a white key on it */
+.hero-pill:not(:has(> .hero-pause:not([hidden]))) { padding-inline: var(--s2); }
 .hero-dots { display: flex; margin: 0; padding: 0; list-style: none; }
-.hero-dot { display: grid; place-items: center; width: 14px; height: var(--s6); }
-.hero-dot::before { content: ""; grid-area: 1 / 1; width: 6px; height: 6px; border-radius: 3px; background: var(--on-scrim); opacity: 0.5; }
-.hero-dot[aria-current="true"] { width: 26px; }
-.hero-dot[aria-current="true"]::before { width: 20px; opacity: 1; }     /* the current dot is a bar of 20 px (it fills while the slides run) */
-.hero-dot:focus-visible { outline: 2px solid var(--on-scrim); outline-offset: -2px; border-radius: var(--r-full); }
-.hero-carousel:has(.hero-controls) .media-hero { padding-block-end: var(--s7); }
-@media (min-width: 900px) { .hero-carousel:has(.hero-controls) .media-hero { padding-inline-start: calc(var(--s3) + var(--s5) + var(--s2) + var(--s3)); } }
-/* waiting for the next slide (HeroCarousel.js, only with Seconds): the current dot is a longer track and fills as the time runs; the fill stops with the pause button */
-.hero-dot::after { content: ""; grid-area: 1 / 1; display: none; width: 6px; height: 6px; border-radius: 3px; background: var(--on-scrim); }
-.hero-carousel.playing .hero-dot[aria-current="true"]::before { width: 20px; opacity: 0.35; }     /* the track of the fill: a dim tint, so it never reads as a white streak */
-.hero-carousel.playing .hero-dot[aria-current="true"]::after { display: block; width: 20px; clip-path: inset(0 100% 0 0 round 3px); animation: hero-fill var(--hero-interval, 8s) linear forwards; }
+.hero-dot { display: grid; place-items: center; width: 18px; height: 40px; }
+.hero-dot::before { content: ""; grid-area: 1 / 1; width: 8px; height: 8px; border-radius: 4px; background: var(--glass-well); box-shadow: var(--set-in-glass); }
+.hero-dot:hover::before { background: var(--on-glass); }
+.hero-dot[aria-current="true"] { width: 40px; }
+.hero-dot[aria-current="true"]::before { width: 32px; background: var(--glass-well); }     /* the current dot is a longer groove; its raised fill is full, or fills while the slides run */
+.hero-dot:focus-visible { outline: 2px solid var(--on-glass); outline-offset: -4px; border-radius: var(--r-full); }
+.hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s4) + 40px + var(--s3)); }
+@media (min-width: 900px) { .hero-carousel:has(.hero-controls) .media-hero { padding-inline-start: calc(var(--s3) + 40px + var(--s4)); } }
+/* the fill of the current dot: a small raised key, white as the pause key. While the next slide is awaited (HeroCarousel.js, only with Seconds) it grows as the time runs; it is full while the slides stand still */
+.hero-dot[aria-current="true"]::after { content: ""; grid-area: 1 / 1; width: 32px; height: 8px; border-radius: 4px; --own: var(--on-glass); background: var(--own); box-shadow: var(--raised-small); }
+.hero-carousel.playing .hero-dot[aria-current="true"]::after { clip-path: inset(0 100% 0 0 round 4px); animation: hero-fill var(--hero-interval, 8s) linear forwards; }
 .hero-carousel.playing.alt .hero-dot[aria-current="true"]::after { animation-name: hero-fill-b; }     /* the script restarts the fill by changing the name, not by dropping the class */
-@media (prefers-reduced-motion: reduce) { .hero-carousel.playing .hero-dot[aria-current="true"]::before { opacity: 1; } .hero-carousel.playing .hero-dot[aria-current="true"]::after { display: none; } }
-@keyframes hero-fill { from { clip-path: inset(0 100% 0 0 round 3px); } to { clip-path: inset(0 0 0 0 round 3px); } }     /* the fill is clipped inside a rounded bar: both ends stay round while it fills (a squeezed bar had a flat left end) */
-@keyframes hero-fill-b { from { clip-path: inset(0 100% 0 0 round 3px); } to { clip-path: inset(0 0 0 0 round 3px); } }
+@media (prefers-reduced-motion: reduce) { .hero-carousel.playing .hero-dot[aria-current="true"]::after { clip-path: none; animation: none; } }
+@keyframes hero-fill { from { clip-path: inset(0 100% 0 0 round 4px); } to { clip-path: inset(0 0 0 0 round 4px); } }     /* the fill is clipped inside a rounded bar: both ends stay round while it fills (a squeezed bar had a flat left end) */
+@keyframes hero-fill-b { from { clip-path: inset(0 100% 0 0 round 4px); } to { clip-path: inset(0 0 0 0 round 4px); } }
 /* the length of the wait as a class (a page may not write a style): .hero-s-3 to .hero-s-60, written by HeroCarousel with Seconds */
 .hero-s-3 { --hero-interval: 3s; }
 .hero-s-4 { --hero-interval: 4s; }
@@ -222,7 +223,7 @@ b-picture { display: none; }
 .media-mark-ic { position: relative; flex: none; display: grid; place-items: center; width: var(--mark); height: var(--mark); }
 .media-mark-ic > .icon { width: 58%; height: 58%; stroke-width: 3; }
 .media-mark-ic > .media-ring + .icon { width: 46%; height: 46%; stroke-width: 2.8; }
-.media-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 3; }
+.media-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke-width: 3; }     /* overflow: a thick ring reaches the edge of its box, and at a size with a part of a pixel the box cut it at the right */
 .media-ring-track { stroke: color-mix(in oklab, var(--sign) 26%, transparent); }
 .media-ring-arc { stroke: currentColor; stroke-linecap: round; }
 .partial > * > .media-ring { inset: 21%; width: 58%; height: 58%; stroke-width: 6.5; }     /* partly there: the ring alone is the sign, thick enough to be read at a small size */
@@ -235,8 +236,8 @@ b-picture { display: none; }
 @media (prefers-reduced-motion: reduce) { .searching .media-ring, .busy > * > .media-ring + .icon { animation: none; } .media-mark-words { transition: none; } }
 @media (max-width: 599px) { .media-mark-words { display: none; } }
 .media-pic > :is(.media-plus, .media-play, .media-key) { position: absolute; inset: auto 0 0; z-index: 1; container-type: inline-size; padding: var(--tool-gap); pointer-events: none; }     /* the key of the cover (play for a title that is there, plus for a requestable one) in its lower corner at the start, as large as the heart: nothing stands in the middle of a picture (owner, 22 Dec). Always on a phone, on hover with a mouse (see the heart's rule); a calendar's card (MediaCard.Corners) shows it always */
-.media-pic:has(> .media-foot > .media-said) > :is(.media-play, .media-key) { display: none; }     /* a started title says it in its foot line, which has the play sign already */
-.media-pic:has(> .media-foot) > :is(.media-play, .media-key) { padding-bottom: calc(var(--tool-gap) + var(--s3)); }     /* above the bar */
+.media-pic:has(> .media-foot > .media-said) > :is(.media-play, .media-plus, .media-key) { display: none; }     /* a started title says it in its foot line, which has the play sign already */
+.media-pic:has(> .media-foot) > :is(.media-play, .media-plus, .media-key) { padding-bottom: calc(var(--tool-gap) + var(--s3)); }     /* above the bar */
 :is(.media-play, .media-plus, .media-key) > span { display: grid; place-items: center; width: var(--tool); aspect-ratio: 1; border-radius: 50%; background: var(--own); color: var(--accent-ink); box-shadow: var(--raised); transition: scale 0.2s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease); }     /* a white key of the look */
 :is(.media-play, .media-key) .icon { width: 50%; height: 50%; --icon-area: currentColor; }
 .media-plus .icon { width: 54%; height: 54%; }
@@ -275,11 +276,12 @@ b-picture { display: none; }
 
 /* one plate: the card with the cover on top to its edges (a little taller than 2:3), the lower part under it; the heart a round key at the cover's corner (a favourite filled pink; on a wide screen with a mouse shown on hover and focus only) */
 /* the card is two blobs: the cover (a plate of its own) and under it the lower part (a plate of its own, floating a little below); the wrapper has no plate look */
-:root .media-card .media-plate.card { --pad-card: 0; display: flex; flex-direction: column; gap: var(--s1); padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
-.media-plate > .media-pic { aspect-ratio: 169 / 249; border-radius: var(--r-card); box-shadow: var(--raised); }     /* the cover is a plate with all four corners round, sitting on the card; the white lower part is under it */
+:root .media-card .media-plate.card { --pad-card: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s1); padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.media-plate > .media-pic { grid-area: 1 / 1; aspect-ratio: 169 / 249; border-radius: var(--r-card); box-shadow: var(--raised); }     /* the cover is a plate with all four corners round, sitting on the card; the white lower part is under it */
 .media-plate > .media-pic::after { border-radius: inherit; }
 .media-plate > .media-pic > img { border-radius: inherit; }
 .media-pill { container-type: inline-size; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; padding: var(--s2) var(--s2) var(--s2); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--raised); }
+.media-plate > .media-pill { grid-area: 2 / 1; }     /* the picture and the words have their places, so the heart (MediaHeart.css) can lie over one of them */
 .media-split .media-pill { position: relative; }
 .media-pill > .media-title { margin: 0; color: var(--text); font-size: 0.875rem; font-weight: 600; display: block; white-space: nowrap; text-overflow: ellipsis; }     /* one line with "…" (owner, 21 Dec): every card of a row has the same height */
 .media-pill > .media-meta { gap: var(--s1); }
@@ -290,11 +292,12 @@ b-picture { display: none; }
   .media-card:hover .media-plate > .media-pic { translate: 0 -3px; }
   .media-card:hover .media-plate > .media-pic > img { scale: 1.045; clip-path: inset(2.15% round calc(var(--r-card) / 1.045)); }
 }
-.media-heart [aria-pressed="true"] .icon { --icon-area: currentColor; }
-@media (min-width: 600px) {     /* from 600 px wide the heart, the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
-  .media-tools > .media-heart, .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus) { opacity: 0; }
-  .media-card:is(:hover, :focus-within) :is(.media-tools > .media-heart, .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus)), .media-tools > .media-heart:has([aria-pressed="true"]), .media-tools .menu-wrap[open] { opacity: 1; }
+@media (min-width: 600px) {     /* from 600 px wide the menu and the play key wait for the hover or the focus (a browser that reports no hover shows them too: the rule is the width); a phone shows them always */
+  .media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus) { opacity: 0; }
+  .media-card:is(:hover, :focus-within) :is(.media-tools .menu-wrap, .media-pic > :is(.media-play, .media-plus)), .media-tools .menu-wrap[open] { opacity: 1; }
 }
+
+
 
 /* the head of a row: the title at its size (22 px, 660), at the right the link (13 px, 600) and two round arrows that scroll the row (shown by MediaRow.js only) */
 .media-row > b-rowscroll { display: none; }     /* the script element is no box: it left a gap of the stack at the row's foot */
@@ -388,10 +391,11 @@ b-viewsize { display: contents; }
   .media-bar-tools { align-items: center; }
   .media-bar .media-bar-sort > summary > .icon:last-child { width: 14px; height: 14px; }
 }
-/* a phone's hero: the pill is smaller (the draft) */
+/* a phone's hero: the pill is smaller */
 @media (max-width: 599px) {
-  .hero-pill { height: 28px; bottom: var(--s2); }
-  .hero-dot { height: 28px; }
+  .hero-pill { height: 34px; bottom: var(--s2); padding-inline-start: 4px; }
+  .hero-dot { height: 34px; }
+  .hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s2) + 34px + var(--s3)); }
 }
 /* the phone's top bar holds the search (MediaListBar.TopBarSearch): the buttons' row has the room for the words, as in the draft; only a bar under 340 px goes back to icons */
 @container (max-width: 339px) { .media-bar-roomy .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar-roomy .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar-roomy .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } }
@@ -407,7 +411,7 @@ b-back { display: contents; }
 /* a details banner (not compact): wide, the poster stands at the LEFT, upright and large, the text column at the right; the facts are small white tags, the progress block and the buttons stand inside the banner (the buttons the keys of the look, the main one the accent) */
 .media-hero:not(.compact) > .media-hero-poster ~ .stack > :is(h2, .media-facts) { max-width: none; }
 @media (min-width: 600px) {
-  .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: clamp(10.5rem, 18vw, 15rem) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
+  .media-hero:not(.compact):has(> .media-hero-poster) { display: grid; grid-template-columns: min(clamp(10.5rem, 18vw, 15rem), 38%) minmax(0, 1fr); align-items: end; column-gap: clamp(var(--s4), 3vw, var(--s7)); }
   .media-hero:not(.compact).has-image > .stack { max-width: none; }
   .media-hero:not(.compact).has-image > .stack > p { max-width: 38rem; }     /* the words end before the bright side of the picture, and a line stays short enough to read */
   .media-hero:not(.compact) > .media-hero-poster { position: relative; inset: auto; z-index: 1; width: auto; aspect-ratio: 2 / 2.95; transform: none; border-radius: var(--r-m); }
@@ -452,11 +456,11 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-state-ic { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
 .media-state-ic > .icon { width: 13px; height: 13px; stroke-width: 3; }
 .media-state-ic > .media-ring + .icon { width: 9px; height: 9px; }
-.media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 7; }
+.media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 6.5; }
 
-/* the same places on every card (MediaCard.Corners, a calendar of releases): the key of the cover (play, request) small and round in its lower corner at the start, the heart in the other one, both always there, by mouse and by touch; nothing covers the middle of the picture and nothing appears on hover */
+/* the same places on every card (MediaCard.Corners, a calendar of releases): the key of the cover (play, request) small and round in its lower corner at the start, (in the look a) the heart in the other one, both always there, by mouse and by touch; nothing covers the middle of the picture and nothing appears on hover */
 .media-card.corners .media-tools { inset: auto 0 0; flex-direction: column-reverse; }
-.media-card.corners .media-tools > .media-heart, .media-card.corners .media-tools .menu-wrap { opacity: 1; }
+.media-card.corners .media-tools .menu-wrap { opacity: 1; }
 .media-card.corners .media-mark-words { display: none; }
 .media-when { flex: none; white-space: nowrap; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* the compact card (MediaCard.Slim) of a narrow column: a small cover, the time and the info line beside it, the title below over the whole width; from 200 px the title stands beside the cover too */

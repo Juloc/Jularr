@@ -75,7 +75,7 @@ public sealed record EpisodeSeen(string Action, params (string Name, string Valu
     private static void Key(ref Html h, string textKey, string value, string icon)
     {
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("cmp"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, Field); h.Set(Attr.Value, value);
-        Icon.Write(ref h, icon); h.Open(Tag.Span); h.T(textKey); h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, icon); h.Open(Tag.Span); h.T(textKey); h.Close(Tag.Span);
         h.Close(Tag.Button);
     }
 }
@@ -130,7 +130,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         MediaStyles.Use(ref h);
         if (Progress is { } p && (p < 0 || p > 100)) throw new ArgumentOutOfRangeException(nameof(Progress), "A progress is a whole percent from 0 to 100.");
         var state = State switch { EpisodeState.Seen => Badge.Ok("media.episode.seen"), EpisodeState.Missing => Badge.Gone("media.episode.missing"), _ => Badge.Info("media.episode.new") };
-        new ListRow(new MediaStill(Image, true, Ic.Video), new Text(FullName), Facts is null ? null : new Text(Facts), state)
+        new ListRow(new MediaStill(Image, true, Ic.Film), new Text(FullName), Facts is null ? null : new Text(Facts), state)
         {
             Href = PlayHref,
             Extra = [.. Progress is { } v ? new IComponent[] { new Meter(v, 100) { Bare = true, LabelKey = "media.progress" } } : [], new PlayWords(PlayHref is not null, ResumeAt)],
@@ -147,8 +147,8 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         h.Open(Tag.Div); h.Class("episode-tile"u8); if (HereText is not null) h.Class("current"u8); if (seen) h.Class("seen"u8); if (State == EpisodeState.Missing) h.Class("missing"u8);
         if (Id is not null) h.Set(Attr.Id, Id);
         h.Open(Tag.Div); h.Class("episode-pic"u8);
-        new MediaStill(Image, !poster, poster ? Ic.Book : Ic.Video).Write(ref h);
-        if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, EpisodeSeen.TextKey(SeenPost?.Word ?? default)); Icon.Write(ref h, Ic.Check); h.Close(Tag.Span); }
+        new MediaStill(Image, !poster, poster ? Ic.Book : Ic.Film).Write(ref h);
+        if (seen) { h.Open(Tag.Span); h.Class("episode-tick"u8); h.Set(Attr.Role, "img"); h.AttrT(Attr.AriaLabel, EpisodeSeen.TextKey(SeenPost?.Word ?? default)); Icon.WriteSmall(ref h, Ic.Check); h.Close(Tag.Span); }
         h.Close(Tag.Div);
         if (!side) Bar(ref h);
         h.Open(Tag.Div); h.Class("episode-text"u8);
@@ -169,7 +169,7 @@ public sealed class EpisodeCard(string label, string title) : IComponent
         if (SheetHref is not null)
         {
             h.Use("c/DialogHost.js");
-            h.Open(Tag.A); h.Class("episode-more"u8); h.Set(Attr.Href, SheetHref); h.Flag(Attr.DataDialog); h.AttrT(Attr.AriaLabel, "media.episode.about", ("title", FullName)); Icon.Write(ref h, Ic.More); h.Close(Tag.A);
+            h.Open(Tag.A); h.Class("episode-more"u8); h.Set(Attr.Href, SheetHref); h.Flag(Attr.DataDialog); h.AttrT(Attr.AriaLabel, "media.episode.about", ("title", FullName)); Icon.WriteSmall(ref h, Ic.More); h.Close(Tag.A);
         }
         h.Close(Tag.Div);
         SeenPost?.Write(ref h, FullName, seen);
@@ -235,7 +235,7 @@ internal sealed class PlayWords(bool on, string? at) : IComponent
     {
         if (!on) return;
         h.Open(Tag.Span); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8);
-        Icon.Write(ref h, "play");
+        Icon.WriteSmall(ref h, "play");
         h.Open(Tag.Span); if (at is null) h.T("media.play"); else h.T("media.resume", ("at", at)); h.Close(Tag.Span);
         h.Close(Tag.Span); h.Close(Tag.Span);
     }

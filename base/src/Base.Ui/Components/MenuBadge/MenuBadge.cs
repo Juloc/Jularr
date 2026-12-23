@@ -41,7 +41,7 @@ public readonly record struct MenuBadge
         if (IsNone) return;
         // something new is the small icon "info" in the size of the count's pill, never a dot (the owner forbids a dot as a status)
         h.Open(Tag.Span); h.Class("nav-badge"u8); h.Class("count"u8); if (IsDot) h.Class("glyph"u8);
-        if (IsDot) Icon.Write(ref h, Ic.Info);
+        if (IsDot) Icon.WriteSmall(ref h, Ic.Info);
         else
         {
             h.Open(Tag.Span); h.Set(Attr.AriaHidden, "true");

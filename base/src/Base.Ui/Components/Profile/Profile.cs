@@ -80,7 +80,7 @@ internal static class Profile
         if (kind == "run") { ActivityRing.Write(ref h, s.Running); return; }
         h.Use("c/ActivityRing.css");
         h.Open(Tag.Span); h.Class("av-sign"u8); h.Class(kind);
-        Icon.Write(ref h, kind == "err" ? Ic.Bang : Ic.Check, "sg", false);
+        Icon.WriteSmall(ref h, kind == "err" ? Ic.Bang : Ic.Check, "sg");
         h.Close(Tag.Span);
     }
 

@@ -55,7 +55,7 @@ internal static class WidgetTiles
             }
             // the grip: a handle for dragging, which only the script shows (b-widgets:defined); the frame itself takes every press, so a tile cannot be dragged by its body
             w.Open(Tag.Button); w.Class("wg-grip"u8); w.Set(Attr.Type, "button"); w.Set(Attr.Data("act"), "grip"); w.AttrT(Attr.AriaLabel, "desk.widget_grip"); w.AttrT(Attr.Title, "desk.widget_grip");
-            Icon.Write(ref w, Ic.Sliders);
+            Icon.WriteSmall(ref w, Ic.Sliders);
             w.Close(Tag.Button);
         });
         new ContextMenu("widget", TileMenu(entry, size, action), host) { Class = "wg wg-" + size, Mark = ("widget", entry.Key) }.Write(ref h);

@@ -19,7 +19,7 @@ public sealed class MediaItem(string title, string href) : IComponent
     public MediaLoad? Load { get; init; }
 
     public string? Kind { get; init; }
-    public string KindIcon { get; init; } = Ic.Video;
+    public string KindIcon { get; init; } = Ic.Film;
 
     /// <summary>The kind as the small icon instead of its word (the word stays for a screen reader).</summary>
     public bool KindAsIcon { get; init; }
@@ -133,7 +133,7 @@ public sealed class MediaItem(string title, string href) : IComponent
             h.Open(Tag.Span); h.Class("media-item-info"u8);
             if (Kind is not null)
             {
-                if (KindAsIcon) { h.Open(Tag.Span); h.Class("media-kindic"u8); Icon.Write(ref h, KindIcon); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(Kind); h.Close(Tag.Span); h.Close(Tag.Span); if (Year is not null || genre is not null) h.Text(" "); }
+                if (KindAsIcon) { h.Open(Tag.Span); h.Class("media-kindic"u8); Icon.WriteSmall(ref h, KindIcon); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(Kind); h.Close(Tag.Span); h.Close(Tag.Span); if (Year is not null || genre is not null) h.Text(" "); }
                 else { h.Text(Kind); before = true; }
             }
             if (Year is not null) { h.Text((before ? " \u00b7 " : "") + Year); before = true; }
@@ -141,7 +141,7 @@ public sealed class MediaItem(string title, string href) : IComponent
             h.Close(Tag.Span);
             before = true;
         }
-        if (Rating is not null) { h.Open(Tag.Span); h.Class("media-item-rating"u8); if (before) h.Text("\u00b7 "); Icon.Write(ref h, Ic.Star); h.Text(Rating); h.Close(Tag.Span); before = true; }
+        if (Rating is not null) { h.Open(Tag.Span); h.Class("media-item-rating"u8); if (before) h.Text("\u00b7 "); Icon.WriteSmall(ref h, Ic.Star); h.Text(Rating); h.Close(Tag.Span); before = true; }
         if (Facts.Length > 0)
         {
             h.Open(Tag.Span); h.Class("media-item-facts"u8);
@@ -289,7 +289,7 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
             h.Open(Tag.H2); h.Class("ct"u8); if (TitleKey is not null) h.T(TitleKey); else if (Title is not null) h.Text(Title); h.Close(Tag.H2);
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-row-tools"u8);
-            if (AllHref is not null) { h.Open(Tag.A); h.Class("media-all"u8); h.Set(Attr.Href, AllHref); h.Open(Tag.Span); h.T(AllKey); h.Close(Tag.Span); Icon.Write(ref h, Ic.Right); h.Close(Tag.A); }
+            if (AllHref is not null) { h.Open(Tag.A); h.Class("media-all"u8); h.Set(Attr.Href, AllHref); h.Open(Tag.Span); h.T(AllKey); h.Close(Tag.Span); Icon.WriteSmall(ref h, Ic.Right); h.Close(Tag.A); }
             h.Close(Tag.Div);
             h.Close(Tag.Div);
         }

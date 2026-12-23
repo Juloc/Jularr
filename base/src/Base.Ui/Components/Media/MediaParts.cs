@@ -40,7 +40,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("between"u8);
             h.Open(Tag.H2); h.Class("ct"u8); if (TitleKey is not null) h.T(TitleKey); else if (Title is not null) h.Text(Title); h.Close(Tag.H2);
             h.Open(Tag.Div); h.Class("cluster"u8); h.Class("media-row-tools"u8);
-            if (AllHref is not null) { h.Open(Tag.A); h.Class("media-all"u8); h.Set(Attr.Href, AllHref); h.Open(Tag.Span); h.T(AllKey); h.Close(Tag.Span); Icon.Write(ref h, Ic.Right); h.Close(Tag.A); }
+            if (AllHref is not null) { h.Open(Tag.A); h.Class("media-all"u8); h.Set(Attr.Href, AllHref); h.Open(Tag.Span); h.T(AllKey); h.Close(Tag.Span); Icon.WriteSmall(ref h, Ic.Right); h.Close(Tag.A); }
             if (!Wrap) { h.Use("c/MediaRow.js"); WriteArrow(ref h, "media.row.previous", Ic.Left, "-1"); WriteArrow(ref h, "media.row.next", Ic.Right, "1"); }
             h.Close(Tag.Div);
             h.Close(Tag.Div);
@@ -62,13 +62,13 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
         h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key); h.Set(Attr.Data("step"), step);
-        Icon.Write(ref h, icon);
+        Icon.WriteSmall(ref h, icon);
         h.Close(Tag.Button);
     }
 }
 
 /// <summary>One entry of a <see cref="RankList"/>: title, where it leads, the kind with its year and an optional poster.</summary>
-public sealed record RankItem(string Title, string Href, string? Image = null, string? Kind = null, string? Year = null, string KindIcon = Ic.Video);
+public sealed record RankItem(string Title, string Href, string? Image = null, string? Kind = null, string? Year = null, string KindIcon = Ic.Film);
 
 /// <summary>
 /// "Top 10 today": a numbered list, each line the large rank number, a small poster, the title (the line's one link) and the kind with the year. The numbers come from the order (an ordered list, so a screen reader says them too);
@@ -98,7 +98,7 @@ public sealed class RankList(string? titleKey, params RankItem[] items) : ICompo
             h.Open(Tag.H3); h.Class("media-title"u8); h.Open(Tag.A); h.Class("media-link"u8); h.Set(Attr.Href, it.Href); h.Text(it.Title); h.Close(Tag.A); h.Close(Tag.H3);
             if (it.Kind is not null || it.Year is not null)
             {
-                h.Open(Tag.Div); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8); Icon.Write(ref h, it.KindIcon);
+                h.Open(Tag.Div); h.Class("media-meta"u8); h.Open(Tag.Span); h.Class("media-kind"u8); Icon.WriteSmall(ref h, it.KindIcon);
                 h.Open(Tag.Span); if (it.Kind is not null) h.Text(it.Kind); if (it.Kind is not null && it.Year is not null) h.Text(" \u00b7 "); if (it.Year is not null) h.Text(it.Year); h.Close(Tag.Span);
                 h.Close(Tag.Span); h.Close(Tag.Div);
             }
@@ -221,7 +221,7 @@ public sealed class MediaHero(string title, string text) : IComponent
         else if (Rating is not null || Facts.Length > 0)
         {
             h.Open(Tag.P); h.Class("media-facts"u8);
-            if (Rating is not null) { h.Open(Tag.Span); h.Class("media-rating"u8); Icon.Write(ref h, Ic.Star); h.Open(Tag.Span); h.Text(Rating); h.Close(Tag.Span); h.Close(Tag.Span); }
+            if (Rating is not null) { h.Open(Tag.Span); h.Class("media-rating"u8); Icon.WriteSmall(ref h, Ic.Star); h.Open(Tag.Span); h.Text(Rating); h.Close(Tag.Span); h.Close(Tag.Span); }
             if (Facts.Length > 0) { h.Open(Tag.Span); h.Text((Rating is not null ? " \u00b7 " : "") + string.Join(" \u00b7 ", Facts)); h.Close(Tag.Span); }
             h.Close(Tag.P);
         }
@@ -271,11 +271,11 @@ public sealed class MediaHero(string title, string text) : IComponent
             if (t.Dot != MediaDot.None)     // the state as a small round sign with an icon, never a bare dot (the owner, 21 Dec: no dots as a sign for a state)
             {
                 h.Open(Tag.Span); h.Class("media-sign"u8); h.Class(t.Dot switch { MediaDot.Ok => "ok", MediaDot.Accent => "accent", MediaDot.Warn => "warn", MediaDot.Info => "info", _ => "quiet" }); h.Set(Attr.AriaHidden, "true");
-                Icon.Write(ref h, t.Dot switch { MediaDot.Ok => Ic.Check, MediaDot.Accent => Ic.Down, MediaDot.Warn => Ic.Minus, MediaDot.Info => Ic.Plus, _ => Ic.X });
+                Icon.WriteSmall(ref h, t.Dot switch { MediaDot.Ok => Ic.Check, MediaDot.Accent => Ic.Down, MediaDot.Warn => Ic.Minus, MediaDot.Info => Ic.Plus, _ => Ic.X });
                 h.Close(Tag.Span);
             }
             if (t.Lead is not null) h.Text(t.Lead + (t.IconName is null ? " " : ""));
-            if (t.IconName is not null) Icon.Write(ref h, t.IconName);
+            if (t.IconName is not null) Icon.WriteSmall(ref h, t.IconName);
             h.Text(t.Text);
             h.Close(link ? Tag.A : Tag.Span);
         }
@@ -294,7 +294,7 @@ public enum MediaKind { Watch, AnimeManga, Read, Listen, Play }
 public sealed class MediaKindBar(MediaKind current, string[] hrefs) : IComponent
 {
     private static readonly string[] Keys = ["media.kind.watch", "media.kind.anime", "media.kind.read", "media.kind.listen", "media.kind.play"];
-    private static readonly string[] Icons = [Ic.Video, Ic.Star, Ic.Book, Ic.Headphones, Ic.Gamepad];
+    private static readonly string[] Icons = [Ic.Film, Ic.Star, Ic.Book, Ic.Headphones, Ic.Gamepad];
 
     public void Write(ref Html h)
     {
