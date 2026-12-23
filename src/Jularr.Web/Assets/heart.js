@@ -56,6 +56,3 @@ document.addEventListener('submit', (event) => {
   queues.set(action, (queues.get(action) ?? Promise.resolve()).then(() => send(form, on, body)));
 }, true);
 
-// DRAFT, goes when the owner has chosen: ?heart=a|b|c shows one of base's three looks of the heart and keeps it while one looks around
-const look = new URL(location.href).searchParams.get('heart') ?? sessionStorage.getItem('heart-look');
-if (/^[abc]$/.test(look ?? '')) { sessionStorage.setItem('heart-look', look); document.documentElement.dataset.heart = look; }

@@ -2788,3 +2788,4 @@ genre.sci_fi_fantasy = Sci-Fi & Fantasy
 genre.war_politics = War & Politics
 filters.none = No matches
 filters.reset = Reset filters
+draft.title = Drafts: choose a look
