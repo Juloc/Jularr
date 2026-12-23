@@ -55,7 +55,7 @@ B1, so far: a file is bound to a song by its recording id, else by disc, number 
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
 
-B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2.
+B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2. fanart.tv: `FanartClient` reads an artist's `artistthumb` (API v3.2, key in the `api-key` header, pictures only from `assets.fanart.tv`); the job does not ask it yet, because the provider entry `fanarttv` needs a migration.
 
 A2, as built (under `/api/v1/music`, per profile; no page yet):
 
