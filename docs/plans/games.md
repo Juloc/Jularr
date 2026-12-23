@@ -54,7 +54,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Built: games named by their file are looked up at IGDB (trap 7, see "Lookup of file-named games"); the page for the proposals waits for the owner | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
-| B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished (no button on a page yet) and play sessions (see "Play sessions") | rows on existing pages |
+| B5 | Built: finished (no button on a page yet), play sessions and the games played last (see "Play sessions"). Statistics per period wait for the statistics page of the redesign | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
 | W2 | Games start: continue, systems, lists, filter by system | yes |
@@ -97,6 +97,8 @@ Open (2026-12-23): how a game looks on `/title/{id}`, the shared title page of t
 Built without a page of their own:
 
 - Each play time report goes into `MediaProgress` as before and, in the same transaction, into `GamePlaySessions`: the profile's newest session of that file goes on while its last report is at most 15 minutes old, else a new one begins. A session stays when its file goes. Play time from before has no sessions.
+- `ReadRecentGamesV1` (`GET /api/v1/games/recent?unfinished=&limit=`, at most 50, permission `profile.playback`): the games the profile played, newest first, with play time, last play, finished, the file to go on with (the last session's, else the one with the newest save, else the first one the browser plays) and the newest save state of that file's save set. Games without such a file, and games the profile does not see or hides, are left out; `unfinished=true` also leaves out finished games and those taken out of the continue rows, until they are played again.
+- `ReadGameSessionsV1` (`GET /api/v1/games/works/{workId}/sessions`, paged): the profile's own sessions of one game.
 
 ## Lookup of file-named games (A3)
 
