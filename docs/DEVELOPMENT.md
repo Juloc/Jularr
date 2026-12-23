@@ -27,7 +27,8 @@ Tests need the isolated test server (never the dev database). Where `/tmp` is tm
 
 ```bash
 docker run -d --name jularr-test-pg -p 127.0.0.1:15433:5432 -e POSTGRES_USER=jularr_test \
-  -e POSTGRES_PASSWORD=isolated-test-password -e POSTGRES_DB=jularr_test_admin postgres:18
+  -e POSTGRES_PASSWORD=isolated-test-password -e POSTGRES_DB=jularr_test_admin postgres:18 \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off   # throwaway data only: tests do not wait for the disk
 export JULARR_TEST_DB='Host=127.0.0.1;Port=15433;Username=jularr_test;Password=isolated-test-password;Database=jularr_test_admin'
 dotnet test tests/Jularr.Backend.Tests --filter "FullyQualifiedName~StorageTests"
 ```
