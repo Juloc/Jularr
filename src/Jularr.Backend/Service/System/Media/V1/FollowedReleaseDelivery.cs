@@ -29,6 +29,10 @@ namespace Jularr.Backend.Service.System.Media.V1
         public Task NotifyEpisodesAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueEpisodeNoticesAsync(token), EpisodeDraft,
             (ctx, ids, token) => ctx.MarkEpisodeNoticesSentAsync(new AudioSeriesProposalListData(ids), token), ct);
 
+        // The same for the new audiobooks of followed book authors.
+        public Task NotifyAudiobooksAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueAudiobookNoticesAsync(token), AudiobookDraft,
+            (ctx, ids, token) => ctx.MarkAudiobookNoticesSentAsync(new BookAuthorProposalListData(ids), token), ct);
+
         private async Task SendNoticesAsync(LogicContext context, Func<LogicContext, CancellationToken, Task<IReadOnlyList<FollowedReleaseNoticeData>>> read,
             Func<IReadOnlyList<FollowedReleaseNoticeData>, NotificationDraft> draft, Func<LogicContext, long[], CancellationToken, Task> mark, CancellationToken ct)
         {
@@ -80,6 +84,17 @@ namespace Jularr.Backend.Service.System.Media.V1
             var body = (items.Count == 1 ? german ? "Neue Folge von " : "New episode of " : german ? "Neue Folgen von " : "New episodes of ") + series + ".";
             return new NotificationDraft("audiobooks.new-episode", Cut(title, NotificationRules.MaxTitle), Cut(body, NotificationRules.MaxBody), null, "info",
                 "follow-series-" + items[0].ProfileId + "-" + items.Max(item => item.Id));
+        }
+
+        // "ArtistName" is the author here.
+        private static NotificationDraft AudiobookDraft(IReadOnlyList<FollowedReleaseNoticeData> items)
+        {
+            var german = items[0].Locale.StartsWith("de", StringComparison.OrdinalIgnoreCase);
+            var authors = string.Join(", ", items.Select(item => item.ArtistName).Distinct());
+            var title = items.Count == 1 ? items[0].Title : german ? $"{items.Count} neue Hörbücher" : $"{items.Count} new audiobooks";
+            var body = (german ? "Neu von " : "New from ") + authors + ".";
+            return new NotificationDraft("audiobooks.new-audiobook", Cut(title, NotificationRules.MaxTitle), Cut(body, NotificationRules.MaxBody), null, "info",
+                "follow-author-" + items[0].ProfileId + "-" + items.Max(item => item.Id));
         }
 
         private static string Cut(string text, int length) => text.Length <= length ? text : text[..length];
