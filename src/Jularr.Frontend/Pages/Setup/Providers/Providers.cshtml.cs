@@ -42,7 +42,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
             // The media servers, each connecting with its address and key.
             var servers = new List<IUiComponent> { PlexCard(csrf) };
             if (texts.Can(null, "ProgressSync", "Library")) servers.AddRange(_servers.Keys.Select(type => ServerCard(type, csrf)));
-            page.Content.Add(new CardGrid([.. servers]).Class("card-grid setup-servers"));
+            page.Content.Add(new FeatureGrid([.. servers]).Class("card-grid setup-servers"));
 
             // AniList's application belongs to the profiles' sign-in; the catalog itself needs no key, so its fields exist only with the AniList module.
             var anilist = texts.Can(null, "AniList");
@@ -51,7 +51,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
             var form = new Form<SaveSetupProvidersDataV1>(fields =>
             {
                 fields.Hidden(item => item.Version);
-                fields.Wrap(cards => new CardGrid([.. cards]).Class("card-grid setup-providers"), grid =>
+                fields.Wrap(cards => new FeatureGrid([.. cards]).Class("card-grid setup-providers"), grid =>
                 {
                     foreach (var provider in shown)
                     {

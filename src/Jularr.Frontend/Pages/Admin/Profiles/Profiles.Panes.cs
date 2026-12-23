@@ -217,7 +217,7 @@ namespace Jularr.Frontend.Pages.Admin.Profiles
             }
             else
             {
-                content.Add(new CardGrid([.. result.Items.Select(ReleaseCard)]).Paged(result.Items.Count, result.PageSize, "releases"));
+                content.Add(new FeatureGrid([.. result.Items.Select(ReleaseCard)]).Paged(result.Items.Count, result.PageSize, "releases"));
             }
 
             if (NewItem == ReleaseItem || _release is { Id: null })
@@ -269,7 +269,7 @@ namespace Jularr.Frontend.Pages.Admin.Profiles
             }
             else
             {
-                content.Add(new CardGrid([.. result.Items.Select(TagCard)]).Paged(result.Items.Count, result.PageSize, "tags"));
+                content.Add(new FeatureGrid([.. result.Items.Select(TagCard)]).Paged(result.Items.Count, result.PageSize, "tags"));
             }
 
             if (NewItem == TagItem || _tag is { Id: null })
