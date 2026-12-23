@@ -23,7 +23,7 @@ namespace Jularr.Backend.Logic.Library
             var name = isSameVoice ? asset.EditionName
                 : format == EditionFormat.AudioPlay ? asset.Publisher
                 : narrators.Count == 0 ? null : string.Join(", ", narrators.Select(narrator => narrator.Name));
-            var parts = recording.Files.Select((file, index) => new AudiobookPartData(file.StoredFileId, file.PartNumber ?? index + 1, file.PartTitle)).ToArray();
+            var parts = Numbered(recording.Files).Select(part => new AudiobookPartData(part.File.StoredFileId, part.Number, part.File.PartTitle)).ToArray();
             var assetId = await ctx.SaveAudiobookAsync(new AudiobookData(workId, volumeNumber, format, languageCode, name, asset.EditionTitle, asset.Publisher, asset.ReleaseYear,
                 narrators, parts), ct);
 
@@ -41,6 +41,17 @@ namespace Jularr.Backend.Logic.Library
             sql.Parameters.Add(new AudiobookRecordingQueryData(mediaAssetId: assetId));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
             return assetId;
+        }
+
+        // Each file with a part number of its own: files that are here keep theirs first; a second one of a number, or one without a number, gets a free one behind the highest.
+        public static IReadOnlyList<(AudiobookFileRowData File, int Number)> Numbered(IReadOnlyList<AudiobookFileRowData> files)
+        {
+            var taken = new HashSet<int>();
+            var next = files.Max(file => file.PartNumber) ?? 0;
+            return [.. files.OrderBy(file => file.IsMissing).ThenBy(file => file.PartNumber is null)
+                .Select(file => (File: file, Number: file.PartNumber is { } own && taken.Add(own) ? own : ++next))
+                .ToArray()
+                .OrderBy(part => part.Number)];
         }
 
         // A scan saves a recording a person set as it is set, not as the tags say; its files and their order still come from the scan.

@@ -32,10 +32,9 @@ namespace Jularr.Backend.Service.Admin.Library.V1
         private static AdminAudiobookV1 Row(AudiobookRecording recording)
         {
             var asset = recording.Asset;
-            var parts = recording.Files.Select((file, index) => (File: file, Number: file.PartNumber ?? index + 1)).ToArray();
-            var present = parts.Where(part => !part.File.IsMissing).ToArray();
-            // A number is missing only when the numbers the files have prove it.
-            var missing = parts.Length == 0 ? [] : Enumerable.Range(1, parts.Max(part => part.Number)).Except(present.Select(part => part.Number)).ToArray();
+            var present = AudiobookRecordingLogic.Numbered(recording.Files).Where(part => !part.File.IsMissing).ToArray();
+            // Only a number between the parts that are here is proven to be missing.
+            var missing = present.Length == 0 ? [] : Enumerable.Range(1, present.Max(part => part.Number)).Except(present.Select(part => part.Number)).ToArray();
             var duration = present.Length == 0 || present.Any(part => part.File.DurationMs is null) ? null : (long?)present.Sum(part => part.File.DurationMs!.Value);
             return new AdminAudiobookV1(asset.MediaAssetId, asset.EditionFormatId, [.. recording.Narrators.Select(narrator => new AdminAudiobookNarratorV1(narrator.Name, narrator.Credit))],
                 asset.LanguageCode, asset.VolumeNumber, duration, present.Sum(part => part.File.SizeBytes), present.Select(part => part.File.QualityKey).FirstOrDefault(key => key is not null),

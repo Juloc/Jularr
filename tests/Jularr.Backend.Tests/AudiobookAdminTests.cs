@@ -82,6 +82,34 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Correction_WorksWithANumberTakenTwiceAndAFileWithoutOne()
+        {
+            using var library = await Library.CreateAsync((10, "Night Train", null));
+            library.Tagged("Night Train/1.mp3", "Night Train", narrators: "Anna");
+            var second = library.Tagged("Night Train/2.mp3", "Night Train", narrators: "Anna");
+            library.Tagged("Night Train/3.mp3", "Night Train", narrators: "Anna");
+            library.Tagged("Night Train/4.mp3", "Night Train", narrators: "Anna");
+            await library.ScanAsync();
+            File.Delete(second);
+            await library.ScanAsync();
+            await library.Host.Fixture.RunSqlAsync("""UPDATE "StoredFiles" SET "PartNumber" = 2 WHERE "RelativePath" = 'Night Train/3.mp3'""");
+            await library.Host.Fixture.RunSqlAsync("""UPDATE "StoredFiles" SET "PartNumber" = NULL WHERE "RelativePath" = 'Night Train/4.mp3'""");
+            var asset = await library.Host.ScalarAsync("""SELECT "Id" FROM "MediaAssets" """);
+
+            using var response = await library.Host.SendAsync(HttpMethod.Put, "/api/v1/admin/audiobooks/" + asset,
+                new UpdateAdminAudiobookDataV1(10, null, EditionFormat.Audiobook, new([new AdminAudiobookNarratorDataV1("Bo")]), null));
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, await response.Content.ReadAsStringAsync());
+            Assert.AreEqual("Night Train/1.mp3=1;Night Train/2.mp3=4;Night Train/3.mp3=2;Night Train/4.mp3=3", await library.TextAsync("""
+                SELECT string_agg("RelativePath" || '=' || "PartNumber", ';' ORDER BY "RelativePath") FROM "StoredFiles"
+                """));
+
+            using var list = await library.Host.SendAsync(HttpMethod.Get, "/api/v1/admin/works/10/audiobooks");
+            var recording = (await list.Content.ReadFromJsonAsync<AdminAudiobookV1Dto[]>())!.Single();
+            Assert.AreEqual("1,2,3", string.Join(',', recording.Parts.Select(part => part.Number)));
+            Assert.AreEqual(0, recording.MissingPartNumbers.Count);
+        }
+
+        [TestMethod]
         public async Task Scan_GivesABookWithOnlyAnAudiobookItsCover_AndLeavesAPosterAndAnEbookAlone()
         {
             using var library = await Library.CreateAsync((10, "Night Train", null), (11, "Saga", null), (12, "Long Way", null));
