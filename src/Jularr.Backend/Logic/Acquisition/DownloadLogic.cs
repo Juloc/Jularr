@@ -142,6 +142,17 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             identity."WorkId" = work."Id"
                     ) AS "ExternalIdentities",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkExternalIdentities" AS episode
+                        WHERE
+                            episode."WorkId" = work."Id"
+                            AND episode."Namespace" = 'musicbrainz'
+                    ) AS "IsAudioPlayEpisode",
+                    (SELECT franchise."Name" FROM "Franchises" AS franchise WHERE franchise."Id" = work."FranchiseId") AS "SeriesName",
+                    work."FranchisePosition" AS "SeriesPosition",
                     ARRAY(
                         SELECT DISTINCT
                             coalesce(request."ContentLanguage", locale."Locale")

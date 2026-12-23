@@ -38,7 +38,7 @@ namespace Jularr.Backend.Service.User.Music.V1
                             known."WorkId"
                         FROM
                             "WorkExternalIdentities" AS known
-                            JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId
+                            JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6
                         WHERE
                             known."Namespace" = 'musicbrainz'
                             AND known."Value" = release."ReleaseGroupId"

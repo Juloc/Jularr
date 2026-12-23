@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
@@ -26,11 +27,12 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly WikimediaClient _wikimedia;
         private readonly FollowedReleaseDelivery _delivery;
 
-        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
+        internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal,
+            ILogger<RefreshMusicArtistsV1> logger)
         {
             _musicBrainz = musicBrainz;
             _wikimedia = wikimedia;
-            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal);
+            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal, logger);
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
