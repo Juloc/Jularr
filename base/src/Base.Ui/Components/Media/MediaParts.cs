@@ -58,7 +58,7 @@ public sealed class MediaRow(params MediaCard[] cards) : IComponent
     }
 
     // a round button that scrolls the row by a page; hidden until the script is there (without script the row scrolls by hand)
-    private static void WriteArrow(ref Html h, string key, string icon, string step)
+    internal static void WriteArrow(ref Html h, string key, string icon, string step)
     {
         h.Open(Tag.Button); ButtonLook.Classes(ref h, ButtonKind.Quiet, iconOnly: true, wide: false); h.Class("media-arrow"u8); h.Set(Attr.Type, "button"); h.Flag(Attr.Hidden);
         h.AttrT(Attr.AriaLabel, key); h.AttrT(Attr.Title, key); h.Set(Attr.Data("step"), step);

@@ -1,0 +1,72 @@
+/* ReleaseProgram and ReleaseTile: the days one under the other like the programme of a cinema, the day large at the left, wide tiles at the right that look like small banners (the media hero); today's row is larger. */
+.prog { display: flex; flex-direction: column; gap: var(--s5); --side: 132px; --tile-w: 344px; --tile-h: 206px; }
+.prog-day { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); align-items: center; column-gap: var(--s3); min-width: 0; }
+.prog-day.today { --tile-w: 460px; --tile-h: 252px; }
+.prog-side { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); }
+.prog-head { display: flex; flex-direction: column; margin: 0; color: var(--text); font-family: var(--font-head); }
+.prog-w { font-size: 15px; font-weight: 650; line-height: 1.2; color: var(--text-2); letter-spacing: 0; }
+.prog-n { font-size: 60px; font-weight: 650; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.prog-m { font-size: 15px; font-weight: 500; line-height: 1.3; color: var(--text-2); letter-spacing: 0; }
+.prog-day.today .prog-n { font-size: 88px; }
+.prog-day.today :is(.prog-n, .prog-w) { color: var(--accent); }
+.prog-day > b-rowscroll { display: none; }
+.prog-side > .media-row-tools:not(:has(.media-arrow:not(:disabled))) { visibility: hidden; }     /* every tile is on the screen: nothing to scroll */
+.prog-day.none { min-height: 84px; }
+.prog-day.none .prog-n { font-size: 40px; color: var(--text-3); }
+.prog-none { margin: 0; color: var(--text-3); font-size: var(--text-m); }
+.prog-day > .media-scroll { margin-inline: calc(-1 * var(--s1)); padding: var(--s1) var(--s1) var(--s3); }
+.prog-tiles { display: flex; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.prog-tiles > li { flex: 0 0 min(var(--tile-w), 84cqw); min-width: 0; }
+
+/* the tile: the picture to its edges, a scrim towards the words, the words white in light and dark */
+.rl-tile { position: relative; isolation: isolate; overflow: hidden; display: flex; height: var(--tile-h, 206px); border-radius: var(--r-card); background: var(--picture-wait-dark); color: var(--on-scrim); box-shadow: var(--raised); --glass-ring: color-mix(in oklab, var(--on-scrim) 24%, transparent); --glass-lift: inset 0 1px color-mix(in oklab, var(--on-scrim) 40%, transparent), inset 0 -1px color-mix(in oklab, var(--scrim-cover) 40%, transparent), 0 8px 18px -10px var(--scrim-cover); }
+.rl-tile > .media-bg { position: absolute; inset: 0; z-index: -2; }
+.rl-tile > .media-bg > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rl-tile.no-wide > .media-bg > img { scale: 1.5; filter: blur(10px) saturate(1.5) brightness(1.1); }
+.rl-tile::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, var(--scrim-cover) 20%, transparent); }
+.rl-tile:dir(rtl)::before { background: linear-gradient(to left, var(--scrim-cover) 20%, transparent); }
+.rl-tile > .media-pic { position: absolute; top: 50%; inset-inline-end: var(--s4); height: 80%; border-radius: var(--r-m); translate: 0 -50%; rotate: 4deg; box-shadow: var(--shadow-float); }
+.rl-tile-words { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 72%; min-width: 0; padding: var(--s3) 0 var(--s3) var(--s4); }
+.rl-tile.no-wide > .rl-tile-words { width: calc(100% - var(--tile-h, 206px) * 0.54 - var(--s4) - var(--s3)); }
+.rl-tile-words > * { flex: none; max-width: 100%; }
+.rl-tile-top { display: flex; align-items: center; gap: 9px; margin: 0; }
+.rl-tile-time { white-space: nowrap; font: 750 26px/1.1 var(--font-head); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.rl-tile-kind { font: 650 16px/1.1 var(--font-head); }
+.rl-tile-title { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 700 19px/1.15 var(--font-head); letter-spacing: -0.02em; text-wrap: balance; }
+.rl-link { color: inherit; text-decoration: none; }
+.rl-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.rl-link:focus-visible { outline: none; }
+.rl-link:focus-visible::after { outline: 2px solid var(--on-scrim); outline-offset: -4px; border-radius: var(--r-card); }
+.rl-tile .rl-facts { color: var(--on-scrim); font: 600 var(--text-s)/1.3 var(--font); }
+.rl-tile .media-state:not(.have, .partial) { --sign: var(--on-scrim); padding-inline: 0; box-shadow: none; }
+.rl-tile .rl-keys { position: relative; z-index: 1; margin-top: auto; }
+.rl-tile .rl-kind { width: 28px; height: 28px; }
+.prog-day.today .rl-tile-time { font-size: 38px; }
+.prog-day.today .rl-tile-title { font-size: 25px; }
+.prog-day.today .rl-tile-words { padding-block: var(--s4); gap: var(--s2); }
+.prog-day.today .rl-kind { width: 34px; height: 34px; }
+@media (min-width: 2200px) { .prog { --tile-w: 400px; --tile-h: 232px; } .prog-day.today { --tile-w: 540px; --tile-h: 290px; } .rl-tile-title { font-size: 21px; } }
+@media (max-width: 899px) { .prog { --side: 96px; } .prog-n { font-size: 46px; } .prog-day.today .prog-n { font-size: 60px; } }
+@media (max-width: 599px) {
+  .prog { gap: var(--s4); --tile-h: 212px; }
+  .prog-day { grid-template-columns: minmax(0, 1fr); row-gap: var(--s1); }
+  .prog-day.today { --tile-h: 236px; }
+  .prog-side { flex-direction: row; align-items: center; justify-content: space-between; }
+  .prog-side > .media-row-tools { display: none; }
+  .prog-head { flex-direction: row; align-items: baseline; gap: 8px; }
+  .prog-n, .prog-day.none .prog-n { order: -1; font-size: 34px; }
+  .prog-day.today .prog-n { font-size: 44px; }
+  .prog-w { font-size: 17px; }
+  .prog-day.none { min-height: 0; }
+  .prog-tiles { gap: var(--s2); }
+  .prog-tiles > li { flex-basis: 86cqw; }
+  .prog-tiles > li:only-child { flex-basis: 100%; }
+  /* as the banner on a phone: the cover small at the top right, the title beside it, the facts and the keys over the whole width below */
+  .rl-tile > .media-pic { top: var(--s3); height: 54%; translate: none; border-radius: var(--r-s); }
+  .rl-tile.no-wide > .rl-tile-words, .rl-tile-words { width: 100%; padding-inline-end: var(--s4); }
+  .rl-tile.no-wide :is(.rl-tile-top, .rl-tile-title) { max-width: calc(100% - var(--tile-h) * 0.36 - var(--s3)); }
+  .prog-day.today .rl-tile-words { padding-block: var(--s3); gap: 7px; }
+  .prog-day.today .rl-tile-time { font-size: 30px; }
+  .prog-day.today .rl-tile-title { font-size: 21px; -webkit-line-clamp: 3; }
+  .rl-tile .rl-keys { width: 100%; }
+}

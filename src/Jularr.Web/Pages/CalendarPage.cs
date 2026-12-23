@@ -17,9 +17,14 @@ namespace Jularr.Web.Pages;
 
 public enum CalendarView { Week, Month, Season, List }
 
+/// <summary>Drafts to choose from (the owner looks at them side by side): A coloured plates on an hour axis like the Calendar app, B trays with the library's cards, C a programme of wide tiles. One of them stays.</summary>
+public enum CalendarLook { A, B, C }
+
 /// <summary>What the address of the calendar asks for: the view, a day in the stretch it shows (none: today), the media (none: all) and whether titles that are not the person's own show too.</summary>
 public sealed record CalendarQuery(CalendarView View, DateOnly? Day, IReadOnlyList<LibraryKind> Kinds, bool All)
 {
+    public CalendarLook Look { get; init; }
+
     /// <summary>How far the calendar goes from today, in days: a stretch beyond it has no neighbour.</summary>
     public const int Furthest = 730;
 
@@ -31,14 +36,18 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, IReadOnlyLi
     {
         var named = (c.Query("kind") ?? "").Split(',');
         return new(Enum.TryParse<CalendarView>(c.Query("view"), true, out var view) && Enum.IsDefined(view) ? view : CalendarView.Week,
-            DateOnly.TryParseExact(c.Query("day"), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null, [.. LibraryKind.All.Where(k => named.Contains(k.Key))], c.Query("list") == "all");
+            DateOnly.TryParseExact(c.Query("day"), DayFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null, [.. LibraryKind.All.Where(k => named.Contains(k.Key))], c.Query("list") == "all")
+        {
+            Look = Enum.TryParse<CalendarLook>(c.Query("look"), true, out var look) && Enum.IsDefined(look) ? look : CalendarLook.A,
+        };
     }
 
     private string Pairs
     {
         get
         {
-            var pairs = new List<string>(4);
+            var pairs = new List<string>(5);
+            if (Look != CalendarLook.A) pairs.Add("look=" + Look.ToString().ToLowerInvariant());
             if (View != CalendarView.Week) pairs.Add("view=" + View.ToString().ToLowerInvariant());
             if (Day is { } day) pairs.Add("day=" + Word(day));
             if (Kinds.Count > 0) pairs.Add("kind=" + string.Join(',', Kinds.Select(k => k.Key)));
@@ -168,7 +177,7 @@ public sealed class CalendarBoard
         }
         var last = first.AddDays(6);
         var days = first.Month == last.Month ? MediaCards.Fill(Texts, "calendar.range.month", first.Day, last.Day, Month(last.Month, brief)) : MediaCards.Fill(Texts, "calendar.range.months", first.Day, Month(first.Month, brief), last.Day, Month(last.Month, brief));
-        return brief ? days : days + " " + last.Year.ToString(CultureInfo.InvariantCulture);
+        return brief ? days : days + " " + last.Year.ToString(CultureInfo.InvariantCulture) + " · " + MediaCards.Fill(Texts, "calendar.week_no", ISOWeek.GetWeekOfYear(first));
     }
 
     /// <summary>The address of the stretch from <paramref name="first"/>; the one with today is the plain address.</summary>
@@ -192,43 +201,83 @@ public sealed class CalendarBoard
     private static string Id(CalendarEntryV1 e) => "c-" + e.Day.DayNumber.ToString(CultureInfo.InvariantCulture) + "-" + e.WorkId.ToString(CultureInfo.InvariantCulture)
         + (e.UnitNumber is { } unit ? "-" + ((int)(e.ParentUnitNumber ?? 0)).ToString(CultureInfo.InvariantCulture) + "-" + ((int)unit).ToString(CultureInfo.InvariantCulture) : "");
 
-    /// <summary>The card of a release: the cover plays or reads what is here and requests what is missing, the title leads to the details; every key at its one place (<see cref="MediaCard.Corners"/>). <paramref name="back"/> is the page its forms lead back to.</summary>
-    private MediaCard Card(CalendarRelease release, string back)
+    /// <summary>The card of a release as in the library: the cover plays or reads what is here and requests what is missing, the title leads to the details. <paramref name="slim"/> is the compact form of the list and of a day, with its keys always there (<see cref="MediaCard.Corners"/>).
+    /// <paramref name="back"/> is the page its forms lead back to.</summary>
+    private MediaCard Card(CalendarRelease release, string back, bool slim = true)
     {
         var e = release.First;
-        var id = Id(e);
         var state = release.State(Today, Now);
-        var reads = e.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
+        var reads = Reads(e);
         var details = MediaCards.DetailsHref(e.WorkId);
-        var asks = state is MediaAvailability.Upcoming or MediaAvailability.Missing && !e.IsMonitored;
-        // a game is requested for one of its platforms, which is chosen on its details
-        var posts = asks && e.MediaTypeId != MediaType.Game;
+        var (asks, posts) = Asks(e, state);
         return new MediaCard(e.Title, details)
         {
-            Id = id, Corners = true, Slim = true, Image = MediaCards.Image(e.PosterUrl, 250), Kind = MediaCards.KindWord(Texts, e.MediaTypeId, e.MediaSubtypeId), KindIcon = MediaCards.KindIcon(e.MediaTypeId, e.MediaSubtypeId), KindAsIcon = true,
-            When = Clock(e.ReleasedAt), Year = release.Unit(Texts), Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second), Availability = state,
-            CoverHref = e.MediaAssetId is { } file ? (reads ? "/Read/" : "/Player/") + file.ToString(CultureInfo.InvariantCulture) : asks && !posts ? details : null, OverlayIcon = reads ? Ic.Book : "play",
+            Id = Id(e), Corners = slim, Slim = slim, Image = MediaCards.Image(e.PosterUrl, slim ? 250 : MediaCards.PosterWidth), Sources = slim ? [] : MediaCards.Sources(e.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(Texts, e.MediaTypeId, e.MediaSubtypeId), KindIcon = MediaCards.KindIcon(e.MediaTypeId, e.MediaSubtypeId), KindAsIcon = true,
+            When = slim ? Clock(e.ReleasedAt) : null, Year = release.Unit(Texts), Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second), Availability = state,
+            CoverHref = e.MediaAssetId is { } file ? File(file, reads) : asks && !posts ? details : null, OverlayIcon = reads ? Ic.Book : "play",
             CoverPost = posts ? new MediaPost(TitleRequest.Door(e.WorkId), TitleRequest.Fields(back)) : null, CoverKey = asks ? "media.cover.request" : "media.cover.play",
             Heart = FavoriteHearts.Of(e.WorkId, e.IsWatchlisted, back),
         };
     }
 
-    public ReleaseWeek Week()
+    private static bool Reads(CalendarEntryV1 e) => e.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
+    private static string File(long asset, bool reads) => (reads ? "/Read/" : "/Player/") + asset.ToString(CultureInfo.InvariantCulture);
+
+    // whether the title can be requested, and whether that is one post: a game is requested for one of its platforms, which is chosen on its details
+    private static (bool Asks, bool Posts) Asks(CalendarEntryV1 e, MediaAvailability state)
+    {
+        var asks = state is MediaAvailability.Upcoming or MediaAvailability.Missing && !e.IsMonitored;
+        return (asks, asks && e.MediaTypeId != MediaType.Game);
+    }
+
+    /// <summary>The same release for the plates (A) and the wide tiles (C).</summary>
+    private ReleaseItem Item(CalendarRelease release, string back)
+    {
+        var e = release.First;
+        var state = release.State(Today, Now);
+        var reads = Reads(e);
+        var (asks, posts) = Asks(e, state);
+        // a cover kept as the wide picture is none: it would show a strip of itself
+        var wide = e.BackdropUrl is { } picture && picture != e.PosterUrl && !picture.Contains("/poster", StringComparison.Ordinal) ? picture : null;
+        return new ReleaseItem(e.Title, MediaCards.DetailsHref(e.WorkId))
+        {
+            Id = Id(e), Kind = MediaCards.KindWord(Texts, e.MediaTypeId, e.MediaSubtypeId), KindIcon = MediaCards.KindIcon(e.MediaTypeId, e.MediaSubtypeId), Cat = Colour(e),
+            Cover = MediaCards.Image(e.PosterUrl, 250), CoverSources = MediaCards.Sources(e.PosterUrl, MediaCards.PosterWidth), Backdrop = MediaCards.Image(wide, MediaCards.BannerWidth), BackdropSources = MediaCards.Sources(wide, MediaCards.BannerWidth),
+            Unit = release.Unit(Texts), Time = Clock(e.ReleasedAt), DayWords = DayName(e.Day), Availability = state, Languages = MediaCards.Languages(e.AudioLanguages, e.SubtitleLanguages, _first, _second),
+            Primary = e.MediaAssetId is { } file ? new LinkButton(File(file, reads), reads ? "card.action.read" : "card.action.play", ButtonKind.Primary) { IconName = reads ? Ic.Book : "play" }
+                : asks && !posts ? new LinkButton(MediaCards.DetailsHref(e.WorkId), "card.action.request", ButtonKind.Primary) { IconName = Ic.Plus } : null,
+            PrimaryPost = e.MediaAssetId is null && posts ? new PostButton(TitleRequest.Door(e.WorkId), "card.action.request") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(back) } : null,
+            Heart = FavoriteHearts.Of(e.WorkId, e.IsWatchlisted, back),
+        };
+    }
+
+    private IEnumerable<DateOnly> Days => Enumerable.Range(0, 7).Select(i => Start.AddDays(i));
+
+    // by the time; what has none stands after them
+    private IEnumerable<CalendarRelease> ByTime(DateOnly day) => On(day).OrderBy(r => r.First.ReleasedAt is null).ThenBy(r => r.First.ReleasedAt);
+
+    public IComponent Week()
     {
         var back = At(Start).Href;
-        return new ReleaseWeek(Stretch, Today, [.. Enumerable.Range(0, 7).Select(i => Start.AddDays(i)).Select(day => new ReleaseDay(day, [.. On(day).Select(r => new Release(Card(r, back), Minute(r.First.ReleasedAt)))]))])
+        return Query.Look switch
         {
-            Now = Local.Hour * 60 + Local.Minute, NoneKey = "calendar.empty_day",
+            CalendarLook.B => new ReleaseShelf(Stretch, Today, [.. Days.Select(day => new ReleaseShelfDay(day, [.. ByTime(day).Select(r => (Clock(r.First.ReleasedAt), Card(r, back, slim: false)))]))]) { NoneKey = "calendar.empty_day" },
+            CalendarLook.C => new EndlessItem(Stretch, new ReleaseProgram(Today, [.. Days.Select(day => new ReleaseProgramDay(day, [.. ByTime(day).Select(r => Item(r, back))]))]) { NoneKey = "calendar.empty_day" }),
+            _ => new ReleaseWeek(Stretch, Today, [.. Days.Select(day => new ReleaseDay(day, [.. On(day).Select(r => new Release(new ReleasePlate(Item(r, back)), Minute(r.First.ReleasedAt)))]))])
+            {
+                Plates = true, Now = Local.Hour * 60 + Local.Minute, NoneKey = "calendar.empty_day",
+            },
         };
     }
 
     /// <summary>The week as a strip for a phone: a press on a day goes to its column.</summary>
-    public WeekStrip Strip() => new("calendar.week_label", [.. Enumerable.Range(0, 7).Select(i => Start.AddDays(i)).Select(day =>
+    public WeekStrip Strip() => new("calendar.week_label", [.. Days.Select(day =>
         new StripDay(new DayHead(((int)day.DayOfWeek + 6) % 7 + 1, day.Day, day == Today), On(day).Count, day == Today, "#" + ReleaseWeek.DayId(day)))]) { DueKey = "calendar.releases" };
 
     public EndlessItem Month()
     {
-        const int Covers = 3;
+        const int Covers = 3, Chips = 4;
+        var plates = Query.Look == CalendarLook.A;
         var days = new Dictionary<DateOnly, MonthDay>();
         var agenda = new List<AgendaDay>();
         var last = CalendarStep.Move(CalendarView.Month, Start, 1).AddDays(-1);
@@ -237,7 +286,7 @@ public sealed class CalendarBoard
             var releases = On(day);
             if (releases.Count == 0) continue;
             var href = (Query with { Day = day }).DayHref;
-            days[day] = new MonthDay(releases.Count, [], href)
+            days[day] = plates ? new MonthDay(releases.Count, [.. releases.Take(Chips).Select(r => new MonthChip(r.First.Title, Cat: Colour(r.First)))], href) : new MonthDay(releases.Count, [], href)
             {
                 Covers = [.. releases.Take(Covers).Select(r => new MonthCover(string.Join(" · ", new[] { r.First.Title, r.Unit(Texts), Clock(r.First.ReleasedAt) }.OfType<string>()), MediaCards.DetailsHref(r.First.WorkId), MediaCards.Image(r.First.PosterUrl, 250),
                     MediaCards.KindIcon(r.First.MediaTypeId, r.First.MediaSubtypeId), r.State(Today, Now)))],
@@ -245,12 +294,12 @@ public sealed class CalendarBoard
             agenda.Add(new AgendaDay(day, [.. releases.Select(r => new AgendaEntry(r.First.Title, string.Join(" · ", new[] { Clock(r.First.ReleasedAt), r.Unit(Texts), MediaCards.KindWord(Texts, r.First.MediaTypeId, r.First.MediaSubtypeId) }.OfType<string>()),
                 Colour(r.First), MediaCards.DetailsHref(r.First.WorkId), MediaCards.KindIcon(r.First.MediaTypeId, r.First.MediaSubtypeId), r.First.IsAvailable ? BlockState.Done : BlockState.Normal))], href));
         }
-        var grid = new MonthGrid("calendar.month_label", new Period(PeriodKind.Month, Start, last), Today, days) { DayDialog = true };
-        return new EndlessItem(Stretch, new El(Tag.H2, new Text(Range(Start, false))), grid, new Agenda("calendar.list_label", Today, agenda) { Title = "", NoneKey = "calendar.empty.month" });
+        var grid = new MonthGrid("calendar.month_label", new Period(PeriodKind.Month, Start, last), Today, days) { DayDialog = true, MaxChips = Chips };
+        return new EndlessItem(Stretch, new El(Tag.H2, new Text(Range(Start, false))), plates ? new Card(null, grid) : grid, new Agenda("calendar.list_label", Today, agenda) { Title = "", NoneKey = "calendar.empty.month" });
     }
 
     // every medium has one colour
-    private static int Colour(CalendarEntryV1 e) => Math.Max(0, LibraryKind.All.ToList().FindIndex(k => k.Subtype is { } only ? e.MediaSubtypeId == only : e.MediaSubtypeId is null && e.MediaTypeId == k.Type));
+    private static int Colour(CalendarEntryV1 e) => LibraryKind.Of(e.MediaTypeId, e.MediaSubtypeId)?.Cat ?? 0;
 
     public EndlessItem List()
     {
@@ -260,7 +309,7 @@ public sealed class CalendarBoard
         {
             var day = Start.AddDays(i);
             var releases = On(day);
-            if (releases.Count > 0 || day == Today) days.Add(new AgendaDay(day, []) { Cards = [.. releases.Select(r => new SwapCard(Card(r, back)))], NoneKey = "calendar.empty_day" });
+            if (releases.Count > 0 || day == Today) days.Add(new AgendaDay(day, []) { Cards = [.. releases.Select(r => Query.Look == CalendarLook.A ? (IComponent)new ReleasePlate(Item(r, back)) : new SwapCard(Card(r, back)))], NoneKey = "calendar.empty_day" });
         }
         return new EndlessItem(Stretch, new Agenda("calendar.list_label", Today, days) { Title = Range(Start, false), NoneKey = "calendar.empty.week" });
     }
@@ -296,6 +345,9 @@ public sealed class CalendarBoard
         };
     }
 
+    /// <summary>The stretches stand side by side: a week, unless it is the programme.</summary>
+    public bool Sideways => Query.View == CalendarView.Week && Query.Look != CalendarLook.C;
+
     /// <summary>The one stretch of the view, as the page and the part write it.</summary>
     public IComponent Item() => Query.View switch { CalendarView.Month => Month(), CalendarView.List => List(), _ => Week() };
 }
@@ -327,6 +379,7 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
             .. LibraryKind.Shown.Select(k => MenuItem.Link(k.TextKey, query.Flip(k).Href, MediaCards.KindIcon(k.Type, k.Subtype), current: query.Kinds.Contains(k)))];
         var named = query.Kinds.Count == 0 ? MediaCards.Plain(_board.Texts, "calendar.kinds.all") : string.Join(", ", query.Kinds.Take(2).Select(k => MediaCards.Plain(_board.Texts, k.TextKey))) + (query.Kinds.Count > 2 ? " +" + (query.Kinds.Count - 2).ToString(CultureInfo.InvariantCulture) : "");
         var other = (query with { All = !query.All }).Href;
+        page.Add(new Capsule("calendar.looks", [.. Enum.GetValues<CalendarLook>().Select(look => new NavLink((query with { Look = look }).Href, "calendar.looks", look == query.Look) { Text = MediaCards.Fill(_board.Texts, "calendar.look", look) })]));
         // a phone has the media and "only mine" in its top bar
         page.TopBarSlot(new MediaSwitch(named, [.. kinds, MenuItem.Separator(), MenuItem.Link("calendar.list.mine", other, "heart", current: !query.All)]));
         string View(CalendarView view) => (query with { View = view }).Href;
@@ -347,7 +400,8 @@ public sealed class CalendarPage(BaseSessionBridge bridge, ReadAuthenticationV1 
             return;
         }
         var week = query.View == CalendarView.Week;
-        page.Add(new Endless(ViewId, Key(query.View), _board.Item()) { Sideways = week, Class = week ? "rw" : null, Rail = week ? ReleaseWeek.Hours : null, Lead = week ? ReleaseWeek.OpenAll : null, Strip = week ? _board.Strip() : null, Before = _board.Beside(true), After = _board.Beside(false) });
+        var hours = week && query.Look == CalendarLook.A;
+        page.Add(new Endless(ViewId, Key(query.View), _board.Item()) { Sideways = _board.Sideways, Class = hours ? "rw plates lower" : week && query.Look == CalendarLook.B ? "shelf to-foot lower" : "to-foot lower", Rail = hours ? ReleaseWeek.Hours : null, Lead = hours ? ReleaseWeek.OpenAll : null, Strip = _board.Sideways ? _board.Strip() : null, Before = _board.Beside(true), After = _board.Beside(false) });
     }
 }
 
@@ -370,7 +424,7 @@ public sealed class CalendarStretch(BaseSessionBridge bridge, ReadAuthentication
 
     public override IComponent Define() => new EndlessMore(_board.Item())
     {
-        Strip = _board.Query.View == CalendarView.Week ? _board.Strip() : null, Before = _before ? _board.Beside(true) : null, After = _before ? null : _board.Beside(false),
+        Strip = _board.Sideways ? _board.Strip() : null, Before = _before ? _board.Beside(true) : null, After = _before ? null : _board.Beside(false),
     };
 }
 

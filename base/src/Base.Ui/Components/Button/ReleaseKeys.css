@@ -1,0 +1,9 @@
+/* The keys of a release in a calendar (ReleaseTile, ReleaseWindow): the main key and the heart. Their looks stand with the button (one look per part). Served on its own as c/ReleaseKeys.css. */
+.rl-keys .btn:not(.icon-only) { height: 40px; min-height: 40px; padding-inline: var(--s3); font-size: 14px; }
+.rl-keys .media-heart > .btn.icon-only:not(.top-act) { width: 40px; height: 40px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }
+.rl-window .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: var(--cat-3); --icon-area: currentColor; }
+.rl-window .rl-keys > :first-child:not(.media-heart), .rl-window .rl-keys > .media-heart:first-child + .btn { flex: 1 1 auto; }
+.rl-window .rl-keys > :first-child:not(.media-heart):is(.btn), .rl-window .rl-keys > :first-child:not(.media-heart) > .btn { width: 100%; justify-content: center; }
+.rl-tile .btn:not(.icon-only) { height: 36px; min-height: 36px; }
+.rl-tile .media-heart > .btn.icon-only:not(.top-act) { width: 36px; height: 36px; border: 0; background: color-mix(in oklab, var(--on-scrim) 16%, transparent); color: var(--on-scrim); box-shadow: var(--glass-key); }     /* a glass key on the picture, as on the banner */
+.rl-tile .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { color: color-mix(in oklab, var(--cat-3) 80%, var(--on-scrim)); --icon-area: currentColor; }

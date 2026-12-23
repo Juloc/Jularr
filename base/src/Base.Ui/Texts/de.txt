@@ -182,6 +182,7 @@ period.m10 = Okt.
 period.m11 = Nov.
 period.m12 = Dez.
 releases.all = Alles ohne Uhrzeit zeigen
+release.details = Details
 calbar.label = Kalender-Navigation
 calbar.today = Heute
 calbar.previous = Zurück

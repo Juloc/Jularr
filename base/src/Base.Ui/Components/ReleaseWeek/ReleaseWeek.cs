@@ -2,8 +2,11 @@ using System.Globalization;
 
 namespace Base.Ui;
 
-/// <summary>One release of a day: its card and, when a source names it, the minute of the day it comes out in the person's own time zone. Without a minute it stands in the all-day line: a time is never invented.</summary>
-public readonly record struct Release(MediaCard Card, int? Minute = null);
+/// <summary>One release of a day: its card (a <see cref="MediaCard"/>, whose forms then swap it alone, or a <see cref="ReleasePlate"/>) and, when a source names it, the minute of the day it comes out in the person's own time zone. Without a minute it stands in the all-day line: a time is never invented.</summary>
+public readonly record struct Release(IComponent Card, int? Minute = null)
+{
+    internal void Write(ref Html h) { if (Card is MediaCard card) new SwapCard(card).Write(ref h); else Card.Write(ref h); }
+}
 
 /// <summary>One day of a <see cref="ReleaseWeek"/>.</summary>
 public sealed record ReleaseDay(DateOnly Day, IReadOnlyList<Release> Releases);
@@ -15,15 +18,17 @@ public sealed record ReleaseDay(DateOnly Day, IReadOnlyList<Release> Releases);
 /// </summary>
 public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<ReleaseDay> days) : IComponent
 {
-    private static readonly string[] WeekdayKeys = ["", "fmt.weekday.1", "fmt.weekday.2", "fmt.weekday.3", "fmt.weekday.4", "fmt.weekday.5", "fmt.weekday.6", "fmt.weekday.7"];
     private static readonly string[] HourClasses = [.. Enumerable.Range(0, 24).Select(i => "rh-" + i.ToString(CultureInfo.InvariantCulture))];
 
     // how many cards without a time a day shows before "+n" (the rule is in ReleaseWeek.css), and the check box that opens them all
-    private const int InLine = 2;
+    private int InLine => Plates ? 3 : 2;
     private const string OpenId = "rw-all-open";
 
     /// <summary>The minute of the day to mark in today's column; null for none.</summary>
     public int? Now { get; init; }
+
+    /// <summary>The releases are <see cref="ReleasePlate"/>s, as in a calendar app (the <see cref="Endless"/> then has <c>Class = "rw plates"</c>): the all-day line shows three of them.</summary>
+    public bool Plates { get; init; }
 
     /// <summary>What a day without a release says on a phone, where it fills the view.</summary>
     public required string NoneKey { get; init; }
@@ -38,18 +43,15 @@ public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<R
 
     public void Write(ref Html h)
     {
-        h.Use("c/ReleaseWeek.css");
+        h.Use("c/ReleaseWeek.css"); if (Plates) h.Use("c/ReleasePlate.css");
         for (var i = 0; i < days.Count; i++)
         {
             var d = days[i];
             var isToday = d.Day == today;
             h.Open(Tag.Section); h.Class("rw-day"u8); if (isToday) h.Class("today"u8); h.Set(Attr.Id, DayId(d.Day)); stretch.Mark(ref h, first: i == 0);
-            h.Open(Tag.H2); h.Class("gd"u8); if (isToday) { h.Class("today"u8); h.Set(Attr.AriaCurrent, "date"); }
-            h.Open(Tag.Span); h.Class("gd-w"u8); h.T(WeekdayKeys[((int)d.Day.DayOfWeek + 6) % 7 + 1]); h.Close(Tag.Span);
-            h.Open(Tag.B); h.Class("gd-n"u8); h.Number(d.Day.Day); h.Close(Tag.B);
-            h.Close(Tag.H2);
+            ReleaseHead.Write(ref h, d.Day, isToday);
             h.Open(Tag.Div); h.Class("rw-all"u8);
-            foreach (var r in d.Releases) if (r.Minute is null) new SwapCard(r.Card).Write(ref h);
+            foreach (var r in d.Releases) if (r.Minute is null) r.Write(ref h);
             var untimed = d.Releases.Count(r => r.Minute is null);
             if (untimed > InLine) { h.Open(Tag.Label); h.Class("rw-plus"u8); h.Set(Attr.For, OpenId); h.T("month.more", ("n", untimed - InLine)); h.Close(Tag.Label); }
             if (d.Releases.Count == 0) { h.Open(Tag.P); h.Class("rw-none"u8); h.T(NoneKey); h.Close(Tag.P); }
@@ -64,7 +66,7 @@ public sealed class ReleaseWeek(Stretch stretch, DateOnly today, IReadOnlyList<R
                 for (; at < timed.Length && timed[at].Minute < (hour + 1) * 60; at++)
                 {
                     if (now <= timed[at].Minute) { NowLine(ref h); now = null; }
-                    new SwapCard(timed[at].Card).Write(ref h);
+                    timed[at].Write(ref h);
                 }
                 if (now is not null) NowLine(ref h);
                 h.Close(Tag.Div);

@@ -14,6 +14,9 @@ public sealed record LibraryKind(string Key, string TextKey, MediaType? Type, Me
         new("musik", "rules.media.music", MediaType.Music), new("spiele", "rules.media.game", MediaType.Game),
     ];
 
+    /// <summary>The colour of the medium, one of base's category colours, the same wherever a medium has one: films amber, series blue, anime pink, manga orange, light novels teal, books green, music purple, games coral.</summary>
+    public int Cat => Key switch { "filme" => 1, "serien" => 0, "anime" => 3, "manga" => 5, "lightnovels" => 4, "buecher" => 2, "musik" => 6, _ => 8 };
+
     /// <summary>The word of the address for every medium: "/library/alles" is "/library" (the menu needs an address for the head of a group and one for its first place).</summary>
     public const string Everything = "alles";
 

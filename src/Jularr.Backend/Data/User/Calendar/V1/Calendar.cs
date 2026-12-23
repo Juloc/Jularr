@@ -29,7 +29,7 @@ namespace Jularr.Backend.Data.User.Calendar.V1
     {
         public CalendarEntryV1(DateOnly day, long workId, MediaType mediaTypeId, MediaSubtype? mediaSubtypeId, string title, string? posterUrl, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber,
             string? unitTitle, bool isAvailable, bool isWatchlisted, bool isRequested, bool isMonitored,
-            long? mediaAssetId, MediaAssetType? mediaAssetTypeId, string[] audioLanguages, string[] subtitleLanguages, DateTime? releasedAt = null)
+            long? mediaAssetId, MediaAssetType? mediaAssetTypeId, string[] audioLanguages, string[] subtitleLanguages, DateTime? releasedAt = null, string? backdropUrl = null)
         {
             Day = day;
             WorkId = workId;
@@ -50,6 +50,7 @@ namespace Jularr.Backend.Data.User.Calendar.V1
             AudioLanguages = audioLanguages;
             SubtitleLanguages = subtitleLanguages;
             ReleasedAt = releasedAt;
+            BackdropUrl = backdropUrl;
         }
 
         [DataField(typeof(CalendarFields), nameof(CalendarFields.Day))]
@@ -116,6 +117,10 @@ namespace Jularr.Backend.Data.User.Calendar.V1
         // The moment of release (UTC); none while only the day is known.
         [DataField(typeof(CalendarFields), nameof(CalendarFields.ReleasedAt))]
         public DateTime? ReleasedAt { get; }
+
+        // A wide picture of the title; none when it has only its cover.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.ImageUrl))]
+        public string? BackdropUrl { get; }
     }
 
     public sealed class ReadCalendarSeasonParametersV1 : BaseParameters
