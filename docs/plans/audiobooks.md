@@ -88,6 +88,12 @@ The overview (all `profile.media.read`, only what the profile's library shows, n
 - `GET /api/v1/audiobooks?page=&pageSize=`: one entry per audiobook: `mediaAssetId`, `workId`, `title`, `volumeNumber`, `authors`, `narrators` (name, figure), `languageCode`, `kind` (audiobook or audio play), `seriesId`, `seriesName`, `seriesPosition`, `totalDurationMs`, `coverUrl`, `addedAt` and the own place (`positionMs`, `isCompleted`, `updatedAt`). Filters `kind`, `query` (title, author, narrator), `narratorId`, `seriesId`, `language`, `state` (new, started, finished; a finished one that grew is started). `sort`: added (newest first, the default), title, author, last heard.
 - `GET /api/v1/audiobooks/narrators` and `/series` (paged, by name): `id`, `name`, `number`, `coverUrl`.
 
+## Admin API
+
+Module `Library`, permission `media.manual.update`. A recording is corrected whole, never part by part.
+
+- `GET /api/v1/admin/works/{workId}/audiobooks`: every recording of a book: `mediaAssetId`, `kind` (null for files that are no audiobook yet), `narrators` (name, figure), `languageCode`, `volumeNumber`, `durationMs` (null when a part's length is unknown), `sizeBytes`, `quality`, `parts` (number, title, durationMs, storedFileId) and `missingPartNumbers` (only numbers below the highest one a file of the recording has).
+
 ## Slices
 
 Each is a branch from `dev`, under about 500 changed lines, with its tests, merged with green checks.
