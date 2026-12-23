@@ -67,6 +67,13 @@ namespace Jularr.Backend.Tests
                     || (SELECT string_agg("WorkUnitId"::text, ' ') FROM "MusicPlays") || ' ' || (SELECT string_agg("WorkUnitId"::text, ' ' ORDER BY "SortOrder") FROM "PlayQueueItems")
                 """));
 
+            // Who listens does not see the kept song as a gap of the album.
+            using var heard = await host.SendAsync(HttpMethod.Get, "/api/v1/music/albums/10/songs");
+            Assert.AreEqual(HttpStatusCode.OK, heard.StatusCode, await heard.Content.ReadAsStringAsync());
+            var titles = (await heard.Content.ReadFromJsonAsync<BaseDataList<SongV1>>())!.Select(song => song.Title).ToArray();
+            Assert.AreEqual(4, titles.Length);
+            CollectionAssert.DoesNotContain(titles, "Four");
+
             // A refresh reads the chosen edition again and takes no kept song.
             using var refreshed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/10/metadata");
             Assert.AreEqual(HttpStatusCode.OK, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
