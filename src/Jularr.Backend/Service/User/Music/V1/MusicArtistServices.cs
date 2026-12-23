@@ -198,7 +198,7 @@ namespace Jularr.Backend.Service.User.Music.V1
                             known."WorkId"
                         FROM
                             "WorkExternalIdentities" AS known
-                            JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId
+                            JOIN "ProfileWorks" AS shown ON shown."WorkId" = known."WorkId" AND shown."ProfileId" = @ProfileId AND shown."MediaTypeId" = 6
                         WHERE
                             known."Namespace" = 'musicbrainz'
                             AND known."Value" = release."ReleaseGroupId"
@@ -284,6 +284,8 @@ namespace Jularr.Backend.Service.User.Music.V1
                 && year is >= 1800 and <= 2200 ? year : (int?)null;
             var result = new MetadataSearchResultV1(MusicMetadata.Namespace, album.ReleaseGroupId, album.Title, null, released,
                 null, null, album.ArtistName, MusicBrainzClient.CoverUrl(album.ReleaseGroupId));
+            await Context.ExecuteBatchAsync(async (ctx, ct) => { await ctx.RequireReleaseGroupNotBookAsync(album.ReleaseGroupId, ct); return true; }, CancellationToken,
+                mode: SqlAccessMode.ReadOnly);
             var works = await MetadataCatalog.KeepAsync(Context, MediaType.Music, null, [result], CancellationToken);
             return new MusicAlbumWorkV1(works.Single().WorkId!.Value);
         }

@@ -39,6 +39,8 @@ namespace Jularr.Backend.Logic.Acquisition
         // The rank of the audio formats as points: one M4B with chapters before loose files.
         private static readonly Dictionary<string, int> AudioPoints = new(StringComparer.Ordinal) { ["M4B"] = 40, ["MP3"] = 30, ["M4A"] = 30, ["FLAC"] = 30 };
 
+        private static readonly string[] BitRates = ["128", "192", "256", "320"];
+
         // Words an audiobook's name adds to the title; they name no other book.
         private static readonly HashSet<string> AudioWords = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -136,14 +138,24 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             var wantsAudiobook = search?.WantsAudiobook == true;
+            var episode = wantsAudiobook ? search?.Episode : null;
             var parsed = Parse(offer.Title, wantsAudiobook);
             var name = parsed.Book!;
             var sizeMark = SizeOf(name, offer.SizeBytes, wantsAudiobook ? null : search);
             var words = ReleaseWords.Words(offer.Title, Noise);
-            var wanted = titles.Select(title => ReleaseWords.Words(title, Noise)).FirstOrDefault(candidate => candidate.Count > 0 && candidate.All(words.Contains))
-                ?? ReleaseWords.Words(titles[0], Noise);
+            // An episode's release also has to state its number; its words compare as release names spell them.
+            var stated = episode is null ? words : EpisodeWords(offer.Title);
+            HashSet<string> Wanted(string title)
+            {
+                if (episode is null) return ReleaseWords.Words(title, Noise);
+                var named = EpisodeWords(title);
+                if (episode.Number is { } number) named.Add(number.ToString(CultureInfo.InvariantCulture));
+                return named;
+            }
+
+            var wanted = titles.Select(Wanted).FirstOrDefault(candidate => candidate.Count > 0 && candidate.All(stated.Contains)) ?? Wanted(titles[0]);
             var viaId = offer.Stages.Contains("id");
-            if (wanted.Count == 0 || !wanted.All(words.Contains))
+            if (wanted.Count == 0 || !wanted.All(stated.Contains))
             {
                 return viaId
                     ? Result(BookIdentityMatch.AmbiguousTitle, ReleaseIdentityEvidence.Ambiguous("AmbiguousTitle", parsed.SeriesTitle))
@@ -164,6 +176,16 @@ namespace Jularr.Backend.Logic.Acquisition
             var authorNamed = surnames.Any(words.Contains);
             var extra = ReleaseWords.Tokens(name.Title).Select(word => word.ToLowerInvariant())
                 .Where(word => !Noise.Contains(word) && !wanted.Contains(word) && !authorWords.Contains(word) && !(wantsAudiobook && AudioWords.Contains(word))).Distinct(StringComparer.Ordinal).ToArray();
+            if (episode is not null)
+            {
+                // Besides the title an episode's release names its series and a bit rate. Any other word or number is another series or several episodes.
+                var expected = EpisodeWords(episode.Series ?? "");
+                expected.UnionWith(wanted);
+                expected.UnionWith(BitRates);
+                if (titles.Append(episode.Series ?? "").Any(title => title.Contains("???", StringComparison.Ordinal))) expected.Add("fragezeichen");
+                extra = [.. EpisodeWords(name.Title).Where(word => !expected.Contains(word) && !AudioWords.Contains(word))];
+            }
+
             // A set of several books is more than the one requested: a person may take it, the automatic choice never does (owner, #1639).
             var identity = name.Editions.Contains("WebNovel") && !titles.Any(title => WebNovel().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("WebNovel")
                 : SeveralBooks().IsMatch(offer.Title) && !titles.Any(title => SeveralBooks().IsMatch(title)) ? ReleaseIdentityEvidence.Ambiguous("SeveralBooks")
@@ -191,7 +213,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 _ => offer.IsAudiobook && !namesEbook ? new SelectionReason(SelectionReasonKind.Profile, "AudiobookNotWanted") : null
             };
             var audioFlag = !wantsAudiobook ? null
-                : AudioPlay().IsMatch(offer.Title) && !titles.Any(title => AudioPlay().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "AudioPlay")
+                : episode is null && AudioPlay().IsMatch(offer.Title) && !titles.Any(title => AudioPlay().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "AudioPlay")
                 : Abridged().IsMatch(offer.Title) && !titles.Any(title => Abridged().IsMatch(title)) ? new SelectionReason(SelectionReasonKind.Profile, "Abridged")
                 : null;
             var size = sizeMark.Reason is { } outside && rejection is null ? outside : null;
@@ -217,6 +239,12 @@ namespace Jularr.Backend.Logic.Acquisition
             ReleaseJudgement<BookIdentityMatch> Result(BookIdentityMatch match, ReleaseIdentityEvidence evidence) =>
                 new(match, parsed, evidence, SelectionCoverage.Single, null) { Languages = name.Languages, SizeMark = sizeMark.Mark };
         }
+
+        // The words of an episode's name as release names spell them: without umlauts and leading zeros, and without "Folge", which says nothing.
+        private static HashSet<string> EpisodeWords(string value) =>
+            [.. ReleaseWords.Tokens(value.ToLowerInvariant().Replace("ß", "ss").Replace("ä", "ae").Replace("ö", "oe").Replace("ü", "ue"))
+                .Select(word => word.All(char.IsAsciiDigit) && word.TrimStart('0') is { Length: > 0 } number ? number : word)
+                .Where(word => word != "folge" && !Noise.Contains(word))];
 
         // The language a release without one is in: the one language a title of the Work (an edition's, a localized one, the original title) equals the release's title in, author left
         // out. A title that exists in several languages says nothing, and so does one no language is known to carry.

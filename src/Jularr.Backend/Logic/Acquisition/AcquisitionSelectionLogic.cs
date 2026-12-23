@@ -165,15 +165,20 @@ namespace Jularr.Backend.Logic.Acquisition
                 ids[pair[0].StartsWith("tmdb", StringComparison.Ordinal) ? "tmdb" : pair[0]] = pair[1];
             }
 
+            // An episode is also asked for by its series and number; release names write "???" as "Fragezeichen" as well.
+            string[] episodeNames = Episode(target) is { Series: { } series, Number: { } number } ? [$"{series} {number}", $"{series.Replace("???", "Fragezeichen")} {number}"] : [];
             return new SearchIntent(kind, target.CanonicalTitle)
             {
-                Aliases = [.. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
+                Aliases = [.. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
                 Episode = kind == AcquisitionKind.Manga ? null : scope?.UnitNumber, Volume = kind == AcquisitionKind.Manga ? scope?.UnitNumber : null,
                 AbsoluteEpisode = kind == AcquisitionKind.Anime && scope?.UnitNumber is not null ? scope.Unit.Absolute : null,
                 AirDate = kind == AcquisitionKind.Tv && scope is { UnitNumber: not null, ParentNumber: >= 1900 } ? scope.Unit.ReleasedOn : null,
                 EpisodeTitle = kind is AcquisitionKind.Tv or AcquisitionKind.Anime && scope is { UnitNumber: not null, ParentNumber: 0 } ? scope.Unit.Title : null
             };
         }
+
+        private static AudioPlayEpisode? Episode(WantedTargetData target) => !target.IsAudioPlayEpisode ? null
+            : new AudioPlayEpisode(target.SeriesName, target.SeriesPosition is { } position && position == decimal.Truncate(position) ? (int)position : null);
 
         public static int[] ReadCategories(AcquisitionKind kind, int[] configured, NewznabCapabilities? capabilities, int? igdbPlatform = null)
         {
@@ -236,7 +241,7 @@ namespace Jularr.Backend.Logic.Acquisition
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook })),
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook, Episode = Episode(target) })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
                 AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer, target.ReleaseYear, target.TrackCount)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),

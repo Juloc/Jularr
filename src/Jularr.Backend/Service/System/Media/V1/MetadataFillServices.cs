@@ -119,7 +119,8 @@ namespace Jularr.Backend.Service.System.Media.V1
                                         "WorkExternalIdentities" AS identity
                                     WHERE
                                         identity."WorkId" = work."Id"
-                                        AND (identity."Namespace" IN ('tmdb_movie', 'openlibrary', 'musicbrainz', 'igdb')
+                                        AND (identity."Namespace" IN ('tmdb_movie', 'openlibrary', 'igdb')
+                                            OR identity."Namespace" = 'musicbrainz' AND work."MediaTypeId" = 6
                                             OR identity."Namespace" IN ('tvdb', 'tmdb_tv', 'imdb') AND work."MediaTypeId" = 2
                                             OR identity."Namespace" = 'imdb' AND work."MediaTypeId" = 1
                                             OR identity."Namespace" = 'anilist' AND work."MediaTypeId" = 3)
