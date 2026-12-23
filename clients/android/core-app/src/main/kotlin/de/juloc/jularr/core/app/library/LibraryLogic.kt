@@ -36,11 +36,6 @@ data class LibraryQuery(
     /** Everything off and the first order; the type stays. */
     fun reset(): LibraryQuery = LibraryQuery(type)
 
-    /** For a screen that offers one genre. */
-    val genre: String? get() = genres.with.singleOrNull()
-
-    fun withGenre(next: String?): LibraryQuery = copy(genres = GenreFilter(setOfNotNull(next)))
-
     /** Which media the type asks for, without the other filters. */
     fun typeFilters(): TvCatalogV1Filters = videoFilters(type)
 
