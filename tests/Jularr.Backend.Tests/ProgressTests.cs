@@ -98,6 +98,33 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Progress_AFinishedGame_IsMarkedOnTheRowOfItsPlayTime()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            const string row = "SELECT concat_ws(' ', \"IsCompleted\"::text, (\"CompletedAt\" IS NOT NULL)::text, \"ProgressPositionTypeId\"::text, \"PositionMs\"::text) FROM \"MediaProgress\"";
+
+            // Played: the mark is set and taken away, the play time and the last play stay as they were.
+            var played = await CreateWorkAsync(host, MediaType.Game, "Played");
+            await host.Fixture.RunSqlAsync($"INSERT INTO \"MediaProgress\" (\"ProfileId\", \"WorkId\", \"ProgressPositionTypeId\", \"PositionMs\", \"UpdatedAt\") VALUES ({ProfileSql}, {played}, 3, 90000, TIMESTAMPTZ '2026-01-02 10:00:00+00')");
+            var playedAt = await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\"");
+            await ChangeAsync(host, played, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+            await ChangeAsync(host, played, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 90000", await host.ScalarAsync(row));
+            Assert.AreEqual(playedAt, await host.ScalarAsync("SELECT \"UpdatedAt\" FROM \"MediaProgress\""));
+
+            // Never played: the mark makes the row, without play time.
+            await host.Fixture.RunSqlAsync("DELETE FROM \"MediaProgress\"");
+            var fresh = await CreateWorkAsync(host, MediaType.Game, "Fresh");
+            await ChangeAsync(host, fresh, ProgressAction.Watched, null);
+            Assert.AreEqual("true true 3 0", await host.ScalarAsync(row));
+            await ChangeAsync(host, fresh, ProgressAction.Unwatched, null);
+            Assert.AreEqual("false false 3 0", await host.ScalarAsync(row));
+        }
+
+        [TestMethod]
         public async Task Continue_SeveralStartedEpisodes_ListsTheTitleOnceWithTheLastTouched()
         {
             using var storage = new LibraryTests.TemporaryDirectory();
