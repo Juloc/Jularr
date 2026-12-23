@@ -16,6 +16,7 @@ import de.juloc.jularr.core.app.library.LibraryQuery
 import de.juloc.jularr.core.app.library.LibrarySeen
 import de.juloc.jularr.core.app.library.LibrarySort
 import de.juloc.jularr.core.app.media.LoadError
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.grid.CardActions
 import de.juloc.jularr.phone.grid.ChoiceSheet
 import de.juloc.jularr.phone.grid.PillRow
@@ -71,7 +72,9 @@ internal fun LibraryScreen(
                 onAction = onRetry,
             )
             grid.cards.isEmpty() && !grid.loading -> MessageState(phoneString(R.string.mobile_library_empty), icon = PhoneIcons.Library)
-            else -> TitleGridView(grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions)
+            else -> TitleGridView(
+                grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions, tag = TagPlace.COUNT_ONLY,
+            )
         }
     }
     val close = { sheet = null }
@@ -80,7 +83,7 @@ internal fun LibraryScreen(
             phoneString(R.string.mobile_genre),
             listOf(phoneString(R.string.mobile_filter_all)) + genres,
             genres.indexOf(query.genre) + 1,
-            { onChoose(query.copy(genre = genres.getOrNull(it - 1))) }, close,
+            { onChoose(query.withGenre(genres.getOrNull(it - 1))) }, close,
         )
         Sheet.SORT -> ChoiceSheet(
             phoneString(R.string.mobile_sort), LibrarySort.entries.map { phoneString(sortLabel(it)) },

@@ -1,5 +1,6 @@
 package de.juloc.jularr.phone.player
 
+import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,10 +30,14 @@ private class Touches(
     private val binding: PlayerBinding,
     private val window: PlayerWindow,
     private val haptic: HapticFeedback,
+    /** The least travel of a swipe for brightness or volume, in pixels. */
+    private val minimumTravel: Float,
 ) : PictureTouches {
     private val taps = PictureTaps(PhoneSettings::jumpMs)
     private var startMs = 0L
-    private var startLevel = 0f
+    /** Where the running level swipe stands, and the finger's last height. */
+    private var place = 0f
+    private var lastY = 0f
 
     override fun tap(x: Float, width: Float) {
         val tap = taps.tap(Gestures.tapSide(x, width), SystemClock.uptimeMillis())
@@ -67,14 +73,18 @@ private class Touches(
 
     override fun levelStart(volume: Boolean) {
         if (!PhoneSettings.swipeLevels) return
-        startLevel = if (volume) window.volume() else window.brightness()
-        binding.screen.level = LevelSwipe(volume, startLevel)
+        place = if (volume) window.volume() else window.brightness()
+        lastY = 0f
+        binding.screen.level = LevelSwipe(volume, place)
     }
 
     override fun level(dragY: Float, height: Float) {
         val swipe = binding.screen.level ?: return
-        val value = Gestures.level(startLevel, dragY, height)
-        if (swipe.volume) window.setVolume(value) else window.setBrightness(value)
+        val floor = if (swipe.volume) 0f else -Gestures.AUTOMATIC_SHARE
+        place = Gestures.levelMove(place, dragY - lastY, Gestures.levelTravel(height, minimumTravel), floor)
+        lastY = dragY
+        val value = if (swipe.volume) place else Gestures.brightnessLevel(place)
+        if (swipe.volume) window.setVolume(place) else window.setBrightness(value)
         binding.screen.level = swipe.copy(level = value)
     }
 
@@ -89,8 +99,13 @@ private class Touches(
 @Composable
 internal fun GestureLayer(binding: PlayerBinding, window: PlayerWindow, modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
-    val touches by rememberUpdatedState(remember(binding.controller, window) { Touches(binding, window, haptic) })
     val density = LocalDensity.current
+    // The small picture of portrait is too low for a share of its height alone.
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val minimumTravel = if (portrait) with(density) { 120.dp.toPx() } else 0f
+    val touches by rememberUpdatedState(
+        remember(binding.controller, window, minimumTravel) { Touches(binding, window, haptic, minimumTravel) },
+    )
     val direction = LocalLayoutDirection.current
     val system = WindowInsets.systemGestures
     val edgeX = maxOf(system.getLeft(density, direction), system.getRight(density, direction), with(density) { 24.dp.roundToPx() })

@@ -1,5 +1,7 @@
 package de.juloc.jularr.core.app.player
 
+import kotlin.math.pow
+
 /** The arithmetic of the touch gestures on the picture. */
 object Gestures {
     const val DOUBLE_TAP_STEP_MS = 10_000L
@@ -9,8 +11,12 @@ object Gestures {
     const val SKIP_CHAIN_MS = 700L
     /** A swipe across the whole picture seeks this far. */
     const val SEEK_SPAN_MS = 120_000L
-    /** A swipe over this share of the height goes from nothing to full. */
-    private const val LEVEL_TRAVEL = 0.75f
+    /** A swipe over this share of the picture's height goes from nothing to full. */
+    private const val LEVEL_TRAVEL = 0.45f
+    /** Pulling on past the bottom by this share of the travel hands the brightness back to the phone. */
+    const val AUTOMATIC_SHARE = 0.12f
+    /** How the eye sees the window's brightness: the shown level is the window value to 1/2.2. */
+    private const val EYE = 2.2f
 
     /** -1 for the left half, 1 for the right one. */
     fun side(x: Float, width: Float): Int = if (x < width / 2) -1 else 1
@@ -26,9 +32,22 @@ object Gestures {
     fun inEdge(x: Float, y: Float, width: Float, height: Float, edgeX: Float, edgeY: Float): Boolean =
         x < edgeX || x > width - edgeX || y < edgeY || y > height - edgeY
 
-    /** Brightness or volume after a swipe from [start]; upwards raises it. */
-    fun level(start: Float, dragY: Float, height: Float): Float =
-        if (height <= 0) start else (start - dragY / (height * LEVEL_TRAVEL)).coerceIn(0f, 1f)
+    /** How far a finger travels from nothing to full; never less than [minimum]. */
+    fun levelTravel(height: Float, minimum: Float): Float = maxOf(height * LEVEL_TRAVEL, minimum)
+
+    /**
+     * The place of a running swipe after the finger moved by [stepY]; upwards raises it. [floor] is 0, or
+     * -[AUTOMATIC_SHARE] where "automatic" lies below. It stops at both ends, so turning back acts at once.
+     */
+    fun levelMove(place: Float, stepY: Float, travel: Float, floor: Float = 0f): Float =
+        if (travel <= 0) place else (place - stepY / travel).coerceIn(floor, 1f)
+
+    /** The level a brightness swipe stands for; null is "automatic". */
+    fun brightnessLevel(place: Float): Float? = if (place <= -AUTOMATIC_SHARE) null else place.coerceAtLeast(0f)
+
+    fun windowBrightness(level: Float): Float = level.coerceIn(0f, 1f).pow(EYE)
+
+    fun brightnessSeen(windowValue: Float): Float = windowValue.coerceIn(0f, 1f).pow(1 / EYE)
 
     fun seekTarget(startMs: Long, dragX: Float, width: Float, durationMs: Long): Long {
         if (width <= 0 || durationMs <= 0) return startMs

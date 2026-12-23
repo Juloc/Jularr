@@ -19,10 +19,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.core.app.grid.GridState
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.grid.CardActions
 import de.juloc.jularr.phone.grid.TitleGridView
 import de.juloc.jularr.phone.grid.cardSubtitle
+import de.juloc.jularr.phone.ui.CoverLook
 import de.juloc.jularr.phone.ui.CoverRow
+import de.juloc.jularr.phone.ui.SeeCovers
 import de.juloc.jularr.phone.ui.ListRow
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
@@ -56,6 +59,7 @@ internal fun ResultList(grid: GridState, scroll: LazyListState, actions: CardAct
         }
     }
     LaunchedEffect(nearEnd, grid.cards.size) { if (nearEnd && grid.cards.isNotEmpty()) onMore() }
+    SeeCovers(remember(grid.cards) { grid.cards.map { it.fact } })
     LazyColumn(Modifier.fillMaxSize(), scroll) {
         items(grid.cards, key = { it.key }) { card ->
             val subtitle = cardSubtitle(card)
@@ -63,6 +67,7 @@ internal fun ResultList(grid: GridState, scroll: LazyListState, actions: CardAct
                 card.title, subtitle, card.imageUrl, card.mark,
                 onPlay = { actions.play(card) }, onDetails = { actions.details(card) },
                 onMenu = { actions.menu(card, subtitle) }, playsOnTap = card.inLibrary,
+                look = CoverLook(card.workId, TagPlace.BOTH, units = card.units),
             )
         }
     }

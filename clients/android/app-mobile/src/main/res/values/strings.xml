@@ -65,6 +65,8 @@
     <string name="mobile_card_play">%1$s, play</string>
     <string name="mobile_card_details">%1$s, details</string>
     <string name="mobile_card_menu">More actions</string>
+    <string name="mobile_cover_available">Available</string>
+    <string name="mobile_cover_count">%1$d / %2$d</string>
     <string name="mobile_play">Play</string>
     <string name="mobile_remember">Favorite</string>
     <string name="mobile_request_search_paused">Search is paused on the server</string>
@@ -194,6 +196,9 @@
     <string name="mobile_player_seek">Position</string>
     <string name="mobile_player_brightness">Brightness</string>
     <string name="mobile_player_volume">Volume</string>
+    <string name="mobile_player_brightness_automatic">Automatic</string>
+    <string name="mobile_player_subtitles_failed">Subtitles could not be loaded</string>
+    <string name="mobile_player_error_missing">The file is no longer on the server.</string>
     <string name="mobile_player_less">Less</string>
     <string name="mobile_player_more">More</string>
 

@@ -2,7 +2,6 @@ package de.juloc.jularr.core.app.search
 
 import de.juloc.jularr.core.api.AppApiException
 import de.juloc.jularr.core.api.catalog.TvCatalogV1Client
-import de.juloc.jularr.core.api.catalog.TvDiscoverFilterQueryV1
 import de.juloc.jularr.core.app.grid.marked
 import de.juloc.jularr.core.app.grid.wantedLanguages
 import de.juloc.jularr.core.app.home.HomeCard
@@ -43,7 +42,7 @@ data class SearchResults(
 
 /**
  * Without a text it reads the popular titles through Discover's filter; with a text the server only has a text search, so
- * that is read and narrowed by year. What is in the library comes first, and it is still found when the catalogs outside do
+ * that is read and narrowed by year and rating. What is in the library comes first, and it is still found when the catalogs outside do
  * not answer.
  */
 class SearchRepository(
@@ -105,7 +104,7 @@ class SearchRepository(
         onPart: suspend (List<HomeCard>) -> Unit,
     ): SearchResults = coroutineScope {
         val asked = scopesFor(filters, genres).map { scope ->
-            async { within(patienceMs) { scopePage(scope, filters, page) } }
+            async { within(patienceMs) { scopePage(scope, filters, genres, page) } }
         }
         // What arrives nearly together is mixed; a later type follows behind and never moves what is on screen.
         var outside = emptyList<HomeCard>()
@@ -125,21 +124,16 @@ class SearchRepository(
         val parts = answers.map { it.getOrDefault(emptyList()) }
         rethrowSignedOut(answers)
         // A server without a catalog outside, or one that does not answer, still has its own titles.
-        if (outside.isEmpty() && page == 1 && filters.genre == null) {
-            val own = inYear(libraryCards(null, filters.type), filters.year)
+        if (outside.isEmpty() && page == 1 && filters.genres.isEmpty) {
+            val own = narrowed(libraryCards(null, filters.type), filters)
             if (own.isNotEmpty()) return@coroutineScope SearchResults(own, hasMore = false, onlyOwn = true)
         }
         if (answers.isNotEmpty() && answers.all { it.isFailure }) throw answers.first().exceptionOrNull()!!
         SearchResults(outside, hasMore = parts.any { it.isNotEmpty() })
     }
 
-    private suspend fun scopePage(scope: SearchScope, filters: SearchFilters, page: Int): List<HomeCard> {
-        val result = api.discoverFiltered(
-            TvDiscoverFilterQueryV1(
-                scopeSlug = scope.slug, page = page, genreIds = listOfNotNull(filters.genre),
-                yearFrom = filters.year, yearTo = filters.year,
-            ),
-        )
+    private suspend fun scopePage(scope: SearchScope, filters: SearchFilters, genres: ScopeGenres, page: Int): List<HomeCard> {
+        val result = api.discoverFiltered(scopeQuery(scope, filters, genres, page))
         return result.items.map { discoverCard("search:${scope.slug}:${it.workId}", it, scope.format) } +
             result.catalogItems.map { catalogCard("search:${scope.slug}:${it.workId}:${it.seasonNumber}", it, scope.format) }
     }
@@ -168,7 +162,7 @@ class SearchRepository(
             val failed = answers.isNotEmpty() && answers.all { it.isFailure }
             if (failed && own.isEmpty()) throw answers.first().exceptionOrNull()!!
             SearchResults(
-                inYear(withLibraryFirst(own, answers.map { it.getOrDefault(emptyList()) }), filters.year),
+                narrowed(withLibraryFirst(own, answers.map { it.getOrDefault(emptyList()) }), filters),
                 hasMore = videoAnswer?.getOrNull().orEmpty().isNotEmpty(),
                 onlyOwn = failed,
             )

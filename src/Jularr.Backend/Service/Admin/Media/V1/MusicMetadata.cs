@@ -33,11 +33,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             }
         }
 
-        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct)
+        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct, IReadOnlyList<string>? excludedTags = null)
         {
             try
             {
-                return await musicBrainz.DiscoverAsync(tags, yearFrom, yearTo, page, ct);
+                return await musicBrainz.DiscoverAsync(tags, yearFrom, yearTo, page, ct, excludedTags);
             }
             catch (MusicBrainzException exception)
             {

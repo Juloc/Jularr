@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.System.Media.V1;
 using Jularr.Backend.Data.User.Media.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
@@ -132,16 +133,17 @@ namespace Jularr.Backend.Service.System.Media.V1
                     asset.Statement =
                         $$"""
                         SELECT
-                            play."PlayAssetId" AS "Id"
+                            preferred."Id"
                         FROM
                             "Works" AS work
                             {{WorkCardDetails.Joins}}
                         WHERE
                             work."Id" = @WorkId
-                            AND play."PlayAssetId" IS NOT NULL;
+                            AND preferred."Id" IS NOT NULL;
                         """;
                     asset.Parameters.Add(new WorkParametersV1(item.Id));
                     asset.Parameters.Add(new ProfileParameters(item.ProfileId));
+                    asset.Parameters.Add(LanguageCodes.Aliases);
                 }
                 else
                 {
@@ -164,6 +166,8 @@ namespace Jularr.Backend.Service.System.Media.V1
                             following."Id" IS NOT NULL;
                         """;
                     asset.Parameters.Add(new MediaAssetIdData(item.Id));
+                    asset.Parameters.Add(new ProfileParameters(item.ProfileId));
+                    asset.Parameters.Add(LanguageCodes.Aliases);
                 }
 
                 assetId = (await ctx.ReadSql.ReadOptionalAsync<MediaAssetIdData>(asset, ct))?.Id;

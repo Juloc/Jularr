@@ -5,15 +5,17 @@ using Jularr.Backend.Data.Fields.Media;
 namespace Jularr.Backend.Data.User.Discover.V1
 {
     // One page of a scope's titles as Discover's filters narrow them, in the chosen order (popularity when none).
-    // Genres and tags must all match; formats, statuses, sources and sites any one; ranges include their ends.
+    // Genres and tags must all match and no excluded genre may; formats, statuses, sources and sites any one; ranges include their ends.
     public sealed class ReadDiscoverFilteredDataV1 : BaseData
     {
         public ReadDiscoverFilteredDataV1(string scopeSlug, int page = 1, DiscoverSort? discoverSortId = null, Genre[]? genreIds = null, int[]? tagIds = null,
             CatalogFormat[]? catalogFormatIds = null, ReleaseStatus[]? releaseStatusIds = null, CatalogSource[]? catalogSourceIds = null, int[]? siteIds = null, string? countryCode = null,
             string? languageCode = null, int? season = null, int? yearFrom = null, int? yearTo = null, int? episodesFrom = null, int? episodesTo = null, int? chaptersFrom = null,
             int? chaptersTo = null, int? volumesFrom = null, int? volumesTo = null, int? durationFrom = null, int? durationTo = null, bool includesAdult = false,
-            bool germanDub = false)
+            bool germanDub = false, Genre[]? excludedGenreIds = null, decimal? minimumRating = null)
         {
+            ExcludedGenreIds = excludedGenreIds ?? [];
+            MinimumRating = minimumRating;
             ScopeSlug = scopeSlug;
             Page = page;
             DiscoverSortId = discoverSortId;
@@ -118,6 +120,14 @@ namespace Jularr.Backend.Data.User.Discover.V1
         // Only anime with a German dub, as MyDubList knows them.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.GermanDub))]
         public bool GermanDub { get; }
+
+        // None of these genres.
+        [DataField(typeof(DiscoverFields), nameof(DiscoverFields.GenreIds))]
+        public Genre[] ExcludedGenreIds { get; }
+
+        // On the cards' scale of ten; a title without a rating is left out.
+        [DataField(typeof(WorkFields), nameof(WorkFields.Rating), false)]
+        public decimal? MinimumRating { get; }
     }
 
     // A page of filtered titles: films and series as TMDB's cards, the other types as their catalog's.

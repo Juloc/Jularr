@@ -1,6 +1,8 @@
 package de.juloc.jularr.core.app.home
 
 import de.juloc.jularr.core.app.media.CardMark
+import de.juloc.jularr.core.app.media.CoverFact
+import de.juloc.jularr.core.app.media.CoverUnits
 import de.juloc.jularr.core.app.media.Languages
 import de.juloc.jularr.core.app.media.TitleFormat
 import de.juloc.jularr.core.app.request.Request
@@ -41,8 +43,12 @@ data class HomeCard(
     /** Derived from the languages and the viewer's preference whenever Home is built; never stored. */
     val mark: CardMark = CardMark.None,
     val request: Request? = null,
+    /** Only when the card's own list says them; never stored. */
+    val units: CoverUnits? = null,
+    val watchlisted: Boolean? = null,
 ) {
     val workId: Long get() = target.workId
+    val fact: CoverFact get() = CoverFact(workId, units, watchlisted)
 }
 
 enum class HomeRowStyle { WIDE, POSTER, TOP_TEN }

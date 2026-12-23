@@ -20419,6 +20419,14 @@
    "More actions",
    "Weitere Aktionen"
   ],
+  "mobile.cover_available": [
+   "Available",
+   "Verfügbar"
+  ],
+  "mobile.cover_count": [
+   "{0} / {1}",
+   "{0} / {1}"
+  ],
   "mobile.play": [
    "Play",
    "Abspielen"
@@ -20934,6 +20942,18 @@
   "mobile.player_volume": [
    "Volume",
    "Lautstärke"
+  ],
+  "mobile.player_brightness_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "mobile.player_subtitles_failed": [
+   "Subtitles could not be loaded",
+   "Untertitel konnten nicht geladen werden"
+  ],
+  "mobile.player_error_missing": [
+   "The file is no longer on the server.",
+   "Die Datei ist nicht mehr auf dem Server."
   ],
   "mobile.player_less": [
    "Less",
