@@ -142,10 +142,10 @@ enum Texts {
 
     static var nextEpisode: String { text("Nächste Folge", "Next episode", key: "tv.player_next") }
     static func nextEpisodeIn(_ seconds: Int) -> String {
-        text("Nächste Folge in {0} s", "Next episode in {0} s", key: "tv.player_next_in", "\(seconds)")
+        text("Nächste Folge in {0} Sek.", "Next episode in {0} s", key: "tv.player_next_in", "\(seconds)")
     }
     static var close: String { text("Schließen", "Close", key: "tv.player_close") }
-    static var position: String { text("Stelle im Video", "Position in the video") }
+    static var position: String { text("Position im Video", "Position in the video") }
     static var chapters: String { text("Kapitel", "Chapters", key: "tv.player_chapters") }
     static func chapter(_ number: Int) -> String { text("Kapitel {0}", "Chapter {0}", key: "tv.player_chapter", "\(number)") }
     static var audio: String { text("Ton", "Audio", key: "tv.player_audio") }
@@ -160,7 +160,7 @@ enum Texts {
         let name = track.language.map { languageName($0) } ?? track.title ?? text("Spur {0}", "Track {0}", "\(number)")
         let named = flag.isEmpty ? name : "\(flag) \(name)"
         var extra = track.language == nil ? nil : track.title
-        if track.isForced { extra = text("Nur fremde Sprache", "Foreign speech only", key: "tv.player_subtitle_forced") }
+        if track.isForced { extra = text("Nur fremdsprachige Dialoge", "Foreign speech only", key: "tv.player_subtitle_forced") }
         return extra.map { "\(named) · \($0)" } ?? named
     }
 
@@ -169,7 +169,7 @@ enum Texts {
     }
 
     static func waking(_ attempt: Int, of maximum: Int) -> String {
-        text("Medienspeicher wird geweckt, Versuch {0} von {1} …", "Waking the media storage, try {0} of {1} …",
+        text("Festplatte wird gestartet … ({0} von {1})", "Starting the disk … ({0} of {1})",
              key: "tv.playback_waking", "\(attempt)", "\(maximum)")
     }
 
@@ -178,9 +178,9 @@ enum Texts {
     static func playbackError(_ error: APIError) -> String {
         switch error {
         case .server(_, "storage_waking"?):
-            text("Der Medienspeicher wacht noch auf.", "The media storage is still waking.", key: "tv.playback_storage_waking")
+            text("Die Festplatte startet noch. Versuch es gleich noch einmal.", "The disk is still starting. Try again in a moment.", key: "tv.playback_storage_waking")
         case .server(_, "storage_unavailable"?):
-            text("Der Medienspeicher ist nicht erreichbar.", "The media storage is not reachable.",
+            text("Die Festplatte des Servers ist nicht erreichbar.", "The server's disk is not reachable.",
                  key: "tv.playback_storage_unavailable")
         case .server(_, "playback_capacity_exhausted"?):
             text("Der Server ist ausgelastet.", "The server is busy.")

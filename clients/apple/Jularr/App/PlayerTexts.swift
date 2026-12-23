@@ -28,30 +28,30 @@ extension Texts {
 
     static func formatName(_ format: VideoFormat) -> String {
         switch format {
-        case .fit: text("Anpassen", "Fit", key: "tv.player_format_fit")
-        case .zoom: text("Zoomen", "Zoom", key: "tv.player_format_zoom")
+        case .fit: text("Ganzes Bild", "Fit", key: "tv.player_format_fit")
+        case .zoom: text("Bildschirm füllen", "Fill", key: "tv.player_format_zoom")
         case .stretch: text("Strecken", "Stretch", key: "tv.player_format_stretch")
         }
     }
 
     static var audioSync: String { text("Ton synchronisieren", "Audio sync", key: "tv.player_sync") }
     static var shift: String { text("Verschiebung", "Shift", key: "tv.player_sync_offset") }
-    static var matchTempo: String { text("Tempo angleichen", "Match tempo", key: "tv.player_sync_tempo") }
+    static var matchTempo: String { text("Tempo anpassen", "Match tempo", key: "tv.player_sync_tempo") }
     static var reset: String { text("Zurücksetzen", "Reset", key: "tv.player_sync_reset") }
 
     static func tempoPreset(_ tempo: Double) -> String {
         switch tempo {
         case 1: off
-        case AudioSync.palToFilm: text("25 → 23,976 Bilder", "25 → 23.976 frames", key: "tv.player_tempo_25_23")
-        case AudioSync.filmToPal: text("23,976 → 25 Bilder", "23.976 → 25 frames", key: "tv.player_tempo_23_25")
-        case AudioSync.fps24ToPal: text("24 → 25 Bilder", "24 → 25 frames", key: "tv.player_tempo_24_25")
-        case AudioSync.palToFps24: text("25 → 24 Bilder", "25 → 24 frames", key: "tv.player_tempo_25_24")
+        case AudioSync.palToFilm: text("25 → 23,976 Bilder/s", "25 → 23.976 frames", key: "tv.player_tempo_25_23")
+        case AudioSync.filmToPal: text("23,976 → 25 Bilder/s", "23.976 → 25 frames", key: "tv.player_tempo_23_25")
+        case AudioSync.fps24ToPal: text("24 → 25 Bilder/s", "24 → 25 frames", key: "tv.player_tempo_24_25")
+        case AudioSync.palToFps24: text("25 → 24 Bilder/s", "25 → 24 frames", key: "tv.player_tempo_25_24")
         // A tempo set elsewhere, as the change in percent.
         default: ((tempo - 1) * 100).formatted(.number.precision(.fractionLength(1)).locale(locale)) + " %"
         }
     }
 
-    static var subtitleStyle: String { text("Untertitel-Stil", "Subtitle style", key: "tv.player_style") }
+    static var subtitleStyle: String { text("Aussehen der Untertitel", "Subtitle style", key: "tv.player_style") }
     static var sizeTitle: String { text("Größe", "Size", key: "tv.player_style_size") }
     static var colourTitle: String { text("Farbe", "Colour", key: "tv.player_style_color") }
     static var background: String { text("Hintergrund", "Background") }
@@ -71,7 +71,7 @@ extension Texts {
         }
     }
 
-    static var subtitleTiming: String { text("Untertitel-Zeit", "Subtitle timing") }
+    static var subtitleTiming: String { text("Untertitel verschieben", "Subtitle timing") }
     static var secondSubtitle: String { text("Zweiter Untertitel", "Second subtitle") }
 
     static var introAndCredits: String { text("Intro und Abspann", "Intro and credits", key: "tv.player_skip_settings") }
@@ -81,7 +81,7 @@ extension Texts {
     static func skipModeName(_ mode: SkipMode) -> String {
         switch mode {
         case .off: off
-        case .button: text("Knopf zeigen", "Show button", key: "tv.player_skip_button")
+        case .button: text("Button anzeigen", "Show button", key: "tv.player_skip_button")
         case .automatic: automatic
         }
     }
@@ -93,9 +93,9 @@ extension Texts {
     /// The session's technical facts, only what the server knows.
     static func factRows(_ facts: PlaybackFacts) -> [FactRow] {
         let mode = switch facts.playbackModeTypeId {
-        case 1: text("Direkt", "Direct")
-        case 2: text("Neu verpackt", "Repackaged")
-        default: text("Umgewandelt", "Converted")
+        case 1: text("Originaldatei", "Original file")
+        case 2: text("Ohne Qualitätsverlust angepasst", "Adapted without loss")
+        default: text("Vom Server umgewandelt", "Converted by the server")
         }
         let dimensions = facts.videoWidth.flatMap { width in facts.videoHeight.map { "\(width)×\($0)" } }
         let video = [facts.videoCodec?.uppercased(), dimensions, facts.bitDepth.map { "\($0) bit" }, facts.dynamicRange]
