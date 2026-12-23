@@ -9,7 +9,8 @@ namespace Jularr.Web.Pages;
 public static class MediaPages
 {
     /// <summary>DRAFT: the three forms of the medium on a phone (a: under the page's name with a sheet of tiles, b: a row of icons, c: as the heading with a sheet of lines).</summary>
-    public static DraftChoice Draft(PageContext c) => DraftChoice.Read(c, ("medium", "Medium", 3));
+    /// <param name="own">What else the page lets him choose: the page has ONE panel with a row for each.</param>
+    public static DraftChoice Draft(PageContext c, params (string Key, string Name, int Count)[] own) => DraftChoice.Read(c, [.. own, ("medium", "Medium am Handy", 3)]);
 
     /// <param name="pageKey">The text key of the page's name.</param>
     /// <param name="path">The page's path, whose places in the menu are <see cref="LibraryKind.PlaceOf"/>.</param>
@@ -20,7 +21,7 @@ public static class MediaPages
         var name = MediaCards.Plain(texts, pageKey);
         page.TitleOf(kind is null ? name : name + " · " + MediaCards.Plain(texts, kind.TextKey));
         page.Place(LibraryKind.PlaceOf(path, kind));
-        page.Add(new El(Tag.Div, draft.Panel(open: false)).Class("media-kind-row"));     // only a phone shows it
+        page.Add(draft.HasMoreThan("medium") ? draft.Panel(open: false) : new El(Tag.Div, draft.Panel(open: false)).Class("media-kind-row"));     // the medium alone is a phone's choice: a computer shows no panel for it
         var kinds = new List<MediaChoice> { new("mylibrary.all", href(null), Ic.Grid, kind is null) };
         foreach (var k in LibraryKind.Shown) kinds.Add(new(k.TextKey, href(k), MediaCards.KindIcon(k.Type, k.Subtype), k == kind));
         new MediaPlace(pageKey, [.. kinds]) { Form = draft["medium"] switch { 'b' => MediaPlaceForm.Row, 'c' => MediaPlaceForm.Heading, _ => MediaPlaceForm.UnderName } }.Put(page);

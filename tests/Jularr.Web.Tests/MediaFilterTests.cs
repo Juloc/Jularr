@@ -44,8 +44,7 @@ public sealed class MediaFilterTests
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("A Made-Up Film", body);
         Assert.DoesNotContain("A Made-Up Series", body);
-        // (the draft's own links repeat the whole address; they go with the draft)
-        var links = System.Text.RegularExpressions.Regex.Replace(body, "href=\"[^\"]*d_medium=[^\"]*\"", "");
+        var links = DownloadsPageTests.WithoutDraft(body);
         Assert.DoesNotContain("nonsense", links);
         Assert.DoesNotContain("abc", links);
         // the chip takes the genre off and keeps the view; the views, the sorts and the sheet's form keep the genre

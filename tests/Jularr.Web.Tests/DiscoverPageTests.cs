@@ -233,7 +233,7 @@ public sealed class DiscoverPageTests
 
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=trend&view=liste&genre=Hentai", member);
         Assert.Contains("A Trending Film", list);
-        Assert.DoesNotContain("Hentai", list);
+        Assert.DoesNotContain("Hentai", DownloadsPageTests.WithoutDraft(list));
         await app.StopAsync();
     }
 

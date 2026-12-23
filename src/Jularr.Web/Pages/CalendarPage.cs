@@ -47,7 +47,7 @@ public sealed record CalendarQuery(CalendarView View, DateOnly? Day, LibraryKind
         };
     }
 
-    public static DraftChoice DraftOf(PageContext c) => DraftChoice.Read(c, ("cal", "Kalender", 3));
+    public static DraftChoice DraftOf(PageContext c) => MediaPages.Draft(c, ("cal", "Kalender", 3));
 
     /// <summary>Notes the view, the form and "only mine" on this device: a choice of the look, nothing of the person.</summary>
     public void Keep(PageContext c) => c.Request.HttpContext.Response.Cookies.Append(Cookie, Word(View) + (Rows ? "." + List : "") + (All ? "." + Everything : ""),
@@ -360,13 +360,12 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
     private const string ViewId = "calendar";
 
     private CalendarBoard _board = null!;
-    private DraftChoice _draft = null!, _medium = null!;
+    private DraftChoice _draft = null!;
 
     protected async ValueTask LoadKind(PageContext c, LibraryKind? kind)
     {
         var query = CalendarQuery.Read(c, kind);
         _draft = CalendarQuery.DraftOf(c);
-        _medium = MediaPages.Draft(c);
         if (await CalendarBoard.ReadAsync(c, query, bridge, authentication, readProfile, read, catalog) is not { } board) return;
         _board = board;
         if (c.Query("view") is not null) query.Keep(c);
@@ -375,8 +374,7 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
     public override void Define(PageBody page)
     {
         var query = _board.Query;
-        MediaPages.Head(page, "calendar.title", CalendarPage.Path, query.Kind, _board.Texts, _medium, k => (query with { Kind = k }).Href);
-        page.Add(_draft.Panel(open: false));
+        MediaPages.Head(page, "calendar.title", CalendarPage.Path, query.Kind, _board.Texts, _draft, k => (query with { Kind = k }).Href);
         if (query.All) page.Add(FavoriteHearts.Script);
 
         var start = _board.Start;

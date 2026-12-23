@@ -62,6 +62,9 @@ public sealed class DownloadsPageTests
         return (await sessions.CreateAsync(admin.Id, "192.0.2.7", "test"), await sessions.CreateAsync(member.Id, "192.0.2.7", "test"));
     }
 
+    /// <summary>The page without the links of the draft panel (DraftChoice), which repeat the whole address of the visit; goes with the draft.</summary>
+    internal static string WithoutDraft(string body) => System.Text.RegularExpressions.Regex.Replace(body, "href=\"[^\"]*d_medium=[^\"]*\"", "");
+
     internal static async Task<(HttpStatusCode Status, string Body)> GetAsync(WebApplication app, string path, string token)
     {
         using var client = app.GetTestClient();

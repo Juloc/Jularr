@@ -255,6 +255,7 @@ b-picture { display: none; }
 .media-hero.compact.has-image { min-height: calc(var(--media-w) * 1.75); }
 .media-hero.compact h2 { margin: 0; font-size: 1.1875rem; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .media-facts { display: flex; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; white-space: nowrap; margin: 0; font: 600 var(--text-xs)/1.3 var(--font); }
+.media-hero.compact .media-facts { flex-wrap: wrap; height: 1.3em; }     /* one line: a fact without room falls to the unseen second line, whole */
 .media-rating { display: inline-flex; align-items: center; gap: var(--s1); }
 .media-rating .icon { width: 1.15em; height: 1.15em; color: var(--warn); --icon-area: currentColor; }
 .media-hero-poster { position: absolute; z-index: 0; top: var(--s2); inset-inline-end: var(--s3); width: calc(var(--media-w) * 0.75); aspect-ratio: 162 / 228; border-radius: var(--r-s); transform: rotate(5deg); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
@@ -262,7 +263,7 @@ b-picture { display: none; }
 .media-hero-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--raised); pointer-events: none; }
 .media-hero.compact > .stack { position: relative; z-index: 1; }
 .media-hero.compact > .stack > p:not(.media-facts) { margin: 0; max-width: 34rem; font-size: var(--text-s); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }     /* the description: two lines on a phone (three beside a poster), three on a wide banner */
-.media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 66%; }
+.media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 62%; }     /* the words end before the tilted poster */
 .media-hero.compact > .media-hero-poster ~ .stack > p:not(.media-facts) { -webkit-line-clamp: 3; }     /* a narrow column beside the poster, so one line more */
 @media (min-width: 900px) {
   .media-hero.compact.has-image { min-height: calc(var(--media-w) * 2); padding-block-start: var(--s5); }
