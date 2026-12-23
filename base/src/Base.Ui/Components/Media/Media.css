@@ -419,7 +419,18 @@ b-viewsize { display: contents; }
 .media-kinds > a .icon { width: 26px; height: 26px; }
 .media-kinds > a[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); color: var(--accent-ink); }
 .media-kinds > a:active { translate: 0 1px; }
-/* the media as a row of icons under the bar (MediaPlace.Row): the kit's tray, only the chosen one says its name */
+/* the same as lines, for the form with the medium as the heading */
+.media-kinds.lines { grid-template-columns: 1fr; gap: 2px; }
+.media-kinds.lines > a { grid-template-columns: 24px minmax(0, 1fr) auto; justify-items: start; align-items: center; min-height: 48px; padding: 0 var(--s4); border-radius: var(--r-btn); font-size: var(--text-m); text-align: start; }
+.media-kinds.lines > a > .icon:first-child { width: 22px; height: 22px; }
+.media-kinds.lines > a > .icon:last-child:not(:first-child) { width: 18px; height: 18px; }
+/* the medium as the page's heading (MediaPlace, Heading) */
+.media-place-head { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; min-height: 48px; padding-inline: 2px var(--s2); color: var(--text); font: 650 28px/1.15 var(--font-head); letter-spacing: -0.025em; text-decoration: none; }
+.media-place-head > .icon { flex: none; width: 28px; height: 28px; color: var(--accent-ink); }
+.media-place-head > .icon:last-child { width: 20px; height: 20px; }
+.media-place-head:active { translate: 0 1px; }
+@media (min-width: 900px) { .media-place-head { display: none; } }
+/* the media as a row of icons under the bar (MediaPlace, Row): the kit's tray, only the chosen one says its name */
 .media-kind-row > .capsule { margin: 0; }
 .media-kind-row .capsule-item { display: inline-flex; align-items: center; gap: 6px; min-width: 40px; justify-content: center; padding-inline: 9px; }
 .media-kind-row .capsule-item .icon { width: 20px; height: 20px; }

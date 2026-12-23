@@ -153,11 +153,11 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once; Row = true shows the media as a row of icons in the same tray under the bar instead.", typeof(MediaPlace), typeof(MediaChoice))]
+    [Example("Media", "Which medium a page shows, on a phone", "MediaPlace: the phone's top bar says the page's name and under it the medium with its icon, ONE key that opens a sheet with every medium as a large icon over its name (shown here: what stands in the sheet, one set-in tray, the chosen one the raised key). The page stays, only the medium changes. A page calls Put(page) once; Form chooses one of three looks (under the name, a row of icons in the tray, the medium as the heading with a sheet of lines).", typeof(MediaPlace), typeof(MediaChoice), typeof(MediaPlaceForm))]
     private static IComponent MediaPlaceExample()
     {
         // show
-        return new MediaPlace("catalog.title", new MediaChoice("catalog.media.tab.for_you", "/base/catalog", Ic.Grid), new MediaChoice("catalog.media.tab.trending", "/base/catalog", Ic.Film, true), new MediaChoice("catalog.media.tab.top", "/base/catalog", Ic.Tv)).Tiles;
+        return new MediaPlace("catalog.title", new MediaChoice("catalog.media.tab.for_you", "/base/catalog", Ic.Grid), new MediaChoice("catalog.media.tab.trending", "/base/catalog", Ic.Film, true), new MediaChoice("catalog.media.tab.top", "/base/catalog", Ic.Tv)).Choices;
         // end
     }
 

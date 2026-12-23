@@ -6,12 +6,15 @@
 //  3. On a phone the strip of days (.endless-strips) marks the day on the screen; a press on a day goes there.
 //  4. The page does not grow without end: at rest the stretches more than KEEP away from the one on the screen leave the page (their pictures and scripts with them) and only their markup is kept; coming near again puts them back
 //     without asking the server.
+//  5. data-phone-axis="x": on a phone a view that runs down stands sideways, one stretch to a screen. data-wheel: the wheel scrolls a sideways view: a notch goes on by one day (.rb-day), a trackpad follows the fingers and rests at a day.
 // The words come from the server (data-long, data-short).
 import { fragment, styled } from './dom.js';
 
 const LIMIT_MS = 20000;
 const KEEP = 6;               // stretches on each side of the one on the screen that stay in the page
 const REST_MS = 1000;         // no scrolling for so long before stretches are put away
+const PHONE = matchMedia('(max-width: 599px)');
+const DAYS = '.rb-day';       // where a wheel rests
 const TYPING = 'input, textarea, select, [contenteditable], dialog, .menu, [role=listbox]';
 
 class BEndless extends HTMLElement {
@@ -29,6 +32,17 @@ class BEndless extends HTMLElement {
   #key = '';
   #day = null;
   #wish = null;                           // where the view should have opened, while the stretch after it is not there yet to scroll so far (a short week)
+  #to = null;                             // where the wheel is running to, as a place of the view
+  #glide = 0;
+  #calm = 0;
+  #onWide = () => {
+    const x = this.#axis;
+    if (x === this.#x || !this.#view) return;
+    this.#x = x;
+    const spot = this.#spot(this.#key);
+    if (spot) this.#go(spot, false); else this.#look();
+  };
+  #onWheel = (e) => this.#wheel(e);
   #onScroll = () => { if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#look(); }); };
   #onEnd = () => { this.#moving = 0; this.#onScroll(); };
   #onBar = (e) => this.#bar(e);
@@ -45,7 +59,9 @@ class BEndless extends HTMLElement {
     this.#items = this.querySelector('.endless-items');
     this.#strips = this.querySelector('.endless-strips');
     if (!this.#view || !this.#items) return;
-    this.#x = this.dataset.axis === 'x';
+    this.#x = this.#axis;
+    if (this.dataset.phoneAxis) PHONE.addEventListener('change', this.#onWide);
+    if ('wheel' in this.dataset) this.#view.addEventListener('wheel', this.#onWheel, { passive: false });
     this.#view.addEventListener('scroll', this.#onScroll, { passive: true });
     this.#view.addEventListener('scrollend', this.#onEnd);
     this.#strips?.addEventListener('scroll', this.#onScroll, { passive: true });
@@ -56,13 +72,17 @@ class BEndless extends HTMLElement {
     document.addEventListener('base-swapped', this.#onSwap);      // the card may have left the page with its form
     const named = location.hash.length > 1 ? this.#items.querySelector(`#${CSS.escape(location.hash.slice(1))}`) : null;
     const spot = named ? (this.#x ? named.closest('[data-key]') : named) : this.#spot(this.#items.querySelector('[data-key]')?.dataset.key);
-    if (spot) { this.#go(spot, false); if (Math.abs(this.#edge(spot)) > 2) this.#wish = spot; }
+    if (spot) { this.#go(spot, false); this.#down(spot, false); if (Math.abs(this.#edge(spot)) > 2) this.#wish = spot; }
     for (const name of ['wheel', 'pointerdown', 'keydown']) this.#view.addEventListener(name, () => { this.#wish = null; }, { passive: true });      // the person moved: the wish is over
     this.#look();
   }
 
   disconnectedCallback() {
     removeEventListener('resize', this.#onScroll);
+    PHONE.removeEventListener('change', this.#onWide);
+    if (this.#glide) cancelAnimationFrame(this.#glide);
+    clearTimeout(this.#calm);
+    this.#glide = 0;
     document.removeEventListener('keydown', this.#onKey);
     document.removeEventListener('click', this.#onBar);
     document.removeEventListener('base-swapped', this.#onSwap);
@@ -71,6 +91,8 @@ class BEndless extends HTMLElement {
     clearTimeout(this.#rest);
     this.#frame = 0;
   }
+
+  get #axis() { return (PHONE.matches && this.dataset.phoneAxis || this.dataset.axis) === 'x'; }
 
   /* ---- places ---- */
   get #size() { return this.#x ? this.#view.clientWidth - this.#rail : this.#view.clientHeight; }
@@ -90,7 +112,11 @@ class BEndless extends HTMLElement {
     const head = key ? this.#head(key) : null;
     if (!head) return null;
     if (!head.dataset.today) return head;
-    if (this.#x) return this.#single ? this.#items.querySelector(':scope > .today') ?? head : head;
+    if (this.#x) {
+      if (this.#single) return this.#items.querySelector(':scope > .today') ?? head;
+      const today = head.querySelector(':scope > .today');          // a week wider than the window that would hide today is entered at today
+      return today && today.getBoundingClientRect().right - head.getBoundingClientRect().left > this.#size + 2 ? today : head;
+    }
     return (head.querySelector('.mgrid') ? null : head.querySelector('.srow:has(> .today), .prog-day.today')) ?? head;       // a month is entered at its grid
   }
 
@@ -98,6 +124,7 @@ class BEndless extends HTMLElement {
   get #running() { return this.#moving > 0 && performance.now() - this.#moving < 1200; }
 
   #go(el, smooth) {
+    this.#stop();
     this.#aim = el.closest('[data-key]')?.dataset.key ?? '';
     const by = this.#edge(el);
     if (Math.abs(by) < 2) return;
@@ -108,16 +135,22 @@ class BEndless extends HTMLElement {
     if (calm) this.#look();
   }
 
+  // a phone's week scrolls by itself: down to its today
+  #down(spot, smooth) {
+    const day = this.#single ? spot.querySelector(':scope > .today') : null;
+    if (day) spot.scrollTo({ top: day.offsetTop - spot.offsetTop - 6, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+  }
+
   /* ---- what is on the screen ---- */
   #look() {
     if (!this.isConnected) return;
     this.#near();
     const all = this.#elements();
     if (!all.length) return;
-    const middle = this.#x ? this.#size / 2 : this.#size * 0.35;
+    const middle = this.#x ? this.#size / 2 : this.#strips ? Math.min(90, this.#size * 0.35) : this.#size * 0.35;     // days with a strip above: the one at the top, however short it is
     let now = all[0];
     for (const el of all) { if (this.#edge(el) <= middle) now = el; else break; }
-    if (this.#x && this.#single && now !== this.#day) this.#markDay(now);
+    if (this.#strips && this.#stripped && now !== this.#day) this.#markDay(now);
     if (now.dataset.key !== this.#key) this.#name(now.dataset.key);
     clearTimeout(this.#rest);
     this.#rest = setTimeout(() => this.#tidy(), REST_MS);
@@ -152,12 +185,15 @@ class BEndless extends HTMLElement {
     this.#day = el;
     if (!this.#strips) return;
     for (const link of this.#strips.querySelectorAll('a')) {
-      const on = link.getAttribute('href') === `#${el.id}`;
+      const on = link.hash === `#${el.id}`;
       link.classList.toggle('on', on);
       if (on) { link.setAttribute('aria-current', 'page'); const strip = link.closest('.endless-strip'); this.#strips.scrollTo({ left: strip.offsetLeft, behavior: 'smooth' }); }
       else link.removeAttribute('aria-current');
     }
   }
+
+  // the strip above is the one of days: beside a phone's one day, and beside days that run down
+  get #stripped() { return this.#single || !this.#x; }
 
   #follower() { return document.querySelector(`.calbar[data-for="${CSS.escape(this.id)}"]`); }
 
@@ -167,15 +203,16 @@ class BEndless extends HTMLElement {
     const link = e.target.closest?.('a[href]');
     if (!link) return;
     if (this.#strips?.contains(link)) {
-      const day = this.#items.querySelector(link.getAttribute('href'));
-      if (day) { e.preventDefault(); this.#go(day, true); }
+      if (link.hash.length < 2) return;
+      e.preventDefault();
+      this.#reach(link.hash.slice(1)).then((there) => { if (!there) location.assign(link.href); });
       return;
     }
     const bar = link.closest('.calbar');
     if (!bar || bar.dataset.for !== this.id) return;
     if (link.matches('.calbar-today')) {
       const head = this.#items.querySelector(':scope > [data-today]');
-      if (head) { e.preventDefault(); this.#go(this.#spot(head.dataset.key), true); }
+      if (head) { e.preventDefault(); const spot = this.#spot(head.dataset.key); this.#go(spot, true); this.#down(spot, true); }
       return;
     }
     if (!link.closest('.calbar-step')) return;
@@ -199,13 +236,24 @@ class BEndless extends HTMLElement {
     return true;
   }
 
+  // to a day of the strip, which may not be there yet (the days of a week before the one the page opened at)
+  async #reach(id) {
+    for (let i = 0; i < 4; i++) {
+      const day = this.#items.querySelector(`#${CSS.escape(id)}`);
+      if (day) { this.#go(day, true); return true; }
+      const first = this.#items.querySelector('[id^="d-"]');
+      if (!first || !await this.#more(id < first.id ? 'before' : 'after')) return false;
+    }
+    return false;
+  }
+
   /* ---- more ---- */
   #near() {
     // while the view runs to a place nothing is put in before it (that would stop it); the end of the run looks again
     const far = this.#size * (this.#single ? 2.5 : 0.95);
-    const strip = this.#single ? this.#strips : null;
+    const strip = this.#stripped ? this.#strips : null;
     const span = this.#x ? this.#view.scrollWidth - this.#view.clientWidth : this.#view.scrollHeight - this.#view.clientHeight;
-    if (!this.#running && (this.#at < far || strip && strip.scrollLeft < strip.clientWidth / 2)) this.#more('before');
+    if ((!this.#running || this.#to !== null) && (this.#at < far || strip && strip.scrollLeft < strip.clientWidth / 2)) this.#more('before');
     if (span - this.#at < far || strip && strip.scrollWidth - strip.clientWidth * 1.5 < strip.scrollLeft) this.#more('after');
   }
 
@@ -254,12 +302,13 @@ class BEndless extends HTMLElement {
     if (strip) { const by = strip.getBoundingClientRect().left - stripWas; if (Math.abs(by) > 0.5) this.#strips.scrollBy({ left: by, behavior: 'instant' }); }
   }
 
-  #stripOf(nodes) { return [...this.#strips?.children ?? []].find((s) => nodes.some((n) => n.id && s.querySelector(`a[href="#${CSS.escape(n.id)}"]`))) ?? null; }
+  #stripOf(nodes) { return [...this.#strips?.children ?? []].find((s) => nodes.some((n) => n.id && s.querySelector(`a[href$="#${CSS.escape(n.id)}"]`))) ?? null; }
 
   #putAway(key, side) {
     const items = this.#elements().filter((el) => el.dataset.key === key);
     if (items.some((el) => el.contains(document.activeElement) || el.querySelector('[open]'))) return false;
-    const strip = this.#stripOf(items), strips = strip ? [strip] : [];
+    const strip = this.#stripOf(items), others = strip && this.#elements().filter((el) => el.dataset.key !== key);
+    const strips = strip && !others.some((el) => this.#stripOf([el]) === strip) ? [strip] : [];       // the strip of a week leaves with the last of its days and comes back with it
     for (const n of [...items, ...strips]) n.remove();         // before it is written down: a part that leaves the page tidies its own marks
     this.#away[side].push({ items: items.map((n) => n.outerHTML).join(''), strips: strips.map((n) => n.outerHTML).join('') });
     return true;
@@ -284,11 +333,60 @@ class BEndless extends HTMLElement {
     if (side === 'after') { into.append(...nodes); return; }
     const anchor = first();
     if (!anchor) { into.prepend(...nodes); return; }
-    const place = () => { const r = anchor.getBoundingClientRect(); return this.#x ? r.left : r.top; };
+    const place = () => { const r = anchor.getBoundingClientRect(); return this.#x || view === this.#strips ? r.left : r.top; };
     const was = place();
     anchor.before(...nodes);
     const by = place() - was;
-    if (Math.abs(by) > 0.5) view.scrollBy({ [this.#x ? 'left' : 'top']: by, behavior: 'instant' });
+    if (Math.abs(by) > 0.5) view.scrollBy({ [this.#x || view === this.#strips ? 'left' : 'top']: by, behavior: 'instant' });
+    if (view === this.#view && this.#to !== null) this.#to += by;
+  }
+
+  /* ---- the wheel of a sideways view ---- */
+  #wheel(e) {
+    if (!this.#x || PHONE.matches || e.ctrlKey || e.shiftKey || e.altKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    this.classList.add('wheeling');                // no snapping while it runs
+    clearTimeout(this.#calm);
+    if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) {                // a trackpad: with the fingers, then to the nearest day
+      this.#stop();
+      this.#view.scrollLeft += e.deltaY;
+      this.#calm = setTimeout(() => this.#glideTo(this.#days().reduce((a, b) => (Math.abs(b - this.#at) < Math.abs(a - this.#at) ? b : a), this.#at)), 160);
+      return;
+    }
+    const from = this.#to ?? this.#at, days = this.#days();
+    const next = e.deltaY > 0 ? days.find((d) => d > from + 4) : days.findLast((d) => d < from - 4);
+    if (next !== undefined) this.#glideTo(next);
+    else this.#calm = setTimeout(() => this.classList.remove('wheeling'), 160);
+  }
+
+  // where the view rests at each day that is there, from the left
+  #days() {
+    const end = this.#view.scrollWidth - this.#view.clientWidth;
+    return [...this.#items.querySelectorAll(DAYS)].map((el) => Math.round(this.#at + this.#edge(el))).filter((d) => d <= end);
+  }
+
+  #glideTo(to) {
+    this.#to = to;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.#view.scrollLeft = to; this.#to = null; this.classList.remove('wheeling'); return; }
+    if (this.#glide) return;
+    let at = this.#at, last = performance.now();
+    const step = (now) => {
+      if (this.#to === null || !this.isConnected) { this.#glide = 0; return; }
+      if (Math.abs(this.#at - at) > 2) at = this.#at;                 // a stretch came in before it
+      at += (this.#to - at) * (1 - Math.exp(-(now - last) / 70));
+      last = now;
+      if (Math.abs(this.#to - at) < 0.7) { this.#view.scrollLeft = this.#to; this.#glide = 0; this.#to = null; this.classList.remove('wheeling'); return; }
+      this.#view.scrollLeft = at;
+      this.#glide = requestAnimationFrame(step);
+    };
+    this.#glide = requestAnimationFrame(step);
+  }
+
+  #stop() {
+    if (this.#glide) cancelAnimationFrame(this.#glide);
+    this.#glide = 0;
+    this.#to = null;
+    this.classList.remove('wheeling');
   }
 }
 

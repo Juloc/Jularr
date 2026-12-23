@@ -27,14 +27,22 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
     /// <summary>The views as one track of words from 900 px on, in the place of the menu, which then stands on a phone only; empty: the menu at every width.</summary>
     public NavLink[] Segments { get; init; } = [];
 
+    /// <summary>The two forms of the view (tiles or list) as a switch of icons after the views, at every width; empty: none.</summary>
+    public NavLink[] Forms { get; init; } = [];
+
+    /// <summary>A phone shows the date first and Today as a round key of its icon; back and forward are left out, because the view under the bar is swiped (an <see cref="Endless"/>). For a bar that also has <see cref="Forms"/>, which needs their room.</summary>
+    public bool PhoneSwipes { get; init; }
+
     private static readonly Attr DataFor = Attr.Data("for");
 
     public void Write(ref Html h)
     {
         h.Use("c/Menu.js"); h.Use("c/CalendarKeys.css");
-        h.Open(Tag.Div); h.Class("calbar"u8); if (Segments.Length > 0) h.Class("segs"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
+        h.Open(Tag.Div); h.Class("calbar"u8); if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
 
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref); h.T("calbar.today"); h.Close(Tag.A);
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref);
+        if (PhoneSwipes) { h.AttrT(Attr.Title, "calbar.today"); Icon.Write(ref h, Ic.Calendar); h.Open(Tag.Span); h.T("calbar.today"); h.Close(Tag.Span); } else h.T("calbar.today");
+        h.Close(Tag.A);
         h.Open(Tag.Span); h.Class("calbar-step"u8);
         Arrow(ref h, previousHref, "calbar.previous", Ic.Left);
         Arrow(ref h, nextHref, "calbar.next", Ic.Right);
@@ -59,6 +67,7 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
         Menu.Items(ref h, views);
         h.Close(Tag.Details);
         h.Close(Tag.BMenu);
+        if (Forms.Length > 0) new Capsule("calbar.form", Forms) { IconsOnly = true }.Write(ref h);
         h.Close(Tag.Span);
 
         h.Close(Tag.Div);

@@ -165,6 +165,9 @@ qr-code-and-steps
 quiet-link
 raised-number-tiles-with-icon--tag-and-graph
 range-with-two-ends
+releases--a-day
+releases--a-month
+releases--a-week
 result-box
 result-card
 ring--meter-and-spark
