@@ -204,7 +204,8 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         // The catalog entries a Work can take its details from, on "identity" of its "work".
         public const string ProviderIdentityCondition =
             """
-            (identity."Namespace" IN ('tmdb_movie', 'openlibrary', 'musicbrainz', 'igdb')
+            (identity."Namespace" IN ('tmdb_movie', 'openlibrary', 'igdb')
+                OR identity."Namespace" = 'musicbrainz' AND work."MediaTypeId" = 6
                 OR identity."Namespace" IN ('tvdb', 'tmdb_tv', 'imdb') AND work."MediaTypeId" = 2
                 OR identity."Namespace" = 'anilist' AND work."MediaTypeId" = 3
                 OR identity."Namespace" = 'syosetu' AND work."MediaTypeId" = 3)

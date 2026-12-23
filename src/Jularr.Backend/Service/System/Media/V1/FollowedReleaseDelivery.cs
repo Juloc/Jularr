@@ -115,6 +115,8 @@ namespace Jularr.Backend.Service.System.Media.V1
             var released = item.FirstReleaseDate is { Length: >= 4 } date && int.TryParse(date.AsSpan(0, 4), out var year) ? year : (int?)null;
             var result = new MetadataSearchResultV1(MusicMetadata.Namespace, item.ReleaseGroupId, item.Title, null, released, null, null, item.ArtistName,
                 MusicBrainzClient.CoverUrl(item.ReleaseGroupId));
+            await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireReleaseGroupNotBookAsync(item.ReleaseGroupId, token); return true; }, ct,
+                mode: SqlAccessMode.ReadOnly);
             var works = await MetadataCatalog.KeepAsync(context, MediaType.Music, null, [result], ct);
             var workId = works.Single().WorkId!.Value;
             await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireWorkNotExcludedAsync(workId, token); return true; }, ct);

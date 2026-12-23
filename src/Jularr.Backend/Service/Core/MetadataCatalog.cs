@@ -538,6 +538,7 @@ namespace Jularr.Backend.Service.Core
 
             if (MusicMetadata.Handles(mediaType))
             {
+                await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireReleaseGroupNotBookAsync(externalId, token); return true; }, ct, mode: SqlAccessMode.ReadOnly);
                 return await music.ImportAsync(context, externalId, ct);
             }
 

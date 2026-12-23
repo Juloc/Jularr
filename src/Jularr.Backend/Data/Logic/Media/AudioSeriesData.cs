@@ -53,4 +53,24 @@ namespace Jularr.Backend.Data.Logic.Media
     }
 
     internal sealed record AudioSeriesIdData(string MusicBrainzId);
+
+    // A proposed episode with its series, and the profile's language.
+    internal sealed record AudioSeriesEpisodeData(string ReleaseGroupId, string Title, string? Number, string? FirstReleaseDate, string SeriesId, string SeriesName, long UiLocaleId);
+
+    internal sealed class AudioSeriesEpisodeWorkData(string musicBrainzId, string canonicalTitle, int? releaseYear, string coverUrl) : BaseData
+    {
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.MusicBrainzId))]
+        public string MusicBrainzId { get; } = musicBrainzId;
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.CanonicalTitle))]
+        public string CanonicalTitle { get; } = canonicalTitle;
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.ReleaseYear))]
+        public int? ReleaseYear { get; } = releaseYear;
+
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.CoverUrl))]
+        public string CoverUrl { get; } = coverUrl;
+    }
+
+    internal sealed record AudioSeriesWorkData(long WorkId, bool IsPlainBook);
 }

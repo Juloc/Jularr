@@ -1,12 +1,16 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Integrations.Data.MusicBrainz;
+using Jularr.Integrations.Logic.MusicBrainz;
 
 namespace Jularr.Backend.Logic.Media
 {
     // Followed audio play series: the series as MusicBrainz names it, and its new episodes as proposals.
-    internal static class AudioSeriesLogic
+    internal static partial class AudioSeriesLogic
     {
         // True while the profile's library has a file of the release group, known by its MusicBrainz id.
         public static string InLibrary(string profile, string releaseGroupId) =>
@@ -24,6 +28,83 @@ namespace Jularr.Backend.Logic.Media
                     AND identity."Value" = {releaseGroupId}
             )
             """;
+
+        // An episode requested as an audiobook is a plain book, known by the release group's id; asked again, or by another profile, it is the same Work. A release group the
+        // library already holds as an album stays an album.
+        private static async Task<long> SaveEpisodeWorkAsync(this LogicContext ctx, AudioSeriesEpisodeData episode, CancellationToken ct)
+        {
+            var key = new AudioSeriesKeyData(episode.ReleaseGroupId);
+            var sql = new SqlStatement();
+            // The lock of the MusicBrainz catalog: a title never becomes two Works.
+            sql.Statement = "SELECT pg_advisory_xact_lock(hashtextextended('catalog-works:musicbrainz', 0));";
+            await ctx.Sql.ExecuteScalarAsync(sql, ct);
+
+            if (await ctx.ReadReleaseGroupWorkAsync(key, ct) is { } known)
+            {
+                return known.IsPlainBook ? known.WorkId : throw new DataValidationException(nameof(AudioSeriesProposalKeyData.ProposalId), "in_use");
+            }
+
+            var year = episode.FirstReleaseDate is { Length: >= 4 } date && int.TryParse(date.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+                && parsed is >= 1800 and <= 2200 ? parsed : (int?)null;
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH created AS (
+                    INSERT INTO
+                        "Works" ("MediaTypeId", "CanonicalTitle", "ReleaseYear", "ImageUrl")
+                    VALUES
+                        (3, @CanonicalTitle, @ReleaseYear, @CoverUrl)
+                    RETURNING
+                        "Id"
+                )
+                INSERT INTO
+                    "WorkExternalIdentities" ("WorkId", "Namespace", "Value")
+                SELECT
+                    created."Id",
+                    'musicbrainz',
+                    @MusicBrainzId
+                FROM
+                    created
+                RETURNING
+                    "WorkId" AS "Id";
+                """;
+            sql.Parameters.Add(new AudioSeriesEpisodeWorkData(episode.ReleaseGroupId, TextLimit.Cut(episode.Title, 500)!, year, MusicBrainzClient.CoverUrl(episode.ReleaseGroupId)));
+            var workId = (await ctx.ReadRequiredAsync<WorkIdData>(sql, ct)).Id;
+
+            // Its series and place in it, as books have them; no place for a number that is none ("12a", "1-3").
+            var position = episode.Number is { } number && PlainNumber().IsMatch(number) ? decimal.Parse(number, CultureInfo.InvariantCulture) : (decimal?)null;
+            await ctx.SaveWorkFranchiseAsync(new WorkFranchiseData(workId, "musicbrainz", episode.SeriesId, episode.SeriesName, position), ct);
+            return workId;
+        }
+
+        // The Work that holds a release group, if any.
+        private static Task<AudioSeriesWorkData?> ReadReleaseGroupWorkAsync(this LogicContext ctx, AudioSeriesKeyData releaseGroup, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    identity."WorkId",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AS "IsPlainBook"
+                FROM
+                    "WorkExternalIdentities" AS identity
+                    JOIN "Works" AS work ON work."Id" = identity."WorkId"
+                WHERE
+                    identity."Namespace" = 'musicbrainz'
+                    AND identity."Value" = @MusicBrainzId;
+                """;
+            sql.Parameters.Add(releaseGroup);
+            return ctx.ReadSql.ReadOptionalAsync<AudioSeriesWorkData>(sql, ct);
+        }
+
+        // A release group that is an audiobook here is not requested or imported as an album.
+        public static async Task RequireReleaseGroupNotBookAsync(this LogicContext ctx, string releaseGroupId, CancellationToken ct)
+        {
+            if (await ctx.ReadReleaseGroupWorkAsync(new AudioSeriesKeyData(releaseGroupId), ct) is { IsPlainBook: true })
+            {
+                throw new KeyNotFoundException("The release is an audiobook.");
+            }
+        }
 
         // Stores what a read found: the name and exactly these entries.
         public static async Task SaveAudioSeriesAsync(this LogicContext ctx, MusicBrainzSeries series, CancellationToken ct)
@@ -136,5 +217,8 @@ namespace Jularr.Backend.Logic.Media
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
+
+        [GeneratedRegex(@"^[0-9]{1,4}(?:\.[0-9]{1,2})?$")]
+        private static partial Regex PlainNumber();
     }
 }
