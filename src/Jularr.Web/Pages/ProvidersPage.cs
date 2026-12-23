@@ -23,7 +23,7 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
     private const string FormId = "providers-form";
 
     // The cards follow this order: films and series first, then books, music, games. Only these are metadata providers; the media servers have their own page.
-    private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid"];
+    private static readonly string[] Order = ["tmdb", "tvdb", "tvmaze", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid"];
 
     // Providers that take a key (IGDB and AniList add the application's public id).
     private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid"];
@@ -107,6 +107,12 @@ public sealed class ProvidersPage(BaseSessionBridge bridge, ReadProvidersV1 read
         var needsKey = KeyProviders.Contains(key);
         var children = new List<IComponent> { new Muted("providers.hint." + key) };
         children.Add(new FormSwitch(EnabledField(key), "providers.enabled", Form, provider.IsEnabled));
+
+        // What the provider's scheduled read did last, where there is one.
+        if (provider.SyncedAt is { } synced) children.Add(new Muted(new SayAt("providers.synced", "at", new DateTimeOffset(DateTime.SpecifyKind(synced, DateTimeKind.Utc)))));
+        if (provider.SyncFailedAt is { } failed) children.Add(new Muted(new SayAt("providers.sync_failed", "at", new DateTimeOffset(DateTime.SpecifyKind(failed, DateTimeKind.Utc)))));
+        // TVmaze's licence asks for a link back.
+        if (key == "tvmaze") children.Add(new QuietLink("https://www.tvmaze.com/", "providers.attribution.tvmaze"));
         if (needsKey)
         {
             if (IdProviders.Contains(key)) children.Add(new FormControl(ClientField(key), "providers.client_id." + key, Form, ControlKind.Text, 200).Raw().Hint("providers.client_id_hint"));

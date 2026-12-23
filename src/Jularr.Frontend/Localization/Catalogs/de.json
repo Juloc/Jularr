@@ -13893,6 +13893,10 @@
    "TVDB",
    "TVDB"
   ],
+  "provider.name.tvmaze": [
+   "TVmaze",
+   "TVmaze"
+  ],
   "provider.name.openlibrary": [
    "Open Library",
    "Open Library"
@@ -13936,6 +13940,10 @@
   "provider.hint.tvdb": [
    "Series · episodes",
    "Serien · Episoden"
+  ],
+  "provider.hint.tvmaze": [
+   "Air times · data from TVmaze.com (CC BY-SA)",
+   "Sendezeiten · Daten von TVmaze.com (CC BY-SA)"
   ],
   "provider.hint.openlibrary": [
    "Books · covers",
@@ -15466,8 +15474,8 @@
    "Sendezeiten"
   ],
   "jobs.about.releaseTimes": [
-   "Reads from AniList when the next episodes of your anime are broadcast, for the calendar.",
-   "Liest bei AniList, wann die nächsten Folgen deiner Anime laufen, für den Kalender."
+   "Reads from AniList and TVmaze when the next episodes of your series are broadcast, for the calendar.",
+   "Liest bei AniList und TVmaze, wann die nächsten Folgen deiner Serien laufen, für den Kalender."
   ],
   "jobs.job.animeDubs": [
    "Anime dubs",
