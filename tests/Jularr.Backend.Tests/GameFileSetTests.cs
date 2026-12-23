@@ -61,5 +61,16 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, Sets(["q/quest.cue", "x.bin", "q/x.bin"], ("q/quest.cue", Cue("../x.bin", "/x.bin", "C:\\x.bin"))).Length);
             CollectionAssert.AreEqual(new[] { "q/quest.cue:1 q/tracks/x.bin" }, Sets(["q/quest.cue", "q/tracks/x.bin"], ("q/quest.cue", Cue("tracks\\x.bin"))));
         }
+
+        // A sheet comes from a download: blank lines or spaces up to the largest text read must not keep the import busy.
+        [TestMethod]
+        [Timeout(5000, CooperativeCancellation = false)]
+        public void FileSet_BrokenSheet_IsReadQuickly()
+        {
+            foreach (var text in new[] { new string('\n', GameFileSet.MaximumTextBytes), "FILE a" + new string(' ', GameFileSet.MaximumTextBytes) + "!" })
+            {
+                Assert.AreEqual(0, Sets(["quest.cue", "quest.gdi", "data.bin"], ("quest.cue", text), ("quest.gdi", text)).Length);
+            }
+        }
     }
 }

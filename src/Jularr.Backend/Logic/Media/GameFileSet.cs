@@ -161,10 +161,11 @@ namespace Jularr.Backend.Logic.Media
 
         private static string Folder(string path) => path.LastIndexOf('/') is var slash and >= 0 ? path[..slash] : "";
 
-        [GeneratedRegex(@"^\s*FILE\s+(?:""(?<name>[^""\r\n]+)""|(?<name>[^""\r\n]+?))\s+[A-Z0-9]+\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
+        // Bounded within one line: a sheet comes from a download, and a broken one must not keep the import busy.
+        [GeneratedRegex(@"^[ \t]{0,32}FILE[ \t]{1,32}(?:""(?<name>[^""\r\n]{1,512})""|(?<name>[^""\r\n]{1,512}?))[ \t]{1,32}[A-Z0-9]{1,16}[ \t]{0,32}\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
         private static partial Regex CueFile();
 
-        [GeneratedRegex(@"^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:""(?<name>[^""\r\n]+)""|(?<name>\S+))\s+-?\d+\s*$", RegexOptions.Multiline)]
+        [GeneratedRegex(@"^[ \t]{0,32}\d{1,9}[ \t]{1,32}\d{1,9}[ \t]{1,32}\d{1,9}[ \t]{1,32}\d{1,9}[ \t]{1,32}(?:""(?<name>[^""\r\n]{1,512})""|(?<name>[^\s""]{1,512}))[ \t]{1,32}-?\d{1,9}[ \t]{0,32}\r?$", RegexOptions.Multiline)]
         private static partial Regex GdiTrack();
 
         [GeneratedRegex(@"\s*[\(\[](?:disc|disk|cd)\s*(?<number>\d{1,2}|[a-h])(?:\s*of\s*\d{1,2})?[\)\]]|[\s_-]+(?:disc|disk|cd)\s*(?<number>\d{1,2})\s*of\s*\d{1,2}", RegexOptions.IgnoreCase)]
