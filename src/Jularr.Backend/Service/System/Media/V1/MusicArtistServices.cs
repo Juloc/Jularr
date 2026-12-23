@@ -16,7 +16,8 @@ using Jularr.Integrations.Logic.Wikimedia;
 namespace Jularr.Backend.Service.System.Media.V1
 {
     // Kind, discography and picture of the artists whose albums the library has files of and of the followed ones, a few per pass, each again after 30 days and a followed
-    // one after a day; then the new releases of followed artists are proposed. True while more are due.
+    // one after a day; then the new releases of followed artists are proposed. The followed audio play series are read in the same run (AudioSeriesPass).
+    // True while more are due.
     // MusicBrainz's own pace applies. "Various Artists" and MusicBrainz's other stand-ins are no artist and are never asked about.
     public sealed class RefreshMusicArtistsV1 : SystemService<CoverParametersV1, NoData>
     {
@@ -115,7 +116,10 @@ namespace Jularr.Backend.Service.System.Media.V1
             }, CancellationToken);
             await _delivery.NotifyAsync(Context, CancellationToken);
             await _delivery.LoadAsync(Context, CancellationToken);
-            return new UpdateResult(!isAway && due.Count > PassSize);
+
+            // Followed audio play series go with this job; MusicBrainz is not asked again once it was away.
+            var moreSeries = await new AudioSeriesPass(_musicBrainz, _delivery).RunAsync(Context, isAway, CancellationToken);
+            return new UpdateResult(!isAway && (due.Count > PassSize || moreSeries));
         }
 
         private async Task RefreshAsync(MusicArtistDueData artist)

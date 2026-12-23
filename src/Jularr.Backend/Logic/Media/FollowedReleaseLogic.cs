@@ -44,8 +44,31 @@ namespace Jularr.Backend.Logic.Media
             )
             """;
 
-        // Proposes every release that is out, of a counting kind, and not out before the profile followed. A date as precise as a month or a year counts from its
-        // first day for "after following" and from its last day for "out", so nothing is proposed that may have been out before. Once per profile and release.
+        // True while the date (text: a day, a month or a year; a column or NULL) is out and not before the moment of following. A date as precise as a month or a year
+        // counts from its first day for "after following" and from its last day for "out", so nothing is proposed that may have been out before.
+        public static string OutSinceFollowing(string date, string followedAt) =>
+            $"""
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    (SELECT {date} || CASE length({date}) WHEN 10 THEN '' WHEN 7 THEN '-01' ELSE '-01-01' END AS "Day") AS written
+                    -- A date that does not exist (30 February) counts as none; it must not stop the other proposals.
+                    CROSS JOIN LATERAL (
+                        SELECT
+                            CASE WHEN pg_input_is_valid(written."Day", 'date') THEN written."Day"::date END AS "First"
+                    ) AS out
+                WHERE
+                    out."First" >= {followedAt}::date
+                    AND (out."First" + CASE length({date})
+                        WHEN 10 THEN interval '0 days'
+                        WHEN 7 THEN interval '1 month' - interval '1 day'
+                        ELSE interval '1 year' - interval '1 day'
+                    END)::date <= current_date
+            )
+            """;
+
+        // Proposes every release that is out, of a counting kind, and not out before the profile followed. Once per profile and release.
         public static async Task ProposeFollowedReleasesAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -61,24 +84,9 @@ namespace Jularr.Backend.Logic.Media
                 FROM
                     "PersonFollows" AS follow
                     JOIN "MusicArtistReleases" AS release ON release."PersonId" = follow."PersonId"
-                    CROSS JOIN LATERAL (
-                        SELECT
-                            release."FirstReleaseDate" || CASE length(release."FirstReleaseDate") WHEN 10 THEN '' WHEN 7 THEN '-01' ELSE '-01-01' END AS "Day"
-                    ) AS written
-                    -- A date that does not exist (30 February) counts as none; it must not stop the other proposals.
-                    CROSS JOIN LATERAL (
-                        SELECT
-                            CASE WHEN pg_input_is_valid(written."Day", 'date') THEN written."Day"::date END AS "First"
-                    ) AS out
                 WHERE
                     follow."PersonRoleId" = 9
-                    AND out."First" IS NOT NULL
-                    AND out."First" >= follow."FollowedAt"::date
-                    AND (out."First" + CASE length(release."FirstReleaseDate")
-                        WHEN 10 THEN interval '0 days'
-                        WHEN 7 THEN interval '1 month' - interval '1 day'
-                        ELSE interval '1 year' - interval '1 day'
-                    END)::date <= current_date
+                    AND {OutSinceFollowing("release.\"FirstReleaseDate\"", "follow.\"FollowedAt\"")}
                     AND CASE release."AlbumKindId"
                         WHEN 1 THEN follow."IsAlbumIncluded"
                         WHEN 2 THEN follow."IsEpIncluded"
