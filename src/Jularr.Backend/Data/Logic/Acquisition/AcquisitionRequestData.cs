@@ -13,8 +13,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     internal sealed class AcquisitionRequestCreationData : BaseData
     {
         public AcquisitionRequestCreationData(long workId, long requestedByProfileId, long requestedByAccountId, long uiLocaleId, long? gamePlatformId, long? acquisitionProfileId, bool isOwner,
-            bool isEbookWanted = true, bool isAudiobookWanted = false, string? contentLanguage = null)
+            bool isEbookWanted = true, bool isAudiobookWanted = false, string? contentLanguage = null, EditionFormat? audioEditionFormatId = null)
         {
+            AudioEditionFormatId = audioEditionFormatId;
             ContentLanguage = contentLanguage;
             IsEbookWanted = isEbookWanted;
             IsAudiobookWanted = isAudiobookWanted;
@@ -26,6 +27,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             AcquisitionProfileId = acquisitionProfileId;
             IsOwner = isOwner;
         }
+
+        // Which recording the audiobook wish means: a reading (Audiobook) or an AudioPlay; empty for either.
+        [DataField(typeof(AudiobookListFields), nameof(AudiobookListFields.KindId), false)]
+        public EditionFormat? AudioEditionFormatId { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }

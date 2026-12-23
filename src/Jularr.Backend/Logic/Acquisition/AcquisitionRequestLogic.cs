@@ -106,7 +106,7 @@ namespace Jularr.Backend.Logic.Acquisition
             }
 
             data = new AcquisitionRequestCreationData(data.WorkId, data.RequestedByProfileId, data.RequestedByAccountId, data.UiLocaleId, data.GamePlatformId, data.AcquisitionProfileId,
-                data.IsOwner, asksEbook, asksAudiobook, data.ContentLanguage);
+                data.IsOwner, asksEbook, asksAudiobook, data.ContentLanguage, asksAudiobook ? data.AudioEditionFormatId : null);
 
             // Repeated submissions share intent; new ones follow the account's request rule.
             var policy = await ctx.ReadRequestPolicyAsync(data, ct);
@@ -140,6 +140,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     "AcquisitionProfileId",
                     "IsEbookWanted",
                     "IsAudiobookWanted",
+                    "AudioEditionFormatId",
                     "ContentLanguage"
                 )
                 VALUES (
@@ -151,6 +152,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     @AcquisitionProfileId,
                     @IsEbookWanted,
                     @IsAudiobookWanted,
+                    @AudioEditionFormatId,
                     -- A film or series is searched in the requester's audio language first, where they chose one.
                     COALESCE(@ContentLanguage, (
                         SELECT

@@ -47,8 +47,9 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null, EditionFormat? audioEditionFormatId = null)
         {
+            AudioEditionFormatId = audioEditionFormatId;
             IsAudioPlayEpisode = isAudioPlayEpisode;
             SeriesName = seriesName;
             SeriesPosition = seriesPosition;
@@ -113,6 +114,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         // The wish for the book's audiobook; the e-book is another one.
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
         public bool IsAudiobook { get; }
+
+        // The recording an audiobook wish means, when every request behind it means the same one; empty for either.
+        [DataField(typeof(AudiobookListFields), nameof(AudiobookListFields.KindId), false)]
+        public EditionFormat? AudioEditionFormatId { get; }
 
         // A wanted game's platform, as the library's folders name it.
         [DataField(typeof(GamePlatformFields), nameof(GamePlatformFields.Name), false)]

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Jularr.Backend.Data;
+using Jularr.Backend.Data.Enums.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Public.Authentication.V1;
@@ -192,16 +193,20 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(reading.IsRequested);
             var first = await RequestAsync(host, reading.Id);
             Assert.AreEqual(first, await RequestAsync(host, reading.Id));
-            Assert.AreEqual(first, await RequestAsync(host, play.Id));
-            Assert.AreEqual("false|true|de|101|41", await host.ScalarAsync("""
-                SELECT "IsEbookWanted"::text || '|' || "IsAudiobookWanted" || '|' || "ContentLanguage" || '|' || "RequestedByProfileId" || '|' || "RequestedByAccountId" FROM "AcquisitionRequests"
+            // The book has one audiobook wish so far: the play is not answered with the reading's request.
+            using var beside = await host.SendAsync(HttpMethod.Post, $"{New}/{play.Id}/request");
+            Assert.AreEqual(HttpStatusCode.BadRequest, beside.StatusCode);
+            StringAssert.Contains(await beside.Content.ReadAsStringAsync(), "in_use");
+            Assert.AreEqual("false|true|3|de|101|41", await host.ScalarAsync("""
+                SELECT "IsEbookWanted"::text || '|' || "IsAudiobookWanted" || '|' || "AudioEditionFormatId" || '|' || "ContentLanguage" || '|' || "RequestedByProfileId" || '|' || "RequestedByAccountId" FROM "AcquisitionRequests"
                 """));
             Assert.AreEqual($"3|Noah|{DateTime.UtcNow.Year}|Sebastian Fitzek", await host.ScalarAsync("""
                 SELECT string_agg(work."MediaTypeId" || '|' || work."CanonicalTitle" || '|' || work."ReleaseYear" || '|' || creator."Creator", ',')
                 FROM "Works" AS work JOIN "WorkCreators" AS creator ON creator."WorkId" = work."Id"
                 """));
 
-            Assert.IsTrue((await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.All(item => item.IsRequested));
+            var listed = (await ReadAsync<PageResult<NewAudiobookV1>>(host, New)).Items.ToDictionary(item => item.Id, item => item.IsRequested);
+            Assert.AreEqual((true, false), (listed[reading.Id], listed[play.Id]));
 
             // The search gets the author, the plain title and German.
             var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;
@@ -209,6 +214,30 @@ namespace Jularr.Backend.Tests
             await sql.BeginAsync(SqlAccessMode.ReadOnly);
             var target = await new LogicContext(sql).ReadWantedTargetAsync(wantedId, default);
             Assert.AreEqual(("Noah", "Sebastian Fitzek", "de"), (target.CanonicalTitle, target.Author, target.RequestedLocales.Single()));
+        }
+
+        [TestMethod]
+        public async Task Request_OfAPlay_IsSearchedAsAPlay_AndBringsNoReading()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Noah (Ungekürzte Lesung)", Month(0));
+            dnb.Add("Noah (Das Hörspiel)", Month(0));
+            await using var host = await CreateHostAsync(storage.Path, dnb);
+            var proposed = await ProposeAsync(host);
+            var play = proposed.Single(item => item.Kind == EditionFormat.AudioPlay);
+
+            var first = await RequestAsync(host, play.Id);
+            Assert.AreEqual(first, await RequestAsync(host, play.Id));
+            using var beside = await host.SendAsync(HttpMethod.Post, $"{New}/{proposed.Single(item => item.Kind == EditionFormat.Audiobook).Id}/request");
+            Assert.AreEqual(HttpStatusCode.BadRequest, beside.StatusCode);
+
+            var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;
+            await using var sql = new SqlContext(host.Fixture.Database);
+            await sql.BeginAsync(SqlAccessMode.ReadOnly);
+            var target = await new LogicContext(sql).ReadWantedTargetAsync(wantedId, default);
+            Assert.AreEqual(EditionFormat.AudioPlay, target.AudioEditionFormatId);
+            Assert.AreEqual("Noah Hörspiel", AcquisitionSelectionLogic.ReadIntent(target, AcquisitionKind.Audiobook, null).Aliases[0]);
         }
 
         [TestMethod]
@@ -288,21 +317,20 @@ namespace Jularr.Backend.Tests
                 """);
             dnb.Add("Abgelehnt", Month(0));
             dnb.Add("Danach", Month(0));
-            // An audio play is only proposed: a request would load a reading for it.
             dnb.Add("Nur gespielt (Das Hörspiel)", Month(0));
             await MusicArtistTests.RunAsync(host);
             await MusicArtistTests.RunAsync(host);
             const string requested = """
-                SELECT string_agg(work."CanonicalTitle" || '|' || request."IsAudiobookWanted", ',')
+                SELECT string_agg(work."CanonicalTitle" || '|' || request."AudioEditionFormatId", ',' ORDER BY work."CanonicalTitle")
                 FROM "AcquisitionRequests" AS request JOIN "Works" AS work ON work."Id" = request."WorkId"
                 """;
-            Assert.AreEqual("Danach|true", await host.ScalarAsync(requested));
-            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"BookAuthorProposals\" WHERE \"LoadTriedAt\" IS NOT NULL"));
+            Assert.AreEqual("Danach|3,Nur gespielt|5", await host.ScalarAsync(requested));
+            Assert.AreEqual(3L, await host.ScalarAsync("SELECT count(*) FROM \"BookAuthorProposals\" WHERE \"LoadTriedAt\" IS NOT NULL"));
 
             // Once: withdrawn, it is not asked for again.
             await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionRequests\" SET \"AcquisitionRequestStatusTypeId\" = 9");
             await MusicArtistTests.RunAsync(host);
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
         }
 
         private static async Task<NewAudiobookV1[]> ProposeAsync(Host host)

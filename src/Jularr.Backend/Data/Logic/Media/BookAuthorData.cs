@@ -1,5 +1,7 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Account;
+using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 using Jularr.Backend.Data.Fields.Profile;
 
@@ -77,7 +79,17 @@ namespace Jularr.Backend.Data.Logic.Media
     internal sealed record BookAuthorLoadData(long Id, long ProfileId, long AccountId, bool IsOwner);
 
     // The profile's language, and the book the proposed title stands for, if there is one.
-    internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId);
+    internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId, EditionFormat AudioEditionFormatId);
+
+    // A book and the recording asked for: reading or audio play.
+    internal sealed class BookAuthorRecordingData(long workId, EditionFormat audioEditionFormatId) : BaseData
+    {
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; } = workId;
+
+        [DataField(typeof(AudiobookListFields), nameof(AudiobookListFields.KindId))]
+        public EditionFormat AudioEditionFormatId { get; } = audioEditionFormatId;
+    }
 
     internal sealed class BookAuthorProposalListData(long[] proposalIds) : BaseData
     {
