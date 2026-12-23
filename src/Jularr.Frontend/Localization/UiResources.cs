@@ -5693,7 +5693,6 @@ namespace Jularr.Frontend.Localization
             new("mobile.look_mode", "Mode"),
             new("mobile.look_phone", "Like the phone"),
             new("mobile.playback_autoplay", "Next episode automatically"),
-            new("mobile.playback_quality", "Picture quality"),
             new("mobile.playback_skip", "Intro and credits"),
             new("mobile.playback_speed", "Speed"),
             new("mobile.quality_automatic", "Automatic"),

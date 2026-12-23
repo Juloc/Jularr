@@ -1,6 +1,7 @@
 package de.juloc.jularr.phone.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,11 +21,7 @@ import de.juloc.jularr.phone.ui.PhoneCard
 import de.juloc.jularr.phone.ui.phoneString
 import de.juloc.jularr.phone.ui.textLocale
 
-/** The defaults of this phone: original, high and data saver. */
-private const val ORIGINAL = 2
-private val DefaultQualities = listOf(ORIGINAL, 3, 4)
-
-private enum class PlaybackSheet { SKIP, SPEED, QUALITY, JUMP_BACK, JUMP_FORWARD, QUALITY_WIFI, QUALITY_MOBILE }
+private enum class PlaybackSheet { SKIP, SPEED, JUMP_BACK, JUMP_FORWARD, QUALITY_WIFI, QUALITY_MOBILE }
 
 @Composable
 internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
@@ -34,6 +31,13 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
     val locale = textLocale()
     val context = LocalContext.current
     val quality = sessions?.firstOrNull { it.isCurrent }?.playbackQuality
+    // One quality that used to hold for both networks becomes this phone's two.
+    LaunchedEffect(quality) {
+        if (quality == null || quality == AUTOMATIC_QUALITY) return@LaunchedEffect
+        if (PhoneSettings.wifiQuality == null) PhoneSettings.chooseWifiQuality(context, quality)
+        if (PhoneSettings.mobileQuality == null) PhoneSettings.chooseMobileQuality(context, quality)
+        model.setQuality(AUTOMATIC_QUALITY)
+    }
     SettingsPage(phoneString(R.string.mobile_settings_playback), onBack) {
         val value = preferences
         if (value == null) LoadingCard(model) else PhoneCard {
@@ -43,9 +47,6 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
             val skip = commonSkipMode(value)
             ValueRow(phoneString(R.string.mobile_playback_skip), skip?.let { phoneString(skipName(it)) }, { sheet = PlaybackSheet.SKIP })
             ValueRow(phoneString(R.string.mobile_playback_speed), speedLabel(value.speed.toDouble(), locale), { sheet = PlaybackSheet.SPEED })
-            if (quality != null) {
-                ValueRow(phoneString(R.string.mobile_playback_quality), phoneString(qualityName(quality)), { sheet = PlaybackSheet.QUALITY })
-            }
         }
         PlayerGroup { sheet = it }
     }
@@ -66,13 +67,13 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
     }
     if (sheet == PlaybackSheet.QUALITY_WIFI || sheet == PlaybackSheet.QUALITY_MOBILE) {
         val wifi = sheet == PlaybackSheet.QUALITY_WIFI
-        val chosen = (if (wifi) PhoneSettings.wifiQuality else PhoneSettings.mobileQuality) ?: ORIGINAL
+        val chosen = (if (wifi) PhoneSettings.wifiQuality else PhoneSettings.mobileQuality) ?: AUTOMATIC_QUALITY
         return ChoiceSheet(
             phoneString(if (wifi) R.string.mobile_playback_quality_wifi else R.string.mobile_playback_quality_mobile),
-            DefaultQualities.map { phoneString(qualityName(it)) }, DefaultQualities.indexOf(chosen),
+            Qualities.map { phoneString(qualityName(it)) }, Qualities.indexOf(chosen),
             {
-                if (wifi) PhoneSettings.chooseWifiQuality(context, DefaultQualities[it])
-                else PhoneSettings.chooseMobileQuality(context, DefaultQualities[it])
+                if (wifi) PhoneSettings.chooseWifiQuality(context, Qualities[it])
+                else PhoneSettings.chooseMobileQuality(context, Qualities[it])
             },
             close,
         )
@@ -100,10 +101,6 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
             },
             close,
         )
-        PlaybackSheet.QUALITY -> ChoiceSheet(
-            phoneString(R.string.mobile_playback_quality), Qualities.map { phoneString(qualityName(it)) },
-            Qualities.indexOf(quality), { model.setQuality(Qualities[it]) }, close,
-        )
         PlaybackSheet.JUMP_BACK, PlaybackSheet.JUMP_FORWARD,
         PlaybackSheet.QUALITY_WIFI, PlaybackSheet.QUALITY_MOBILE, null -> Unit
     }
@@ -117,11 +114,11 @@ private fun PlayerGroup(onSheet: (PlaybackSheet) -> Unit) {
     PhoneCard {
         ValueRow(
             phoneString(R.string.mobile_playback_quality_wifi),
-            phoneString(qualityName(PhoneSettings.wifiQuality ?: ORIGINAL)), { onSheet(PlaybackSheet.QUALITY_WIFI) },
+            phoneString(qualityName(PhoneSettings.wifiQuality ?: AUTOMATIC_QUALITY)), { onSheet(PlaybackSheet.QUALITY_WIFI) },
         )
         ValueRow(
             phoneString(R.string.mobile_playback_quality_mobile),
-            phoneString(qualityName(PhoneSettings.mobileQuality ?: ORIGINAL)), { onSheet(PlaybackSheet.QUALITY_MOBILE) },
+            phoneString(qualityName(PhoneSettings.mobileQuality ?: AUTOMATIC_QUALITY)), { onSheet(PlaybackSheet.QUALITY_MOBILE) },
         )
         ValueRow(
             phoneString(R.string.mobile_player_jump_back),

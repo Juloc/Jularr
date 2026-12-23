@@ -84,10 +84,10 @@ internal object PhoneSettings {
         edit(context).putInt(KEY_QUALITY_MOBILE, quality).apply()
     }
 
-    /** What a video starts with on the network the phone is on now. */
+    /** What a video starts with on the network the phone is on now; null leaves it to the server. */
     fun startQuality(context: Context): Int? {
         val network = context.getSystemService(ConnectivityManager::class.java)
-        return QualityByNetwork.pick(network?.isActiveNetworkMetered == true, wifiQuality, mobileQuality)
+        return QualityByNetwork.pick(network?.isActiveNetworkMetered == true, wifiQuality, mobileQuality)?.takeIf { it > 1 }
     }
 
     fun chooseSwipeLevels(context: Context, on: Boolean) {
