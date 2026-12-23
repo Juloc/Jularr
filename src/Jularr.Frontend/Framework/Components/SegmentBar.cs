@@ -18,7 +18,7 @@ namespace Jularr.Frontend.Framework
     public sealed record ShareSegment(ShareTone Tone, double Fraction, string? LegendKey = null);
 
     // One bar shows how a whole divides, drawn by the server as one SVG (no inline styles): the parts side by side, the legend below.
-    public sealed class ShareBar(IReadOnlyList<ShareSegment> segments, string labelKey) : IUiComponent
+    public sealed class SegmentBar(IReadOnlyList<ShareSegment> segments, string labelKey) : IUiComponent
     {
         public void WriteTo(TextWriter writer, HtmlEncoder encoder, UiText texts)
         {

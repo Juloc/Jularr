@@ -34,7 +34,7 @@ namespace Jularr.Frontend.Pages.Admin.Languages
 
             // One card per language; its inputs are the name, the state and the direction.
             var items = _locales?.Items ?? [];
-            page.Content.Add(new CardGrid([.. items.Select(locale => Card(locale, csrf, directions))]).Paged(items.Count, _locales?.PageSize ?? 25));
+            page.Content.Add(new FeatureGrid([.. items.Select(locale => Card(locale, csrf, directions))]).Paged(items.Count, _locales?.PageSize ?? 25));
 
             // A new language starts with its code, name and direction.
             var added = _creation is not null;

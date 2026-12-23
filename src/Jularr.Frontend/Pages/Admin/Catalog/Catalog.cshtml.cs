@@ -52,7 +52,7 @@ namespace Jularr.Frontend.Pages.Admin.Catalog
                 new KpiTile("admin.catalog.pending", counted ? Number(_syncs.Sum(sync => sync.Pending)) : new Text("admin.catalog.counting"), Glyph("clock"), UiTone.Warning)).Strip());
 
             // Each catalog is a card with its counts and its own inputs, saved by the page's pill.
-            page.Content.Add(new CardGrid([.. _syncs.Select(sync => Card(sync, token))]));
+            page.Content.Add(new FeatureGrid([.. _syncs.Select(sync => Card(sync, token))]));
 
             // The images of titles that are not Works are kept for a while and up to a size.
             var covers = _coversDraft ?? new UpdateCoverCacheDataV1(_covers!.KeepDays, _covers.MaximumMegabytes, _covers.FormatId, _covers.Version);

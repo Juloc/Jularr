@@ -80,7 +80,7 @@ namespace Jularr.Frontend.Pages.Admin.Providers
             }
 
             var shown = IsSetup ? visible : visible.Where(provider => ServerKeys.Contains(provider.Key) == IsServers).ToList();
-            page.Content.Add(new CardGrid([.. shown.Select(provider => Card(provider, csrf))]).Paged(_providers?.Items.Count ?? 0, _providers?.PageSize ?? 25));
+            page.Content.Add(new FeatureGrid([.. shown.Select(provider => Card(provider, csrf))]).Paged(_providers?.Items.Count ?? 0, _providers?.PageSize ?? 25));
             if ((IsServers || IsSetup) && Links(csrf) is { } links) page.Content.Add(links);
             if (FormError is not null && _secretFailedFor is null && _plexInput is null && _serverInput is null && _signInInput is null) page.Content.Add(new P(ErrorText.Of(FormError)).Attribute("role", "alert"));
         }
