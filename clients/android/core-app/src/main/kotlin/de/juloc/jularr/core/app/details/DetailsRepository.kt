@@ -43,7 +43,7 @@ class DetailsRepository(
         val opened = ask { api.openWork(workId) }
         if (opened is Answer.Ok && opened.value) return send(DetailsPart.HeadFailed(LoadError.Unavailable))
         if (opened is Answer.Failed) return send(DetailsPart.HeadFailed(opened.error))
-        launch { people(workId)?.let { send(it) } }
+        launch { send(people(workId)) }
         if (rights().canRelate) launch { related(workId)?.let { send(it) } }
         val head = head(workId)
         send(head)
@@ -141,13 +141,13 @@ class DetailsRepository(
         )
     }.valueOrNull()
 
-    private suspend fun people(workId: Long): DetailsPart? = ask {
+    suspend fun people(workId: Long): DetailsPart = ask<DetailsPart> {
         DetailsPart.People(
             api.credits(workId).distinctBy { it.personId }.map {
                 DetailsPerson(it.personId, it.name, it.credit?.takeIf { line -> line.isNotBlank() }, it.imageUrl, it.personRoleId)
             },
         )
-    }.valueOrNull()
+    }.valueOrNull() ?: DetailsPart.PeopleFailed
 
     private suspend fun related(workId: Long): DetailsPart? = ask {
         DetailsPart.Related(

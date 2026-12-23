@@ -5499,6 +5499,7 @@ namespace Jularr.Frontend.Localization
             new("mobile.request_storage_full", "The server has no free space"),
             new("mobile.request_storage_unavailable", "The server's storage cannot be reached"),
             new("mobile.request_sources_unavailable", "No source can be reached"),
+            new("mobile.details_cast_error", "The cast could not be loaded"),
             new("mobile.menu_favorite_add", "Add to favorites"),
             new("mobile.menu_favorite_remove", "Remove from favorites"),
             new("mobile.resume", "Continue watching"),

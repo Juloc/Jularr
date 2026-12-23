@@ -20259,6 +20259,10 @@
    "No source can be reached",
    "Keine Quelle erreichbar"
   ],
+  "mobile.details_cast_error": [
+   "The cast could not be loaded",
+   "Schauspieler konnten nicht geladen werden"
+  ],
   "mobile.menu_favorite_add": [
    "Add to favorites",
    "Zu Favoriten hinzufügen"
