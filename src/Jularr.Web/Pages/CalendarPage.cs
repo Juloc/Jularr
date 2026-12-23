@@ -336,13 +336,13 @@ public sealed class CalendarBoard
 
     private ReleaseCover Cover(CalendarRelease r) => new(r.First.Title, MediaCards.DetailsHref(r.First.WorkId), MediaCards.Image(r.First.PosterUrl, 250), MediaCards.KindIcon(r.First.MediaTypeId, r.First.MediaSubtypeId), r.State(Today, Now), Clock(r.First.ReleasedAt), r.Unit(Texts));
 
-    /// <summary>The days of the week above the view of a day: a press goes to that day; null for a part that brings days of a week whose strip is there already.</summary>
-    public WeekStrip? Strip()
+    /// <summary>The days of the week above the view of a day: a press goes to that day; null for a part that brings days of a week whose strip is there already. Only the page has a chosen day (<paramref name="chosen"/>): in a week that comes in later none is, until one goes there.</summary>
+    public WeekStrip? Strip(bool chosen)
     {
         if (Query.View != CalendarView.Day) return null;
         var monday = CalendarStep.MondayOf(Start);
         return new("calendar.week_label", [.. Enumerable.Range(0, 7).Select(i => monday.AddDays(i)).Select(day =>
-            new StripDay(new DayHead(((int)day.DayOfWeek + 6) % 7 + 1, day.Day, day == Today), _releases[day].Count(), day == Start, Query.DayHref(day) + "#" + ReleaseWeek.DayId(day)))]) { DueKey = "calendar.releases", Numbers = true };
+            new StripDay(new DayHead(((int)day.DayOfWeek + 6) % 7 + 1, day.Day, day == Today), _releases[day].Count(), chosen && day == Start, Query.DayHref(day) + "#" + ReleaseWeek.DayId(day)))]) { DueKey = "calendar.releases", Numbers = true };
     }
 
     /// <summary>The stretch, or the days of the view of a day, as the page and the part write them.</summary>
@@ -398,7 +398,7 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
         page.Add(new Endless(ViewId, Key(query.View), _board.Items())
         {
             Sideways = week, WheelSideways = week, PhoneSideways = query.View == CalendarView.Day, Class = ReleaseBoard.Class(query.Look, query.Rows, query.View.ToString().ToLowerInvariant()),
-            Strip = _board.Strip(), Before = _board.Beside(true), After = _board.Beside(false),
+            Strip = _board.Strip(chosen: true), Before = _board.Beside(true), After = _board.Beside(false),
         });
     }
 }
@@ -442,6 +442,6 @@ public sealed class CalendarStretch(BaseSessionBridge bridge, ReadAuthentication
     // the days of a week come with its strip, but the rest of a week that is there already does not
     public override IComponent Define() => new EndlessMore(_board.Items())
     {
-        Strip = _before && _board.End.DayOfWeek != DayOfWeek.Monday ? null : _board.Strip(), Before = _before ? _board.Beside(true) : null, After = _before ? null : _board.Beside(false),
+        Strip = _before && _board.End.DayOfWeek != DayOfWeek.Monday ? null : _board.Strip(chosen: false), Before = _before ? _board.Beside(true) : null, After = _before ? null : _board.Beside(false),
     };
 }
