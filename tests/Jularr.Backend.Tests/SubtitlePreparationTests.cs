@@ -165,6 +165,39 @@ namespace Jularr.Backend.Tests
                 : [];
         }
 
+        [TestMethod]
+        public void Cache_SubtitlesAndFontsDoNotCountForConversions_AndLeaveLeastRecentlyUsedFirstButNotWithinADay()
+        {
+            using var cache = new LibraryTests.TemporaryDirectory();
+            var now = DateTime.UtcNow;
+            string Write(string name, int daysAgo)
+            {
+                var path = Path.Combine(cache.Path, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, new byte[100]);
+                File.SetLastWriteTimeUtc(path, now.AddDays(-daysAgo));
+                return path;
+            }
+
+            var segment = Write("session/segment0.ts", 9);
+            var oldest = Write("subtitles/1-s2-1.vtt", 5);
+            var fonts = Write("fonts/1-1/names.json", 4);
+            var font = Write("fonts/1-1/3.font", 4);
+            var older = Write("subtitles/2-s2-1.vtt", 3);
+            var recent = Write("subtitles/3-s2-1.vtt", 0);
+            var translated = Write("subtitles/translated/3-s2-1-de.vtt", 9);
+            Assert.AreEqual(100, PlaybackTranscodes.CacheBytes(cache.Path));
+
+            SubtitleCache.Trim(cache.Path, 200, now);
+            Assert.IsFalse(File.Exists(oldest));
+            Assert.IsFalse(File.Exists(fonts) || File.Exists(font));
+            Assert.IsTrue(File.Exists(older) && File.Exists(recent));
+
+            SubtitleCache.Trim(cache.Path, 0, now);
+            Assert.IsFalse(File.Exists(older));
+            Assert.IsTrue(File.Exists(recent) && File.Exists(translated) && File.Exists(segment));
+        }
+
         private static SubtitlePreparation Item(long id) => new(SubtitlePreparationKind.File, id);
 
         private static long[] Take(SubtitlePreparations queue)

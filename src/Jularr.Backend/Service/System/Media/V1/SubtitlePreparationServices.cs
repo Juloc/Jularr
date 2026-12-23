@@ -12,6 +12,7 @@ using Jularr.Backend.Service.User.Library.V1;
 using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Storage;
+using Microsoft.Extensions.Options;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
@@ -24,9 +25,12 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly PlaybackSubtitles _subtitles;
         private readonly PlaybackFonts _fonts;
         private readonly StorageAccess _storage;
+        private readonly MediaOptions _options;
 
-        internal PrepareSubtitlesV1(SubtitlePreparations preparations, SubtitleExtractions extractions, PlaybackSubtitles subtitles, PlaybackFonts fonts, StorageAccess storage)
+        internal PrepareSubtitlesV1(SubtitlePreparations preparations, SubtitleExtractions extractions, PlaybackSubtitles subtitles, PlaybackFonts fonts, StorageAccess storage,
+            IOptions<MediaOptions> options)
         {
+            _options = options.Value;
             _preparations = preparations;
             _extractions = extractions;
             _subtitles = subtitles;
@@ -48,6 +52,7 @@ namespace Jularr.Backend.Service.System.Media.V1
 
             if (_preparations.TakeCalm())
             {
+                SubtitleCache.Trim(_options.TranscodeCachePath, _options.MaxSubtitleCacheBytes, DateTime.UtcNow);
                 _preparations.AddRecent(await ReadRecentAsync());
             }
 
