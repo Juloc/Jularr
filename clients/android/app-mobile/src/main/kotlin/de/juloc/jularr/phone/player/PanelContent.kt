@@ -11,17 +11,25 @@ internal fun PanelContent(binding: PlayerBinding, panel: PlayerPanel, landscape:
     PanelTitle(
         phoneString(
             when (panel) {
+                PlayerPanel.SETTINGS -> R.string.mobile_settings_title
+                PlayerPanel.QUALITY -> R.string.mobile_player_quality
+                PlayerPanel.JUMP_BACK -> R.string.mobile_player_jump_back
+                PlayerPanel.JUMP_FORWARD -> R.string.mobile_player_jump_forward
                 PlayerPanel.AUDIO -> R.string.mobile_player_audio
                 PlayerPanel.SUBTITLES -> R.string.mobile_player_subtitles
                 PlayerPanel.STYLE -> R.string.mobile_player_look_title
                 PlayerPanel.SHIFT -> R.string.mobile_player_shift
                 PlayerPanel.SYNC, PlayerPanel.TWO_POINT -> R.string.mobile_player_sync
-                PlayerPanel.SPEED -> R.string.mobile_player_speed_quality
+                PlayerPanel.SPEED -> R.string.mobile_player_tempo
                 PlayerPanel.CHAPTERS -> R.string.mobile_player_chapters
             },
         ),
     )
     when (panel) {
+        PlayerPanel.SETTINGS -> SettingsPanel(binding)
+        PlayerPanel.QUALITY -> QualityPanel(binding)
+        PlayerPanel.JUMP_BACK -> JumpPanel(forward = false)
+        PlayerPanel.JUMP_FORWARD -> JumpPanel(forward = true)
         PlayerPanel.AUDIO -> AudioPanel(binding)
         PlayerPanel.SUBTITLES -> SubtitlePanel(binding)
         PlayerPanel.STYLE -> StylePanel(binding.prefs)

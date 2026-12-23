@@ -13,7 +13,9 @@ internal object PhoneIcons {
     val Home by lazy { icon("home", "M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z") }
     val Search by lazy { icon("search", circle(11f, 11f, 6.5f), "M16 16l4.5 4.5") }
     val Library by lazy { icon("library", box(4f, 4f, 4f, 16f, 1f), box(10f, 4f, 4f, 16f, 1f), "M17 5l3.5 14.5") }
-    val Watchlist by lazy { icon("watchlist", "M6.5 4h11v16L12 16l-5.5 4z") }
+    private const val HEART = "M12 19.5C7 16 3.8 12.9 3.8 9.4A4.4 4.4 0 0 1 12 7.2A4.4 4.4 0 0 1 20.2 9.4C20.2 12.9 17 16 12 19.5z"
+    val Heart by lazy { icon("heart", HEART) }
+    val HeartFilled by lazy { icon("heart-filled", HEART, filled = HEART) }
     val Back by lazy { icon("back", "M15 5l-7 7 7 7") }
     val Down by lazy { icon("down", "M6 9l6 6 6-6") }
     val Up by lazy { icon("up", "M6 15l6-6 6 6") }

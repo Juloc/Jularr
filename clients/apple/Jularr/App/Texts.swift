@@ -30,7 +30,9 @@ enum Texts {
     static var movies: String { text("Filme", "Movies", key: "tv.home_filter_movies") }
     static var series: String { text("Serien", "Series", key: "tv.home_filter_series") }
     static var anime: String { text("Anime", "Anime", key: "tv.home_filter_anime") }
-    static var filter: String { text("Anzeigen", "Show", key: "tv.home_button_filter") }
+    static var oneMovie: String { text("Film", "Film") }
+    static var oneSeries: String { text("Serie", "Series") }
+    static var filter: String { text("Filter", "Filter", key: "tv.home_button_filter") }
 
     static var continueWatching: String { text("Weiterschauen", "Continue watching", key: "tv.home_row_continue_watching") }
     static var requested: String { text("Angefragt", "Requested", key: "tv.home_row_requested") }
@@ -43,9 +45,9 @@ enum Texts {
     static func feed(type: Int, isMovie: Bool, isAnime: Bool) -> String {
         let (rank, de, en) = switch type {
         case 1: ("trending", "Angesagte", "Trending")
-        case 2: ("popular", "Beliebteste", "Most popular")
+        case 2: ("popular", "Beliebte", "Popular")
         case 3: ("new", "Neue", "New")
-        default: ("upcoming", "Bald erscheinende", "Upcoming")
+        default: ("upcoming", "Kommende", "Upcoming")
         }
         let (kind, germanKind, englishKind) = isAnime ? ("anime", "Anime", "anime")
             : isMovie ? ("movies", "Filme", "films") : ("series", "Serien", "series")
@@ -57,14 +59,14 @@ enum Texts {
     static var details: String { text("Details", "Details", key: "tv.home_hero_details") }
     static var remember: String { text("Merken", "Remember", key: "tv.home_hero_remember") }
     static var remembered: String { text("Gemerkt", "Remembered", key: "tv.home_hero_remembered") }
-    static var removeFromContinue: String { text("Aus Weiterschauen entfernen", "Remove from Continue Watching", key: "tv.home_menu_remove") }
+    static var removeFromContinue: String { text("Aus „Weiterschauen“ entfernen", "Remove from Continue Watching", key: "tv.home_menu_remove") }
     static var load: String { text("Laden", "Load", key: "tv.details_load") }
     static var cancel: String { text("Abbrechen", "Cancel", key: "tv.details_cancel") }
     static var loading: String { text("Lädt", "Loading") }
-    static var searching: String { text("Sucht …", "Searching …", key: "tv.details_searching") }
+    static var searching: String { text("Wird gesucht …", "Searching …", key: "tv.details_searching") }
     static var awaiting: String { text("Angefragt", "Requested", key: "tv.details_requested") }
     static var ready: String { text("Fertig", "Ready") }
-    static var nowhere: String { text("Nirgends gefunden", "Found nowhere", key: "tv.details_nowhere") }
+    static var nowhere: String { text("Nicht gefunden", "Not found", key: "tv.details_nowhere") }
     static var missing: String { text("Fehlt", "Missing") }
     static var otherLanguage: String { text("Andere Sprache", "Another language") }
     static var notify: String { text("Benachrichtigen", "Notify me", key: "tv.details_notify") }
@@ -106,12 +108,12 @@ enum Texts {
     }
 
     static var cast: String { text("Mitwirkende", "Cast & crew", key: "tv.credits_title") }
-    static var related: String { text("Verwandte Titel", "Related titles", key: "tv.details_related") }
+    static var related: String { text("Ähnliche Titel", "Similar titles", key: "tv.details_related") }
 
     static var nothingThere: String { text("Hier ist noch nichts.", "Nothing here yet.", key: "tv.library_empty") }
     static var unreachable: String { text("Server nicht erreichbar.", "Server not reachable.", key: "tv.home_error_unreachable") }
     static var stale: String {
-        text("Server nicht erreichbar. Du siehst den letzten Stand.", "Server not reachable. Showing the last known state.",
+        text("Server nicht erreichbar. Angezeigt wird der letzte Stand.", "Server not reachable. Showing the last known state.",
              key: "tv.home_error_unreachable_stale")
     }
     static var notAllowed: String {
@@ -142,5 +144,48 @@ enum Texts {
     static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
     static var forward: String { text("10 Sekunden vor", "Forward 10 seconds") }
     static var pip: String { text("Bild in Bild", "Picture in picture") }
-    static var comingSoon: String { text("Kommt bald", "Coming soon") }
+    static var filterTitle: String { text("Filter", "Filter") }
+    static var sort: String { text("Sortieren nach", "Sort by") }
+    static var sortAdded: String { text("Zuletzt hinzugefügt", "Recently added", key: "tv.library_sort_added") }
+    static var sortTitle: String { text("Titel", "Title", key: "tv.library_sort_title") }
+    static var sortYear: String { text("Jahr", "Year", key: "tv.library_sort_year") }
+    static var seenHeader: String { text("Status", "Status") }
+    static var seenAll: String { text("Alle", "All", key: "tv.library_seen_all") }
+    static var unwatched: String { text("Ungesehen", "Unwatched", key: "tv.library_seen_unwatched") }
+    static var watched: String { text("Gesehen", "Watched", key: "tv.library_seen_watched") }
+    static var genre: String { text("Genre", "Genre", key: "tv.library_genre") }
+    static var anyGenre: String { text("Alle Genres", "All genres", key: "tv.library_any_genre") }
+    static var anyLanguage: String { text("Alle Sprachen", "All languages") }
+    static var resetFilters: String { text("Filter zurücksetzen", "Reset filters", key: "tv.search_reset") }
+    static var done: String { text("Fertig", "Done") }
+    static var nothingForFilter: String { text("Keine passenden Titel.", "No matching titles.") }
+    static var libraryUnreachable: String {
+        text("Die Bibliothek ist gerade nicht erreichbar.", "The library is not reachable right now.", key: "tv.library_unreachable")
+    }
+    static func removeFilter(_ name: String) -> String { text("Filter „{0}“ entfernen", "Remove filter “{0}”", name) }
+
+    static var watchlistHere: String { text("Verfügbar", "Available", key: "tv.favorites_available") }
+    static var watchlistMissing: String { text("Fehlt", "Missing", key: "tv.favorites_missing") }
+    static var watchlistEmpty: String { text("Deine Merkliste ist leer.", "Your watchlist is empty.", key: "tv.favorites_empty") }
+    static var viewEmpty: String { text("Keine passenden Titel.", "No matching titles.", key: "tv.favorites_filter_empty") }
+    static var requestedEmpty: String { text("Keine offenen Anfragen.", "No open requests.", key: "tv.favorites_requested_empty") }
+    static var watchlistUnreachable: String {
+        text("Die Merkliste ist gerade nicht erreichbar.", "The watchlist is not reachable right now.")
+    }
+
+    static var searchPrompt: String { text("Titel suchen", "Search titles", key: "tv.search_placeholder") }
+    static var nothingFound: String { text("Nichts gefunden.", "Nothing found.", key: "tv.search_nothing") }
+    static var searchUnreachable: String {
+        text("Die Suche ist gerade nicht erreichbar.", "Search is not reachable right now.", key: "tv.search_unreachable")
+    }
+    static var onlyOwn: String {
+        text("Der Online-Katalog ist nicht erreichbar. Angezeigt werden nur Titel aus deiner Bibliothek.",
+             "The online catalog is not reachable. Showing only titles from your library.", key: "tv.search_only_own")
+    }
+    static var inLibrary: String { text("In deiner Bibliothek", "In your library") }
+    static var notYetThere: String { text("Noch nicht in deiner Bibliothek", "Not in your library yet") }
+    static var popular: String { text("Gerade beliebt", "Popular right now") }
+    static var recentSearches: String { text("Letzte Suchen", "Recent searches") }
+    static var clear: String { text("Löschen", "Clear") }
+    static var remove: String { text("Entfernen", "Remove", key: "tv.favorites_remove") }
 }

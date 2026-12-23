@@ -67,7 +67,7 @@ internal class PlayerPip(private val activity: ComponentActivity, private val on
         )
         val set = Texts.current.value
         // Only the skip labels have a number; the others ignore it.
-        val args = arrayOf<Any>(PhoneSettings.doubleTapSeconds)
+        val args = arrayOf<Any>(if (kind == PipAction.FORWARD) PhoneSettings.jump.forward else PhoneSettings.jump.back)
         val server = set.texts[TextFormat.keyOf(activity.resources.getResourceEntryName(label))]
         val text = server?.let { TextFormat.format(it, activity.resources.getString(label), args, set.locale) }
             ?: activity.getString(label, *args)
