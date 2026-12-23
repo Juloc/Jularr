@@ -2,11 +2,13 @@ package de.juloc.jularr.phone.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.juloc.jularr.core.app.player.JumpSeconds
+import de.juloc.jularr.core.app.player.QualityByNetwork
 
 /** The settings that belong to this phone and not to the profile: read when a window starts, then only from memory. */
 internal object PhoneSettings {
@@ -15,12 +17,19 @@ internal object PhoneSettings {
     private const val KEY_OLD_JUMP = "double_tap_seconds"
     private const val KEY_JUMP_BACK = "jump_back_seconds"
     private const val KEY_JUMP_FORWARD = "jump_forward_seconds"
+    private const val KEY_QUALITY_WIFI = "quality_wifi"
+    private const val KEY_QUALITY_MOBILE = "quality_mobile"
     private const val KEY_SWIPE = "swipe_levels"
     private const val KEY_PIP = "pip_on_leave"
     private const val KEY_MOTION = "less_motion"
 
     /** How far a double tap and the round buttons jump. */
     var jump by mutableStateOf(JumpSeconds(JumpSeconds.BACK, JumpSeconds.FORWARD))
+        private set
+    /** The viewer's default picture quality; null until one is chosen, then the server decides. */
+    var wifiQuality by mutableStateOf<Int?>(null)
+        private set
+    var mobileQuality by mutableStateOf<Int?>(null)
         private set
     /** Swiping up and down on the video changes brightness and volume. */
     var swipeLevels by mutableStateOf(true)
@@ -40,6 +49,8 @@ internal object PhoneSettings {
     fun restore(context: Context) {
         val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         restoreJump(stored)
+        wifiQuality = stored.getInt(KEY_QUALITY_WIFI, 0).takeIf { it > 0 }
+        mobileQuality = stored.getInt(KEY_QUALITY_MOBILE, 0).takeIf { it > 0 }
         swipeLevels = stored.getBoolean(KEY_SWIPE, true)
         pipOnLeave = stored.getBoolean(KEY_PIP, true)
         lessMotion = if (stored.contains(KEY_MOTION)) {
@@ -61,6 +72,22 @@ internal object PhoneSettings {
         if (old != null) {
             stored.edit().remove(KEY_OLD_JUMP).putInt(KEY_JUMP_BACK, jump.back).putInt(KEY_JUMP_FORWARD, jump.forward).apply()
         }
+    }
+
+    fun chooseWifiQuality(context: Context, quality: Int) {
+        wifiQuality = quality
+        edit(context).putInt(KEY_QUALITY_WIFI, quality).apply()
+    }
+
+    fun chooseMobileQuality(context: Context, quality: Int) {
+        mobileQuality = quality
+        edit(context).putInt(KEY_QUALITY_MOBILE, quality).apply()
+    }
+
+    /** What a video starts with on the network the phone is on now. */
+    fun startQuality(context: Context): Int? {
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        return QualityByNetwork.pick(network?.isActiveNetworkMetered == true, wifiQuality, mobileQuality)
     }
 
     fun chooseSwipeLevels(context: Context, on: Boolean) {

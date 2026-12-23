@@ -5754,6 +5754,8 @@ namespace Jularr.Frontend.Localization
             new("mobile.player_jump_back", "Jump back"),
             new("mobile.player_jump_forward", "Jump forward"),
             new("mobile.player_quality", "Quality"),
+            new("mobile.playback_quality_wifi", "Quality on Wi-Fi"),
+            new("mobile.playback_quality_mobile", "Quality on mobile data"),
         ];
     }
 }

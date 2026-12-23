@@ -323,4 +323,6 @@
     <string name="mobile_player_jump_back">Zurück springen</string>
     <string name="mobile_player_jump_forward">Vorwärts springen</string>
     <string name="mobile_player_quality">Qualität</string>
+    <string name="mobile_playback_quality_wifi">Qualität im WLAN</string>
+    <string name="mobile_playback_quality_mobile">Qualität unterwegs</string>
 </resources>

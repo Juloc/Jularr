@@ -350,4 +350,6 @@
     <string name="mobile_player_jump_back">Jump back</string>
     <string name="mobile_player_jump_forward">Jump forward</string>
     <string name="mobile_player_quality">Quality</string>
+    <string name="mobile_playback_quality_wifi">Quality on Wi-Fi</string>
+    <string name="mobile_playback_quality_mobile">Quality on mobile data</string>
 </resources>

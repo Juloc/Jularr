@@ -21279,6 +21279,14 @@
    "Quality",
    "Qualität"
   ],
+  "mobile.playback_quality_wifi": [
+   "Quality on Wi-Fi",
+   "Qualität im WLAN"
+  ],
+  "mobile.playback_quality_mobile": [
+   "Quality on mobile data",
+   "Qualität unterwegs"
+  ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
    "Die Wiedergabe ist für diesen Account nicht freigegeben."

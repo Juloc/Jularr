@@ -21,6 +21,7 @@ import de.juloc.jularr.core.app.player.retryWhileStorageWaking
 import de.juloc.jularr.core.app.storage.JsonFiles
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.phone.session.CurrentAccount
+import de.juloc.jularr.phone.ui.PhoneSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,7 @@ internal class PlayerController(
         stream.clear()
         resume = null
         convertedOnce = false
-        val next = PlayerState(assetId)
+        val next = PlayerState(assetId).also { it.quality = PhoneSettings.startQuality(appContext) }
         state = next
         val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
         assetScope = child
@@ -194,8 +195,6 @@ internal class PlayerController(
         if (player.player.playbackState == Player.STATE_ENDED) player.player.seekTo(0)
         player.player.play()
     }
-
-    fun pause() = player.player.pause()
 
     fun seekTo(targetMs: Long) {
         if (state.phase != PlayerPhase.Running) return

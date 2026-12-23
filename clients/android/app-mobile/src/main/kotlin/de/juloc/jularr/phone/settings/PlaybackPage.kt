@@ -20,7 +20,11 @@ import de.juloc.jularr.phone.ui.PhoneCard
 import de.juloc.jularr.phone.ui.phoneString
 import de.juloc.jularr.phone.ui.textLocale
 
-private enum class PlaybackSheet { SKIP, SPEED, QUALITY, JUMP_BACK, JUMP_FORWARD }
+/** The defaults of this phone: original, high and data saver. */
+private const val ORIGINAL = 2
+private val DefaultQualities = listOf(ORIGINAL, 3, 4)
+
+private enum class PlaybackSheet { SKIP, SPEED, QUALITY, JUMP_BACK, JUMP_FORWARD, QUALITY_WIFI, QUALITY_MOBILE }
 
 @Composable
 internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
@@ -43,7 +47,7 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
                 ValueRow(phoneString(R.string.mobile_playback_quality), phoneString(qualityName(quality)), { sheet = PlaybackSheet.QUALITY })
             }
         }
-        PlayerGroup(onBack = { sheet = PlaybackSheet.JUMP_BACK }, onForward = { sheet = PlaybackSheet.JUMP_FORWARD })
+        PlayerGroup { sheet = it }
     }
     val close = { sheet = null }
     if (sheet == PlaybackSheet.JUMP_BACK || sheet == PlaybackSheet.JUMP_FORWARD) {
@@ -56,6 +60,19 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
             {
                 val seconds = JumpSeconds.CHOICES[it]
                 PhoneSettings.chooseJump(context, if (forward) jump.copy(forward = seconds) else jump.copy(back = seconds))
+            },
+            close,
+        )
+    }
+    if (sheet == PlaybackSheet.QUALITY_WIFI || sheet == PlaybackSheet.QUALITY_MOBILE) {
+        val wifi = sheet == PlaybackSheet.QUALITY_WIFI
+        val chosen = (if (wifi) PhoneSettings.wifiQuality else PhoneSettings.mobileQuality) ?: ORIGINAL
+        return ChoiceSheet(
+            phoneString(if (wifi) R.string.mobile_playback_quality_wifi else R.string.mobile_playback_quality_mobile),
+            DefaultQualities.map { phoneString(qualityName(it)) }, DefaultQualities.indexOf(chosen),
+            {
+                if (wifi) PhoneSettings.chooseWifiQuality(context, DefaultQualities[it])
+                else PhoneSettings.chooseMobileQuality(context, DefaultQualities[it])
             },
             close,
         )
@@ -87,23 +104,32 @@ internal fun PlaybackPage(model: SettingsViewModel, onBack: () -> Unit) {
             phoneString(R.string.mobile_playback_quality), Qualities.map { phoneString(qualityName(it)) },
             Qualities.indexOf(quality), { model.setQuality(Qualities[it]) }, close,
         )
-        PlaybackSheet.JUMP_BACK, PlaybackSheet.JUMP_FORWARD, null -> Unit
+        PlaybackSheet.JUMP_BACK, PlaybackSheet.JUMP_FORWARD,
+        PlaybackSheet.QUALITY_WIFI, PlaybackSheet.QUALITY_MOBILE, null -> Unit
     }
 }
 
 /** What this phone's player does with touches and when the app is left. */
 @Composable
-private fun PlayerGroup(onBack: () -> Unit, onForward: () -> Unit) {
+private fun PlayerGroup(onSheet: (PlaybackSheet) -> Unit) {
     val context = LocalContext.current
     GroupLabel(phoneString(R.string.mobile_playback_player))
     PhoneCard {
         ValueRow(
+            phoneString(R.string.mobile_playback_quality_wifi),
+            phoneString(qualityName(PhoneSettings.wifiQuality ?: ORIGINAL)), { onSheet(PlaybackSheet.QUALITY_WIFI) },
+        )
+        ValueRow(
+            phoneString(R.string.mobile_playback_quality_mobile),
+            phoneString(qualityName(PhoneSettings.mobileQuality ?: ORIGINAL)), { onSheet(PlaybackSheet.QUALITY_MOBILE) },
+        )
+        ValueRow(
             phoneString(R.string.mobile_player_jump_back),
-            phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.back), onBack,
+            phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.back), { onSheet(PlaybackSheet.JUMP_BACK) },
         )
         ValueRow(
             phoneString(R.string.mobile_player_jump_forward),
-            phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.forward), onForward,
+            phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.forward), { onSheet(PlaybackSheet.JUMP_FORWARD) },
         )
         SwitchRow(phoneString(R.string.mobile_playback_swipe), PhoneSettings.swipeLevels) {
             PhoneSettings.chooseSwipeLevels(context, it)
