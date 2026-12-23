@@ -73,6 +73,9 @@ namespace Jularr.Backend.Data.Logic.Media
         public bool IsOwner { get; } = isOwner;
     }
 
+    // A proposed title to request at once, as the account that switched it on.
+    internal sealed record BookAuthorLoadData(long Id, long ProfileId, long AccountId, bool IsOwner);
+
     // The profile's language, and the book the proposed title stands for, if there is one.
     internal sealed record BookAuthorTitleData(long UiLocaleId, long? WorkId);
 

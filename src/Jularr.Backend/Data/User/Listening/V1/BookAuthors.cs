@@ -47,7 +47,7 @@ namespace Jularr.Backend.Data.User.Listening.V1
         public int PageSize { get; }
     }
 
-    // LoadsAtOnce is kept; nothing is requested by itself yet.
+    // LoadsAtOnce: titles proposed from now on are requested as audiobooks at once.
     public sealed class SaveAuthorFollowDataV1 : BaseData
     {
         public SaveAuthorFollowDataV1(bool loadsAtOnce = false)

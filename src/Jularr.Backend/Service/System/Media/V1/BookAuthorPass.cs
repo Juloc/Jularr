@@ -8,8 +8,8 @@ using Jularr.Integrations.Logic.Dnb;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // Followed book authors: one just followed is read first, each again after a day, a few per run and only while somebody follows them; then their new audiobooks are proposed
-    // and told.
+    // Followed book authors: one just followed is read first, each again after a day, a few per run and only while somebody follows them; then their new audiobooks are proposed,
+    // told and, where the switch is on, requested.
     internal sealed class BookAuthorPass(DnbClient dnb, FollowedReleaseDelivery delivery)
     {
         private const int PassSize = 3;
@@ -77,6 +77,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                 return true;
             }, ct);
             await delivery.NotifyAudiobooksAsync(context, ct);
+            await delivery.LoadAudiobooksAsync(context, ct);
             return !isAway && due.Count > PassSize;
         }
     }

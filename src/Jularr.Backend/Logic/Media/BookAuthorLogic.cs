@@ -346,6 +346,47 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
+        // Proposals to request at once: proposed since the switch is on, not tried yet, without what the library has or the profile asked for, while requests are on and the
+        // account that switched it on may still act for the profile.
+        public static Task<IReadOnlyList<BookAuthorLoadData>> ReadDueAudiobookLoadsAsync(this LogicContext ctx, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                $"""
+                SELECT
+                    item."Id",
+                    item."ProfileId",
+                    follow."AccountId",
+                    follow."IsOwnerSession" AND account."AccountRoleTypeId" = 1 AS "IsOwner"
+                FROM
+                    "BookAuthorProposals" AS item
+                    JOIN "BookAuthorFollows" AS follow ON follow."ProfileId" = item."ProfileId" AND follow."AuthorId" = item."AuthorId"
+                    JOIN "Accounts" AS account ON account."Id" = follow."AccountId" AND account."IsEnabled"
+                    JOIN "AccountProfiles" AS member ON member."AccountId" = follow."AccountId" AND member."ProfileId" = item."ProfileId"
+                    JOIN "BookAuthors" AS author ON author."Id" = item."AuthorId"
+                    JOIN "BookAuthorEntries" AS entry ON entry."AuthorId" = item."AuthorId" AND entry."EditionFormatId" = item."EditionFormatId" AND entry."TitleKey" = item."TitleKey"
+                    JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
+                WHERE
+                    item."LoadTriedAt" IS NULL
+                    AND item."DismissedAt" IS NULL
+                    AND follow."LoadsAtOnceSince" <= item."ProposedAt"
+                    AND NOT {InLibrary("item.\"ProfileId\"", "author", "entry")}
+                    AND NOT {Requested("item.\"ProfileId\"", "author", "entry")}
+                ORDER BY
+                    item."Id"
+                LIMIT 5;
+                """;
+            return ctx.ReadSql.ReadListAsync<BookAuthorLoadData>(sql, ct);
+        }
+
+        public static async Task MarkAudiobookLoadTriedAsync(this LogicContext ctx, BookAuthorProposalListData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement = """UPDATE "BookAuthorProposals" AS item SET "LoadTriedAt" = now() WHERE item."Id" = ANY(@ProposalIds);""";
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         // Proposed titles not told about yet, without those the library has, while the notifications module is on. The author stands where the artist of a release does.
         public static Task<IReadOnlyList<FollowedReleaseNoticeData>> ReadDueAudiobookNoticesAsync(this LogicContext ctx, CancellationToken ct)
         {

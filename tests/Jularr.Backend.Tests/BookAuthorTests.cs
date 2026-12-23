@@ -265,6 +265,44 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
         }
 
+        [TestMethod]
+        public async Task SwitchOff_RequestsNothing_SwitchOn_RequestsEachNewTitleOnce()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            var dnb = new FakeDnb();
+            dnb.Add("Vor dem Schalter", Month(0));
+            await using var host = await CreateHostAsync(storage.Path, dnb);
+            await ProposeAsync(host);
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+
+            await FollowAsync(host, loadsAtOnce: true);
+            // One of the new titles is excluded here, so its request is refused; the other is requested all the same.
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "People" ("Id", "Name") OVERRIDING SYSTEM VALUE VALUES (900, 'Sebastian Fitzek');
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") OVERRIDING SYSTEM VALUE VALUES (900, 3, 'Abgelehnt');
+                INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position") VALUES (900, 900, 7, 1);
+                INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (900, 'openlibrary', 'OL1W');
+                INSERT INTO "WorkExclusions" ("Id", "MediaTypeId", "Title") OVERRIDING SYSTEM VALUE VALUES (1, 3, 'Abgelehnt');
+                INSERT INTO "WorkExclusionIdentities" ("WorkExclusionId", "Namespace", "Value") VALUES (1, 'openlibrary', 'OL1W');
+                UPDATE "BookAuthors" SET "TriedAt" = now() - interval '2 days';
+                """);
+            dnb.Add("Abgelehnt", Month(0));
+            dnb.Add("Danach", Month(0));
+            await MusicArtistTests.RunAsync(host);
+            await MusicArtistTests.RunAsync(host);
+            const string requested = """
+                SELECT string_agg(work."CanonicalTitle" || '|' || request."IsAudiobookWanted", ',')
+                FROM "AcquisitionRequests" AS request JOIN "Works" AS work ON work."Id" = request."WorkId"
+                """;
+            Assert.AreEqual("Danach|true", await host.ScalarAsync(requested));
+            Assert.AreEqual(2L, await host.ScalarAsync("SELECT count(*) FROM \"BookAuthorProposals\" WHERE \"LoadTriedAt\" IS NOT NULL"));
+
+            // Once: withdrawn, it is not asked for again.
+            await host.Fixture.RunSqlAsync("UPDATE \"AcquisitionRequests\" SET \"AcquisitionRequestStatusTypeId\" = 9");
+            await MusicArtistTests.RunAsync(host);
+            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AcquisitionRequests\""));
+        }
+
         private static async Task<NewAudiobookV1[]> ProposeAsync(Host host)
         {
             await FollowAsync(host);
