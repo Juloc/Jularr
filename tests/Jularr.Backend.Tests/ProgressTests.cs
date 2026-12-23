@@ -380,25 +380,34 @@ namespace Jularr.Backend.Tests
             var (show, unit) = await CreateSeriesAsync(host);
             await AddFilesAsync(host, show, unit["1x1"]);
             var (oldest, _, german) = await AddThreeFilesAsync(host, show, unit["1x2"]);
+            await AddFilesAsync(host, show, unit["1x3"]);
             var first = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x1"]}"))!;
+            var last = (long)(await host.ScalarAsync($"SELECT \"Id\" FROM \"MediaAssets\" WHERE \"WorkUnitId\" = {unit["1x3"]}"))!;
             await FinishAsync(host, show, unit["1x1"], 1);
 
             // Without a preference the oldest file stays the one.
-            Assert.AreEqual((oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first));
+            Assert.AreEqual((oldest, oldest, oldest, oldest), await ChosenAsync(host, show, unit["1x2"], first, last));
 
             // The files spell German "ger", the preference "de": the newest file has it.
             await host.Fixture.RunSqlAsync($"INSERT INTO \"ProfilePlaybackPreferences\" (\"ProfileId\", \"AudioLanguage\") SELECT {ProfileSql}, 'de'");
-            Assert.AreEqual((german, german, german), await ChosenAsync(host, show, unit["1x2"], first));
+            Assert.AreEqual((german, german, german, german), await ChosenAsync(host, show, unit["1x2"], first, last));
         }
 
-        // The file of an episode as the episode list, the continue row and the player's next episode name it.
-        private static async Task<(long Listed, long Continued, long Next)> ChosenAsync(Host host, long show, long unitId, long previousAssetId)
+        // The file of an episode as the episode list, the continue row and the player's next and previous episode name it.
+        private static async Task<(long Listed, long Continued, long Next, long Previous)> ChosenAsync(Host host, long show, long unitId, long assetBefore, long assetAfter)
         {
             using var listed = await host.SendAsync(HttpMethod.Get, "/api/v1/works/" + show + "/seasons/1/episodes");
             var episodes = (await listed.Content.ReadFromJsonAsync<BaseDataList<WorkEpisodeV1>>())!;
-            using var played = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + previousAssetId);
-            var item = (await played.Content.ReadFromJsonAsync<PlaybackItemV1>())!;
-            return (episodes.Single(episode => episode.Id == unitId).MediaAssetId!.Value, (await ContinueAsync(host, show))!.MediaAssetId, item.NextMediaAssetId!.Value);
+            var before = await PlayedAsync(assetBefore);
+            var after = await PlayedAsync(assetAfter);
+            return (episodes.Single(episode => episode.Id == unitId).MediaAssetId!.Value, (await ContinueAsync(host, show))!.MediaAssetId, before.NextMediaAssetId!.Value,
+                after.PreviousMediaAssetId!.Value);
+
+            async Task<PlaybackItemV1> PlayedAsync(long assetId)
+            {
+                using var played = await host.SendAsync(HttpMethod.Get, "/api/v1/playback/assets/" + assetId);
+                return (await played.Content.ReadFromJsonAsync<PlaybackItemV1>())!;
+            }
         }
 
         // Three files of one episode, each a version of its own: Japanese and French (the oldest), Japanese, then Japanese, German and English.

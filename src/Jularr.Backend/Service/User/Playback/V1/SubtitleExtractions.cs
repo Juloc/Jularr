@@ -18,7 +18,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
     internal sealed class SubtitleExtractions(MediaTranscoder transcoder, StorageAccess storage, IOptions<MediaOptions> options, IHostApplicationLifetime lifetime)
     {
         // A window answers a waiting player: after this long it ends where it is, as long as the next half minute is in it.
-        private static readonly TimeSpan WindowBudget = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan WindowBudget = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan WindowKept = TimeSpan.FromMinutes(5);
 
         // Windows never wait behind the conversions of whole files.
