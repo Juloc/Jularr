@@ -312,9 +312,15 @@ namespace Jularr.Backend.Service.User.Playback.V1
         private readonly PlaybackTranscodes _transcodes;
         private readonly TranscodeHardware _hardware;
         private readonly MediaOptions _options;
+        private readonly SubtitlePreparations _preparations;
 
-        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options)
+        // The next episode is prepared once the started video has had the storage to itself for a while.
+        private static readonly TimeSpan NextEpisodeDelay = TimeSpan.FromMinutes(2);
+
+        internal StartPlaybackV1(StorageAccess storage, WakeOnLanClient wake, PlaybackTranscodes transcodes, TranscodeHardware hardware, IOptions<MediaOptions> options,
+            SubtitlePreparations preparations)
         {
+            _preparations = preparations;
             _storage = storage;
             _wake = wake;
             _transcodes = transcodes;
@@ -579,6 +585,8 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 _transcodes.Stop(sessionId);
                 throw;
             }
+
+            _preparations.Ask(new(SubtitlePreparationKind.NextEpisode, Parameters.MediaAssetId, lookup.ProfileId), NextEpisodeDelay);
 
             // Conversions stream on-demand HLS segments.
             var url = "/api/v1/playback/sessions/" + sessionId.ToString("D");
