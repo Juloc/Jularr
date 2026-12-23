@@ -13,12 +13,13 @@ using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
-    // What happens with new proposals: the bell, and for artists that load at once the request.
-    internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
+    // What happens with new proposals: the bell, and for artists and series that load at once the request.
+    internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger logger)
     {
         // One notice per profile for all that is new since the last one; the bell is base's (see BaseNotices).
         public Task NotifyAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueReleaseNoticesAsync(token), Draft,
@@ -44,9 +45,10 @@ namespace Jularr.Backend.Service.System.Media.V1
                 {
                     await notices.SendAsync(mine.Key.BaseUserId, draft(items), ct);
                 }
-                catch (NpgsqlException)
+                catch (NpgsqlException exception)
                 {
                     // Base's notifications cannot be written now; the next pass tries again.
+                    logger.LogWarning(exception, "The notice of new releases was not written; the next run tries again.");
                     return;
                 }
 
@@ -110,11 +112,47 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
         }
 
+        // The same for the episodes of series that load at once: an ordinary request of the audiobook. A refused or failed one stays a proposal and stops no other.
+        public async Task LoadEpisodesAsync(LogicContext context, CancellationToken ct)
+        {
+            var due = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadDueEpisodeLoadsAsync(token), ct, mode: SqlAccessMode.ReadOnly);
+            foreach (var item in due)
+            {
+                try
+                {
+                    var data = new AudioSeriesEpisodeRequestData(item.ProfileId, item.Id, item.AccountId, item.IsOwner);
+                    var (_, newlyApproved) = await context.ExecuteBatchAsync((ctx, token) => ctx.RequestEpisodeAsync(data, token), ct);
+                    if (newlyApproved)
+                    {
+                        searchSignal.RequestSearch();
+                    }
+                }
+                catch (NpgsqlException exception)
+                {
+                    // Not written this time: the next pass tries again.
+                    logger.LogWarning(exception, "The request of proposed episode {ProposalId} was not written; the next run tries again.", item.Id);
+                    continue;
+                }
+                catch (Exception exception) when (exception is DataValidationException or KeyNotFoundException)
+                {
+                    // Blocked, over the limit, an album here or not for this profile.
+                }
+
+                await context.ExecuteBatchAsync(async (ctx, token) =>
+                {
+                    await ctx.MarkEpisodeLoadTriedAsync(new AudioSeriesProposalListData([item.Id]), token);
+                    return true;
+                }, ct);
+            }
+        }
+
         private async Task RequestAsync(LogicContext context, FollowedReleaseLoadData item, CancellationToken ct)
         {
             var released = item.FirstReleaseDate is { Length: >= 4 } date && int.TryParse(date.AsSpan(0, 4), out var year) ? year : (int?)null;
             var result = new MetadataSearchResultV1(MusicMetadata.Namespace, item.ReleaseGroupId, item.Title, null, released, null, null, item.ArtistName,
                 MusicBrainzClient.CoverUrl(item.ReleaseGroupId));
+            await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireReleaseGroupNotBookAsync(item.ReleaseGroupId, token); return true; }, ct,
+                mode: SqlAccessMode.ReadOnly);
             var works = await MetadataCatalog.KeepAsync(context, MediaType.Music, null, [result], ct);
             var workId = works.Single().WorkId!.Value;
             await context.ExecuteBatchAsync(async (ctx, token) => { await ctx.RequireWorkNotExcludedAsync(workId, token); return true; }, ct);

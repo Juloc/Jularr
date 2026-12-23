@@ -307,6 +307,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             // Books, manga and light novels: a folder whose title names one Work (here or in the catalog) is that Work.
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
+            if (root.MediaTypeId == MediaType.Book)
+            {
+                await _audiobooks.KeepPostersAsync(Context, root.Id, storage, directory, CancellationToken);
+            }
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
             if (unfinished || unfinishedBooks || unfinishedAudiobooks)

@@ -19,6 +19,7 @@ using Jularr.Integrations.Logic.Fanart;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
@@ -36,13 +37,13 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly FollowedReleaseDelivery _delivery;
 
         internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, FanartClient fanart, IDataProtectionProvider protection, MetadataCatalog catalog,
-            BaseNotices notices, AcquisitionSearchSignal searchSignal)
+            BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger<RefreshMusicArtistsV1> logger)
         {
             _fanart = fanart;
             _protector = protection.CreateProtector(SaveProviderSecretV1.ProtectorPurpose);
             _musicBrainz = musicBrainz;
             _wikimedia = wikimedia;
-            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal);
+            _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal, logger);
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
