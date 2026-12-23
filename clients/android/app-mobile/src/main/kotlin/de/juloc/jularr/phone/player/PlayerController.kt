@@ -196,6 +196,8 @@ internal class PlayerController(
         player.player.play()
     }
 
+    fun pause() = player.player.pause()
+
     fun seekTo(targetMs: Long) {
         if (state.phase != PlayerPhase.Running) return
         val duration = state.durationMs
@@ -205,7 +207,6 @@ internal class PlayerController(
     }
 
     fun seekBy(deltaMs: Long) = seekTo(player.player.currentPosition + deltaMs)
-
     fun watchCredits() = ticker.watchCredits()
 
     /** Leaving the screen for the background pauses; coming back leaves it paused. */
@@ -247,7 +248,6 @@ internal class PlayerController(
     )
 
     fun tickProgress() = progress?.tick()
-
     fun onPlayingChanged(isPlaying: Boolean) {
         state.playing = isPlaying
         progress?.playingChanged(isPlaying)
@@ -275,7 +275,6 @@ internal class PlayerController(
     }
 
     fun onTracksChanged() = stream.selectSubtitle()
-
     fun onError(errorCode: Int, mimeType: String?) {
         val current = state
         val step = PlaybackFallback.decide(PlaybackFailure(errorCode, mimeType), alreadyRetried = convertedOnce)
