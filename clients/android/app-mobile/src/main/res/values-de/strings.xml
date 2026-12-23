@@ -40,6 +40,10 @@
     <string name="mobile_card_menu">Weitere Aktionen</string>
     <string name="mobile_play">Abspielen</string>
     <string name="mobile_remember">Favorit</string>
+    <string name="mobile_request_search_paused">Suche ist auf dem Server pausiert</string>
+    <string name="mobile_request_storage_full">Kein Speicherplatz auf dem Server</string>
+    <string name="mobile_request_storage_unavailable">Speicher des Servers nicht erreichbar</string>
+    <string name="mobile_request_sources_unavailable">Keine Quelle erreichbar</string>
     <string name="mobile_menu_favorite_add">Zu Favoriten hinzufügen</string>
     <string name="mobile_menu_favorite_remove">Aus Favoriten entfernen</string>
     <string name="mobile_resume">Weiterschauen</string>

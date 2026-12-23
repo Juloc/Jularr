@@ -67,6 +67,10 @@
     <string name="mobile_card_menu">More actions</string>
     <string name="mobile_play">Play</string>
     <string name="mobile_remember">Favorite</string>
+    <string name="mobile_request_search_paused">Search is paused on the server</string>
+    <string name="mobile_request_storage_full">The server has no free space</string>
+    <string name="mobile_request_storage_unavailable">The server\'s storage cannot be reached</string>
+    <string name="mobile_request_sources_unavailable">No source can be reached</string>
     <string name="mobile_menu_favorite_add">Add to favorites</string>
     <string name="mobile_menu_favorite_remove">Remove from favorites</string>
     <string name="mobile_resume">Continue watching</string>

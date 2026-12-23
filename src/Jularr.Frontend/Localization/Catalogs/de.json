@@ -20243,6 +20243,22 @@
    "Favorite",
    "Favorit"
   ],
+  "mobile.request_search_paused": [
+   "Search is paused on the server",
+   "Suche ist auf dem Server pausiert"
+  ],
+  "mobile.request_storage_full": [
+   "The server has no free space",
+   "Kein Speicherplatz auf dem Server"
+  ],
+  "mobile.request_storage_unavailable": [
+   "The server's storage cannot be reached",
+   "Speicher des Servers nicht erreichbar"
+  ],
+  "mobile.request_sources_unavailable": [
+   "No source can be reached",
+   "Keine Quelle erreichbar"
+  ],
   "mobile.menu_favorite_add": [
    "Add to favorites",
    "Zu Favoriten hinzufügen"
