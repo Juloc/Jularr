@@ -48,7 +48,8 @@ namespace Jularr.Backend.Service.User.Game.V1
                             candidate."MediaAssetId" = asset."Id"
                             AND candidate."MissingSince" IS NULL
                         ORDER BY
-                            candidate."Id"
+                """ + " " + GameFileSetLogic.ServedOrder("candidate") + "\n" +
+                """
                         LIMIT 1
                     ) AS file ON TRUE
                     LEFT JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
@@ -111,7 +112,8 @@ namespace Jularr.Backend.Service.User.Game.V1
                     AND file."MissingSince" IS NULL
                     AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
                 ORDER BY
-                    file."Id"
+                """ + " " + GameFileSetLogic.ServedOrder("file") + "\n" +
+                """
                 LIMIT 1;
                 """;
             sql.Parameters.Add(new GameLookupData(Auth.ProfileId!.Value, Parameters.MediaAssetId, GameRomMatching.EmulatedPlatforms));
@@ -173,6 +175,7 @@ namespace Jularr.Backend.Service.User.Game.V1
                     root."MediaTypeId" = 7
                     AND file."MissingSince" IS NULL
                     AND NOT file."IsSubtitle"
+                    AND (asset."Id" IS NOT NULL OR coalesce(file."PartNumber", 1) = 1)
                     AND CASE
                         WHEN asset."Id" IS NULL THEN EXISTS (
                             SELECT 1 FROM "ProfileMediaCategories" AS category WHERE category."ProfileId" = @ProfileId AND category."MediaTypeId" = 7 AND category."MediaSubtypeId" IS NULL)
@@ -244,6 +247,7 @@ namespace Jularr.Backend.Service.User.Game.V1
                     AND root."MediaTypeId" = 7
                     AND file."MissingSince" IS NULL
                     AND NOT file."IsSubtitle"
+                    AND (asset."Id" IS NOT NULL OR coalesce(file."PartNumber", 1) = 1)
                     AND CASE
                         WHEN asset."Id" IS NULL THEN EXISTS (
                             SELECT 1 FROM "ProfileMediaCategories" AS category WHERE category."ProfileId" = @ProfileId AND category."MediaTypeId" = 7 AND category."MediaSubtypeId" IS NULL)

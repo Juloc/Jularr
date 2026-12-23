@@ -223,10 +223,15 @@ namespace Jularr.Backend.Service.System.Operation.V1
             // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
             var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
             var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
-            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Tracks and playlists of a game are no game by their name: they are taken in once the whole root is known, as files of a set only.
+            var isGames = root.MediaTypeId == MediaType.Game;
+            var gameFiles = new List<StorageFile>();
+            var parts = new List<StorageFile>();
+            var extensions = scanned.Concat(held.Select(LibraryFileTypes.Extension)).Concat(isGames ? GameFileSet.PartExtensions : []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
-                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                var isPart = isGames && GameFileSet.PartExtensions.Contains(LibraryFileTypes.Extension(file.RelativePath));
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath) && !isPart)
                 {
                     continue;
                 }
@@ -247,7 +252,24 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     folders.Add(StoragePath.Parent(file.RelativePath));
                 }
 
+                if (isGames)
+                {
+                    gameFiles.Add(file);
+                    if (isPart && !held.Contains(file.RelativePath))
+                    {
+                        parts.Add(file);
+                        continue;
+                    }
+                }
+
                 await AddAsync(file);
+            }
+
+            var gameSets = isGames ? GameFileSet.Find([.. gameFiles.Select(file => file.RelativePath)], await GameSetTexts.ReadAsync(storage, directory, gameFiles, CancellationToken)) : [];
+            var members = gameSets.SelectMany(set => set.Files).Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (var part in parts.Where(part => members.Contains(part.RelativePath)))
+            {
+                await AddAsync(part);
             }
 
             foreach (var text in texts.Where(text => !folders.Contains(StoragePath.Parent(text.RelativePath))))
@@ -284,6 +306,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
             if (root.MediaTypeId == MediaType.Game)
             {
                 await _roms.IdentifyAsync(Context, root.Id, storage, directory, CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.ClearWaitingGameFilesAsync(root.Id, ct);
+                    await ctx.ApplyGameFileSetsAsync(root.Id, gameSets, ct);
+                    return true;
+                }, CancellationToken);
             }
 
             // Albums tagged with their MusicBrainz release group name their album.

@@ -15,7 +15,7 @@ The state below was read from the code, not from running it.
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
 | Pages on base | `/games/files` (a table; "Play" of a game's file opens `/play`, of a file without a game the old host) and the play screen `/play`, also for a phone. Discover, library and details exist on the old host only. |
 | Missing for a player | "Continue" never shows a game, no page marks one as finished or shows the versions (see "Versions, state address and finished"), no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
-| Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
+| Missing for the admin | Platform when assigning a file, BIOS files, patches. |
 
 ## Traps to repair first
 
@@ -24,7 +24,7 @@ The state below was read from the code, not from running it.
 3. **The last save wins.** Repaired on the server (B3): a write names the revision it was made from, an older one is kept beside the current save, and earlier versions stay. The old player sends no revision, so its writes still become current; the new play page has to send it and ask the person.
 4. **A wrong platform sticks.** After a file is taken off a game, the next one gets the old platform, so the wrong emulator starts.
 5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
-6. **Sets of files fall apart.** Of two discs only the larger becomes the game; of `.cue` and `.bin` only the `.cue` is known, and deleting it leaves the rest on the disk.
+6. **Repaired (A2).** Sets of files fell apart: of two discs only the larger became the game; of `.cue` and `.bin` only the `.cue` was known, and deleting it left the rest on the disk.
 7. **Repaired (A3).** Games named by their file stayed bare: no cover, year or description, no request, because nobody looked them up at IGDB afterwards.
 8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
 9. **Upgrades pile up.** A better file never replaces the old one, and the saves stay with the old file.
@@ -51,7 +51,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | B3 | Built: earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
 | B4 | The platform follows the file; a renamed ROM is known again by its hash (trap 4). Built: region, languages and revision per version, read from the name (`ReadGameVersionsV1`) | no |
 | A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
-| A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
+| A2 | Built: file sets: discs, `.cue` with `.bin`, `.m3u` (trap 6, see "File sets") | no |
 | A3 | Built: games named by their file are looked up at IGDB (trap 7, see "Lookup of file-named games"); the page for the proposals waits for the owner | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
 | B5 | Built: finished (no button on a page yet), play sessions and the games played last (see "Play sessions"). Statistics per period wait for the statistics page of the redesign | rows on existing pages |
@@ -108,6 +108,16 @@ The job `metadataFill` asks IGDB for three games a pass (`MatchGamesV1`): games 
 - An entry no game holds: the game takes it as with the admin's match. An entry another game holds: that game takes the files with their platform, the saves, play time and finished marks, lists and requests, and the file-named game goes. With something that cannot move (facts set by hand, a franchise set by hand) it waits for a person.
 - No clear hit: up to five proposals wait (`GET /api/v1/admin/games/matches`, decided with `POST /api/v1/admin/games/matches/{workId}`: an IGDB id or "none"). Nothing to propose is asked again after 30 days. IGDB not set up or not reachable marks nothing.
 - No page shows the proposals yet; it waits for the owner.
+
+## File sets (A2)
+
+One rule (`GameFileSet`): an `.m3u` with its discs; a `.cue` or `.gdi` with the tracks it names (only its folder and below; without its text those named like it); discs whose names differ only in "(Disc 1)", "(Disk 2)", "(CD 3)", "(Disc A)" or "Disc 1 of 2". Cartridge files never form a set by name. What is unclear is no set.
+
+- The set's start (`.m3u`, else disc one) is the game. `StoredFiles.PartNumber` orders it: the start 1, discs 2, 3, ..., tracks none. Everything that needs one file of a game takes a present one, then by that order.
+- The scan takes `.bin`, `.img`, `.raw`, `.wav`, `.m3u` and `.gdi` in only as part of a set. A set without a game counts as one unassigned file (its start); the others carry a part number above 1 and the lists of unassigned files leave them out. A set with one asset takes its unassigned files; two assets are never merged.
+- Assigning a file by hand queues a scan of its library, which gives the rest to the same game. Taking one file off takes all files of its asset off.
+- Deleting a game's file deletes all of its asset; once one cannot be moved, the others not yet moved stay. A waiting set without a game is deleted file by file.
+- Renaming keeps the names, as before: a folder with several files, and a library with a `.cue` or `.m3u`, are left alone.
 
 ## The play screen (W1)
 
