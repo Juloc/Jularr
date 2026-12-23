@@ -18993,7 +18993,7 @@
   ],
   "tv.watchlist_empty": [
    "Your watchlist is empty. Follow a title in the Jularr web app to see it here.",
-   "Deine Merkliste ist leer. Folge einem Titel in der Jularr-Web-App, um ihn hier zu sehen."
+   "Du hast noch keine Favoriten. Füge in der Jularr-Web-App einen Titel hinzu, um ihn hier zu sehen."
   ],
   "tv.watchlist_media_anime": [
    "Anime",
@@ -19217,7 +19217,7 @@
   ],
   "tv.watchlist_filter_empty": [
    "No watchlist items match this category.",
-   "Keine Einträge der Merkliste in dieser Kategorie."
+   "Keine Favoriten in dieser Kategorie."
   ],
   "tv.watchlist_sort_newest": [
    "Recently added",
@@ -19365,7 +19365,7 @@
   ],
   "tv.favorites_empty": [
    "Nothing remembered yet.",
-   "Deine Merkliste ist leer."
+   "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
    "Nothing in this view.",
