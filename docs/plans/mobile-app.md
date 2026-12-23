@@ -44,6 +44,8 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - A swipe up or down on the left half sets the brightness, on the right half the volume. 45 % of the picture's height (in portrait
   at least 120 dp) go from nothing to full. The shown brightness follows the eye (window value = level^2.2). Pulling on past the
   bottom gives the brightness back to the phone ("Automatic"); the level stands large in the middle of the picture.
+- In landscape Chapters, Sound, Subtitles, Speed and Quality stand together at the right end (scrolling, from the right, on a
+  narrow phone); "Next episode" stands above the seek bar at the right.
 - The gear at the top right opens the settings: quality, speed, sound, subtitles, the two jumps, the swipe for brightness and volume, and
   picture in picture on leaving.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server

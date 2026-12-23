@@ -25,6 +25,9 @@ import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
 
+/** Where things above the bar begin while "Next episode" stands there. */
+internal val AboveNextEpisode = 146.dp
+
 /** The controls over the whole screen: title, the three round buttons, the bar and the row of choices. */
 @Composable
 internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack: () -> Unit) {
@@ -58,31 +61,36 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
 private fun BoxScope.BottomRows(binding: PlayerBinding) {
     val state = binding.state
     val screen = binding.screen
-    screen.scrubMs?.let { ScrubPreview(state.sheets, state.chapters, state.durationMs, it, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 122.dp)) }
+    val next = state.neighbours.next != null
+    screen.scrubMs?.let {
+        ScrubPreview(
+            state.sheets, state.chapters, state.durationMs, it,
+            Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = if (next) AboveNextEpisode else 122.dp),
+        )
+    }
     TimeRow(binding, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 84.dp))
     SeekBar(binding, 48.dp, Modifier.align(Alignment.BottomCenter).padding(start = 34.dp, end = 34.dp, bottom = 47.dp))
+    // Above the bar at the right, over the remaining time.
+    if (next) {
+        Chip(
+            phoneString(R.string.mobile_player_next_episode), { binding.controller.next() },
+            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 95.dp),
+        ) { ChipIcon(PlayerIcons.Next) }
+    }
+    // The choices stand together at the right end; on a narrow phone they scroll, starting there.
     Row(
-        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 14.dp)
+            .horizontalScroll(rememberScrollState(), reverseScrolling = true),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // On a narrow phone the choices scroll; the next episode stays in place.
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (state.chapters.isNotEmpty()) {
-                Chip(phoneString(R.string.mobile_player_chapters), { screen.open(PlayerPanel.CHAPTERS) }) { ChipIcon(PlayerIcons.Chapters) }
-            }
-            Chip(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }) { ChipIcon(PhoneIcons.Audio) }
-            Chip(phoneString(R.string.mobile_player_subtitles), { screen.open(PlayerPanel.SUBTITLES) }) { ChipIcon(PhoneIcons.Subtitles) }
-            Chip(TimeText.speed(state.speed, playerLocale()), { screen.open(PlayerPanel.SPEED) }) { ChipIcon(PlayerIcons.Speed) }
-            Chip(qualityText(state), { screen.open(PlayerPanel.QUALITY) }) { ChipIcon(PhoneIcons.Versions) }
+        if (state.chapters.isNotEmpty()) {
+            Chip(phoneString(R.string.mobile_player_chapters), { screen.open(PlayerPanel.CHAPTERS) }) { ChipIcon(PlayerIcons.Chapters) }
         }
-        if (state.neighbours.next != null) {
-            Chip(phoneString(R.string.mobile_player_next_episode), { binding.controller.next() }) { ChipIcon(PlayerIcons.Next) }
-        }
+        Chip(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }) { ChipIcon(PhoneIcons.Audio) }
+        Chip(phoneString(R.string.mobile_player_subtitles), { screen.open(PlayerPanel.SUBTITLES) }) { ChipIcon(PhoneIcons.Subtitles) }
+        Chip(TimeText.speed(state.speed, playerLocale()), { screen.open(PlayerPanel.SPEED) }) { ChipIcon(PlayerIcons.Speed) }
+        Chip(qualityText(state), { screen.open(PlayerPanel.QUALITY) }) { ChipIcon(PhoneIcons.Versions) }
     }
 }
 
