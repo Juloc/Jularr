@@ -65,6 +65,9 @@ protocol TitleSource: Sendable {
     /// The further pages of a search.
     func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults
 
+    /// Episode numbers and hearts of titles whose cards came without. A title left out stays unknown.
+    func presence(of ids: [String]) async throws -> [String: WorkPresence]
+
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
     func removeFromContinue(_ id: String) async throws
@@ -80,6 +83,7 @@ protocol TitleSource: Sendable {
 extension TitleSource {
     func continueWatching() async throws -> [Title]? { nil }
     func recentlyAdded() async throws -> [Title]? { nil }
+    func presence(of ids: [String]) async throws -> [String: WorkPresence] { [:] }
     func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
         MoreResults(next: SearchPages())
     }

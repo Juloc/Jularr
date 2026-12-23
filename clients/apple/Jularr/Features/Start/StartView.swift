@@ -141,8 +141,11 @@ struct StartView: View {
         }
     }
 
-    @ViewBuilder
     private func shelf(_ row: StartRow) -> some View {
+        covers(row).task(id: row.cards.map(\.id)) { model.learn(about: row.cards) }
+    }
+
+    private func covers(_ row: StartRow) -> some View {
         Shelf(heading: heading(row.title), more: row.title == .requested ? .requested : nil) {
             switch row.style {
             case .wide:

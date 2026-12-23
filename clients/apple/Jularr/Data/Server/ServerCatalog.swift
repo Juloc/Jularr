@@ -3,6 +3,8 @@ import Foundation
 /// Library, watchlist and search of the server.
 extension ServerTitleSource {
     static let pageSize = 48
+    /// The most ids the server takes in one question.
+    static let presenceLimit = 500
 
     /// Video only; a type lists its titles without subtype, so anime is asked as a subtype.
     static func typeItems(_ kind: TitleKind?) -> [URLQueryItem] {
@@ -55,6 +57,18 @@ extension ServerTitleSource {
         guard let person = Int64(id), person > 0 else { throw APIError.invalidResponse }
         let items = [URLQueryItem(name: "page", value: String(number)), URLQueryItem(name: "pageSize", value: String(Self.pageSize))]
         return try await page(Self.path("/api/v1/people/\(person)/works", items))
+    }
+
+    func presence(of ids: [String]) async throws -> [String: WorkPresence] {
+        let numbers = ids.compactMap { Int64($0) }.filter { $0 > 0 }
+        var found: [String: WorkPresence] = [:]
+        for start in stride(from: 0, to: numbers.count, by: Self.presenceLimit) {
+            let batch = numbers[start..<min(start + Self.presenceLimit, numbers.count)]
+            let items = batch.map { URLQueryItem(name: "workIds", value: String($0)) }
+            let answer = try await client.get([DTO.Availability].self, Self.path("/api/v1/library/availability", items))
+            for item in answer { found[String(item.id)] = ServerMapping.presence(item) }
+        }
+        return found
     }
 
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] {

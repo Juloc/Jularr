@@ -130,6 +130,13 @@ struct DetailsView: View {
         .contentShape(Rectangle())
     }
 
+    /// The card as the app knows it best, with the episode numbers the relation brought.
+    private func shownRelated(_ card: Title) -> Title {
+        var shown = model.title(card.id) ?? card
+        if shown.episodes == nil { shown.episodes = card.episodes }
+        return shown
+    }
+
     @ViewBuilder private func extras(_ data: DetailsData?) -> some View {
         if let cast = data?.cast, !cast.isEmpty {
             Shelf(heading: Texts.cast) {
@@ -148,10 +155,11 @@ struct DetailsView: View {
         }
         if let related = data?.related, !related.isEmpty {
             Shelf(heading: Texts.related) {
-                ForEach(related.map { model.title($0.id) ?? $0 }) {
+                ForEach(related.map(shownRelated)) {
                     TitleCard(title: $0, width: wide ? 150 : 122)
                 }
             }
+            .task(id: related.map(\.id)) { model.learn(about: related) }
         }
     }
 }

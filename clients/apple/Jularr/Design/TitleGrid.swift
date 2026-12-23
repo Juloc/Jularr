@@ -60,6 +60,7 @@ struct TitleListPage<Header: View, Empty: View>: View {
     let unreachable: String
     @ViewBuilder var header: Header
     @ViewBuilder var empty: Empty
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         ScrollView {
@@ -91,6 +92,7 @@ struct TitleListPage<Header: View, Empty: View>: View {
         }
         .refreshable { await list.reload() }
         .task { await list.loadIfNeeded() }
+        .task(id: titles.map(\.id)) { model.learn(about: titles) }
     }
 }
 

@@ -85,6 +85,7 @@ struct DetailsData: Sendable, Equatable {
         title.state = state
         title.requestID = request?.id ?? card?.requestID
         title.resume = resume?.resume
+        if title.episodes == nil { title.episodes = card?.episodes }
         if title.posterURL == nil { title.posterURL = card?.posterURL }
         if title.backdropURL == nil { title.backdropURL = card?.backdropURL ?? title.posterURL }
         let audio = (editions ?? []).flatMap(\.audio).map(Language.code)

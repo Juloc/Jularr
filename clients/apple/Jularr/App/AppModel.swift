@@ -50,6 +50,13 @@ final class AppModel {
     var watchlistView = WatchlistView.Choice.all
     /// Marks on their way to the server; a page read meanwhile does not undo them.
     @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
+    /// What was said about a title's heart after its cards were read; it counts before them.
+    private(set) var knownFavorites: [String: Bool] = [:]
+    /// The episode numbers of titles whose cards came without them.
+    private(set) var episodeCounts: [String: EpisodeCount] = [:]
+    @ObservationIgnored private var askedAbout: Set<String> = []
+    /// Counts the viewer's changes of a heart, so an answer asked before one does not undo it.
+    @ObservationIgnored private var heartChanges: [String: Int] = [:]
     private(set) var libraryFilter = LibraryFilter()
     private(set) var details: [String: DetailsData] = [:]
     /// The essential load that failed last time.
@@ -185,6 +192,48 @@ final class AppModel {
         hasLoaded = true
         lastLoad = now()
         if failed == nil { await source.remember(data) }
+        // What was asked before may be old now.
+        let asked = askedAbout.union(knownFavorites.keys)
+        if !asked.isEmpty { Task { await readPresence(of: asked.sorted()) } }
+    }
+
+    // MARK: What cards come without
+
+    /// Discover answers carry no episode numbers and no hearts. Asked once per title, for a whole row or page in one
+    /// question, and never waited for by the covers.
+    @discardableResult
+    func learn(about cards: [Title]) -> Task<Void, Never>? {
+        let wanted = cards.filter { card in
+            card.watchlisted == nil || (!card.isMovie && card.state == .available && card.episodes == nil)
+        }
+        let ids = Set(wanted.map(\.id)).subtracting(askedAbout).filter { (Int64($0) ?? 0) > 0 }
+        guard !ids.isEmpty else { return nil }
+        askedAbout.formUnion(ids)
+        return Task { await readPresence(of: ids.sorted()) }
+    }
+
+    private func readPresence(of ids: [String]) async {
+        let before = heartChanges
+        do {
+            let found = try await source.presence(of: ids)
+            for (id, presence) in found {
+                if let count = presence.episodes { episodeCounts[id] = count }
+                if let marked = presence.watchlisted, pendingMarks[id] == nil, before[id] == heartChanges[id] {
+                    knownFavorites[id] = marked
+                }
+            }
+        } catch APIError.unauthorized {
+            onUnauthorized()
+        } catch {
+            // The covers stay without.
+        }
+    }
+
+    /// A card with the episode numbers that arrived for it.
+    func counted(_ card: Title) -> Title {
+        var title = card
+        if !title.isMovie && title.episodes == nil { title.episodes = episodeCounts[card.id] }
+        return title
     }
 
     // MARK: Titles

@@ -15,6 +15,7 @@ enum DTO {
         let isWatchlisted: Bool?
         let availabilityStateId: Int?
         let availableUnits: Int?
+        let monitoredUnits: Int?
         let audioLanguages: [String]?
     }
 
@@ -126,6 +127,7 @@ enum DTO {
         let runtimeMinutes: Int?
         let availabilityStateId: Int?
         let availableUnits: Int?
+        let monitoredUnits: Int?
         let rating: Double?
     }
 
@@ -171,6 +173,16 @@ enum DTO {
         let posterUrl: String?
         let availabilityStateId: Int?
         let availableUnits: Int?
+        let monitoredUnits: Int?
+    }
+
+    struct Availability: Decodable {
+        let id: Int64
+        let availabilityStateId: Int?
+        let availableUnits: Int?
+        let monitoredUnits: Int?
+        /// Newer servers only.
+        let isWatchlisted: Bool?
     }
 
     struct Capabilities: Decodable {

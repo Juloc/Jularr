@@ -34,6 +34,16 @@ struct SearchView: View {
         }
         // What is popular and the request states come with the start page.
         .task { await model.loadIfNeeded() }
+        .task(id: covers.map(\.id)) { model.learn(about: covers) }
+    }
+
+    /// The titles whose covers are on the page.
+    private var covers: [Title] {
+        switch model.search.phase {
+        case .start: model.popular(model.search.kind)
+        case .results: model.search.results.all
+        default: []
+        }
     }
 
     /// Nothing typed: the last searches, then what is popular.
