@@ -11,7 +11,8 @@ import kotlinx.coroutines.launch
 /** What a card's own list already said about its title; null where it did not say. */
 data class CoverFact(val workId: Long, val units: CoverUnits? = null, val watchlisted: Boolean? = null)
 
-private const val MAX_PER_CALL = 500
+/** The server takes 500, but so many long ids no longer fit its longest request line. */
+private const val MAX_PER_CALL = 200
 
 /**
  * What the covers on screen need to know, shared by every page of the account and remembered while it is in use. A page tells
