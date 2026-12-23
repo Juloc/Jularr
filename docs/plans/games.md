@@ -14,7 +14,7 @@ The state below was read from the code, not from running it.
 | Games from IGDB | Search, details, cover, platforms, people. Lists: Popular, New, Top, Upcoming, Retro. Needs a Twitch application's id and secret. |
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
 | Pages on base | `/games/files` (a table; "Play" of a game's file opens `/play`, of a file without a game the old host) and the play screen `/play`, also for a phone. Discover, library and details exist on the old host only. |
-| Missing for a player | "Continue" never shows a game, no way to mark one as finished, no region or revision to tell two files apart, no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
+| Missing for a player | "Continue" never shows a game, no page marks one as finished or shows the versions (see "Versions, state address and finished"), no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
 | Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
 
 ## Traps to repair first
@@ -31,7 +31,7 @@ The state below was read from the code, not from running it.
 
 ## Model
 
-- **Game:** the work, as today. **Release:** the work's version with its platform; new: region and revision, read from the verified name, else from the file name, so two files of one game can be told apart.
+- **Game:** the work, as today. **Release:** the work's version with its platform. Region, languages and revision are read from the verified name, else from the file name, and not stored, so two files of one game can be told apart.
 - **File set:** a release has one or more files in order (disc 1, disc 2; `.cue` with its `.bin`). It is started, moved, renamed and deleted as one.
 - **Save:** belongs to person, game, platform and ROM (hash, else file name), no longer to the file's asset. The asset is only the current link and may go; a file that comes back finds its saves again: the save linked to the asset, else one of the same platform and hash, else one of the same platform and file name where a hash is unknown, the game is the same or gone, and the save's own file is gone. The person's saves of one ROM are one set of entries:
   - Save memory: one current entry with a revision, and the newest 10 earlier versions. An overwrite keeps the replaced content when the newest kept version is older than 10 minutes. A write that names an older revision leaves the current one and is kept as a version; the person can make any version current, and the replaced one is kept.
@@ -49,16 +49,16 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | B1 | Saves per person in a shared browser (trap 1) | no |
 | B2 | Built: saves hang on person, game, platform and ROM and survive the file (trap 2) | no |
 | B3 | Built: earlier versions of a save, and no silent overwrite by an older one (trap 3; the server half of #862) | no |
-| B4 | The platform follows the file; region and revision per release; a renamed ROM is known again by its hash (trap 4) | no |
+| B4 | The platform follows the file; a renamed ROM is known again by its hash (trap 4). Built: region, languages and revision per version, read from the name (`ReadGameVersionsV1`) | no |
 | A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
-| B5 | Play sessions, "Continue" and "recently played", finished, statistics per period | rows on existing pages |
+| B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished, without a button on a page yet | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
 | W2 | Games start: continue, systems, lists, filter by system | yes |
-| W3 | Details page of a game: releases with region, saves, play time, finished; "Download" for a game the browser cannot play | yes |
+| W3 | A game on `/title/{id}` (its look is open, see "Versions, state address and finished"): versions with region, saves, play time, finished; "Download" for a game the browser cannot play | yes |
 | W4 | Admin: assign a file with its platform, BIOS files | admin |
 | L1 | PlayStation 1 and other disc systems (needs A2, W4 and a test on real devices) | small |
 | L2 | A real trending list and "within 30 days" from IGDB (#1253) | list names |
@@ -80,6 +80,17 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | #851, #862, #1296 | Not built, except that B3 lays the ground for #862. |
 | #1253 | Popular, New, Top, Upcoming and Retro exist for games; a real trending list is missing (L2). |
 | #776, #777, #1331 | Not built; later. |
+
+## Versions, state address and finished
+
+Built without a page of their own:
+
+- `ReadGameVersionsV1` (`GET /api/v1/games/works/{workId}/versions`, permission `profile.playback`): each present file of a game the profile sees, up to 50, with its platform's name, the emulator (none when the browser cannot play it; a file without a platform goes by its extension), regions, languages, revision, the profile's save set that fits it and the game's play time. A hidden game gives an empty list.
+- Region, languages and revision are read from the verified dump's name, else from the file name (`GameRomName`). Nothing is stored.
+- `/play/{id}?state={entry}` loads this save state after the start, once. Only one of the person's own states of this game counts; anything else starts the game as usual. "Zurück" of the play page leads to `/title/{workId}`.
+- Finished is the title's progress mark (`IsCompleted`), set and taken away by the progress service. It lives on the row of the play time, which stays.
+
+Open (2026-12-23): how a game looks on `/title/{id}`, the shared title page of the redesign or the pictures of 2026-12-22 (PR 2348). The owner wants to see both first; until then no page is built.
 
 ## The play screen (W1)
 
