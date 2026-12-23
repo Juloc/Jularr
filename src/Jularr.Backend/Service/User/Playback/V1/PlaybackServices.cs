@@ -16,6 +16,7 @@ using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Logic.Storage;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.Nas;
+using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.Nas;
 using Jularr.Integrations.Logic.Storage;
 using Microsoft.Extensions.Options;
@@ -422,7 +423,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         track."IsDefault",
                         track."Language",
                         track."Height",
-                        track."Channels"
+                        track."Channels",
+                        track."BitDepth",
+                        track."DynamicRange"
                     FROM
                         "MediaTracks" AS track
                     WHERE
@@ -562,6 +565,17 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 throw new ServiceMissingException("playback_file_missing");
             }
 
+            // A client that takes fragmented MP4 gets an MKV's video copied, when the file's keyframes allow a playlist; else the plan stays as it is.
+            KeyframeSegments? segments = null;
+            if (conversion is not null && PlaybackLogic.CanCopyIntoFragments(LibraryFileTypes.GetStream(source.RelativePath).Container, tracks, containers, videoCodecs, target, source.BitRate))
+            {
+                segments = await ReadSegmentsAsync(files, path, TimeSpan.FromMilliseconds(source.DurationMs!.Value), CancellationToken);
+                if (segments is not null)
+                {
+                    conversion = PlaybackLogic.PlanConversion(tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, null, target, source.BitRate, maxAudioChannels, synced, true);
+                }
+            }
+
             // The server's budget holds the conversion before the session exists: the wanted one, else a lighter one the Owner's ladder offers, else the server is busy.
             var resume = source.ResumePositionMs ?? 0;
             var timeline = partIndex < 0 ? null : AudiobookPlaceLogic.Timeline(parts);
@@ -579,12 +593,14 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 var candidates = TranscodeLogic.Candidates(wanted, tracks, containers, videoCodecs, audioCodecs, audioStreamIndex, quality, source.BitRate, limits.LadderHeights, maxAudioChannels, synced);
                 var detected = limits.TranscodeAccelerationTypeId == TranscodeAcceleration.Software || candidates.All(candidate => candidate.Weight == 0) ? [] : await _hardware.GetAsync(CancellationToken);
                 var encoding = TranscodeLogic.ResolveEncoding(limits.TranscodeAccelerationTypeId, limits.BestTranscodeAccelerationTypeId, detected, _options.HardwareAccelerationArguments, _options.VideoEncoderArguments);
+                var isHevc = tracks.Any(track => track.StreamIndex == wanted.VideoStreamIndex && track.Codec == "hevc");
                 var chosen = _transcodes.Admit([.. candidates.Select(candidate => candidate.Weight)], limits.TranscodingPriority, limits.MaxTranscodes ?? _options.MaxTranscodes, index =>
                 {
                     var (plan, weight, _) = candidates[index];
                     return new PlaybackTranscodeSource(sessionId, lookup.ProfileId, _storage.Input(files, path), plan.VideoStreamIndex, plan.AudioStreamIndex, plan.CopyVideo, plan.CopyAudio,
                         source.DurationMs!.Value, plan.AudioKilobits, plan.MaxHeight, plan.VideoKilobits)
-                    { AudioEncoder = plan.AudioEncoder, AudioChannels = plan.AudioChannels, Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds };
+                    { AudioEncoder = plan.AudioEncoder, AudioChannels = plan.AudioChannels, Weight = weight, HasPriority = limits.TranscodingPriority, Encoding = encoding, AudioOffsetMs = audioOffsetMs, AudioTempo = audioTempo, AheadSeconds = limits.BufferSeconds,
+                        Segments = segments, IsHevc = isHevc, ResumeMs = resume };
                 });
                 conversion = candidates[chosen].Plan;
                 reduced = candidates[chosen].IsReduced;
@@ -628,6 +644,28 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 PartOffsetMs = timeline?.Offset(partIndex),
                 TotalDurationMs = timeline?.TotalMs
             };
+        }
+
+        // The segments along the video's keyframes; null when the file has no usable index or reading it takes too long. It is never a reason to fail the playback.
+        private static async Task<KeyframeSegments?> ReadSegmentsAsync(StorageFiles files, string path, TimeSpan duration, CancellationToken ct)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(5));
+            var token = limit.Token;
+            try
+            {
+                // A read a sleeping disk holds cannot be cancelled: it is left behind and closes its stream when it returns.
+                var reading = Task.Run(async () =>
+                {
+                    await using var stream = await files.OpenReadAsync(path, token);
+                    return await MkvKeyframes.ReadAsync(stream, token);
+                }, token);
+                return await reading.WaitAsync(token) is { } keyframes ? KeyframeSegments.Build(keyframes, duration) : null;
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                return null;
+            }
         }
     }
 
@@ -761,6 +799,49 @@ namespace Jularr.Backend.Service.User.Playback.V1
         {
             var path = await _transcodes.GetSegmentAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Parameters.Index, CancellationToken);
             return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp2t");
+        }
+    }
+
+    // The init segment of copied video; the playlist names it.
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/init.mp4")]
+    public sealed class ReadPlaybackInitV1 : UserService<PlaybackSessionParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackInitV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSessionParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSessionParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetInitAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/segments/{index:int}.m4s")]
+    public sealed class ReadPlaybackFragmentV1 : UserService<PlaybackSegmentParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackFragmentV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSegmentParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSegmentParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetFragmentAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Parameters.Index, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
         }
     }
 

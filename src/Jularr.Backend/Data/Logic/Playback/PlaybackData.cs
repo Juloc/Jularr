@@ -167,8 +167,11 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackTrackData : BaseData
     {
-        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null)
+        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null, int? bitDepth = null,
+            string? dynamicRange = null)
         {
+            BitDepth = bitDepth;
+            DynamicRange = dynamicRange;
             Channels = channels;
             StreamIndex = streamIndex;
             MediaTrackTypeId = mediaTrackTypeId;
@@ -198,6 +201,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Channels), false)]
         public int? Channels { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.BitDepth), false)]
+        public int? BitDepth { get; }
+
+        // HDR10, HLG, DV and so on as probed; none for a standard picture.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.DynamicRange), false)]
+        public string? DynamicRange { get; }
     }
 
     internal sealed class PlaybackSessionCreationData : BaseData
