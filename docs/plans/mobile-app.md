@@ -23,6 +23,9 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - Texts: keys `mobile.*` in `UiResources.cs` and `de.json`; the app loads them at start and keeps them. Its `strings.xml` (English) and
   `values-de/strings.xml` carry the same words, for the time before a server is known. A test compares both sides.
 - Tap targets at least 48 dp. Edge to edge. Nothing moves when data arrives: known content first, placeholders of the same size.
+- Connecting: a server found at home (or typed with a home address) is kept under its public address when the administrator set one and
+  the same server answers there; else the local address stays. This happens once, before the sign-in, because accounts belong to an
+  address. Plain http to a public name is never used.
 - No new packages beyond what the TV app already uses (Coil for pictures).
 - Every card with a cover (poster, wide card, search row): a tap on the cover plays at once, a tap on the text below or beside it opens
   the details, holding either opens the bottom sheet menu with a short haptic. For a title that is not in the library the caller opens
