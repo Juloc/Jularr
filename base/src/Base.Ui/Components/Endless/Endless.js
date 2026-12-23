@@ -350,13 +350,23 @@ class BEndless extends HTMLElement {
     if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) {                // a trackpad: with the fingers, then to the nearest day
       this.#stop();
       this.#view.scrollLeft += e.deltaY;
-      this.#calm = setTimeout(() => this.#glideTo(this.#days().reduce((a, b) => (Math.abs(b - this.#at) < Math.abs(a - this.#at) ? b : a), this.#at)), 160);
+      const on = e.deltaY > 0;
+      this.#calm = setTimeout(() => {              // to the day it was going to; a small push goes back
+        const days = this.#days(), at = this.#at, before = days.findLast((d) => d <= at) ?? at, after = days.find((d) => d > at) ?? at;
+        this.#glideTo((on ? at - before : after - at) > (after - before) * 0.2 ? (on ? after : before) : (on ? before : after));
+      }, 180);
       return;
     }
     const from = this.#to ?? this.#at, days = this.#days();
     const next = e.deltaY > 0 ? days.find((d) => d > from + 4) : days.findLast((d) => d < from - 4);
-    if (next !== undefined) this.#glideTo(next);
-    else this.#calm = setTimeout(() => this.classList.remove('wheeling'), 160);
+    if (next !== undefined) { this.#glideTo(next); return; }
+    this.#calm = setTimeout(() => this.classList.remove('wheeling'), 160);
+    // the edge of what is there: on as soon as the next stretch has come
+    this.#more(e.deltaY > 0 ? 'after' : 'before').then((there) => {
+      if (!there || this.#to !== null) return;
+      const at = this.#at, more = this.#days(), to = e.deltaY > 0 ? more.find((d) => d > at + 4) : more.findLast((d) => d < at - 4);
+      if (to !== undefined) this.#glideTo(to);
+    });
   }
 
   // where the view rests at each day that is there, from the left
