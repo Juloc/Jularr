@@ -14,10 +14,17 @@ import java.util.Locale
 private fun shownOffset(offsetMs: Int): String? = if (offsetMs == 0) null else AudioSyncMath.offsetText(offsetMs)
 
 @Composable
-private fun TrackRow(track: TvV1PlaybackTrack, locale: Locale, value: String?, checked: Boolean, onClick: () -> Unit) {
+private fun TrackRow(
+    track: TvV1PlaybackTrack,
+    locale: Locale,
+    value: String?,
+    checked: Boolean,
+    busy: Boolean = false,
+    onClick: () -> Unit,
+) {
     val language = track.language?.takeIf { it.isNotBlank() }
     val flag: (@Composable () -> Unit)? = language?.let { code -> @Composable { Flag(code) } }
-    PanelRow(Tracks.languageName(track, locale), onClick, value, checked, leading = flag)
+    PanelRow(Tracks.languageName(track, locale), onClick, value, checked, leading = flag, busy = busy)
 }
 
 @Composable
@@ -48,7 +55,8 @@ internal fun SubtitlePanel(binding: PlayerBinding) {
     )
     Tracks.subtitles(state.tracks).forEach { track ->
         val note = if (track.isForced) phoneString(R.string.mobile_player_forced) else null
-        TrackRow(track, locale, note, track.key == state.subtitleKey) { binding.choices.subtitle(track.key) }
+        val chosen = track.key == state.subtitleKey
+        TrackRow(track, locale, note, chosen, busy = chosen && state.subtitleLoading) { binding.choices.subtitle(track.key) }
     }
     PanelDivider()
     PanelRow(

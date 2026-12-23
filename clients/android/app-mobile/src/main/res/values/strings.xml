@@ -195,6 +195,7 @@
     <string name="mobile_player_brightness">Brightness</string>
     <string name="mobile_player_volume">Volume</string>
     <string name="mobile_player_brightness_automatic">Automatic</string>
+    <string name="mobile_player_subtitles_failed">Subtitles could not be loaded</string>
     <string name="mobile_player_less">Less</string>
     <string name="mobile_player_more">More</string>
 

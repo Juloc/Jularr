@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.PhoneSwitch
+import de.juloc.jularr.phone.ui.Spinner
 
 @Composable
 internal fun PanelTitle(text: String) {
@@ -44,6 +45,8 @@ internal fun PanelRow(
     leading: (@Composable () -> Unit)? = null,
     /** The row opens another panel. */
     opens: Boolean = false,
+    /** Something for the row is still loading. */
+    busy: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
@@ -57,6 +60,7 @@ internal fun PanelRow(
         leading?.invoke()
         Text(text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = Phone.colors.muted, fontSize = 13.sp)
+        if (busy) Spinner(size = 18.dp, color = Phone.colors.text)
         if (checked) Icon(PhoneIcons.Check, contentDescription = null, modifier = Modifier.size(20.dp))
         if (opens) Icon(PhoneIcons.Chevron, contentDescription = null, tint = Phone.colors.muted, modifier = Modifier.size(18.dp))
     }

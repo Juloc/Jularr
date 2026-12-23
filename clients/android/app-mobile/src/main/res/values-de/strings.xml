@@ -168,6 +168,7 @@
     <string name="mobile_player_brightness">Helligkeit</string>
     <string name="mobile_player_volume">Lautstärke</string>
     <string name="mobile_player_brightness_automatic">Automatisch</string>
+    <string name="mobile_player_subtitles_failed">Untertitel konnten nicht geladen werden</string>
     <string name="mobile_player_less">Weniger</string>
     <string name="mobile_player_more">Mehr</string>
 

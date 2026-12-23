@@ -5667,6 +5667,7 @@ namespace Jularr.Frontend.Localization
             new("mobile.player_brightness", "Brightness"),
             new("mobile.player_volume", "Volume"),
             new("mobile.player_brightness_automatic", "Automatic"),
+            new("mobile.player_subtitles_failed", "Subtitles could not be loaded"),
             new("mobile.player_less", "Less"),
             new("mobile.player_more", "More"),
             new("mobile.look_less_motion", "Less motion"),

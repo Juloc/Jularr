@@ -20931,6 +20931,10 @@
    "Automatic",
    "Automatisch"
   ],
+  "mobile.player_subtitles_failed": [
+   "Subtitles could not be loaded",
+   "Untertitel konnten nicht geladen werden"
+  ],
   "mobile.player_less": [
    "Less",
    "Weniger"

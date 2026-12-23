@@ -51,6 +51,10 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - The side panel in landscape keeps clear of the cutout at its own edge only and is 82 % opaque over the running picture, with
   brighter quiet words (4.5:1 even over white); the controls under it are hidden. A row that opens another panel ends in a chevron.
   Sheets in portrait are opaque.
+- Subtitles: the app reads the WebVTT itself and draws the cue of the player's position; Media3 shows no text track, and choosing,
+  switching off or shifting never reopens the stream. The server is asked with `positionMs` and may answer with a part
+  (`Jularr-Subtitle-Until`); the next part is asked for 60 s before its end, or at once after a jump outside it. A server without
+  parts sends the whole track. A failed load is said once and tried again after 10 s, at most three times; the choice stays.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
   decides. A choice in the player holds for that file only.
 

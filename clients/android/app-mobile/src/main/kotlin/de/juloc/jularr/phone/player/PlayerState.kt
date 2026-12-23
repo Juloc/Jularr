@@ -60,6 +60,9 @@ internal class PlayerState(val assetId: Long) {
     var speedApplied = false
 
     var cue by mutableStateOf("")
+    /** The first part of the chosen track is on its way; a failure to say once. */
+    var subtitleLoading by mutableStateOf(false)
+    var subtitleFailed by mutableStateOf(false)
     var videoRatio by mutableStateOf(16f / 9f)
 
     var skip by mutableStateOf<ClientMediaSegment?>(null)

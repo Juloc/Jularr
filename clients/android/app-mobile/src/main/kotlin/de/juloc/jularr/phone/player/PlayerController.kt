@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -54,6 +55,7 @@ internal class PlayerController(
 
     val player: JularrMedia3Player
     private val stream: PlayerStream
+    private val subtitles: PlayerSubtitles
     var state by mutableStateOf(PlayerState(0))
         private set
 
@@ -73,7 +75,11 @@ internal class PlayerController(
         running?.release()
         running = this
         player = JularrMedia3Player(appContext)
-        stream = PlayerStream(player, account, PlayerSubtitles(appContext, account.playbackExtras), onSignedOut)
+        stream = PlayerStream(player, account, onSignedOut)
+        subtitles = PlayerSubtitles(account.playbackExtras, player.player, onSignedOut)
+        // The app draws the subtitles itself; Media3 shows no text track, also none inside the file.
+        player.player.trackSelectionParameters =
+            player.player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         // Pulling the headphones pauses.
         (player.player as ExoPlayer).setHandleAudioBecomingNoisy(true)
         @Suppress("DEPRECATION")
@@ -96,6 +102,7 @@ internal class PlayerController(
         player.player.stop()
         player.player.clearMediaItems()
         stream.clear()
+        subtitles.clear()
         resume = null
         convertedOnce = false
         val next = PlayerState(assetId).also { it.quality = PhoneSettings.startQuality(appContext) }
@@ -186,8 +193,9 @@ internal class PlayerController(
         ticker.update()
     }
 
-    fun applySubtitle() {
-        assetScope?.let { stream.applySubtitle(it, state) }
+    /** [chosen] after the viewer picked the track, which tries a failed one again. */
+    fun applySubtitle(chosen: Boolean = false) {
+        assetScope?.let { subtitles.show(it, state, chosen) }
     }
 
     fun togglePlayback() {
@@ -239,6 +247,7 @@ internal class PlayerController(
         player.player.stop()
         player.close()
         stream.clear()
+        subtitles.clear()
         if (running === this) running = null
     }
 
@@ -250,6 +259,7 @@ internal class PlayerController(
     fun tickProgress() = progress?.tick()
     fun onPlayingChanged(isPlaying: Boolean) {
         state.playing = isPlaying
+        subtitles.wake()
         progress?.playingChanged(isPlaying)
         ticker.update()
     }
@@ -268,13 +278,18 @@ internal class PlayerController(
         ticker.update()
     }
 
+    fun onSpeed(speed: Float) {
+        state.speed = speed
+        subtitles.wake()
+    }
+
     fun onJump(positionMs: Long) {
+        subtitles.wake()
         if (plan == null) return
         state.positionMs = positionMs.coerceAtLeast(0)
         ticker.update()
     }
 
-    fun onTracksChanged() = stream.selectSubtitle()
     fun onError(errorCode: Int, mimeType: String?) {
         val current = state
         val step = PlaybackFallback.decide(PlaybackFailure(errorCode, mimeType), alreadyRetried = convertedOnce)
