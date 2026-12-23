@@ -4,7 +4,6 @@ struct DetailsView: View {
     let id: String
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.scenePhase) private var scenePhase
     @State private var season: Int?
 
     var body: some View {
@@ -12,10 +11,6 @@ struct DetailsView: View {
         content(title)
             .navigationBarTitleDisplayMode(.inline)
             .task(id: id) { await model.openDetails(id) }
-            // Runs only while the page is on screen and something is on its way.
-            .task(id: scenePhase == .active && title?.state.isInProgress == true) {
-                if scenePhase == .active { await model.watchRequest(id) }
-            }
     }
 
     @ViewBuilder private func content(_ title: Title?) -> some View {
@@ -44,7 +39,8 @@ struct DetailsView: View {
                 HeroPicture(url: title.backdropURL ?? title.posterURL, height: heroHeight) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine(seasons: data?.seasonCount, runtimeMinutes: data?.head?.runtimeMinutes))
+                        Text(title.factsLine(seasons: data?.seasonCount, runtimeMinutes: data?.head?.runtimeMinutes,
+                                             viewer: model.viewerLanguages))
                             .font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                     }
                 }
@@ -78,8 +74,8 @@ struct DetailsView: View {
         .background { PageBackdrop(url: title.backdropURL ?? title.posterURL) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(Texts.toggleFavorite(title.watchlisted == true),
-                       systemImage: title.watchlisted == true ? "heart.fill" : "heart") {
+                let marked = model.favorite(of: title) == true
+                Button(Texts.toggleFavorite(marked), systemImage: marked ? "heart.fill" : "heart") {
                     Task { await model.toggleWatchlist(title) }
                 }
             }
@@ -135,6 +131,13 @@ struct DetailsView: View {
         .contentShape(Rectangle())
     }
 
+    /// The card as the app knows it best, with the episode numbers the relation brought.
+    private func shownRelated(_ card: Title) -> Title {
+        var shown = model.title(card.id) ?? card
+        if shown.episodes == nil { shown.episodes = card.episodes }
+        return shown
+    }
+
     @ViewBuilder private func extras(_ data: DetailsData?) -> some View {
         if let cast = data?.cast, !cast.isEmpty {
             Shelf(heading: Texts.cast) {
@@ -153,10 +156,11 @@ struct DetailsView: View {
         }
         if let related = data?.related, !related.isEmpty {
             Shelf(heading: Texts.related) {
-                ForEach(related.map { model.title($0.id) ?? $0 }) {
-                    TitleCard(title: $0, width: wide ? 150 : 122)
+                ForEach(related.map { shownRelated($0) }) {
+                    TitleCard(title: $0, place: .related, width: wide ? 150 : 122)
                 }
             }
+            .task(id: related.map(\.id)) { model.learn(about: related) }
         }
     }
 }
