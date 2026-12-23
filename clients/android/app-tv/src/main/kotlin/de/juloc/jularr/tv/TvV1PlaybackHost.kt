@@ -1,6 +1,7 @@
 package de.juloc.jularr.tv
 
 import android.net.Uri
+import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
 import java.io.File
 import androidx.annotation.OptIn
@@ -65,6 +66,7 @@ import de.juloc.jularr.tv.subtitles.TvSubtitles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -633,6 +635,8 @@ internal fun TvV1PlaybackHost(
                 availableTracks = fetched
                 if (selectedAudioKey == null) selectedAudioKey =
                     fetched.firstOrNull { it.isAudio && it.isSelected }?.key
+                // Asked before the video is open, they would come for its beginning, not for where it goes on.
+                snapshotFlow { started }.first { it }
                 subtitles.start(fetched)
             }
         }
