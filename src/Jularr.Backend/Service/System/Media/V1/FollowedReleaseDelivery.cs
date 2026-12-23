@@ -13,12 +13,13 @@ using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
     // What happens with new proposals: the bell, and for artists and series that load at once the request.
-    internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
+    internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger logger)
     {
         // One notice per profile for all that is new since the last one; the bell is base's (see BaseNotices).
         public Task NotifyAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueReleaseNoticesAsync(token), Draft,
@@ -44,9 +45,10 @@ namespace Jularr.Backend.Service.System.Media.V1
                 {
                     await notices.SendAsync(mine.Key.BaseUserId, draft(items), ct);
                 }
-                catch (NpgsqlException)
+                catch (NpgsqlException exception)
                 {
                     // Base's notifications cannot be written now; the next pass tries again.
+                    logger.LogWarning(exception, "The notice of new releases was not written; the next run tries again.");
                     return;
                 }
 
@@ -125,9 +127,10 @@ namespace Jularr.Backend.Service.System.Media.V1
                         searchSignal.RequestSearch();
                     }
                 }
-                catch (NpgsqlException)
+                catch (NpgsqlException exception)
                 {
                     // Not written this time: the next pass tries again.
+                    logger.LogWarning(exception, "The request of proposed episode {ProposalId} was not written; the next run tries again.", item.Id);
                     continue;
                 }
                 catch (Exception exception) when (exception is DataValidationException or KeyNotFoundException)
