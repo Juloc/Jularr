@@ -41,7 +41,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .episode-link { color: inherit; text-decoration: none; }
 .episode-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-l); }
 .episode-link:focus-visible { outline: none; }
-.episode-link:focus-visible::after { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.episode-row .episode-link:focus-visible::after, .episode-tile:has(.episode-link:focus-visible) { outline: 2px solid var(--accent-ink); outline-offset: 2px; }     /* the whole row, the whole tile with its picture */
 .episode-facts > .episode-langs { float: inline-end; display: inline-flex; align-items: center; min-height: 1.4em; margin-inline-start: var(--s2); }
 .episode-facts > .episode-langs::before { content: none !important; }
 .episode-facts > * { display: inline-block; }     /* a date is never broken */
@@ -98,6 +98,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .name-over .episode-text { position: static; flex-direction: row; align-items: center; gap: var(--s2); min-height: 2.25rem; }
 .name-over .episode-facts { flex: 1 1 auto; order: -1; display: flex; align-items: center; min-width: 0; white-space: nowrap; }
 .name-over .episode-facts > .episode-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; }     /* one line: the date gives way, never the languages */
+.name-over .episode-tile:is(.current, .missing:not(:has(.media-mark.soon))) .episode-date { display: none; }     /* "next" and "not available" take the room: no date that breaks off in its year; what is still to come keeps its day */
 .name-over .episode-facts > :is(.episode-langs, :first-child) { flex: none; }
 .name-over .episode-facts > .episode-langs { margin-inline-start: auto; padding-inline-start: var(--s2); }
 .name-over .episode-name { flex: none; }
@@ -164,7 +165,7 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
 .season-track > .media-arrow { position: absolute; z-index: 1; top: 50%; translate: 0 -50%; }
 .season-track > .media-arrow[data-step="-1"] { inset-inline-start: 6px; }
 .season-track > .media-arrow[data-step="1"] { inset-inline-end: 6px; }
-@media (min-width: 780px) { .season-tabs.swipe.more-left { --fade-l: 60px; } .season-tabs.swipe.more-right { --fade-r: 60px; } }     /* nothing is read under the key at the end */
+@media (min-width: 780px) { .season-tabs.swipe.more-left { --fade-l: 88px; } .season-tabs.swipe.more-right { --fade-r: 88px; } }     /* nothing is read under the key at the end */
 b-seasons { display: none; }
 .episode-choice .season-row + .season-row .season-tab { min-height: 42px; }
 /* the switch of the view as two signs, beside the seasons at every width */
