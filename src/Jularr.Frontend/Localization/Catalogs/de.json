@@ -16631,6 +16631,10 @@
    "Administration",
    "Verwaltung"
   ],
+  "nav.newAdministration": [
+   "New administration",
+   "Neue Verwaltung"
+  ],
   "nav.menu": [
    "Open the menu",
    "Menü öffnen"

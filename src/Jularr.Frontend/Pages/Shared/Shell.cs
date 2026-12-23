@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Encodings.Web;
 using Jularr.Frontend.Framework;
+using Jularr.Frontend.OneProgram;
 using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Frontend.Pages.Shared
@@ -133,9 +134,13 @@ namespace Jularr.Frontend.Pages.Shared
         private IUiComponent AdminNavigation(IReadOnlyList<AdminMenuGroupView> menu, (AdminMenuEntryView Entry, AdminMenuPage Page)? current, UiText texts)
         {
             var find = new Div(new SearchBox("/Admin", "admin.menu.find", null, null, null, new Icon("search", assets, 16), scripted: true)).Class("menu-find").Attribute("data-menu-find", "");
-            var groups = menu.Select(group =>
+            // The way to the new administration stands first, for the Owner only (the right over the instance's settings).
+            var toNew = navigation.HasNewAdministration && texts.Can("instance.settings.read")
+                ? new AdminMenuEntryView(new AdminMenuEntry("new", "nav.newAdministration", "spark", []), [new AdminMenuPage("nav.newAdministration", "/admin")])
+                : null;
+            var groups = menu.Select((group, index) =>
             {
-                var entries = group.Entries.Select(entry => Entry(entry, entry == current?.Entry, texts));
+                var entries = (index == 0 && toNew is not null ? group.Entries.Prepend(toNew) : group.Entries).Select(entry => Entry(entry, entry == current?.Entry, texts));
                 return (IUiComponent)new Section(new H3(new Span(new Text(group.Group.LabelKey))).Class("menu-group__label"), new Div([.. entries]).Class("menu-group__entries"))
                     .Class(group.Entries.Any(entry => entry == current?.Entry) ? "menu-group menu-group--current" : "menu-group")
                     .Attribute("aria-label", texts[group.Group.LabelKey]).Attribute("data-menu-text", texts[group.Group.LabelKey]);
@@ -243,8 +248,10 @@ namespace Jularr.Frontend.Pages.Shared
     public sealed record ShellLink(string Key, string Href, string Icon);
 
     // Required destinations; Services determine optional links.
-    public sealed class ShellNavigation
+    public sealed class ShellNavigation(NewPages? newPages = null)
     {
+        // The new administration is served beside this one (JULARR_NEW_PAGES).
+        public bool HasNewAdministration => newPages?.Has(NewPageAreas.Admin) == true;
         public IReadOnlyList<ShellLink> Primary { get; } =
         [
             new("nav.home", "/", "home")

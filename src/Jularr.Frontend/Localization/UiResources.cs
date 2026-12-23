@@ -2268,6 +2268,7 @@ namespace Jularr.Frontend.Localization
             new("nav.breadcrumb", "Breadcrumb"),
             new("nav.admin", "Admin"),
             new("nav.administration", "Administration"),
+            new("nav.newAdministration", "New administration"),
             new("nav.menu", "Open the menu"),
             new("nav.theme", "Switch between light and dark"),
             new("nav.back", "Back"),
