@@ -13,7 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import de.juloc.jularr.phone.ui.Phone
 
 /** The dark area with the video and everything on it. */
@@ -52,14 +54,20 @@ internal fun PlayerPicture(
 private fun BoxScope.Running(binding: PlayerBinding, window: PlayerWindow, landscape: Boolean, onBack: () -> Unit) {
     val state = binding.state
     val screen = binding.screen
-    GestureLayer(binding, window, Modifier.fillMaxSize())
     val swiping = screen.level != null || screen.skip != null
+    val shown = !state.endCard && screen.controls && !swiping && screen.panel != PlayerPanel.CHAPTERS
+    val fade = rememberFade(shown)
+    val leaving = !shown && !state.endCard && fade.present
+    // Controls on their way out take no touches: the gestures lie over them for that moment.
+    GestureLayer(binding, window, Modifier.fillMaxSize().zIndex(if (leaving) 1f else 0f))
     if (state.endCard) {
         EndCard(binding, compact = !landscape)
-    } else if (screen.controls && !swiping && screen.panel != PlayerPanel.CHAPTERS) {
-        // While a side panel is open the round buttons make room for it.
-        if (landscape) LandscapeControls(binding, buttons = screen.panel == null && screen.scrubMs == null, onBack)
-        else PortraitControls(binding, buttons = screen.scrubMs == null)
+    } else if (shown || leaving) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.alpha.value }) {
+            // While a side panel is open the round buttons make room for it.
+            if (landscape) LandscapeControls(binding, buttons = screen.panel == null && screen.scrubMs == null, onBack)
+            else PortraitControls(binding, buttons = screen.scrubMs == null)
+        }
     } else if (state.buffering) {
         CenterButtons(binding, side = 46.dp, main = 44.dp, gap = 34.dp, Modifier.align(Alignment.Center))
     }
@@ -67,7 +75,7 @@ private fun BoxScope.Running(binding: PlayerBinding, window: PlayerWindow, lands
     val skip = state.skip
     if (skip != null && !state.endCard && screen.panel == null && screen.scrubMs == null) {
         val controls = screen.controls && !swiping
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        Box(Modifier.fillMaxSize().zIndex(2f).windowInsetsPadding(WindowInsets.displayCutout)) {
             Chip(
                 skipLabel(skip.kind), { binding.controller.seekTo(skip.endMs) },
                 Modifier.align(Alignment.BottomEnd).padding(
