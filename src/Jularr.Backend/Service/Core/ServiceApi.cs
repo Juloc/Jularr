@@ -30,6 +30,7 @@ using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
+using Jularr.Integrations.Logic.Dnb;
 using Jularr.Integrations.Logic.Gutenberg;
 using Jularr.Integrations.Logic.AcoustId;
 using Jularr.Integrations.Logic.Hardcover;
@@ -442,6 +443,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(new RequestPace<OpenLibraryClient>(OpenLibraryClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<DnbClient>(DnbClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
             services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
             services.TryAddSingleton<HealthChecks>();
@@ -594,6 +596,7 @@ namespace Jularr.Backend.Service.Core
             AddClient<MyDubListClient>(services, ExternalCallLimits.Download(60, FileTotal), null, agent: true, baseAddress: providers.AnimeDubs,
                 handler: () => new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 3, UseCookies = false });
             AddClient<MusicBrainzClient>(services, ExternalCallLimits.Answer(20), 4, agent: true, baseAddress: providers.MusicBrainz, provider: "musicbrainz");
+            AddClient<DnbClient>(services, ExternalCallLimits.Answer(30), 8, agent: true, baseAddress: DnbClient.Address);
             // Artist pictures: Wikidata names the image, Wikimedia Commons its address, author and licence. Public addresses only, and on MusicBrainz's route.
             AddClient<WikimediaClient>(services, ExternalCallLimits.Answer(20), 2, agent: true, handler: () => CoverClient.CreateHandler(covers),
                 publicOnly: true, routing: new ClientRouting(["musicbrainz"], PublicOnly: true));
