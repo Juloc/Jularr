@@ -1,6 +1,7 @@
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Listening.V1;
@@ -10,6 +11,7 @@ using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.MusicBrainz;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Microsoft.AspNetCore.Http;
 
 namespace Jularr.Backend.Service.User.Listening.V1
 {
@@ -73,7 +75,8 @@ namespace Jularr.Backend.Service.User.Listening.V1
         protected override ModuleRequirement GetInstanceModules(SeriesFollowParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(SeriesFollowParametersV1 parameters, Type resultType) => new("profile.requests.update");
 
-        protected override async Task<IServiceOutput> OnUpdate()
+        // MusicBrainz is asked before the transaction, and only for a series not stored yet.
+        protected override async Task<object?> OnPrepareAsync()
         {
             var known = await Context.ExecuteBatchAsync((ctx, ct) =>
             {
@@ -82,35 +85,34 @@ namespace Jularr.Backend.Service.User.Listening.V1
                 sql.Parameters.Add(new AudioSeriesKeyData(Parameters.SeriesId));
                 return ctx.ReadSql.ReadListAsync<AudioSeriesIdData>(sql, ct);
             }, CancellationToken, mode: SqlAccessMode.ReadOnly);
-            var read = known.Count > 0 ? null : await AudioSeriesProvider.AskAsync(() => _musicBrainz.ReadSeriesAsync(Parameters.SeriesId, CancellationToken));
+            return known.Count > 0 ? null : await AudioSeriesProvider.AskAsync(() => _musicBrainz.ReadSeriesAsync(Parameters.SeriesId, CancellationToken));
+        }
 
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            if (Prepared is MusicBrainzSeries read)
             {
-                if (read is not null)
-                {
-                    await ctx.SaveAudioSeriesAsync(read, ct);
-                }
+                await Context.SaveAudioSeriesAsync(read, CancellationToken);
+            }
 
-                var sql = new SqlStatement();
-                sql.Statement =
-                    """
-                    INSERT INTO
-                        "AudioSeriesFollows" AS follow ("ProfileId", "SeriesId", "AccountId")
-                    SELECT
-                        @ProfileId,
-                        series."Id",
-                        @AccountId
-                    FROM
-                        "AudioSeries" AS series
-                    WHERE
-                        series."MusicBrainzId" = @MusicBrainzId
-                    ON CONFLICT ("ProfileId", "SeriesId") DO UPDATE SET
-                        "AccountId" = excluded."AccountId";
-                    """;
-                sql.Parameters.Add(new AudioSeriesFollowData(Auth.ProfileId!.Value, Parameters.SeriesId, Auth.AccountId!.Value));
-                await ctx.ExecuteAsyncForAffectedRows(sql, ct);
-                return true;
-            }, CancellationToken);
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "AudioSeriesFollows" AS follow ("ProfileId", "SeriesId", "AccountId")
+                SELECT
+                    @ProfileId,
+                    series."Id",
+                    @AccountId
+                FROM
+                    "AudioSeries" AS series
+                WHERE
+                    series."MusicBrainzId" = @MusicBrainzId
+                ON CONFLICT ("ProfileId", "SeriesId") DO UPDATE SET
+                    "AccountId" = excluded."AccountId";
+                """;
+            sql.Parameters.Add(new AudioSeriesFollowData(Auth.ProfileId!.Value, Parameters.SeriesId, Auth.AccountId!.Value));
+            await Context.ExecuteAsyncForAffectedRows(sql, CancellationToken);
             return new UpdateResult(true);
         }
     }
