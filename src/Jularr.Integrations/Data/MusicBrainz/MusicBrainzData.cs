@@ -54,6 +54,13 @@ namespace Jularr.Integrations.Data.MusicBrainz
     // What MusicBrainz says about an artist itself: "Person", "Group" and so on, and its Wikidata entry.
     internal sealed record MusicBrainzArtist(string? Type, string? WikidataId);
 
+    internal sealed record MusicBrainzSeriesMatch(string Id, string Name, string? Disambiguation);
+
+    internal sealed record MusicBrainzSeries(string Id, string Name, IReadOnlyList<MusicBrainzSeriesEntry> Entries);
+
+    // One release group of a series. The number is the source's text ("243", "1.5"); the date may name only a month or a year.
+    internal sealed record MusicBrainzSeriesEntry(string ReleaseGroupId, string? Number, string Title, string? FirstReleaseDate, IReadOnlyList<string> SecondaryTypes);
+
     internal sealed class MusicBrainzTrack
     {
         public MusicBrainzTrack(int number, string title)
