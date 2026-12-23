@@ -8,6 +8,8 @@ struct ServerMapping: Sendable {
 
     private static let movie = 1, series = 2, anime = 1, videoAsset = 1
     private static let mediaStateRequested = 2, mediaStateAvailable = 3
+    /// Partial, partial with another language, partial with the preferred subtitles.
+    private static let partialStates: Set<Int> = [2, 9, 11]
 
     static func isVideo(_ mediaTypeID: Int) -> Bool { mediaTypeID == movie || mediaTypeID == series }
 
@@ -27,6 +29,22 @@ struct ServerMapping: Sendable {
         case 6: .requested
         default: .missing
         }
+    }
+
+    /// The server's counts of available and monitored units. A partial state is never "all there", even where the
+    /// counts do not show it.
+    static func episodes(availability: Int?, available: Int?, monitored: Int?) -> EpisodeCount? {
+        let partial = partialStates.contains(availability ?? 0)
+        guard let available, let monitored, monitored > 0, !(partial && available >= monitored) else {
+            return partial ? EpisodeCount(here: 0, total: 0) : nil
+        }
+        return EpisodeCount(here: min(available, monitored), total: monitored)
+    }
+
+    static func presence(_ item: DTO.Availability) -> WorkPresence {
+        WorkPresence(episodes: episodes(availability: item.availabilityStateId, available: item.availableUnits,
+                                        monitored: item.monitoredUnits),
+                     watchlisted: item.isWatchlisted)
     }
 
     static func state(mediaState: Int?) -> TitleState {
@@ -49,7 +67,12 @@ struct ServerMapping: Sendable {
                           rating: card.rating, state: Self.state(availability: card.availabilityStateId, units: card.availableUnits))
         title.posterURL = url(card.posterUrl)
         title.languages = (card.audioLanguages ?? []).map(Language.code)
+        title.subtitleLanguages = card.subtitleLanguages?.map(Language.code)
         title.watchlisted = card.isWatchlisted
+        if !title.isMovie {
+            title.episodes = Self.episodes(availability: card.availabilityStateId, available: card.availableUnits,
+                                           monitored: card.monitoredUnits)
+        }
         return title
     }
 
@@ -134,6 +157,10 @@ struct ServerMapping: Sendable {
         title.backdropURL = url(work.backdropUrl) ?? title.posterURL
         title.overview = work.overview.flatMap { $0.isEmpty ? nil : $0 }
         title.watchlisted = work.isWatchlisted
+        if !title.isMovie {
+            title.episodes = Self.episodes(availability: work.availabilityStateId, available: work.availableUnits,
+                                           monitored: work.monitoredUnits)
+        }
         // Request statuses 1 to 5: open, approved, searching, downloading, importing.
         let running = work.requestStatusTypeId.map { (1...5).contains($0) } ?? false
         return WorkHead(title: title, runtimeMinutes: work.runtimeMinutes.flatMap { $0 > 0 ? $0 : nil },
@@ -164,7 +191,7 @@ struct ServerMapping: Sendable {
         var seen: Set<Int64> = []
         return credits.filter { seen.insert($0.personId).inserted }.map {
             CastMember(id: String($0.personId), name: $0.name, role: $0.credit.flatMap { $0.isEmpty ? nil : $0 },
-                       imageURL: url($0.imageUrl))
+                       roleID: $0.personRoleId, imageURL: url($0.imageUrl))
         }
     }
 
@@ -174,6 +201,10 @@ struct ServerMapping: Sendable {
                               year: $0.releaseYear, rating: nil,
                               state: Self.state(availability: $0.availabilityStateId, units: $0.availableUnits))
             title.posterURL = url($0.posterUrl)
+            if !title.isMovie {
+                title.episodes = Self.episodes(availability: $0.availabilityStateId, available: $0.availableUnits,
+                                               monitored: $0.monitoredUnits)
+            }
             return title
         })
     }

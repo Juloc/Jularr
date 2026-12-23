@@ -10,8 +10,52 @@ enum DemoScreen: String, Sendable {
     case libraryNothing = "library-nothing", libraryEmpty = "library-empty"
     case watchlist, watchlistEmpty = "watchlist-empty"
     case search, searchHits = "search-hits", searchNothing = "search-nothing"
+    case person, personLoading = "person-loading", personEmpty = "person-empty", personError = "person-error"
+    case settings, settingsLook = "settings-look", settingsPlayback = "settings-playback"
+    case settingsPlaybackError = "settings-playback-error", settingsLanguages = "settings-languages"
+    case settingsSubtitles = "settings-subtitles", settingsDevices = "settings-devices"
+    case settingsDevicesAlone = "settings-devices-alone", settingsDevicesError = "settings-devices-error"
+    case settingsStatistics = "settings-statistics", settingsStatisticsEmpty = "settings-statistics-empty"
+    case settingsStatisticsError = "settings-statistics-error", settingsInfo = "settings-info"
     case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
     case playerDisk = "player-disk", playerSubtitles = "player-subtitles", playerTwoSubtitles = "player-two-subtitles"
+}
+
+extension DemoScreen {
+    var person: CastMember? {
+        let id: String
+        switch self {
+        case .person: id = "Ryan Gosling"
+        case .personLoading: id = "demo-loading"
+        case .personEmpty: id = "demo-empty"
+        case .personError: id = "demo-error"
+        default: return nil
+        }
+        return CastMember(id: id, name: "Ryan Gosling", role: "Ryland Grace", roleID: PersonRole.actor.rawValue)
+    }
+
+    /// Nil for a screen without the settings.
+    var settingsPath: [SettingsRoute]? {
+        switch self {
+        case .settings: []
+        case .settingsLook: [.look]
+        case .settingsPlayback, .settingsPlaybackError: [.playback]
+        case .settingsLanguages: [.languages]
+        case .settingsSubtitles: [.languages, .subtitleStyle]
+        case .settingsDevices, .settingsDevicesAlone, .settingsDevicesError: [.devices]
+        case .settingsStatistics, .settingsStatisticsEmpty, .settingsStatisticsError: [.statistics]
+        case .settingsInfo: [.info]
+        default: nil
+        }
+    }
+
+    var trouble: DemoSettings.Trouble? {
+        switch self {
+        case .settingsPlaybackError, .settingsDevicesError, .settingsStatisticsError: .failed
+        case .settingsDevicesAlone, .settingsStatisticsEmpty: .empty
+        default: nil
+        }
+    }
 }
 
 struct DemoLaunch: Sendable {

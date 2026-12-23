@@ -3,8 +3,22 @@ import SwiftUI
 struct RootView: View {
     let launch: DemoLaunch
 
+    /// The demo's choices start empty every time and never touch the real ones.
+    private static let demoDefaults: UserDefaults = {
+        let name = "de.juloc.jularr.demo"
+        let defaults = UserDefaults(suiteName: name) ?? .standard
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }()
+
     var body: some View {
-        if let screen = launch.screen, let model = try? AppModel(demo: DemoSource()) {
+        content
+            .modifier(Look(forced: launch.appearance))
+            .defaultAppStorage(launch.screen == nil ? .standard : Self.demoDefaults)
+    }
+
+    @ViewBuilder private var content: some View {
+        if let screen = launch.screen, let model = try? AppModel(demo: DemoSource(trouble: screen.trouble)) {
             DemoRootView(screen: screen, model: model)
         } else if let screen = ConnectDemo.requested(in: ProcessInfo.processInfo.arguments) {
             ConnectDemoView(screen: screen)
@@ -17,6 +31,8 @@ struct RootView: View {
 private struct DemoRootView: View {
     let screen: DemoScreen
     @State var model: AppModel
+    /// A signed-in account, so the account menu and the settings have one.
+    @State private var connect = ConnectDemo.connected.makeModel()
 
     init(screen: DemoScreen, model: AppModel) {
         self.screen = screen
@@ -32,6 +48,11 @@ private struct DemoRootView: View {
         }
         if let detail { model.path = [.details(detail)] }
         if screen == .requested { model.path = [.requested] }
+        if let person = screen.person { model.path = [.person(person)] }
+        if let settings = screen.settingsPath {
+            model.settingsPath = settings
+            model.showsSettings = true
+        }
         Self.prepare(model, for: screen)
         _model = State(initialValue: model)
     }
@@ -62,6 +83,8 @@ private struct DemoRootView: View {
     var body: some View {
         content
             .environment(model)
+            .environment(connect)
+            .environment(\.showsLoadCount, true)
             .overlay(alignment: .topLeading) { ImageStatus() }
     }
 
@@ -98,7 +121,7 @@ struct MainTabs: View {
             Tab(Texts.library, systemImage: "books.vertical", value: AppTab.library) {
                 stack(.library) { LibraryView() }
             }
-            Tab(Texts.watchlist, systemImage: "bookmark", value: AppTab.watchlist) {
+            Tab(Texts.watchlist, systemImage: "heart", value: AppTab.watchlist) {
                 stack(.watchlist) { WatchlistView() }
             }
             Tab(value: AppTab.search, role: .search) {
@@ -107,12 +130,18 @@ struct MainTabs: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .defaultAdaptableTabBarPlacement(.sidebar)
+        .modifier(FollowRequests())
         .fullScreenCover(item: $model.playing) { request in
             let model = self.model
             PlayerView(title: request.title, assetID: request.assetID, playback: model.source.playback,
                        onClosed: { await model.playbackClosed(request.title.id) },
                        onUnauthorized: { model.onUnauthorized() })
         }
+        .sheet(isPresented: $model.showsSettings, onDismiss: {
+            model.settingsPath = []
+            let model = self.model
+            Task { await model.loadViewerLanguages() }
+        }) { SettingsView() }
         .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button(Texts.ok, role: .cancel) {}
         }
@@ -125,8 +154,22 @@ struct MainTabs: View {
                     switch route {
                     case .details(let id): DetailsView(id: id)
                     case .requested: RequestedView()
+                    case .person(let person): PersonView(person: person)
                     }
                 }
+        }
+    }
+}
+
+/// The one loop that keeps running requests up to date, on every page. On its own, so a new percent does not redo the tabs.
+private struct FollowRequests: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        let follows = model.followsRequests(active: scenePhase == .active)
+        content.task(id: follows) {
+            if follows { await model.followRequests() }
         }
     }
 }

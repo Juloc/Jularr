@@ -22,6 +22,15 @@ struct PlaybackPreferences: Sendable, Equatable {
     }
 }
 
+extension PlaybackPreferences {
+    /// The viewer's own languages for the flags of a title, at most two: the sound, then the subtitles, which follow
+    /// the app where nothing is chosen.
+    func viewerLanguages(app: String) -> [String] {
+        let chosen = [audioLanguage, subtitleLanguage ?? app, secondSubtitleLanguage].compactMap { $0 }
+        return Array(StartRows.distinctCodes(chosen.map(Language.code)).prefix(2))
+    }
+}
+
 extension PlaybackPreferences: Codable {
     private enum Key: String, CodingKey {
         case audioLanguage, subtitleLanguage, subtitleModeTypeId, speed, autoplayNext, introSkipModeTypeId,

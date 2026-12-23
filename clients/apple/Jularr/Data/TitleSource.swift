@@ -40,8 +40,11 @@ extension StartData {
 /// Where titles come from: the demo data or the account's server.
 protocol TitleSource: Sendable {
     var playback: any PlaybackSource { get }
+    var settings: any SettingsSource { get }
     /// Continue Watching as it is now; nil where playing changes nothing.
     func continueWatching() async throws -> [Title]?
+    /// The library's part of the start page as it is now; nil where nothing arrives.
+    func recentlyAdded() async throws -> [Title]?
 
     /// What was shown last time.
     func remembered() async -> StartData?
@@ -54,9 +57,16 @@ protocol TitleSource: Sendable {
     func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions
     /// Newest first, in the library or not.
     func watchlist(page: Int) async throws -> TitlePage
+    /// Every title a person is credited for, oldest first.
+    func personWorks(_ id: String, page: Int) async throws -> TitlePage
     /// Titles while typing; empty where the server has nothing to suggest.
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title]
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults
+    /// The further pages of a search.
+    func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults
+
+    /// Episode numbers and hearts of titles whose cards came without. A title left out stays unknown.
+    func presence(of ids: [String]) async throws -> [String: WorkPresence]
 
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
@@ -72,4 +82,9 @@ protocol TitleSource: Sendable {
 
 extension TitleSource {
     func continueWatching() async throws -> [Title]? { nil }
+    func recentlyAdded() async throws -> [Title]? { nil }
+    func presence(of ids: [String]) async throws -> [String: WorkPresence] { [:] }
+    func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
+        MoreResults(next: SearchPages())
+    }
 }

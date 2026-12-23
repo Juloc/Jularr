@@ -26,6 +26,7 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(Texts.search)
+        .accountMenu()
         .searchable(text: Binding(get: { search.query }, set: { search.type($0) }), prompt: Text(Texts.searchPrompt))
         .onSubmit(of: .search) { search.submit() }
         .onChange(of: model.paths[.search]?.count ?? 0) { old, new in
@@ -33,6 +34,16 @@ struct SearchView: View {
         }
         // What is popular and the request states come with the start page.
         .task { await model.loadIfNeeded() }
+        .task(id: covers.map(\.id)) { model.learn(about: covers) }
+    }
+
+    /// The titles whose covers are on the page.
+    private var covers: [Title] {
+        switch model.search.phase {
+        case .start: model.popular(model.search.kind)
+        case .results: model.search.results.all
+        default: []
+        }
     }
 
     /// Nothing typed: the last searches, then what is popular.
@@ -53,7 +64,7 @@ struct SearchView: View {
         }
         if !popular.isEmpty {
             heading(Texts.popular)
-            TitleGrid(titles: popular)
+            TitleGrid(titles: popular, place: .topTen)
         }
         if recents.isEmpty && popular.isEmpty {
             EmptyPage(text: Texts.searchPrompt, image: "magnifyingglass")
@@ -91,11 +102,14 @@ struct SearchView: View {
         }
         if !found.here.isEmpty {
             heading(Texts.inLibrary)
-            TitleGrid(titles: found.here)
+            TitleGrid(titles: found.here, place: .search)
         }
         if !found.missing.isEmpty {
             heading(Texts.notYetThere)
-            TitleGrid(titles: found.missing)
+            TitleGrid(titles: found.missing, place: .search)
+        }
+        if found.next != nil {
+            GridEnd(failed: model.search.moreFailed, turn: model.search.turn) { await model.search.loadMore() }
         }
     }
 

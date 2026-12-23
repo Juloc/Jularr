@@ -15,6 +15,7 @@ struct PlayRequest: Identifiable, Equatable {
 enum Route: Hashable {
     case details(String)
     case requested
+    case person(CastMember)
 }
 
 /// The titles of one source and everything the viewer does with them.
@@ -22,7 +23,6 @@ enum Route: Hashable {
 final class AppModel {
     /// How old the start page may be before coming back to the app loads it again.
     static let staleAfter: TimeInterval = 5 * 60
-    static let pollInterval = Duration.seconds(5)
 
     let source: any TitleSource
     var tab = AppTab.start
@@ -34,6 +34,9 @@ final class AppModel {
         set { paths[tab] = newValue }
     }
     var showsFilter = false
+    var showsSettings = false
+    /// The pages open in the settings.
+    var settingsPath: [SettingsRoute] = []
     var playing: PlayRequest?
     /// Something to tell in an alert.
     var notice: String?
@@ -42,14 +45,32 @@ final class AppModel {
     let library: TitleList
     let watchlist: TitleList
     let search: SearchModel
+    /// The titles of the persons opened so far, so coming back shows them at once.
+    @ObservationIgnored private var personLists: [String: TitleList] = [:]
     var watchlistView = WatchlistView.Choice.all
     /// Marks on their way to the server; a page read meanwhile does not undo them.
     @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
+    /// What was said about a title's heart after its cards were read; it counts before them.
+    private(set) var knownFavorites: [String: Bool] = [:]
+    /// The episode numbers of titles whose cards came without them.
+    private(set) var episodeCounts: [String: EpisodeCount] = [:]
+    @ObservationIgnored private var askedAbout: Set<String> = []
+    /// Counts the viewer's changes of a heart, so an answer asked before one does not undo it.
+    @ObservationIgnored private var heartChanges: [String: Int] = [:]
+    /// The viewer's languages for the flags of a title; empty until the profile's choices are read.
+    private(set) var viewerLanguages: [String] = []
     private(set) var libraryFilter = LibraryFilter()
     private(set) var details: [String: DetailsData] = [:]
     /// The essential load that failed last time.
     private(set) var failure: APIError?
     private(set) var hasLoaded = false
+    /// The round each running title was last asked about, and how the asking went.
+    @ObservationIgnored private var askedIn: [String: Int] = [:]
+    @ObservationIgnored private var round = 0
+    @ObservationIgnored private var failedRounds = 0
+    /// Titles whose request the viewer is changing right now, and how many changes were started.
+    @ObservationIgnored private var changing: Set<String> = []
+    @ObservationIgnored private var changes = 0
     /// Titles that are done but stay in the list of requests; only the demo has one.
     private var extraRequested: [String] = []
     @ObservationIgnored private var lastLoad: Date?
@@ -64,14 +85,26 @@ final class AppModel {
         library = TitleList { try await source.library(filter, page: $0) }
         watchlist = TitleList { try await source.watchlist(page: $0) }
         search.onUnauthorized = { [weak self] in self?.onUnauthorized() }
-        for list in [library, watchlist] {
-            list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
-            list.adjust = { [weak self] title in
-                var title = title
-                if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
-                return title
-            }
+        for list in [library, watchlist] { connect(list) }
+    }
+
+    /// Ties a list to what the app knows.
+    private func connect(_ list: TitleList) {
+        list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+        list.adjust = { [weak self] title in
+            var title = title
+            if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
+            return title
         }
+    }
+
+    func works(of person: String) -> TitleList {
+        if let list = personLists[person] { return list }
+        let source = source
+        let list = TitleList { try await source.personWorks(person, page: $0) }
+        connect(list)
+        personLists[person] = list
+        return list
     }
 
     /// Filled from the start, without loading: the demo screens.
@@ -82,6 +115,7 @@ final class AppModel {
         details = snapshot.details
         hasLoaded = true
         extraRequested = ["panem"]
+        viewerLanguages = ["de"]
         library.seed(demo.libraryPage(libraryFilter))
         watchlist.seed(demo.watchlistPage())
     }
@@ -143,7 +177,14 @@ final class AppModel {
         loadTask = nil
     }
 
+    func loadViewerLanguages() async {
+        // Without them a title only has no flags.
+        guard let preferences = try? await source.settings.preferences() else { return }
+        viewerLanguages = preferences.viewerLanguages(app: Texts.german ? "de" : "en")
+    }
+
     private func load() async {
+        if viewerLanguages.isEmpty { Task { await loadViewerLanguages() } }
         if data.layout == nil, let old = await source.remembered() { data = old }
         var failed: APIError?
         for await part in source.start() {
@@ -161,16 +202,70 @@ final class AppModel {
         hasLoaded = true
         lastLoad = now()
         if failed == nil { await source.remember(data) }
+        // What was asked before may be old now.
+        let asked = askedAbout.union(knownFavorites.keys)
+        if !asked.isEmpty { Task { await readPresence(of: asked.sorted()) } }
+    }
+
+    // MARK: What cards come without
+
+    /// Discover answers carry no episode numbers and no hearts. Asked once per title, for a whole row or page in one
+    /// question, and never waited for by the covers.
+    @discardableResult
+    func learn(about cards: [Title]) -> Task<Void, Never>? {
+        let wanted = cards.filter { card in
+            card.watchlisted == nil || (!card.isMovie && card.state == .available && card.episodes == nil)
+        }
+        let ids = Set(wanted.map(\.id)).subtracting(askedAbout).filter { (Int64($0) ?? 0) > 0 }
+        guard !ids.isEmpty else { return nil }
+        askedAbout.formUnion(ids)
+        return Task { await readPresence(of: ids.sorted()) }
+    }
+
+    private func readPresence(of ids: [String]) async {
+        let before = heartChanges
+        do {
+            let found = try await source.presence(of: ids)
+            for (id, presence) in found {
+                if let count = presence.episodes { episodeCounts[id] = count }
+                if let marked = presence.watchlisted, pendingMarks[id] == nil, before[id] == heartChanges[id] {
+                    knownFavorites[id] = marked
+                }
+            }
+        } catch APIError.unauthorized {
+            onUnauthorized()
+        } catch {
+            // The covers stay without.
+        }
+    }
+
+    /// A card with the episode numbers that arrived for it.
+    func counted(_ card: Title) -> Title {
+        var title = card
+        if !title.isMovie && title.episodes == nil { title.episodes = episodeCounts[card.id] }
+        return title
     }
 
     // MARK: Titles
 
     /// The card of a title, with what its page knows better.
     func title(_ id: String) -> Title? {
-        let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
-            ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
-            ?? search.results.all.first { $0.id == id } ?? search.suggestions.first { $0.id == id }
+        let card = firstCard(id)
         return details[id]?.merged(into: card) ?? card
+    }
+
+    /// The card as the first place that shows it has it.
+    private func firstCard(_ id: String) -> Title? {
+        func find(_ titles: [Title]) -> Title? { titles.first { $0.id == id } }
+        if let card = find(data.all) { return card }
+        for page in details.values {
+            if let card = find(page.related) { return card }
+        }
+        let shown = [library.titles, watchlist.titles, search.results.all, search.suggestions]
+        for titles in shown + personLists.values.map(\.titles) {
+            if let card = find(titles) { return card }
+        }
+        return nil
     }
 
     /// A card of a grid with what its page and its request know better.
@@ -189,6 +284,7 @@ final class AppModel {
         library.update(id, change)
         watchlist.update(id, change)
         search.update(id, change)
+        for list in personLists.values { list.update(id, change) }
     }
 
     func openDetails(_ id: String) async {
@@ -198,21 +294,61 @@ final class AppModel {
         }
     }
 
-    /// Asks every few seconds while the title is searched or loaded; the caller cancels when the page goes away.
-    func watchRequest(_ id: String) async {
-        while title(id)?.state.isInProgress == true {
+    // MARK: Requests on their way
+
+    /// What is worth asking about: the title of the page on screen while it is on its way, else the viewer's requests.
+    var runningRequests: [Title] {
+        if case .details(let id)? = path.last, let title = title(id) {
+            let ownRequest = data.requested.contains { $0.id == id }
+            if title.state.isInProgress || (ownRequest && title.state == .requested) { return [title] }
+        }
+        return data.requested.filter { RequestPolling.isRunning($0.state) }
+    }
+
+    func followsRequests(active: Bool) -> Bool {
+        RequestPolling.runs(active: active, covered: playing != nil || showsSettings, running: runningRequests.count)
+    }
+
+    /// The one loop of the app: asks about one title a round, until nothing is on its way; the caller cancels when
+    /// nobody can see it.
+    func followRequests() async {
+        while !runningRequests.isEmpty {
             do {
-                try await Task.sleep(for: Self.pollInterval)
-                let request = try await source.requestState(id)
-                apply(request, to: id)
-                if request?.kind == .done { await openDetails(id) }
+                try await Task.sleep(for: RequestPolling.pause(after: failedRounds))
+                guard let id = RequestPolling.next(runningRequests, asked: askedIn, round: round) else { return }
+                askedIn[id] = round
+                round += 1
+                try await ask(about: id)
+                failedRounds = 0
             } catch is CancellationError {
                 return
             } catch APIError.unauthorized {
                 return onUnauthorized()
             } catch {
-                // Offline for a moment: the next round asks again.
+                // Offline or a troubled server: the next rounds wait longer.
+                failedRounds += 1
             }
+        }
+    }
+
+    private func ask(about id: String) async throws {
+        let before = changes
+        let request = try await source.requestState(id)
+        // What the viewer changed meanwhile is newer than this answer.
+        guard before == changes, !changing.contains(id) else { return }
+        apply(request, to: id)
+        // A request that is gone or refused is no longer one of the viewer's.
+        if request == nil || request?.kind == .rejected { data.requested.removeAll { $0.id == id } }
+        // On its own: the loop may be cancelled now that this one has arrived.
+        if request?.kind == .done { Task { await arrived(id) } }
+    }
+
+    /// A title is there now: its page and the start page's new titles show it.
+    private func arrived(_ id: String) async {
+        if details[id] != nil { await openDetails(id) }
+        if let items = try? await source.recentlyAdded() {
+            data.library = items
+            await source.remember(data)
         }
     }
 
@@ -264,18 +400,32 @@ final class AppModel {
         }
     }
 
+    /// Whether the heart is filled; nil while nobody said. A change on its way comes first, then what was said last,
+    /// then this card, the loaded favorites and any other card of the title.
+    func favorite(of title: Title) -> Bool? {
+        if let marked = pendingMarks[title.id] ?? knownFavorites[title.id] ?? title.watchlisted { return marked }
+        let lists: [[Title]] = [watchlist.titles, library.titles, data.library, data.continueItems, search.results.all]
+        for list in lists + personLists.values.map(\.titles) {
+            if let marked = list.first(where: { $0.id == title.id })?.watchlisted { return marked }
+        }
+        return details[title.id]?.head?.title.watchlisted
+    }
+
     func toggleWatchlist(_ title: Title) async {
         let id = title.id
         // What the viewer sees is what they flip.
-        var known = title.watchlisted ?? self.title(id)?.watchlisted
-        if known == nil {
+        let was: Bool
+        if let shown = favorite(of: title) {
+            was = shown
+        } else {
+            // Nobody said yet, so the heart is an outline: a tap on it must never remove a favorite.
             do {
-                known = try await source.isWatchlisted(id)
+                if try await source.isWatchlisted(id) { return setWatchlisted(true, of: id) }
             } catch {
                 return refused(error)
             }
+            was = false
         }
-        let was = known ?? false
         var card = self.title(id) ?? title
         card.watchlisted = true
         pendingMarks[id] = !was
@@ -293,6 +443,8 @@ final class AppModel {
     }
 
     private func setWatchlisted(_ value: Bool, of id: String) {
+        knownFavorites[id] = value
+        heartChanges[id, default: 0] += 1
         update(id) { $0.watchlisted = value }
         details[id]?.head?.title.watchlisted = value
     }
@@ -326,6 +478,9 @@ final class AppModel {
     private func ask(for title: Title, state: TitleState, _ call: () async throws -> Void) async {
         let id = title.id
         let before = (data: data.requested, page: details[id]?.request, state: title.state)
+        changes += 1
+        changing.insert(id)
+        defer { changing.remove(id) }
         details[id]?.request = RequestState(id: before.page?.id, kind: .searching)
         update(id) { $0.state = state }
         if !data.requested.contains(where: { $0.id == id }) {
@@ -346,6 +501,9 @@ final class AppModel {
 
     func cancelLoad(_ title: Title) async {
         let id = title.id
+        changes += 1
+        changing.insert(id)
+        defer { changing.remove(id) }
         var request = title.requestID ?? details[id]?.request?.id
         let before = (requested: data.requested, page: details[id], state: title.state)
         data.requested.removeAll { $0.id == id }

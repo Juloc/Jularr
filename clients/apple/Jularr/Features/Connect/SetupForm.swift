@@ -61,6 +61,7 @@ struct SetupButton: View {
                 if isProminent {
                     Button(action: action) { ProminentLabel(title: title, isBusy: isBusy) }
                         .buttonStyle(.glassProminent)
+                        .tint(Theme.neutral)
                 } else {
                     Button(action: action) { Text(title).frame(maxWidth: .infinity) }
                         .buttonStyle(.glass)

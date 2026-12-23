@@ -3,6 +3,8 @@ import Foundation
 /// Library, watchlist and search of the server.
 extension ServerTitleSource {
     static let pageSize = 48
+    /// The most ids in one question, so its address stays well below the usual limit of 8 KB.
+    static let presenceLimit = 200
 
     /// Video only; a type lists its titles without subtype, so anime is asked as a subtype.
     static func typeItems(_ kind: TitleKind?) -> [URLQueryItem] {
@@ -51,6 +53,24 @@ extension ServerTitleSource {
         return answer
     }
 
+    func personWorks(_ id: String, page number: Int) async throws -> TitlePage {
+        guard let person = Int64(id), person > 0 else { throw APIError.invalidResponse }
+        let items = [URLQueryItem(name: "page", value: String(number)), URLQueryItem(name: "pageSize", value: String(Self.pageSize))]
+        return try await page(Self.path("/api/v1/people/\(person)/works", items))
+    }
+
+    func presence(of ids: [String]) async throws -> [String: WorkPresence] {
+        let numbers = ids.compactMap { Int64($0) }.filter { $0 > 0 }
+        var found: [String: WorkPresence] = [:]
+        for start in stride(from: 0, to: numbers.count, by: Self.presenceLimit) {
+            let batch = numbers[start..<min(start + Self.presenceLimit, numbers.count)]
+            let items = batch.map { URLQueryItem(name: "workIds", value: String($0)) }
+            let answer = try await client.get([DTO.Availability].self, Self.path("/api/v1/library/availability", items))
+            for item in answer { found[String(item.id)] = ServerMapping.presence(item) }
+        }
+        return found
+    }
+
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] {
         struct Body: Encodable { let query: String; let scopeSlug: String? }
         let scope: String? = switch kind {
@@ -66,24 +86,62 @@ extension ServerTitleSource {
     /// Library, films and series, and anime are asked side by side. One that fails does not hide the others; only when
     /// nothing answered, or nothing is left to show, is it an error.
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults {
-        async let library = attempt { try await ownHits(text, kind: kind) }
-        async let video = attempt(if: kind != .anime) { try await videoHits(text, kind: kind) }
+        async let library = attempt { try await ownHits(text, kind: kind, page: 1) }
+        async let video = attempt(if: kind != .anime) { try await videoHits(text, kind: kind, page: 1) }
         async let anime = attempt(if: kind == nil || kind == .anime) { try await animeHits(text) }
         let own = await library
-        let outside = [await video, await anime].compactMap { $0 }
-        let all = [own].compactMap { $0 } + outside
+        let films = await video
+        let outside = [films, await anime].compactMap { $0 }
 
-        let failures = all.compactMap { answer -> Error? in if case .failure(let error) = answer { error } else { nil } }
+        var failures: [Error] = []
+        if case .failure(let error)? = own { failures.append(error) }
+        for case .failure(let error) in outside { failures.append(error) }
         if let gone = failures.first(where: { $0 as? APIError == .unauthorized || $0 is CancellationError }) { throw gone }
-        let ownTitles = (try? own?.get()) ?? []
+        let ownPage = try? own?.get()
+        let ownTitles = ownPage?.titles ?? []
         let others = outside.map { (try? $0.get()) ?? [] }
         if let first = failures.first, ownTitles.isEmpty, others.allSatisfy(\.isEmpty) { throw first }
         let silent = !outside.isEmpty && outside.allSatisfy { (try? $0.get()) == nil }
-        return SearchOrder.join(library: ownTitles, outside: others, onlyOwn: silent)
+        var results = SearchOrder.join(library: ownTitles, outside: others, onlyOwn: silent)
+        // The anime catalog answers once; the library and the films and series have pages.
+        let filmsFound = (try? films?.get())?.isEmpty == false
+        results.next = SearchPages(library: ownPage?.hasMore == true ? 2 : nil, online: filmsFound ? 2 : nil).orNil
+        return results
     }
 
-    private func attempt(if wanted: Bool = true,
-                         _ load: () async throws -> [Title]) async -> Result<[Title], Error>? {
+    func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
+        async let library = attempt(if: pages.library != nil) {
+            try await ownHits(text, kind: kind, page: pages.library ?? 1)
+        }
+        async let video = attempt(if: pages.online != nil) {
+            try await videoHits(text, kind: kind, page: pages.online ?? 1)
+        }
+        let own = await library
+        let films = await video
+
+        var more = MoreResults(next: pages)
+        var failures: [Error] = []
+        switch own {
+        case .success(let page)?:
+            more.library = page.titles
+            more.next.library = page.hasMore ? pages.library.map { $0 + 1 } : nil
+        case .failure(let error)?: failures.append(error)
+        case nil: break
+        }
+        switch films {
+        case .success(let titles)?:
+            more.online = titles
+            more.next.online = pages.online.map { $0 + 1 }
+        case .failure(let error)?: failures.append(error)
+        case nil: break
+        }
+        if let gone = failures.first(where: { $0 as? APIError == .unauthorized || $0 is CancellationError }) { throw gone }
+        if let first = failures.first, more.library.isEmpty, (more.online ?? []).isEmpty { throw first }
+        return more
+    }
+
+    private func attempt<Value: Sendable>(if wanted: Bool = true,
+                                          _ load: () async throws -> Value) async -> Result<Value, Error>? {
         guard wanted else { return nil }
         do {
             return .success(try await load())
@@ -92,19 +150,19 @@ extension ServerTitleSource {
         }
     }
 
-    private func ownHits(_ text: String, kind: TitleKind?) async throws -> [Title] {
+    private func ownHits(_ text: String, kind: TitleKind?, page number: Int) async throws -> TitlePage {
         let filter = LibraryFilter(kind: kind)
-        return try await page(Self.path("/api/v1/library", Self.libraryItems(filter, page: 1, query: text))).titles
+        return try await page(Self.path("/api/v1/library", Self.libraryItems(filter, page: number, query: text)))
     }
 
-    private func videoHits(_ text: String, kind: TitleKind?) async throws -> [Title] {
+    private func videoHits(_ text: String, kind: TitleKind?, page number: Int) async throws -> [Title] {
         struct Body: Encodable { let query: String; let mediaTypeId: Int?; let page: Int }
         let type: Int? = switch kind {
         case .movie?: 1
         case .series?: 2
         default: nil
         }
-        let found = try await post([DTO.Discover].self, "/api/v1/discover/search", Body(query: text, mediaTypeId: type, page: 1))
+        let found = try await post([DTO.Discover].self, "/api/v1/discover/search", Body(query: text, mediaTypeId: type, page: number))
         return found.filter { ServerMapping.isVideo($0.mediaTypeId) }.map { mapping.card($0) }
     }
 

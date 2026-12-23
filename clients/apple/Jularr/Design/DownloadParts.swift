@@ -11,7 +11,6 @@ struct LoadRing: View {
             Image(systemName: "stop.fill").font(.footnote)
         }
         .gaugeStyle(.accessoryCircularCapacity)
-        .tint(Theme.accent)
         .accessibilityValue("\(percent) %")
     }
 }
@@ -67,7 +66,7 @@ struct CardStateBadge: View {
             .frame(width: 30, height: 30)
             .background(.regularMaterial, in: Circle())
             .padding(6)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityLabel(label)
     }
 }
@@ -146,6 +145,7 @@ struct MainAction: View {
             Label(text, systemImage: symbol).foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent)
+        .tint(Theme.neutral)
         .controlSize(.large)
     }
 

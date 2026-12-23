@@ -25,6 +25,8 @@ private struct SlowSource: TitleSource {
     let gate = Gate()
     var failure: APIError?
     var playback: any PlaybackSource { DemoPlayback() }
+    var settings: any SettingsSource { DemoSettings() }
+    func personWorks(_ id: String, page: Int) async throws -> TitlePage { TitlePage(titles: [], hasMore: false) }
 
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults {
         if text == "a" { await gate.wait() }
