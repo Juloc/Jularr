@@ -11,13 +11,14 @@ using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.MusicBrainz;
+using Jularr.Integrations.Logic.Dnb;
 using Jularr.Integrations.Logic.MusicBrainz;
 using Jularr.Integrations.Logic.Wikimedia;
 
 namespace Jularr.Backend.Service.System.Media.V1
 {
     // Kind, discography and picture of the artists whose albums the library has files of and of the followed ones, a few per pass, each again after 30 days and a followed
-    // one after a day; then the new releases of followed artists are proposed. The followed audio play series are read in the same run (AudioSeriesPass).
+    // one after a day; then the new releases of followed artists are proposed. The followed audio play series and book authors are read in the same run (AudioSeriesPass, BookAuthorPass).
     // True while more are due.
     // MusicBrainz's own pace applies. "Various Artists" and MusicBrainz's other stand-ins are no artist and are never asked about.
     public sealed class RefreshMusicArtistsV1 : SystemService<CoverParametersV1, NoData>
@@ -26,12 +27,14 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly MusicBrainzClient _musicBrainz;
         private readonly WikimediaClient _wikimedia;
         private readonly FollowedReleaseDelivery _delivery;
+        private readonly DnbClient _dnb;
 
         internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal,
-            ILogger<RefreshMusicArtistsV1> logger)
+            ILogger<RefreshMusicArtistsV1> logger, DnbClient dnb)
         {
             _musicBrainz = musicBrainz;
             _wikimedia = wikimedia;
+            _dnb = dnb;
             _delivery = new FollowedReleaseDelivery(catalog, notices, searchSignal, logger);
         }
 
@@ -121,7 +124,9 @@ namespace Jularr.Backend.Service.System.Media.V1
 
             // Followed audio play series go with this job; MusicBrainz is not asked again once it was away.
             var moreSeries = await new AudioSeriesPass(_musicBrainz, _delivery).RunAsync(Context, isAway, CancellationToken);
-            return new UpdateResult(!isAway && (due.Count > PassSize || moreSeries));
+            // Followed book authors too; the DNB has its own pace and outages.
+            var moreAuthors = await new BookAuthorPass(_dnb, _delivery).RunAsync(Context, CancellationToken);
+            return new UpdateResult(!isAway && (due.Count > PassSize || moreSeries) || moreAuthors);
         }
 
         private async Task RefreshAsync(MusicArtistDueData artist)
