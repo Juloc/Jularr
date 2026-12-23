@@ -160,7 +160,7 @@ Long texts: `docs/history/RULES-2.0.1-dev.46.md` (older: `RULES-2.0.1-dev.6.md`)
 
 ## KIT: the parts of the look
 
-- **KIT-01 (GUIDE)** Icons come from the base's one icon file (`Icon`), one pack per app (`BaseAppOptions.IconPack`: `outline`, `filled`); no icon font or pasted SVG.
+- **KIT-01 (GUIDE)** Icons come from the base's icon files (`Icon`: `icons.svg`, and `icons-16.svg` for 18 px and less), one motif per name; no icon font or pasted SVG.
 - **KIT-02 (GUIDE)** Every part of the look has an entry in the catalogue `/base/catalog` (example and C# code).
 - **KIT-03 (GUIDE)** Text buttons in an action row (`.form-actions`), a sheet foot and a split button start with an icon (Cancel a cross, Save a tick).
 - **KIT-04 (GUIDE)** An app's icon on the desk is one kit symbol (`AppEntry.Symbol`) in the theme's tint, never a foreign picture. A picture is allowed only from the app's own origin, through the kit's parts (`AppEntry.ImageHref`, `AppLead.Image`, `Gallery`: a local path, no `//`, scheme, backslash or `..`), and only as the host re-encoded it (`IconImage`, a square WebP of at most 128 px, served with `nosniff`); the symbol or letter stays as the fallback.

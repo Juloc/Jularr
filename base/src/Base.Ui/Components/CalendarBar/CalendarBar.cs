@@ -44,7 +44,7 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
         if (DateDialog && dateHref is not null) { h.Use("c/DialogHost.js"); h.Flag(Attr.DataDialog); }
         h.Open(Tag.Span); h.Class("calbar-long"u8); h.Text(dateLong); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("calbar-short"u8); h.Text(dateShort); h.Close(Tag.Span);
-        if (dateHref is not null) Icon.Write(ref h, Ic.Down);
+        if (dateHref is not null) Icon.WriteSmall(ref h, Ic.Down);
         h.Close(dateHref is null ? Tag.Span : Tag.A);
 
         h.Open(Tag.Span); h.Class("calbar-end"u8);
@@ -54,7 +54,7 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
         Menu.Begin(ref h, alignStart: false);
         h.Open(Tag.Summary); h.Class("btn"u8); h.Class("sm"u8); h.AttrT(Attr.Title, "calbar.view");
         h.T(viewKey);
-        Icon.Write(ref h, Ic.Down);
+        Icon.WriteSmall(ref h, Ic.Down);
         h.Close(Tag.Summary);
         Menu.Items(ref h, views);
         h.Close(Tag.Details);

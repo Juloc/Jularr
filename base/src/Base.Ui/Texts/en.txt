@@ -754,6 +754,7 @@ media.episode.unread = Not read
 media.episode.unheard = Not heard
 media.episode.up_to = Up to here
 media.episode.about = More about {title}
+media.episode.menu = Actions
 media.bar.label = Lists and filters
 media.row.previous = Previous cards
 media.row.next = Next cards

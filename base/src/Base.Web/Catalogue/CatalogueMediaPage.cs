@@ -5,7 +5,7 @@ namespace Base.Web.Catalogue;
 
 /// <summary>
 /// The demo media page of the catalogue at <c>/base/catalog/media</c>: the media parts together as an app's start page has them (the hero in a circle, the bar with the view panel, a sideways row, a top ten, then a grid or, with <c>?view=list</c>, the list), with made-up titles
-/// and pictures (<see cref="CatalogueSampleArt"/>). The size of the slider is real: it comes from the cookie (<see cref="MediaView.SizeOf"/>) and is posted here on release (<see cref="MediaView.SaveTo"/>); nothing is kept. English only, like the catalogue.
+/// and pictures (<see cref="CatalogueSampleArt"/>). The size of the slider is real: it comes from the cookie (<see cref="MediaView.SizeOf"/>) and is posted here on release (<see cref="MediaView.SaveTo"/>); nothing is kept. <c>?heart=a</c>, <c>b</c> or <c>c</c> shows the looks of the heart. English only, like the catalogue.
 /// </summary>
 [Page("/base/catalog/media", Permissions.Session)]
 [Budget(Kb = 160)]   // five parts with about fifty titles on one page, more than an app shows at once
@@ -14,16 +14,17 @@ internal sealed class CatalogueMediaPage : Page
     private const string Path = "/base/catalog/media";
     private int _size;
     private bool _list;
+    private string? _heart;       // ?heart=a, b or c: the looks of the heart to choose from (data-heart)
 
     private static readonly (string Title, string Kind, string Icon, string Year, string Genre, string Rating, string Fact, string Text)[] Works =
     [
-        ("The Long Harbour", "Series", Ic.Video, "2024", "Drama", "7.9", "24 episodes", "A ferry line, one winter and the people who keep it running. When the last boat stays out overnight, the harbour master has to choose between the timetable and the town, and finds that nobody waited for her answer."),
-        ("Paper Lanterns", "Film", Ic.Video, "2021", "Thriller, Mystery", "7.1", "118 min", "Two sisters carry the lights of a festival along a coast that is slowly leaving them. Every lantern holds a name, and one of the names is still alive."),
+        ("The Long Harbour", "Series", Ic.Tv, "2024", "Drama", "7.9", "24 episodes", "A ferry line, one winter and the people who keep it running. When the last boat stays out overnight, the harbour master has to choose between the timetable and the town, and finds that nobody waited for her answer."),
+        ("Paper Lanterns", "Film", Ic.Film, "2021", "Thriller, Mystery", "7.1", "118 min", "Two sisters carry the lights of a festival along a coast that is slowly leaving them. Every lantern holds a name, and one of the names is still alive."),
         ("Quiet Hours", "Audiobook", Ic.Headphones, "2023", "Essay", "8.4", "9 h 20 min", "A night nurse writes down what a hospital sounds like when nobody is speaking."),
         ("Signal Fires", "Game", Ic.Gamepad, "2025", "Adventure", "8.8", "20 h", "A small game about keeping a chain of beacons alight through one long night. The wind changes, the wood runs out, and somebody on the far hill has begun to answer in a rhythm of their own."),
         ("The Lamp Keeper of the Northern Coast and Other Stories", "Light novel", Ic.Novel, "2022", "Slice of Life, Fantasy", "7.6", "12 volumes", "Short stories from an island with one lamp, one keeper and far too many visitors."),
-        ("Night Ferry", "Anime", Ic.Video, "2026", "Action", "8.1", "12 episodes", "The ferry only runs at night, and only for those who no longer remember where they wanted to go. Its youngest deckhand does."),
-        ("Lost Reel", "Film", Ic.Video, "1978", "Documentary", "6.9", "74 min", "A box of film without a label, found under a cinema that never had a projector."),
+        ("Night Ferry", "Anime", Ic.Star, "2026", "Action", "8.1", "12 episodes", "The ferry only runs at night, and only for those who no longer remember where they wanted to go. Its youngest deckhand does."),
+        ("Lost Reel", "Film", Ic.Film, "1978", "Documentary", "6.9", "74 min", "A box of film without a label, found under a cinema that never had a projector."),
         ("Open Water", "Manga", Ic.Manga, "2019", "Sport", "7.4", "16 volumes", "A swimmer who is afraid of the deep end trains for the longest race of the year."),
     ];
 
@@ -33,6 +34,7 @@ internal sealed class CatalogueMediaPage : Page
     {
         _size = MediaView.SizeOf(c);
         _list = c.Query("view") == "list";
+        _heart = c.Query("heart") is "a" or "b" or "c" ? c.Query("heart") : null;
         return ValueTask.CompletedTask;
     }
 
@@ -80,9 +82,12 @@ internal sealed class CatalogueMediaPage : Page
         page.Title("catalog.title")
             .Add(new HeroCarousel("media-demo", Slide(0), Slide(1), Slide(3), Slide(5)))
             .Add(new MediaListBar(Path, "catalog.media.tabs", new NavLink(Path, "catalog.media.tab.for_you", true), new NavLink(Path, "catalog.media.tab.new")) { View = new MediaView(_list ? MediaViewMode.List : MediaViewMode.Tiles, _size, Path, Path + "?view=list") { SaveTo = Path } });
-        if (_list) { page.Add(new MediaItemList([.. Enumerable.Range(0, 16).Select(Item)]) { Title = "All titles", Size = _size, EagerFirst = 6, ListId = "media-demo-list" }); return; }
-        page.Add(new MediaRow([.. Enumerable.Range(0, 12).Select(i => Card(i))]) { Title = "Continue watching", AllHref = "/base/catalog", Size = _size, EagerFirst = 7 })
-            .Add(new MediaRow([.. Enumerable.Range(0, 10).Select(i => Card(i + 3, i + 1))]) { Title = "Top 10 today", Size = _size })
-            .Add(new MediaRow([.. Enumerable.Range(0, 24).Select(i => Card(i + 1))]) { Title = "All titles", Wrap = true, Size = _size, ListId = "media-demo-grid" });
+        var parts = _list
+            ? new IComponent[] { new MediaItemList([.. Enumerable.Range(0, 16).Select(Item)]) { Title = "All titles", Size = _size, EagerFirst = 6, ListId = "media-demo-list" } }
+            : [new MediaRow([.. Enumerable.Range(0, 12).Select(i => Card(i))]) { Title = "Continue watching", AllHref = "/base/catalog", Size = _size, EagerFirst = 7 },
+                new MediaRow([.. Enumerable.Range(0, 10).Select(i => Card(i + 3, i + 1))]) { Title = "Top 10 today", Size = _size },
+                new MediaRow([.. Enumerable.Range(0, 24).Select(i => Card(i + 1))]) { Title = "All titles", Wrap = true, Size = _size, ListId = "media-demo-grid" }];
+        var body = new El(Tag.Div, parts).Class("stack");
+        page.Add(_heart is null ? body : body.Set(Attr.Data("heart"), _heart));
     }
 }

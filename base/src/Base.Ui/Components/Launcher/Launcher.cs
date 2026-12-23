@@ -56,7 +56,7 @@ public sealed class Launcher(DeskState state, IReadOnlyList<AppEntry> apps, stri
         if (Unread >= 0)
         {
             h.Open(Tag.Button); h.Class("d-mb"u8); h.Class("l-bell"u8); h.Set(Attr.Type, "button"); h.Set(Attr.PopoverTarget, DeskFrame.NoticesId); h.AttrT(Attr.AriaLabel, "notif.bell"); h.AttrT(Attr.Title, "notif.bell");
-            h.Open(Tag.Span); h.Class("d-rel"u8); Icon.Write(ref h, Ic.Bell); Bell.Count(ref h, Unread, "d-cnt"u8); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("d-rel"u8); Icon.WriteSmall(ref h, Ic.Bell); Bell.Count(ref h, Unread, "d-cnt"u8); h.Close(Tag.Span);
             h.Close(Tag.Button);
         }
         if (PersonName is { } name)

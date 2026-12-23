@@ -3,7 +3,7 @@
 // each part named in data-parts (data-swap="name") that the answer and the page both carry is put in place of the old one, the scroll place and the focus stay, the toast the answer carries is shown, the counts of the menu are
 // taken over and the toast is said in a polite live region. A fault before the post is sent: the form is sent as it is. After it (the post is done): the page the post led to is opened, never a second post.
 import { styled, announce } from './dom.js';
-import { partNames, swappable, postable, fallback, replaceTarget, pathTo, nodeAt } from './SwapPlan.js';
+import { partNames, swappable, postable, fallback, replaceTarget, ledTo, pathTo, nodeAt } from './SwapPlan.js';
 
 const TOAST = '.toasts:not(b-notify)';        // the toast of a redirect (b-notify.toasts is the live region of the notifications)
 const PART = (name) => `[data-swap="${name}"]`;
@@ -121,7 +121,8 @@ async function post(form, submitter, names) {
     scrollTo(x, y);
     requestAnimationFrame(() => { scrollTo(x, y); requestAnimationFrame(() => scrollTo(x, y)); });
   } catch {
-    location.assign(location.href);                     // none of the parts was in the answer: the page as it is now, a get
+    // none of the parts was in the answer: the page the post led to when that is another page of this server ("from the start" opens the player), else the page as it is now, a get
+    location.assign(ledTo({ redirected: answer.redirected, ok: answer.ok, answerUrl: answer.url, pageUrl: location.href }) ?? location.href);
   }
 }
 

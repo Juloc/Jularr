@@ -9,7 +9,7 @@ internal static partial class CatalogueExamples
     [
         new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", Year = "2024", Overlay = "S1 E7, 12 min left", Progress = 64, Heart = new MediaHeart("/base/catalog", true), MenuItems = MediaMenu() },
         new MediaCard("Paper Lanterns of the Northern Coast, Part Two", "/base/catalog") { Kind = "Film", Year = "2021", Heart = new MediaHeart("/base/catalog", false) },
-        new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Overlay = "Volume 16", OverlayIcon = "book" },
+        new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Overlay = "Volume 16", OverlayIcon = "book" },
         new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones },
         new MediaCard("Signal Fires", "/base/catalog") { Kind = "Game", Year = "2025", KindIcon = Ic.Gamepad },
     ];
@@ -24,7 +24,7 @@ internal static partial class CatalogueExamples
         return new MediaRow(
             cards[0],
             cards[1],
-            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Overlay = "Volume 16", OverlayIcon = "book", SelectName = "pick", Value = "16", Selecting = true, Selected = true },
+            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Overlay = "Volume 16", OverlayIcon = "book", SelectName = "pick", Value = "16", Selecting = true, Selected = true },
             new MediaCard("Signal Fires", "/base/catalog") { Kind = "Game", Year = "2025", KindIcon = Ic.Gamepad });
         // end
     }
@@ -34,7 +34,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new MediaRow(
-            new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", KindIcon = Ic.Video, KindAsIcon = true, Year = "2024", Genre = "Drama", Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Availability = MediaAvailability.Have, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", false) },
+            new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "2024", Genre = "Drama", Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Availability = MediaAvailability.Have, CoverHref = "/base/catalog", Heart = new MediaHeart("/base/catalog", false) },
             new MediaCard("Paper Lanterns", "/base/catalog") { Kind = "Film", Year = "2021", Genre = "Thriller", Languages = [new LanguageFlag("en")], Availability = MediaAvailability.Downloading, Overlay = "42 %", Progress = 42, CoverHref = "/base/catalog" },
             new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones, Availability = MediaAvailability.Requested, CoverHref = "/base/catalog" },
             new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Availability = MediaAvailability.Requestable, CoverPost = new MediaPost("/base/catalog", ("title", "Volume 16")), CoverKey = "media.cover.request" },
@@ -51,7 +51,7 @@ internal static partial class CatalogueExamples
     {
         // show
         return new MediaItemList(
-            new MediaItem("The Long Harbour", "/base/catalog") { Rank = 1, Kind = "Series", KindIcon = Ic.Video, KindAsIcon = true, Year = "2024", Genre = "Drama", Rating = "7.9", Text = "A ferry line, one winter and the people who keep it running. New episodes every Friday.",
+            new MediaItem("The Long Harbour", "/base/catalog") { Rank = 1, Kind = "Series", KindIcon = Ic.Tv, KindAsIcon = true, Year = "2024", Genre = "Drama", Rating = "7.9", Text = "A ferry line, one winter and the people who keep it running. New episodes every Friday.",
                 Availability = MediaAvailability.Have, Languages = [new LanguageFlag("de"), new LanguageFlag("en", Audio: false)], Facts = ["24 episodes"], Progress = 40, ProgressText = "S1 \u00b7 E5 \u00b7 11 min left",
                 Primary = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = "play" }, Heart = new MediaHeart("/base/catalog", true), MenuItems = MediaMenu() },
             new MediaItem("Paper Lanterns", "/base/catalog") { Rank = 2, Kind = "Film", KindAsIcon = true, Year = "2021", Genre = "Thriller", Rating = "7.1", Text = "Two sisters carry the lights of a festival along a coast that is slowly leaving them.", Availability = MediaAvailability.Downloading, AvailabilityPercent = 40, Facts = ["118 min"], Heart = new MediaHeart("/base/catalog", false) },
@@ -90,7 +90,7 @@ internal static partial class CatalogueExamples
         return new MediaRow(
             new MediaCard("The Long Harbour", "/base/catalog") { Kind = "Series", Year = "2024", Rank = 1, CoverHref = "/base/catalog", MenuItems = MediaMenu() },
             new MediaCard("Paper Lanterns of the Northern Coast, Part Two", "/base/catalog") { Kind = "Film", Year = "2021", Rank = 2, CoverHref = "/base/catalog" },
-            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Book, Rank = 4, CoverHref = "/base/catalog" },
+            new MediaCard("Volume 16", "/base/catalog") { Kind = "Manga", Year = "2019", KindIcon = Ic.Manga, Rank = 4, CoverHref = "/base/catalog" },
             new MediaCard("Quiet Hours", "/base/catalog") { Kind = "Audiobook", Year = "2023", KindIcon = Ic.Headphones, Rank = 10, CoverHref = "/base/catalog" }) { Title = "Top 10 today" };
         // end
     }
@@ -190,6 +190,23 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Title tabs", "The body of a details page: TabPanel, tabs that are joined to what they show (the chosen tab is the notch of ONE set-in tray, the others are words beside it; links, so the choice lives in the address; with a Name the panel changes in place), under it SeasonTabs, a plate for each season with how far the person is: the sign and \"Seen\", \"3 / 12\" with a thin bar, \"New\"; more than eight become small numbered plates. Then the slim rows of an album or of chapters (EpisodeLayout.Rows, two columns where there is room) with the menu each row and tile may have (MenuItems). Facts with Cells is one calm block of small names over their values, MediaCredits the people of a work.", typeof(TabPanel), typeof(SeasonTabs), typeof(SeasonTab), typeof(MediaCredits), typeof(MediaCredit))]
+    private static IComponent TitleTabsExample()
+    {
+        // show
+        var heard = new EpisodeSeen("/base/catalog") { Word = EpisodeWord.Heard };
+        MenuItem[] lines = [MenuItem.Link("catalog.media.play", "/base/catalog", "play"), MenuItem.Submit(EpisodeSeen.TextKey(EpisodeWord.Heard), EpisodeSeen.Field, "true", Ic.Check)];
+        return new TabPanel(new Tabs("catalog.media.tabs", new NavLink("/base/catalog", "catalog.media.tab.for_you", true), new NavLink("/base/catalog", "catalog.media.tab.new"), new NavLink("/base/catalog", "catalog.media.tab.top")),
+            new EpisodeHead(null, null) { Seasons = new SeasonTabs("catalog.title", new SeasonTab("/base/catalog", "Season 1", false, 12, 12), new SeasonTab("/base/catalog", "Season 2", true, 3, 12), new SeasonTab("/base/catalog", "Season 3", false, 0, 12)) },
+            new EpisodeGrid(
+                new EpisodeCard("1", "The Ice Road") { Number = "1", Id = "track-1", Facts = "3:41", State = EpisodeState.Seen, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("2", "Thaw") { Number = "2", Id = "track-2", Facts = "4:05", HereText = "2 min left", Progress = 48, PlayHref = "/base/catalog", SeenPost = heard, MenuItems = lines },
+                new EpisodeCard("3", "Open Water") { Number = "3", Facts = "2:58", State = EpisodeState.Missing }) { Layout = EpisodeLayout.Rows },
+            new Card("catalog.title", new Facts(("catalog.title", new Text("6 Apr 2024")), ("catalog.title", new Text("Drama, Mystery"))) { Cells = true }),
+            new Card("catalog.title", new MediaCredits(new MediaCredit("Ada Morland", "Director"), new MediaCredit("Henk Vesterby", "The captain"))));
+        // end
+    }
+
     [Example("Media", "Continue reading", "The way back to what a person was in the middle of, as a line of the kit's list row: the poster as the lead, the title, the unit (\"Volume 16\", \"S3 · F1\"), the kit's meter, the one link \"Continue\" and the kit's small menu. The row itself is no link, so the menu is a separate control.", typeof(ContinueReading))]
     private static IComponent ContinueReadingExample()
     {
@@ -197,7 +214,7 @@ internal static partial class CatalogueExamples
         return new Card(null,
             new RowList(
                 new ContinueReading("Paper Lanterns of the Northern Coast", "/base/catalog") { Unit = "Volume 16", Progress = 38, MenuItems = MediaMenu() },
-                new ContinueReading("The Long Harbour", "/base/catalog") { Unit = "S3 · F1", Progress = 12, KindIcon = Ic.Video, MenuItems = MediaMenu() },
+                new ContinueReading("The Long Harbour", "/base/catalog") { Unit = "S3 · F1", Progress = 12, KindIcon = Ic.Tv, MenuItems = MediaMenu() },
                 new ContinueReading("Quiet Hours", "/base/catalog") { Unit = "Chapter 4", KindIcon = Ic.Headphones }));
         // end
     }
