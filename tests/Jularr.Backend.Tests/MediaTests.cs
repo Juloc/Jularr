@@ -575,15 +575,15 @@ namespace Jularr.Backend.Tests
 
             // A favourite without any file says so; another profile's favourite does not.
             await host.Fixture.RunSqlAsync($$"""
-                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (45, 1, 'Favourite without a file');
-                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES ({{host.Fixture.ProfileAId}}, 45), ({{host.Fixture.ProfileBId}}, 30);
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (45, 1, 'Favourite without a file'), (46, 1, 'Favourite of another profile');
+                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES ({{host.Fixture.ProfileAId}}, 45), ({{host.Fixture.ProfileBId}}, 46);
                 """);
-            using (var batch = await host.SendAsync(HttpMethod.Get, "/api/v1/library/availability?workIds=30&workIds=45"))
+            using (var batch = await host.SendAsync(HttpMethod.Get, "/api/v1/library/availability?workIds=45&workIds=46"))
             {
                 Assert.AreEqual(HttpStatusCode.OK, batch.StatusCode, await batch.Content.ReadAsStringAsync());
                 var states = (await batch.Content.ReadFromJsonAsync<BaseDataList<WorkAvailabilityStateV1>>())!;
                 Assert.IsTrue(states.Single(item => item.Id == 45).IsWatchlisted);
-                Assert.IsFalse(states.Single(item => item.Id == 30).IsWatchlisted);
+                Assert.IsFalse(states.Single(item => item.Id == 46).IsWatchlisted);
             }
 
             // With no explicit content choice the menu language never labels files as wrong.
