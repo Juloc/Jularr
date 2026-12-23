@@ -12,10 +12,11 @@ final class PictureTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    private func open(_ screen: String, appearance: String = "dark", landscape: Bool = false) {
+    private func open(_ screen: String, appearance: String = "dark", landscape: Bool = false, width: Int? = nil) {
         XCUIDevice.shared.orientation = landscape || isPad ? .landscapeLeft : .portrait
         app = XCUIApplication()
         app.launchArguments = ["-demo", screen, "-appearance", appearance, "-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        if let width { app.launchArguments += ["-demo-width", "\(width)"] }
         app.launch()
         XCTAssertTrue(app.staticTexts["pending"].firstMatch.waitForExistence(timeout: 60), "app did not start")
         waitUntilLoaded()
@@ -246,6 +247,32 @@ final class PictureTests: XCTestCase {
         let seconds = clock.reduce(0) { $0 * 60 + $1 }
         XCTAssertEqual(parts.last, "10:00", label)
         XCTAssertTrue((420...480).contains(seconds), label)
+    }
+
+    /// The pages in a window as narrow as beside another app on an iPad.
+    private func narrow(_ prefix: String, width: Int) throws {
+        try XCTSkipUnless(isPad, "only an iPad has narrow windows")
+        let pages = [("start", "start"), ("library", "bibliothek"), ("search-hits", "suche-treffer"), ("series", "serie"),
+                     ("film-loading", "film-loading"), ("person", "person"), ("settings", "einstellungen"),
+                     ("player", "player"), ("player-next", "player-naechste-folge")]
+        for (screen, name) in pages {
+            open(screen, width: width)
+            XCTAssertEqual(app.windows.firstMatch.frame.width, CGFloat(width), accuracy: 1, screen)
+            picture("\(prefix)-\(name)")
+            if screen == "start" || screen == "series" {
+                app.swipeUp()
+                waitUntilLoaded()
+                picture("\(prefix)-\(name)-unten")
+            }
+        }
+    }
+
+    func testNarrowThird() throws {
+        try narrow("schmal", width: 375)
+    }
+
+    func testNarrowHalf() throws {
+        try narrow("halb", width: 590)
     }
 
     /// The settings are opened by their button, over an episode with two subtitles.
