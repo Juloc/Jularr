@@ -63,6 +63,8 @@ internal sealed class TitleBody
     public IReadOnlyList<LibraryItemV1> SeriesTitles { get; private set; } = [];
     public IReadOnlyList<LibraryItemV1> OtherTitles { get; private set; } = [];
     public IReadOnlyList<(WorkAvailabilityV1 File, GameSaveEntryV1 Save)> GameSaves { get; private set; } = [];
+    /// <summary>What a game's own page knows of each platform that plays here: its file's name (the region stands in it) and the play time.</summary>
+    public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
     public ReadProfileResultV1? Profile { get; private set; }
     public TitleAniListState? AniListState { get; private set; }
 
@@ -153,6 +155,18 @@ internal sealed class TitleBody
             await Try(async () => SeriesTitles = [.. (await Of<ReadFranchiseWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new FranchiseWorksParametersV1(series), c.Ct)).Items]);
             Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
         }
+        // a game is here for a few platforms: one read of each, no more than eight
+        async Task ReadSaves()
+        {
+            var saves = new List<(WorkAvailabilityV1, GameSaveEntryV1)>(); var games = new Dictionary<long, GameV1>();
+            foreach (var file in Files.Where(x => x.IsEmulated).Take(8))
+                await Try(async () =>
+                {
+                    games[file.Id] = await Of<ReadGameV1>().ExecuteAsync<GameV1>(new GameParametersV1(file.Id), c.Ct);
+                    saves.AddRange((await Of<ReadGameSaveEntriesV1>().ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(file.Id), c.Ct)).Select(x => (file, x)));
+                });
+            (GameSaves, Games) = (saves, games);
+        }
         switch (Tab)
         {
             case Over or Chapters or Editions:
@@ -166,6 +180,7 @@ internal sealed class TitleBody
                 });
                 if (Tab == Over && Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
                 if (IsBook && Tab == Over) await ReadSeries();
+                if (Work.MediaTypeId == MediaType.Game) await ReadSaves();
                 break;
             case Series: await ReadSeries(); break;
             case More when Artist is { } artist:
@@ -174,9 +189,7 @@ internal sealed class TitleBody
                 break;
             case Saves:
                 await ReadFiles();
-                var saves = new List<(WorkAvailabilityV1, GameSaveEntryV1)>();
-                foreach (var file in Files.Where(x => x.IsEmulated)) await Try(async () => saves.AddRange((await Of<ReadGameSaveEntriesV1>().ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(file.Id), c.Ct)).Select(x => (file, x))));
-                GameSaves = saves;
+                await ReadSaves();
                 break;
             case AniList:
                 WorkAniListV1? entry = null;

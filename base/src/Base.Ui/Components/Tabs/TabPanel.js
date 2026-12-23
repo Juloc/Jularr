@@ -7,7 +7,7 @@ import { good, assetPlan } from './SoftNavPlan.js';
 const assets = (doc) => [...doc.querySelectorAll('link[rel="stylesheet"], script[type="module"][src]')].map((el) => el.getAttribute('href') ?? el.getAttribute('src'));
 let run = 0;
 
-async function show(panel, url) {
+async function show(panel, url, stay = false) {
   const mine = ++run, name = panel.dataset.swap;
   panel.setAttribute('aria-busy', 'true');
   try {
@@ -22,7 +22,8 @@ async function show(panel, url) {
     if (mine !== run || !panel.isConnected) return;        // another tab was pressed meanwhile
     const copy = document.importNode(fresh, true);
     for (const script of copy.querySelectorAll('script')) script.remove();
-    const pressed = panel.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    const had = panel.contains(document.activeElement) ? document.activeElement : null;
+    const pressed = had?.getAttribute('href'), id = had?.id;
     panel.replaceWith(copy);
     history.replaceState(history.state, '', url);
     for (const src of plan.scripts) {
@@ -31,9 +32,9 @@ async function show(panel, url) {
       script.src = src;
       document.head.append(script);
     }
-    if (pressed) [...copy.querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === pressed)?.focus({ preventScroll: true });
-    // a choice made far down (the seasons stay in view over a long list) begins at the top of the panel
-    if (copy.getBoundingClientRect().top < 0) copy.scrollIntoView({ block: 'start' });
+    if (had) ((id && copy.querySelector('#' + CSS.escape(id))) || [...copy.querySelectorAll('a[href]')].find((a) => a.getAttribute('href') === pressed))?.focus({ preventScroll: true });
+    // a choice made far down (the seasons stay in view over a long list) begins at the top of the panel; what opens in place (data-stay: a volume, an edition) stays where it is
+    if (!stay && copy.getBoundingClientRect().top < 0) copy.scrollIntoView({ block: 'start' });
   } catch {
     if (mine === run) location.assign(url);
   }
@@ -49,7 +50,7 @@ class BTabs extends HTMLElement {
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || url.pathname !== location.pathname) return;
     e.preventDefault();
-    if (url.href !== location.href) show(this.#panel, url.href);
+    if (url.href !== location.href) show(this.#panel, url.href, link.hasAttribute('data-stay'));
   };
 
   connectedCallback() {

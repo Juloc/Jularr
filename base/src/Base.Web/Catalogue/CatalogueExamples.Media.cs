@@ -207,6 +207,51 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    [Example("Media", "Title panels", "What stands under the head of a title, inside a TabPanel: PanelPart (a heading with a link or a switch at its right), PanelCols (a wide column and a narrower one, one under the other when there is no room), FactGroups (facts in groups with an icon: plates over the width, or one sheet beside other parts), MediaPeople (portraits, or large faces with the crew as lines; OneRow for a look at the first ones), TakeCard in a TakeGrid (an edition, a version, a platform: cover, facts, how far, ONE key), TakePicker (choose at the left, see at the right).", typeof(PanelPart), typeof(PanelCols), typeof(FactGroups), typeof(FactGroup), typeof(RatingValue), typeof(MediaPeople), typeof(PeopleGroup), typeof(TakeCard), typeof(TakeGrid), typeof(TakePicker), typeof(TakeChoice), typeof(PanelCard), typeof(PanelHead), typeof(PersonHead), typeof(NextEpisodes), typeof(LeadEpisode))]
+    private static IComponent TitlePanelsExample()
+    {
+        // show
+        var facts = new FactGroups(
+            new FactGroup(Ic.Calendar, "catalog.title", ("catalog.title", new Text("6 Apr 2024")), ("catalog.media.details", new Text("25 episodes"))),
+            new FactGroup(Ic.Star, "catalog.media.details", ("catalog.title", new RatingValue("7.9", "AniList")), ("catalog.media.details", new Text("Drama, Mystery"))));
+        var people = new MediaPeople(new PeopleGroup("catalog.title", Ic.Users, new MediaCredit("Ada Morland", "The captain"), new MediaCredit("Henk Vesterby", "The boy at the rail"), new MediaCredit("Mira Tolsund", "The cook")));
+        return new TabPanel(null,
+            new PanelPart("catalog.title", new TakeGrid(
+                new TakeCard("E-book") { Sub = new Text("English"), Lines = [(Ic.List, new Text("24 chapters"))], Availability = MediaAvailability.Have, Progress = 32, ProgressText = "32 % read", Current = true, Key = new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book } },
+                new TakeCard("Audiobook") { KindIcon = Ic.Headphones, Sub = new Text("English"), Lines = [(Ic.Clock, new Text("9 h 25 min"))], Availability = MediaAvailability.Have, Key = new LinkButton("/base/catalog", "catalog.media.play", ButtonKind.Neutral) { IconName = Ic.Headphones } })) { MoreHref = "/base/catalog" },
+            new PanelCols([people], [facts]));
+        // end
+    }
+
+    [Example("Media", "Volume shelf", "The volumes of a manga as covers or (List) as rows. A press opens a volume in place: its panel, with its keys and its chapters, stands right under its row of covers and a small point leads to its cover; a second press closes it. The choice lives in the address; the links carry data-stay, so a TabPanel with a name keeps the scroll place.", typeof(VolumeShelf), typeof(Volume))]
+    private static IComponent VolumeShelfExample()
+    {
+        // show
+        return new VolumeShelf(
+            new Volume("Volume 1", "/base/catalog") { State = EpisodeState.Seen, Note = "5 chapters" },
+            new Volume("Volume 2", "/base/catalog") { Open = true, Progress = 45, HereText = "45 % read", Panel =
+            [
+                new PanelHead("Volume 2 \u00b7 The Boy Without a Shadow", "12 Jun 2021", "Jon loses his shadow and gains a voice nobody else hears.", new LinkButton("/base/catalog", "catalog.media.play", true) { IconName = Ic.Book }) { Progress = ("45 % read", 45) },
+                new EpisodeGrid(new EpisodeCard("6", "Voices") { Number = "6", State = EpisodeState.Seen, PlayHref = "/base/catalog" }, new EpisodeCard("7", "The Bet") { Number = "7", HereText = "25 %", PlayHref = "/base/catalog" }) { Layout = EpisodeLayout.Rows },
+            ] },
+            new Volume("Volume 3", "/base/catalog") { State = EpisodeState.Missing, Note = "still to come" });
+        // end
+    }
+
+    [Example("Media", "Own entry", "What a person says of a title and how an account elsewhere agrees: SyncLine (in step, on its way, needs the person), SyncTable (two places line by line), OwnTiles with OwnTile, OwnValue and PressRow (a choice where a press counts at once), FormStepper (a number with its two keys), InviteCard (one invitation while something is not connected).", typeof(SyncLine), typeof(SyncTable), typeof(SyncRow), typeof(OwnTiles), typeof(OwnTile), typeof(OwnValue), typeof(PressRow), typeof(FormStepper), typeof(InviteCard))]
+    private static IComponent OwnEntryExample()
+    {
+        // show
+        return new El(Tag.Div,
+            new SyncLine(SyncMood.InStep, new Text("Both are at the same place"), new Text("2 hours ago")),
+            new OwnTiles(
+                new OwnTile(Ic.Check, "catalog.title", new OwnValue("14", "of 25", (14, 25)), new Form("/base/catalog", new FormStepper("n", "catalog.title", FormState.Empty, 0, 25, 14) { After = "of 25" })),
+                new OwnTile(Ic.Star, "catalog.media.details", new OwnValue("8", "of 10"), new Form("/base/catalog", new PressRow("score", "catalog.title", "8", [("7", "7"), ("8", "8"), ("9", "9")]) { Narrow = true }))),
+            new SyncTable("Here", "There", new SyncRow("catalog.title", "15 of 25", "14 of 25", false), new SyncRow("catalog.media.details", "Watching", "Watching", true)),
+            new InviteCard(Ic.Link, "catalog.title", "catalog.media.details", new LinkButton("/base/catalog", "catalog.media.play", true))).Class("stack");
+        // end
+    }
+
     [Example("Media", "Continue reading", "The way back to what a person was in the middle of, as a line of the kit's list row: the poster as the lead, the title, the unit (\"Volume 16\", \"S3 · F1\"), the kit's meter, the one link \"Continue\" and the kit's small menu. The row itself is no link, so the menu is a separate control.", typeof(ContinueReading))]
     private static IComponent ContinueReadingExample()
     {

@@ -33,7 +33,7 @@ internal static class TitleOverview
         if (first.SeenPost is not null) keys.Add(new Form(TitleMarkPage.Door(t.Work.Id), [.. TitleMarkPage.Fields(t.Href(), episode.Id, EpisodeWord.Seen).Select(f => new HiddenField(f.Name, f.Value)), new Button(EpisodeSeen.TextKey(EpisodeWord.Seen, undo: episode.IsCompleted), ButtonKind.Neutral) { Name = EpisodeSeen.Field, Value = episode.IsCompleted ? "false" : "true", IconName = episode.IsCompleted ? Ic.X : Ic.Check }]) { Layout = "", SwapParts = [TitleUnits.ListPart, TitleUnits.HeadPart] });
         var after = Enumerable.Range(from + 1, Math.Max(0, Math.Min(3, t.Known.Episodes.Count - from - 1))).Select(Card).ToArray();
         var lead = new LeadEpisode(first, [.. keys]) { OverKey = on.Ongoing ? "title.unit.next" : "title.start_here" };
-        IComponent now = after.Length == 0 ? lead : new PanelCols([lead], [new EpisodeGrid(after) { Layout = EpisodeLayout.List }]);
+        IComponent now = after.Length == 0 ? lead : new PanelCols([lead], [new NextEpisodes(after) { Side = true }]) { Broad = true };
         return [new PanelPart("title.now", now) { MoreHref = t.Href(TitleBody.Units), MoreKey = "title.now_all" }, .. below];
     }
 

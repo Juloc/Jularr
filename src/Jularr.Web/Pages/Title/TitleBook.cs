@@ -129,9 +129,9 @@ internal static class TitleBook
         return new PanelPart(listens ? "title.chapters_recording" : "title.tab.chapters", new PanelCard(listens ? TitleAudiobook.Rows(t, recording!) : Rows(t, chapters, text))) { Note = listens ? TitleAudiobook.Far(t, recording!) : Read(t, chapters), Side = side };
     }
 
-    /// <summary>The line about the series on an overview: the books beside each other, the one of this page marked by its place; the tab has them all.</summary>
-    private static PanelPart? SeriesRow(TitleBody t) => t.SeriesTitles.Count < 2 ? null : new PanelPart("title.tab.series",
-        new MediaRow([.. t.SeriesTitles.Select(x => TitleShelf.Card(x, t.Texts, t.Profile, t.Href()))]) { Size = TitleShelf.Size }) { Note = t.Work.FranchiseName is { } name && t.Work.FranchisePosition is { } at ? MediaCards.Fill(t.Texts, "title.series_place", name, at.ToString("0.##", Plain), t.SeriesTitles.Count) : t.Work.FranchiseName };
+    /// <summary>The books of the series in one row (its arrows need its own heading), with the way to the tab that has them all.</summary>
+    private static MediaRow? SeriesRow(TitleBody t) => t.SeriesTitles.Count < 2 ? null
+        : new MediaRow([.. t.SeriesTitles.Select(x => TitleShelf.Card(x, t.Texts, t.Profile, t.Href()))]) { Size = TitleShelf.Size, Title = t.Work.FranchiseName, AllHref = t.Href(TitleBody.Series) };
 
     public static IComponent[] Overview(TitleBody t) => t.Draft["buch"] switch { 'b' => WhereIAm(t), 'c' => Choose(t), _ => AllInOne(t) };
 

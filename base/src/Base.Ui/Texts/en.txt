@@ -897,3 +897,7 @@ window.close = Close, the draft stays
 window.more = More
 window.saved = Saved
 window.unsaved = Not saved
+media.sync.same = Already the same
+media.sync.differs = Still goes over
+media.stepper.less = One less
+media.stepper.more = One more

@@ -897,3 +897,7 @@ window.close = Schließen, der Entwurf bleibt
 window.more = Mehr
 window.saved = Gespeichert
 window.unsaved = Nicht gespeichert
+media.sync.same = Schon gleich
+media.sync.differs = Geht noch hinüber
+media.stepper.less = Einer weniger
+media.stepper.more = Einer mehr
