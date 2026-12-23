@@ -71,7 +71,9 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         ORDER BY
                             coalesce(otherParent."Number", 0) DESC,
                             otherUnit."Number" DESC,
+                            {{PreferredAssetOrder.Key("other")}}[1] DESC,
                             other."WorkVersionId" = asset."WorkVersionId" DESC,
+                            {{PreferredAssetOrder.Key("other")}} DESC,
                             other."Id"
                         LIMIT 1
                     ) AS "PreviousMediaAssetId",
