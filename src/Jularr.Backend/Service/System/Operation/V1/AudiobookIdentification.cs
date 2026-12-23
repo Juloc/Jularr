@@ -100,7 +100,7 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     reasons.Add(why!);
                     if (isNew && !search.IsOpen)
                     {
-                        await context.ExecuteBatchAsync((ctx, token) => MarkCheckedAsync(ctx, new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
+                        await context.ExecuteBatchAsync((ctx, token) => ctx.MarkTagsCheckedAsync(new AudiobookIdsData([.. files.Select(file => file.Id)]), token), ct);
                     }
 
                     continue;
@@ -257,23 +257,6 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 """;
             sql.Parameters.Add(data);
             return ctx.ReadSql.ReadListAsync<AudiobookScanFileData>(sql, ct);
-        }
-
-        private static Task<int> MarkCheckedAsync(LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
-        {
-            var sql = new SqlStatement();
-            sql.Statement =
-                """
-                UPDATE
-                    "StoredFiles"
-                SET
-                    "TagsCheckedAt" = now()
-                WHERE
-                    "Id" = ANY(@Ids)
-                    AND "TagsCheckedAt" IS NULL;
-                """;
-            sql.Parameters.Add(data);
-            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         private static Task<IReadOnlyList<WorkIdData>> ReadIdentifiedWorksAsync(LogicContext ctx, AudiobookIdentityData data, CancellationToken ct)
