@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-internal enum class PlayerPanel { AUDIO, SUBTITLES, STYLE, SHIFT, SYNC, TWO_POINT, SPEED, CHAPTERS }
+internal enum class PlayerPanel {
+    SETTINGS, QUALITY, SPEED, AUDIO, SUBTITLES, STYLE, SHIFT, SYNC, TWO_POINT, JUMP_BACK, JUMP_FORWARD, CHAPTERS
+}
 
 /** A brightness or volume swipe that is running; [level] is 0 to 1. */
 internal data class LevelSwipe(val volume: Boolean, val level: Float)

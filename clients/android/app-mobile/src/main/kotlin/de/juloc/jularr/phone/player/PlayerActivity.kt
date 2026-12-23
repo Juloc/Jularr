@@ -76,7 +76,10 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(controller) {
-                snapshotFlow { controller.state.playing to controller.state.videoRatio }.collect { (playing, ratio) ->
+                // The settings are read too: the small window's labels and its opening by itself follow them.
+                snapshotFlow {
+                    Triple(controller.state.playing, controller.state.videoRatio, PhoneSettings.jump to PhoneSettings.pipOnLeave)
+                }.collect { (playing, ratio, _) ->
                     pip.update(playing, ratio)
                     window.decorView.keepScreenOn = playing
                 }
@@ -138,9 +141,9 @@ class PlayerActivity : ComponentActivity() {
     private fun onPip(action: PipAction) {
         val controller = model.controller ?: return
         when (action) {
-            PipAction.BACK -> controller.seekBy(-PhoneSettings.skipMs)
+            PipAction.BACK -> controller.seekBy(-PhoneSettings.backMs)
             PipAction.PLAY_PAUSE -> controller.togglePlayback()
-            PipAction.FORWARD -> controller.seekBy(PhoneSettings.skipMs)
+            PipAction.FORWARD -> controller.seekBy(PhoneSettings.forwardMs)
         }
     }
 

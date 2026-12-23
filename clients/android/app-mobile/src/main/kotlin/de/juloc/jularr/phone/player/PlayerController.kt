@@ -21,6 +21,7 @@ import de.juloc.jularr.core.app.player.retryWhileStorageWaking
 import de.juloc.jularr.core.app.storage.JsonFiles
 import de.juloc.jularr.core.player.JularrMedia3Player
 import de.juloc.jularr.phone.session.CurrentAccount
+import de.juloc.jularr.phone.ui.PhoneSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,7 @@ internal class PlayerController(
     private var foreground = true
     private var released = false
     private val ticker = PlayerTicker(this, scope)
+    val hold = PlayerHold { player.player }
 
     init {
         running?.release()
@@ -90,12 +92,13 @@ internal class PlayerController(
         if (released) return
         assetScope?.cancel()
         close(completed)
+        hold.end()
         player.player.stop()
         player.player.clearMediaItems()
         stream.clear()
         resume = null
         convertedOnce = false
-        val next = PlayerState(assetId)
+        val next = PlayerState(assetId).also { it.quality = PhoneSettings.startQuality(appContext) }
         state = next
         val child = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext.job))
         assetScope = child
@@ -204,7 +207,6 @@ internal class PlayerController(
     }
 
     fun seekBy(deltaMs: Long) = seekTo(player.player.currentPosition + deltaMs)
-
     fun watchCredits() = ticker.watchCredits()
 
     /** Leaving the screen for the background pauses; coming back leaves it paused. */
@@ -246,7 +248,6 @@ internal class PlayerController(
     )
 
     fun tickProgress() = progress?.tick()
-
     fun onPlayingChanged(isPlaying: Boolean) {
         state.playing = isPlaying
         progress?.playingChanged(isPlaying)
@@ -274,7 +275,6 @@ internal class PlayerController(
     }
 
     fun onTracksChanged() = stream.selectSubtitle()
-
     fun onError(errorCode: Int, mimeType: String?) {
         val current = state
         val step = PlaybackFallback.decide(PlaybackFailure(errorCode, mimeType), alreadyRetried = convertedOnce)

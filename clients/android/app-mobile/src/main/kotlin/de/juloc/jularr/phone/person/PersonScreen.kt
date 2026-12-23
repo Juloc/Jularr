@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -73,7 +74,7 @@ internal fun PersonScreen(state: PersonState, role: PersonRole?, callbacks: Pers
                     ) {
                         Box(Modifier.size(116.dp).clip(CircleShape).background(Phone.colors.high), contentAlignment = Alignment.Center) {
                             Text(data?.name?.take(1)?.uppercase().orEmpty(), color = Phone.colors.muted, fontSize = 40.sp)
-                            data?.imageUrl?.let { Artwork(it, null, Modifier.size(116.dp)) }
+                            data?.imageUrl?.let { Artwork(it, null, Modifier.size(116.dp), fill = Color.Transparent) }
                         }
                         Text(
                             data?.name.orEmpty(), fontSize = 25.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,

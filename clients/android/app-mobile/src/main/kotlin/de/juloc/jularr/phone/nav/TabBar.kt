@@ -46,7 +46,7 @@ internal fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 Tab.HOME -> PhoneIcons.Home to R.string.mobile_tab_home
                 Tab.SEARCH -> PhoneIcons.Search to R.string.mobile_tab_search
                 Tab.LIBRARY -> PhoneIcons.Library to R.string.mobile_tab_library
-                Tab.WATCHLIST -> PhoneIcons.Watchlist to R.string.mobile_tab_watchlist
+                Tab.WATCHLIST -> PhoneIcons.Heart to R.string.mobile_tab_watchlist
             }
             val on = tab == selected
             val color = if (on) colors.text else colors.muted

@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -26,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
+import de.juloc.jularr.core.app.player.HoldSpeed
+import de.juloc.jularr.core.app.player.TimeText
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
@@ -36,9 +41,23 @@ private fun sideShape(side: Int) = GenericShape { size, _ ->
     addOval(Rect(left, -size.height * 0.1f, left + size.width * 2, size.height * 1.1f))
 }
 
-/** What a swipe or double tap just did. */
+/** What a swipe, a double tap or holding does. */
 @Composable
-internal fun BoxScope.GestureFeedback(screen: PlayerScreenState, compact: Boolean) {
+internal fun BoxScope.GestureFeedback(screen: PlayerScreenState, fast: Boolean, compact: Boolean) {
+    if (fast) {
+        Row(
+            Modifier.align(Alignment.TopCenter).padding(top = if (compact) 10.dp else 20.dp).height(34.dp)
+                .clip(CircleShape).background(PlayerShade.Button).padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChipIcon(PlayerIcons.Speed, Color.White)
+            Text(
+                TimeText.speed(HoldSpeed.FAST, playerLocale()),
+                color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Medium,
+            )
+        }
+    }
     screen.level?.let { swipe ->
         val label = phoneString(if (swipe.volume) R.string.mobile_player_volume else R.string.mobile_player_brightness)
         Box(

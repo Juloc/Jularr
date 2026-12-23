@@ -41,6 +41,7 @@ internal class DetailsCallbacks(
     val onSeason: (Int) -> Unit,
     val onLocale: (Long) -> Unit,
     val onPerson: (personId: Long, roleId: Int) -> Unit,
+    val onRetryPeople: () -> Unit,
     val onRelatedPlay: (DetailsRelated) -> Unit,
     val onRelatedDetails: (DetailsRelated) -> Unit,
     val onRelatedMenu: (DetailsRelated) -> Unit,
