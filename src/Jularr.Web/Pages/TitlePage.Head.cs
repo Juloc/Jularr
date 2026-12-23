@@ -40,7 +40,8 @@ public sealed partial class TitlePage
         if (_admin)
         {
             if (more.Count > 0) more.Add(MenuItem.Separator());
-            if (state is MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
+            // only what is looked for can be searched: the server refuses every other title
+            if (work.IsWanted && state is (MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing)) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
             more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
         }
 

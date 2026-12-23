@@ -94,7 +94,12 @@ public sealed class TitlePageTests
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.DoesNotContain("Folgen gesehen", fresh);
         Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
-        Assert.Contains("action=\"/works/501/search/9013\"", fresh);           // the missing episode, for an administrator
+        // a title that is not looked for has no search: the server would refuse it. One that is has it, for the title and for the missing episode alone
+        Assert.DoesNotContain("/works/501/search/", fresh);
+        await db.ExecAsync("INSERT INTO \"WantedItems\" (\"Id\", \"WorkId\") VALUES (811, 501)");
+        (_, fresh) = await DownloadsPageTests.GetAsync(app, "/title/501?tab=units", admin);
+        Assert.Contains("action=\"/works/501/search/0\"", fresh);
+        Assert.Contains("action=\"/works/501/search/9013\"", fresh);
         Assert.DoesNotContain("/works/501/search/9011", fresh);
 
         // a film: its length, no unit

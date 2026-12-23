@@ -204,7 +204,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                             anilist."WorkId" = work."Id"
                             AND anilist."Namespace" = 'anilist'
                             AND anilist."Value" ~ '^[0-9]{1,9}$'
-                    ) AS "AniListId"
+                    ) AS "AniListId",
+                    EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = work."Id") AS "IsWanted"
                 FROM
                     "ProfileWorks" AS visible
                     JOIN "Works" AS work ON work."Id" = visible."WorkId"

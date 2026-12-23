@@ -11,7 +11,7 @@ namespace Jularr.Web.Pages;
 /// <param name="Ongoing">The person is in the middle of the title: the next unit is named "Als Nächstes" also when it was not begun.</param>
 public sealed record TitleUnitContext(long WorkId, string Here, string? Picture, long? Next, bool Ongoing)
 {
-    /// <summary>The person may start a search for what is missing.</summary>
+    /// <summary>The person may start a search for what is missing: an administrator, for a title that is looked for at all.</summary>
     public bool Admin { get; init; }
 
     /// <summary>The person's own two languages, whose flags an episode shows as a card does.</summary>

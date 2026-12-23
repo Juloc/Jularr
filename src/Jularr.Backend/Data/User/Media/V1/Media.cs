@@ -174,8 +174,9 @@ namespace Jularr.Backend.Data.User.Media.V1
             string? plexUrl, string[] platforms, long? franchiseId, string? franchiseName, bool isRequestable, long? requestId, AcquisitionRequestStatusType? requestStatusTypeId,
             int? runtimeMinutes, string? genres, string? trailerKey, string? studio, MediaAvailabilityState availabilityStateId, int availableUnits, int monitoredUnits, ProgressStateType progressStateId,
             int progressPercent, decimal? rating, string? ratingSource, string? originalTitle, DateOnly? releasedOn, string? originalLanguage, decimal? franchisePosition = null, bool awaitsDetails = false, bool isTitleLocalized = false, bool hasGermanDub = false,
-            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null)
+            AlbumKind? albumKindId = null, AlbumSecondaryKind[]? albumSecondaryKindIds = null, int? aniListId = null, bool isWanted = false)
         {
+            IsWanted = isWanted;
             AniListId = aniListId;
             HasGermanDub = hasGermanDub;
             AlbumKindId = albumKindId;
@@ -343,6 +344,10 @@ namespace Jularr.Backend.Data.User.Media.V1
         // The title's id on AniList, for a link to its page there; the oldest entry of a title that has one per season.
         [DataField(typeof(WorkFields), nameof(WorkFields.AniListId))]
         public int? AniListId { get; }
+
+        // The title is on the list of what is looked for, so an administrator may start its search.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.IsMonitored))]
+        public bool IsWanted { get; }
     }
 
     // A person the provider names for a Work: who wrote or made it, the cast with their character, the crew with their job.
