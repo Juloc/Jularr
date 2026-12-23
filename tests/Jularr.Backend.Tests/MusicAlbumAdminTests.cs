@@ -153,7 +153,7 @@ namespace Jularr.Backend.Tests
             public bool Fails { get; set; }
 
             private static readonly string Media = $$"""
-                [{"position":1,"format":"CD","tracks":[{"title":"Two"},{"title":"Uno","recording":{"id":"{{Recording}}"}}]},
+                [{"position":1,"format":"CD","tracks":[{"title":"Two"},{"title":"Uno","recording":{"id":"{{Recording}}"} } ] },
                  {"position":2,"format":"CD","tracks":[{"title":"Five"},{"title":"Three"}]}]
                 """;
 
