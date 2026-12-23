@@ -63,6 +63,7 @@ namespace Jularr.Backend.Service.Core.Localization
             new("errors.import_book_language_mismatch", "The EPUB declares a language not permitted by the strict profile. Review it manually."),
             new("errors.import_assignment_failed", "The files could not be fully assigned to the library."),
             new("errors.storage_waking", "The storage device is waking up. Please try again shortly."),
+            new("errors.playback_file_missing", "The file is no longer in the library folder. Scan the library again."),
             new("errors.playback_conversion_unavailable", "This file cannot be played directly, and conversion is not available yet."),
             new("errors.playback_conversion_failed", "The media conversion failed. Please try again."),
             new("errors.playback_subtitle_unavailable", "This subtitle cannot be shown."),

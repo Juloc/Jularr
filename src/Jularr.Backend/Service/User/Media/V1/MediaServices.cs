@@ -11,6 +11,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
+using Jularr.Backend.Service.User.Playback.V1;
 using AdminMedia = Jularr.Backend.Service.Admin.Media.V1;
 
 namespace Jularr.Backend.Service.User.Media.V1
@@ -76,6 +77,13 @@ namespace Jularr.Backend.Service.User.Media.V1
     [ServiceEndpoint("GET", "/api/v1/works/{workId:long}")]
     public sealed class ReadWorkV1 : UserService<WorkParametersV1>
     {
+        private readonly SubtitlePreparations _preparations;
+
+        internal ReadWorkV1(SubtitlePreparations preparations)
+        {
+            _preparations = preparations;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkDetailsV1>()];
         protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.media.read");
@@ -236,7 +244,14 @@ namespace Jularr.Backend.Service.User.Media.V1
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.Parameters.Add(LanguageCodes.Aliases);
-            return await Context.ReadSql.ReadRequiredAsync<WorkDetailsV1>(sql, CancellationToken);
+            var work = await Context.ReadSql.ReadRequiredAsync<WorkDetailsV1>(sql, CancellationToken);
+            // Opening a title is the sign its video may be played next.
+            if (work.MediaTypeId is MediaType.Movie or MediaType.Series)
+            {
+                _preparations.Ask(new(SubtitlePreparationKind.Work, work.Id, Auth.ProfileId!.Value));
+            }
+
+            return work;
         }
     }
 

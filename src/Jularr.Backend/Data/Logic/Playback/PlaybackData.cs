@@ -102,8 +102,9 @@ namespace Jularr.Backend.Data.Logic.Playback
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
             string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long? durationMs, long? resumePositionMs, long? bitRate, PlaybackQuality playbackQuality,
-            int? audioOffsetMs, decimal? audioTempo)
+            int? audioOffsetMs, decimal? audioTempo, long libraryRootId)
         {
+            LibraryRootId = libraryRootId;
             AudioOffsetMs = audioOffsetMs;
             AudioTempo = audioTempo;
             BitRate = bitRate;
@@ -127,6 +128,9 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
         public string RootRelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
 
         [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
         public long StorageMountId { get; }

@@ -62,6 +62,12 @@ namespace Jularr.Backend.Data.Common
         public string Code { get; } = code;
     }
 
+    // What the request asks for is not there, told with its own code.
+    public sealed class ServiceMissingException(string code) : Exception("The requested resource is missing.")
+    {
+        public string Code { get; } = code;
+    }
+
     // A resource that existed is gone for good, such as a conversion that was stopped to make room.
     public sealed class ServiceGoneException(string code) : Exception("The requested resource is gone.")
     {

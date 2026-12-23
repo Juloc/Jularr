@@ -121,6 +121,37 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Start_DeletedFile_IsCalledMissingAndScannedOnce_AnUnreadableRootIsNot()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: true);
+            var sessions = "/api/v1/playback/assets/" + assetId + "/sessions";
+            const string Scans = "SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 1";
+            await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"CreatedAt\" = now() - interval '11 minutes'");
+            var before = (long)(await host.ScalarAsync(Scans))!;
+
+            File.Delete(Path.Combine(storage.Path, "1", "Movies", "Film (2001)", "Film.mp4"));
+            using var missing = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+            StringAssert.Contains(await missing.Content.ReadAsStringAsync(), "playback_file_missing");
+            using var again = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans), "One scan per root in ten minutes.");
+
+            // Without the library folder nothing says the file is gone: the storage may sleep, or be away for good.
+            Directory.Move(Path.Combine(storage.Path, "1", "Movies"), Path.Combine(storage.Path, "1", "Sleeping"));
+            using var waking = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            StringAssert.Contains(await waking.Content.ReadAsStringAsync(), "storage_waking");
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"WakeOnDemand\" = FALSE");
+            using var offline = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, offline.StatusCode);
+            StringAssert.Contains(await offline.Content.ReadAsStringAsync(), "storage_unavailable");
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackSessions\""));
+        }
+
+        [TestMethod]
         public async Task Stream_HangingStorage_HoldsNoDatabaseConnection()
         {
             if (!OperatingSystem.IsLinux())

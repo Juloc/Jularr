@@ -147,6 +147,8 @@ namespace Jularr.Backend.Service.User.Music.V1
                 WHERE
                     unit."WorkId" = @WorkId
                     AND unit."WorkUnitTypeId" = 5
+                    -- A song kept behind the edition (MusicEditionLogic.LeftOverNumber) only shows with a file.
+                    AND (unit."Number" <= 1000 OR EXISTS (SELECT 1 FROM "MediaAssetUnitCoverage" AS held WHERE held."WorkUnitId" = unit."Id"))
                 ORDER BY
                     "Place"
                 LIMIT 1000

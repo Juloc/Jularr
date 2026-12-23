@@ -9,6 +9,7 @@ using Jularr.Backend.Data.Enums.Operation;
 using Jularr.Backend.Service.Admin.Acquisition.V1;
 using Jularr.Backend.Service.Admin.Library.V1;
 using Jularr.Backend.Service.Admin.Media.V1;
+using Jularr.Backend.Service.Core;
 using Jularr.Frontend.Framework;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace Jularr.Frontend.Pages.Admin.Works
 {
     // The library as a list: filters, columns kept in this browser, in-row monitoring and search, and the mass editor.
+    [SentByItself("SearchProgress")]
     public sealed partial class WorksModel(ReadWorksV1 read, ReadWorkExclusionsV1 readExclusions, DeleteWorkExclusionV1 deleteExclusion, CreateWorkV1 create, SearchMetadataV1 search, ImportMetadataWorkV1 import,
         ReadLibraryOverviewV1 readLibraries, ReadAcquisitionProfilesV1 readProfiles, UpdateWorksMonitoringV1 updateMonitoring, UpdateWorksProfileV1 updateProfile, UpdateWorksLibraryV1 updateLibrary,
         QueueWorksSearchV1 queueSearch, ReadWorksSearchRunV1 readSearch, ReadWorksSearchResultsV1 readSearchResults, CancelWorksSearchV1 cancelSearch,
