@@ -111,7 +111,7 @@ class BEndless extends HTMLElement {
   get #axis() { return (PHONE.matches && this.dataset.phoneAxis || this.dataset.axis) === 'x'; }
 
   #fit() {
-    const top = Math.round(this.#view.getBoundingClientRect().top + scrollY);
+    const top = Math.round(this.#view.getBoundingClientRect().top + scrollY) + (matchMedia('(min-width: 900px)').matches ? 8 : 0);       // a little air under trays; below 900 px it goes on behind the bar of places
     if (top === this.#top) return;
     this.#top = top;
     this.style.setProperty('--endless-free', top + 'px');
