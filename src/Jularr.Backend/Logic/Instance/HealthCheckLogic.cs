@@ -21,7 +21,8 @@ namespace Jularr.Backend.Logic.Instance
             ["musicbrainz"] = "MusicBrainz",
             ["igdb"] = "IGDB",
             ["hardcover"] = "Hardcover",
-            ["acoustid"] = "AcoustID"
+            ["acoustid"] = "AcoustID",
+            ["fanarttv"] = "fanart.tv"
         };
 
         // An indexer's or news server's test is repeated only when its last one is older than this; a download client is asked every time.

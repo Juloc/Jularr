@@ -1,0 +1,68 @@
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Fields.Account;
+using Jularr.Backend.Data.Fields.Media;
+using Jularr.Backend.Data.Fields.Profile;
+
+namespace Jularr.Backend.Data.Logic.Media
+{
+    // One read of an author, as it is saved. Entries are JSON rows. IsTruncated: the oldest records were not read.
+    internal sealed class BookAuthorData(string gndId, string name, string? lifeDates, string entries, bool isTruncated) : BaseData
+    {
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.GndId))]
+        public string GndId { get; } = gndId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Name))]
+        public string Name { get; } = name;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.LifeDates))]
+        public string? LifeDates { get; } = lifeDates;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Entries))]
+        public string Entries { get; } = entries;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Switch))]
+        public bool IsTruncated { get; } = isTruncated;
+    }
+
+    internal sealed class BookAuthorKeyData(string gndId) : BaseData
+    {
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.GndId))]
+        public string GndId { get; } = gndId;
+    }
+
+    // One profile's follow of one author.
+    internal sealed class BookAuthorFollowData(long profileId, string gndId, long accountId, bool isOwnerSession = false, bool loadsAtOnce = false) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.GndId))]
+        public string GndId { get; } = gndId;
+
+        [DataField(typeof(AccountFields), nameof(AccountFields.Id))]
+        public long AccountId { get; } = accountId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Switch))]
+        public bool IsOwnerSession { get; } = isOwnerSession;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.Switch))]
+        public bool LoadsAtOnce { get; } = loadsAtOnce;
+    }
+
+    internal sealed class BookAuthorProposalKeyData(long profileId, long proposalId) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.ProposalId))]
+        public long ProposalId { get; } = proposalId;
+    }
+
+    internal sealed class BookAuthorProposalListData(long[] proposalIds) : BaseData
+    {
+        [DataField(typeof(BookAuthorFields), nameof(BookAuthorFields.ProposalIds))]
+        public long[] ProposalIds { get; } = proposalIds;
+    }
+
+    internal sealed record BookAuthorIdData(string GndId);
+}

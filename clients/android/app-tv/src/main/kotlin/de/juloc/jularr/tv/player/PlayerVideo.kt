@@ -39,6 +39,8 @@ internal fun PlayerVideo(
     subtitleFloor: Dp,
     subtitleEnd: Dp,
     onHeight: (Int) -> Unit,
+    /** The place (0 first, 1 second) of a subtitle that is drawn faintly. */
+    dimmed: Int? = null,
 ) {
     val context = LocalContext.current
     val surfaceView = remember { SurfaceView(context) }
@@ -77,10 +79,10 @@ internal fun PlayerVideo(
             else -> maxHeight * ratio to maxHeight
         }
         AndroidView(factory = { surfaceView }, modifier = Modifier.requiredSize(width, height))
-        Box(Modifier.requiredSize(width, height).onSizeChanged { area = it }) { SubtitlePictures(subtitles, subtitleEnd) }
+        Box(Modifier.requiredSize(width, height).onSizeChanged { area = it }) { SubtitlePictures(subtitles, subtitleEnd, dimmed) }
     }
 
-    SubtitleLines(subtitles, area, subtitleFloor, subtitleEnd)
+    SubtitleLines(subtitles, area, subtitleFloor, subtitleEnd, dimmed)
 }
 
 private fun sizeOf(size: VideoSize) = IntSize(size.width, size.height)

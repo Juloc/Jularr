@@ -53,7 +53,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
     private static string TitleOf(VpnSourceGroup group) => Groups.First(x => x.Group == group).Title;
 
     // The providers that have a display name in the texts; another provider shows its key.
-    private static readonly HashSet<string> ProviderNames = ["tmdb", "tvdb", "openlibrary", "anilist", "syosetu", "musicbrainz", "igdb", "hardcover", "acoustid"];
+    private static readonly HashSet<string> ProviderNames = ["tmdb", "tvdb", "openlibrary", "anilist", "syosetu", "musicbrainz", "igdb", "hardcover", "acoustid", "fanarttv"];
 
     private static string DisplayName(ref Html h, Source source) =>
         source.Group == VpnSourceGroup.Browser ? h.Plain("vpn.browser") : source.Group == VpnSourceGroup.Provider && ProviderNames.Contains(source.Name) ? h.Plain("vpn.provider." + source.Name) : source.Name;
