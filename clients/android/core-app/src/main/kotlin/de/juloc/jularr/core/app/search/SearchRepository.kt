@@ -23,10 +23,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val PAGE_SIZE = 42
 /** A type that answers later than this is left out of the popular page. */
 private const val PATIENCE_MS = 8_000L
+/** Types that answer within this time of each other are shown mixed. */
+private const val GATHER_MS = 300L
 private const val UNAUTHORIZED = 401
 
 data class SearchResults(
@@ -57,8 +62,8 @@ class SearchRepository(
     }
 
     /**
-     * Without a text, [onPart] is told the page so far after each type has answered; what it was told stays in place and
-     * later types follow behind.
+     * Without a text, [onPart] is told the page so far as the types answer; what it was told stays in place and later types
+     * follow behind.
      */
     suspend fun page(
         query: String,
@@ -99,22 +104,26 @@ class SearchRepository(
         genres: ScopeGenres,
         onPart: suspend (List<HomeCard>) -> Unit,
     ): SearchResults = coroutineScope {
-        // In the order of arrival, so a later type never moves what is already on screen.
-        val arrived = mutableListOf<HomeCard>()
-        val answers = scopesFor(filters, genres).map { scope ->
-            async {
-                val answer = within(patienceMs) { scopePage(scope, filters, page) }
-                val cards = answer.getOrDefault(emptyList())
-                if (cards.isNotEmpty()) {
-                    arrived += cards
-                    onPart(arrived.distinctBy { it.workId })
-                }
-                answer
+        val asked = scopesFor(filters, genres).map { scope ->
+            async { within(patienceMs) { scopePage(scope, filters, page) } }
+        }
+        // What arrives nearly together is mixed; a later type follows behind and never moves what is on screen.
+        var outside = emptyList<HomeCard>()
+        var waiting = asked
+        while (waiting.isNotEmpty()) {
+            select { waiting.forEach { answer -> answer.onJoin {} } }
+            withTimeoutOrNull(GATHER_MS) { waiting.joinAll() }
+            val (ready, late) = waiting.partition { it.isCompleted }
+            waiting = late
+            val cards = interleave(ready.map { it.await().getOrDefault(emptyList()) })
+            if (cards.isNotEmpty()) {
+                outside = (outside + cards).distinctBy { it.workId }
+                onPart(outside)
             }
-        }.awaitAll()
+        }
+        val answers = asked.awaitAll()
         val parts = answers.map { it.getOrDefault(emptyList()) }
         rethrowSignedOut(answers)
-        val outside = arrived.distinctBy { it.workId }
         // A server without a catalog outside, or one that does not answer, still has its own titles.
         if (outside.isEmpty() && page == 1 && filters.genre == null) {
             val own = inYear(libraryCards(null, filters.type), filters.year)

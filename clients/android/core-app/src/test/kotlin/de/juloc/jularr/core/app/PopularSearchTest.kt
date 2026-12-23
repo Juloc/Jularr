@@ -42,15 +42,15 @@ class PopularSearchTest {
     }
 
     @Test
-    fun whatHasArrivedShowsAndLaterTypesFollowBehind() {
-        val (parts, result) = search(mapOf("movies" to 200L, "series" to 1L, "anime" to 100L), patienceMs = 5_000)
-        assertEquals(listOf(listOf(2L), listOf(2L, 3L), listOf(2L, 3L, 1L)), parts)
+    fun whatArrivesTogetherIsMixedAndALaterTypeFollowsBehind() {
+        val (parts, result) = search(mapOf("movies" to 1_500L, "series" to 20L, "anime" to 1L), patienceMs = 5_000)
+        assertEquals(listOf(listOf(2L, 3L), listOf(2L, 3L, 1L)), parts)
         assertEquals(listOf(2L, 3L, 1L), result.cards.map { it.workId })
     }
 
     @Test
     fun aTypeThatTakesTooLongIsLeftOut() {
         val (_, result) = search(mapOf("movies" to 1L, "series" to 60_000L, "anime" to 1L), patienceMs = 500)
-        assertEquals(listOf(1L, 3L), result.cards.map { it.workId }.sorted())
+        assertEquals(listOf(1L, 3L), result.cards.map { it.workId })
     }
 }
