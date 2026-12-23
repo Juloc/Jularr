@@ -145,6 +145,8 @@ enum DTO {
     }
 
     struct Version: Decodable {
+        /// The file, as playback names it.
+        let id: Int64?
         let mediaAssetTypeId: Int
         let fileCount: Int64
         let isAvailable: Bool
@@ -183,6 +185,21 @@ enum DTO {
     struct Preferences: Decodable {
         let audioLanguage: String?
         let profileLanguage: String?
+    }
+
+    struct Suggestion: Decodable {
+        let scopeSlug: String
+        let title: String
+        let releaseYear: Int?
+        let posterUrl: String?
+        let workId: Int64
+        let mediaStateTypeId: Int?
+        let rating: Double?
+    }
+
+    struct FilterOptions: Decodable {
+        let genres: [String]
+        let audioLanguages: [String]
     }
 
     struct Success: Decodable { let success: Bool }

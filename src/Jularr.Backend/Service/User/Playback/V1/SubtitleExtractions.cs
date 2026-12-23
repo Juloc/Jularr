@@ -32,13 +32,16 @@ namespace Jularr.Backend.Service.User.Playback.V1
 
         private readonly ConcurrentDictionary<string, bool> _broken = new(StringComparer.Ordinal);
 
+        // Whether a player's window or a whole-file conversion is under way or waiting.
+        public bool IsConverting => _running.Keys.Any(x => !x.StartsWith("fonts:", StringComparison.Ordinal));
+
         public string Cached(string name) => Path.Combine(options.Value.TranscodeCachePath, "subtitles", name);
 
         // Taking the fonts of one file out: a job of the server like the conversions, one per file.
         public Task FontsAsync(string fileKey, Func<CancellationToken, Task> work) => Share("fonts:" + fileKey, _fonts, work);
 
         // Every track of the file in one read of it. A file that failed as a whole is not read this way again: each track is then asked for alone.
-        public Task ExtractAsync(StorageFiles files, string path, SubtitleMedia media) =>
+        public Task ExtractAsync(StorageFiles files, string path, SubtitleMedia media, bool yields = false) =>
             _broken.ContainsKey(media.FileKey) ? Task.CompletedTask : Share("all:" + media.FileKey, _conversions, async stop =>
             {
                 var missing = media.Outputs.Where(x => !File.Exists(x.Path)).ToList();
@@ -51,7 +54,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 try
                 {
                     using var input = storage.Input(files, path);
-                    if (!await transcoder.ExtractSubtitlesAsync(input.Location, pending, stop))
+                    if (!await transcoder.ExtractSubtitlesAsync(input.Location, pending, stop, yields))
                     {
                         _broken[media.FileKey] = true;
                         return;
