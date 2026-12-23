@@ -171,12 +171,12 @@
   .rb-week.rb-rows .media-item-side { min-height: 0; }
   .rb-week.rb-rows .media-state { height: 22px; font-size: 12px; }
 
-  /* a: a sheet for each day, wide enough to read, the week running sideways */
+  /* a: a sheet for each day, wide enough to read, the week running sideways; the day cut at the edge says that more follows */
   .rb-week.rb-a.rb-rows .rb-stretch { --days: 2; }
   .rb-week.rb-a.rb-rows .rb-cells { display: flex; flex-direction: column; gap: 7px; }
-  @container rb (min-width: 860px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 3; } }
-  @container rb (min-width: 1160px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 4; } }
-  @container rb (min-width: 1480px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 5; } }
+  @container rb (min-width: 860px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 2.7; } }
+  @container rb (min-width: 1160px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 3.7; } }
+  @container rb (min-width: 1480px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 4.7; } }
   @container rb (min-width: 1960px) { .rb-week.rb-a.rb-rows .rb-stretch { --days: 7; } .rb-week.rb-a.rb-rows .media-item { --item-cover: 74px; --key: 38px; gap: 2px 13px; } .rb-week.rb-a.rb-rows .media-item-title { font-size: 15px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
 
   /* b: the whole week on one screen in two lines, Monday to Thursday above, the longer weekend below */
@@ -270,14 +270,6 @@
   .rb-a .rl-tile-words { padding: var(--s4) 0 var(--s4) var(--s5); gap: var(--s2); }
   .rb-a .rl-tile-time { font-size: 36px; }
   .rb-a .rl-tile-title { font-size: 26px; -webkit-line-clamp: 3; }
-  /* two or three on a day: the banner takes what the cards leave, so the line is full */
-  @container rb (min-width: 1200px) {
-    .rb-a.rb-tiles .rb-one .rb-cell.wide { grid-column: span 4; }
-    .rb-a.rb-tiles .rb-one .rb-cell.wide:nth-last-child(2) { grid-column: 1 / -2; }
-    .rb-a.rb-tiles .rb-one .rb-cell.wide:nth-last-child(3) { grid-column: 1 / -3; }
-    .rb-a.rb-tiles .rb-one .rb-cell.wide:only-child { grid-column: 1 / -1; }
-  }
-  @container rb (min-width: 1700px) { .rb-a.rb-tiles .rb-one .rb-cell.wide:nth-last-child(-n + 3) { grid-column: span 6; } }     /* a very wide window: a banner over all of it would only be a stretched picture */
   @container rb (min-width: 1960px) { .rb.rb-tiles .rb-one:not(:has(.rb-hours)) > .rb-cells { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); } }
   .rb-c.rb-tiles .rb-one > .rb-cells { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
   /* b: a tray for each time */
