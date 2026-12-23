@@ -56,13 +56,13 @@ public sealed class Endless(string id, string labelKey, params IComponent[] item
     /// <summary>The address of the part with the stretch after; null at the end.</summary>
     public string? After { get; init; }
 
-    /// <summary>A part that stands still at the start of a sideways view (the hours of a <see cref="ReleaseWeek"/>).</summary>
+    /// <summary>A part that stands still at the start of a sideways view (the hours of a time axis).</summary>
     public IComponent? Rail { get; init; }
 
     /// <summary>For a phone, where a sideways view shows one day at a time: the days of the stretch as a strip to swipe and press (a <see cref="WeekStrip"/> whose addresses are the days' <c>#id</c>).</summary>
     public IComponent? Strip { get; init; }
 
-    /// <summary>A part that stands before the view, outside its scrolling (the check box <see cref="ReleaseWeek.OpenAll"/>: a control that gets the focus inside the view would make the browser scroll it).</summary>
+    /// <summary>A part that stands before the view, outside its scrolling (a check box, say: a control that gets the focus inside the view would make the browser scroll it).</summary>
     public IComponent? Lead { get; init; }
 
     public string? Class { get; init; }

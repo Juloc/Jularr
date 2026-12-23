@@ -33,15 +33,22 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
     /// <summary>A phone shows the date first and Today as a round key of its icon; back and forward are left out, because the view under the bar is swiped (an <see cref="Endless"/>). For a bar that also has <see cref="Forms"/>, which needs their room.</summary>
     public bool PhoneSwipes { get; init; }
 
+    /// <summary>
+    /// The views stand as one track of words at every width, without the menu, and every key is a raised one. On a phone (below 700 px) the first line is back, date, forward, then Today and what <see cref="Trailing"/> is (a <see cref="CalendarToggle"/>) as round keys
+    /// with their icons, and the views stand on a line of their own below. Needs <see cref="Segments"/>.
+    /// </summary>
+    public bool Keys { get; init; }
+
     private static readonly Attr DataFor = Attr.Data("for");
 
     public void Write(ref Html h)
     {
-        h.Use("c/Menu.js"); h.Use("c/CalendarKeys.css");
-        h.Open(Tag.Div); h.Class("calbar"u8); if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
+        if (!Keys) h.Use("c/Menu.js");
+        h.Use("c/CalendarKeys.css");
+        h.Open(Tag.Div); h.Class("calbar"u8); if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (Keys) h.Class("keys"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
 
         h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref);
-        if (PhoneSwipes) { h.AttrT(Attr.Title, "calbar.today"); Icon.Write(ref h, Ic.Calendar); h.Open(Tag.Span); h.T("calbar.today"); h.Close(Tag.Span); } else h.T("calbar.today");
+        if (PhoneSwipes || Keys) { h.AttrT(Attr.Title, "calbar.today"); Icon.Write(ref h, Ic.Calendar); h.Open(Tag.Span); h.T("calbar.today"); h.Close(Tag.Span); } else h.T("calbar.today");
         h.Close(Tag.A);
         h.Open(Tag.Span); h.Class("calbar-step"u8);
         Arrow(ref h, previousHref, "calbar.previous", Ic.Left);
@@ -58,15 +65,18 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
         h.Open(Tag.Span); h.Class("calbar-end"u8);
         if (Trailing is { } trailing) { h.Open(Tag.Span); h.Class("calbar-extra"u8); trailing.Write(ref h); h.Close(Tag.Span); }
         if (Segments.Length > 0) { h.Open(Tag.Span); h.Class("calbar-segs"u8); new Capsule("calbar.view", Segments).Write(ref h); h.Close(Tag.Span); }
-        h.Open(Tag.BMenu);
-        Menu.Begin(ref h, alignStart: false);
-        h.Open(Tag.Summary); h.Class("btn"u8); h.Class("sm"u8); h.AttrT(Attr.Title, "calbar.view");
-        h.T(viewKey);
-        Icon.WriteSmall(ref h, Ic.Down);
-        h.Close(Tag.Summary);
-        Menu.Items(ref h, views);
-        h.Close(Tag.Details);
-        h.Close(Tag.BMenu);
+        if (!Keys)
+        {
+            h.Open(Tag.BMenu);
+            Menu.Begin(ref h, alignStart: false);
+            h.Open(Tag.Summary); h.Class("btn"u8); h.Class("sm"u8); h.AttrT(Attr.Title, "calbar.view");
+            h.T(viewKey);
+            Icon.WriteSmall(ref h, Ic.Down);
+            h.Close(Tag.Summary);
+            Menu.Items(ref h, views);
+            h.Close(Tag.Details);
+            h.Close(Tag.BMenu);
+        }
         if (Forms.Length > 0) new Capsule("calbar.form", Forms) { IconsOnly = true }.Write(ref h);
         h.Close(Tag.Span);
 

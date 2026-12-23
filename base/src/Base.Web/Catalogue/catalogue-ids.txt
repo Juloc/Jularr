@@ -244,10 +244,6 @@ values-box-and-quiet-line
 video
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
-week-of-releases
-week-of-releases--plates
-week-of-releases--programme
-week-of-releases--shelf
 week-square-year-grid
 weekday-chips
 which-medium-a-page-shows--on-a-phone
@@ -258,3 +254,7 @@ workspace--first-state
 # removed: chart - now "Chart area stacked" in the group Charts
 # removed: chart-horizontal-bars - now "Chart bars horizontal" in the group Charts
 # removed: settings-layout - the second column is gone (decision 859)
+# removed: week-of-releases - the drafts gave way to the release calendar (Releases, a week)
+# removed: week-of-releases--plates - the drafts gave way to the release calendar (Releases, a week)
+# removed: week-of-releases--programme - the drafts gave way to the release calendar (Releases, a week)
+# removed: week-of-releases--shelf - the drafts gave way to the release calendar (Releases, a week)

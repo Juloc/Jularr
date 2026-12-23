@@ -372,7 +372,7 @@ b-viewsize { display: contents; }
 .media-view-size > .media-view-large { width: 1.5rem; height: 1.5rem; }
 
 /* the size of the cards and rows (MediaRow.Size, MediaItemList.Size): ONE number from 0 to 100. The server writes it as two classes (pt-5 po-7: 57), the slider of the view panel sets --media-size on the page and wins over it, live. From it come the width of a card (in place
-   of the row's own columns), the cover and the text of a list row. A sideways row has exactly that width; a grid ends at the right edge: the width is the least one, the cards of a line share the rest. A phone has its own range, from four covers beside each other to one */
+   of the row's own columns), the cover and the text of a list row. A sideways row and a grid have exactly that width: a wider window shows more covers, never larger ones, and only the gaps take what is left, so a line ends at the right edge. A phone, whose width does not change, shares the rest among the cards and has its own range, from four covers beside each other to one */
 .sized { --size: var(--media-size, calc(var(--pt, 4) * 10 + var(--po, 0))); }
 .media-row.sized .media-list { --card-w: calc(var(--media-w) * (0.6 + var(--size) * 0.015)); }
 @container (max-width: 599px) {
@@ -390,6 +390,10 @@ b-viewsize { display: contents; }
 .media-row.sized .media-list:has(.ranked) > li { flex-basis: var(--pair); }
 .media-row.sized .media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
 .media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, minmax(min(var(--pair), 100%), 1fr)); }
+@container (min-width: 600px) {
+  .media-row.sized .media-wrap > .media-list { grid-template-columns: repeat(auto-fill, min(var(--card-w), 100%)); justify-content: space-between; }
+  .media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, min(var(--pair), 100%)); }
+}
 
 /* a phone (the bar's own width under 600 px, as in the draft): the rows of the bar close together */
 @container (max-width: 599px) {
