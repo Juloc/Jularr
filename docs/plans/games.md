@@ -26,7 +26,7 @@ The state below was read from the code, not from running it.
 5. **Repaired (A1).** A game download that needs a person is settled by hand, and a PC game made of installer files (`setup.exe` with `.bin`, `.iso`) or a loose Mega Drive `.md` is placed by itself. What the main file may be depends on the wanted platform, so a `README.md` or a tool's `.exe` never becomes a game elsewhere. A library scan keeps the file a game holds, and a rename leaves installers alone. By hand a game is only its own waiting download; the chosen files and what lies in their common folder are one release.
 6. **Repaired (A2).** Sets of files fell apart: of two discs only the larger became the game; of `.cue` and `.bin` only the `.cue` was known, and deleting it left the rest on the disk.
 7. **Repaired (A3).** Games named by their file stayed bare: no cover, year or description, no request, because nobody looked them up at IGDB afterwards.
-8. **One platform blocks the others.** Whoever has the SNES version cannot request the one for the Switch.
+8. **Repaired (A4).** One platform blocked the others: whoever had the SNES version could not request the one for the Switch. A platform is open for a person while no file of it is here and the person has no running request for it.
 9. **Upgrades pile up.** A better file never replaces the old one, and the saves stay with the old file.
 
 ## Model
@@ -53,7 +53,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | A1 | Done: import by hand for games, with platform; `.exe` installers and Mega Drive files are placed (trap 5). The import page still chooses every file of a game and imports them one by one; it should choose only the proposed main file (A4 or W4) | no |
 | A2 | Built: file sets: discs, `.cue` with `.bin`, `.m3u` (trap 6, see "File sets") | no |
 | A3 | Built: games named by their file are looked up at IGDB (trap 7, see "Lookup of file-named games"); the page for the proposals waits for the owner | no |
-| A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
+| A4 | Request another platform: built (trap 8). An upgrade replaces the old file of the same platform and keeps the saves (trap 9): waits for the owner | button on an existing page |
 | B5 | Built: finished (no button on a page yet), play sessions and the games played last (see "Play sessions"). Statistics per period wait for the statistics page of the redesign | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
