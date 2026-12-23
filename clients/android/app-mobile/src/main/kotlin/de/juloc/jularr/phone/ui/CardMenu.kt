@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.phone.session.MenuTitle
 
-/** The menu of a held card: play or continue, details, watchlist and, in the continue row, remove. */
+/** The menu of a held card: play or continue, load, details, watchlist and, in the continue row, remove. */
 @Composable
 internal fun CardMenuSheet(
     title: MenuTitle,
@@ -34,6 +34,8 @@ internal fun CardMenuSheet(
     onPlay: () -> Unit,
     onDetails: () -> Unit,
     onRemember: () -> Unit,
+    /** Set when the title can be asked for. */
+    onLoad: (() -> Unit)? = null,
 ) {
     BottomSheet(onDismiss) {
         Row(
@@ -58,6 +60,7 @@ internal fun CardMenuSheet(
             val label = if (title.assetId != null) R.string.mobile_resume else R.string.mobile_play
             SheetLine(PhoneIcons.Play, phoneString(label), act(onPlay))
         }
+        onLoad?.let { SheetLine(PhoneIcons.Download, phoneString(R.string.mobile_details_load), act(it)) }
         SheetLine(PhoneIcons.Info, phoneString(R.string.mobile_details), act(onDetails))
         if (canRemember && remembered != null) {
             val label = if (remembered) R.string.mobile_remembered else R.string.mobile_remember

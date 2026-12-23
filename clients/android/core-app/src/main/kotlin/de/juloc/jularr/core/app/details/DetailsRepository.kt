@@ -60,6 +60,16 @@ class DetailsRepository(
         (listOfNotNull(head, wanted.await()) + files).fold(DetailsState(canPlay = rights().canPlay)) { s, p -> s.with(p) }
     }
 
+    /** Only what asking for a title needs, for a card's menu: the rules are the same as on its page. */
+    suspend fun toRequest(workId: Long): DetailsState = coroutineScope {
+        if (!rights().canRequest) return@coroutineScope DetailsState()
+        val wanted = async { wantedLanguages() }
+        val offered = async { locales() }
+        val opened = ask { api.openWork(workId) }
+        val head = if (opened is Answer.Ok && !opened.value) head(workId) else null
+        listOfNotNull(head, wanted.await(), offered.await()).fold(DetailsState(canRequest = true)) { s, p -> s.with(p) }
+    }
+
     /** What changes while the viewer was elsewhere: where they stopped, and the files. */
     suspend fun refreshFiles(workId: Long, kind: DetailsKind): List<DetailsPart> =
         listOfNotNull(resume(workId), files(workId, kind))
