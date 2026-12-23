@@ -18,6 +18,9 @@ const PHONE = matchMedia('(max-width: 599px)');
 const DAYS = '.rb-day';       // where a wheel rests
 const TYPING = 'input, textarea, select, [contenteditable], dialog, .menu, [role=listbox]';
 
+// to a place, not by a way: a scrollBy has a direction, and a view that snaps then goes on to the next day when it stands half a pixel past this one
+const shift = (view, x, y) => view.scrollTo({ left: view.scrollLeft + x, top: view.scrollTop + y, behavior: 'instant' });
+
 class BEndless extends HTMLElement {
   #view = null;
   #items = null;
@@ -337,8 +340,8 @@ class BEndless extends HTMLElement {
     const was = mark.getBoundingClientRect(), strip = this.#strips && this.#day ? this.#stripOf([this.#day]) : null, stripWas = strip?.getBoundingClientRect().left;
     for (const side of ['before', 'after']) for (const key of far[side]) if (!this.#putAway(key, side)) break;
     const now = mark.getBoundingClientRect();
-    if (Math.abs(now.left - was.left) > 0.5 || Math.abs(now.top - was.top) > 0.5) this.#view.scrollBy({ left: now.left - was.left, top: now.top - was.top, behavior: 'instant' });
-    if (strip) { const by = strip.getBoundingClientRect().left - stripWas; if (Math.abs(by) > 0.5) this.#strips.scrollBy({ left: by, behavior: 'instant' }); }
+    if (Math.abs(now.left - was.left) > 0.5 || Math.abs(now.top - was.top) > 0.5) shift(this.#view, now.left - was.left, now.top - was.top);
+    if (strip) { const by = strip.getBoundingClientRect().left - stripWas; if (Math.abs(by) > 0.5) shift(this.#strips, by, 0); }
   }
 
   #stripOf(nodes) { return [...this.#strips?.children ?? []].find((s) => nodes.some((n) => n.id && s.querySelector(`a[href$="#${CSS.escape(n.id)}"]`))) ?? null; }
@@ -376,7 +379,7 @@ class BEndless extends HTMLElement {
     const was = place();
     anchor.before(...nodes);
     const by = place() - was;
-    if (Math.abs(by) > 0.5) view.scrollBy({ [this.#x || view === this.#strips ? 'left' : 'top']: by, behavior: 'instant' });
+    if (Math.abs(by) > 0.5) shift(view, this.#x || view === this.#strips ? by : 0, this.#x || view === this.#strips ? 0 : by);
     if (view === this.#view && this.#to !== null) this.#to += by;
   }
 
