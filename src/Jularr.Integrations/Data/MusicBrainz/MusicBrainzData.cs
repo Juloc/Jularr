@@ -86,5 +86,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
 
         public MusicBrainzAlbum Album { get; }
         public IReadOnlyList<MusicBrainzTrack> Tracks { get; }
+
+        // The edition the tracks are from, and the release group MusicBrainz says it belongs to.
+        public string? ReleaseId { get; init; }
+        public string? ReleaseGroupId { get; init; }
     }
 }

@@ -129,7 +129,7 @@ namespace Jularr.Integrations.Logic.MusicBrainz
 
         private static string Valid(string id) => Mbid().IsMatch(id) ? id : throw new MusicBrainzException(MusicBrainzFailure.NotFound, "Invalid MusicBrainz id.");
 
-        public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct)
+        public async Task<MusicBrainzAlbumDetails> ReadAsync(string releaseGroupId, CancellationToken ct, string? releaseId = null)
         {
             if (!Mbid().IsMatch(releaseGroupId))
             {
@@ -139,10 +139,11 @@ namespace Jularr.Integrations.Logic.MusicBrainz
             using var group = await GetAsync("release-group/" + releaseGroupId + "?fmt=json&inc=artist-credits+genres", ct);
             var album = ReadAlbum(group.RootElement) ?? throw new MusicBrainzException(MusicBrainzFailure.InvalidResponse, "MusicBrainz returned an album without a title.");
 
-            // The earliest official edition names the tracks; equal dates fall back to the id.
-            string? editionId;
-            using (var releases = await GetAsync("release?fmt=json&limit=100&status=official&release-group=" + releaseGroupId, ct))
+            // The edition asked for names the tracks, else the earliest official one; equal dates fall back to the id.
+            var editionId = releaseId is null ? null : Valid(releaseId);
+            if (editionId is null)
             {
+                using var releases = await GetAsync("release?fmt=json&limit=100&status=official&release-group=" + releaseGroupId, ct);
                 editionId = releases.RootElement.TryGetProperty("releases", out var list) && list.ValueKind == JsonValueKind.Array
                     ? list.EnumerateArray().Where(release => Text(release, "id") is { } id && Mbid().IsMatch(id))
                         .OrderBy(release => Text(release, "date") ?? "9999", StringComparer.Ordinal).ThenBy(release => Text(release, "id"), StringComparer.Ordinal)
@@ -156,7 +157,7 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                 return new MusicBrainzAlbumDetails(album, tracks);
             }
 
-            using var edition = await GetAsync("release/" + editionId + "?fmt=json&inc=recordings+media+artist-credits", ct);
+            using var edition = await GetAsync("release/" + editionId + "?fmt=json&inc=recordings+media+artist-credits+release-groups", ct);
             if (edition.RootElement.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Array)
             {
                 var disc = 0;
@@ -183,7 +184,11 @@ namespace Jularr.Integrations.Logic.MusicBrainz
                 }
             }
 
-            return new MusicBrainzAlbumDetails(album, tracks);
+            return new MusicBrainzAlbumDetails(album, tracks)
+            {
+                ReleaseId = editionId,
+                ReleaseGroupId = edition.RootElement.TryGetProperty("release-group", out var owner) ? Text(owner, "id") : null
+            };
         }
 
         private static MusicBrainzAlbum? ReadAlbum(JsonElement group)

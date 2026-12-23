@@ -57,6 +57,8 @@ B2: a length within three seconds only decides between songs of the same name; t
 
 B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist is not built (open).
 
+A1, so far (no page yet): an album keeps the edition (MusicBrainz release) its tracklist is from (`MusicAlbums.ReleaseId`); a refresh reads that edition again. A song with a file, like, playlist entry, queue place or play is never removed by a refresh.
+
 B4, as built (all under `/api/v1/music`, the profile's own data):
 
 - `GET /queue`: version, current item, place, shuffle, repeat (1 none, 2 all, 3 one) and the songs in play order. A song whose file is gone stays, without `mediaAssetId`.

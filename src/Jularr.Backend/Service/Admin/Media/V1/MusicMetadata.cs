@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.MusicBrainz;
@@ -55,11 +57,11 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             }
         }
 
-        public async Task<MusicBrainzAlbumDetails> ReadAsync(string id, CancellationToken ct)
+        public async Task<MusicBrainzAlbumDetails> ReadAsync(string id, CancellationToken ct, string? releaseId = null)
         {
             try
             {
-                return await musicBrainz.ReadAsync(id, ct);
+                return await musicBrainz.ReadAsync(id, ct, releaseId);
             }
             catch (MusicBrainzException exception)
             {
@@ -69,9 +71,19 @@ namespace Jularr.Backend.Service.Admin.Media.V1
 
         public async Task<long> ImportAsync(LogicContext context, string id, CancellationToken ct)
         {
-            // Read before the short write batch.
-            var details = await ReadAsync(id, ct);
+            // Read before the short write batch; an album keeps following its edition.
+            var chosen = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicReleaseAsync(new MusicAlbumLookupData([id]), token), ct);
+            var details = await ReadAsync(id, ct, chosen?.ReleaseId);
+            var saved = await context.ExecuteBatchAsync((ctx, token) => SaveAsync(ctx, details, token), ct);
 
+            // The cover is kept locally.
+            await covers.StoreAsync(context, saved, ct);
+            return saved;
+        }
+
+        // The album with its songs, people and facts as the edition read names them.
+        public static async Task<long> SaveAsync(LogicContext ctx, MusicBrainzAlbumDetails details, CancellationToken ct)
+        {
             var album = details.Album;
             var facts = new[]
             {
@@ -86,16 +98,9 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             // The album's artists, and a track's own where they differ.
             var people = WorkPeopleLogic.Rows(album.People)
                 .Concat(details.Tracks.SelectMany(track => WorkPeopleLogic.Rows(track.People, WorkUnitType.Track, null, track.Number))).ToArray();
-            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
-            {
-                var workId = await ctx.SaveWorkMetadataAsync(data, token);
-                await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(workId, Namespace, people), token);
-                await ctx.SaveMusicAlbumAsync(new MusicAlbumFactsData(workId, Kind(album.PrimaryType), album.SecondaryTypes?.Select(SecondaryKind).Distinct().ToArray()), token);
-                return workId;
-            }, ct);
-
-            // The cover is kept locally.
-            await covers.StoreAsync(context, saved, ct);
+            var saved = await ctx.SaveWorkMetadataAsync(data, ct);
+            await ctx.SaveWorkPeopleAsync(WorkPeopleLogic.Data(saved, Namespace, people), ct);
+            await ctx.SaveMusicAlbumAsync(new MusicAlbumFactsData(saved, Kind(album.PrimaryType), album.SecondaryTypes?.Select(SecondaryKind).Distinct().ToArray(), details.ReleaseId), ct);
             return saved;
         }
 
