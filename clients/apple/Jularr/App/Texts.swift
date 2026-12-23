@@ -1,0 +1,146 @@
+import Foundation
+import Synchronization
+
+/// The app's words. Where the server has one of the TV app's `tv.` keys that says the same, it wins;
+/// German and English are built in for the rest and for the time before the server answered.
+enum Texts {
+    private static let server = Mutex<[String: String]>([:])
+
+    static func use(_ texts: [String: String]) {
+        server.withLock { $0 = texts }
+    }
+
+    static var german: Bool { Locale.preferredLanguages.first?.hasPrefix("de") ?? false }
+    static var locale: Locale { Locale(identifier: german ? "de_DE" : "en_US") }
+
+    /// `{0}`, `{1}` are replaced by the arguments.
+    static func text(_ de: String, _ en: String, key: String? = nil, _ arguments: String...) -> String {
+        var result = key.flatMap { key in server.withLock { $0[key] } } ?? (german ? de : en)
+        for (index, argument) in arguments.enumerated() {
+            result = result.replacingOccurrences(of: "{\(index)}", with: argument)
+        }
+        return result
+    }
+
+    static var start: String { text("Start", "Home") }
+    static var library: String { text("Bibliothek", "Library") }
+    static var watchlist: String { text("Merkliste", "Watchlist") }
+    static var search: String { text("Suche", "Search") }
+    static var all: String { text("Alle", "All", key: "tv.home_filter_all") }
+    static var movies: String { text("Filme", "Movies", key: "tv.home_filter_movies") }
+    static var series: String { text("Serien", "Series", key: "tv.home_filter_series") }
+    static var anime: String { text("Anime", "Anime", key: "tv.home_filter_anime") }
+    static var filter: String { text("Anzeigen", "Show", key: "tv.home_button_filter") }
+
+    static var continueWatching: String { text("Weiterschauen", "Continue watching", key: "tv.home_row_continue_watching") }
+    static var requested: String { text("Angefragt", "Requested", key: "tv.home_row_requested") }
+    static var topTen: String { text("Top 10 heute", "Top 10 today", key: "tv.home_row_top_ten") }
+    static var forYou: String { text("Für dich", "For you", key: "tv.home_row_for_you") }
+    static var recent: String { text("Zuletzt hinzugefügt", "Recently added", key: "tv.home_row_recent") }
+    static var seriesRow: String { text("Serien & Anime", "Series & anime", key: "tv.home_row_series") }
+    static var moviesRow: String { text("Filme", "Films", key: "tv.home_row_movies") }
+
+    static func feed(type: Int, isMovie: Bool, isAnime: Bool) -> String {
+        let (rank, de, en) = switch type {
+        case 1: ("trending", "Angesagte", "Trending")
+        case 2: ("popular", "Beliebteste", "Most popular")
+        case 3: ("new", "Neue", "New")
+        default: ("upcoming", "Bald erscheinende", "Upcoming")
+        }
+        let (kind, germanKind, englishKind) = isAnime ? ("anime", "Anime", "anime")
+            : isMovie ? ("movies", "Filme", "films") : ("series", "Serien", "series")
+        return text("\(de) \(germanKind)", "\(en) \(englishKind)", key: "tv.home_feed_\(rank)_\(kind)")
+    }
+
+    static var play: String { text("Abspielen", "Play", key: "tv.home_hero_play") }
+    static var resume: String { text("Fortsetzen", "Resume", key: "tv.episode_resume") }
+    static var details: String { text("Details", "Details", key: "tv.home_hero_details") }
+    static var remember: String { text("Merken", "Remember", key: "tv.home_hero_remember") }
+    static var remembered: String { text("Gemerkt", "Remembered", key: "tv.home_hero_remembered") }
+    static var removeFromContinue: String { text("Aus Weiterschauen entfernen", "Remove from Continue Watching", key: "tv.home_menu_remove") }
+    static var load: String { text("Laden", "Load", key: "tv.details_load") }
+    static var cancel: String { text("Abbrechen", "Cancel", key: "tv.details_cancel") }
+    static var loading: String { text("Lädt", "Loading") }
+    static var searching: String { text("Sucht …", "Searching …", key: "tv.details_searching") }
+    static var awaiting: String { text("Angefragt", "Requested", key: "tv.details_requested") }
+    static var ready: String { text("Fertig", "Ready") }
+    static var nowhere: String { text("Nirgends gefunden", "Found nowhere", key: "tv.details_nowhere") }
+    static var missing: String { text("Fehlt", "Missing") }
+    static var otherLanguage: String { text("Andere Sprache", "Another language") }
+    static var notify: String { text("Benachrichtigen", "Notify me", key: "tv.details_notify") }
+
+    static func languageName(_ code: String) -> String {
+        Locale(identifier: german ? "de" : "en").localizedString(forLanguageCode: code) ?? code.uppercased()
+    }
+
+    static func notIn(_ code: String) -> String {
+        text("Nicht auf {0}", "Not in {0}", key: "tv.details_not_in_language", languageName(code))
+    }
+
+    static func loadIn(_ code: String) -> String {
+        text("{0} laden", "Load {0}", key: "tv.details_load_language", languageName(code))
+    }
+
+    static func loadingPercent(_ percent: Int?) -> String {
+        guard let percent else { return loading }
+        return text("Lädt · {0} %", "Loading · {0} %", key: "tv.details_downloading", "\(percent)")
+    }
+
+    static var season: String { text("Staffel", "Season") }
+    static func seasonName(_ number: Int) -> String { text("Staffel {0}", "Season {0}", key: "tv.player_season", "\(number)") }
+
+    static func seasons(_ count: Int) -> String {
+        count == 1 ? text("1 Staffel", "1 season") : text("{0} Staffeln", "{0} seasons", key: "tv.anime_seasons_count", "\(count)")
+    }
+
+    static func minutes(_ count: Int) -> String { text("{0} Min.", "{0} min", key: "tv.details_minutes", "\(count)") }
+    static func episode(_ number: String) -> String { text("Folge {0}", "Episode {0}", key: "tv.details_episode", number) }
+    static func place(season: String, episode: String) -> String { text("S{0} F{1}", "S{0} E{1}", key: "tv.home_resume_place", season, episode) }
+
+    /// "S2 E4 · 20 min left", or only what is known of it.
+    static func resumeLine(_ resume: Resume) -> String {
+        let left = resume.secondsLeft.map {
+            text("Noch {0} Min.", "{0} min left", key: "tv.home_fact_minutes_left", "\(TimeText.minutesLeft(seconds: $0))")
+        }
+        return [resume.label.isEmpty ? nil : resume.label, left].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    static var cast: String { text("Mitwirkende", "Cast & crew", key: "tv.credits_title") }
+    static var related: String { text("Verwandte Titel", "Related titles", key: "tv.details_related") }
+
+    static var nothingThere: String { text("Hier ist noch nichts.", "Nothing here yet.", key: "tv.library_empty") }
+    static var unreachable: String { text("Server nicht erreichbar.", "Server not reachable.", key: "tv.home_error_unreachable") }
+    static var stale: String {
+        text("Server nicht erreichbar. Du siehst den letzten Stand.", "Server not reachable. Showing the last known state.",
+             key: "tv.home_error_unreachable_stale")
+    }
+    static var notAllowed: String {
+        text("Die Bibliothek ist für diesen Account nicht freigegeben.", "The library is not enabled for this account.",
+             key: "tv.home_error_not_allowed")
+    }
+    static var tryAgain: String { text("Erneut versuchen", "Try again", key: "tv.home_retry") }
+    static var detailsFailed: String { text("Dieser Titel konnte nicht geladen werden.", "This title could not be loaded.", key: "tv.details_error") }
+    static var actionFailed: String {
+        text("Das hat nicht geklappt. Bitte noch einmal versuchen.", "That did not work. Please try again.", key: "tv.details_request_failed")
+    }
+    static var playerSoon: String { text("Abspielen kommt bald.", "Playing comes soon.") }
+    static var ok: String { text("OK", "OK") }
+
+    static var account: String { text("Account", "Account") }
+    static var switchAccount: String { text("Account wechseln", "Switch account", key: "tv.settings_switch_account") }
+    static var signOut: String { text("Abmelden", "Sign out", key: "tv.profile_sign_out") }
+
+    static var skipIntro: String { text("Intro überspringen", "Skip intro") }
+    static var nextEpisode: String { text("Nächste Folge", "Next episode") }
+    static var close: String { text("Schließen", "Close") }
+    static var chapters: String { text("Kapitel", "Chapters") }
+    static var audio: String { text("Ton", "Audio") }
+    static var subtitles: String { text("Untertitel", "Subtitles") }
+    static var speed: String { text("Tempo", "Speed") }
+    static var off: String { text("Aus", "Off") }
+    static var pause: String { text("Pause", "Pause") }
+    static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
+    static var forward: String { text("10 Sekunden vor", "Forward 10 seconds") }
+    static var pip: String { text("Bild in Bild", "Picture in picture") }
+    static var comingSoon: String { text("Kommt bald", "Coming soon") }
+}

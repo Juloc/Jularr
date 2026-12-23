@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import Jularr
+
+/// Gives the rows it was made with and refuses every change.
+private struct RefusingSource: TitleSource {
+    var error = APIError.forbidden
+    var playsVideo: Bool { false }
+    var title = Title(id: "1", name: "A", kind: .movie, isMovie: true, state: .missing, watchlisted: false)
+    var continuing = Title(id: "2", name: "B", kind: .movie, isMovie: true, state: .available)
+
+    func remembered() async -> StartData? { nil }
+    func remember(_ data: StartData) async {}
+    func start() -> AsyncStream<StartPart> {
+        AsyncStream { output in
+            output.yield(.layout(.shelves(StartLayout.defaultShelves)))
+            output.yield(.library([title]))
+            output.yield(.continueItems([continuing]))
+            output.finish()
+        }
+    }
+    func details(_ id: String) -> AsyncStream<DetailsPart> { AsyncStream { $0.finish() } }
+    func isWatchlisted(_ id: String) async throws -> Bool { false }
+    func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws { throw error }
+    func removeFromContinue(_ id: String) async throws { throw error }
+    func request(_ id: String) async throws { throw error }
+    func changeLanguage(request: Int64, to language: String) async throws { throw error }
+    func keepSearching(request: Int64) async throws { throw error }
+    func withdraw(request: Int64) async throws { throw error }
+    func requestState(_ id: String) async throws -> RequestState? { nil }
+}
+
+@MainActor
+struct RollbackTests {
+    private let source = RefusingSource()
+
+    private func loaded() async -> AppModel {
+        let model = AppModel(source: source)
+        await model.reload()
+        return model
+    }
+
+    @Test func watchlist() async {
+        let model = await loaded()
+        await model.toggleWatchlist(source.title)
+        #expect(model.title("1")?.watchlisted == false)
+        #expect(model.notice == Texts.actionFailed)
+    }
+
+    @Test func load() async {
+        let model = await loaded()
+        await model.load(source.title)
+        #expect(model.title("1")?.state == .missing)
+        #expect(model.data.requested.isEmpty)
+        #expect(model.notice != nil)
+    }
+
+    @Test func removeFromContinue() async {
+        let model = await loaded()
+        await model.removeFromContinue(source.continuing)
+        #expect(model.data.continueItems.map(\.id) == ["2"])
+    }
+
+    @Test func signedOutIsReported() async {
+        var refusing = source
+        refusing.error = .unauthorized
+        let model = AppModel(source: refusing)
+        var reported = false
+        model.onUnauthorized = { reported = true }
+        await model.reload()
+        await model.load(refusing.title)
+        #expect(reported)
+    }
+
+    @Test func aSourceWithoutPlayerOpensThePage() async {
+        let model = await loaded()
+        model.tap(.cover, on: source.continuing)
+        #expect(model.playing == nil)
+        #expect(model.path == [.details("2")])
+    }
+}
