@@ -55,4 +55,13 @@ namespace Jularr.Backend.Data.Logic.Media
         [DataField(typeof(PersonFields), nameof(PersonFields.PersonRoleId))]
         public PersonRole PersonRoleId { get; } = personRoleId;
     }
+
+    internal sealed class FollowedReleaseKeyData(long profileId, long releaseId) : BaseData
+    {
+        [DataField(typeof(ProfileFields), nameof(ProfileFields.Id))]
+        public long ProfileId { get; } = profileId;
+
+        [DataField(typeof(PersonFollowFields), nameof(PersonFollowFields.ReleaseId))]
+        public long ReleaseId { get; } = releaseId;
+    }
 }

@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.User.Music.V1
@@ -76,5 +77,33 @@ namespace Jularr.Backend.Data.User.Music.V1
         public bool IncludesLive { get; } = includesLive;
         public bool IncludesCompilations { get; } = includesCompilations;
         public DateTime FollowedAt { get; } = followedAt;
+    }
+
+    public sealed class MusicNewReleaseParametersV1 : BaseParameters
+    {
+        public MusicNewReleaseParametersV1(long releaseId)
+        {
+            ReleaseId = releaseId;
+        }
+
+        [DataField(typeof(PersonFollowFields), nameof(PersonFollowFields.ReleaseId))]
+        public long ReleaseId { get; }
+    }
+
+    // A new release of a followed artist the library lacks. CoverUrl and opening it go the way of the artist's missing albums; WorkId is its title, when there is one.
+    public sealed class MusicNewReleaseV1(long id, long personId, string artistName, string releaseGroupId, string title, AlbumKind? albumKindId, AlbumSecondaryKind[] secondaryKindIds,
+        string? firstReleaseDate, long? workId, string coverUrl, DateTime proposedAt) : BaseResponse
+    {
+        public long Id { get; } = id;
+        public long PersonId { get; } = personId;
+        public string ArtistName { get; } = artistName;
+        public string ReleaseGroupId { get; } = releaseGroupId;
+        public string Title { get; } = title;
+        public AlbumKind? AlbumKindId { get; } = albumKindId;
+        public AlbumSecondaryKind[] SecondaryKindIds { get; } = secondaryKindIds;
+        public string? FirstReleaseDate { get; } = firstReleaseDate;
+        public long? WorkId { get; } = workId;
+        public string CoverUrl { get; } = coverUrl;
+        public DateTime ProposedAt { get; } = proposedAt;
     }
 }
