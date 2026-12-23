@@ -14,7 +14,7 @@ The state below was read from the code, not from running it.
 | Games from IGDB | Search, details, cover, platforms, people. Lists: Popular, New, Top, Upcoming, Retro. Needs a Twitch application's id and secret. |
 | Getting games | Request per platform, search, judging by title and platform, download, import below the platform's folder. |
 | Pages on base | `/games/files` (a table; "Play" of a game's file opens `/play`, of a file without a game the old host) and the play screen `/play`, also for a phone. Discover, library and details exist on the old host only. |
-| Missing for a player | "Continue" never shows a game, no way to mark one as finished, no page shows the versions (see "Versions"), no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
+| Missing for a player | "Continue" never shows a game, no page marks one as finished or shows the versions (see "Versions and finished"), no download of a game the browser cannot play, nothing offline, nothing in the TV app. |
 | Missing for the admin | Platform when assigning a file, sets of several files, BIOS files, patches. |
 
 ## Traps to repair first
@@ -54,7 +54,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Games named by their file are looked up at IGDB: one clear hit is taken, several are proposed; a game that exists already takes the file (trap 7) | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
-| B5 | Play sessions, "Continue" and "recently played", finished, statistics per period | rows on existing pages |
+| B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished, without a button on a page yet | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
 | W2 | Games start: continue, systems, lists, filter by system | yes |
@@ -81,12 +81,13 @@ A1 changes `ImportPlacementLogic.cs`, which the music and audiobook chat changes
 | #1253 | Popular, New, Top, Upcoming and Retro exist for games; a real trending list is missing (L2). |
 | #776, #777, #1331 | Not built; later. |
 
-## Versions
+## Versions and finished
 
 Built without a page of their own:
 
 - `ReadGameVersionsV1` (`GET /api/v1/games/works/{workId}/versions`, permission `profile.playback`): each present file of a game the profile sees, up to 50, with its platform's name, the emulator (none when the browser cannot play it; a file without a platform goes by its extension), regions, languages, revision, the profile's save set that fits it and the game's play time. A hidden game gives an empty list.
 - Region, languages and revision are read from the verified dump's name, else from the file name (`GameRomName`). Nothing is stored.
+- Finished is the title's progress mark (`IsCompleted`), set and taken away by the progress service. It lives on the row of the play time, which stays.
 
 2026-12-23, the owner: a game has no page of its own; its page becomes part of the shared `/title/{id}` of the redesign. The title page of PR 2348 waits for that.
 
