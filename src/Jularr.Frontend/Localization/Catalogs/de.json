@@ -20411,6 +20411,14 @@
    "More actions",
    "Weitere Aktionen"
   ],
+  "mobile.cover_available": [
+   "Available",
+   "Verfügbar"
+  ],
+  "mobile.cover_count": [
+   "{0} / {1}",
+   "{0} / {1}"
+  ],
   "mobile.play": [
    "Play",
    "Abspielen"

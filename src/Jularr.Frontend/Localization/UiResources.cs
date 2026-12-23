@@ -5537,6 +5537,8 @@ namespace Jularr.Frontend.Localization
             new("mobile.card_play", "{0}, play"),
             new("mobile.card_details", "{0}, details"),
             new("mobile.card_menu", "More actions"),
+            new("mobile.cover_available", "Available"),
+            new("mobile.cover_count", "{0} / {1}"),
             new("mobile.play", "Play"),
             new("mobile.remember", "Favorite"),
             new("mobile.request_search_paused", "Search is paused on the server"),
