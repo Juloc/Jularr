@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Jularr.Backend.Logic.Playback;
 using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Tests
@@ -7,6 +8,39 @@ namespace Jularr.Backend.Tests
     [TestClass]
     public sealed class HlsFragmentTests
     {
+        [TestMethod]
+        public void Segments_KeyframeEverySecond_EndAfterSixSeconds()
+        {
+            var plan = KeyframeSegments.Build(Times(Enumerable.Range(0, 20).Select(second => second * 1000).ToArray()), TimeSpan.FromSeconds(20));
+
+            Assert.IsNotNull(plan);
+            CollectionAssert.AreEqual(Times(0, 6_000, 12_000, 18_000), plan.Segments.Select(segment => segment.Start).ToArray());
+            CollectionAssert.AreEqual(Times(6_000, 6_000, 6_000, 2_000), plan.Segments.Select(segment => segment.Duration).ToArray());
+            Assert.AreEqual(TimeSpan.FromSeconds(6), plan.Longest);
+        }
+
+        [TestMethod]
+        public void Segments_LongGaps_FollowTheKeyframesAndKeyframesPastTheEndAreIgnored()
+        {
+            var plan = KeyframeSegments.Build(Times(80, 10_400, 20_800, 30_000, 45_000), TimeSpan.FromSeconds(25));
+
+            Assert.IsNotNull(plan);
+            CollectionAssert.AreEqual(Times(0, 10_400, 20_800), plan.Segments.Select(segment => segment.Start).ToArray());
+            CollectionAssert.AreEqual(Times(10_400, 10_400, 4_200), plan.Segments.Select(segment => segment.Duration).ToArray());
+            Assert.AreEqual(TimeSpan.FromMilliseconds(10_400), plan.Longest);
+        }
+
+        [TestMethod]
+        public void Segments_UnusableKeyframes_GiveNull()
+        {
+            var duration = TimeSpan.FromSeconds(60);
+
+            Assert.IsNull(KeyframeSegments.Build([], duration), "no keyframes");
+            Assert.IsNull(KeyframeSegments.Build(Times(600, 10_000), TimeSpan.FromSeconds(15)), "first keyframe too late");
+            Assert.IsNull(KeyframeSegments.Build(Times(0, 25_000, 35_000, 45_000, 55_000), duration), "gap of 25 seconds");
+            Assert.IsNull(KeyframeSegments.Build(Times(0, 10_000), duration), "last segment too long");
+        }
+
         [TestMethod]
         public async Task Keyframes_CuesBehindTheClusters_AreFoundThroughTheSeekHead()
         {
