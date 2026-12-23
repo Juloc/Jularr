@@ -63,6 +63,7 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt", "UpdatedAt")
                 VALUES ({profile}, {holder}, 3, 1000, FALSE, NULL, '2026-01-01Z'), ({profile}, {named}, 3, 500, TRUE, '2026-02-01Z', '2026-03-01Z');
                 INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES ({profile}, {named});
+                INSERT INTO "GamePlaySessions" ("ProfileId", "WorkId", "MediaAssetId", "StartedAt", "LastSeenAt", "PlayedMs") VALUES ({profile}, {named}, {asset}, now(), now(), 500);
                 """);
 
             Assert.IsTrue(await MatchGamesAsync(games));
@@ -71,6 +72,7 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0L, await games.Host.ScalarAsync("SELECT count(*) FROM \"Works\" WHERE \"Id\" = " + named));
             CollectionAssert.AreEqual(Memory, await games.ReadSaveAsync(asset));
             Assert.AreEqual(holder, await games.Host.ScalarAsync("SELECT \"WorkId\" FROM \"GameSaves\""));
+            Assert.AreEqual(holder, await games.Host.ScalarAsync("SELECT \"WorkId\" FROM \"GamePlaySessions\""));
             Assert.AreEqual("1500:true:2026-03-01", await games.Host.ScalarAsync(
                 "SELECT string_agg(concat_ws(':', \"PositionMs\", \"IsCompleted\"::text, to_char(\"UpdatedAt\" AT TIME ZONE 'UTC', 'YYYY-MM-DD')), ',') FROM \"MediaProgress\""));
             Assert.AreEqual(holder, await games.Host.ScalarAsync("SELECT \"WorkId\" FROM \"WatchlistEntries\""));

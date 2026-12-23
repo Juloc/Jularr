@@ -80,7 +80,7 @@ namespace Jularr.Backend.Logic.Media
             return (bool)(await ctx.ReadSql.ExecuteScalarAsync(sql, ct))!;
         }
 
-        // One game goes into another: its files with their platforms, the saves, play time and finished mark of every profile, tags and history;
+        // One game goes into another: its files with their platforms, the saves, play sessions, play time and finished mark of every profile, tags and history;
         // lists, collections, requests, wanted entries and notifications move as for any two Works that are one title. Runs in the caller's transaction.
         public static async Task MergeGameIntoAsync(this LogicContext ctx, long keptWorkId, long workId, CancellationToken ct)
         {
@@ -196,6 +196,13 @@ namespace Jularr.Backend.Logic.Media
                     AND moved."WorkId" = ANY(@PlaceholderWorkIds)
                     AND moved."WorkUnitId" IS NULL
                     AND moved."ProfileId" = kept."ProfileId";
+
+                UPDATE
+                    "GamePlaySessions"
+                SET
+                    "WorkId" = @SeriesWorkId
+                WHERE
+                    "WorkId" = ANY(@PlaceholderWorkIds);
 
                 UPDATE
                     "GameSaves"
