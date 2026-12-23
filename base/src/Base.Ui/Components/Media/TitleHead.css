@@ -90,6 +90,7 @@
   .title-head:not(.panel) .title-head-second > * { flex: 0 1 auto; }
   .title-head:not(.panel) .title-head-keys > :first-child:not(.row-more) { flex: none; }
   .title-head.panel .title-head-keys { max-width: 34rem; }
+  .title-head.panel > .title-head-pic:not(.tint) { aspect-ratio: 21 / 9; }     /* a tablet: the picture is wide enough at a third of the screen; beside the facts it takes their height */
   .title-head.wide { min-height: 25.5rem; display: grid; }
   /* 60 % and more as far as the words reach: white words have more than 4.5:1 even on a white picture */
   .title-head.wide > .title-head-pic::after { background: linear-gradient(to right, color-mix(in oklab, black 84%, transparent), color-mix(in oklab, black 78%, transparent) 38%, color-mix(in oklab, black 60%, transparent) 69%, color-mix(in oklab, black 14%, transparent)); }
