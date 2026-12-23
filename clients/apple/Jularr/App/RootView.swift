@@ -15,6 +15,9 @@ struct RootView: View {
         content
             .modifier(Look(forced: launch.appearance))
             .defaultAppStorage(launch.screen == nil ? .standard : Self.demoDefaults)
+            .background {
+                if let width = launch.width { NarrowWindow(width: width) }
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -24,6 +27,48 @@ struct RootView: View {
             ConnectDemoView(screen: screen)
         } else {
             LiveConnectView()
+        }
+    }
+}
+
+/// XCUITest cannot resize an iPad window, so for the picture tests the app narrows its own: the window gets the
+/// width and the compact size class of split screen, and the rest of the screen stays empty.
+private struct NarrowWindow: UIViewRepresentable {
+    let width: CGFloat
+
+    func makeUIView(context: Context) -> Probe { Probe(width: width) }
+
+    func updateUIView(_ view: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private let width: CGFloat
+
+        init(width: CGFloat) {
+            self.width = width
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            narrow()
+        }
+
+        /// Also after a turn of the device, which gives the window the screen's size again.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            narrow()
+        }
+
+        private func narrow() {
+            guard let window, let scene = window.windowScene else { return }
+            window.traitOverrides.horizontalSizeClass = .compact
+            let height = scene.effectiveGeometry.coordinateSpace.bounds.height
+            let frame = CGRect(x: 0, y: 0, width: width, height: height)
+            if window.frame != frame { window.frame = frame }
         }
     }
 }
