@@ -8908,6 +8908,10 @@
    "The storage holding this file is unavailable.",
    "Der Speicher mit dieser Datei ist nicht verfügbar."
   ],
+  "player.status.playback_file_missing": [
+   "The file is no longer in the library folder. Scan the library again.",
+   "Die Datei liegt nicht mehr im Bibliotheksordner. Lies die Bibliothek neu ein."
+  ],
   "player.status.playback_conversion_unavailable": [
    "This browser cannot play the file directly, and conversion is not available yet.",
    "Dieser Browser kann die Datei nicht direkt abspielen, und die Konvertierung ist noch nicht verfügbar."
@@ -13111,6 +13115,10 @@
   "errors.playback_evicted": [
    "Playback ended because the server needed the capacity. Try again at a lower quality.",
    "Die Wiedergabe wurde beendet, weil der Server die Kapazität brauchte. Versuche es mit niedrigerer Qualität."
+  ],
+  "errors.playback_file_missing": [
+   "The file is no longer in the library folder. Scan the library again.",
+   "Die Datei liegt nicht mehr im Bibliotheksordner. Lies die Bibliothek neu ein."
   ],
   "errors.benchmark_unavailable": [
    "The benchmark needs FFmpeg, which this server does not have.",
