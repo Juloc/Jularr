@@ -106,8 +106,8 @@ public sealed class CalendarBoard
     private string? _first, _second;
     private ILookup<DateOnly, CalendarRelease> _releases = Array.Empty<CalendarRelease>().ToLookup(r => r.First.Day);
 
-    // the pictures a person sees when the page opens: the first two of every day of a week, those of the day itself
-    private const int FirstSeen = 2;
+    // the pictures that load at once: of a week the page opens with as many of a day as a window shows, of a week that comes in beside it the first two; of a day its own
+    private int _firstSeen = 5;
 
     private CalendarBoard(CalendarQuery query, TextSet texts, TimeZoneInfo zone, DateTimeOffset now)
     {
@@ -136,7 +136,7 @@ public sealed class CalendarBoard
         var zone = services.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc;
         var board = new CalendarBoard(query, catalog.For(c.Caller?.Language, c.Request.Headers.AcceptLanguage), zone, (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow());
         if (Math.Abs(board.Start.DayNumber - board.Today.DayNumber) > CalendarQuery.Furthest + 100) { c.Fail(Error.NotFound()); return null; }
-        if (by != 0) board.MoveBeside(by);
+        if (by != 0) { board.MoveBeside(by); board._firstSeen = 2; }
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return null; }
         try
@@ -307,12 +307,12 @@ public sealed class CalendarBoard
     private IComponent Week()
     {
         var back = At(Start).Href;
-        return new ReleaseBoard(StretchOf(Start), Today, [.. Days.Select(day => new ReleaseBoardDay(day, Query.DayHref(day), Query.Rows ? [.. On(day).Select((r, i) => Row(r, back, i < FirstSeen))]
+        return new ReleaseBoard(StretchOf(Start), Today, [.. Days.Select(day => new ReleaseBoardDay(day, Query.DayHref(day), Query.Rows ? [.. On(day).Select((r, i) => Row(r, back, i < _firstSeen))]
             : Query.Look switch
             {
-                ReleaseLook.Stage => [.. TopFirst(day).Select((r, i) => Card(r, back, mini: i > 0, i < FirstSeen))],
-                ReleaseLook.Board => [.. On(day).Select((r, i) => Card(r, back, mini: true, i < FirstSeen))],
-                _ => (IReadOnlyList<ReleaseSlot>)[.. On(day).Select((r, i) => Card(r, back, mini: false, i < FirstSeen))],
+                ReleaseLook.Stage => [.. TopFirst(day).Select((r, i) => Card(r, back, mini: i > 0, i < _firstSeen))],
+                ReleaseLook.Board => [.. On(day).Select((r, i) => Card(r, back, mini: true, i < _firstSeen))],
+                _ => (IReadOnlyList<ReleaseSlot>)[.. On(day).Select((r, i) => Card(r, back, mini: false, i < _firstSeen))],
             }))]) { NoneKey = "calendar.empty_day" };
     }
 
