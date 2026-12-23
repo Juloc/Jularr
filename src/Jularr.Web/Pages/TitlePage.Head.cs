@@ -1,0 +1,88 @@
+using System.Globalization;
+using Base.Ui;
+using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Enums.Provider;
+using Jularr.Backend.Data.User.Media.V1;
+
+namespace Jularr.Web.Pages;
+
+// the head of a title's page: what stands in it out of the data; its words' rules are in TitleHead
+public sealed partial class TitlePage
+{
+    private MediaHero Hero(WorkDetailsV1 work)
+    {
+        var here = Href();
+        var plex = _next is null && Uri.TryCreate(work.PlexUrl, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps ? work.PlexUrl : null;
+        var main = _next is { } next ? TitleHead.Main(work, next, _texts) : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true } : null;
+        var (state, percent, count) = MediaCards.Availability(work.AvailabilityStateId, work.IsRequestable ? MediaStateType.NotRequested : null, work.AvailableUnits, work.MonitoredUnits);
+        var game = work.MediaTypeId == MediaType.Game;
+        var trailer = work.TrailerKey is { Length: > 0 } key ? "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(key) : null;
+        var started = work.ProgressStateId != ProgressStateType.NotStarted;
+
+        // one strong key; the trailer beside it only while nothing is begun (the owner, 23 Dec)
+        IComponent[] second = trailer is not null && !started ? [new LinkButton(trailer, "title.trailer", ButtonKind.Neutral) { IconName = Ic.Film, NewTab = true }] : [];
+
+        // everything else is a line of "More"
+        var more = new List<MenuItem>(6);
+        // the place in the one file that is open now, not the progress of the whole title
+        if (_next is { Started: true } begun && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, begun.UnitId, EpisodeWord.Seen), ("restart", begun.Href)]));
+        if (trailer is not null && started) more.Add(MenuItem.Link("title.trailer", trailer, Ic.Film) with { NewTab = true });
+        if (!game && (_next is not null || Count > 0))
+        {
+            var done = work.ProgressStateId == ProgressStateType.Finished;
+            var word = Word(work);
+            var many = _seasons.Count > 0 || _units.Count > 0;
+            more.Add(MenuItem.Post(done ? EpisodeSeen.TextKey(word, undo: true) : (many ? "title.all_" : "title.one_") + word.ToString().ToLowerInvariant(), TitleMarkPage.Door(work.Id), done ? Ic.X : many ? Ic.CheckAll : Ic.Check, false,
+                [.. TitleMarkPage.Fields(here, null, word), (EpisodeSeen.Field, done ? "false" : "true")]));
+        }
+        if (IsAsked(work)) more.Add(MenuItem.Post("title.withdraw", TitleRequest.UndoAddress(work.Id, work.RequestId!.Value, here), Ic.X));
+        if (_admin)
+        {
+            if (more.Count > 0) more.Add(MenuItem.Separator());
+            if (state is MediaAvailability.Partial or MediaAvailability.Searching or MediaAvailability.Requested or MediaAvailability.Missing) more.Add(MenuItem.Post("title.search", WorkActions.SearchStart(work.Id) + "0", Ic.Search, false, ("back", here)));
+            more.Add(MenuItem.Link("title.manage", WorkPage.Path + work.Id.ToString(CultureInfo.InvariantCulture), Ic.Sliders));
+        }
+
+        return new MediaHero(work.CanonicalTitle, TitleHead.Synopsis(work.Overview))
+        {
+            Look = _draft["hero"] switch { 'b' => MediaHeroLook.Cover, 'c' => MediaHeroLook.Panel, _ => MediaHeroLook.Wide },
+            Image = MediaCards.Image(work.BackdropUrl), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back,
+            Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music, Heart = FavoriteHearts.Of(work.Id, work.IsWatchlisted, here),
+            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count, Sync = Sync(),
+            Progress = TitleHead.Progress(work, _seasons, _next, _texts),
+            Primary = main, Actions = second, Ask = Ask(work, state, main is null, here), MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
+        };
+    }
+
+    /// <summary>The person has asked for the title and it is still on its way.</summary>
+    private static bool IsAsked(WorkDetailsV1 work) => work is { RequestId: not null, RequestStatusTypeId: >= AcquisitionRequestStatusType.Open and <= AcquisitionRequestStatusType.Importing };
+
+    // the title itself, or what is missing of it; after the click the key stays and says so, as long as the request runs
+    private static MediaAsk? Ask(WorkDetailsV1 work, MediaAvailability state, bool alone, string here)
+    {
+        var asked = IsAsked(work);
+        if (!asked && (!work.IsRequestable || state == MediaAvailability.Have)) return null;
+        return new MediaAsk(alone ? "title.request" : "title.request_missing", "title.requested", asked)
+        {
+            Main = alone,
+            // a game is asked for one of its platforms: the dialog has them
+            Href = work.MediaTypeId == MediaType.Game ? TitleGameRequestPage.AddressOf(work.Id) : null, Post = new MediaPost(TitleRequest.Door(work.Id), TitleRequest.Fields(here)),
+        };
+    }
+
+    // the quiet sign of the head: said only of a title that is on the person's list and has something to compare
+    private MediaSync? Sync()
+    {
+        if (_aniList is not { IsOnList: true, SyncStateId: { } state } entry) return null;
+        var ok = state == AniListSyncStateType.Synchronized && entry.SyncProblemId is null;
+        var hint = ok ? entry.SyncedAt is { } at ? MediaCards.Fill(_texts, "title.sync.last", Stamp(at)) : MediaCards.Plain(_texts, "title.anilist.in_step") : MediaCards.Plain(_texts, AniListWord(entry));
+        return new MediaSync(ok, MediaCards.Plain(_texts, ok ? "title.sync.ok" : "title.sync.off"), hint, Href(AniList));
+    }
+
+    private string Stamp(DateTime at)
+    {
+        Span<char> buffer = stackalloc char[Format.BufferSize];
+        return new string(buffer[..Format.Stamp(buffer, new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)), DateTimeOffset.UtcNow, _zone, _texts.Format)]);
+    }
+}

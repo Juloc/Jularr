@@ -661,8 +661,10 @@ namespace Jularr.Backend.Data.User.Media.V1
     public sealed class WorkEpisodeV1 : BaseResponse
     {
         public WorkEpisodeV1(long id, int seasonNumber, decimal number, string? title, string? overview, string? imageUrl, int? runtimeMinutes, DateOnly? releasedOn,
-            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName)
+            long? mediaAssetId, long? resumePositionMs, long? durationMs, bool isCompleted, MediaStateType mediaStateTypeId, bool isUpcoming, string? groupName, string[]? audioLanguages = null, string[]? subtitleLanguages = null)
         {
+            AudioLanguages = audioLanguages ?? [];
+            SubtitleLanguages = subtitleLanguages ?? [];
             GroupName = groupName;
             Id = id;
             SeasonNumber = seasonNumber;
@@ -721,6 +723,13 @@ namespace Jularr.Backend.Data.User.Media.V1
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.IsUpcoming))]
         public bool IsUpcoming { get; }
+
+        // What is spoken and what is written in the files that are here; empty without one.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] AudioLanguages { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] SubtitleLanguages { get; }
 
         // The staff's section the episode falls in.
         [DataField(typeof(WorkUnitGroupFields), nameof(WorkUnitGroupFields.Name), false)]

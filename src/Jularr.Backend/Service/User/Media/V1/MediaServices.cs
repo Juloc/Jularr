@@ -803,7 +803,31 @@ namespace Jularr.Backend.Service.User.Media.V1
                             AND (season."Number", episode."Number") >= (coalesce(unitGroup."FirstParentNumber", 0), unitGroup."FirstNumber")
                             AND (season."Number", episode."Number") <= (coalesce(unitGroup."LastParentNumber", 0), unitGroup."LastNumber")
                         LIMIT 1
-                    ) AS "GroupName"
+                    ) AS "GroupName",
+                    ARRAY(
+                        SELECT DISTINCT
+                            code
+                        FROM
+                            "StoredFiles" AS spoken
+                            CROSS JOIN LATERAL unnest(spoken."AudioLanguageCodes") AS code
+                        WHERE
+                            spoken."MediaAssetId" = playable."Id"
+                            AND spoken."MissingSince" IS NULL
+                        ORDER BY
+                            code
+                    ) AS "AudioLanguages",
+                    ARRAY(
+                        SELECT DISTINCT
+                            code
+                        FROM
+                            "StoredFiles" AS written
+                            CROSS JOIN LATERAL unnest(written."SubtitleLanguageCodes") AS code
+                        WHERE
+                            written."MediaAssetId" = playable."Id"
+                            AND written."MissingSince" IS NULL
+                        ORDER BY
+                            code
+                    ) AS "SubtitleLanguages"
                 FROM
                     "WorkUnits" AS episode
                     JOIN "WorkUnits" AS season ON season."Id" = episode."ParentWorkUnitId"

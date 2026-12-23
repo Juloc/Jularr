@@ -146,7 +146,8 @@ namespace Jularr.Backend.Service.User.AniList.V1
                     entry."LastError",
                     connection."PushEnabledAt" IS NOT NULL AS "IsPushEnabled",
                     coalesce(connection."ExpiresAt" <= now(), FALSE) AS "IsExpired",
-                    connection."FailureCode"
+                    connection."FailureCode",
+                    connection."SyncedAt"
                 FROM
                     "AniListEntries" AS entry
                     JOIN "AniListConnections" AS connection ON connection."ProfileId" = entry."ProfileId"
@@ -242,12 +243,12 @@ namespace Jularr.Backend.Service.User.AniList.V1
             // A title without a unit here has nothing to compare.
             if (covered.Count == 0)
             {
-                return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, 0, null, null, entry.MediaId);
+                return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, 0, null, null, entry.MediaId, entry.SyncedAt);
             }
 
             var state = AniListSyncRules.StateOf(entry.Status, remote, total, local);
             return new WorkAniListV1(true, true, entry.Status, entry.IsManga, remote, total, local, state,
-                AniListSyncRules.ProblemOf(state, entry.IsPushEnabled, entry.IsExpired, entry.FailureCode, entry.LastError), entry.MediaId);
+                AniListSyncRules.ProblemOf(state, entry.IsPushEnabled, entry.IsExpired, entry.FailureCode, entry.LastError), entry.MediaId, entry.SyncedAt);
         }
     }
 
