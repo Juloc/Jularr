@@ -54,7 +54,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | A2 | File sets: discs, `.cue` with `.bin`, `.m3u` (trap 6) | no |
 | A3 | Built: games named by their file are looked up at IGDB (trap 7, see "Lookup of file-named games"); the page for the proposals waits for the owner | no |
 | A4 | Request another platform; an upgrade replaces the old file of the same platform and keeps the saves (traps 8, 9) | button on an existing page |
-| B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished, without a button on a page yet | rows on existing pages |
+| B5 | Play sessions, "Continue" and "recently played", statistics per period. Built: finished (no button on a page yet) and play sessions (see "Play sessions") | rows on existing pages |
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
 | W2 | Games start: continue, systems, lists, filter by system | yes |
@@ -91,6 +91,12 @@ Built without a page of their own:
 - Finished is the title's progress mark (`IsCompleted`), set and taken away by the progress service. It lives on the row of the play time, which stays.
 
 Open (2026-12-23): how a game looks on `/title/{id}`, the shared title page of the redesign or the pictures of 2026-12-22 (PR 2348). The owner wants to see both first; until then no page is built.
+
+## Play sessions and games played last (B5)
+
+Built without a page of their own:
+
+- Each play time report goes into `MediaProgress` as before and, in the same transaction, into `GamePlaySessions`: the profile's newest session of that file goes on while its last report is at most 15 minutes old, else a new one begins. A session stays when its file goes. Play time from before has no sessions.
 
 ## Lookup of file-named games (A3)
 

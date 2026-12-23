@@ -125,20 +125,9 @@ namespace Jularr.Backend.Logic.Playback
 
             """;
 
-        // Play time adds up in the game's progress; each report covers at most a few minutes.
-        public static async Task RecordGamePlayAsync(this LogicContext ctx, GamePlayData data, CancellationToken ct)
-        {
-            var sql = new SqlStatement();
-            sql.Statement =
-                """
-                INSERT INTO
-                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs")
-                SELECT
-                    @ProfileId,
-                    asset."WorkId",
-                    asset."WorkUnitId",
-                    3,
-                    @Seconds * 1000::bigint
+        // The file a report of play time is about: a game file of a game the profile sees that the browser plays.
+        private static readonly string PlayedTarget =
+            """
                 FROM
                     "MediaAssets" AS asset
                     LEFT JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
@@ -155,15 +144,36 @@ namespace Jularr.Backend.Logic.Playback
                             candidate."Id"
                         LIMIT 1
                     ) AS file ON TRUE
-                """ + "\n" + PlatformOfFile +
-                """
+            """ + "\n" + PlatformOfFile +
+            """
                 WHERE
                     asset."Id" = @MediaAssetId
                     AND asset."MediaAssetTypeId" = 5
                     AND
-                """ + " " + Played("platform.\"IgdbId\"", "file.\"RelativePath\"") + "\n" +
-                """
+            """ + " " + Played("platform.\"IgdbId\"", "file.\"RelativePath\"") + "\n" +
+            """
                     AND EXISTS (SELECT 1 FROM "ProfileWorks" AS visible WHERE visible."WorkId" = asset."WorkId" AND visible."ProfileId" = @ProfileId)
+
+            """;
+
+        // Play time adds up in the game's progress and in the session of this sitting; each report covers at most a few minutes.
+        public static async Task RecordGamePlayAsync(this LogicContext ctx, GamePlayData data, CancellationToken ct)
+        {
+            // The progress comes first: its row stays locked to the end of the transaction, so of two reports at the same moment the later one sees the session of the earlier one.
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs")
+                SELECT
+                    @ProfileId,
+                    asset."WorkId",
+                    asset."WorkUnitId",
+                    3,
+                    @Seconds * 1000::bigint
+
+                """ + PlayedTarget +
+                """
                 ON CONFLICT ("ProfileId", "WorkId", "WorkUnitId") DO UPDATE
                 SET
                     "ProgressPositionTypeId" = 3,
@@ -177,6 +187,52 @@ namespace Jularr.Backend.Logic.Playback
             {
                 throw new KeyNotFoundException("The game was not found.");
             }
+
+            // The newest session of this file goes on while its last report is at most 15 minutes old, else a new one begins where the reported time began.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                WITH continued AS (
+                    UPDATE
+                        "GamePlaySessions" AS session
+                    SET
+                        "LastSeenAt" = greatest(session."LastSeenAt", now()),
+                        "PlayedMs" = session."PlayedMs" + @Seconds * 1000::bigint
+                    WHERE
+                        session."Id" = (
+                            SELECT
+                                newest."Id"
+                            FROM
+                                "GamePlaySessions" AS newest
+                            WHERE
+                                newest."ProfileId" = @ProfileId
+                                AND newest."MediaAssetId" = @MediaAssetId
+                            ORDER BY
+                                newest."LastSeenAt" DESC,
+                                newest."Id" DESC
+                            LIMIT 1
+                        )
+                        AND session."LastSeenAt" >= now() - interval '15 minutes'
+                    RETURNING
+                        session."Id"
+                )
+                INSERT INTO
+                    "GamePlaySessions" ("ProfileId", "WorkId", "MediaAssetId", "GamePlatformId", "StartedAt", "LastSeenAt", "PlayedMs")
+                SELECT
+                    @ProfileId,
+                    asset."WorkId",
+                    asset."Id",
+                    platform."Id",
+                    now() - make_interval(secs => @Seconds),
+                    now(),
+                    @Seconds * 1000::bigint
+
+                """ + PlayedTarget +
+                """
+                    AND NOT EXISTS (SELECT 1 FROM continued);
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
     }
 }
