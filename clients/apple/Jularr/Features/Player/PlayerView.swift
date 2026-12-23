@@ -33,7 +33,7 @@ struct PlayerView: View {
             VideoLayer(player: model.player, pictureInPicture: pictureInPicture, format: model.format)
                 .ignoresSafeArea()
             TouchLayer(model: model, toggleControls: { controlsShown.toggle() }, close: { dismiss() })
-            if shown { Color.black.opacity(0.25).ignoresSafeArea().allowsHitTesting(false) }
+            if shown { shade }
             let first = model.subtitles.text(atMs: model.positionMs)
             let second = model.secondSubtitles.text(atMs: model.positionMs)
             if first != nil || second != nil {
@@ -155,6 +155,27 @@ struct PlayerView: View {
         .controlSize(.large)
     }
 
+    /// Dark where words lie on the video, so they are read on a bright picture too.
+    private var shade: some View {
+        LinearGradient(stops: [.init(color: .black.opacity(0.65), location: 0), .init(color: .black.opacity(0.2), location: 0.35),
+                               .init(color: .black.opacity(0.2), location: 0.6), .init(color: .black.opacity(0.65), location: 1)],
+                       startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+    }
+
+    /// On a phone held sideways the subtitles need the room above the slider, so the button joins the lowest row.
+    private var skipsInRow: Bool { height == .compact && shown }
+
+    @ViewBuilder private var skipButton: some View {
+        if !model.cardDue, let marker = model.shownMarker {
+            Button(Texts.skip(marker.kind)) { model.skip(marker) }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(skipsInRow ? .regular : .large)
+        }
+    }
+
     private var bottom: some View {
         VStack(spacing: 8) {
             // The skip button and the card stay when the controls are hidden.
@@ -163,10 +184,8 @@ struct PlayerView: View {
                 if model.cardDue {
                     NextEpisodeCard(line: nextLine, secondsLeft: model.countdown,
                                     cancel: { model.cancelNext() }, play: { model.playNext() })
-                } else if let marker = model.shownMarker {
-                    Button(Texts.skip(marker.kind)) { model.skip(marker) }
-                        .buttonStyle(.glass)
-                        .controlSize(.large)
+                } else if !skipsInRow {
+                    skipButton
                 }
             }
             .opacity(isScrubbing ? 0 : 1)
@@ -177,6 +196,7 @@ struct PlayerView: View {
                         .font(.subheadline.monospacedDigit())
                         .accessibilityIdentifier("player-time")
                     Spacer()
+                    if skipsInRow { skipButton }
                     menus
                 }
             }
