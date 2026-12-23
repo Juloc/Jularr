@@ -80,7 +80,7 @@ internal fun LibraryScreen(
             phoneString(R.string.mobile_genre),
             listOf(phoneString(R.string.mobile_filter_all)) + genres,
             genres.indexOf(query.genre) + 1,
-            { onChoose(query.copy(genre = genres.getOrNull(it - 1))) }, close,
+            { onChoose(query.withGenre(genres.getOrNull(it - 1))) }, close,
         )
         Sheet.SORT -> ChoiceSheet(
             phoneString(R.string.mobile_sort), LibrarySort.entries.map { phoneString(sortLabel(it)) },
