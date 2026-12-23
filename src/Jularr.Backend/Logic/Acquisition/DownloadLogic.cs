@@ -38,6 +38,16 @@ namespace Jularr.Backend.Logic.Acquisition
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
                     work."ReleaseYear"::integer AS "ReleaseYear",
+                    (
+                        SELECT
+                            count(*)::integer
+                        FROM
+                            "WorkUnits" AS song
+                        WHERE
+                            song."WorkId" = work."Id"
+                            AND song."WorkUnitTypeId" = 5
+                            AND song."Number" <= 1000
+                    ) AS "TrackCount",
                     ARRAY(
                         SELECT DISTINCT
                             title."Title"
@@ -132,6 +142,17 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             identity."WorkId" = work."Id"
                     ) AS "ExternalIdentities",
+                    work."MediaTypeId" = 3 AND work."MediaSubtypeId" IS NULL AND EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "WorkExternalIdentities" AS episode
+                        WHERE
+                            episode."WorkId" = work."Id"
+                            AND episode."Namespace" = 'musicbrainz'
+                    ) AS "IsAudioPlayEpisode",
+                    (SELECT franchise."Name" FROM "Franchises" AS franchise WHERE franchise."Id" = work."FranchiseId") AS "SeriesName",
+                    work."FranchisePosition" AS "SeriesPosition",
                     ARRAY(
                         SELECT DISTINCT
                             coalesce(request."ContentLanguage", locale."Locale")
@@ -987,6 +1008,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             track."WorkId" = work."Id"
                             AND track."WorkUnitTypeId" = 5
+                            AND track."Number" <= 1000
                     ) AS "TrackCount",
                     platform."Id" AS "GamePlatformId",
                     platform."Name" AS "PlatformName",

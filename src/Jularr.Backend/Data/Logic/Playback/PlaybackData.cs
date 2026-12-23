@@ -102,8 +102,9 @@ namespace Jularr.Backend.Data.Logic.Playback
     {
         public PlaybackSourceData(long storedFileId, string relativePath, string rootRelativePath, long storageMountId,
             string? wakeMacAddress, string? wakeBroadcastAddress, bool wakeOnDemand, long? durationMs, long? resumePositionMs, long? bitRate, PlaybackQuality playbackQuality,
-            int? audioOffsetMs, decimal? audioTempo)
+            int? audioOffsetMs, decimal? audioTempo, long libraryRootId)
         {
+            LibraryRootId = libraryRootId;
             AudioOffsetMs = audioOffsetMs;
             AudioTempo = audioTempo;
             BitRate = bitRate;
@@ -127,6 +128,9 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.RelativePath))]
         public string RootRelativePath { get; }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
 
         [DataField(typeof(StorageMountFields), nameof(StorageMountFields.Id))]
         public long StorageMountId { get; }
@@ -163,8 +167,11 @@ namespace Jularr.Backend.Data.Logic.Playback
 
     internal sealed class PlaybackTrackData : BaseData
     {
-        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null)
+        public PlaybackTrackData(int streamIndex, MediaTrackType mediaTrackTypeId, string? codec, bool isDefault, string? language = null, int? height = null, int? channels = null, int? bitDepth = null,
+            string? dynamicRange = null)
         {
+            BitDepth = bitDepth;
+            DynamicRange = dynamicRange;
             Channels = channels;
             StreamIndex = streamIndex;
             MediaTrackTypeId = mediaTrackTypeId;
@@ -194,6 +201,13 @@ namespace Jularr.Backend.Data.Logic.Playback
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Channels), false)]
         public int? Channels { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.BitDepth), false)]
+        public int? BitDepth { get; }
+
+        // HDR10, HLG, DV and so on as probed; none for a standard picture.
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.DynamicRange), false)]
+        public string? DynamicRange { get; }
     }
 
     internal sealed class PlaybackSessionCreationData : BaseData

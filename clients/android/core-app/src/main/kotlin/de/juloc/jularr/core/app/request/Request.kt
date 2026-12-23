@@ -14,6 +14,19 @@ enum class RequestKind(val id: Int) {
     }
 }
 
+/** Why a request waits, when the server can tell. */
+enum class BlockedReason(val key: String) {
+    SearchPaused("search_paused"),
+    StorageFull("storage_full"),
+    StorageUnavailable("storage_unavailable"),
+    SourcesUnavailable("sources_unavailable");
+
+    companion object {
+        /** A reason this app does not know counts as none. */
+        fun of(key: String?): BlockedReason? = entries.firstOrNull { it.key == key }
+    }
+}
+
 data class Request(
     val id: Long,
     val kind: RequestKind,
@@ -23,6 +36,7 @@ data class Request(
     /** The other languages the title is there in, when nothing was found in [language]. */
     val found: List<String> = emptyList(),
     val keptSearching: Boolean = false,
+    val blocked: BlockedReason? = null,
 ) {
     /** Something still moves on the server: only then is it worth asking again. */
     val inProgress: Boolean get() = kind == RequestKind.Searching || kind == RequestKind.Downloading
@@ -42,7 +56,10 @@ data class RequestedTitle(val workId: Long, val title: String, val imageUrl: Str
 
 /** Null for a state this app does not know. */
 fun TvRequestStateV1.toRequest(): Request? = RequestKind.of(requestStateTypeId)?.let { kind ->
-    Request(id, kind, (progressPercent ?: 0).coerceIn(0, 100), searchLanguage, foundLanguages, isKeptSearching)
+    Request(
+        id, kind, (progressPercent ?: 0).coerceIn(0, 100), searchLanguage, foundLanguages, isKeptSearching,
+        BlockedReason.of(blockedReasonKey),
+    )
 }
 
 /** The mark a poster with a request carries. */

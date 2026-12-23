@@ -1,0 +1,50 @@
+/// The server's audio sync: video time v plays the file's audio time (v - offset) * tempo.
+struct AudioSync: Sendable, Equatable {
+    var offsetMs = 0
+    var tempo = 1.0
+
+    static let stepMs = 50
+    static let maximumMs = 10_000
+
+    static let palToFilm = 0.95904
+    static let filmToPal = 1.04271
+    static let fps24ToPal = 1.04167
+    static let palToFps24 = 0.96
+    /// The TV app's tempo presets.
+    static let presets = [1.0, palToFilm, filmToPal, fps24ToPal, palToFps24]
+
+    var isNeutral: Bool { offsetMs == 0 && tempo == 1 }
+
+    /// `direction` is 1 for later, -1 for earlier.
+    func shifted(_ direction: Int) -> AudioSync {
+        let offset = min(max(offsetMs + direction * AudioSync.stepMs, -AudioSync.maximumMs), AudioSync.maximumMs)
+        return AudioSync(offsetMs: offset, tempo: tempo)
+    }
+}
+
+enum SubtitleShift {
+    static let stepMs: Int64 = 100
+    static let maximumMs: Int64 = 600_000
+
+    static func moved(_ offsetMs: Int64, _ direction: Int) -> Int64 {
+        min(max(offsetMs + Int64(direction) * stepMs, -maximumMs), maximumMs)
+    }
+}
+
+/// "+150 ms", with a real minus.
+enum ShiftText {
+    static func milliseconds(_ value: Int64) -> String {
+        "\(value > 0 ? "+" : value < 0 ? "\u{2212}" : "")\(abs(value)) ms"
+    }
+}
+
+/// A second subtitle exists only beside a first one and is another track.
+enum SecondSubtitle {
+    static func offered(_ tracks: [PlaybackTrack], first: String?) -> [PlaybackTrack] {
+        first == nil ? [] : tracks.filter { $0.key != first }
+    }
+
+    static func kept(_ key: String?, first: String?) -> String? {
+        first == nil || key == first ? nil : key
+    }
+}

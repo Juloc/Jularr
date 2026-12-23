@@ -147,11 +147,17 @@ namespace Jularr.Backend.Data.Logic.Acquisition
     // Points of one score rule, with what it saw.
     internal sealed record ScorePoint(string Code, string? Value, int Points);
 
+    // An episode of an audio play series: the series' name and the episode's number, where it has a plain one.
+    internal sealed record AudioPlayEpisode(string? Series, int? Number);
+
     // What a book search asks besides the title: a series (light novels) or one book, the size limits per volume of the kinds, and whether a person decides (manual search).
     internal sealed record BookSearch(bool IsSeries, IReadOnlyDictionary<string, QualitySize> Sizes, bool Automatic)
     {
         // The wish for the audiobook: e-books are refused, and e-book size limits do not count.
         public bool WantsAudiobook { get; init; }
+
+        // The wished audiobook is this episode of an audio play series; null for every other book.
+        public AudioPlayEpisode? Episode { get; init; }
 
         // The titles the Work is known by in a language; a release that names no language is in the language its title is known in.
         public IReadOnlyList<(string Language, string Title)> LanguageTitles { get; init; } = [];

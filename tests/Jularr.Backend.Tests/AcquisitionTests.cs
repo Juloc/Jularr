@@ -71,6 +71,43 @@ namespace Jularr.Backend.Tests
 
 
         [TestMethod]
+        [DataRow(AcquisitionConnectionType.OpenSubtitles, AcquisitionConnectionType.Qbittorrent)]
+        [DataRow(AcquisitionConnectionType.Qbittorrent, AcquisitionConnectionType.OpenSubtitles)]
+        public async Task ConnectionEdit_KeepsTheStoredPasswordUntilItIsReplacedOrTheTypeChanges(AcquisitionConnectionType type, AcquisitionConnectionType other)
+        {
+            const string Route = "/api/v1/admin/acquisition/connections";
+            using var storage = new TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Acquisition'");
+
+            SaveAcquisitionConnectionDataV1 Connection(string name, AcquisitionConnectionType connectionType, string? password) =>
+                new(name, connectionType, "https://client.example.test", connectionType == AcquisitionConnectionType.OpenSubtitles ? "test-key" : null, true, 50, [], null, null, null,
+                    username: "test-user", password: password);
+
+            async Task<byte[]?> StoredAsync() => await host.ScalarAsync("SELECT \"ProtectedPassword\" FROM \"AcquisitionConnections\"") as byte[];
+
+            using var created = await host.SendAsync(HttpMethod.Post, Route, Connection("Client", type, "first-password"));
+            Assert.AreEqual(HttpStatusCode.OK, created.StatusCode, await created.Content.ReadAsStringAsync());
+            var route = Route + "/" + (await created.Content.ReadFromJsonAsync<CreateAcquisitionConnectionResultV1>())!.Id;
+            var first = await StoredAsync();
+            Assert.IsNotNull(first);
+
+            using var renamed = await host.SendAsync(HttpMethod.Put, route, Connection("Renamed", type, null));
+            Assert.AreEqual(HttpStatusCode.OK, renamed.StatusCode, await renamed.Content.ReadAsStringAsync());
+            CollectionAssert.AreEqual(first, await StoredAsync());
+
+            using var replaced = await host.SendAsync(HttpMethod.Put, route, Connection("Renamed", type, "second-password"));
+            Assert.AreEqual(HttpStatusCode.OK, replaced.StatusCode, await replaced.Content.ReadAsStringAsync());
+            var second = await StoredAsync();
+            Assert.IsNotNull(second);
+            CollectionAssert.AreNotEqual(first, second);
+
+            using var moved = await host.SendAsync(HttpMethod.Put, route, Connection("Renamed", other, null));
+            Assert.AreEqual(HttpStatusCode.OK, moved.StatusCode, await moved.Content.ReadAsStringAsync());
+            Assert.IsNull(await StoredAsync());
+        }
+
+        [TestMethod]
         [DataRow(false, false)]
         [DataRow(true, false)]
         [DataRow(false, true)]

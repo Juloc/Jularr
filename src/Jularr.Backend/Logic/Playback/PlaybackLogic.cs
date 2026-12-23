@@ -13,6 +13,25 @@ namespace Jularr.Backend.Logic.Playback
         // FFmpeg's AC-3 and AAC conversions go up to 5.1.
         private const int MaxEncodedChannels = 6;
 
+        // A client that names this container beside "hls" plays fragmented MP4, so an MKV's video can be copied into it, HEVC included.
+        public const string FragmentedContainer = "hls-fmp4";
+
+        // Whether a file's video may be copied into fragmented MP4; its keyframes still have to allow it.
+        public static bool CanCopyIntoFragments(string container, IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
+            PlaybackQualityTarget? target, long? bitRate)
+        {
+            var video = Select(tracks, MediaTrackType.Video);
+            if (container != "mkv" || !containers.Contains("hls") || !containers.Contains(FragmentedContainer) || video?.Codec is not { } codec || !videoCodecs.Contains(codec)
+                || ExceedsTarget(tracks, bitRate, target))
+            {
+                return false;
+            }
+
+            // Dolby Vision without a usable base layer has wrong colours as plain HEVC.
+            return codec == "h264" && video.BitDepth is null or 8
+                || codec == "hevc" && video.BitDepth is null or <= 10 && video.DynamicRange != "DV";
+        }
+
         // What a device's quality allows at most; a limit of the instance can only lower it.
         public static PlaybackQualityTarget QualityTarget(PlaybackQuality quality, PlaybackQualityTarget? limit = null)
         {
@@ -51,10 +70,11 @@ namespace Jularr.Backend.Logic.Playback
 
         public static PlaybackConversion? PlanConversion(IReadOnlyList<PlaybackTrackData> tracks, IReadOnlySet<string> containers, IReadOnlySet<string> videoCodecs,
             IReadOnlySet<string> audioCodecs, int? audioStreamIndex = null, int? audioKilobits = null, PlaybackQualityTarget? target = null, long? bitRate = null,
-            int maxAudioChannels = 2, bool synced = false)
+            int maxAudioChannels = 2, bool synced = false, bool fragmented = false)
         {
             // HLS delivers H.264 and AAC; matching streams within the target are copied, a chosen audio track replaces the default.
             // For a device that takes more than two channels, surround sound stays: AC-3 and E-AC-3 are copied, the rest becomes AC-3 or AAC.
+            // Fragmented MP4 (only after CanCopyIntoFragments) copies the video as it is and converts MP3.
             var video = Select(tracks, MediaTrackType.Video);
             var audio = audioStreamIndex is { } chosen ? tracks.FirstOrDefault(track => track.StreamIndex == chosen) : Select(tracks, MediaTrackType.Audio);
             if (tracks.Count == 0 || !containers.Contains("hls") || video is not null && !videoCodecs.Contains("h264") || audio is not null && !audioCodecs.Contains("aac"))
@@ -62,11 +82,11 @@ namespace Jularr.Backend.Logic.Playback
                 return null;
             }
 
-            var copyVideo = video is null || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
+            var copyVideo = video is null || fragmented || video.Codec == "h264" && !ExceedsTarget(tracks, bitRate, target);
             var channels = audio?.Channels ?? 0;
             var surround = audioKilobits is null && maxAudioChannels > 2 && channels > 2;
             var toAc3 = surround && audioCodecs.Contains("ac3");
-            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && codec switch
+            var copyAudio = !synced && (audio is null || audioKilobits is null && audio.Codec is { } codec && audioCodecs.Contains(codec) && !(fragmented && codec == "mp3") && codec switch
             {
                 "ac3" or "eac3" => surround && channels <= maxAudioChannels,
                 "aac" or "mp3" => !surround || !toAc3 && channels <= Math.Min(maxAudioChannels, MaxEncodedChannels),

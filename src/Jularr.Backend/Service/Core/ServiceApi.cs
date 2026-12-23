@@ -469,6 +469,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton<PlaybackTranscodes>();
             services.TryAddSingleton<PlaybackCastTokens>();
             services.TryAddSingleton<SubtitleExtractions>();
+            services.TryAddSingleton<SubtitlePreparations>();
             services.TryAddTransient<PlaybackSubtitles>();
             services.TryAddTransient<PlaybackFonts>();
             services.TryAddSingleton<SubtitleTranslations>();
@@ -496,6 +497,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<AniListAccounts>();
             services.TryAddTransient<MusicMetadata>();
             services.TryAddTransient<GameMetadata>();
+            services.TryAddTransient<GameMatcher>();
             services.TryAddTransient<DirectSources>();
             services.TryAddTransient<NyaaSources>();
             services.TryAddTransient<SubtitleProviders>();
@@ -719,6 +721,11 @@ namespace Jularr.Backend.Service.Core
                     .ProducesProblem(StatusCodes.Status401Unauthorized)
                     .ProducesProblem(StatusCodes.Status403Forbidden)
                     .ProducesProblem(StatusCodes.Status404NotFound);
+
+                if (type.GetCustomAttribute<SentByItselfAttribute>() is { } sentByItself)
+                {
+                    route.WithMetadata(sentByItself);
+                }
 
                 if (definition.ServiceArea == ServiceArea.Public)
                 {

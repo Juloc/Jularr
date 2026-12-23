@@ -31,6 +31,22 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(expected, RequestStateLogic.Read(status, isDownloading, outcomeKey, ["de"], "de"));
 
         [TestMethod]
+        [DataRow(RequestStateType.Searching, true, "indexers_unavailable", "", "search_paused")]
+        [DataRow(RequestStateType.Searching, false, "download_storage_reserve", "", "storage_full")]
+        [DataRow(RequestStateType.Searching, false, "download_storage_unavailable", "", "storage_unavailable")]
+        [DataRow(RequestStateType.Searching, false, "indexers_unavailable", "", "sources_unavailable")]
+        [DataRow(RequestStateType.Searching, false, "grabbed", "download_storage_reserve", null)]
+        [DataRow(RequestStateType.Downloading, false, null, "download_storage_reserve", "storage_full")]
+        [DataRow(RequestStateType.Downloading, false, null, "import_storage_full", "storage_full")]
+        [DataRow(RequestStateType.Downloading, false, null, "download_storage_unavailable", "storage_unavailable")]
+        [DataRow(RequestStateType.Downloading, false, null, "import_storage_unavailable", "storage_unavailable")]
+        [DataRow(RequestStateType.Downloading, true, "indexers_unavailable", "import_target_conflict", null)]
+        [DataRow(RequestStateType.NotFound, true, "no_candidates", "", null)]
+        [DataRow(RequestStateType.AwaitingApproval, true, null, "", null)]
+        public void BlockedReason_NamesWhatHoldsARunningRequestUp(RequestStateType state, bool isSearchPaused, string? outcomeKey, string attentionKey, string? expected) =>
+            Assert.AreEqual(expected, RequestStateLogic.BlockedReason(state, isSearchPaused, outcomeKey, attentionKey.Length == 0 ? [] : [attentionKey]));
+
+        [TestMethod]
         public void Read_NothingFoundCountsOnlyForASearchThatAskedForTheLanguage()
         {
             Assert.AreEqual(RequestStateType.Searching, RequestStateLogic.Read(AcquisitionRequestStatusType.Searching, false, "no_candidates", null, "de"));
@@ -81,6 +97,11 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.OK, own.StatusCode, await own.Content.ReadAsStringAsync());
             var read = (await own.Content.ReadFromJsonAsync<RequestStateV1>())!;
             Assert.AreEqual((RequestStateType.Searching, "de"), (read.RequestStateTypeId, read.SearchLanguage));
+            Assert.IsNull(read.BlockedReasonKey);
+
+            await host.Fixture.RunSqlAsync("""INSERT INTO "WorkerJobs" ("Key", "IsPaused") VALUES ('wantedSearch', TRUE) ON CONFLICT ("Key") DO UPDATE SET "IsPaused" = TRUE;""");
+            using var paused = await host.SendAsync(HttpMethod.Get, "/api/v1/works/10/request-state");
+            Assert.AreEqual("search_paused", (await paused.Content.ReadFromJsonAsync<RequestStateV1>())!.BlockedReasonKey);
         }
 
         [TestMethod]

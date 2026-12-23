@@ -11,6 +11,7 @@ using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.User.Library.V1;
+using Jularr.Backend.Service.User.Playback.V1;
 using AdminMedia = Jularr.Backend.Service.Admin.Media.V1;
 
 namespace Jularr.Backend.Service.User.Media.V1
@@ -76,6 +77,13 @@ namespace Jularr.Backend.Service.User.Media.V1
     [ServiceEndpoint("GET", "/api/v1/works/{workId:long}")]
     public sealed class ReadWorkV1 : UserService<WorkParametersV1>
     {
+        private readonly SubtitlePreparations _preparations;
+
+        internal ReadWorkV1(SubtitlePreparations preparations)
+        {
+            _preparations = preparations;
+        }
+
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<WorkDetailsV1>()];
         protected override ModuleRequirement GetInstanceModules(WorkParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(WorkParametersV1 parameters, Type resultType) => new("profile.media.read");
@@ -236,7 +244,14 @@ namespace Jularr.Backend.Service.User.Media.V1
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
             sql.Parameters.Add(LanguageCodes.Aliases);
-            return await Context.ReadSql.ReadRequiredAsync<WorkDetailsV1>(sql, CancellationToken);
+            var work = await Context.ReadSql.ReadRequiredAsync<WorkDetailsV1>(sql, CancellationToken);
+            // Opening a title is the sign its video may be played next.
+            if (work.MediaTypeId is MediaType.Movie or MediaType.Series)
+            {
+                _preparations.Ask(new(SubtitlePreparationKind.Work, work.Id, Auth.ProfileId!.Value));
+            }
+
+            return work;
         }
     }
 
@@ -392,6 +407,8 @@ namespace Jularr.Backend.Service.User.Media.V1
                 WHERE
                     unit."WorkId" = @WorkId
                     AND unit."WorkUnitTypeId" = 5
+                    -- A song kept behind the edition (MusicEditionLogic.LeftOverNumber) is not missing.
+                    AND unit."Number" <= 1000
                     AND NOT EXISTS (
                         SELECT
                             1
@@ -504,7 +521,10 @@ namespace Jularr.Backend.Service.User.Media.V1
                     {{WorkCardProjection.Columns}},
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted"
                 FROM
-                    "Works" AS work
+                    -- Driven by the person's credits: walking every Work and testing the credit last ran into the statement timeout on a large catalog.
+                    unnest(ARRAY(SELECT DISTINCT credit."WorkId" FROM "WorkPeople" AS credit WHERE credit."PersonId" = @PersonId)) AS credited ("Id")
+                    -- OFFSET 0 keeps the index lookup per credited title.
+                    CROSS JOIN LATERAL (SELECT * FROM "Works" AS one WHERE one."Id" = credited."Id" OFFSET 0) AS work
                     JOIN LATERAL (
                         SELECT
                             profileWork."Title",
@@ -522,15 +542,6 @@ namespace Jularr.Backend.Service.User.Media.V1
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId
                 WHERE
                     NOT visible."IsHidden"
-                    AND EXISTS (
-                        SELECT
-                            1
-                        FROM
-                            "WorkPeople" AS credit
-                        WHERE
-                            credit."WorkId" = work."Id"
-                            AND credit."PersonId" = @PersonId
-                    )
                 ORDER BY
                     work."ReleaseYear" NULLS LAST,
                     visible."Title",
@@ -541,6 +552,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             sql.Parameters.Add(new PersonParametersV1(Parameters.PersonId));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.DisableJit = true;
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);
         }
@@ -562,6 +574,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                 LibrarySortType.Year => "work.\"ReleaseYear\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Progress => "workProgress.\"ProgressPercent\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Title => "visible.\"Title\", work.\"Id\"",
+                LibrarySortType.Rating => "work.\"Rating\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 _ => "entry.\"CreatedAt\" DESC NULLS LAST, visible.\"Title\", work.\"Id\""
             };
             var needsProgress = Parameters.LibrarySortTypeId == LibrarySortType.Progress || Parameters.ProgressStateId is not null;
@@ -760,7 +773,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             // Here when a video has a present file; requested while its target searches it; not yet aired episodes are upcoming.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     episode."Id",
                     season."Number"::integer AS "SeasonNumber",
@@ -809,6 +822,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                         GROUP BY
                             asset."Id"
                         ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
                             asset."Id"
                         LIMIT 1
                     ) AS playable ON TRUE
@@ -825,6 +839,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                 """;
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<WorkEpisodeV1>(await Context.ReadSql.ReadListAsync<WorkEpisodeV1>(sql, CancellationToken));
         }
     }

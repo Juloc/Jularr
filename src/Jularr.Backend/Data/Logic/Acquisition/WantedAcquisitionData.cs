@@ -47,8 +47,12 @@ namespace Jularr.Backend.Data.Logic.Acquisition
             string[]? editionTitles = null, string[]? isbns = null, string? originalLanguage = null, string? formats = null, string? qualitySizes = null,
             int? runtimeMinutes = null, string? releaseProfiles = null, string[]? monitoredEditionLanguages = null, string[]? unmonitoredEditionLanguages = null,
             string? releaseGroupRatings = null, string[]? languageTitles = null, string[]? wantedLanguages = null, string[]? missingLanguages = null, string[]? languageChains = null, string? languageRules = null,
-            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false)
+            string[]? importedReleaseIdentities = null, string? platformName = null, bool isAudiobook = false, int trackCount = 0, bool isAudioPlayEpisode = false, string? seriesName = null, decimal? seriesPosition = null)
         {
+            IsAudioPlayEpisode = isAudioPlayEpisode;
+            SeriesName = seriesName;
+            SeriesPosition = seriesPosition;
+            TrackCount = trackCount;
             IsAudiobook = isAudiobook;
             PlatformName = platformName;
             ImportedReleaseIdentities = importedReleaseIdentities ?? [];
@@ -96,6 +100,16 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
         public long WorkId { get; }
 
+        // A plain book that is an episode of an audio play series, known by its release group id; its franchise is the series.
+        [DataField(typeof(AudioSeriesFields), nameof(AudioSeriesFields.Switch))]
+        public bool IsAudioPlayEpisode { get; }
+
+        [DataField(typeof(FranchiseFields), nameof(FranchiseFields.Name), false)]
+        public string? SeriesName { get; }
+
+        [DataField(typeof(FranchiseFields), nameof(FranchiseFields.Position), false)]
+        public decimal? SeriesPosition { get; }
+
         // The wish for the book's audiobook; the e-book is another one.
         [DataField(typeof(WantedItemFields), nameof(WantedItemFields.IsAudiobook))]
         public bool IsAudiobook { get; }
@@ -115,6 +129,10 @@ namespace Jularr.Backend.Data.Logic.Acquisition
 
         [DataField(typeof(WorkFields), nameof(WorkFields.ReleaseYear))]
         public int? ReleaseYear { get; }
+
+        // How many songs an album has; 0 for other media.
+        [DataField(typeof(WorkFields), nameof(WorkFields.TrackCount))]
+        public int TrackCount { get; }
 
         [DataField(typeof(WorkFields), nameof(WorkFields.Titles))]
         public string[] Titles { get; }

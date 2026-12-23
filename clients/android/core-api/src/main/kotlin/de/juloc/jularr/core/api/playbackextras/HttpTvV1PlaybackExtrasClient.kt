@@ -49,6 +49,14 @@ class HttpTvV1PlaybackExtrasClient(
         return response.text()
     }
 
+    override suspend fun subtitlePart(mediaAssetId: Long, key: String, positionMs: Long): TvV1SubtitlePart<String> {
+        val path = TvV1PlaybackExtrasRoutes.subtitle(mediaAssetId, key) + "?positionMs=" + positionMs.coerceAtLeast(0)
+        // An older server first takes the track out of the whole film.
+        val response = http.read("GET", path, limit = 12 * 1024 * 1024, readTimeoutMs = 120_000)
+        require(response.mediaType == "text/vtt") { "Unexpected subtitle content type." }
+        return TvV1SubtitlePart(response.text(), response.untilMs)
+    }
+
     override suspend fun preferences(): TvV1PlaybackPreferences =
         JSONObject(http.read("GET", TvV1PlaybackExtrasRoutes.Preferences).text()).tvPlaybackPreferences()
 

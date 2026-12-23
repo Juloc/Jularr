@@ -4092,6 +4092,22 @@
    "Request cancelled",
    "Anfrage abgebrochen"
   ],
+  "request.blocked.search_paused": [
+   "Search is paused on the server",
+   "Suche ist auf dem Server pausiert"
+  ],
+  "request.blocked.storage_full": [
+   "The server has no free space",
+   "Kein Speicherplatz auf dem Server"
+  ],
+  "request.blocked.storage_unavailable": [
+   "The server's storage cannot be reached",
+   "Speicher des Servers nicht erreichbar"
+  ],
+  "request.blocked.sources_unavailable": [
+   "No source can be reached",
+   "Keine Quelle erreichbar"
+  ],
   "requests.filter": [
    "Request status",
    "Anfragestatus"
@@ -4395,7 +4411,7 @@
   "discover.feed.music.Popular": ["Popular", "Beliebt"],
   "discover.feed.games.Popular": ["Popular", "Beliebt"],
   "discover.feed.games.New": ["New", "Neu"],
-  "discover.watchlist": ["Watchlist", "Merkliste"],
+  "discover.watchlist": ["Favorites", "Favoriten"],
   "discover.top10": ["Top 10 {0}", "Top 10 {0}"],
   "discover.feed.Trending": [
    "Trending",
@@ -7489,6 +7505,10 @@
    "Progress",
    "Fortschritt"
   ],
+  "library.sort.Rating": [
+   "Rating",
+   "Bewertung"
+  ],
   "favorites.removeFromCollection": [
    "Remove from this collection",
    "Aus dieser Sammlung entfernen"
@@ -8891,6 +8911,10 @@
   "player.status.storage_unavailable": [
    "The storage holding this file is unavailable.",
    "Der Speicher mit dieser Datei ist nicht verfügbar."
+  ],
+  "player.status.playback_file_missing": [
+   "The file is no longer in the library folder. Scan the library again.",
+   "Die Datei liegt nicht mehr im Bibliotheksordner. Lies die Bibliothek neu ein."
   ],
   "player.status.playback_conversion_unavailable": [
    "This browser cannot play the file directly, and conversion is not available yet.",
@@ -13095,6 +13119,10 @@
   "errors.playback_evicted": [
    "Playback ended because the server needed the capacity. Try again at a lower quality.",
    "Die Wiedergabe wurde beendet, weil der Server die Kapazität brauchte. Versuche es mit niedrigerer Qualität."
+  ],
+  "errors.playback_file_missing": [
+   "The file is no longer in the library folder. Scan the library again.",
+   "Die Datei liegt nicht mehr im Bibliotheksordner. Lies die Bibliothek neu ein."
   ],
   "errors.benchmark_unavailable": [
    "The benchmark needs FFmpeg, which this server does not have.",
@@ -18093,7 +18121,7 @@
   ],
   "tv.pairing_starting": [
    "Getting a code…",
-   "Code wird geholt …"
+   "Code wird angefordert …"
   ],
   "tv.pairing_start_failed": [
    "Could not reach the server. Retrying…",
@@ -18225,15 +18253,15 @@
   ],
   "tv.home_feed_popular_anime": [
    "Most popular anime",
-   "Beliebteste Anime"
+   "Beliebte Anime"
   ],
   "tv.home_feed_popular_movies": [
    "Most popular films",
-   "Beliebteste Filme"
+   "Beliebte Filme"
   ],
   "tv.home_feed_popular_series": [
    "Most popular series",
-   "Beliebteste Serien"
+   "Beliebte Serien"
   ],
   "tv.home_feed_new_anime": [
    "New anime",
@@ -18249,15 +18277,15 @@
   ],
   "tv.home_feed_upcoming_anime": [
    "Upcoming anime",
-   "Bald erscheinende Anime"
+   "Kommende Anime"
   ],
   "tv.home_feed_upcoming_movies": [
    "Upcoming films",
-   "Bald erscheinende Filme"
+   "Kommende Filme"
   ],
   "tv.home_feed_upcoming_series": [
    "Upcoming series",
-   "Bald erscheinende Serien"
+   "Kommende Serien"
   ],
   "tv.home_fact_minutes_left": [
    "{0} min left",
@@ -18285,11 +18313,11 @@
   ],
   "tv.home_menu_continue": [
    "Continue playing",
-   "Weiter abspielen"
+   "Fortsetzen"
   ],
   "tv.home_menu_remove": [
    "Remove from this row",
-   "Aus der Reihe entfernen"
+   "Aus „Weiterschauen“ entfernen"
   ],
   "tv.home_menu_load_play": [
    "Load and play",
@@ -18333,7 +18361,7 @@
   ],
   "tv.home_error_unreachable_stale": [
    "Server not reachable. Showing the last known state.",
-   "Server nicht erreichbar. Du siehst den letzten Stand."
+   "Server nicht erreichbar. Angezeigt wird der letzte Stand."
   ],
   "tv.home_error_unreachable": [
    "Server not reachable.",
@@ -18389,7 +18417,7 @@
   ],
   "tv.details_searching": [
    "Searching …",
-   "Sucht …"
+   "Wird gesucht …"
   ],
   "tv.details_downloading": [
    "Loading · {0} %",
@@ -18413,7 +18441,7 @@
   ],
   "tv.details_nowhere": [
    "Found nowhere",
-   "Nirgends gefunden"
+   "Nicht gefunden"
   ],
   "tv.details_request_failed": [
    "That did not work. Please try again.",
@@ -18425,11 +18453,11 @@
   ],
   "tv.details_related": [
    "Related titles",
-   "Verwandte Titel"
+   "Ähnliche Titel"
   ],
   "tv.details_versions": [
    "Versions",
-   "Fassungen"
+   "Versionen"
   ],
   "tv.details_minutes": [
    "{0} min",
@@ -18729,7 +18757,7 @@
   ],
   "tv.settings_skip_button": [
    "Show button",
-   "Knopf zeigen"
+   "Button anzeigen"
   ],
   "tv.settings_skip_automatic": [
    "Skip automatically",
@@ -18785,11 +18813,11 @@
   ],
   "tv.settings_subtitle_forced": [
    "Forced only",
-   "Nur erzwungene"
+   "Nur fremdsprachige Dialoge"
   ],
   "tv.settings_subtitle_foreign": [
    "Only for foreign audio",
-   "Nur bei fremder Sprache"
+   "Bei fremdsprachigem Ton"
   ],
   "tv.settings_subtitle_always": [
    "Always",
@@ -18869,11 +18897,11 @@
   ],
   "tv.settings_stats_episodes": [
    "episodes finished",
-   "Folgen fertig"
+   "Folgen gesehen"
   ],
   "tv.settings_stats_films": [
    "films finished",
-   "Filme fertig"
+   "Filme gesehen"
   ],
   "tv.settings_sign_out_question": [
    "Sign out on this TV?",
@@ -18985,7 +19013,7 @@
   ],
   "tv.watchlist_empty": [
    "Your watchlist is empty. Follow a title in the Jularr web app to see it here.",
-   "Deine Merkliste ist leer. Folge einem Titel in der Jularr-Web-App, um ihn hier zu sehen."
+   "Du hast noch keine Favoriten. Füge in der Jularr-Web-App einen Titel hinzu, um ihn hier zu sehen."
   ],
   "tv.watchlist_media_anime": [
    "Anime",
@@ -19209,7 +19237,7 @@
   ],
   "tv.watchlist_filter_empty": [
    "No watchlist items match this category.",
-   "Keine Einträge der Merkliste in dieser Kategorie."
+   "Keine Favoriten in dieser Kategorie."
   ],
   "tv.watchlist_sort_newest": [
    "Recently added",
@@ -19349,23 +19377,23 @@
   ],
   "tv.favorites_available": [
    "Available",
-   "Da"
+   "Verfügbar"
   ],
   "tv.favorites_missing": [
    "Still missing",
-   "Fehlt noch"
+   "Fehlt"
   ],
   "tv.favorites_empty": [
    "Nothing remembered yet.",
-   "Noch nichts gemerkt."
+   "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
    "Nothing in this view.",
-   "In dieser Ansicht ist nichts."
+   "Keine passenden Titel."
   ],
   "tv.favorites_requested_empty": [
    "Nothing requested.",
-   "Nichts angefragt."
+   "Keine offenen Anfragen."
   ],
   "tv.favorites_unreachable": [
    "Favorites are not reachable right now.",
@@ -19417,7 +19445,7 @@
   ],
   "tv.search_only_own": [
    "The online catalog is not reachable. These are only your own titles.",
-   "Der Online-Katalog ist nicht erreichbar. Das sind nur deine eigenen Titel."
+   "Der Online-Katalog ist nicht erreichbar. Angezeigt werden nur Titel aus deiner Bibliothek."
   ],
   "tv.search_unreachable": [
    "Search is not reachable right now.",
@@ -19425,7 +19453,7 @@
   ],
   "tv.search_sort_trending": [
    "Trending",
-   "Trend"
+   "Im Trend"
   ],
   "tv.search_sort_popularity": [
    "Popularity",
@@ -19789,15 +19817,15 @@
   ],
   "tv.playback_waking": [
    "Waking the media storage, try {0} of {1}…",
-   "Medienspeicher wird geweckt, Versuch {0} von {1} …"
+   "Festplatte wird gestartet … ({0} von {1})"
   ],
   "tv.playback_storage_waking": [
    "The server is still waking the media storage. Try again in a moment.",
-   "Der Server weckt den Medienspeicher noch. Versuche es gleich noch einmal."
+   "Die Festplatte startet noch. Versuch es gleich noch einmal."
   ],
   "tv.playback_storage_unavailable": [
    "The media storage is not reachable. Check it and try again.",
-   "Der Medienspeicher ist nicht erreichbar. Prüfe ihn und versuche es erneut."
+   "Die Festplatte des Servers ist nicht erreichbar."
   ],
   "tv.request_created": [
    "Request created. You can follow it under Requests.",
@@ -19869,11 +19897,11 @@
   ],
   "tv.player_sync_tempo": [
    "Match tempo",
-   "Tempo angleichen"
+   "Tempo anpassen"
   ],
   "tv.player_sync_drift": [
    "Does the sound drift further over time?",
-   "Ton wird mit der Zeit immer schiefer?"
+   "Laufen Ton und Bild immer weiter auseinander?"
   ],
   "tv.player_sync_two": [
    "Match at two points",
@@ -19893,19 +19921,19 @@
   ],
   "tv.player_tempo_25_23": [
    "25 → 23.976 frames",
-   "25 → 23,976 Bilder"
+   "25 → 23,976 Bilder/s"
   ],
   "tv.player_tempo_23_25": [
    "23.976 → 25 frames",
-   "23,976 → 25 Bilder"
+   "23,976 → 25 Bilder/s"
   ],
   "tv.player_tempo_24_25": [
    "24 → 25 frames",
-   "24 → 25 Bilder"
+   "24 → 25 Bilder/s"
   ],
   "tv.player_tempo_25_24": [
    "25 → 24 frames",
-   "25 → 24 Bilder"
+   "25 → 24 Bilder/s"
   ],
   "tv.player_tempo_pal_to_film": [
    "PAL sound on film picture",
@@ -19921,7 +19949,7 @@
   ],
   "tv.player_tempo_steps": [
    "0.1 % steps",
-   "0,1 % Schritte"
+   "In Schritten von 0,1 %"
   ],
   "tv.player_two_step1": [
    "Point 1: shift until the sound fits",
@@ -19953,7 +19981,7 @@
   ],
   "tv.player_subtitle_forced": [
    "Foreign speech only",
-   "Nur fremde Sprache"
+   "Nur fremdsprachige Dialoge"
   ],
   "tv.player_subtitle_sdh": [
    "For the hard of hearing",
@@ -19985,7 +20013,7 @@
   ],
   "tv.player_style": [
    "Subtitle style",
-   "Untertitel-Stil"
+   "Aussehen der Untertitel"
   ],
   "tv.player_style_value": [
    "{0}, {1}",
@@ -20033,7 +20061,7 @@
   ],
   "tv.player_skip_button": [
    "Show button",
-   "Knopf zeigen"
+   "Button anzeigen"
   ],
   "tv.player_automatic": [
    "Automatic",
@@ -20045,11 +20073,11 @@
   ],
   "tv.player_format_fit": [
    "Fit",
-   "Anpassen"
+   "Ganzes Bild"
   ],
   "tv.player_format_zoom": [
    "Zoom",
-   "Zoomen"
+   "Bildschirm füllen"
   ],
   "tv.player_format_stretch": [
    "Stretch",
@@ -20061,7 +20089,7 @@
   ],
   "tv.player_next_in": [
    "Next episode in {0} s",
-   "Nächste Folge in {0} s"
+   "Nächste Folge in {0} Sek."
   ],
   "tv.player_play_now": [
    "Play now",
@@ -20316,8 +20344,8 @@
    "Bibliothek"
   ],
   "mobile.tab_watchlist": [
-   "Watchlist",
-   "Merkliste"
+   "Favorites",
+   "Favoriten"
   ],
   "mobile.filter_all": [
    "All",
@@ -20403,17 +20431,49 @@
    "More actions",
    "Weitere Aktionen"
   ],
+  "mobile.cover_available": [
+   "Available",
+   "Verfügbar"
+  ],
+  "mobile.cover_count": [
+   "{0} / {1}",
+   "{0} / {1}"
+  ],
   "mobile.play": [
    "Play",
    "Abspielen"
   ],
   "mobile.remember": [
-   "Remember",
-   "Merken"
+   "Favorite",
+   "Favorit"
   ],
-  "mobile.remembered": [
-   "Remembered",
-   "Gemerkt"
+  "mobile.request_search_paused": [
+   "Search is paused on the server",
+   "Suche ist auf dem Server pausiert"
+  ],
+  "mobile.request_storage_full": [
+   "The server has no free space",
+   "Kein Speicherplatz auf dem Server"
+  ],
+  "mobile.request_storage_unavailable": [
+   "The server's storage cannot be reached",
+   "Speicher des Servers nicht erreichbar"
+  ],
+  "mobile.request_sources_unavailable": [
+   "No source can be reached",
+   "Keine Quelle erreichbar"
+  ],
+  "mobile.details_cast_error": [
+   "The cast could not be loaded",
+   "Schauspieler konnten nicht geladen werden"
+  ],
+  "mobile.menu_favorite_add": [
+   "Add to favorites",
+   "Zu Favoriten hinzufügen"
+  ],
+  "mobile.menu_favorite_remove": [
+   "Remove from favorites",
+   "Aus Favoriten entfernen"
   ],
   "mobile.resume": [
    "Continue watching",
@@ -20425,7 +20485,7 @@
   ],
   "mobile.menu_remove": [
    "Remove from this row",
-   "Aus der Reihe entfernen"
+   "Aus „Weiterschauen“ entfernen"
   ],
   "mobile.action_failed": [
    "That did not work.",
@@ -20533,7 +20593,7 @@
   ],
   "mobile.details_nowhere": [
    "Found nowhere. Jularr keeps searching and tells you.",
-   "Nirgends gefunden. Jularr sucht weiter und sagt dir Bescheid."
+   "Nicht gefunden. Jularr sucht weiter und sagt dir Bescheid."
   ],
   "mobile.details_versions": [
    "Versions",
@@ -20721,7 +20781,7 @@
   ],
   "mobile.player_forced": [
    "foreign parts only",
-   "nur fremde Sprache"
+   "nur fremdsprachige Dialoge"
   ],
   "mobile.player_look": [
    "Appearance",
@@ -20819,25 +20879,9 @@
    "Reset",
    "Zurücksetzen"
   ],
-  "mobile.player_speed_quality": [
-   "Speed and quality",
-   "Tempo und Qualität"
-  ],
-  "mobile.player_quality_original": [
-   "Original",
-   "Original"
-  ],
   "mobile.player_quality_original_note": [
    "like the file",
    "wie die Datei"
-  ],
-  "mobile.player_quality_high": [
-   "High",
-   "Hoch"
-  ],
-  "mobile.player_quality_saver": [
-   "Saver",
-   "Sparsam"
   ],
   "mobile.player_quality_saver_note": [
    "little data",
@@ -20857,7 +20901,7 @@
   ],
   "mobile.player_error_storage": [
    "The server cannot reach its media storage. Your place is saved.",
-   "Der Server erreicht seinen Medienspeicher nicht. Deine Stelle ist gemerkt."
+   "Der Server erreicht die Festplatte nicht. Deine Stelle ist gemerkt."
   ],
   "mobile.player_error_other": [
    "The server cannot play this file. Your place is saved.",
@@ -20865,7 +20909,7 @@
   ],
   "mobile.player_waking": [
    "Waking the storage, try {0} of {1}",
-   "Speicher wird geweckt, Versuch {0} von {1}"
+   "Festplatte wird gestartet … ({0} von {1})"
   ],
   "mobile.player_play": [
    "Play",
@@ -20901,7 +20945,7 @@
   ],
   "mobile.player_seek": [
    "Position",
-   "Stelle"
+   "Position"
   ],
   "mobile.player_brightness": [
    "Brightness",
@@ -20910,6 +20954,18 @@
   "mobile.player_volume": [
    "Volume",
    "Lautstärke"
+  ],
+  "mobile.player_brightness_automatic": [
+   "Automatic",
+   "Automatisch"
+  ],
+  "mobile.player_subtitles_failed": [
+   "Subtitles could not be loaded",
+   "Untertitel konnten nicht geladen werden"
+  ],
+  "mobile.player_error_missing": [
+   "The file is no longer on the server.",
+   "Die Datei ist nicht mehr auf dem Server."
   ],
   "mobile.player_less": [
    "Less",
@@ -20926,10 +20982,6 @@
   "mobile.playback_player": [
    "Player",
    "Player"
-  ],
-  "mobile.playback_double_tap": [
-   "Double tap jumps",
-   "Doppeltipp springt"
   ],
   "mobile.playback_swipe": [
    "Swipe for brightness and volume",
@@ -21157,7 +21209,7 @@
   ],
   "mobile.library_empty": [
    "Nothing here yet",
-   "Noch nichts da"
+   "Hier ist noch nichts"
   ],
   "mobile.look_accent": [
    "Accent colour",
@@ -21183,10 +21235,6 @@
    "Next episode automatically",
    "Nächste Folge automatisch"
   ],
-  "mobile.playback_quality": [
-   "Picture quality",
-   "Bildqualität"
-  ],
   "mobile.playback_skip": [
    "Intro and credits",
    "Intro und Abspann"
@@ -21209,7 +21257,7 @@
   ],
   "mobile.quality_saver": [
    "Data saver",
-   "Sparsam"
+   "Datensparend"
   ],
   "mobile.search_clear": [
    "Clear",
@@ -21220,8 +21268,8 @@
    "Die Suche ist gerade nicht erreichbar"
   ],
   "mobile.search_hint": [
-   "Films, series, anime",
-   "Filme, Serien, Anime"
+   "Search titles",
+   "Titel suchen"
   ],
   "mobile.search_nothing": [
    "Nothing found",
@@ -21269,7 +21317,7 @@
   ],
   "mobile.settings_sign_out_question": [
    "Sign out of this account?",
-   "Von diesem Konto abmelden?"
+   "Von diesem Account abmelden?"
   ],
   "mobile.settings_statistics": [
    "Statistics",
@@ -21285,31 +21333,143 @@
   ],
   "mobile.skip_button": [
    "Show a button",
-   "Knopf zeigen"
+   "Button anzeigen"
   ],
   "mobile.skip_off": [
    "Off",
    "Aus"
+  ],
+  "mobile.rating": [
+   "Rating",
+   "Bewertung"
+  ],
+  "mobile.kind_all": [
+   "Everything",
+   "Alles"
+  ],
+  "mobile.kind_label": [
+   "Media: {0}",
+   "Medium: {0}"
+  ],
+  "mobile.close": [
+   "Close",
+   "Schließen"
+  ],
+  "mobile.filter": [
+   "Filter",
+   "Filter"
+  ],
+  "mobile.filter_count": [
+   "Filter, {0} active",
+   "Filter, {0} aktiv"
+  ],
+  "mobile.filter_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "mobile.filter_show": [
+   "Show",
+   "Anzeigen"
+  ],
+  "mobile.filter_without": [
+   "Without {0}",
+   "Ohne {0}"
+  ],
+  "mobile.filter_remove": [
+   "Remove {0}",
+   "{0} entfernen"
+  ],
+  "mobile.filter_clear_all": [
+   "Clear all",
+   "Alle löschen"
+  ],
+  "mobile.filter_clear": [
+   "Clear filters",
+   "Filter löschen"
+  ],
+  "mobile.genre_key_with": [
+   "tap once: included",
+   "einmal tippen: dabei"
+  ],
+  "mobile.genre_key_without": [
+   "twice: without",
+   "zweimal: ohne"
+  ],
+  "mobile.genre_with": [
+   "{0}, included",
+   "{0}, dabei"
+  ],
+  "mobile.genre_without": [
+   "{0}, excluded",
+   "{0}, ohne"
+  ],
+  "mobile.genre_any": [
+   "{0}, not chosen",
+   "{0}, nicht gewählt"
+  ],
+  "mobile.year_all": [
+   "All years",
+   "Alle Jahre"
+  ],
+  "mobile.year_older": [
+   "Older",
+   "Älter"
+  ],
+  "mobile.year_decade": [
+   "{0}s",
+   "{0}er"
+  ],
+  "mobile.year_from": [
+   "From {0}",
+   "ab {0}"
+  ],
+  "mobile.year_to": [
+   "Up to {0}",
+   "bis {0}"
+  ],
+  "mobile.year_between": [
+   "{0} to {1}",
+   "{0} bis {1}"
+  ],
+  "mobile.thumb_from": [
+   "From year {0}",
+   "Von Jahr {0}"
+  ],
+  "mobile.thumb_to": [
+   "To year {0}",
+   "Bis Jahr {0}"
+  ],
+  "mobile.rating_from": [
+   "★ {0} and up",
+   "★ ab {0}"
+  ],
+  "mobile.sort_newest": [
+   "Newest",
+   "Neueste"
+  ],
+  "mobile.sort_first": [
+   "{0} first",
+   "{0} zuerst"
+  ],
+  "mobile.search_hits": [
+   "Matches",
+   "Treffer"
   ],
   "mobile.sort": [
    "Sort",
    "Sortieren"
   ],
   "mobile.sort_added": [
-   "New",
-   "Neu"
+   "Recently added",
+   "Zuletzt dazu"
   ],
   "mobile.sort_title": [
    "Title",
    "Titel"
   ],
-  "mobile.sort_year": [
-   "Year",
-   "Jahr"
-  ],
   "mobile.state_not_allowed": [
    "This account may not see this",
-   "Dieses Konto darf das nicht sehen"
+   "Dieser Account darf das nicht sehen"
   ],
   "mobile.statistics_empty": [
    "Nothing watched in this time",
@@ -21353,11 +21513,11 @@
   ],
   "mobile.subtitles_forced": [
    "Forced only",
-   "Nur erzwungene"
+   "Nur fremdsprachige Dialoge"
   ],
   "mobile.subtitles_foreign": [
    "With foreign sound",
-   "Bei fremdem Ton"
+   "Bei fremdsprachigem Ton"
   ],
   "mobile.subtitles_off": [
    "Off",
@@ -21432,20 +21592,20 @@
    "Version"
   ],
   "mobile.watchlist_empty": [
-   "Nothing on the list yet",
-   "Noch nichts gemerkt"
+   "You have no favorites yet",
+   "Du hast noch keine Favoriten"
   ],
   "mobile.watchlist_empty_hint": [
-   "Tap Remember on a title.",
-   "Tippe bei einem Titel auf Merken."
+   "Tap the heart on a title.",
+   "Tippe bei einem Titel auf das Herz."
   ],
   "mobile.watchlist_here": [
    "Here",
-   "Da"
+   "Verfügbar"
   ],
   "mobile.watchlist_missing": [
    "Still missing",
-   "Fehlt noch"
+   "Fehlt"
   ],
   "mobile.watchlist_requested": [
    "Requested",
@@ -21455,13 +21615,33 @@
    "Year",
    "Jahr"
   ],
+  "mobile.player_jump_back": [
+   "Jump back",
+   "Zurück springen"
+  ],
+  "mobile.player_jump_forward": [
+   "Jump forward",
+   "Vorwärts springen"
+  ],
+  "mobile.player_quality": [
+   "Quality",
+   "Qualität"
+  ],
+  "mobile.playback_quality_wifi": [
+   "Quality on Wi-Fi",
+   "Qualität im WLAN"
+  ],
+  "mobile.playback_quality_mobile": [
+   "Quality on mobile data",
+   "Qualität unterwegs"
+  ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
    "Die Wiedergabe ist für diesen Account nicht freigegeben."
   ],
   "tv.playback_missing_title": [
    "Nothing to play",
-   "Nichts abzuspielen"
+   "Nichts zum Abspielen"
   ],
   "tv.playback_missing_text": [
    "There is no file for this title yet.",

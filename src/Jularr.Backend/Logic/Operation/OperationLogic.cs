@@ -33,6 +33,38 @@ namespace Jularr.Backend.Logic.Operation
             return (await ctx.ReadOptionalAsync<OperationData>(sql, ct) ?? throw new KeyNotFoundException("The library root was not found.")).Id;
         }
 
+        // A file the library lists is gone: one scan of its root, and none when one was queued in the last ten minutes. The number of scans queued.
+        public static Task<int> QueueMissingFileScanAsync(this LogicContext ctx, OperationCreationData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "Operations" ("OperationTypeId", "LibraryRootId", "RequestedByAccountId")
+                SELECT
+                    @OperationTypeId,
+                    root."Id",
+                    @RequestedByAccountId
+                FROM
+                    "LibraryRoots" AS root
+                WHERE
+                    root."Id" = @LibraryRootId
+                    AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "Operations" AS recent
+                        WHERE
+                            recent."OperationTypeId" = 1
+                            AND recent."LibraryRootId" = root."Id"
+                            AND recent."CreatedAt" > statement_timestamp() - interval '10 minutes'
+                    )
+                ON CONFLICT ("LibraryRootId") WHERE "OperationTypeId" = 1 AND "OperationStatusTypeId" IN (1, 2) DO NOTHING;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static Task<int> QueueDueLibraryScansAsync(this LogicContext ctx, CancellationToken ct)
         {
             // The instance's interval; storage last probed offline or denied is not scanned, so a sleeping NAS stays asleep.

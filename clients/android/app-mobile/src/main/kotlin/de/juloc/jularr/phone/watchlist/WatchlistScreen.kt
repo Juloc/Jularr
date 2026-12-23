@@ -48,10 +48,10 @@ internal fun WatchlistScreen(
                 onAction = onRetry,
             )
             grid.cards.isEmpty() && !grid.loading -> MessageState(
-                phoneString(R.string.mobile_watchlist_empty), icon = PhoneIcons.Watchlist,
+                phoneString(R.string.mobile_watchlist_empty), icon = PhoneIcons.Heart,
                 text = phoneString(R.string.mobile_watchlist_empty_hint),
             )
-            else -> TitleGridView(grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions)
+            else -> TitleGridView(grid.cards, scroll, grid.loading, grid.loadingMore, onMore, actions, heart = false)
         }
     }
 }

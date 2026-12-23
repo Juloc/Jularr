@@ -27,6 +27,7 @@ public sealed class GameFilesPageTests
         var (status, body) = await DownloadsPageTests.GetAsync(app, "/games/files", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Noch keine Spieldateien", body);
+        Assert.Contains("MediaBack.js", body);
         Assert.DoesNotContain("<style", body);
 
         await db.ExecAsync("""UPDATE "InstanceModules" SET "IsEnabled" = FALSE WHERE "Key" = 'Emulation';""");

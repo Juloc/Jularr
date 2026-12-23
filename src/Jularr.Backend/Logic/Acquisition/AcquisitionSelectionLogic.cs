@@ -87,7 +87,27 @@ namespace Jularr.Backend.Logic.Acquisition
         // The best present file by the profile's quality order, with the format score of its release name.
         public static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, WantedTargetData target, long? workUnitId = null)
         {
+            if (target.MediaTypeId == MediaType.Music && workUnitId is null)
+            {
+                return InstalledAlbum(profile, target);
+            }
+
             return ReadInstalledEvidence(target).TryGetValue(workUnitId ?? 0, out var files) ? Installed(profile, files) : null;
+        }
+
+        // An album is as good as the weakest of its present songs; files of no song count only while no song has one.
+        private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? InstalledAlbum(QualityProfile profile, WantedTargetData target)
+        {
+            var evidence = ReadInstalledEvidence(target);
+            var songs = evidence.Where(group => group.Key != 0).ToArray();
+            var weakest = (songs.Length > 0 ? songs : [.. evidence])
+                .Select(group => Installed(profile, group.Value))
+                .OfType<(string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)>()
+                .OrderByDescending(song => song.NeedsReplacement)
+                .ThenByDescending(song => UpgradePolicy.RankOf(profile, song.Quality) is var rank && rank != int.MaxValue ? rank : -1)
+                .ThenBy(song => song.FormatScore)
+                .Take(1).ToArray();
+            return weakest.Length == 0 ? null : weakest[0];
         }
 
         private static (string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement)? Installed(QualityProfile profile, IEnumerable<InstalledFile> files)
@@ -145,15 +165,20 @@ namespace Jularr.Backend.Logic.Acquisition
                 ids[pair[0].StartsWith("tmdb", StringComparison.Ordinal) ? "tmdb" : pair[0]] = pair[1];
             }
 
+            // An episode is also asked for by its series and number; release names write "???" as "Fragezeichen" as well.
+            string[] episodeNames = Episode(target) is { Series: { } series, Number: { } number } ? [$"{series} {number}", $"{series.Replace("???", "Fragezeichen")} {number}"] : [];
             return new SearchIntent(kind, target.CanonicalTitle)
             {
-                Aliases = [.. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
+                Aliases = [.. episodeNames, .. target.Titles, .. target.EditionTitles], Year = target.ReleaseYear, Creator = target.Author, ExternalIds = ids, Season = kind == AcquisitionKind.Manga ? null : scope?.ParentNumber,
                 Episode = kind == AcquisitionKind.Manga ? null : scope?.UnitNumber, Volume = kind == AcquisitionKind.Manga ? scope?.UnitNumber : null,
                 AbsoluteEpisode = kind == AcquisitionKind.Anime && scope?.UnitNumber is not null ? scope.Unit.Absolute : null,
                 AirDate = kind == AcquisitionKind.Tv && scope is { UnitNumber: not null, ParentNumber: >= 1900 } ? scope.Unit.ReleasedOn : null,
                 EpisodeTitle = kind is AcquisitionKind.Tv or AcquisitionKind.Anime && scope is { UnitNumber: not null, ParentNumber: 0 } ? scope.Unit.Title : null
             };
         }
+
+        private static AudioPlayEpisode? Episode(WantedTargetData target) => !target.IsAudioPlayEpisode ? null
+            : new AudioPlayEpisode(target.SeriesName, target.SeriesPosition is { } position && position == decimal.Truncate(position) ? (int)position : null);
 
         public static int[] ReadCategories(AcquisitionKind kind, int[] configured, NewznabCapabilities? capabilities, int? igdbPlatform = null)
         {
@@ -207,13 +232,18 @@ namespace Jularr.Backend.Logic.Acquisition
             var blocked = target.ReleaseIdentities.ToHashSet(StringComparer.Ordinal);
 
             // The release names of the files present for this unit; one of them, or an imported release of the target, is the present file itself.
-            var presentNames = installed is null ? [] : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0)?.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal) ?? [];
+            var present = installed is null ? [] : kind == AcquisitionKind.Music && scope is null ? ReadInstalledEvidence(target).Values.SelectMany(files => files)
+                : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0) ?? Enumerable.Empty<InstalledFile>();
+            var presentNames = present.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal);
+
+            // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
+            var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
-                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook })),
+                    target.OriginalLanguage, new BookSearch(kind == AcquisitionKind.LightNovel, profile.Sizes, automatic) { LanguageTitles = ReadLanguageTitles(target), WantsAudiobook = kind == AcquisitionKind.Audiobook, Episode = Episode(target) })),
                 AcquisitionKind.Manga => Candidate(offer, MangaReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], scope, offer, automatic)),
-                AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer)),
+                AcquisitionKind.Music => Candidate(offer, MusicReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.Author, offer, target.ReleaseYear, target.TrackCount)),
                 AcquisitionKind.Game => Candidate(offer, GameReleaseJudge.Judge([target.CanonicalTitle, .. target.Titles], target.PlatformIgdbId, target.PlatformAbbreviation, offer)),
                 _ => Candidate(offer, VideoReleaseJudge.Judge(kind, [target.CanonicalTitle, .. target.Titles], target.ReleaseYear, scope, offer, automatic, target.OriginalLanguage))
             })]);
@@ -240,7 +270,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     LanguagesAssumedOriginal = judgement.LanguagesAssumedOriginal,
                     SubtitleLanguages = judgement.SubtitleLanguages,
                     SubtitlesInChain = judgement.SubtitleLanguages.Any(language => language == "*" || profile.LanguageOrder.Contains(language, StringComparer.OrdinalIgnoreCase)),
-                    InstalledQuality = installed?.Quality,
+                    InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
+                        ? null : installed?.Quality,
                     InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
                     IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal)),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes

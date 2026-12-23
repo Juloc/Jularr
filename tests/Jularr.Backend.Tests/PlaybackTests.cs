@@ -121,6 +121,37 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public async Task Start_DeletedFile_IsCalledMissingAndScannedOnce_AnUnreadableRootIsNot()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path);
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: true);
+            var sessions = "/api/v1/playback/assets/" + assetId + "/sessions";
+            const string Scans = "SELECT count(*) FROM \"Operations\" WHERE \"OperationTypeId\" = 1";
+            await host.Fixture.RunSqlAsync("UPDATE \"Operations\" SET \"CreatedAt\" = now() - interval '11 minutes'");
+            var before = (long)(await host.ScalarAsync(Scans))!;
+
+            File.Delete(Path.Combine(storage.Path, "1", "Movies", "Film (2001)", "Film.mp4"));
+            using var missing = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, missing.StatusCode);
+            StringAssert.Contains(await missing.Content.ReadAsStringAsync(), "playback_file_missing");
+            using var again = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.NotFound, again.StatusCode);
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans), "One scan per root in ten minutes.");
+
+            // Without the library folder nothing says the file is gone: the storage may sleep, or be away for good.
+            Directory.Move(Path.Combine(storage.Path, "1", "Movies"), Path.Combine(storage.Path, "1", "Sleeping"));
+            using var waking = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            StringAssert.Contains(await waking.Content.ReadAsStringAsync(), "storage_waking");
+            await host.Fixture.RunSqlAsync("UPDATE \"StorageMounts\" SET \"WakeOnDemand\" = FALSE");
+            using var offline = await host.SendAsync(HttpMethod.Post, sessions, Browser);
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, offline.StatusCode);
+            StringAssert.Contains(await offline.Content.ReadAsStringAsync(), "storage_unavailable");
+            Assert.AreEqual(before + 1, await host.ScalarAsync(Scans));
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"PlaybackSessions\""));
+        }
+
+        [TestMethod]
         public async Task Stream_HangingStorage_HoldsNoDatabaseConnection()
         {
             if (!OperatingSystem.IsLinux())
@@ -952,6 +983,82 @@ namespace Jularr.Backend.Tests
 
             await stop.CancelAsync();
             await churn;
+        }
+
+        [TestMethod]
+        public async Task Hls_Fragmented_CopiesHevcOfAnMkvOnlyForAClientThatNamesIt()
+        {
+            using var storage = new LibraryTests.TemporaryDirectory();
+            using var cache = new LibraryTests.TemporaryDirectory();
+            await using var host = await LibraryTests.CreateHostAsync(storage.Path, settings: new Dictionary<string, string>
+            {
+                ["Media:FfmpegPath"] = Path.Combine(cache.Path, "missing-ffmpeg"),
+                ["Media:TranscodeCachePath"] = cache.Path
+            });
+            var (assetId, _) = await CreatePlayableAsync(host, storage.Path, wakeOnDemand: false, fileName: "Film.mkv");
+            File.WriteAllBytes(Directory.GetFiles(storage.Path, "Film.mkv", SearchOption.AllDirectories).Single(),
+                HlsFragmentTests.Mkv(HlsFragmentTests.Cues((0, 2), (10_400, 2), (20_800, 2))));
+            await host.Fixture.RunSqlAsync("UPDATE \"StoredFiles\" SET \"ProbedAt\" = now(), \"DurationMs\" = 30000; "
+                + "INSERT INTO \"MediaTracks\" (\"StoredFileId\", \"StreamIndex\", \"MediaTrackTypeId\", \"Codec\", \"IsDefault\", \"IsForced\") "
+                + "SELECT \"Id\", 0, 1, 'hevc', TRUE, FALSE FROM \"StoredFiles\" UNION ALL SELECT \"Id\", 1, 2, 'aac', TRUE, FALSE FROM \"StoredFiles\"");
+            var route = "/api/v1/playback/assets/" + assetId + "/sessions";
+
+            async Task<PlaybackPlanV1> PlanAsync(params string[] containers)
+            {
+                using var started = await host.SendAsync(HttpMethod.Post, route, new StartPlaybackDataV1(containers, ["h264", "hevc"], ["aac"]));
+                Assert.AreEqual(HttpStatusCode.OK, started.StatusCode, await started.Content.ReadAsStringAsync());
+                return (await started.Content.ReadFromJsonAsync<PlaybackPlanV1>())!;
+            }
+
+            var copied = await PlanAsync("hls", "hls-fmp4");
+            Assert.AreEqual(PlaybackModeType.Remux, copied.PlaybackModeTypeId);
+            using var playlist = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, copied.StreamUrl));
+            var text = await playlist.Content.ReadAsStringAsync();
+            StringAssert.Contains(text, "#EXT-X-MAP:URI=\"init.mp4\"");
+            StringAssert.Contains(text, "segments/2.m4s");
+
+            // The same file for a client that does not name it: converted on the grid, as before.
+            var converted = await PlanAsync("hls");
+            Assert.AreEqual(PlaybackModeType.Transcode, converted.PlaybackModeTypeId);
+            using var grid = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, converted.StreamUrl));
+            var gridText = await grid.Content.ReadAsStringAsync();
+            StringAssert.Contains(gridText, "#EXT-X-VERSION:3");
+            StringAssert.Contains(gridText, "segments/4.ts");
+
+            // Published files stream; each kind of session knows only its own addresses.
+            var directory = Path.Combine(cache.Path, copied.PlaybackSessionId.ToString("N"));
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, "init.mp4"), "init");
+            File.WriteAllText(Path.Combine(directory, "segment0.m4s"), "m4s0");
+            var address = copied.StreamUrl.Replace("playlist.m3u8", "", StringComparison.Ordinal);
+            var other = converted.StreamUrl.Replace("playlist.m3u8", "", StringComparison.Ordinal);
+            foreach (var (file, content) in new[] { ("init.mp4", "init"), ("segments/0.m4s", "m4s0") })
+            {
+                using var ready = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, address + file));
+                Assert.AreEqual(HttpStatusCode.OK, ready.StatusCode, file);
+                Assert.AreEqual(content, await ready.Content.ReadAsStringAsync());
+                Assert.AreEqual("video/mp4", ready.Content.Headers.ContentType!.MediaType);
+            }
+
+            foreach (var missing in (string[])[address + "segments/0.ts", address + "segments/9.m4s", other + "init.mp4", other + "segments/0.m4s"])
+            {
+                using var response = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, missing));
+                Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode, missing);
+            }
+
+            using var unavailable = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, address + "segments/1.m4s"));
+            Assert.AreEqual(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+
+            // A device without a sign-in gets the same files from the signed address.
+            using var castAddress = await SendAsync(host, new HttpRequestMessage(HttpMethod.Get, address + "cast"));
+            var cast = (await castAddress.Content.ReadFromJsonAsync<PlaybackCastV1>())!;
+            using var anonymous = ((TestServer)host.Services.GetRequiredService<IServer>()).CreateClient();
+            foreach (var file in (string[])["init.mp4", "segments/0.m4s"])
+            {
+                using var response = await anonymous.GetAsync(cast.Url.Replace("playlist.m3u8", file, StringComparison.Ordinal));
+                Assert.AreEqual(HttpStatusCode.OK, response.StatusCode, file);
+                Assert.AreEqual("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+            }
         }
 
         [TestMethod]

@@ -3,7 +3,9 @@ using Jularr.Backend.Data.Enums.Service;
 using Jularr.Backend.Data.Logic.Profile;
 using Jularr.Backend.Data.User.Calendar.V1;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Playback.V1;
 
 namespace Jularr.Backend.Service.User.Calendar.V1
 {
@@ -20,7 +22,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
             // Both parts read only those Works (tied), so units and release dates of catalog titles are never scanned.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 WITH tied AS MATERIALIZED (
                     SELECT entry."WorkId" FROM "WatchlistEntries" AS entry WHERE entry."ProfileId" = @ProfileId
                     UNION
@@ -92,6 +94,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                             AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND EXISTS (SELECT 1 FROM "StoredFiles" AS file WHERE file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle")
                         ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
                             asset."Id"
                         LIMIT 1
                     ) AS playable ON TRUE
@@ -179,6 +182,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                             AND (work."MediaTypeId" <> 3 OR asset."MediaAssetTypeId" <> 2)
                             AND EXISTS (SELECT 1 FROM "StoredFiles" AS file WHERE file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL AND NOT file."IsSubtitle")
                         ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
                             asset."Id"
                         LIMIT 1
                     ) AS playable ON TRUE
@@ -213,6 +217,7 @@ namespace Jularr.Backend.Service.User.Calendar.V1
                 """;
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<CalendarEntryV1>(await Context.ReadSql.ReadListAsync<CalendarEntryV1>(sql, CancellationToken));
         }
     }

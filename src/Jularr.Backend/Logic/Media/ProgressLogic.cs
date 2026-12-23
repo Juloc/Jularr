@@ -110,6 +110,34 @@ namespace Jularr.Backend.Logic.Media
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // A game is finished on the row of its play time, which keeps the time and when it was last played.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                INSERT INTO
+                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "IsCompleted", "CompletedAt")
+                SELECT
+                    @ProfileId,
+                    work."Id",
+                    NULL,
+                    3,
+                    0,
+                    TRUE,
+                    now()
+                FROM
+                    "Works" AS work
+                WHERE
+                    work."Id" = @WorkId
+                    AND work."MediaTypeId" = 7
+                    AND @WorkUnitId::bigint IS NULL
+                ON CONFLICT ("ProfileId", "WorkId", "WorkUnitId") DO UPDATE
+                SET
+                    "IsCompleted" = TRUE,
+                    "CompletedAt" = coalesce("MediaProgress"."CompletedAt", now());
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         // Nothing watched remains: neither the position nor the completion; a later play begins at the start.
@@ -144,6 +172,24 @@ namespace Jularr.Backend.Logic.Media
                     AND progress."WorkId" = @WorkId
                     AND progress."ProgressPositionTypeId" IN (1, 2)
                     AND (@WorkUnitId::bigint IS NULL OR progress."WorkUnitId" IN (SELECT "WorkUnitId" FROM targets));
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // A game keeps its play time: only the mark goes.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "MediaProgress" AS progress
+                SET
+                    "IsCompleted" = FALSE,
+                    "CompletedAt" = NULL
+                WHERE
+                    progress."ProfileId" = @ProfileId
+                    AND progress."WorkId" = @WorkId
+                    AND progress."ProgressPositionTypeId" = 3
+                    AND @WorkUnitId::bigint IS NULL;
                 """;
             sql.Parameters.Add(data);
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
