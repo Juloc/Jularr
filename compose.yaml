@@ -26,6 +26,8 @@ services:
         condition: service_healthy
     environment:
       JULARR_DB: Host=postgres;Database=jularr;Username=jularr;Password=${JULARR_DB_PASSWORD}
+      # The new pages, off by default: empty or off, or a comma list of admin, calendar, discover, library, favorites, requests, statistics, title, all.
+      JULARR_NEW_PAGES: ${JULARR_NEW_PAGES:-}
       # A browser that already runs, for the sources that put a browser check in front of their pages.
       Browser__RemoteAddress: ${JULARR_BROWSER_ADDRESS:-}
       # Optional existing private Ollama runtime; no model weights or runtime in the Jularr image.
