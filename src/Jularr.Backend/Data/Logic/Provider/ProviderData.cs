@@ -25,7 +25,7 @@ namespace Jularr.Backend.Data.Logic.Provider
         [DataField(typeof(ProviderFields), nameof(ProviderFields.Key))]
         public string ProviderKey { get; }
 
-        [DataField(typeof(ProviderFields), nameof(ProviderFields.Succeeded))]
+        [DataField(typeof(ProviderSyncFields), nameof(ProviderSyncFields.Succeeded))]
         public bool Succeeded { get; }
     }
 

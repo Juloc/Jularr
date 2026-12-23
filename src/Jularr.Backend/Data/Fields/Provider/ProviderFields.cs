@@ -13,7 +13,7 @@ namespace Jularr.Backend.Data.Fields.Provider
         public static readonly StringField BaseUrl = new(NpgsqlDbType.Varchar) { MaximumLength = 500, Required = false, Trim = true, Format = Enums.Field.StringFormat.HttpUrl };
         public static readonly StringField ExternalId = new(NpgsqlDbType.Varchar) { MaximumLength = 128, Required = false, Trim = true };
         public static readonly DateTimeField SyncedAt = new() { Required = false };
-        public static readonly BoolField Succeeded = new();
+        public static readonly DateTimeField SyncFailedAt = new() { Required = false };
     }
 
     // Plex Media Server contents linked to Works.

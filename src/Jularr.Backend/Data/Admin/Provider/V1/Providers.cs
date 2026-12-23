@@ -55,7 +55,7 @@ namespace Jularr.Backend.Data.Admin.Provider.V1
         [DataField(typeof(ProviderFields), nameof(ProviderFields.SyncedAt))]
         public DateTime? SyncedAt { get; }
 
-        [DataField(typeof(ProviderFields), nameof(ProviderFields.SyncedAt))]
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.SyncFailedAt))]
         public DateTime? SyncFailedAt { get; }
 
         // Reached through a VPN tunnel (never for the media servers).
