@@ -212,10 +212,10 @@ private fun CardText(
             .padding(top = topSpace.dp),
         verticalArrangement = verticalArrangement,
     ) {
-        // The title gives way first; the language stands at the end of its line.
+        // The title gives way first; the language stands at the cover's edge, in a list right behind the title.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                title, Modifier.weight(1f), fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = titleWeight,
+                title, Modifier.weight(1f, fill = hangs), fontSize = titleSize.sp, lineHeight = (titleSize + 3).sp, fontWeight = titleWeight,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (language != null) {

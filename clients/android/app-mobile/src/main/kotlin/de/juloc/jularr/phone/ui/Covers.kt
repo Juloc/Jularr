@@ -21,12 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import de.juloc.jularr.R
 import de.juloc.jularr.core.app.media.AvailabilityTag
 import de.juloc.jularr.core.app.media.CardMark
@@ -77,13 +77,14 @@ internal fun tagText(tag: AvailabilityTag): String? = when (tag) {
     is AvailabilityTag.Count -> phoneString(R.string.mobile_cover_count, tag.have, tag.of)
 }
 
-/** The pill "Verfügbar" or "6 / 12"; the card reads it out. */
+/** The pill "Verfügbar" or "6 / 12"; the card reads it out. Its letters keep their size, or a large system font pushes them under the heart. */
 @Composable
 internal fun TagPill(tag: AvailabilityTag, modifier: Modifier = Modifier) {
     val text = tagText(tag) ?: return
     val (fill, ink) = if (tag is AvailabilityTag.Count) CoverColors.Partly to CoverColors.OnPartly else CoverColors.There to CoverColors.OnThere
+    val size = with(LocalDensity.current) { 11.dp.toSp() }
     Text(
-        text, color = ink, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+        text, color = ink, fontSize = size, lineHeight = size * 1.2f, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
         modifier = modifier.height(22.dp).clip(CircleShape).background(fill).padding(horizontal = 5.dp)
             .wrapContentHeight(Alignment.CenterVertically),
     )

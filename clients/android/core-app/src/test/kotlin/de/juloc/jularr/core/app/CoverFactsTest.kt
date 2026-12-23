@@ -69,7 +69,7 @@ class CoverFactsTest {
     fun aLongPageIsAskedInParts() {
         val api = StatesCatalog()
         CoverFacts(api, Watchlist(api), CoroutineScope(Dispatchers.Unconfined)).see((1L..501L).map { CoverFact(it) })
-        assertEquals(listOf(500, 1), api.questions.map { it.size })
+        assertEquals(listOf(200, 200, 101), api.questions.map { it.size })
     }
 
     @Test
