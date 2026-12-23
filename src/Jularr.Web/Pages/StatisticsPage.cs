@@ -75,7 +75,7 @@ public abstract class StatisticsBase(BaseSessionBridge bridge, ReadProfileStatis
         {
             Image = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Kind = MediaCards.KindWord(_texts, work.MediaTypeId, work.MediaSubtypeId),
             KindIcon = MediaCards.KindIcon(work.MediaTypeId, work.MediaSubtypeId), KindAsIcon = _kind is null, Line = Hours(work.DurationMs),
-        })]) { TitleKey = "statistics.top", Size = _size, EagerFirst = MediaListQuery.FirstSeen });
+        })]) { TitleKey = "statistics.top", Beside = true, Size = _size, EagerFirst = MediaListQuery.FirstSeen });
     }
 
     /// <summary>The label of the finished count of a kind (the kinds the service counts).</summary>

@@ -132,7 +132,7 @@ public sealed class FavoritesPagesTests
             var (_, favorites) = await DownloadsPageTests.GetAsync(app, path, member);
             Assert.Contains("A Made-Up Film", favorites);
             Assert.DoesNotContain("media-heart", favorites);
-            Assert.Contains("Aus Favoriten entfernen", favorites);
+            Assert.Contains("name=\"do\" value=\"remove\"", favorites);
         }
         // the titles the pager adds have it too, and lead back to the page they are of, not to the part
         var (_, rows) = await DownloadsPageTests.GetAsync(app, "/library-rows?kind=filme", member);

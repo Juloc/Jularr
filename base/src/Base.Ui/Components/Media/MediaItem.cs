@@ -285,6 +285,9 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
     /// <summary>The id of the inner list (1 to 80 characters of a-z, 0-9, dash, like <see cref="MediaCard.Id"/>), so a page can add rows with a <see cref="Pager"/> whose <see cref="Pager.Into"/> names it (which takes at most 40); null for none.</summary>
     public string? ListId { get; init; }
 
+    /// <summary>For rows with little to say (no description: a request, the most played titles): on a wide screen they stand beside each other, as many as fit, instead of one stretched row per line; a phone has one per line as always.</summary>
+    public bool Beside { get; init; }
+
     public void Write(ref Html h)
     {
         MediaStyles.Use(ref h); h.Use("c/MediaItems.css"); h.Use("c/MediaBack.js");
@@ -301,7 +304,7 @@ public sealed class MediaItemList(params MediaItem[] items) : IComponent
             h.Close(Tag.Div);
             h.Close(Tag.Div);
         }
-        h.Open(Tag.Ul); h.Class("media-items"u8); if (ListId is not null) h.Set(Attr.Id, ListId);
+        h.Open(Tag.Ul); h.Class("media-items"u8); if (Beside) h.Class("beside"u8); if (ListId is not null) h.Set(Attr.Id, ListId);
         var room = MediaPicture.ItemRoom(Size ?? MediaView.Default);
         for (var i = 0; i < items.Length; i++) { h.Open(Tag.Li); items[i].WriteIn(ref h, i < EagerFirst ? MediaLoad.Eager : MediaLoad.Lazy, room); h.Close(Tag.Li); }
         h.Close(Tag.Ul);

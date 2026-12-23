@@ -118,7 +118,7 @@ public abstract class RequestsBase(BaseSessionBridge bridge, ReadRequestsV1 read
         MediaPages.Head(page, "requests.title", RequestsPage.Path, _list.Kind, _texts, _draft, k => RequestList.Address(k, _list.List));
         page.Add(new Capsule("requests.tabs", [.. new[] { "open", "done", "all" }.Select(list => new NavLink(RequestList.Address(_list.Kind, list), "requests.tab." + list, _list.List == list))]));
         if (_list.Items.Count == 0) { page.Add(new EmptyState(Ic.Inbox, "requests.empty", "requests.empty_text", LibraryKind.PlaceOf(DiscoverQuery.Route, _list.Kind), "requests.discover", Ic.Search)); return; }
-        page.Add(new MediaItemList(_list.Rows(_texts)) { ListId = RequestList.ListId, Size = _list.Size, EagerFirst = MediaListQuery.FirstSeen }).Add(_list.Next());
+        page.Add(new MediaItemList(_list.Rows(_texts)) { ListId = RequestList.ListId, Beside = true, Size = _list.Size, EagerFirst = MediaListQuery.FirstSeen }).Add(_list.Next());
     }
 }
 

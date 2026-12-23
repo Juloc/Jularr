@@ -101,8 +101,8 @@ public sealed record FavoriteTitles(IReadOnlyList<LibraryItemV1> Items, IReadOnl
         var form = FavoritesPageBase.Selecting(query, true).Href;
         var id = x.Id.ToString(CultureInfo.InvariantCulture);
         if (Collections is not null) lines.Add(MenuItem.Post("favorites.select.to_collection", form, Ic.Folder, false, ("do", "set"), ("id", id)));
-        if (Shown is null) lines.Add(MenuItem.Post("favorites.menu.remove", form, "heart", true, ("do", "remove"), ("id", id)));
-        else if (!Shown.IsSmart) lines.Add(MenuItem.Post("favorites.menu.remove_from", form, Ic.Minus, true, ("do", "remove"), ("id", id)));
+        if (Shown is null) lines.Add(MenuItem.Post("favorites.select.remove", form, "heart", true, ("do", "remove"), ("id", id)));
+        else if (!Shown.IsSmart) lines.Add(MenuItem.Post("favorites.select.remove", form, Ic.Minus, true, ("do", "remove"), ("id", id)));
         return [.. lines];
     }
 

@@ -2,6 +2,9 @@
 /* the list view (MediaItem, MediaItemList): every title its own plate. The cover, the words, and at the right columns that are as wide in every row (availability, flags, round keys), so the rows line up; a narrow list (a phone) puts the availability and the flags under
    the facts and the keys one above the other. The title link is stretched over the plate, the controls stand above it. The cover and the text follow the size of the list (--size) */
 .media-items { container: media-items / inline-size; display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
+.media-items.beside { grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--s3); }     /* rows with little to say stand beside each other; each row has the form of a narrow list (its own box is the container) */
+.media-items.beside > li { container: media-items / inline-size; }
+.media-items.beside .media-item { height: 100%; box-sizing: border-box; }
 .media-item { --size: var(--media-size, 40); --key: 36px; --item-cover: calc(34px + var(--size) * 0.55px); position: relative; display: grid; grid-template-columns: var(--item-cover) minmax(0, 1fr) auto; grid-template-areas: "cover main acts" "cover side acts"; grid-template-rows: auto 1fr; gap: var(--s1) var(--s3); align-items: start; padding: var(--s2); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--raised); }
 .sized .media-item { --size: inherit; }
 @supports (overflow-clip-margin: 24px) { .media-items > li { content-visibility: auto; contain-intrinsic-block-size: auto 96px; overflow-clip-margin: 24px; } }     /* as the cards of a grid (Media.css) */

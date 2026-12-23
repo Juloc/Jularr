@@ -50,7 +50,7 @@ b-picture { display: none; }
    The top corners of the cover: the availability mark at the top left, at the top right the heart and below it the "..." menu */
 .media-tools { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
 .media-tools > * { margin: 0; pointer-events: auto; }
-.media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
+.media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: max(9.5rem, min(12rem, calc(var(--media-w) - var(--s2)))); hyphens: manual; }     /* the menu is about as wide as the card, so the first card of a row does not cut it at the row's edge, and wide enough for a word like "Remove" with its icon */
 .media-tools .menu-wrap > summary .icon { width: 52%; height: 52%; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
@@ -394,7 +394,6 @@ b-viewsize { display: contents; }
 @container (max-width: 599px) {
   .media-bar-row { gap: 12px; }
   .media-bar-row > .capsule { margin: 0; }
-  .media-bar-tools { align-items: center; }
   .media-bar .media-bar-sort > summary > .icon:last-child { width: 14px; height: 14px; }
 }
 /* a phone's hero: the pill is smaller */
