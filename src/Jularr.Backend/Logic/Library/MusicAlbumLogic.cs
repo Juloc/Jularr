@@ -79,7 +79,7 @@ namespace Jularr.Backend.Logic.Library
         {
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $"""
                 SELECT
                     unit."Number"::integer AS "Number",
                     unit."DiscNumber"::integer AS "Disc",
@@ -92,6 +92,8 @@ namespace Jularr.Backend.Logic.Library
                     unit."WorkId" = @Id
                     AND unit."WorkUnitTypeId" = 5
                     AND unit."Number" = trunc(unit."Number")
+                    -- Songs kept behind the edition are not expected from any file.
+                    AND unit."Number" <= {MusicEditionLogic.LeftOverNumber}
                 ORDER BY
                     unit."Number";
                 """;

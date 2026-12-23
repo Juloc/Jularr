@@ -5,13 +5,17 @@ namespace Jularr.Backend.Data.Logic.Library
 {
     internal sealed class MusicReleaseData : BaseData
     {
-        public MusicReleaseData(string? releaseId)
+        public MusicReleaseData(string? releaseId, long workId)
         {
             ReleaseId = releaseId;
+            WorkId = workId;
         }
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumReleaseId))]
         public string? ReleaseId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
     }
 }
 

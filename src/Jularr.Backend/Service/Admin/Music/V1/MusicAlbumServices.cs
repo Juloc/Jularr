@@ -27,7 +27,8 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
-        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+        protected override async Task<object?> OnPrepareAsync() =>
+            await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, file => file.WorkUnitId is null, CancellationToken);
 
         protected override async Task<IServiceOutput> OnRead() =>
             await MusicAlbumFiles.ReadAlbumAsync(Context, Parameters.WorkId, (IReadOnlyDictionary<long, MusicFileClaim>)Prepared!, CancellationToken);
@@ -55,7 +56,7 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         {
             var head = await MusicAlbumFiles.ReadHeadAsync(Context, Parameters.WorkId, CancellationToken);
             var editions = await _music.ReadEditionsAsync(head.ReleaseGroupId!, CancellationToken);
-            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, _ => true, CancellationToken);
             return new BaseDataList<MusicAlbumEditionV1>([.. editions.OrderBy(edition => edition.Date ?? "9999", StringComparer.Ordinal).ThenBy(edition => edition.Id, StringComparer.Ordinal)
                 .Select(edition =>
                 {
@@ -98,14 +99,14 @@ namespace Jularr.Backend.Service.Admin.Music.V1
                 throw new DataValidationException(nameof(ChangeMusicEditionDataV1.ReleaseId), "unknown_reference");
             }
 
-            return (details, await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken));
+            return (details, await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, _ => true, CancellationToken));
         }
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
             var (details, claims) = ((MusicBrainzAlbumDetails, IReadOnlyDictionary<long, MusicFileClaim>))Prepared!;
             var work = new WorkIdData(Parameters.WorkId);
-            var tracks = details.Tracks.Select(track => new MusicSongData(track.Number, track.Disc, track.Title, track.RecordingId, track.DurationMs)).ToArray();
+            var tracks = MusicMetadata.Songs(details);
             var (removed, kept) = await Context.MoveToEditionAsync(work, tracks, CancellationToken);
             await MusicMetadata.SaveAsync(Context, details, CancellationToken);
             var bound = await Context.BindLooseFilesAsync(work, claims, CancellationToken);
@@ -130,7 +131,9 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicAlbumSongParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumSongParametersV1 parameters, Type resultType) => new("media.manual.update");
-        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+        // The song's files become loose ones, so their tags are read with those.
+        protected override async Task<object?> OnPrepareAsync() =>
+            await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, file => file.WorkUnitId is null || file.WorkUnitId == Parameters.WorkUnitId, CancellationToken);
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
@@ -154,7 +157,9 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicAlbumSongParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumSongParametersV1 parameters, Type resultType) => new("media.manual.update");
-        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+        // The song's files become loose ones, so their tags are read with those.
+        protected override async Task<object?> OnPrepareAsync() =>
+            await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, file => file.WorkUnitId is null || file.WorkUnitId == Parameters.WorkUnitId, CancellationToken);
 
         protected override async Task<IServiceOutput> OnDelete()
         {

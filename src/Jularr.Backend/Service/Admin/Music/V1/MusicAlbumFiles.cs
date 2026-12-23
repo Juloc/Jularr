@@ -24,13 +24,14 @@ namespace Jularr.Backend.Service.Admin.Music.V1
             return head?.ReleaseGroupId is null ? throw new KeyNotFoundException("MusicBrainz does not know this album.") : head;
         }
 
-        // A claim per file id from the tags of the album's files, read outside any transaction. A library that cannot be reached leaves the path to say
+        // A claim per file id from the tags of the album's files that are asked for, read outside any transaction. A library that cannot be reached leaves the path to say
         // what it can. The path starts with the library's id.
-        public static async Task<IReadOnlyDictionary<long, MusicFileClaim>> ReadClaimsAsync(LogicContext context, StorageAccess storage, long workId, CancellationToken ct)
+        public static async Task<IReadOnlyDictionary<long, MusicFileClaim>> ReadClaimsAsync(LogicContext context, StorageAccess storage, long workId, Func<MusicAlbumFileData, bool> isAsked,
+            CancellationToken ct)
         {
             var files = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicAlbumFilesAsync(new WorkIdData(workId), token), ct, mode: SqlAccessMode.ReadOnly);
             var claims = new Dictionary<long, MusicFileClaim>();
-            foreach (var group in files.GroupBy(file => file.LibraryRootId))
+            foreach (var group in files.Where(isAsked).GroupBy(file => file.LibraryRootId))
             {
                 var (root, connection) = await OpenAsync(context, storage, group.Key, ct);
                 foreach (var file in group)
@@ -77,12 +78,12 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         // Loose files Jularr placed itself go to the songs without a file that they name; what a person assigned stays. Returns how many moved.
         public static async Task<int> BindLooseFilesAsync(this LogicContext context, WorkIdData work, IReadOnlyDictionary<long, MusicFileClaim> claims, CancellationToken ct)
         {
-            var units = await context.ReadMusicUnitsAsync(work, ct);
+            var units = (await context.ReadMusicUnitsAsync(work, ct)).Where(unit => unit.Number <= MusicEditionLogic.LeftOverNumber).ToArray();
             var files = await context.ReadMusicAlbumFilesAsync(work, ct);
             var loose = files.Where(file => file.WorkUnitId is null && file.IsFree).ToDictionary(file => file.Id, file => claims.GetValueOrDefault(file.Id) ?? Claim(file, null));
             var match = MusicTrackMatching.Match([.. units.Select(Song)], [.. loose.Values], sharesSongs: true);
             var taken = files.Where(file => file.WorkUnitId is not null).Select(file => file.WorkUnitId!.Value).ToHashSet();
-            var open = units.Where(unit => !taken.Contains(unit.Id) && unit.Number <= MusicEditionLogic.LeftOverNumber).Select(unit => unit.Number).ToHashSet();
+            var open = units.Where(unit => !taken.Contains(unit.Id)).Select(unit => unit.Number).ToHashSet();
             var bound = 0;
             foreach (var (id, claim) in loose)
             {

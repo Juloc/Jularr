@@ -49,7 +49,7 @@ namespace Jularr.Backend.Tests
             using var queued = await host.SendAsync(HttpMethod.Put, "/api/v1/music/queue", new StartPlayQueueDataV1(10));
             Assert.AreEqual(HttpStatusCode.OK, queued.StatusCode, await queued.Content.ReadAsStringAsync());
 
-            using var foreign = await host.SendAsync(HttpMethod.Put, Albums + "/edition", new ChangeMusicEditionDataV1("dddddddd-0000-0000-0000-000000000009"));
+            using var foreign = await host.SendAsync(HttpMethod.Put, Albums + "/edition", new ChangeMusicEditionDataV1(FakeReleases.OtherGroups));
             Assert.AreEqual(HttpStatusCode.BadRequest, foreign.StatusCode, await foreign.Content.ReadAsStringAsync());
 
             using var changed = await host.SendAsync(HttpMethod.Put, Albums + "/edition", new ChangeMusicEditionDataV1(Edition));
@@ -121,6 +121,22 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.NotFound, film.StatusCode);
         }
 
+        [TestMethod]
+        public async Task Refresh_OfAnEditionMusicBrainzNoLongerHas_TakesTheEarliestOne()
+        {
+            using var storage = new TemporaryDirectory();
+            await using var host = await CreateAsync(storage.Path, new FakeReleases());
+            await host.Fixture.RunSqlAsync("""
+                INSERT INTO "MusicAlbums" ("WorkId", "ReleaseId") VALUES (10, 'dddddddd-0000-0000-0000-000000000009');
+                INSERT INTO "MusicLikes" ("ProfileId", "WorkId", "WorkUnitId") SELECT "Id", 10, 104 FROM "Profiles" LIMIT 1;
+                """);
+
+            using var refreshed = await host.SendAsync(HttpMethod.Post, "/api/v1/admin/works/10/metadata");
+            Assert.AreEqual(HttpStatusCode.OK, refreshed.StatusCode, await refreshed.Content.ReadAsStringAsync());
+            Assert.AreEqual(Edition, await host.ScalarAsync("""SELECT "ReleaseId" FROM "MusicAlbums" WHERE "WorkId" = 10"""));
+            await AssertSongsAsync(host, "1:102:Two,2:101:Uno,3:new:Five,4:103:Three,1001:104:Four");
+        }
+
         private static async Task<MusicAlbumAdminV1> ReadAsync(Host host)
         {
             using var response = await host.SendAsync(HttpMethod.Get, Albums);
@@ -144,12 +160,19 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (9, 10, 1, 2);
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "MediaAssetId")
                 SELECT "LibraryRootId", 'Five.mp3', 5, now(), now(), 9 FROM "StoredFiles" WHERE "MediaAssetId" = 1;
+                -- What the app adds must not meet the ids given above.
+                ALTER TABLE "WorkEditions" ALTER COLUMN "Id" RESTART WITH 1000;
+                ALTER TABLE "WorkVersions" ALTER COLUMN "Id" RESTART WITH 1000;
+                ALTER TABLE "MediaAssets" ALTER COLUMN "Id" RESTART WITH 1000;
+                ALTER TABLE "WorkUnits" ALTER COLUMN "Id" RESTART WITH 1000;
                 """);
             return host;
         }
 
         private sealed class FakeReleases : HttpMessageHandler
         {
+            public const string OtherGroups = "eeeeeeee-0000-0000-0000-000000000005";
+
             public bool Fails { get; set; }
 
             private static readonly string Media = $$"""
@@ -165,7 +188,7 @@ namespace Jularr.Backend.Tests
                     : path == "/ws/2/release-group/" + Group ? group
                     : path == "/ws/2/release" ? $$"""{"release-count":1,"releases":[{"id":"{{Edition}}","title":"Album","date":"2004-03-01","country":"JP","media":{{Media}}}]}"""
                     : path == "/ws/2/release/" + Edition ? $$"""{"id":"{{Edition}}","release-group":{"id":"{{Group}}"},"media":{{Media}}}"""
-                    : path.StartsWith("/ws/2/release/", StringComparison.Ordinal) ? """{"release-group":{"id":"eeeeeeee-0000-0000-0000-000000000005"},"media":[]}"""
+                    : path == "/ws/2/release/" + OtherGroups ? """{"release-group":{"id":"eeeeeeee-0000-0000-0000-000000000005"},"media":[]}"""
                     : null;
                 return Task.FromResult(json is null ? new HttpResponseMessage(Fails ? HttpStatusCode.InternalServerError : HttpStatusCode.NotFound)
                     : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });

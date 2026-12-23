@@ -135,10 +135,8 @@ namespace Jularr.Backend.Logic.Library
             }
         }
 
-        // Moves an album's songs to the places of another edition before its tracklist is saved: songs in both keep their unit, those only here are removed when
-        // nothing hangs on them and else numbered behind the edition. Returns the removed count and the kept songs.
-        public static async Task<(int Removed, IReadOnlyList<MusicUnitData> Kept)> MoveToEditionAsync(this LogicContext ctx, WorkIdData work, IReadOnlyList<MusicSongData> tracks,
-            CancellationToken ct)
+        // One change of an album's songs and files at a time.
+        private static async Task LockAlbumAsync(this LogicContext ctx, WorkIdData work, CancellationToken ct)
         {
             var sql = new SqlStatement();
             sql.Statement =
@@ -153,6 +151,14 @@ namespace Jularr.Backend.Logic.Library
                 """;
             sql.Parameters.Add(work);
             await ctx.ReadRequiredAsync<WorkIdData>(sql, ct);
+        }
+
+        // Moves an album's songs to the places of another edition before its tracklist is saved: songs in both keep their unit, those only here are removed when
+        // nothing hangs on them and else numbered behind the edition. Returns the removed count and the kept songs.
+        public static async Task<(int Removed, IReadOnlyList<MusicUnitData> Kept)> MoveToEditionAsync(this LogicContext ctx, WorkIdData work, IReadOnlyList<MusicSongData> tracks,
+            CancellationToken ct)
+        {
+            await ctx.LockAlbumAsync(work, ct);
 
             var units = await ctx.ReadMusicUnitsAsync(work, ct);
             var mapped = MapEdition(units, tracks);
@@ -164,7 +170,7 @@ namespace Jularr.Backend.Logic.Library
                 .Select(unit => new { unit.Id, Number = mapped[unit.Id], Disc = tracks.First(track => track.Number == mapped[unit.Id]).Disc ?? 1 })
                 .Concat(kept.Select((unit, index) => new { unit.Id, Number = LeftOverNumber + 1 + index, Disc = lastDisc }));
 
-            sql = new SqlStatement();
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 DELETE FROM
@@ -186,7 +192,8 @@ namespace Jularr.Backend.Logic.Library
                     "Number" = "Number" + 100000
                 WHERE
                     "WorkId" = @Id
-                    AND "WorkUnitTypeId" = 5;
+                    AND "WorkUnitTypeId" = 5
+                    AND "Number" = trunc("Number");
 
                 UPDATE
                     "WorkUnits" AS unit
@@ -208,6 +215,7 @@ namespace Jularr.Backend.Logic.Library
         // choice is kept from the matching of scans and imports.
         public static async Task SetSongFileAsync(this LogicContext ctx, WorkIdData work, long workUnitId, long? storedFileId, long? accountId, CancellationToken ct)
         {
+            await ctx.LockAlbumAsync(work, ct);
             var unit = (await ctx.ReadMusicUnitsAsync(work, ct)).FirstOrDefault(entry => entry.Id == workUnitId)
                 ?? throw new KeyNotFoundException("This album has no such song.");
             var files = await ctx.ReadMusicAlbumFilesAsync(work, ct);
@@ -240,7 +248,8 @@ namespace Jularr.Backend.Logic.Library
             sql.Statement =
                 """
                 SELECT
-                    music."ReleaseId"
+                    music."ReleaseId",
+                    music."WorkId"
                 FROM
                     "WorkExternalIdentities" AS identity
                     JOIN "MusicAlbums" AS music ON music."WorkId" = identity."WorkId"

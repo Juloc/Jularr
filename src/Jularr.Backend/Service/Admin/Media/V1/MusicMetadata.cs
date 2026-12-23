@@ -94,13 +94,36 @@ namespace Jularr.Backend.Service.Admin.Media.V1
         {
             // Read before the short write batch; an album keeps following its edition.
             var chosen = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadMusicReleaseAsync(new MusicAlbumLookupData([id]), token), ct);
-            var details = await ReadAsync(id, ct, chosen?.ReleaseId);
-            var saved = await context.ExecuteBatchAsync((ctx, token) => SaveAsync(ctx, details, token), ct);
+            MusicBrainzAlbumDetails details;
+            var isGone = false;
+            try
+            {
+                details = await ReadAsync(id, ct, chosen?.ReleaseId);
+            }
+            catch (KeyNotFoundException) when (chosen is not null)
+            {
+                // MusicBrainz no longer has that edition: the album takes the earliest official one.
+                details = await ReadAsync(id, ct);
+                isGone = true;
+            }
+
+            var saved = await context.ExecuteBatchAsync(async (ctx, token) =>
+            {
+                if (isGone && details.Tracks.Count > 0)
+                {
+                    await ctx.MoveToEditionAsync(new WorkIdData(chosen!.WorkId), Songs(details), token);
+                }
+
+                return await SaveAsync(ctx, details, token);
+            }, ct);
 
             // The cover is kept locally.
             await covers.StoreAsync(context, saved, ct);
             return saved;
         }
+
+        public static MusicSongData[] Songs(MusicBrainzAlbumDetails details) =>
+            [.. details.Tracks.Select(track => new MusicSongData(track.Number, track.Disc, track.Title, track.RecordingId, track.DurationMs))];
 
         // The album with its songs, people and facts as the edition read names them.
         public static async Task<long> SaveAsync(LogicContext ctx, MusicBrainzAlbumDetails details, CancellationToken ct)
