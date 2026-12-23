@@ -128,6 +128,72 @@ final class PictureTests: XCTestCase {
         both("search-nothing", "suche-nichts")
     }
 
+    func testPerson() {
+        both("person", "person")
+        for state in ["loading", "empty", "error"] {
+            open("person-\(state)")
+            picture("person-\(state)")
+        }
+    }
+
+    func testSettings() {
+        both("settings", "einstellungen")
+        both("settings-look", "einstellungen-darstellung")
+        both("settings-playback", "einstellungen-wiedergabe")
+        both("settings-languages", "einstellungen-sprachen")
+        both("settings-subtitles", "einstellungen-untertitel")
+    }
+
+    func testSettingsAccount() {
+        both("settings-devices", "einstellungen-geraete")
+        both("settings-statistics", "einstellungen-statistik")
+        both("settings-info", "einstellungen-info")
+    }
+
+    func testSettingsStates() {
+        for state in ["playback-error", "devices-alone", "devices-error", "statistics-empty", "statistics-error"] {
+            open("settings-\(state)")
+            picture("einstellungen-\(state)")
+        }
+        open("settings")
+        tap("settings-sign-out")
+        picture("einstellungen-abmelden")
+        open("settings-devices")
+        tap("session-end-demo-tv")
+        picture("einstellungen-geraet-abmelden")
+    }
+
+    /// Waits for the button, scrolls to it where it is below, and lets what it opens arrive.
+    private func tap(_ identifier: String) {
+        let button = app.buttons[identifier].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), identifier)
+        for _ in 0..<3 where !button.isHittable { app.swipeUp() }
+        button.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func back() {
+        tap("BackButton")
+    }
+
+    func testAccentAndPerson() {
+        open("library")
+        tap("account-menu")
+        // Menu entries do not always carry their own identifier; the symbol's name is there then.
+        let settings = app.buttons["menu-settings"].firstMatch
+        tap(settings.waitForExistence(timeout: 3) ? "menu-settings" : "gearshape")
+        tap("settings-look")
+        tap("accent-violet")
+        XCTAssertTrue(app.buttons["accent-violet"].firstMatch.isSelected)
+        back()
+        tap("settings-close")
+        tap("title-hailmary")
+        tap("person-Ryan Gosling")
+        XCTAssertTrue(app.staticTexts["person-name"].waitForExistence(timeout: 10))
+        back()
+        XCTAssertTrue(app.buttons["person-Ryan Gosling"].waitForExistence(timeout: 10))
+    }
+
     func testPlayer() {
         open("player", landscape: true)
         picture("player")
