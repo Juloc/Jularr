@@ -61,6 +61,7 @@
   @container rb (min-width: 1080px) and (max-width: 1249.9px) {     /* seven narrow days (1440 px beside the menu): a smaller cover leaves the words their room, and a unit that does not fit goes whole, never cut */
     .rb-week.rb-tiles .media-card.tiny > .media-plate.card { --mini: 34px; gap: 7px; }
     .rb-week.rb-tiles .media-card.tiny .media-pill { padding: 0; }
+    .rb-week.rb-tiles .media-card.tiny .media-mark { min-width: var(--mark); }     /* the sign stays a whole circle */
     .rb-week.rb-tiles .media-card.tiny .media-pill > .media-title { font-size: 12px; letter-spacing: -0.02em; }
     .rb-week.rb-tiles .media-card.tiny .media-meta { flex-wrap: wrap; gap: 0 5px; height: 1.3em; overflow: hidden; font-size: 11px; letter-spacing: -0.02em; }
   }
