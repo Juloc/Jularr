@@ -33,6 +33,7 @@ private fun sortLabel(sort: LibrarySort) = when (sort) {
     LibrarySort.ADDED -> R.string.mobile_sort_added
     LibrarySort.TITLE -> R.string.mobile_sort_title
     LibrarySort.YEAR -> R.string.mobile_sort_year
+    LibrarySort.RATING -> R.string.mobile_rating
 }
 
 private fun seenLabel(seen: LibrarySeen) = when (seen) {

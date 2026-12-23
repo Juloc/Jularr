@@ -207,6 +207,7 @@ namespace Jularr.Backend.Service.User.Collection.V1
                     CASE WHEN @LibrarySortTypeId = 3 THEN work."ReleaseYear" END DESC NULLS LAST,
                     CASE WHEN @LibrarySortTypeId = 4 THEN workProgress."ProgressPercent" END DESC NULLS LAST,
                     CASE WHEN @LibrarySortTypeId = 2 THEN visible."Title" END,
+                    CASE WHEN @LibrarySortTypeId = 5 THEN work."Rating" END DESC NULLS LAST,
                     item."Position" NULLS LAST,
                     visible."Title",
                     work."Id"

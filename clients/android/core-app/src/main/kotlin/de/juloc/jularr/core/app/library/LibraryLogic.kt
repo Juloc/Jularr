@@ -9,7 +9,7 @@ import de.juloc.jularr.core.app.media.RemovableFilter
 import de.juloc.jularr.core.app.media.YearSpan
 
 /** The orders the server knows for the library. */
-enum class LibrarySort(val id: Int) { ADDED(1), TITLE(2), YEAR(3) }
+enum class LibrarySort(val id: Int) { ADDED(1), TITLE(2), YEAR(3), RATING(5) }
 
 /** The server's watched state; [stateId] null asks for all. */
 enum class LibrarySeen(val stateId: Int?) { ALL(null), UNSEEN(1), SEEN(3) }

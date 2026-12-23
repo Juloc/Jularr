@@ -572,6 +572,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                 LibrarySortType.Year => "work.\"ReleaseYear\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Progress => "workProgress.\"ProgressPercent\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 LibrarySortType.Title => "visible.\"Title\", work.\"Id\"",
+                LibrarySortType.Rating => "work.\"Rating\" DESC NULLS LAST, visible.\"Title\", work.\"Id\"",
                 _ => "entry.\"CreatedAt\" DESC NULLS LAST, visible.\"Title\", work.\"Id\""
             };
             var needsProgress = Parameters.LibrarySortTypeId == LibrarySortType.Progress || Parameters.ProgressStateId is not null;
