@@ -42,6 +42,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     work."Id",
                     visible."Title",
                     work."ReleaseYear",
+                    work."Rating",
                     available."AddedAt"
                 FROM
                     "ProfileWorks" AS visible
