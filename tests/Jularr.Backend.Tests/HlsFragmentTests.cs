@@ -9,6 +9,7 @@ using Jularr.Backend.Logic.Playback;
 using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Logic.Media;
+using Jularr.Integrations.Logic.Storage;
 
 namespace Jularr.Backend.Tests
 {
@@ -323,6 +324,91 @@ namespace Jularr.Backend.Tests
                 }
             }
         }
+
+        [TestMethod]
+        public async Task HlsFragmented_RealFfmpeg_PlayedThroughAndAfterASeek_GiveTheSameSegments()
+        {
+            // Opt-in: JULARR_TEST_FFMPEG names an ffmpeg executable with libx265; ffprobe stands beside it.
+            if (Environment.GetEnvironmentVariable("JULARR_TEST_FFMPEG") is not { Length: > 0 } ffmpeg)
+            {
+                Assert.Inconclusive("JULARR_TEST_FFMPEG is not configured.");
+                return;
+            }
+
+            var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe");
+            using var media = new LibraryTests.TemporaryDirectory();
+            using var cache = new LibraryTests.TemporaryDirectory();
+            var input = Path.Combine(media.Path, "clip.mkv");
+            await RunAsync(ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=25", "-f", "lavfi", "-i", "sine=frequency=440",
+                "-t", "40", "-c:v", "libx265", "-x265-params", "keyint=250:min-keyint=250:scenecut=0:log-level=error", "-r", "25", "-pix_fmt", "yuv420p", "-c:a", "flac", "-shortest", input);
+
+            KeyframeSegments? plan;
+            await using (var stream = File.OpenRead(input))
+            {
+                plan = KeyframeSegments.Build((await MkvKeyframes.ReadAsync(stream, CancellationToken.None))!, TimeSpan.FromSeconds(40));
+            }
+
+            Assert.IsNotNull(plan);
+            Assert.HasCount(4, plan.Segments);
+
+            // Video copied, sound converted to AC-3, whose init segment needs sound in the first piece.
+            using var transcodes = new PlaybackTranscodes(new MediaTranscoder { ExecutablePath = ffmpeg },
+                Microsoft.Extensions.Options.Options.Create(new Jularr.Backend.Service.Core.MediaOptions { TranscodeCachePath = cache.Path, MaxTranscodes = 1 }));
+            PlaybackTranscodeSource Source(Guid id, long resumeMs) => new(id, 7, new StorageInput(input, null), 0, 1, true, false, 40_000)
+            {
+                Segments = plan,
+                IsHevc = true,
+                ResumeMs = resumeMs,
+                AudioEncoder = "ac3"
+            };
+
+            var through = Guid.NewGuid();
+            transcodes.Register(Source(through, 0));
+            var init = await transcodes.GetInitAsync(through, 7, CancellationToken.None);
+            var played = new List<string>();
+            var times = new List<double>();
+            for (var index = 0; index < plan.Segments.Count; index++)
+            {
+                played.Add(await transcodes.GetFragmentAsync(through, 7, index, CancellationToken.None));
+                times.Add(await DecodeTimeAsync(init, played[index]));
+                Assert.AreEqual(plan.Segments[index].Start.TotalSeconds, times[index], 0.3, "segment " + index);
+            }
+
+            Assert.IsTrue(File.ReadAllBytes(init).AsSpan().IndexOf("hvc1"u8) >= 0, "Apple needs the hvc1 tag");
+
+            // Every picture of the source once, unchanged: copied, not encoded again.
+            var whole = Path.Combine(media.Path, "whole.mp4");
+            File.WriteAllBytes(whole, [.. File.ReadAllBytes(init), .. played.SelectMany(path => File.ReadAllBytes(path))]);
+            CollectionAssert.AreEqual(await PacketsAsync(ffprobe, input, "v:0", "size"), await PacketsAsync(ffprobe, whole, "v:0", "size"));
+
+            // Entered at the third segment, as a resume does: the same place, the sound with it.
+            var seek = Guid.NewGuid();
+            transcodes.Register(Source(seek, 22_000));
+            var seekInit = await transcodes.GetInitAsync(seek, 7, CancellationToken.None);
+            var entered = await transcodes.GetFragmentAsync(seek, 7, 2, CancellationToken.None);
+            Assert.AreEqual(times[2], await DecodeTimeAsync(seekInit, entered), 0.1);
+            var part = Path.Combine(media.Path, "part.mp4");
+            File.WriteAllBytes(part, [.. File.ReadAllBytes(seekInit), .. File.ReadAllBytes(entered)]);
+            var sound = await PacketsAsync(ffprobe, part, "a:0", "pts_time");
+            Assert.AreEqual(times[2], double.Parse(sound[0], CultureInfo.InvariantCulture), 0.5);
+            var last = await transcodes.GetFragmentAsync(seek, 7, 3, CancellationToken.None);
+            Assert.AreEqual(times[3], await DecodeTimeAsync(seekInit, last), 0.1);
+        }
+
+        private static async Task<double> DecodeTimeAsync(string initPath, string segmentPath)
+        {
+            await using var init = File.OpenRead(initPath);
+            var track = await Fmp4Fragments.ReadVideoTrackAsync(init, CancellationToken.None);
+            Assert.IsNotNull(track);
+            await using var segment = File.OpenRead(segmentPath);
+            var time = await Fmp4Fragments.ReadDecodeTimeAsync(segment, track, CancellationToken.None);
+            Assert.IsNotNull(time, segmentPath);
+            return time.Value;
+        }
+
+        private static async Task<List<string>> PacketsAsync(string ffprobe, string path, string stream, string entry) =>
+            [.. (await RunAsync(ffprobe, "-v", "error", "-select_streams", stream, "-show_entries", "packet=" + entry, "-of", "csv=p=0", path))
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(line => line.TrimEnd(','))];
 
         private static async Task<string> RunAsync(string executable, params string[] arguments)
         {
