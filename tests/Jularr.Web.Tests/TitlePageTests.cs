@@ -93,7 +93,7 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/Player/71\"", fresh);
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.DoesNotContain("Folgen gesehen", fresh);
-        Assert.DoesNotContain("example.com", fresh);
+        Assert.DoesNotContain("href=\"https://example.com", fresh);      // the draft panel repeats the page's own query, which leads nowhere
         Assert.Contains("action=\"/works/501/search/9013\"", fresh);           // the missing episode, for an administrator
         Assert.DoesNotContain("/works/501/search/9011", fresh);
 
