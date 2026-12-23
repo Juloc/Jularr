@@ -12,6 +12,8 @@ namespace Jularr.Backend.Tests
     [TestClass]
     public sealed class AudiobookAdminTests
     {
+        private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
+
         private const string Place = """SELECT string_agg(place."WorkId" || ' ' || place."PositionMs", ',') FROM "ListeningProgress" AS place""";
 
         [TestMethod]
@@ -77,6 +79,27 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(HttpStatusCode.BadRequest, refused.StatusCode, await refused.Content.ReadAsStringAsync());
             using var unknown = await library.Host.SendAsync(HttpMethod.Put, "/api/v1/admin/audiobooks/999999", film);
             Assert.AreEqual(HttpStatusCode.NotFound, unknown.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task Scan_GivesABookWithOnlyAnAudiobookItsCover_AndLeavesAPosterAndAnEbookAlone()
+        {
+            using var library = await Library.CreateAsync((10, "Night Train", null), (11, "Saga", null), (12, "Long Way", null));
+            await library.Host.Fixture.RunSqlAsync("""
+                INSERT INTO "WorkMetadataFacts" ("WorkId", "FactKey", "Value", "ProviderId") SELECT 11, 'Poster', 'https://images.example.com/saga.jpg', "Id" FROM "Providers" WHERE "Key" = 'openlibrary'
+                """);
+            foreach (var title in new[] { "Night Train", "Saga", "Long Way" })
+            {
+                library.Tagged(title + "/1.mp3", title);
+                File.WriteAllBytes(library.File(title + "/cover.png"), Png);
+            }
+
+            library.File("Long Way/Long Way.epub");
+            await library.ScanAsync();
+
+            Assert.AreEqual("10", await library.TextAsync("""SELECT string_agg("WorkId"::text, ',' ORDER BY "WorkId") FROM "WorkCovers" WHERE "StoredAt" IS NOT NULL"""));
+            Assert.AreEqual("https://images.example.com/saga.jpg", await library.TextAsync("""SELECT "Value" FROM "WorkMetadataFacts" WHERE "WorkId" = 11 AND "FactKey" = 'Poster'"""));
+            StringAssert.StartsWith(await library.TextAsync("""SELECT "Value" FROM "WorkMetadataFacts" WHERE "WorkId" = 10 AND "FactKey" = 'Poster'"""), "/api/v1/covers/10/");
         }
 
         private sealed record AdminAudiobookV1Dto(IReadOnlyList<NarratorDto> Narrators, IReadOnlyList<PartDto> Parts, IReadOnlyList<int> MissingPartNumbers, long SizeBytes);

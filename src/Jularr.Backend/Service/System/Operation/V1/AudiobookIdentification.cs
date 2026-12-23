@@ -8,6 +8,8 @@ using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Listening.V1;
 using Jularr.Integrations.Data.Common;
 using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Data.Nas;
@@ -18,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace Jularr.Backend.Service.System.Operation.V1
 {
     // Makes the audio files of a book library the audiobooks of their books (docs/plans/audiobooks.md). I/O and catalog questions stay outside transactions.
-    internal sealed class AudiobookIdentification(BookWorkMatching books, ILogger<AudiobookIdentification> logger)
+    internal sealed class AudiobookIdentification(BookWorkMatching books, CoverStore covers, ILogger<AudiobookIdentification> logger)
     {
         private const int MaximumFolderFiles = 1000;
 
@@ -67,8 +69,38 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
+            await KeepPostersAsync(context, libraryRootId, storage, directory, ct);
+
             // Each further scan must have answered something new, else a catalog that is down would start one after the other.
             return search.Deferred && search.Answered;
+        }
+
+        // A book without an e-book and without a poster shows the audiobook's cover: the picture in its first file, else the one beside it.
+        private async Task KeepPostersAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
+        {
+            var targets = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAudiobookPosterTargetsAsync(libraryRootId, token), ct);
+            foreach (var target in targets)
+            {
+                try
+                {
+                    var path = StoragePath.Combine(directory, target.RelativePath);
+                    (byte[] Bytes, string ContentType)? cover;
+                    await using (var file = await storage.OpenReadAsync(path, ct))
+                    await using (var limited = new ReadBudgetStream(file, CoverClient.MaximumBytes + 4 * 1024 * 1024))
+                    {
+                        cover = await Task.Run(() => AudioTagReader.ReadCover(StoragePath.Name(path), limited), ct);
+                    }
+
+                    cover ??= await BesidePictures.ReadAsync(storage, await BesidePictures.FindAsync(storage, directory, target.RelativePath, ct), ct);
+
+                    // Without a picture the empty answer is remembered for a week.
+                    await covers.StoreFileAsync(context, target.WorkId, cover?.Bytes ?? [], cover?.ContentType ?? "", ct);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NasMountException or InvalidDataException)
+                {
+                    logger.LogWarning(exception, "Library scan {LibraryRootId}: the cover of {Example} could not be kept", libraryRootId, target.RelativePath);
+                }
+            }
         }
 
         // Returns why recordings of this folder found no book.

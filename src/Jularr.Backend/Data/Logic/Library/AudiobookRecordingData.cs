@@ -33,4 +33,18 @@ namespace Jularr.Backend.Data.Logic.Library
     internal sealed record AudiobookRecording(AudiobookFileRowData Asset, IReadOnlyList<AudiobookNarratorData> Narrators, IReadOnlyList<AudiobookFileRowData> Files);
 
     internal sealed record AudiobookWorkRowData(long Id);
+
+    internal sealed class AudiobookIdData : BaseData
+    {
+        public AudiobookIdData(long id)
+        {
+            Id = id;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long Id { get; }
+    }
+
+    // A book that may take the picture of the audiobook one of whose files this is.
+    internal sealed record AudiobookPosterTargetData(long WorkId, string RelativePath);
 }
