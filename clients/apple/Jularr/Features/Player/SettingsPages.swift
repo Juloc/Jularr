@@ -38,21 +38,20 @@ struct AudioSyncPage: View {
 }
 
 struct SubtitleStylePage: View {
-    let model: PlayerModel
+    @Binding var style: SubtitleStyle
 
     var body: some View {
-        @Bindable var model = model
         Form {
-            Picker(Texts.sizeTitle, selection: $model.subtitleStyle.size) {
+            Picker(Texts.sizeTitle, selection: $style.size) {
                 ForEach(SubtitleStyle.Size.allCases, id: \.self) { Text(Texts.sizeName($0)).tag($0) }
             }
             .pickerStyle(.inline)
-            Picker(Texts.colourTitle, selection: $model.subtitleStyle.colour) {
+            Picker(Texts.colourTitle, selection: $style.colour) {
                 ForEach(SubtitleStyle.Colour.allCases, id: \.self) { Text(Texts.colourName($0)).tag($0) }
             }
             .pickerStyle(.inline)
             Section {
-                Toggle(Texts.background, isOn: $model.subtitleStyle.background)
+                Toggle(Texts.background, isOn: $style.background)
                     .tint(.green)
             }
         }

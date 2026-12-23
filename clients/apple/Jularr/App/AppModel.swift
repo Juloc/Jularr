@@ -15,6 +15,7 @@ struct PlayRequest: Identifiable, Equatable {
 enum Route: Hashable {
     case details(String)
     case requested
+    case person(CastMember)
 }
 
 /// The titles of one source and everything the viewer does with them.
@@ -34,6 +35,9 @@ final class AppModel {
         set { paths[tab] = newValue }
     }
     var showsFilter = false
+    var showsSettings = false
+    /// The pages open in the settings.
+    var settingsPath: [SettingsRoute] = []
     var playing: PlayRequest?
     /// Something to tell in an alert.
     var notice: String?
@@ -42,6 +46,8 @@ final class AppModel {
     let library: TitleList
     let watchlist: TitleList
     let search: SearchModel
+    /// The titles of the persons opened so far, so coming back shows them at once.
+    @ObservationIgnored private var personLists: [String: TitleList] = [:]
     var watchlistView = WatchlistView.Choice.all
     /// Marks on their way to the server; a page read meanwhile does not undo them.
     @ObservationIgnored private var pendingMarks: [String: Bool] = [:]
@@ -64,14 +70,26 @@ final class AppModel {
         library = TitleList { try await source.library(filter, page: $0) }
         watchlist = TitleList { try await source.watchlist(page: $0) }
         search.onUnauthorized = { [weak self] in self?.onUnauthorized() }
-        for list in [library, watchlist] {
-            list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
-            list.adjust = { [weak self] title in
-                var title = title
-                if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
-                return title
-            }
+        for list in [library, watchlist] { connect(list) }
+    }
+
+    /// Ties a list to what the app knows.
+    private func connect(_ list: TitleList) {
+        list.onUnauthorized = { [weak self] in self?.onUnauthorized() }
+        list.adjust = { [weak self] title in
+            var title = title
+            if let marked = self?.pendingMarks[title.id] { title.watchlisted = marked }
+            return title
         }
+    }
+
+    func works(of person: String) -> TitleList {
+        if let list = personLists[person] { return list }
+        let source = source
+        let list = TitleList { try await source.personWorks(person, page: $0) }
+        connect(list)
+        personLists[person] = list
+        return list
     }
 
     /// Filled from the start, without loading: the demo screens.
@@ -170,6 +188,7 @@ final class AppModel {
         let card = data.all.first { $0.id == id } ?? details.values.lazy.flatMap(\.related).first { $0.id == id }
             ?? library.titles.first { $0.id == id } ?? watchlist.titles.first { $0.id == id }
             ?? search.results.all.first { $0.id == id } ?? search.suggestions.first { $0.id == id }
+            ?? personLists.values.lazy.flatMap(\.titles).first { $0.id == id }
         return details[id]?.merged(into: card) ?? card
     }
 
@@ -189,6 +208,7 @@ final class AppModel {
         library.update(id, change)
         watchlist.update(id, change)
         search.update(id, change)
+        for list in personLists.values { list.update(id, change) }
     }
 
     func openDetails(_ id: String) async {

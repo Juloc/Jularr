@@ -164,7 +164,7 @@ struct ServerMapping: Sendable {
         var seen: Set<Int64> = []
         return credits.filter { seen.insert($0.personId).inserted }.map {
             CastMember(id: String($0.personId), name: $0.name, role: $0.credit.flatMap { $0.isEmpty ? nil : $0 },
-                       imageURL: url($0.imageUrl))
+                       roleID: $0.personRoleId, imageURL: url($0.imageUrl))
         }
     }
 

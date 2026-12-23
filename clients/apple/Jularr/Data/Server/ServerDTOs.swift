@@ -157,6 +157,7 @@ enum DTO {
     struct Credit: Decodable {
         let personId: Int64
         let name: String
+        let personRoleId: Int?
         let credit: String?
         let imageUrl: String?
     }

@@ -21,6 +21,7 @@ struct TitleCard: View {
             Button { model.tap(.text, on: title) } label: { caption }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title.name), \(Texts.details)")
+                .accessibilityIdentifier("title-\(title.id)")
                 .contextMenu { TitleMenu(title: title, inContinueWatching: inContinueWatching) }
         }
         .frame(width: width)

@@ -2,17 +2,14 @@ import SwiftUI
 
 struct StartView: View {
     @Environment(AppModel.self) private var model
-    @Environment(ConnectModel.self) private var connect: ConnectModel?
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { filterMenu }
-                if let connect, let account = connect.openAccount {
-                    ToolbarItem(placement: .topBarTrailing) { AccountMenu(connect: connect, account: account) }
-                }
             }
+            .accountMenu()
             .task { await model.loadIfNeeded() }
     }
 
@@ -131,6 +128,7 @@ struct StartView: View {
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(Theme.neutral)
                     Button { Task { await model.toggleWatchlist(title) } } label: {
                         Label(title.watchlisted == true ? Texts.remembered : Texts.remember,
                               systemImage: title.watchlisted == true ? "bookmark.fill" : "bookmark")
@@ -179,26 +177,6 @@ struct StartView: View {
         case .series: Texts.seriesRow
         case .movies: Texts.moviesRow
         case .feed(let type, let isMovie, let isAnime): Texts.feed(type: type, isMovie: isMovie, isAnime: isAnime)
-        }
-    }
-}
-
-private struct AccountMenu: View {
-    let connect: ConnectModel
-    let account: Account
-
-    var body: some View {
-        Menu {
-            Section(account.name) {
-                Button { connect.switchAccount() } label: {
-                    Label(Texts.switchAccount, systemImage: "arrow.left.arrow.right")
-                }
-                Button(role: .destructive) { connect.askSignOut = account } label: {
-                    Label(Texts.signOut, systemImage: "rectangle.portrait.and.arrow.right")
-                }
-            }
-        } label: {
-            Label(Texts.account, systemImage: "person")
         }
     }
 }

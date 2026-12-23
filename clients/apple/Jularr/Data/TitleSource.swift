@@ -40,6 +40,7 @@ extension StartData {
 /// Where titles come from: the demo data or the account's server.
 protocol TitleSource: Sendable {
     var playback: any PlaybackSource { get }
+    var settings: any SettingsSource { get }
     /// Continue Watching as it is now; nil where playing changes nothing.
     func continueWatching() async throws -> [Title]?
 
@@ -54,6 +55,8 @@ protocol TitleSource: Sendable {
     func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions
     /// Newest first, in the library or not.
     func watchlist(page: Int) async throws -> TitlePage
+    /// Every title a person is credited for, oldest first.
+    func personWorks(_ id: String, page: Int) async throws -> TitlePage
     /// Titles while typing; empty where the server has nothing to suggest.
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title]
     func search(_ text: String, kind: TitleKind?) async throws -> SearchResults

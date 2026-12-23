@@ -25,6 +25,7 @@ struct WatchlistView: View {
             }
         }
         .navigationTitle(Texts.watchlist)
+        .accountMenu()
         // The request states of the titles come with the start page.
         .task { await model.loadIfNeeded() }
     }

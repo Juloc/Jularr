@@ -51,6 +51,12 @@ extension ServerTitleSource {
         return answer
     }
 
+    func personWorks(_ id: String, page number: Int) async throws -> TitlePage {
+        guard let person = Int64(id), person > 0 else { throw APIError.invalidResponse }
+        let items = [URLQueryItem(name: "page", value: String(number)), URLQueryItem(name: "pageSize", value: String(Self.pageSize))]
+        return try await page(Self.path("/api/v1/people/\(person)/works", items))
+    }
+
     func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] {
         struct Body: Encodable { let query: String; let scopeSlug: String? }
         let scope: String? = switch kind {
