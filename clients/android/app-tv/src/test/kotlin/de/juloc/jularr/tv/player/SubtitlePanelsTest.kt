@@ -47,7 +47,7 @@ class SubtitlePanelsTest {
         fun track(key: String, type: Int, language: String, title: String? = null) =
             TvV1PlaybackTrack(key, type, language, title, null, false, false, true, false)
         val subtitles = listOf(track("s2", 3, "eng"), track("s3", 3, "cze"), track("s4", 3, "ger", "Signs"), track("s5", 3, "ger", "Full"))
-        val audio = listOf(track("a1", 2, "jpn"), track("a2", 2, "eng"), track("a3", 2, "ger"))
+        val audio = listOf(track("s6", 2, "jpn"), track("s7", 2, "eng"), track("s8", 2, "ger"))
         val file = PanelData(tracks = audio, wantedAudio = "ja", wantedSubtitle = "cs", subtitles = SubtitlePanelData(tracks = subtitles, first = "s4"))
 
         // Off stays on top; the wanted language, then the app's, then the file's order.
@@ -56,7 +56,7 @@ class SubtitlePanelsTest {
         assertEquals(listOf("Tschechisch", "Deutsch", "Deutsch", "Englisch"), listed.drop(1).map { (it.label as PlayerText.Plain).value })
         assertEquals(listOf("Signs", "Full"), listed.subList(2, 4).map { (it.value as PlayerText.Plain).value })
         assertEquals(listOf("s3", "s5", "s2"), actions(PanelId.SECOND, file).filterIsInstance<RowAction.SecondSubtitle>().mapNotNull { it.key })
-        assertEquals(listOf("a1", "a3", "a2"), actions(PanelId.AUDIO, file).filterIsInstance<RowAction.Audio>().map { it.key })
+        assertEquals(listOf("s6", "s8", "s7"), actions(PanelId.AUDIO, file).filterIsInstance<RowAction.Audio>().map { it.key })
     }
 
     @Test fun whatAnOlderServerCannotDoIsNotOffered() {
