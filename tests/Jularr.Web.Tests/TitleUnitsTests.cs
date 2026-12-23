@@ -18,10 +18,11 @@ public sealed class TitleUnitsTests
         Assert.Equal(2, TitleUnits.Block(300, 3, 140));
         Assert.Equal(1, TitleUnits.Block(300, 4, 140));       // there is no fourth
         Assert.Equal(0, TitleUnits.Block(300, null, -1));     // another season than the one the person is in
-        Assert.Empty(TitleUnits.Blocks([.. Enumerable.Range(1, 100).Select(n => (decimal)n)], 0, part => "/" + part));
-        var blocks = TitleUnits.Blocks([.. Enumerable.Range(1, 250).Select(n => (decimal)n)], 1, part => "/" + part);
-        Assert.Equal(["1\u2013100", "101\u2013200", "201\u2013250"], blocks.Select(chip => chip.Text));
-        Assert.Equal([false, true, false], blocks.Select(chip => chip.On));
+        Assert.Empty(TitleUnits.Blocks([.. Enumerable.Range(1, 100).Select(n => ((decimal)n, false))], 0, part => "/" + part));
+        var blocks = TitleUnits.Blocks([.. Enumerable.Range(1, 250).Select(n => ((decimal)n, n <= 140))], 1, part => "/" + part);
+        Assert.Equal(["1\u2013100", "101\u2013200", "201\u2013250"], blocks.Select(block => block.Name));
+        Assert.Equal([false, true, false], blocks.Select(block => block.Current));
+        Assert.Equal([(100, 100), (40, 100), (0, 50)], blocks.Select(block => (block.Done, block.Of)));       // how far the person is in each
         Assert.Equal("/3", blocks[2].Href);
     }
 

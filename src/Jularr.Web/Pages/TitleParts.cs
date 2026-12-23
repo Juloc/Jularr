@@ -166,17 +166,18 @@ public sealed class TitleUnitPage(BaseSessionBridge bridge, ReadWorkEpisodesV1 r
 }
 
 /// <summary>
-/// The titles like this one, right after the page (base's Deferred): what the title's catalog recommends, else the most popular stored titles of the same kind and first genre. A title with none of either says so.
+/// The titles like this one, right after the page (base's Deferred): what the title's catalog recommends, else the most popular stored titles of the same kind and first genre, filled up with the most popular of the kind when those are few. <c>?all=1</c> gives them as a grid (the tab), else one row. A title with none of either says so in the tab; under the facts nothing stands then.
 /// </summary>
-[Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 4, Trips = 12, Kb = 60)]
+[Part(Route + "{id}", Base.Service.Permissions.Session), Budget(Calls = 5, Trips = 15, Kb = 90)]
 public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, ReadWorkRecommendationsV1 readRecommended, ReadDiscoverStoredV1 readStored, TextCatalog catalog) : Part
 {
     public const string Route = "/title-similar/";
-    private const int Most = 14;
+    private const int Most = 14, MostInGrid = 28, Few = 7;
 
     private readonly List<MediaCard> _cards = [];
+    private bool _all;
 
-    public static string AddressOf(long id) => Route + id.ToString(CultureInfo.InvariantCulture);
+    public static string AddressOf(long id, bool all = false) => Route + id.ToString(CultureInfo.InvariantCulture) + (all ? "?all=1" : "");
 
     public override async ValueTask Load(PageContext c)
     {
@@ -185,27 +186,35 @@ public sealed class TitleSimilar(BaseSessionBridge bridge, ReadWorkV1 read, Read
         await using var scope = await bridge.EnterAsync(c.Request.HttpContext, c.Ct);
         if (scope is null) { c.Fail(Error.Forbidden("no_account")); return; }
         var title = new WorkParametersV1(id);
+        _all = c.Query("all") == "1";
+        var most = _all ? MostInGrid : Most;
         try
         {
             try
             {
-                foreach (var x in (await readRecommended.ExecuteAsync<BaseDataList<DiscoverItemV1>>(title, default(NoData), c.Ct)).Take(Most)) _cards.Add(MediaCards.Card(x, texts));
+                foreach (var x in (await readRecommended.ExecuteAsync<BaseDataList<DiscoverItemV1>>(title, default(NoData), c.Ct)).Take(most)) _cards.Add(MediaCards.Card(x, texts));
             }
             // its catalog is not set up or does not answer: the stored titles do
             catch (Exception e) when (e is ServiceUnavailableException or DataValidationException) { }
             if (_cards.Count > 0) return;
             var work = await read.ExecuteAsync<WorkDetailsV1>(title, c.Ct);
             var genres = GenreWords.Parse((work.Genres ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(word => !GenreWords.IsAdult(word)));
-            if (genres.Length == 0 || DiscoverQuery.ScopeOf(work.MediaTypeId, work.MediaSubtypeId) is not { } scopeName) return;
-            var stored = (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(new ReadDiscoverStoredDataV1([scopeName], genreIds: [genres[0]], discoverSortId: DiscoverSort.Popularity), c.Ct)).Items;
-            foreach (var x in stored.Where(x => x.Id != id).Take(Most)) _cards.Add(MediaCards.Card(x, texts, false, MediaCards.DetailsHref(x.Id), []));
+            if (DiscoverQuery.ScopeOf(work.MediaTypeId, work.MediaSubtypeId) is not { } scopeName) return;
+            var seen = new HashSet<long> { id };
+            async Task Fill(ReadDiscoverStoredDataV1 asked)
+            {
+                foreach (var x in (await readStored.ExecuteAsync<Jularr.Backend.Data.PageResult<DiscoverStoredItemV1>>(asked, c.Ct)).Items)
+                    if (_cards.Count < most && seen.Add(x.Id)) _cards.Add(MediaCards.Card(x, texts, false, MediaCards.DetailsHref(x.Id), []));
+            }
+            if (genres.Length > 0) await Fill(new ReadDiscoverStoredDataV1([scopeName], genreIds: [genres[0]], discoverSortId: DiscoverSort.Popularity));
+            if (_cards.Count < Few) await Fill(new ReadDiscoverStoredDataV1([scopeName], discoverSortId: DiscoverSort.Popularity));
         }
         catch (KeyNotFoundException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
         catch (SecurityException) { c.Fail(Error.NotFound("title_not_found", "No such title.")); }
         catch (UnauthorizedAccessException) { c.Fail(Error.Forbidden("no_account")); }
     }
 
-    public override IComponent Define() => _cards.Count > 0 ? new MediaRow([.. _cards]) { TitleKey = "title.similar" } : new EmptyState(Ic.Spark, "title.similar_none") { Compact = true };
+    public override IComponent Define() => _cards.Count == 0 && !_all ? new El(Tag.Div) : _cards.Count > 0 ? new MediaRow([.. _cards]) { TitleKey = _all ? null : "title.similar", Wrap = _all } : new EmptyState(Ic.Spark, "title.similar_none") { Compact = true };
 }
 
 /// <summary>The request of a game: for which of its platforms (base's dialog over the title's page). Every other title is requested by its button at once (<see cref="TitleRequest"/>).</summary>

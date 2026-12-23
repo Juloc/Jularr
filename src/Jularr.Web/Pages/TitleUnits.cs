@@ -9,7 +9,11 @@ namespace Jularr.Web.Pages;
 /// <param name="Here">The address of the page as it is shown (tab, season, view), for the way back after a post and out of a sheet.</param>
 /// <param name="Next">The unit the main button opens; its tile is the marked one. Null when nothing comes next.</param>
 /// <param name="Ongoing">The person is in the middle of the title: the next unit is named "Als Nächstes" also when it was not begun.</param>
-public sealed record TitleUnitContext(long WorkId, string Here, string? Picture, long? Next, bool Ongoing);
+public sealed record TitleUnitContext(long WorkId, string Here, string? Picture, long? Next, bool Ongoing)
+{
+    /// <summary>The person may start a search for what is missing.</summary>
+    public bool Admin { get; init; }
+}
 
 /// <summary>The rules that turn the episodes, volumes, chapters and tracks of a title into the tiles of base's <see cref="EpisodeGrid"/>. No database and no page.</summary>
 public static class TitleUnits
@@ -26,9 +30,9 @@ public static class TitleUnits
     public static int Block(int count, int? asked, int nextIndex) =>
         asked is { } block && block >= 1 && (block - 1) * BlockSize < count ? block - 1 : nextIndex > 0 ? nextIndex / BlockSize : 0;
 
-    /// <summary>The hundreds of a long season ("1-100", "101-200"), by the numbers of the units themselves; empty for one that fits.</summary>
-    public static Chip[] Blocks(IReadOnlyList<decimal> numbers, int shown, Func<int, string> href) => numbers.Count <= BlockSize ? [] :
-        [.. numbers.Chunk(BlockSize).Select((block, at) => new Chip(href(at + 1), null, at == shown, Text: Number(block[0]) + "\u2013" + Number(block[^1])))];
+    /// <summary>The hundreds of a long season ("1-100", "101-200"), by the numbers of the units themselves, with how many of each are finished; empty for one that fits.</summary>
+    public static SeasonTab[] Blocks(IReadOnlyList<(decimal Number, bool Done)> units, int shown, Func<int, string> href) => units.Count <= BlockSize ? [] :
+        [.. units.Chunk(BlockSize).Select((block, at) => new SeasonTab(href(at + 1), Number(block[0].Number) + "\u2013" + Number(block[^1].Number), at == shown, block.Count(unit => unit.Done), block.Length))];
 
     public static string Number(decimal number) => number.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -48,6 +52,39 @@ public static class TitleUnits
     /// <summary>What a unit that cannot be opened says: it is still to come, it is being looked for, or it is not there.</summary>
     private static string? State(TextSet texts, bool here, MediaStateType state, bool upcoming) => here ? null
         : MediaCards.Plain(texts, upcoming ? "title.unit.upcoming" : state == MediaStateType.Requested ? "title.unit.searching" : "title.unit.missing");
+
+    /// <summary>
+    /// The lines of a unit's "⋮", each of which does what it says: play or read, the mark (or taking it back), everything up to here, from the start for one that was begun, a search for an episode that is missing (an administrator), and what it is about.
+    /// The marks send the form of the tile's keys, so they swap the page in place and come back with an undo.
+    /// </summary>
+    private static MenuItem[] Lines(TitleUnitContext on, long unit, string? play, EpisodeWord word, bool done, bool upTo, bool started, bool markable, bool searchable, string sheet)
+    {
+        var lines = new List<MenuItem>(6);
+        if (play is not null) lines.Add(MenuItem.Link(word == EpisodeWord.Read ? "title.read" : "title.play", play, word == EpisodeWord.Read ? Ic.Book : "play"));
+        if (markable) lines.Add(MenuItem.Submit(EpisodeSeen.TextKey(word, undo: done), EpisodeSeen.Field, done ? "false" : "true", done ? Ic.X : Ic.Check));
+        if (markable && upTo && !done) lines.Add(MenuItem.Submit("title.up_to_" + word.ToString().ToLowerInvariant(), EpisodeSeen.Field, "upto", Ic.CheckAll));
+        if (markable && started && play is not null) lines.Add(MenuItem.Submit("title.restart", "restart", play, Ic.SkipBack));
+        if (searchable && on.Admin) lines.Add(MenuItem.Post("title.unit.search", WorkActions.SearchStart(on.WorkId) + Id(unit), Ic.Search, false, ("back", on.Here + "#u" + Id(unit))));
+        lines.Add(MenuItem.Link("title.unit.details", sheet, Ic.Info, dialog: true));
+        return [.. lines];
+    }
+
+    /// <summary>One edition of a book as a slim row: what it is and in which language, its publisher and year, how far the person is in it; it opens when its file is here.</summary>
+    public static EpisodeCard Edition(WorkEditionV1 x, WorkAvailabilityV1? file, WorkDetailsV1 work, long? next, TextSet texts)
+    {
+        var format = MediaCards.Plain(texts, "title.format." + (x.EditionFormatId ?? (file?.MediaAssetTypeId == MediaAssetType.Audio ? EditionFormat.Audiobook : EditionFormat.Ebook)).ToString().ToLowerInvariant());
+        var language = x.LanguageCode is { } code ? TitleHead.Language(texts, code) : null;
+        var reads = file?.MediaAssetTypeId is MediaAssetType.Ebook or MediaAssetType.Comic;
+        var here = file is not null && file.Id == next && file is { IsCompleted: false, HasProgress: true };
+        return new EpisodeCard(format, string.IsNullOrWhiteSpace(x.Name) ? language ?? "" : x.Name + (language is null ? "" : ", " + language))
+        {
+            Id = "e" + Id(x.Id), KindIcon = x.EditionFormatId is EditionFormat.Audiobook or EditionFormat.AudioPlay || file?.MediaAssetTypeId == MediaAssetType.Audio ? Ic.Headphones : Ic.Book, Aired = Join(x.Publisher, x.ReleaseYear?.ToString(CultureInfo.InvariantCulture)),
+            Facts = file is null ? MediaCards.Plain(texts, "title.unit.missing") : file.DurationMs is > 0 and { } length ? TitleHead.Length(texts, (int)Math.Max(1, length / 60000)) : null,
+            State = file is null ? EpisodeState.Missing : file.IsCompleted ? EpisodeState.Seen : EpisodeState.New,
+            HereText = here ? MediaCards.Fill(texts, reads ? "title.read_percent" : "title.heard_percent", Math.Clamp(work.ProgressPercent, 0, 100)) : null,
+            PlayHref = file is null ? null : (reads ? "/Read/" : "/Player/") + Id(file.Id),
+        };
+    }
 
     private static string? Join(params string?[] facts) => string.Join(" \u00b7 ", facts.OfType<string>()) is { Length: > 0 } line ? line : null;
 
@@ -74,6 +111,7 @@ public static class TitleUnits
             PlayHref = x.MediaAssetId is { } asset ? "/Player/" + Id(asset) : null, SheetHref = SheetHref(on, x.Id, x.SeasonNumber),
             // what has not aired cannot be marked
             SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, EpisodeWord.Seen, upTo: !first),
+            MenuItems = Lines(on, x.Id, here ? "/Player/" + Id(x.MediaAssetId!.Value) : null, EpisodeWord.Seen, x.IsCompleted, !first, x.ResumePositionMs is > 0 && !x.IsCompleted, here || !x.IsUpcoming, !here && !x.IsUpcoming, SheetHref(on, x.Id, x.SeasonNumber)),
         };
     }
 
@@ -94,6 +132,8 @@ public static class TitleUnits
             HereText = x.IsCompleted ? null : Here(texts, on, x.MediaAssetId, percent is null ? null : reads ? MediaCards.Fill(texts, "title.read_percent", percent) : MediaCards.LeftText(texts, x.ResumePositionMs, x.DurationMs)),
             PlayHref = x.MediaAssetId is { } asset ? (reads ? "/Read/" : "/Player/") + Id(asset) : null, SheetHref = SheetHref(on, x.Id),
             SeenPost = x.IsUpcoming && !here ? null : Keys(on, x.Id, Word(x.WorkUnitTypeId), upTo: !first && !track),
+            Number = title.Length > 0 && x.WorkUnitTypeId != WorkUnitType.Volume ? Number(x.Number) : null,
+            MenuItems = Lines(on, x.Id, here ? (reads ? "/Read/" : "/Player/") + Id(x.MediaAssetId!.Value) : null, Word(x.WorkUnitTypeId), x.IsCompleted, !first && !track, percent is not null, here || !x.IsUpcoming, false, SheetHref(on, x.Id)),
         };
     }
 

@@ -62,6 +62,20 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/title/501/unit/9012?season=1", body);
         Assert.Contains("2 / 3", WebUtility.HtmlDecode(body).Replace("\u00a0", " ").Replace("2 von 3", "2 / 3"));
         Assert.DoesNotContain("href=\"/Details/501\"", body);
+        // at most three keys and "More": go on, remember, ask for the rest; the others are lines of the menu
+        var head = body[body.IndexOf("media-actions", StringComparison.Ordinal)..body.IndexOf("</section>", StringComparison.Ordinal)];
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(head, "class=\"btn ").Count <= 4);
+        Assert.Contains("<summary class=\"btn neutral\">", head);
+        Assert.Matches("menu-item\" type=\"submit\">.*?Von vorne", head);
+        Assert.Contains("Alles gesehen", head);
+        Assert.DoesNotContain("Verwalten", head);                               // a member manages nothing
+        // the tabs and what they show are one part that is swapped in place, the menu of an episode sends the form of its keys, and only an administrator may search
+        Assert.Contains("<section class=\"tab-panel\" data-swap=\"title-units\">", body);
+        Assert.Contains("form=\"u9012-f\" name=\"seen\" value=\"upto\"", body);
+        Assert.Contains("form=\"u9012-f\" name=\"restart\" value=\"/Player/72\"", body);
+        Assert.DoesNotContain("form=\"u9011-f\" name=\"seen\" value=\"true\"", body);  // the finished one offers to take the mark back
+        Assert.Contains("form=\"u9011-f\" name=\"seen\" value=\"false\"", body);
+        Assert.DoesNotContain("/works/501/search/", body);
         // the same as a list, and the overview with the facts; no tab asks for what is not open
         var (_, list) = await DownloadsPageTests.GetAsync(app, "/title/501?view=list", member);
         Assert.Contains("episode-grid pic-side", list);
@@ -77,6 +91,8 @@ public sealed class TitlePageTests
         Assert.DoesNotContain("Weiterschauen", fresh);
         Assert.DoesNotContain("Folgen gesehen", fresh);
         Assert.DoesNotContain("example.com", fresh);
+        Assert.Contains("action=\"/works/501/search/9013\"", fresh);           // the missing episode, for an administrator
+        Assert.DoesNotContain("/works/501/search/9011", fresh);
 
         // a film: its length, no unit
         var (_, film) = await DownloadsPageTests.GetAsync(app, "/title/502", member);
@@ -84,6 +100,8 @@ public sealed class TitlePageTests
         Assert.Contains("href=\"/Player/73\"", film);
         Assert.DoesNotContain("episode-", film);
         Assert.DoesNotContain("tab=", film);          // one file: the overview alone, no row of tabs
+        Assert.Contains("media-hero has-image from-cover", film);       // no picture of its own: the head is dark all the same
+        Assert.Contains("facts cells", film);
         // one that is not here has nothing to play
         var (missingStatus, missing) = await DownloadsPageTests.GetAsync(app, "/title/503", member);
         Assert.Equal(HttpStatusCode.OK, missingStatus);
@@ -206,6 +224,7 @@ public sealed class TitlePageTests
             INSERT INTO "Works" ("Id", "MediaTypeId", "MediaSubtypeId", "CanonicalTitle") VALUES (601, 3, 2, 'A Made-Up Manga'), (602, 6, NULL, 'A Made-Up Album'), (603, 3, NULL, 'A Made-Up Book'), (604, 7, NULL, 'A Made-Up Game');
             INSERT INTO "WorkUnits" ("Id", "WorkId", "WorkUnitTypeId", "Number", "Title", "DurationMs") VALUES (6011, 601, 3, 1, NULL, NULL), (6012, 601, 3, 2, 'Made-Up Kite', NULL), (6013, 601, 3, 3, NULL, NULL),
                 (6019, 601, 4, 140, NULL, NULL), (6021, 602, 5, 1, 'Made-Up Song', 221000), (6022, 602, 5, 2, 'Made-Up Reprise', 65000);
+            INSERT INTO "People" ("Id", "Name") VALUES (1, 'Ada Made-Up'); INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position") VALUES (601, 1, 7, 1);
             INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (11, 601), (12, 602), (13, 603), (14, 604);
             INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (11, 601, 11), (12, 602, 12), (13, 603, 13), (14, 604, 14);
             INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (81, 601, 11, 6011, 4), (82, 601, 11, 6012, 4), (83, 602, 12, 6021, 2), (84, 603, 13, NULL, 3);
@@ -233,12 +252,14 @@ public sealed class TitlePageTests
         Assert.Equal(["6011", "6012"], await db.ColumnAsync("SELECT \"WorkUnitId\"::text FROM \"MediaProgress\" WHERE \"WorkId\" = 601 AND \"IsCompleted\" AND \"ProgressPositionTypeId\" = 2 ORDER BY 1"));
 
         var album = await Page("/title/602");
-        Assert.Contains("1 · Made-Up Song", album);
+        Assert.Contains("episode-grid slim", album);         // the tracks as slim rows, not the cover eleven times
+        Assert.Contains(">Made-Up Song</a>", album);
+        Assert.Contains("von Ada Made-Up", await Page("/title/601"));
         Assert.Contains("3:41", album);
         // a file without volumes: read it, no tabs, nothing empty
         var book = await Page("/title/603");
         Assert.Contains("href=\"/Read/84\"", book);
-        Assert.DoesNotContain("episode-", book);
+        Assert.DoesNotContain("episode-", book);       // one edition is no choice
         Assert.DoesNotContain("tab=", book);
         // a game that is not here is asked for in its dialog and has no marks
         var game = await Page("/title/604");
@@ -252,6 +273,44 @@ public sealed class TitlePageTests
         Assert.Contains("Bis hier", await Page("/title/501/unit/9012?season=1&back=%2Ftitle%2F501"));
         Assert.Equal(HttpStatusCode.NotFound, (await DownloadsPageTests.GetAsync(app, "/title/601/unit/9012", member)).Status);
         Assert.Equal(HttpStatusCode.OK, (await DownloadsPageTests.GetAsync(app, "/title-similar/601", member)).Status);
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ABookWithEditionsLetsThePersonChooseAndThePlayerAndReaderHaveAFriendlyPlace()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await JularrSchema.InstallAsync(db);
+        await db.ExecAsync(Seed + """
+            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'Playback';
+            INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (603, 3, 'A Made-Up Book');
+            INSERT INTO "WorkEditions" ("Id", "WorkId", "LanguageCode", "EditionFormatId", "Publisher", "ReleaseYear") VALUES (13, 603, 'de', 2, 'Example Press', 2018), (14, 603, 'en', 3, NULL, 2019);
+            INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (13, 603, 13);
+            INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "WorkUnitId", "MediaAssetTypeId") VALUES (84, 603, 13, NULL, 3);
+            INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt") VALUES (1, 'b.epub', 4, now(), 84, now());
+            """);
+        await using var app = await DownloadsPageTests.StartAsync(db);
+        var (_, member) = await DownloadsPageTests.PeopleAsync(app, db);
+        await JularrSchema.ProfilesAsync(db);
+        var book = WebUtility.HtmlDecode((await DownloadsPageTests.GetAsync(app, "/title/603", member)).Body);
+        Assert.Contains(">E-Book · Deutsch</a>", book);
+        Assert.Contains("<strong>Hörbuch · Englisch</strong>", book);          // not here: no link
+        Assert.Contains("Example Press · 2018", book);
+
+        // where the player and the reader are to stand: a page that says so and leads back to the title
+        foreach (var (path, words, back) in new[] { ("/Read/84", "Hier öffnet sich das Buch", "/title/603"), ("/Player/72", "Hier startet der Player", "/title/501"), ("/Player/999999", "Hier startet der Player", "/library") })
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(app, path, member);
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Contains(words, WebUtility.HtmlDecode(body));
+            Assert.Contains("href=\"" + back + "\"", body);
+        }
+        // a title this person may not see is not named there
+        await db.ExecAsync("""
+            INSERT INTO "ProfileMediaRules" ("ProfileId", "MediaTypeId", "IsBlocked")
+            SELECT profile."ProfileId", 3, TRUE FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich'
+            """);
+        Assert.DoesNotContain("A Made-Up Book", (await DownloadsPageTests.GetAsync(app, "/Read/84", member)).Body);
         await app.StopAsync();
     }
 }
