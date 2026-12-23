@@ -36,7 +36,9 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
     Box(Modifier.fillMaxSize().then(with(PlayerShade) { Modifier.controlShade() }).windowInsetsPadding(WindowInsets.displayCutout)) {
         val asset = state.neighbours.current
         Row(
-            Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = 22.dp, end = 32.dp, top = 20.dp),
+            // Nothing of the controls lies under the see-through side panel.
+            Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                .padding(start = 22.dp, end = if (screen.panel == null) 32.dp else 420.dp, top = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerTitle(asset?.canonicalTitle.orEmpty(), unitLine(asset, name = true), onBack, Modifier.weight(1f))
@@ -53,7 +55,7 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
             }
         }
         if (buttons) CenterButtons(binding, side = 54.dp, main = 72.dp, gap = 52.dp, Modifier.align(Alignment.Center))
-        BottomRows(binding)
+        if (screen.panel == null) BottomRows(binding)
     }
 }
 

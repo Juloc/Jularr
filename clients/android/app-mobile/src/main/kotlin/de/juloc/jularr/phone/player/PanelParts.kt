@@ -42,6 +42,8 @@ internal fun PanelRow(
     checked: Boolean = false,
     icon: ImageVector? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** The row opens another panel. */
+    opens: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
@@ -56,6 +58,7 @@ internal fun PanelRow(
         Text(text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = Phone.colors.muted, fontSize = 13.sp)
         if (checked) Icon(PhoneIcons.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (opens) Icon(PhoneIcons.Chevron, contentDescription = null, tint = Phone.colors.muted, modifier = Modifier.size(18.dp))
     }
 }
 

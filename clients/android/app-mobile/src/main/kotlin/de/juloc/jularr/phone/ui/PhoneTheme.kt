@@ -71,9 +71,16 @@ internal fun isLightLook(look: Look): Boolean = when (look.mode) {
     ThemeMode.PHONE -> !isSystemInDarkTheme()
 }
 
+/**
+ * The quiet colours of a dark sheet that lets the picture through: brighter words and a fainter fill, so they keep a contrast
+ * of 4.5:1 even over a white picture.
+ */
+private fun PhoneColors.overPicture(): PhoneColors = copy(muted = Color(0xFFD0D1D8), soft = Color(0x1AFFFFFF))
+
 @Composable
-internal fun PhoneTheme(look: Look = ThemeChoice.look, content: @Composable () -> Unit) {
-    val colors = phoneColors(isLightLook(look), look.accent)
+internal fun PhoneTheme(look: Look = ThemeChoice.look, seeThrough: Boolean = false, content: @Composable () -> Unit) {
+    val plain = phoneColors(isLightLook(look), look.accent)
+    val colors = if (seeThrough) plain.overPicture() else plain
     val scheme = (if (colors.light) lightColorScheme() else darkColorScheme()).copy(
         primary = colors.accent,
         onPrimary = colors.onAccent,

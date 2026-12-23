@@ -48,6 +48,9 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
   narrow phone); "Next episode" stands above the seek bar at the right.
 - The gear at the top right opens the settings: quality, speed, sound, subtitles, the two jumps, the swipe for brightness and volume, and
   picture in picture on leaving.
+- The side panel in landscape keeps clear of the cutout at its own edge only and is 82 % opaque over the running picture, with
+  brighter quiet words (4.5:1 even over white); the controls under it are hidden. A row that opens another panel ends in a chevron.
+  Sheets in portrait are opaque.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
   decides. A choice in the player holds for that file only.
 
