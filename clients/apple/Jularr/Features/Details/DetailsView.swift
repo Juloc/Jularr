@@ -102,7 +102,7 @@ struct DetailsView: View {
                 picker.pickerStyle(.segmented)
             }
             ForEach(seasons.first { $0.number == shown }?.episodes ?? []) { episode in
-                Button { model.play(title) } label: { row(episode, of: title) }
+                Button { model.play(title, assetID: episode.assetID) } label: { row(episode, of: title) }
                     .buttonStyle(.plain)
                     .disabled(!episode.isPlayable)
             }

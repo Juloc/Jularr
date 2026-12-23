@@ -145,6 +145,8 @@ enum DTO {
     }
 
     struct Version: Decodable {
+        /// The file, as playback names it.
+        let id: Int64?
         let mediaAssetTypeId: Int
         let fileCount: Int64
         let isAvailable: Bool
