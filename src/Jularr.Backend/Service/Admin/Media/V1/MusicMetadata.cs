@@ -9,11 +9,12 @@ using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Core;
 using Jularr.Integrations.Data.MusicBrainz;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Jularr.Backend.Service.Admin.Media.V1
 {
     // MusicBrainz lookups and imports: an album is the Work, its tracks are the units.
-    internal sealed class MusicMetadata(MusicBrainzClient musicBrainz, CoverStore covers)
+    internal sealed class MusicMetadata(MusicBrainzClient musicBrainz, CoverStore covers, IMemoryCache cache)
     {
         public const string Namespace = "musicbrainz";
 
@@ -62,6 +63,26 @@ namespace Jularr.Backend.Service.Admin.Media.V1
             try
             {
                 return await musicBrainz.ReadAsync(id, ct, releaseId);
+            }
+            catch (MusicBrainzException exception)
+            {
+                throw Translate(exception);
+            }
+        }
+
+        // The editions of an album stay for an hour; a failure is never kept and never an empty list.
+        public async Task<IReadOnlyList<MusicBrainzEdition>> ReadEditionsAsync(string releaseGroupId, CancellationToken ct)
+        {
+            var key = "musicbrainz.editions." + releaseGroupId;
+            if (cache.TryGetValue(key, out IReadOnlyList<MusicBrainzEdition>? kept))
+            {
+                return kept!;
+            }
+
+            try
+            {
+                var editions = await musicBrainz.ReadEditionsAsync(releaseGroupId, ct);
+                return cache.Set(key, editions, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1), Size = 1 });
             }
             catch (MusicBrainzException exception)
             {

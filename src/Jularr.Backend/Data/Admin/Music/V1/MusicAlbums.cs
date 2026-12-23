@@ -32,6 +32,21 @@ namespace Jularr.Backend.Data.Admin.Music.V1
         public bool IsBetter { get; } = isBetter;
     }
 
+    // A release of the album. FittingFiles counts the album's files that would sit on one of its songs.
+    public sealed class MusicAlbumEditionV1(string releaseId, string title, string? disambiguation, string? format, string? country, int? year, int songCount, int fittingFiles,
+        bool isChosen) : BaseResponse
+    {
+        public string ReleaseId { get; } = releaseId;
+        public string Title { get; } = title;
+        public string? Disambiguation { get; } = disambiguation;
+        public string? Format { get; } = format;
+        public string? Country { get; } = country;
+        public int? Year { get; } = year;
+        public int SongCount { get; } = songCount;
+        public int FittingFiles { get; } = fittingFiles;
+        public bool IsChosen { get; } = isChosen;
+    }
+
     // SongCount and PresentCount count the edition's songs; ReleaseId is the chosen edition, none while it is not known.
     public sealed class MusicAlbumAdminV1(long workId, string title, IReadOnlyList<string> artists, int? year, string? releaseGroupId, string? releaseId, int songCount, int presentCount,
         long sizeBytes, IReadOnlyList<MusicAlbumSongV1> songs, IReadOnlyList<MusicLooseFileV1> looseFiles) : BaseResponse

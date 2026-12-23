@@ -1,11 +1,14 @@
+using System.Globalization;
 using Jularr.Backend.Data.Admin.Music.V1;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Service;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.User.Music.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
+using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
 
 namespace Jularr.Backend.Service.Admin.Music.V1
@@ -58,6 +61,43 @@ namespace Jularr.Backend.Service.Admin.Music.V1
             var edition = list.Where(song => song.IsInEdition).ToArray();
             return new MusicAlbumAdminV1(workId, head.Title, head.Artists, head.Year, head.ReleaseGroupId, head.ReleaseId, edition.Length, edition.Count(song => song.File is not null),
                 files.Sum(file => file.SizeBytes), list, looseFiles);
+        }
+    }
+
+    // The releases MusicBrainz has of the album, earliest first.
+    [ServiceEndpoint("GET", "/api/v1/admin/music/albums/{workId:long}/editions")]
+    public sealed class ReadMusicAlbumEditionsV1 : AdminService<MusicAlbumParametersV1>
+    {
+        private readonly StorageAccess _storage;
+        private readonly MusicMetadata _music;
+
+        internal ReadMusicAlbumEditionsV1(StorageAccess storage, MusicMetadata music)
+        {
+            _storage = storage;
+            _music = music;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<BaseDataList<MusicAlbumEditionV1>>()];
+        protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var work = new WorkIdData(Parameters.WorkId);
+            var (head, files) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                (await ctx.ReadMusicAlbumHeadAsync(work, ct) ?? throw new KeyNotFoundException("This album does not exist."), await ctx.ReadMusicAlbumFilesAsync(work, ct)),
+                CancellationToken, mode: SqlAccessMode.ReadOnly);
+            var editions = await _music.ReadEditionsAsync(head.ReleaseGroupId ?? throw new KeyNotFoundException("MusicBrainz does not know this album."), CancellationToken);
+            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, files, CancellationToken);
+            return new BaseDataList<MusicAlbumEditionV1>([.. editions.OrderBy(edition => edition.Date ?? "9999", StringComparer.Ordinal).ThenBy(edition => edition.Id, StringComparer.Ordinal)
+                .Select(edition =>
+                {
+                    var songs = edition.Tracks.Select(track => new MusicSongData(track.Number, track.Disc, track.Title, track.RecordingId, track.DurationMs)).ToArray();
+                    var fitting = MusicTrackMatching.Match(songs, [.. claims.Values], sharesSongs: true).Count;
+                    var year = edition.Date is { Length: >= 4 } date ? int.Parse(date.AsSpan(0, 4), CultureInfo.InvariantCulture) : (int?)null;
+                    return new MusicAlbumEditionV1(edition.Id, edition.Title, edition.Disambiguation, edition.Format, edition.Country, year, songs.Length, fitting,
+                        edition.Id == head.ReleaseId);
+                })]);
         }
     }
 }

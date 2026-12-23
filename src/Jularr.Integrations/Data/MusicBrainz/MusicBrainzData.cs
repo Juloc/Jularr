@@ -76,6 +76,9 @@ namespace Jularr.Integrations.Data.MusicBrainz
         public IReadOnlyList<ProviderPerson> People { get; init; } = [];
     }
 
+    // One official release of a release group with its songs; Format names its media, "2x CD".
+    internal sealed record MusicBrainzEdition(string Id, string Title, string? Disambiguation, string? Format, string? Country, string? Date, IReadOnlyList<MusicBrainzTrack> Tracks);
+
     internal sealed class MusicBrainzAlbumDetails
     {
         public MusicBrainzAlbumDetails(MusicBrainzAlbum album, IReadOnlyList<MusicBrainzTrack> tracks)
