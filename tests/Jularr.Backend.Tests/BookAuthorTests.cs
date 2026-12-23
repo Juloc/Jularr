@@ -288,6 +288,8 @@ namespace Jularr.Backend.Tests
                 """);
             dnb.Add("Abgelehnt", Month(0));
             dnb.Add("Danach", Month(0));
+            // An audio play is only proposed: a request would load a reading for it.
+            dnb.Add("Nur gespielt (Das Hörspiel)", Month(0));
             await MusicArtistTests.RunAsync(host);
             await MusicArtistTests.RunAsync(host);
             const string requested = """

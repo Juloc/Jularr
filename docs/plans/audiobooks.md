@@ -126,7 +126,7 @@ As built (data and API, no page; module `Library`; per profile). Following propo
 - `POST /api/v1/audiobooks/new-audiobooks/{id}/request` (`profile.requests.update`, modules `Library` and `Requests`): only the profile's own proposal that is not put away. An ordinary request for the audiobook alone, in the profile's language, searched in German (author and title), with its limit and approval; a refusal leaves nothing behind. Answers `id` of the request; asked again it is the same one.
 - The book is a plain book the library already has (one of the ISBNs, or a title of the author's, its own, an edition's or a localized one), else a new one with title, year and author. Never a second Work beside the e-book.
 - An audio play is requested as the same kind, a request knows no audio play: a release that says audio play waits for a person, one of a reading can be taken by itself. Open.
-- With the switch on, the daily run requests each title proposed from then on, as the account that switched it on, five per run and each once, without what the library has or the profile asked for. A refused one stays a proposal, is logged and stops no other; the notice goes out as before.
+- With the switch on, the daily run requests each reading proposed from then on (an audio play stays a proposal, a reading would come in its place), as the account that switched it on, five per run and each once, without what the library has or the profile asked for. A refused one stays a proposal, is logged and stops no other; the notice goes out as before.
 - Later: Open Library for other languages, a page.
 
 ## Slices

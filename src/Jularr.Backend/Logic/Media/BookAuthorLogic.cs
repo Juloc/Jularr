@@ -346,8 +346,8 @@ namespace Jularr.Backend.Logic.Media
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
-        // Proposals to request at once: proposed since the switch is on, not tried yet, without what the library has or the profile asked for, while requests are on and the
-        // account that switched it on may still act for the profile.
+        // Proposals to request at once, readings only: a request cannot ask for an audio play, a reading would be loaded in its place. Proposed since the switch is on, not tried
+        // yet, without what the library has or the profile asked for, while requests are on and the account that switched it on may still act for the profile.
         public static Task<IReadOnlyList<BookAuthorLoadData>> ReadDueAudiobookLoadsAsync(this LogicContext ctx, CancellationToken ct)
         {
             var sql = new SqlStatement();
@@ -368,6 +368,7 @@ namespace Jularr.Backend.Logic.Media
                     JOIN "InstanceModules" AS module ON module."Key" = 'Requests' AND module."IsEnabled"
                 WHERE
                     item."LoadTriedAt" IS NULL
+                    AND item."EditionFormatId" = 3
                     AND item."DismissedAt" IS NULL
                     AND follow."LoadsAtOnceSince" <= item."ProposedAt"
                     AND NOT {InLibrary("item.\"ProfileId\"", "author", "entry")}
