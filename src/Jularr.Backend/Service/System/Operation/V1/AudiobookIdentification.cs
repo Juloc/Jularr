@@ -69,14 +69,13 @@ namespace Jularr.Backend.Service.System.Operation.V1
                 }
             }
 
-            await KeepPostersAsync(context, libraryRootId, storage, directory, ct);
-
             // Each further scan must have answered something new, else a catalog that is down would start one after the other.
             return search.Deferred && search.Answered;
         }
 
-        // A book without an e-book and without a poster shows the audiobook's cover: the picture in its first file, else the one beside it.
-        private async Task KeepPostersAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
+        // A book without an e-book and without a poster shows the audiobook's cover: the picture in its first file, else the one beside it. Asked for after the scan has placed the
+        // e-books.
+        public async Task KeepPostersAsync(LogicContext context, long libraryRootId, StorageFiles storage, string directory, CancellationToken ct)
         {
             var targets = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadAudiobookPosterTargetsAsync(libraryRootId, token), ct);
             foreach (var target in targets)
