@@ -80,13 +80,9 @@ final class ConnectModel {
 
     private(set) var connectTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
-    private var searchTask: Task<Void, Never>?
+    private(set) var searchTask: Task<Void, Never>?
     private var showsAddressPage = false
     private var isActive = true
-    /// The system's question about the home network makes the first search fail, so coming back searches once more.
-    private var searchesOnReturn = false
-    /// Refused while the app was not active: the question may still be open.
-    private var isUndecided = false
 
     init(store: AccountStore, gateway: any ServerGateway, search: any ServerSearch, defaults: UserDefaults?,
          deviceName: String) {
@@ -124,30 +120,18 @@ final class ConnectModel {
         searchTask?.cancel()
     }
 
-    func searchAgain() {
-        searchesOnReturn = true
-        startSearch()
-    }
-
+    /// Coming back searches once more while nothing is found: the person may have answered the system's question
+    /// about the home network, or changed it in the Settings.
     func sceneChanged(active: Bool) {
         let returned = active && !isActive
         isActive = active
-        guard returned, showsAddressPage else { return }
-        switch nearby {
-        case .found: return
-        // The person may come back from the Settings.
-        case .denied: startSearch()
-        case .searching, .nothing:
-            guard searchesOnReturn || isUndecided else { return }
-            searchesOnReturn = false
-            startSearch()
-        }
+        if case .found = nearby { return }
+        if returned && showsAddressPage { searchAgain() }
     }
 
-    private func startSearch() {
+    func searchAgain() {
         searchTask?.cancel()
         nearby = .searching
-        isUndecided = false
         searchTask = Task {
             var servers: [FoundServer] = []
             var isDenied = false
@@ -157,17 +141,16 @@ final class ConnectModel {
                 case .found(let server):
                     if !servers.contains(where: { $0.origin == server.origin }) { servers.append(server) }
                     nearby = .found(servers)
-                case .denied: isDenied = true
+                case .denied:
+                    isDenied = true
+                    // While not active the system's question may still be open; the return decides.
+                    if isActive { nearby = .denied }
+                case .allowed:
+                    isDenied = false
+                    nearby = .searching
                 }
             }
-            if Task.isCancelled || !servers.isEmpty { return }
-            if !isDenied {
-                nearby = .nothing
-            } else if isActive {
-                nearby = .denied
-            } else {
-                isUndecided = true
-            }
+            if !Task.isCancelled && servers.isEmpty && !isDenied { nearby = .nothing }
         }
     }
 

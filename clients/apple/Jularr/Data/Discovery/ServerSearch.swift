@@ -5,6 +5,8 @@ enum SearchEvent: Equatable, Sendable {
     case found(FoundServer)
     /// The system keeps the app away from the home network.
     case denied
+    /// No longer refused; the search starts over.
+    case allowed
 }
 
 /// Looks for servers in the home network. The demo screens answer without a network.
@@ -59,15 +61,18 @@ struct LiveServerSearch: ServerSearch {
                 collect()
             }
         }
-
-        do {
+        func askTwice() async throws {
             try await ask()
             let asking = ContinuousClock.now
             // The server answers a sender only once a second.
             try await listen(until: asking + .milliseconds(1100))
             try await ask()
             try await listen(until: asking + .seconds(2))
-            if found.isEmpty, try await isDenied(first) { events.yield(.denied) }
+        }
+
+        do {
+            try await askTwice()
+            if found.isEmpty, try await waitForPermission(first, events) { try await askTwice() }
         } catch {
             // Cancelled: the page was left.
         }
@@ -131,12 +136,20 @@ struct LiveServerSearch: ServerSearch {
         return (Data(buffer[0..<count]), UInt32(bigEndian: sender.sin_addr.s_addr), Int(in_port_t(bigEndian: sender.sin_port)))
     }
 
-    private static func isDenied(_ neighbour: UInt32) async throws -> Bool {
+    /// Returns at once while the system allows the home network. Else it reports the refusal and waits for the
+    /// permission: the system's question may still be open, and it retries the connection when access is granted.
+    private static func waitForPermission(_ neighbour: UInt32, _ events: AsyncStream<SearchEvent>.Continuation) async throws -> Bool {
         let connection = NWConnection(host: NWEndpoint.Host(Discovery.text(neighbour)),
                                       port: NWEndpoint.Port(integerLiteral: UInt16(Discovery.port)), using: .udp)
         defer { connection.cancel() }
         connection.start(queue: .global())
         try await Task.sleep(for: .milliseconds(500))
-        return connection.currentPath?.unsatisfiedReason == .localNetworkDenied
+        guard connection.currentPath?.unsatisfiedReason == .localNetworkDenied else { return false }
+        events.yield(.denied)
+        while connection.state != .ready, connection.currentPath.map({ $0.unsatisfiedReason == .localNetworkDenied }) ?? true {
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        events.yield(.allowed)
+        return true
     }
 }
