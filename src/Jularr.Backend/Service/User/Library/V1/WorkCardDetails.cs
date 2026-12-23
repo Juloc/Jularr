@@ -1,3 +1,5 @@
+using Jularr.Backend.Service.User.Playback.V1;
+
 namespace Jularr.Backend.Service.User.Library.V1
 {
     // The detail columns a list of rows asks for on top of the card, read for the page's Works alone in the same statement.
@@ -29,7 +31,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 JOIN "StoredFiles" AS added ON added."MediaAssetId" = asset."Id" AND added."MissingSince" IS NULL AND NOT added."IsSubtitle"
                 WHERE asset."WorkId" = work."Id"
             ) AS "AddedAt",
-            play."PlayAssetId",
+            preferred."Id" AS "PlayAssetId",
             play."PlayAssetTypeId",
             play."PlayUnitTypeId",
             play."PlayUnitNumber",
@@ -39,8 +41,8 @@ namespace Jularr.Backend.Service.User.Library.V1
             play."Progression"
             """;
 
-        public const string Joins =
-            """
+        public static readonly string Joins =
+            $$"""
             CROSS JOIN LATERAL (
                 -- Specials (season 0) count neither as a season nor as episodes.
                 SELECT
@@ -127,6 +129,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                     asset."Id"
                 LIMIT 1
             ) AS play ON TRUE
+            -- Of that unit's files the one in the preferred audio language.
+            {{PreferredAssetOrder.OfSameUnit("play.\"PlayAssetId\"")}}
             """;
     }
 }
