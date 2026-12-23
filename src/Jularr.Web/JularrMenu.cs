@@ -1,6 +1,7 @@
 using Base.Service;
 using Base.Ui;
 using Jularr.Web.Pages;
+using Jularr.Web.Pages.Media;
 
 namespace Jularr.Web;
 
@@ -13,7 +14,7 @@ internal static class JularrMenu
     public static Place[] Places =>
     [
         .. Group(DiscoverQuery.Route, "explore.title", Ic.Spark),
-        .. Group(MyLibraryPage.Path, "mylibrary.title", Ic.Archive),
+        .. Group(MyLibraryPage.Path, "mylibrary.title", Ic.Library),
         .. Group(FavoritesPageBase.Path, "favorites.title", "heart"),
         new Place(CalendarPage.Path, "calendar.title", Ic.Calendar, Permissions.Session),
         new Place(RequestsPage.Path, "requests.place", Ic.Inbox, Permissions.Session),
@@ -30,10 +31,10 @@ internal static class JularrMenu
     // the head has the path of the list itself, so its first place, every medium, needs an address of its own ("alles")
     private static IEnumerable<Place> Group(string path, string textKey, string icon)
     {
-        yield return new Place(path, textKey, icon, Permissions.Session) { KeepsPlace = true };     // the medium stays when one changes the group
-        yield return new Place(LibraryKind.PlaceOf(path, null), "mylibrary.all", icon, Permissions.Session) { Under = path };
+        yield return new Place(path, textKey, icon, Permissions.Session) { KeepsPlace = true, ShowIcon = true };     // the medium stays when one changes the group; every medium has its icon
+        yield return new Place(LibraryKind.PlaceOf(path, null), "mylibrary.all", Ic.Grid, Permissions.Session) { Under = path };
         foreach (var kind in LibraryKind.All)
-            yield return new Place(LibraryKind.PlaceOf(path, kind), kind.TextKey, icon, Permissions.Session, Check: _ => kind.IsOn) { Under = path };
+            yield return new Place(LibraryKind.PlaceOf(path, kind), kind.TextKey, MediaCards.KindIcon(kind.Type, kind.Subtype), Permissions.Session, Check: _ => kind.IsOn) { Under = path };
     }
 
     // every page of an entry is under its path or in Also, so the administration's menu stays while one works in it

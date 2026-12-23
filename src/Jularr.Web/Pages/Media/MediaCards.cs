@@ -135,8 +135,8 @@ public static class MediaCards
     /// <summary>The icon of a kind: anime, manga and light novels have their own.</summary>
     public static string KindIcon(MediaType? type, MediaSubtype? subtype = null) => subtype switch
     {
-        MediaSubtype.Anime => Ic.Spark, MediaSubtype.Manga => Ic.Manga, MediaSubtype.LightNovel => Ic.Novel,
-        _ => type switch { MediaType.Series => Ic.Monitor, MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Video },
+        MediaSubtype.Anime => Ic.Star, MediaSubtype.Manga => Ic.Manga, MediaSubtype.LightNovel => Ic.Novel,
+        _ => type switch { MediaType.Series => Ic.Tv, MediaType.Book => Ic.Book, MediaType.Music => Ic.Music, MediaType.Game => Ic.Gamepad, _ => Ic.Film },
     };
 
     private static string? Year(int? year) => year?.ToString(CultureInfo.InvariantCulture);
