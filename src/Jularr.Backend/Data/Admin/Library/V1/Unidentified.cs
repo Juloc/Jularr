@@ -1,6 +1,7 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Fields.Library;
+using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Library.V1
 {
@@ -51,5 +52,49 @@ namespace Jularr.Backend.Data.Admin.Library.V1
         public IReadOnlyList<UnidentifiedReason> Reasons { get; } = reasons;
         public IReadOnlyList<int> MissingPartNumbers { get; } = missingPartNumbers;
         public int? MissingSongCount { get; } = missingSongCount;
+    }
+
+    // The files of one row and the work it showed: its suggestion or one of its alternatives.
+    public sealed class UnidentifiedAcceptRowV1 : BaseData
+    {
+        public UnidentifiedAcceptRowV1(long[] storedFileIds, long workId)
+        {
+            StoredFileIds = storedFileIds;
+            WorkId = workId;
+        }
+
+        [DataField(typeof(UnidentifiedFields), nameof(UnidentifiedFields.StoredFileIds))]
+        public long[] StoredFileIds { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+    }
+
+    public sealed class AcceptUnidentifiedParametersV1 : BaseParameters
+    {
+    }
+
+    public sealed class AcceptUnidentifiedDataV1 : BaseData
+    {
+        public AcceptUnidentifiedDataV1(BaseDataList<UnidentifiedAcceptRowV1> rows)
+        {
+            Rows = rows;
+        }
+
+        public BaseDataList<UnidentifiedAcceptRowV1> Rows { get; }
+    }
+
+    // A row that was not taken. Reason: row_changed, unknown_reference or the code of the refusal.
+    public sealed class UnidentifiedFailureV1(IReadOnlyList<long> storedFileIds, long workId, string reason) : BaseResponse
+    {
+        public IReadOnlyList<long> StoredFileIds { get; } = storedFileIds;
+        public long WorkId { get; } = workId;
+        public string Reason { get; } = reason;
+    }
+
+    public sealed class AcceptUnidentifiedResultV1(int acceptedCount, IReadOnlyList<UnidentifiedFailureV1> failed) : BaseResponse
+    {
+        public int AcceptedCount { get; } = acceptedCount;
+        public IReadOnlyList<UnidentifiedFailureV1> Failed { get; } = failed;
     }
 }

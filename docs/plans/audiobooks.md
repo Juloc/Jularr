@@ -146,3 +146,8 @@ Not planned: making audio (Novel Studio does that), protected files (AAX), podca
 - Judged from the paths and probed lengths alone, against the works of our library: no file is opened, no provider asked, so there is no percentage.
 - `reasons`: 1 title exact, 2 title in the name, 3 creator named, 4 creator not named, 5 several works, 6 parts missing, 7 songs missing, 8 files that fit no song, 9 length matches, 10 length differs, 11 nothing matches.
 - Sure: exactly the title, the author or artist named, no other work as good, nothing missing and, for an album, every file fits a song with a fitting length.
+
+`POST /api/v1/admin/library/unidentified/accept` with `rows` (at most 200): `storedFileIds` (all files of the row) and `workId` (its suggestion or one of its alternatives). Answers `acceptedCount` and `failed` (`storedFileIds`, `workId`, `reason`: `row_changed`, `unknown_reference` or `invalid_transition`); a row is taken whole or not at all, and a failed one stops no other.
+
+- The files count as placed by hand. An audiobook is formed from the paths; the next scan reads its tags (narrators, language) and keeps the work.
+- An album's files take the songs they fit; a file that fits none joins the album alone and stays open for the scan.
