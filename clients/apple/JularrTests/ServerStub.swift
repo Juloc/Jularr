@@ -15,6 +15,7 @@ final class ServerStub: URLProtocol, @unchecked Sendable {
         let method: String
         let url: String
         let authorization: String?
+        var body = ""
     }
 
     static let answers = Mutex<[String: Answer]>([:])
@@ -34,10 +35,25 @@ final class ServerStub: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
+    /// Inside a protocol the body only comes as a stream.
+    private static func body(of request: URLRequest) -> String {
+        guard let stream = request.httpBodyStream else { return "" }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(contentsOf: buffer[0..<count])
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     override func startLoading() {
         guard let url = request.url else { return }
         let entry = Sent(method: request.httpMethod ?? "GET", url: url.absoluteString,
-                         authorization: request.value(forHTTPHeaderField: "Authorization"))
+                         authorization: request.value(forHTTPHeaderField: "Authorization"), body: ServerStub.body(of: request))
         ServerStub.sent.withLock { $0.append(entry) }
         let answer = ServerStub.answers.withLock { $0[url.path(percentEncoded: false)] ?? Answer(status: 404) }
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: [:]) else { return }

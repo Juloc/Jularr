@@ -101,10 +101,93 @@ final class PictureTests: XCTestCase {
         }
     }
 
+    private func both(_ screen: String, _ name: String) {
+        for appearance in ["dark", "light"] {
+            open(screen, appearance: appearance)
+            picture("\(name)-\(appearance)")
+        }
+    }
+
+    func testLibrary() {
+        both("library", "bibliothek")
+        both("library-filter", "bibliothek-filter")
+        both("library-filtered", "bibliothek-gefiltert")
+        both("library-empty", "bibliothek-leer")
+        open("library-nothing")
+        picture("bibliothek-nichts-dark")
+    }
+
+    func testWatchlist() {
+        both("watchlist", "merkliste")
+        both("watchlist-empty", "merkliste-leer")
+    }
+
+    func testSearch() {
+        both("search", "suche")
+        both("search-hits", "suche-treffer")
+        both("search-nothing", "suche-nichts")
+    }
+
     func testPlayer() {
         open("player", landscape: true)
         picture("player")
         open("player-scrub", landscape: true)
         picture("player-spulen")
+        open("player-next", landscape: true)
+        picture("player-naechste-folge")
+        open("player-failed", landscape: true)
+        picture("player-fehler")
+        open("player-disk", landscape: true)
+        picture("player-speicher-wecken")
+        open("player-subtitles", landscape: true)
+        XCTAssertTrue(app.staticTexts["subtitles"].waitForExistence(timeout: 10))
+        picture("player-untertitel")
+    }
+
+    /// The knob goes where the finger lets go, not to the next chapter's start (6:00 or 9:00).
+    func testSliderMovesFreely() {
+        open("player", landscape: true)
+        let slider = app.sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 10))
+        slider.adjust(toNormalizedSliderPosition: 0.75)
+        Thread.sleep(forTimeInterval: 2)
+        let label = app.staticTexts["player-time"].label
+        let parts = label.components(separatedBy: " / ")
+        let clock = parts[0].split(separator: ":").compactMap { Int($0) }
+        let seconds = clock.reduce(0) { $0 * 60 + $1 }
+        XCTAssertEqual(parts.last, "10:00", label)
+        XCTAssertTrue((420...480).contains(seconds), label)
+    }
+
+    /// The settings are opened by their button, over an episode with two subtitles.
+    private func openSettings() {
+        open("player-two-subtitles")
+        let gear = app.buttons["player-settings"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 10))
+        gear.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func openSettingsPage(_ identifier: String) {
+        openSettings()
+        let row = app.buttons[identifier]
+        if !row.waitForExistence(timeout: 5) || !row.isHittable { app.swipeUp() }
+        row.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    func testPlayerSettings() {
+        open("player-two-subtitles", landscape: true)
+        XCTAssertTrue(app.staticTexts["subtitles-second"].waitForExistence(timeout: 10))
+        picture("player-zwei-untertitel")
+        openSettings()
+        picture("player-einstellungen")
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        picture("player-einstellungen-unten")
+        openSettingsPage("settings-sync")
+        picture("player-ton-synchronisieren")
+        openSettingsPage("settings-style")
+        picture("player-untertitel-stil")
     }
 }

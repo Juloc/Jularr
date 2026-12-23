@@ -6,7 +6,12 @@ enum DemoScreen: String, Sendable {
     case filmMissing = "film-missing", filmSearching = "film-searching", filmLoading = "film-loading"
     case filmNotGerman = "film-notgerman", filmNowhere = "film-nowhere"
     case downloadParts = "download-parts"
-    case player, playerScrub = "player-scrub"
+    case library, libraryFilter = "library-filter", libraryFiltered = "library-filtered"
+    case libraryNothing = "library-nothing", libraryEmpty = "library-empty"
+    case watchlist, watchlistEmpty = "watchlist-empty"
+    case search, searchHits = "search-hits", searchNothing = "search-nothing"
+    case player, playerScrub = "player-scrub", playerNext = "player-next", playerFailed = "player-failed"
+    case playerDisk = "player-disk", playerSubtitles = "player-subtitles", playerTwoSubtitles = "player-two-subtitles"
 }
 
 struct DemoLaunch: Sendable {

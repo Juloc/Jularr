@@ -2,13 +2,17 @@ import Foundation
 
 /// The demo data, for the picture tests and as a preview. Every change succeeds and stays on the device.
 struct DemoSource: TitleSource {
-    var playsVideo: Bool { true }
+    var playback: any PlaybackSource { DemoPlayback() }
 
     func catalog() throws -> Catalog {
         guard let url = Bundle.main.url(forResource: "demo", withExtension: "json") else {
             throw CocoaError(.fileNoSuchFile)
         }
-        return try Catalog.parse(Data(contentsOf: url))
+        var catalog = try Catalog.parse(Data(contentsOf: url))
+        for index in catalog.titles.indices where Self.marked.contains(catalog.titles[index].id) {
+            catalog.titles[index].watchlisted = true
+        }
+        return catalog
     }
 
     /// Everything at once, so a demo screen is complete from the first frame.
@@ -55,6 +59,50 @@ struct DemoSource: TitleSource {
         data.resume = title.resume.map { WorkResume(resume: $0) }
         return data
     }
+
+    private static let genres = ["frieren": "Fantasy", "dragon": "Action", "devil": "Komödie", "breakingbad": "Drama",
+                                 "tedlasso": "Komödie", "peaky": "Drama", "arcane": "Fantasy", "titan": "Action"]
+
+    /// Everything there is to watch, narrowed and ordered as the server would.
+    func libraryPage(_ filter: LibraryFilter) -> TitlePage {
+        var titles = ((try? catalog().titles) ?? []).filter { title in
+            title.state == .available && StartRows.includes(title, filter.kind)
+                && (filter.genre == nil || Self.genres[title.id] == filter.genre)
+                && (filter.language.map { title.languages.contains($0.code) } ?? true)
+                && (filter.seen != .watched || title.resume != nil) && (filter.seen != .unwatched || title.resume == nil)
+        }
+        switch filter.sort {
+        case .added: break
+        case .title: titles.sort { $0.name < $1.name }
+        case .year: titles.sort { ($0.year ?? 0) > ($1.year ?? 0) }
+        }
+        return TitlePage(titles: titles, hasMore: false)
+    }
+
+    private static let marked = ["hailmary", "doomsday", "frieren", "odyssee", "godzilla", "breakingbad", "spiderman", "titan", "onepiece"]
+
+    func watchlistPage() -> TitlePage {
+        let titles = (try? catalog().titles) ?? []
+        return TitlePage(titles: Self.marked.compactMap { id in titles.first { $0.id == id } }, hasMore: false)
+    }
+
+    func watchlist(page: Int) async throws -> TitlePage { watchlistPage() }
+
+    /// Every demo title whose name has the text.
+    func searchResults(_ text: String, kind: TitleKind?) -> SearchResults {
+        let titles = ((try? catalog().titles) ?? []).filter { StartRows.includes($0, kind) && $0.name.localizedCaseInsensitiveContains(text) }
+        return SearchOrder.join(library: titles.filter { $0.state == .available }, outside: [titles.filter { $0.state != .available }])
+    }
+
+    func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { searchResults(text, kind: kind).all }
+    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { searchResults(text, kind: kind) }
+
+    var options: FilterOptions {
+        FilterOptions(genres: Set(Self.genres.values).sorted(), languages: LanguageChoice.group(["de", "en", "ja"]))
+    }
+
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage { libraryPage(filter) }
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions { options }
 
     func remembered() async -> StartData? { nil }
     func remember(_ data: StartData) async {}

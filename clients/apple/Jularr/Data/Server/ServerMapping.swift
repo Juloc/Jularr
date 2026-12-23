@@ -95,6 +95,21 @@ struct ServerMapping: Sendable {
         return title
     }
 
+    /// Nil for a scope that is not video.
+    func card(_ item: DTO.Suggestion) -> Title? {
+        let type: Int, subtype: Int?
+        switch item.scopeSlug {
+        case "movies": (type, subtype) = (Self.movie, nil)
+        case "series": (type, subtype) = (Self.series, nil)
+        case "anime": (type, subtype) = (Self.series, Self.anime)
+        default: return nil
+        }
+        var title = base(id: item.workId, name: item.title, type: type, subtype: subtype, year: item.releaseYear,
+                         rating: item.rating, state: Self.state(mediaState: item.mediaStateTypeId))
+        title.posterURL = url(item.posterUrl)
+        return title
+    }
+
     func card(_ item: DTO.OwnRequest, request: RequestState) -> Title {
         var title = base(id: item.workId, name: item.canonicalTitle, type: item.mediaTypeId, subtype: item.mediaSubtypeId,
                           year: nil, rating: nil, state: request.titleState ?? .missing)
