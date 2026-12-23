@@ -679,6 +679,57 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public long OperationId { get; }
     }
 
+    // A film (no unit) or an episode of a Work in one library, and the size a file of it would have.
+    internal sealed class SameSizeFileSearchData : BaseData
+    {
+        public SameSizeFileSearchData(long libraryRootId, long workId, long sizeBytes, WorkUnitType? workUnitTypeId, decimal? unitNumber, decimal? parentUnitNumber)
+        {
+            LibraryRootId = libraryRootId;
+            WorkId = workId;
+            SizeBytes = sizeBytes;
+            WorkUnitTypeId = workUnitTypeId;
+            UnitNumber = unitNumber;
+            ParentUnitNumber = parentUnitNumber;
+        }
+
+        [DataField(typeof(LibraryRootFields), nameof(LibraryRootFields.Id))]
+        public long LibraryRootId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.SizeBytes))]
+        public long SizeBytes { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.WorkUnitTypeId), false)]
+        public WorkUnitType? WorkUnitTypeId { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? UnitNumber { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.UnitNumber), false)]
+        public decimal? ParentUnitNumber { get; }
+    }
+
+    internal sealed class SameSizeFileData : BaseData
+    {
+        public SameSizeFileData(long id, long mediaAssetId, string relativePath)
+        {
+            Id = id;
+            MediaAssetId = mediaAssetId;
+            RelativePath = relativePath;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long Id { get; }
+
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id))]
+        public long MediaAssetId { get; }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
+        public string RelativePath { get; }
+    }
+
     internal sealed class LibraryFilePathData : BaseData
     {
         public LibraryFilePathData(long libraryRootId, string relativePath)
