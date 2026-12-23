@@ -137,3 +137,12 @@ Not planned: making audio (Novel Studio does that), protected files (AAX), podca
 
 - 2026-12-22, the owner: the look of the second pictures and the menu entry "Hörbücher" (see [music.md](music.md), which shares player and bar).
 - A wanted book does not mean its audiobook: the request asks for e-book, audiobook or both.
+
+## Unrecognised files (admin, music and audiobooks)
+
+`GET /api/v1/admin/library/unidentified?kind=&level=&page=&pageSize=` (`media.manual.update`, module `Library`): the unassigned audio files of book and music libraries, one row per folder with its disc folders, else per file in the library itself. `kind`: 1 music, 2 audiobook; `level`: 1 sure, 2 check, 3 unknown; sure rows first.
+
+- A row: `libraryRootId`, `kind`, `name`, `folder`, `storedFileIds`, `fileCount`, `durationMs` (null when a file's is unknown), `level`, `suggestion` and up to three `alternatives` (`workId`, `title`, `creator`, `coverUrl`), `reasons`, `missingPartNumbers`, `missingSongCount`.
+- Judged from the paths and probed lengths alone, against the works of our library: no file is opened, no provider asked, so there is no percentage.
+- `reasons`: 1 title exact, 2 title in the name, 3 creator named, 4 creator not named, 5 several works, 6 parts missing, 7 songs missing, 8 files that fit no song, 9 length matches, 10 length differs, 11 nothing matches.
+- Sure: exactly the title, the author or artist named, no other work as good, nothing missing and, for an album, every file fits a song with a fitting length.

@@ -85,6 +85,8 @@ B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `pr
 - `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
 - `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
 
+Unrecognised music files are listed with the audiobooks ([audiobooks.md](audiobooks.md), "Unrecognised files").
+
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.
 
 ## Getting audiobooks (belongs to slice 12 of audiobooks.md)
