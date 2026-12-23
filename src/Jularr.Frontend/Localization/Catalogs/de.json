@@ -17575,6 +17575,10 @@
    "The current password is not correct.",
    "Das aktuelle Passwort ist nicht korrekt."
   ],
+  "errors.validation.sign_in_elsewhere": [
+   "Signing in and passwords are on the account page.",
+   "Anmelden und Passwörter gibt es auf der Kontoseite."
+  ],
   "account.password.current": [
    "Current password",
    "Aktuelles Passwort"

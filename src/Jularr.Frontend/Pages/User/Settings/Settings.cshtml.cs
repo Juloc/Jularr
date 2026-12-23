@@ -30,7 +30,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 namespace Jularr.Frontend.Pages.User.Settings
 {
     public sealed class SettingsModel(ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, UpdateProfileV1 updateProfile, ReadProfileMediaV1 readMedia, UpdateProfileMediaV1 updateMedia,
-        ChangeAccountPasswordV1 changePassword, ReadUiLocalesV1 readLocales, ReadHomeLayoutV1 readLayout, SaveHomeLayoutV1 saveLayout,
+        ChangeAccountPasswordV1 changePassword, HostSignIn signIn, ReadUiLocalesV1 readLocales, ReadHomeLayoutV1 readLayout, SaveHomeLayoutV1 saveLayout,
         ReadSpeechPreferencesV1 readSpeech, SaveSpeechPreferencesV1 saveSpeech, ReadAvailableSpeechModelsV1 readSpeechModels, ReadPlaybackPreferencesV1 readPlayback, SavePlaybackPreferencesV1 savePlayback,
         SavePwaAccentV1 savePwaAccent,
         ReadAniListConnectionV1 readAniList, ConnectAniListV1 connectAniList, DisconnectAniListV1 disconnectAniList, UpdateAniListPushV1 updateAniListPush,
@@ -381,6 +381,9 @@ namespace Jularr.Frontend.Pages.User.Settings
 
         public async Task<IActionResult> OnPostPasswordAsync(string? currentPassword, string? newPassword, string? newPasswordConfirmation)
         {
+            // with base as the one sign-in its page holds the password; nothing is written here
+            if (signIn.IsBase) return Redirect("/account/password");
+
             _savingPassword = true;
             await changePassword.ExecuteAsync<UpdateResult>(new ChangeAccountPasswordParametersV1(),
                 new ChangeAccountPasswordDataV1(currentPassword ?? "", newPassword ?? "", newPasswordConfirmation ?? ""), HttpContext.RequestAborted);

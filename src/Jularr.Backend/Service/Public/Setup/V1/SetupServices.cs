@@ -76,9 +76,11 @@ namespace Jularr.Backend.Service.Public.Setup.V1
         private readonly AuthenticationOptions _options;
         private readonly UiLocalizationCache _localization;
         private readonly IHttpContextAccessor _http;
+        private readonly HostSignIn _signIn;
 
-        internal CreateOwnerV1(IOptions<AuthenticationOptions> options, UiLocalizationCache localization, IHttpContextAccessor http)
+        internal CreateOwnerV1(IOptions<AuthenticationOptions> options, UiLocalizationCache localization, IHttpContextAccessor http, HostSignIn signIn)
         {
+            _signIn = signIn;
             _options = options.Value;
             _localization = localization;
             _http = http;
@@ -90,6 +92,8 @@ namespace Jularr.Backend.Service.Public.Setup.V1
 
         protected override async Task<IServiceOutput> OnCreate()
         {
+            _signIn.RequireOwnSignIn();
+
             // Create and sign in atomically.
             var account = await Context.CreateFirstOwnerAsync(Data.Username, Data.ProfileName, Data.Password, Data.UiLocaleId, CancellationToken);
             var session = await Context.CreateSessionAsync(account, TimeSpan.FromHours(_options.SessionLifetimeHours), BrowserDevice.Current(_http.HttpContext), CancellationToken);

@@ -56,6 +56,13 @@ namespace Jularr.Backend.Service.Admin.Account.V1
     [ServiceEndpoint("DELETE", "/api/v1/admin/accounts/{accountId:long}/sessions/{sessionPublicId:guid}")]
     public sealed class RevokeAccountSessionV1 : AdminService<RevokeAccountSessionParametersV1, NoData>
     {
+        private readonly HostSignIn _signIn;
+
+        internal RevokeAccountSessionV1(HostSignIn signIn)
+        {
+            _signIn = signIn;
+        }
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RevokeAccountSessionResultV1>()];
         protected override ModuleRequirement GetInstanceModules(RevokeAccountSessionParametersV1 parameters) => ModuleRequirement.None;
@@ -63,7 +70,9 @@ namespace Jularr.Backend.Service.Admin.Account.V1
 
         protected override async Task<IServiceOutput> OnDelete()
         {
-            await Context.RevokeSessionAsync(new SessionRevocationData(Parameters.SessionPublicId, Parameters.AccountId), CancellationToken);
+            var row = new SessionRevocationData(Parameters.SessionPublicId, Parameters.AccountId);
+            await Context.RevokeSessionAsync(row, CancellationToken);
+            await _signIn.RowRevokedAsync(Context, row, CancellationToken);
             return new RevokeAccountSessionResultV1(Parameters.AccountId == Auth.AccountId && Parameters.SessionPublicId == Auth.SessionPublicId);
         }
     }

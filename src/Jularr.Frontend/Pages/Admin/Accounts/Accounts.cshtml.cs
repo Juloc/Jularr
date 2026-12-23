@@ -16,7 +16,7 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 {
     public sealed class AccountsModel(ReadAccountsV1 accounts, ReadAccountV1 account, UpdateAccountV1 update,
         ReadAccountSessionsV1 sessions, RevokeAccountSessionV1 revokeSession,
-        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, CreateAccountPasswordLinkV1 passwordLink, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
+        ReadProfileMediaAccessV1 readMedia, UpdateProfileMediaAccessV1 updateMedia, CreateAccountPasswordLinkV1 passwordLink, HostSignIn signIn, ReadInstancePresentationV1 presentation, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         private PageResult<AccountDetailsV1>? _accounts;
         private AccountDetailsV1? _selected;
@@ -153,6 +153,9 @@ namespace Jularr.Frontend.Pages.Admin.Accounts
 
         public async Task<IActionResult> OnPostPasswordLinkAsync()
         {
+            // with base as the one sign-in a person gets a new invitation from base's page of the people
+            if (signIn.IsBase) return Redirect("/people");
+
             _creatingLink = true;
             var result = await passwordLink.ExecuteAsync<AccountPasswordLinkResultV1>(SelectedParameters(), default, HttpContext.RequestAborted);
             _creatingLink = false;

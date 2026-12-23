@@ -422,6 +422,11 @@ namespace Jularr.Backend.Service.Core
             // Codex installed, which is "not connected" everywhere.
             services.TryAddSingleton(_ => new CodexConnection(new CodexCli { ExecutablePath = null, HomePath = Path.Combine(Path.GetTempPath(), "jularr-codex-unconfigured") }));
 
+            // Who signs browsers in: this host itself, unless the program registers base's sign-in after this call.
+            services.TryAddSingleton<HostSignIn>();
+            services.TryAddSingleton(provider => new OldSessionSignOut(provider.GetRequiredService<SqlDatabase>(),
+                provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>(), provider.GetRequiredService<TimeProvider>()));
+
             // Recent warnings and errors for the Owner's system page.
             services.TryAddSingleton<AcquisitionSearchSignal>();
             // Base's notifications of the same database; a bare container (tests) has no base data source and sends nothing.
@@ -917,6 +922,13 @@ namespace Jularr.Backend.Service.Core
             // Clear only after committed logout.
             if (result is ISessionEndResult { EndsCurrentSession: true })
             {
+                // with base as the sign-in the browser leaves it here as well: base's session cookie, and this host's own from before with its row
+                if (http.RequestServices.GetService<HostSignIn>() is { IsBase: true })
+                {
+                    await http.RequestServices.GetRequiredService<OldSessionSignOut>().EndAsync(http, http.RequestAborted);
+                    BaseSessionHandler.DeleteCookies(http);
+                }
+
                 await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
                 http.User = new ClaimsPrincipal(new ClaimsIdentity());
                 http.Response.Cookies.Delete(AuthenticationNonceCookieName, new CookieOptions { Path = "/", Secure = http.Request.IsHttps, HttpOnly = true, SameSite = SameSiteMode.Strict });

@@ -57,9 +57,11 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
     {
         private readonly AuthenticationOptions _options;
         private readonly IHttpContextAccessor _http;
+        private readonly HostSignIn _signIn;
 
-        internal LoginV1(IOptions<AuthenticationOptions> options, IHttpContextAccessor http)
+        internal LoginV1(IOptions<AuthenticationOptions> options, IHttpContextAccessor http, HostSignIn signIn)
         {
+            _signIn = signIn;
             _options = options.Value;
             _http = http;
         }
@@ -70,6 +72,8 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
 
         protected override async Task<IServiceOutput> OnCreate()
         {
+            _signIn.RequireOwnSignIn();
+
             // Verify credentials under lock.
             var account = await Context.AuthenticatePasswordAsync(new AccountLoginParameters(Data.Username), Data.Password, CancellationToken);
 
@@ -83,12 +87,21 @@ namespace Jularr.Backend.Service.Public.Authentication.V1
     [ServiceEndpoint("POST", "/api/v1/auth/register")]
     public sealed class RegisterV1 : PublicService<AuthenticationParametersV1, RegisterDataV1>
     {
+        private readonly HostSignIn _signIn;
+
+        internal RegisterV1(HostSignIn signIn)
+        {
+            _signIn = signIn;
+        }
+
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Create;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<RegisterResultV1>()];
         protected override ModuleRequirement GetInstanceModules(AuthenticationParametersV1 parameters) => ModuleRequirement.All("Registration");
 
         protected override async Task<IServiceOutput> OnCreate()
         {
+            _signIn.RequireOwnSignIn();
+
             // Request approval, never auto-enable; the profile is named after the username until its owner renames it.
             var account = new AccountCreationData(Data.Username, null, Data.Username, false, null);
             await Context.CreateRegistrationRequestAsync(account, Data.Password, Data.UiLocaleId, CancellationToken);
