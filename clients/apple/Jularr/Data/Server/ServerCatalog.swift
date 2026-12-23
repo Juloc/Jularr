@@ -3,8 +3,8 @@ import Foundation
 /// Library, watchlist and search of the server.
 extension ServerTitleSource {
     static let pageSize = 48
-    /// The most ids the server takes in one question.
-    static let presenceLimit = 500
+    /// The most ids in one question, so its address stays well below the usual limit of 8 KB.
+    static let presenceLimit = 200
 
     /// Video only; a type lists its titles without subtype, so anime is asked as a subtype.
     static func typeItems(_ kind: TitleKind?) -> [URLQueryItem] {
