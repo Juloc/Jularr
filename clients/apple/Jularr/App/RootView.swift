@@ -137,7 +137,11 @@ struct MainTabs: View {
                        onClosed: { await model.playbackClosed(request.title.id) },
                        onUnauthorized: { model.onUnauthorized() })
         }
-        .sheet(isPresented: $model.showsSettings, onDismiss: { model.settingsPath = [] }) { SettingsView() }
+        .sheet(isPresented: $model.showsSettings, onDismiss: {
+            model.settingsPath = []
+            let model = self.model
+            Task { await model.loadViewerLanguages() }
+        }) { SettingsView() }
         .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
             Button(Texts.ok, role: .cancel) {}
         }

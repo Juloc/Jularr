@@ -33,17 +33,32 @@ enum Flags {
             }
         }.joined(separator: " ")
     }
+
+    /// Only the viewer's own languages: a flag alone is sound, with "CC" subtitles only.
+    static func line(audio: [String], subtitles: [String], viewer: [String]) -> String {
+        var marks: [String] = []
+        for code in viewer.prefix(2) {
+            let flag = text([code])
+            if flag.isEmpty { continue }
+            if audio.contains(code) {
+                marks.append(flag)
+            } else if subtitles.contains(code) {
+                marks.append("\(flag) CC")
+            }
+        }
+        return marks.joined(separator: " ")
+    }
 }
 
 extension Title {
     /// Only what is known; the page adds seasons and runtime.
-    func factsLine(seasons: Int? = nil, runtimeMinutes: Int? = nil) -> String {
+    func factsLine(seasons: Int? = nil, runtimeMinutes: Int? = nil, viewer: [String]) -> String {
         var parts: [String] = []
         if let rating { parts.append("★ \(rating.formatted(.number.precision(.fractionLength(1)).locale(Texts.locale)))") }
         if let year { parts.append(String(year)) }
         if let seasons { parts.append(Texts.seasons(seasons)) }
         if let runtimeMinutes { parts.append(Texts.minutes(runtimeMinutes)) }
-        let flags = Flags.text(languages)
+        let flags = Flags.line(audio: languages, subtitles: subtitleLanguages ?? [], viewer: viewer)
         if !flags.isEmpty { parts.append(flags) }
         return parts.joined(separator: "  ")
     }

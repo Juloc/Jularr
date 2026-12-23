@@ -39,7 +39,8 @@ struct DetailsView: View {
                 HeroPicture(url: title.backdropURL ?? title.posterURL, height: heroHeight) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine(seasons: data?.seasonCount, runtimeMinutes: data?.head?.runtimeMinutes))
+                        Text(title.factsLine(seasons: data?.seasonCount, runtimeMinutes: data?.head?.runtimeMinutes,
+                                             viewer: model.viewerLanguages))
                             .font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                     }
                 }

@@ -68,6 +68,8 @@ struct Title: Codable, Sendable, Identifiable, Hashable {
     var requestID: Int64?
     /// Only series have it, and only where the server counted.
     var episodes: EpisodeCount?
+    /// Subtitle languages, two letters each.
+    var subtitleLanguages: [String]?
 }
 
 struct Episode: Sendable, Hashable, Identifiable {

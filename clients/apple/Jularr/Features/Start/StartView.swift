@@ -110,7 +110,8 @@ struct StartView: View {
                 Button { model.tap(.text, on: title) } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(title.name).font(.largeTitle.bold())
-                        Text(title.factsLine(seasons: page?.seasonCount, runtimeMinutes: page?.head?.runtimeMinutes))
+                        Text(title.factsLine(seasons: page?.seasonCount, runtimeMinutes: page?.head?.runtimeMinutes,
+                                             viewer: model.viewerLanguages))
                             .font(.subheadline).foregroundStyle(.primary.opacity(0.85))
                         if wide, let overview = title.overview {
                             Text(overview).lineLimit(3).frame(maxWidth: 520, alignment: .leading)

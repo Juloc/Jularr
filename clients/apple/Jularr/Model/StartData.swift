@@ -192,6 +192,11 @@ enum StartRows {
         return (0..<longest).flatMap { index in lists.compactMap { $0.indices.contains(index) ? $0[index] : nil } }
     }
 
+    static func distinctCodes(_ codes: [String]) -> [String] {
+        var seen: Set<String> = []
+        return codes.filter { seen.insert($0).inserted }
+    }
+
     static func distinct(_ titles: [Title]) -> [Title] {
         var seen: Set<String> = []
         return titles.filter { seen.insert($0.id).inserted }
@@ -211,6 +216,7 @@ enum StartRows {
         func mark(_ title: Title) -> Title {
             var title = title
             if title.languages.isEmpty, let own = known[title.id] { title.languages = own.languages }
+            if title.subtitleLanguages == nil { title.subtitleLanguages = known[title.id]?.subtitleLanguages }
             if title.state != .available, let request = requested[title.id] {
                 title.state = request.state
                 title.requestID = request.requestID

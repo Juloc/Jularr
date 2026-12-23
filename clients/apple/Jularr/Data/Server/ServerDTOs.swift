@@ -17,6 +17,7 @@ enum DTO {
         let availableUnits: Int?
         let monitoredUnits: Int?
         let audioLanguages: [String]?
+        let subtitleLanguages: [String]?
     }
 
     struct Continue: Decodable {

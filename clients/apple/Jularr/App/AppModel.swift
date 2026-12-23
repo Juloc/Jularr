@@ -57,6 +57,8 @@ final class AppModel {
     @ObservationIgnored private var askedAbout: Set<String> = []
     /// Counts the viewer's changes of a heart, so an answer asked before one does not undo it.
     @ObservationIgnored private var heartChanges: [String: Int] = [:]
+    /// The viewer's languages for the flags of a title; empty until the profile's choices are read.
+    private(set) var viewerLanguages: [String] = []
     private(set) var libraryFilter = LibraryFilter()
     private(set) var details: [String: DetailsData] = [:]
     /// The essential load that failed last time.
@@ -113,6 +115,7 @@ final class AppModel {
         details = snapshot.details
         hasLoaded = true
         extraRequested = ["panem"]
+        viewerLanguages = ["de"]
         library.seed(demo.libraryPage(libraryFilter))
         watchlist.seed(demo.watchlistPage())
     }
@@ -174,7 +177,14 @@ final class AppModel {
         loadTask = nil
     }
 
+    func loadViewerLanguages() async {
+        // Without them a title only has no flags.
+        guard let preferences = try? await source.settings.preferences() else { return }
+        viewerLanguages = preferences.viewerLanguages(app: Texts.german ? "de" : "en")
+    }
+
     private func load() async {
+        if viewerLanguages.isEmpty { Task { await loadViewerLanguages() } }
         if data.layout == nil, let old = await source.remembered() { data = old }
         var failed: APIError?
         for await part in source.start() {
