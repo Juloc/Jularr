@@ -9004,6 +9004,10 @@
    "API key or read access token",
    "API-Schlüssel oder Lese-Token"
   ],
+  "admin.providers.projectKey": [
+   "Project API key",
+   "Projekt-API-Schlüssel"
+  ],
   "admin.providers.clientId": [
    "Twitch application client ID",
    "Client-ID der Twitch-Anwendung"
@@ -13941,6 +13945,10 @@
    "AcoustID",
    "AcoustID"
   ],
+  "provider.name.fanarttv": [
+   "fanart.tv",
+   "fanart.tv"
+  ],
   "provider.name.plex": [
    "Plex",
    "Plex"
@@ -13984,6 +13992,10 @@
   "provider.hint.acoustid": [
    "Untagged music",
    "Musik ohne Tags"
+  ],
+  "provider.hint.fanarttv": [
+   "Artist pictures",
+   "Bilder von Künstlern"
   ],
   "provider.hint.plex": [
    "Library · sign-in",
