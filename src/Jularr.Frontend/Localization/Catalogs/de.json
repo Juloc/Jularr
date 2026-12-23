@@ -21260,8 +21260,8 @@
    "Die Suche ist gerade nicht erreichbar"
   ],
   "mobile.search_hint": [
-   "Films, series, anime",
-   "Filme, Serien, Anime"
+   "Search titles",
+   "Titel suchen"
   ],
   "mobile.search_nothing": [
    "Nothing found",
@@ -21335,21 +21335,129 @@
    "Rating",
    "Bewertung"
   ],
+  "mobile.kind_all": [
+   "Everything",
+   "Alles"
+  ],
+  "mobile.kind_label": [
+   "Media: {0}",
+   "Medium: {0}"
+  ],
+  "mobile.close": [
+   "Close",
+   "Schließen"
+  ],
+  "mobile.filter": [
+   "Filter",
+   "Filter"
+  ],
+  "mobile.filter_count": [
+   "Filter, {0} active",
+   "Filter, {0} aktiv"
+  ],
+  "mobile.filter_reset": [
+   "Reset",
+   "Zurücksetzen"
+  ],
+  "mobile.filter_show": [
+   "Show",
+   "Anzeigen"
+  ],
+  "mobile.filter_without": [
+   "Without {0}",
+   "Ohne {0}"
+  ],
+  "mobile.filter_remove": [
+   "Remove {0}",
+   "{0} entfernen"
+  ],
+  "mobile.filter_clear_all": [
+   "Clear all",
+   "Alle löschen"
+  ],
+  "mobile.filter_clear": [
+   "Clear filters",
+   "Filter löschen"
+  ],
+  "mobile.genre_key_with": [
+   "tap once: included",
+   "einmal tippen: dabei"
+  ],
+  "mobile.genre_key_without": [
+   "twice: without",
+   "zweimal: ohne"
+  ],
+  "mobile.genre_with": [
+   "{0}, included",
+   "{0}, dabei"
+  ],
+  "mobile.genre_without": [
+   "{0}, excluded",
+   "{0}, ohne"
+  ],
+  "mobile.genre_any": [
+   "{0}, not chosen",
+   "{0}, nicht gewählt"
+  ],
+  "mobile.year_all": [
+   "All years",
+   "Alle Jahre"
+  ],
+  "mobile.year_older": [
+   "Older",
+   "Älter"
+  ],
+  "mobile.year_decade": [
+   "{0}s",
+   "{0}er"
+  ],
+  "mobile.year_from": [
+   "From {0}",
+   "ab {0}"
+  ],
+  "mobile.year_to": [
+   "Up to {0}",
+   "bis {0}"
+  ],
+  "mobile.year_between": [
+   "{0} to {1}",
+   "{0} bis {1}"
+  ],
+  "mobile.thumb_from": [
+   "From year {0}",
+   "Von Jahr {0}"
+  ],
+  "mobile.thumb_to": [
+   "To year {0}",
+   "Bis Jahr {0}"
+  ],
+  "mobile.rating_from": [
+   "★ {0} and up",
+   "★ ab {0}"
+  ],
+  "mobile.sort_newest": [
+   "Newest",
+   "Neueste"
+  ],
+  "mobile.sort_first": [
+   "{0} first",
+   "{0} zuerst"
+  ],
+  "mobile.search_hits": [
+   "Matches",
+   "Treffer"
+  ],
   "mobile.sort": [
    "Sort",
    "Sortieren"
   ],
   "mobile.sort_added": [
-   "New",
-   "Neu"
+   "Recently added",
+   "Zuletzt dazu"
   ],
   "mobile.sort_title": [
    "Title",
    "Titel"
-  ],
-  "mobile.sort_year": [
-   "Year",
-   "Jahr"
   ],
   "mobile.state_not_allowed": [
    "This account may not see this",
