@@ -185,12 +185,12 @@ final class AppModel {
 
     /// The card of a title, with what its page knows better.
     func title(_ id: String) -> Title? {
-        let card = card(id)
+        let card = firstCard(id)
         return details[id]?.merged(into: card) ?? card
     }
 
     /// The card as the first place that shows it has it.
-    private func card(_ id: String) -> Title? {
+    private func firstCard(_ id: String) -> Title? {
         func find(_ titles: [Title]) -> Title? { titles.first { $0.id == id } }
         if let card = find(data.all) { return card }
         for page in details.values {
