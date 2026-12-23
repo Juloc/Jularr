@@ -27,13 +27,17 @@ internal fun PortraitControls(binding: PlayerBinding, buttons: Boolean) {
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 6.dp),
         )
         RoundButton(
-            PlayerIcons.Pip, phoneString(R.string.mobile_player_pip), binding.host.pictureInPicture,
+            PlayerIcons.Gear, phoneString(R.string.mobile_settings_title), { screen.open(PlayerPanel.SETTINGS) },
             Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp),
+        )
+        RoundButton(
+            PlayerIcons.Pip, phoneString(R.string.mobile_player_pip), binding.host.pictureInPicture,
+            Modifier.align(Alignment.TopEnd).padding(end = 56.dp, top = 6.dp),
         )
         if (screen.hasTv) {
             RoundButton(
                 PhoneIcons.Tv, phoneString(R.string.mobile_remote_play_on), { screen.tvSheet = true },
-                Modifier.align(Alignment.TopEnd).padding(end = 56.dp, top = 6.dp),
+                Modifier.align(Alignment.TopEnd).padding(end = 104.dp, top = 6.dp),
             )
         }
         if (buttons) CenterButtons(binding, side = 46.dp, main = 58.dp, gap = 34.dp, Modifier.align(Alignment.Center))

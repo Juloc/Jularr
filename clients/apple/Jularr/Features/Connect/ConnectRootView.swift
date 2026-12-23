@@ -74,7 +74,7 @@ struct LiveConnectView: View {
             let source = ServerTitleSource(client: client, place: { Texts.place(season: $0, episode: $1) },
                                            snapshot: StartSnapshot(directory: directory))
             let disk = PictureDiskCache(directory: directory.appending(path: "pictures"))
-            return AccountSession(model: AppModel(source: source), pictures: ImageStore(client: client, disk: disk))
+            return AccountSession(model: AppModel(source: source, recents: RecentSearches(directory: directory)), pictures: ImageStore(client: client, disk: disk))
         }
     }
 }

@@ -18511,6 +18511,162 @@
    "Close",
    "Schließen"
   ],
+  "tv.player_more": [
+   "More",
+   "Mehr"
+  ],
+  "tv.player_subtitle_second": [
+   "Second subtitle",
+   "Zweiter Untertitel"
+  ],
+  "tv.player_subtitle_sync": [
+   "Synchronise",
+   "Synchronisieren"
+  ],
+  "tv.player_subtitle_sync_title": [
+   "Synchronise subtitles",
+   "Untertitel synchronisieren"
+  ],
+  "tv.player_appearance": [
+   "Appearance",
+   "Aussehen"
+  ],
+  "tv.player_subtitle_search": [
+   "Search subtitles",
+   "Untertitel suchen"
+  ],
+  "tv.player_subtitle_loading": [
+   "Loading subtitles …",
+   "Untertitel werden geladen …"
+  ],
+  "tv.player_subtitle_failed": [
+   "The subtitles could not be loaded.",
+   "Untertitel konnten nicht geladen werden."
+  ],
+  "tv.player_subtitle_original": [
+   "Original style",
+   "Original-Stil"
+  ],
+  "tv.player_subtitle_display": [
+   "Display",
+   "Anzeige"
+  ],
+  "tv.player_subtitle_place": [
+   "Place",
+   "Platz"
+  ],
+  "tv.player_subtitle_place_above": [
+   "Above the first",
+   "Über dem ersten"
+  ],
+  "tv.player_subtitle_place_top": [
+   "Top of the screen",
+   "Oben im Bild"
+  ],
+  "tv.player_line_now": [
+   "Line starts now",
+   "Zeile beginnt jetzt"
+  ],
+  "tv.player_line_none": [
+   "No line nearby.",
+   "Keine Zeile in der Nähe."
+  ],
+  "tv.player_press_ok": [
+   "Press OK",
+   "OK drücken"
+  ],
+  "tv.player_subtitle_drift": [
+   "Does the text drift further over time?",
+   "Text wird mit der Zeit immer schiefer?"
+  ],
+  "tv.player_subtitle_two_step1": [
+   "Point 1: shift until the text fits",
+   "Punkt 1: verschieben, bis der Text passt"
+  ],
+  "tv.player_style_background": [
+   "Background",
+   "Hintergrund"
+  ],
+  "tv.player_style_outline": [
+   "Outline",
+   "Kontur"
+  ],
+  "tv.player_style_position": [
+   "Position",
+   "Position"
+  ],
+  "tv.player_size_huge": [
+   "Very large",
+   "Sehr groß"
+  ],
+  "tv.player_color_grey": [
+   "Grey",
+   "Grau"
+  ],
+  "tv.player_background_light": [
+   "Light",
+   "Leicht"
+  ],
+  "tv.player_background_dark": [
+   "Dark",
+   "Dunkel"
+  ],
+  "tv.player_background_black": [
+   "Black",
+   "Schwarz"
+  ],
+  "tv.player_outline_shadow": [
+   "Shadow",
+   "Schatten"
+  ],
+  "tv.player_outline_line": [
+   "Border",
+   "Umriss"
+  ],
+  "tv.player_position_bottom": [
+   "Bottom",
+   "Unten"
+  ],
+  "tv.player_position_raised": [
+   "A little higher",
+   "Etwas höher"
+  ],
+  "tv.player_position_high": [
+   "High",
+   "Hoch"
+  ],
+  "tv.player_original_heading": [
+   "Anime with signs and song lyrics",
+   "Anime mit Schildern und Liedtexten"
+  ],
+  "tv.player_keep_style": [
+   "Keep original style",
+   "Original-Stil behalten"
+  ],
+  "tv.player_search_running": [
+   "Searching…",
+   "Suche läuft…"
+  ],
+  "tv.player_search_failed": [
+   "The search did not work",
+   "Die Suche hat nicht geklappt"
+  ],
+  "tv.player_search_limited": [
+   "Too many searches. Please try again later.",
+   "Zu viele Suchen. Bitte später noch einmal."
+  ],
+  "tv.player_search_none": [
+   "Nothing found",
+   "Nichts gefunden"
+  ],
+  "tv.player_search_loading": [
+   "Loading…",
+   "Wird geladen…"
+  ],
+  "tv.player_download_failed": [
+   "The download did not work",
+   "Das Laden hat nicht geklappt"
+  ],
   "tv.settings_appearance": [
    "Appearance",
    "Darstellung"
@@ -18531,9 +18687,13 @@
    "Phone as remote",
    "Handy als Fernbedienung"
   ],
-  "tv.settings_phone_soon": [
-   "Coming soon.",
-   "Kommt bald."
+  "tv.settings_phone_allow": [
+   "Let a phone steer",
+   "Handy darf steuern"
+  ],
+  "tv.settings_phone_allow_description": [
+   "Phones signed in to your account can control this TV.",
+   "Handys mit deinem Konto dürfen diesen Fernseher steuern."
   ],
   "tv.settings_mode": [
    "Mode",
@@ -18833,7 +18993,7 @@
   ],
   "tv.watchlist_empty": [
    "Your watchlist is empty. Follow a title in the Jularr web app to see it here.",
-   "Deine Merkliste ist leer. Folge einem Titel in der Jularr-Web-App, um ihn hier zu sehen."
+   "Du hast noch keine Favoriten. Füge in der Jularr-Web-App einen Titel hinzu, um ihn hier zu sehen."
   ],
   "tv.watchlist_media_anime": [
    "Anime",
@@ -19057,7 +19217,7 @@
   ],
   "tv.watchlist_filter_empty": [
    "No watchlist items match this category.",
-   "Keine Einträge der Merkliste in dieser Kategorie."
+   "Keine Favoriten in dieser Kategorie."
   ],
   "tv.watchlist_sort_newest": [
    "Recently added",
@@ -19205,7 +19365,7 @@
   ],
   "tv.favorites_empty": [
    "Nothing remembered yet.",
-   "Deine Merkliste ist leer."
+   "Du hast noch keine Favoriten."
   ],
   "tv.favorites_filter_empty": [
    "Nothing in this view.",
@@ -20164,8 +20324,8 @@
    "Bibliothek"
   ],
   "mobile.tab_watchlist": [
-   "Watchlist",
-   "Merkliste"
+   "Favorites",
+   "Favoriten"
   ],
   "mobile.filter_all": [
    "All",
@@ -20256,12 +20416,36 @@
    "Abspielen"
   ],
   "mobile.remember": [
-   "Remember",
-   "Merken"
+   "Favorite",
+   "Favorit"
   ],
-  "mobile.remembered": [
-   "Remembered",
-   "Gemerkt"
+  "mobile.request_search_paused": [
+   "Search is paused on the server",
+   "Suche ist auf dem Server pausiert"
+  ],
+  "mobile.request_storage_full": [
+   "The server has no free space",
+   "Kein Speicherplatz auf dem Server"
+  ],
+  "mobile.request_storage_unavailable": [
+   "The server's storage cannot be reached",
+   "Speicher des Servers nicht erreichbar"
+  ],
+  "mobile.request_sources_unavailable": [
+   "No source can be reached",
+   "Keine Quelle erreichbar"
+  ],
+  "mobile.details_cast_error": [
+   "The cast could not be loaded",
+   "Schauspieler konnten nicht geladen werden"
+  ],
+  "mobile.menu_favorite_add": [
+   "Add to favorites",
+   "Zu Favoriten hinzufügen"
+  ],
+  "mobile.menu_favorite_remove": [
+   "Remove from favorites",
+   "Aus Favoriten entfernen"
   ],
   "mobile.resume": [
    "Continue watching",
@@ -20667,25 +20851,9 @@
    "Reset",
    "Zurücksetzen"
   ],
-  "mobile.player_speed_quality": [
-   "Speed and quality",
-   "Tempo und Qualität"
-  ],
-  "mobile.player_quality_original": [
-   "Original",
-   "Original"
-  ],
   "mobile.player_quality_original_note": [
    "like the file",
    "wie die Datei"
-  ],
-  "mobile.player_quality_high": [
-   "High",
-   "Hoch"
-  ],
-  "mobile.player_quality_saver": [
-   "Saver",
-   "Sparsam"
   ],
   "mobile.player_quality_saver_note": [
    "little data",
@@ -20774,10 +20942,6 @@
   "mobile.playback_player": [
    "Player",
    "Player"
-  ],
-  "mobile.playback_double_tap": [
-   "Double tap jumps",
-   "Doppeltipp springt"
   ],
   "mobile.playback_swipe": [
    "Swipe for brightness and volume",
@@ -21031,10 +21195,6 @@
    "Next episode automatically",
    "Nächste Folge automatisch"
   ],
-  "mobile.playback_quality": [
-   "Picture quality",
-   "Bildqualität"
-  ],
   "mobile.playback_skip": [
    "Intro and credits",
    "Intro und Abspann"
@@ -21057,7 +21217,7 @@
   ],
   "mobile.quality_saver": [
    "Data saver",
-   "Sparsam"
+   "Datensparend"
   ],
   "mobile.search_clear": [
    "Clear",
@@ -21280,12 +21440,12 @@
    "Version"
   ],
   "mobile.watchlist_empty": [
-   "Nothing on the list yet",
-   "Deine Merkliste ist leer"
+   "You have no favorites yet",
+   "Du hast noch keine Favoriten"
   ],
   "mobile.watchlist_empty_hint": [
-   "Tap Remember on a title.",
-   "Tippe bei einem Titel auf Merken."
+   "Tap the heart on a title.",
+   "Tippe bei einem Titel auf das Herz."
   ],
   "mobile.watchlist_here": [
    "Here",
@@ -21302,6 +21462,26 @@
   "mobile.year": [
    "Year",
    "Jahr"
+  ],
+  "mobile.player_jump_back": [
+   "Jump back",
+   "Zurück springen"
+  ],
+  "mobile.player_jump_forward": [
+   "Jump forward",
+   "Vorwärts springen"
+  ],
+  "mobile.player_quality": [
+   "Quality",
+   "Qualität"
+  ],
+  "mobile.playback_quality_wifi": [
+   "Quality on Wi-Fi",
+   "Qualität im WLAN"
+  ],
+  "mobile.playback_quality_mobile": [
+   "Quality on mobile data",
+   "Qualität unterwegs"
   ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",

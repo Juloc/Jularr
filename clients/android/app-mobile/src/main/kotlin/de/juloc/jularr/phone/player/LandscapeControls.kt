@@ -1,16 +1,17 @@
 package de.juloc.jularr.phone.player
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ internal fun LandscapeControls(binding: PlayerBinding, buttons: Boolean, onBack:
                     screen.lockTaps++
                 })
                 RoundButton(PlayerIcons.Pip, phoneString(R.string.mobile_player_pip), binding.host.pictureInPicture)
+                RoundButton(PlayerIcons.Gear, phoneString(R.string.mobile_settings_title), { screen.open(PlayerPanel.SETTINGS) })
             }
         }
         if (buttons) CenterButtons(binding, side = 54.dp, main = 72.dp, gap = 52.dp, Modifier.align(Alignment.Center))
@@ -64,13 +66,20 @@ private fun BoxScope.BottomRows(binding: PlayerBinding) {
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.chapters.isNotEmpty()) {
-            Chip(phoneString(R.string.mobile_player_chapters), { screen.open(PlayerPanel.CHAPTERS) }) { ChipIcon(PlayerIcons.Chapters) }
+        // On a narrow phone the choices scroll; the next episode stays in place.
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.chapters.isNotEmpty()) {
+                Chip(phoneString(R.string.mobile_player_chapters), { screen.open(PlayerPanel.CHAPTERS) }) { ChipIcon(PlayerIcons.Chapters) }
+            }
+            Chip(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }) { ChipIcon(PhoneIcons.Audio) }
+            Chip(phoneString(R.string.mobile_player_subtitles), { screen.open(PlayerPanel.SUBTITLES) }) { ChipIcon(PhoneIcons.Subtitles) }
+            Chip(TimeText.speed(state.speed, playerLocale()), { screen.open(PlayerPanel.SPEED) }) { ChipIcon(PlayerIcons.Speed) }
+            Chip(qualityText(state), { screen.open(PlayerPanel.QUALITY) }) { ChipIcon(PhoneIcons.Versions) }
         }
-        Chip(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }) { ChipIcon(PhoneIcons.Audio) }
-        Chip(phoneString(R.string.mobile_player_subtitles), { screen.open(PlayerPanel.SUBTITLES) }) { ChipIcon(PhoneIcons.Subtitles) }
-        Chip(TimeText.speed(state.speed, playerLocale()), { screen.open(PlayerPanel.SPEED) }) { ChipIcon(PlayerIcons.Speed) }
-        Spacer(Modifier.weight(1f))
         if (state.neighbours.next != null) {
             Chip(phoneString(R.string.mobile_player_next_episode), { binding.controller.next() }) { ChipIcon(PlayerIcons.Next) }
         }

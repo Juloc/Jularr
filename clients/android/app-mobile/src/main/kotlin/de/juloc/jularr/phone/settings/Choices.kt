@@ -5,8 +5,11 @@ import de.juloc.jularr.R
 import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
 import de.juloc.jularr.core.api.playbackextras.TvV1SubtitleModes
 
-/** The server's picture qualities of a session: automatic, original, high, data saver. */
-internal val Qualities = listOf(1, 2, 3, 4)
+/** The server decides, by what the device can play. */
+internal const val AUTOMATIC_QUALITY = 1
+
+/** The server's picture qualities: automatic, original, high, data saver. */
+internal val Qualities = listOf(AUTOMATIC_QUALITY, 2, 3, 4)
 
 internal val Speeds = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 

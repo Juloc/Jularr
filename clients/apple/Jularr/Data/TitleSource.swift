@@ -39,8 +39,9 @@ extension StartData {
 
 /// Where titles come from: the demo data or the account's server.
 protocol TitleSource: Sendable {
-    /// The server's videos have no player yet.
-    var playsVideo: Bool { get }
+    var playback: any PlaybackSource { get }
+    /// Continue Watching as it is now; nil where playing changes nothing.
+    func continueWatching() async throws -> [Title]?
 
     /// What was shown last time.
     func remembered() async -> StartData?
@@ -48,6 +49,14 @@ protocol TitleSource: Sendable {
 
     func start() -> AsyncStream<StartPart>
     func details(_ id: String) -> AsyncStream<DetailsPart>
+
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions
+    /// Newest first, in the library or not.
+    func watchlist(page: Int) async throws -> TitlePage
+    /// Titles while typing; empty where the server has nothing to suggest.
+    func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title]
+    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults
 
     func isWatchlisted(_ id: String) async throws -> Bool
     func setWatchlisted(_ id: String, _ watchlisted: Bool) async throws
@@ -59,4 +68,8 @@ protocol TitleSource: Sendable {
     func withdraw(request: Int64) async throws
     /// Nil when there is no request.
     func requestState(_ id: String) async throws -> RequestState?
+}
+
+extension TitleSource {
+    func continueWatching() async throws -> [Title]? { nil }
 }

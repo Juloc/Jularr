@@ -1,0 +1,124 @@
+import Foundation
+import Observation
+
+/// What is typed, what was found and what was searched before. Only the newest question may answer.
+@MainActor @Observable
+final class SearchModel {
+    static let pause = Duration.milliseconds(400)
+    /// The server suggests nothing for less.
+    static let minimumLength = 2
+
+    enum Phase: Equatable { case start, suggesting, searching, results, nothing, failed(APIError) }
+
+    private(set) var query = ""
+    private(set) var kind: TitleKind?
+    private(set) var phase = Phase.start
+    private(set) var suggestions: [Title] = []
+    private(set) var results = SearchResults()
+    private(set) var recents: RecentSearches
+    private let source: any TitleSource
+    private let debounce: Duration
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored var onUnauthorized: () -> Void = {}
+
+    init(source: any TitleSource, recents: RecentSearches = RecentSearches(), debounce: Duration = SearchModel.pause) {
+        self.source = source
+        self.recents = recents
+        self.debounce = debounce
+    }
+
+    private var text: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Suggests after a pause; where there is nothing to suggest, it searches.
+    func type(_ value: String) {
+        guard value != query else { return }
+        query = value
+        ask(after: debounce, suggesting: true)
+    }
+
+    /// The keyboard's search key, or a last search tapped.
+    func submit() {
+        recents.add(text)
+        ask(after: .zero, suggesting: false)
+    }
+
+    func search(for value: String) {
+        query = value
+        submit()
+    }
+
+    func setKind(_ value: TitleKind?) {
+        guard value != kind else { return }
+        kind = value
+        ask(after: .zero, suggesting: false)
+    }
+
+    func retry() {
+        ask(after: .zero, suggesting: false)
+    }
+
+    /// A title was opened from what this text found.
+    func record() {
+        recents.add(text)
+    }
+
+    func remove(recent: String) { recents.remove(recent) }
+    func clearRecents() { recents.clear() }
+
+    /// Waits for the running question; for the tests.
+    func settle() async {
+        await task?.value
+    }
+
+    func update(_ id: String, _ change: (inout Title) -> Void) {
+        results.update(id, change)
+        for index in suggestions.indices where suggestions[index].id == id { change(&suggestions[index]) }
+    }
+
+    /// A screen that is already filled, for the demo.
+    func seed(query: String, results: SearchResults) {
+        self.query = query
+        self.results = results
+        phase = results.isEmpty ? .nothing : .results
+    }
+
+    func seed(recents texts: [String]) {
+        for text in texts.reversed() { recents.add(text) }
+    }
+
+    private func ask(after wait: Duration, suggesting: Bool) {
+        generation += 1
+        task?.cancel()
+        let (asked, text, kind) = (generation, self.text, self.kind)
+        guard !text.isEmpty, !suggesting || text.count >= Self.minimumLength else {
+            (phase, suggestions, results) = (.start, [], SearchResults())
+            return
+        }
+        // Old suggestions stay while the next ones are on their way.
+        if phase != .suggesting || !suggesting { phase = .searching }
+        task = Task {
+            do {
+                if wait > .zero { try await Task.sleep(for: wait) }
+                if suggesting {
+                    let found = (try? await source.suggestions(text, kind: kind)) ?? []
+                    guard asked == generation else { return }
+                    if !found.isEmpty {
+                        (suggestions, phase) = (found, .suggesting)
+                        return
+                    }
+                    phase = .searching
+                }
+                let found = try await source.search(text, kind: kind)
+                guard asked == generation else { return }
+                (results, phase) = (found, found.isEmpty ? .nothing : .results)
+            } catch is CancellationError {
+            } catch {
+                guard asked == generation else { return }
+                let error = error as? APIError ?? .invalidResponse
+                if error == .unauthorized { onUnauthorized() }
+                phase = .failed(error)
+            }
+        }
+    }
+}

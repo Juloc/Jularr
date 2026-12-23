@@ -15,7 +15,15 @@ import androidx.media3.exoplayer.ExoPlaybackException
 internal class PlayerEvents(private val controller: PlayerController) : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) = controller.onPlayingChanged(isPlaying)
 
-    override fun onPlaybackStateChanged(playbackState: Int) = controller.onPlaybackState(playbackState)
+    override fun onPlaybackStateChanged(playbackState: Int) {
+        if (playbackState == Player.STATE_ENDED) controller.hold.end()
+        controller.onPlaybackState(playbackState)
+    }
+
+    /** Paused by anything, leaving the app included: the held speed ends. */
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) controller.hold.end()
+    }
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
         controller.onJump(newPosition.positionMs)

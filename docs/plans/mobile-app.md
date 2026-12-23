@@ -2,6 +2,8 @@
 
 Native app for phones in `clients/android/app-mobile`, with the look of the Android TV app. The owner approved pictures of every page and
 state on 2026-12-22. First version: connect and pair, several accounts, home, library, watchlist, search, details, person, player, settings.
+The watchlist is called Favorites here, as on the web (same list, route `/watchlist`): tab "Favorites", button "Favorite" with an
+outlined heart, filled once kept.
 Not in it: reading, music, games, admin pages, offline downloads. The old web shell stays in the repository but no page leads to it.
 
 ## Structure
@@ -23,10 +25,33 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - Texts: keys `mobile.*` in `UiResources.cs` and `de.json`; the app loads them at start and keeps them. Its `strings.xml` (English) and
   `values-de/strings.xml` carry the same words, for the time before a server is known. A test compares both sides.
 - Tap targets at least 48 dp. Edge to edge. Nothing moves when data arrives: known content first, placeholders of the same size.
+- Connecting: a server found at home (or typed with a home address) is kept under its public address when the administrator set one and
+  the same server answers there; else the local address stays. This happens once, before the sign-in, because accounts belong to an
+  address. Plain http to a public name is never used.
 - No new packages beyond what the TV app already uses (Coil for pictures).
 - Every card with a cover (poster, wide card, search row): a tap on the cover plays at once, a tap on the text below or beside it opens
   the details, holding either opens the bottom sheet menu with a short haptic. For a title that is not in the library the caller opens
   the details on the cover too, so nothing is downloaded by accident. The shared parts are in `ui/Cards.kt`.
+
+## Player gestures and settings
+
+- A tap shows or hides the controls at once; they fade in 90 ms and out 160 ms, without sliding (less motion: no fade). A second tap on
+  the same outer third within 300 ms is a jump and hides them again; further taps jump on. The middle third only ever toggles.
+- Jumping back and forward have their own seconds (5, 10, 15, 30, 60; back 10, forward 30), used by the double tap, the round buttons
+  and picture in picture.
+- Holding the picture for 400 ms while it plays runs at 2x until the finger leaves; the former speed comes back and nothing is saved.
+  Not while paused or locked.
+- The gear at the top right opens the settings: quality, speed, sound, subtitles, the two jumps, the swipe for brightness and volume, and
+  picture in picture on leaving.
+- Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
+  decides. A choice in the player holds for that file only.
+
+## Home and card menu
+
+- The band of the filter pills (status bar, pills, 16 dp) opens no title; swiping the hero there works. Holding the hero picture opens
+  the card menu.
+- The card menu of a title that is not in the library and not asked for offers "Load" to who may request, with the rules of the details
+  page. Where the language is not clear (several offered, none the viewer's audio language) the details page opens instead.
 
 ## Steps
 

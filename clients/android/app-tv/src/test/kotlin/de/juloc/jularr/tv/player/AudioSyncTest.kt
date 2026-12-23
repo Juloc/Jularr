@@ -60,6 +60,9 @@ class AudioSyncTest {
     @Test fun valuesReadTheWayTheViewerThinks() {
         assertEquals("+120 ms", AudioSyncMath.offsetText(120))
         assertEquals("\u221230 ms", AudioSyncMath.offsetText(-30))
+        assertEquals("+999 ms", AudioSyncMath.offsetText(999))
+        assertEquals("\u22127,36 s", AudioSyncMath.offsetText(-7_360, java.util.Locale.GERMANY))
+        assertEquals("+1.00 s", AudioSyncMath.offsetText(1_000, java.util.Locale.US))
         assertEquals("\u22124,1 %", AudioSyncMath.tempoText(AudioSyncMath.PAL_TO_FILM, Locale.GERMANY))
         assertEquals("+0,1 %", AudioSyncMath.tempoText(1.001, Locale.GERMANY))
     }

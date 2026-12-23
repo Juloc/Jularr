@@ -5,7 +5,7 @@ import Testing
 /// Gives the rows it was made with and refuses every change.
 private struct RefusingSource: TitleSource {
     var error = APIError.forbidden
-    var playsVideo: Bool { false }
+    var playback: any PlaybackSource { DemoPlayback() }
     var title = Title(id: "1", name: "A", kind: .movie, isMovie: true, state: .missing, watchlisted: false)
     var continuing = Title(id: "2", name: "B", kind: .movie, isMovie: true, state: .available)
 
@@ -72,10 +72,67 @@ struct RollbackTests {
         #expect(reported)
     }
 
-    @Test func aSourceWithoutPlayerOpensThePage() async {
+    @Test func theCoverPlaysAndTheTextOpensThePage() async {
         let model = await loaded()
         model.tap(.cover, on: source.continuing)
-        #expect(model.playing == nil)
+        #expect(model.playing?.title.id == "2")
+        #expect(model.path.isEmpty)
+        model.tap(.text, on: source.continuing)
         #expect(model.path == [.details("2")])
     }
+}
+
+extension RefusingSource {
+    func library(_ filter: LibraryFilter, page: Int) async throws -> TitlePage { TitlePage(titles: [title], hasMore: false) }
+    func libraryOptions(_ kind: TitleKind?) async throws -> FilterOptions { FilterOptions() }
+}
+
+extension RefusingSource {
+    func watchlist(page: Int) async throws -> TitlePage {
+        var marked = title
+        marked.watchlisted = true
+        var other = continuing
+        other.watchlisted = true
+        return TitlePage(titles: [marked, other], hasMore: false)
+    }
+}
+
+@MainActor
+struct WatchlistSyncTests {
+    @Test func aRefusedUnmarkBringsTheTitleBackToItsPlace() async {
+        let model = AppModel(source: RefusingSource())
+        await model.reload()
+        await model.watchlist.loadIfNeeded()
+        await model.toggleWatchlist(model.watchlisted[0])
+        #expect(model.watchlisted.map(\.id) == ["1", "2"])
+        #expect(model.notice == Texts.actionFailed)
+    }
+
+    @Test func markingAndUnmarkingElsewhereReachTheList() async throws {
+        let model = try AppModel(demo: DemoSource())
+        let silo = try #require(model.title("silo"))
+        await model.toggleWatchlist(silo)
+        #expect(model.watchlisted.first?.id == "silo")
+        #expect(model.title("silo")?.watchlisted == true)
+        await model.toggleWatchlist(try #require(model.title("silo")))
+        #expect(!model.watchlisted.contains { $0.id == "silo" })
+        await model.toggleWatchlist(try #require(model.title("frieren")))
+        #expect(!model.watchlisted.contains { $0.id == "frieren" })
+        #expect(model.library.titles.first { $0.id == "frieren" }?.watchlisted == false)
+    }
+
+    @Test func theViewsSplitTheList() throws {
+        let model = try AppModel(demo: DemoSource())
+        model.watchlistView = .here
+        #expect(model.watchlistShown.allSatisfy { model.shown($0).state == .available })
+        model.watchlistView = .missing
+        #expect(model.watchlistShown.allSatisfy { model.shown($0).state != .available })
+        model.watchlistView = .requested
+        #expect(model.watchlistShown == model.data.requested)
+    }
+}
+
+extension RefusingSource {
+    func suggestions(_ text: String, kind: TitleKind?) async throws -> [Title] { [] }
+    func search(_ text: String, kind: TitleKind?) async throws -> SearchResults { SearchResults() }
 }

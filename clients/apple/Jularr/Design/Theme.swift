@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The one place for the accent and the corners; colours, type and materials are otherwise the system's.
 enum Theme {
-    /// Neutral: white in dark, black in light. It has to be UIKit's dynamic label colour: as the root tint,
-    /// `Color.primary` reaches alerts already resolved and was black on dark glass.
-    static let accent = Color(uiColor: .label)
+    /// Neutral: black in light, white in dark. It is the app's AccentColor asset, so the system itself tints bars,
+    /// buttons and alerts; no `.tint` at the root, which reached alerts already resolved.
+    static let accent = Color.accentColor
     /// Text and symbols on the one button filled with the accent.
     static let onAccent = Color(.systemBackground)
     /// Posters and wide cards, episode pictures, small pictures in rows.
