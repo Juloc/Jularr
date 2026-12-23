@@ -142,6 +142,7 @@ notices-and-badges
 notifications
 notifications-tray
 number-boxes
+own-entry
 page-head
 page-head-with-two-actions
 page-inside-another-app-s-dialog
@@ -224,6 +225,7 @@ time-rail
 time-zone-pick
 timeline
 title--back-link-and-big-head
+title-panels
 title-tabs
 toast-with-undo
 toggle-chip
@@ -237,6 +239,7 @@ two-forms-on-a-page
 values-box-and-number-trio
 values-box-and-quiet-line
 video
+volume-shelf
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-of-releases

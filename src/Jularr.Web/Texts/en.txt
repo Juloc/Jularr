@@ -2893,3 +2893,4 @@ title.game_on = Play on
 title.save.load = Load
 title.saves_all = All save games
 title.fact.played = Played
+title.group.published = Publication

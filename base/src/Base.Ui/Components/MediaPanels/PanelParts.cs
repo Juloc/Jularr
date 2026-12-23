@@ -109,10 +109,14 @@ public sealed class RatingValue(string value, string? from = null) : IComponent
 /// <summary>The head of a person's page: the large round portrait (or the initials), the name and one line.</summary>
 public sealed class PersonHead(string name, string? image, IComponent? sub = null) : IComponent
 {
+    /// <summary>The way back on a wide screen (a phone has it in its bar); null for none.</summary>
+    public string? Back { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("c/MediaPanels.css");
         h.Open(Tag.Header); h.Class("person-head"u8);
+        if (Back is not null) new BackLink(Back).Write(ref h);
         h.Open(Tag.Span); h.Class("mp-pic"u8); new Avatar(name) { Image = image, Size = AvatarSize.Head }.Write(ref h); h.Close(Tag.Span);
         h.Open(Tag.Div); h.Open(Tag.H1); h.Text(name); h.Close(Tag.H1); if (sub is not null) { h.Open(Tag.P); sub.Write(ref h); h.Close(Tag.P); } h.Close(Tag.Div);
         h.Close(Tag.Header);

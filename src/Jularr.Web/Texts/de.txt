@@ -2893,3 +2893,4 @@ title.game_on = Weiterspielen
 title.save.load = Laden
 title.saves_all = Alle Spielstände
 title.fact.played = Gespielt
+title.group.published = Veröffentlichung

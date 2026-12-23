@@ -138,7 +138,7 @@ public sealed class TakePicker(string labelKey, TakeChoice[] choices, params ICo
             h.Close(Tag.A);
         }
         h.Close(Tag.Nav);
-        Under?.Write(ref h);
+        if (Under is not null) { h.Open(Tag.Div); h.Class("take-under"u8); Under.Write(ref h); h.Close(Tag.Div); }
         h.Close(Tag.Div);
         h.Open(Tag.Div); h.Class("take-shown"u8); foreach (var part in shown) part.Write(ref h); h.Close(Tag.Div);
         h.Close(Tag.Div); h.Close(Tag.Div);

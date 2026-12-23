@@ -17,6 +17,9 @@ public sealed class MediaPeople(params PeopleGroup[] groups) : IComponent
     /// <summary>One line of the first people of all groups, without headings.</summary>
     public bool OneRow { get; init; }
 
+    /// <summary>With <see cref="OneRow"/>: two lines of them, beside a tall column.</summary>
+    public bool TwoRows { get; init; }
+
     public void Write(ref Html h)
     {
         var shown = groups.Where(g => g.People.Length > 0).ToArray();
@@ -25,9 +28,9 @@ public sealed class MediaPeople(params PeopleGroup[] groups) : IComponent
         h.Open(Tag.Div); h.Class("people-wrap"u8); h.Open(Tag.Div); h.Class("media-people"u8); h.Class(Look switch { PeopleLook.Portraits => "portraits"u8, PeopleLook.Faces => "faces"u8, _ => "people-crew"u8 });
         if (OneRow)
         {
-            h.Class("one-row"u8);
+            h.Class("one-row"u8); if (TwoRows) h.Class("two"u8);
             h.Open(Tag.Ul);
-            foreach (var p in shown.SelectMany(g => g.People).Take(14)) Person(ref h, p);
+            foreach (var p in shown.SelectMany(g => g.People).Take(TwoRows ? 28 : 14)) Person(ref h, p);
             h.Close(Tag.Ul);
         }
         else if (Look == PeopleLook.Lines) { h.Open(Tag.Ul); foreach (var p in shown.SelectMany(g => g.People)) Person(ref h, p); h.Close(Tag.Ul); }

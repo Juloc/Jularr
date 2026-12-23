@@ -128,7 +128,7 @@ internal static class TitleAniList
         var state = FormState.Empty; var most = s.Entry.Total ?? 9999;
         var form = new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()),
             new FormPick("status", "title.anilist.f.status", state, [.. AniListEntry.States.Select(x => (x, StatusWord(t, x)))], s.Here.Status),
-            new FieldPair(new FormStepper("progress", "title.anilist.f.progress", state, 0, most, s.Here.Progress) { After = s.Entry.Total is { } total ? MediaCards.Fill(t.Texts, "title.anilist.total", total, UnitWord(t, s)) : UnitWord(t, s) }, new FormStepper("repeats", "title.anilist.f.repeats", state, 0, 99, s.Here.Repeats) { After = MediaCards.Plain(t.Texts, "title.anilist.times") }),
+            new El(Tag.Div, new FormStepper("progress", "title.anilist.f.progress", state, 0, most, s.Here.Progress) { After = s.Entry.Total is { } total ? MediaCards.Fill(t.Texts, "title.anilist.total", total, UnitWord(t, s)) : UnitWord(t, s) }, new FormStepper("repeats", "title.anilist.f.repeats", state, 0, 99, s.Here.Repeats) { After = MediaCards.Plain(t.Texts, "title.anilist.times") }).Class("panel-keys fields"),
             new FormSlider("score", "title.anilist.f.score", state, 0, 10, s.Here.Score),
             new FieldPair(new FormControl("started", "title.anilist.f.started", state, ControlKind.Date, start: s.Here.Started), new FormControl("finished", "title.anilist.f.finished", state, ControlKind.Date, start: s.Here.Finished)),
             new FormControl("notes", "title.anilist.f.notes", state, ControlKind.Multiline, 500, s.Here.Notes),

@@ -16,7 +16,7 @@ internal static class TitleOverview
 
     public static IComponent[] Show(TitleBody t) => t.Draft["ueber"] switch { 'b' => Bands(t), 'c' => Lead(t), _ => Columns(t) };
 
-    private static IComponent[] Columns(TitleBody t) => t.Known.Episodes.Count == 0 && Now(t) is { } wide ? [wide, .. PeopleRow(t, PeopleLook.Portraits) is { } people ? new IComponent[] { new PanelCols([people], [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]) } : [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]]
+    private static IComponent[] Columns(TitleBody t) => t.Known.Episodes.Count == 0 && Now(t) is { } wide ? [wide, .. PeopleRow(t, PeopleLook.Portraits, two: true) is { } people ? new IComponent[] { new PanelCols([people], [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]) } : [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }]]
         : [new PanelCols([.. Parts(Now(t), PeopleRow(t, PeopleLook.Portraits))], [new FactGroups(Facts(t)) { Look = FactGroupsLook.Sheet }])];
 
     private static IComponent[] Bands(TitleBody t) => [.. Parts(Now(t), new FactGroups(Facts(t)), PeopleRow(t, PeopleLook.Faces))];
@@ -63,8 +63,8 @@ internal static class TitleOverview
     }
 
     /// <summary>The first people in one line, with the way to all of them.</summary>
-    private static PanelPart? PeopleRow(TitleBody t, PeopleLook look) => !TitlePeople.Has(t) ? null
-        : new PanelPart("title.people", new MediaPeople(TitlePeople.Groups(t)) { Look = look, OneRow = true }) { MoreHref = t.Href(TitleBody.People), MoreKey = "title.people_all" };
+    private static PanelPart? PeopleRow(TitleBody t, PeopleLook look, bool two = false) => !TitlePeople.Has(t) ? null
+        : new PanelPart("title.people", new MediaPeople(TitlePeople.Groups(t)) { Look = look, OneRow = true, TwoRows = two }) { MoreHref = t.Href(TitleBody.People), MoreKey = "title.people_all" };
 
     /// <summary>The facts in four groups: when and how long, where from and which languages, who made it, how good.</summary>
     internal static FactGroup[] Facts(TitleBody t)
@@ -107,7 +107,7 @@ internal static class TitleOverview
         Add(how, "title.fact.platforms", string.Join(", ", work.Platforms));
 
         // only a day is no "how long"
-        return [new(Ic.Calendar, when.Any(x => x.Item1 is "title.fact.size" or "title.fact.length") ? "title.group.when" : "title.fact.released", [.. when]), new(Ic.Globe, "title.group.where", [.. where]), new(Ic.Users, "title.group.who", [.. who.Take(5)]), new(Ic.Star, "title.group.how", [.. how])];
+        return [new(Ic.Calendar, when.Any(x => x.Item1 is "title.fact.size" or "title.fact.length") ? "title.group.when" : "title.group.published", [.. when]), new(Ic.Globe, "title.group.where", [.. where]), new(Ic.Users, "title.group.who", [.. who.Take(5)]), new(Ic.Star, "title.group.how", [.. how])];
     }
 
     private static bool IsPlainBook(TitleBody t) => t.IsBook;
