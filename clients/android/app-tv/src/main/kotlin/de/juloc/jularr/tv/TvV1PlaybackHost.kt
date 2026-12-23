@@ -840,6 +840,7 @@ internal fun TvV1PlaybackHost(
                     episode = { number -> episodeText.replace(NUMBER, number) },
                 )
             }
+            val wanted = playbackPreferences?.let { TvLanguages.of(it.audioLanguage, it.subtitleLanguage, it.profileLanguage) }
             PlayerScreen(
                 player = player,
                 media = PlayerMedia(
@@ -859,6 +860,8 @@ internal fun TvV1PlaybackHost(
                 panelData = PanelData(
                     tracks = availableTracks,
                     selectedAudio = selectedAudioKey,
+                    wantedAudio = wanted?.audio,
+                    wantedSubtitle = wanted?.subtitle,
                     subtitles = subtitles.panelData(),
                     sync = sync.shown,
                     remember = sync.remember,

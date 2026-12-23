@@ -573,6 +573,19 @@ namespace Jularr.Backend.Tests
                 Assert.AreEqual(MediaAvailabilityState.PreferredSubtitles, states.Single(item => item.Id == 30).AvailabilityStateId);
             }
 
+            // A favourite without any file says so; another profile's favourite does not.
+            await host.Fixture.RunSqlAsync($$"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (45, 1, 'Favourite without a file'), (46, 1, 'Favourite of another profile');
+                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES ({{host.Fixture.ProfileAId}}, 45), ({{host.Fixture.ProfileBId}}, 46);
+                """);
+            using (var batch = await host.SendAsync(HttpMethod.Get, "/api/v1/library/availability?workIds=45&workIds=46"))
+            {
+                Assert.AreEqual(HttpStatusCode.OK, batch.StatusCode, await batch.Content.ReadAsStringAsync());
+                var states = (await batch.Content.ReadFromJsonAsync<BaseDataList<WorkAvailabilityStateV1>>())!;
+                Assert.IsTrue(states.Single(item => item.Id == 45).IsWatchlisted);
+                Assert.IsFalse(states.Single(item => item.Id == 46).IsWatchlisted);
+            }
+
             // With no explicit content choice the menu language never labels files as wrong.
             using (var preferences = await host.SendAsync(HttpMethod.Put, $"/api/v1/profiles/{host.Fixture.ProfileAId}", new UpdateProfileDataV1 { FirstContentLanguage = null, SecondContentLanguage = null }))
                 Assert.AreEqual(HttpStatusCode.OK, preferences.StatusCode, await preferences.Content.ReadAsStringAsync());

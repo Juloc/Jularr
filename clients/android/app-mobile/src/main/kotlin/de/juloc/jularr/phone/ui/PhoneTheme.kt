@@ -52,6 +52,19 @@ internal fun phoneColors(light: Boolean, accentHex: String): PhoneColors {
     }
 }
 
+/** What lies on a cover: the same in the light and the dark look. */
+internal object CoverColors {
+    val There = Color(0xFF4ADE80)
+    val OnThere = Color(0xFF052E16)
+    val Partly = Color(0xFFFBBF5C)
+    val OnPartly = Color(0xFF3B1D04)
+    val Glass = Color(0x660F1013)
+    val GlassEdge = Color(0x40FFFFFF)
+    /** The website's favourite colour: --cat-3 of its dark look, mixed with a fifth of white. */
+    val Favourite = Color(0xFFFFA5D4)
+    val FavouriteOnLight = Color(0xFFDB2777)
+}
+
 /** The circles of the accounts on this phone, in the order they were added. */
 private val AccountColors = listOf(Color(0xFF5B6BD6), Color(0xFFB45329), Color(0xFF2F7D5B), Color(0xFF8E5AB5), Color(0xFF2B7C99))
 
@@ -71,9 +84,16 @@ internal fun isLightLook(look: Look): Boolean = when (look.mode) {
     ThemeMode.PHONE -> !isSystemInDarkTheme()
 }
 
+/**
+ * The quiet colours of a dark sheet that lets the picture through: brighter words and a fainter fill, so they keep a contrast
+ * of 4.5:1 even over a white picture.
+ */
+private fun PhoneColors.overPicture(): PhoneColors = copy(muted = Color(0xFFD0D1D8), soft = Color(0x1AFFFFFF))
+
 @Composable
-internal fun PhoneTheme(look: Look = ThemeChoice.look, content: @Composable () -> Unit) {
-    val colors = phoneColors(isLightLook(look), look.accent)
+internal fun PhoneTheme(look: Look = ThemeChoice.look, seeThrough: Boolean = false, content: @Composable () -> Unit) {
+    val plain = phoneColors(isLightLook(look), look.accent)
+    val colors = if (seeThrough) plain.overPicture() else plain
     val scheme = (if (colors.light) lightColorScheme() else darkColorScheme()).copy(
         primary = colors.accent,
         onPrimary = colors.onAccent,

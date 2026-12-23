@@ -232,7 +232,8 @@ function start(root) {
         return true;
     }
 
-    async function load(entryId) {
+    // keepNow: what runs now is stored as the automatic state first; the state the page was opened with is loaded without it, so nothing is written for the address alone
+    async function load(entryId, keepNow = true) {
         if (!started) return;
         const answer = await call("GET", `/saves/entries/${entryId}/data`);
         if (!answer?.ok) return toast("load-failed");
@@ -242,10 +243,14 @@ function start(root) {
         } catch {
             return toast("load-failed");
         }
-        await keepState(true);
+        if (keepNow) await keepState(true);
         resume();
         frame.loadState(data.buffer);
     }
+
+    // the state named by ?state= in the address, once; a restart or a reload starts without it
+    let startState = root.dataset.startState;
+    if (startState) history.replaceState(history.state, "", location.pathname);
 
     // ---- play time ----
 
@@ -273,6 +278,8 @@ function start(root) {
             status.hidden = true;
             show();
             focusGame();
+            if (startState) load(startState, false);
+            startState = null;
         },
         memory: data => keeper.write(new Uint8Array(data)).then(memoryResult),
         state: (data, picture) => wantedState?.({ data, picture }),
@@ -554,15 +561,16 @@ function start(root) {
         refreshSaves();
     });
 
-    // a link of the page or of the menu: keep first, then go
+    // A link of the page or of the menu: the game is kept first, then the same link is clicked again and does what it does. It listens before the link's own
+    // handlers, because b-back goes back in the history.
     document.addEventListener("click", event => {
         const link = event.target.closest?.("a[href]");
         if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target || link.hasAttribute("download")) return;
         const target = new URL(link.href, location.href);
         if (target.origin !== location.origin || link.getAttribute("href").startsWith("#") || !started || leaving) return;
         event.preventDefault();
-        Promise.race([leave(), new Promise(resolve => setTimeout(resolve, 8000))]).finally(() => { location.href = target.href; });
-    });
+        Promise.race([leave(), new Promise(resolve => setTimeout(resolve, 8000))]).finally(() => { link.click(); });
+    }, true);
 
     one("[data-volume]").addEventListener("input", event => frame.setVolume(event.target.value / 100));
     one("[data-volume]").addEventListener("change", focusGame);

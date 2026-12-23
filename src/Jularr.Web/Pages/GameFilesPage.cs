@@ -64,6 +64,8 @@ public sealed class GameFilesPage(BaseSessionBridge bridge, ReadGameFilesV1 read
     public override void Define(PageBody page)
     {
         page.Title("game.files.title");
+        // this page leads to the play page, so it records itself for the play page's <b-back>: else "Zurück" there goes one step back in the history, to this list, instead of to the game
+        page.Add(new Compose((ref Html h) => h.Use("c/MediaBack.js")));
         if (_off) { page.Add(new EmptyState(Ic.Grid, "game.files.off", "game.files.off_text")); return; }
         page.Add(new Table<GameLibraryFileV1>(_files, Columns, "game.files.empty")
         {
