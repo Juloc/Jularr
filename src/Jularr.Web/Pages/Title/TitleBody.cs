@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security;
+using Base.Service;
 using Base.Ui;
 using Jularr.Backend.Data;
 using Jularr.Backend.Data.Common;
@@ -62,9 +63,11 @@ internal sealed class TitleBody
     public IReadOnlyList<SongV1> Songs { get; private set; } = [];
     public IReadOnlyList<LibraryItemV1> SeriesTitles { get; private set; } = [];
     public IReadOnlyList<LibraryItemV1> OtherTitles { get; private set; } = [];
-    public IReadOnlyList<(WorkAvailabilityV1 File, GameSaveEntryV1 Save)> GameSaves { get; private set; } = [];
-    /// <summary>What a game's own page knows of each platform that plays here: its file's name (the region stands in it) and the play time.</summary>
-    public IReadOnlyDictionary<long, GameV1> Games { get; private set; } = new Dictionary<long, GameV1>();
+    public IReadOnlyList<(GameVersionV1 Version, GameSaveEntryV1 Save)> GameSaves { get; private set; } = [];
+    /// <summary>The versions of a game: each file with its release (region, languages), its save set and the game's play time.</summary>
+    public IReadOnlyList<GameVersionV1> Versions { get; private set; } = [];
+    /// <summary>The person's time zone and the moment of this page, for a time of day that stands in plain words.</summary>
+    public (TimeZoneInfo Zone, DateTimeOffset Now) Clock { get; private init; }
     public ReadProfileResultV1? Profile { get; private set; }
     public TitleAniListState? AniListState { get; private set; }
 
@@ -132,6 +135,7 @@ internal sealed class TitleBody
         var number = CultureInfo.InvariantCulture;
         var body = new TitleBody
         {
+            Clock = (c.Request.HttpContext.RequestServices.GetService<Zones>()?.For(c.Caller) ?? TimeZoneInfo.Utc, (c.Request.HttpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow()),
             Known = known, Texts = texts, From = from, Admin = admin, List = c.Query("view") == "list", Listens = c.Query(Listen) == "1", Draft = DraftChoice.Read(c, Drafts(known.Work, known.Units)),
             OpenVolume = decimal.TryParse(c.Query(Volume), NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, number, out var volume) ? volume : null,
             ChosenEdition = long.TryParse(c.Query(Edition), NumberStyles.None, number, out var edition) ? edition : null,
@@ -155,18 +159,16 @@ internal sealed class TitleBody
             await Try(async () => SeriesTitles = [.. (await Of<ReadFranchiseWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new FranchiseWorksParametersV1(series), c.Ct)).Items]);
             Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
         }
-        // a game is here for a few platforms: one read of each, no more than eight
-        async Task ReadSaves()
-        {
-            var saves = new List<(WorkAvailabilityV1, GameSaveEntryV1)>(); var games = new Dictionary<long, GameV1>();
-            foreach (var file in Files.Where(x => x.IsEmulated).Take(8))
-                await Try(async () =>
-                {
-                    games[file.Id] = await Of<ReadGameV1>().ExecuteAsync<GameV1>(new GameParametersV1(file.Id), c.Ct);
-                    saves.AddRange((await Of<ReadGameSaveEntriesV1>().ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(file.Id), c.Ct)).Select(x => (file, x)));
-                });
-            (GameSaves, Games) = (saves, games);
-        }
+        // a game's head says how far the person is, so its versions and save states are read for every tab: one read per save set, no more than eight
+        if (Work.MediaTypeId == MediaType.Game)
+            await Try(async () =>
+            {
+                Versions = [.. await Of<ReadGameVersionsV1>().ExecuteAsync<BaseDataList<GameVersionV1>>(title, c.Ct)];
+                var saves = new List<(GameVersionV1, GameSaveEntryV1)>();
+                foreach (var version in TitleGame.SaveSets(Versions).Take(8))
+                    await Try(async () => saves.AddRange((await Of<ReadGameSaveEntriesV1>().ExecuteAsync<BaseDataList<GameSaveEntryV1>>(new GameParametersV1(version.MediaAssetId), c.Ct)).Select(x => (version, x))));
+                GameSaves = saves;
+            });
         switch (Tab)
         {
             case Over or Chapters or Editions:
@@ -180,16 +182,11 @@ internal sealed class TitleBody
                 });
                 if (Tab == Over && Work.MediaTypeId == MediaType.Music) await Try(async () => Songs = await Of<ReadAlbumSongsV1>().ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(Work.Id), c.Ct));
                 if (IsBook && Tab == Over) await ReadSeries();
-                if (Work.MediaTypeId == MediaType.Game) await ReadSaves();
                 break;
             case Series: await ReadSeries(); break;
             case More when Artist is { } artist:
                 await Try(async () => OtherTitles = [.. (await Of<ReadPersonWorksV1>().ExecuteAsync<PageResult<LibraryItemV1>>(new ReadPersonWorksParametersV1(artist.PersonId, 1, 100), c.Ct)).Items.Where(x => x.Id != Work.Id)]);
                 Profile = await TitleShelf.ProfileAsync(Of<ReadAuthenticationV1>(), Of<ReadProfileV1>(), c.Ct);
-                break;
-            case Saves:
-                await ReadFiles();
-                await ReadSaves();
                 break;
             case AniList:
                 WorkAniListV1? entry = null;

@@ -29,6 +29,9 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
     // a hint's link stays under 400 characters in all (the cookie), so a longer address is dropped
     private const int MaxBack = 200;
 
+    /// <summary>A game's mark: "true" finished, "false" not. It keeps the play time.</summary>
+    public const string FinishedField = "finished";
+
     public static string Door(long workId) => Start + workId.ToString(CultureInfo.InvariantCulture) + End;
 
     public static IEnumerable<(string Name, string Value)> Fields(string back, long? unit, EpisodeWord word)
@@ -67,6 +70,13 @@ public sealed class TitleMarkPage(BaseSessionBridge bridge, MarkWorkV1 mark, Und
                 if (!IsPlayer(play)) return PageResult.Fail(Error.Invalid("invalid", "The file could not be opened."));
                 await update.ExecuteAsync<UpdateResult>(title, new UpdateWorkProgressDataV1(ProgressAction.Unwatched, unit), c.Ct);
                 return PageResult.Redirect(play);
+            }
+            if (Sent(FinishedField) is "true" or "false")
+            {
+                var finish = Sent(FinishedField) == "true";
+                await update.ExecuteAsync<UpdateResult>(title, new UpdateWorkProgressDataV1(finish ? ProgressAction.Watched : ProgressAction.Unwatched), c.Ct);
+                var takeItBack = Door(id) + "?" + FinishedField + "=" + (finish ? "false" : "true") + "&back=" + Uri.EscapeDataString(back);
+                return PageResult.Redirect(back, finish ? "title.hint.finished" : "title.hint.unfinished", null, new HintAction(takeItBack, "title.hint.undo", Post: true));
             }
             if (Sent(EpisodeSeen.Field) is not ("true" or "upto" or "false")) return PageResult.Fail(Error.Invalid("invalid", "The mark could not be read."));
             var again = Door(id) + "?" + (unit is { } u ? "unit=" + u.ToString(CultureInfo.InvariantCulture) + "&" : "");

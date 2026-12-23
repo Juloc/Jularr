@@ -103,6 +103,56 @@ public sealed class GamePlayDoorsTests
         }
     }
 
+    [Fact]
+    public async Task TheHeadOfTheGamesTitleSaysWhereItGoesOnAndTakesTheFinishedMark()
+    {
+        await using var host = await Host.StartAsync();
+        async Task<string> Head()
+        {
+            var (status, body) = await DownloadsPageTests.GetAsync(host.App, "/title/501", host.Member.Session);
+            Assert.Equal(HttpStatusCode.OK, status);
+            return WebUtility.HtmlDecode(body[..body.IndexOf("</section>", StringComparison.Ordinal)]);
+        }
+
+        async Task Mark(bool finished) => await DownloadsPageTests.PostAsync(host.App, Jularr.Web.Pages.TitleMarkPage.Door(501), host.Member.Session, ("back", "/title/501"), (Jularr.Web.Pages.TitleMarkPage.FinishedField, finished ? "true" : "false"));
+
+        // never played: play, nothing to start over, no time
+        var head = await Head();
+        Assert.Matches("class=\"btn go\" href=\"/play/1\"[^§]*?Spielen", head);
+        Assert.DoesNotContain("Weiterspielen", head);
+        Assert.DoesNotContain("Von vorne", head);
+        Assert.DoesNotContain("gespielt</span>", head);
+        Assert.Contains("Als durchgespielt markieren", head);
+
+        // play time without a state: go on with the file, or start over
+        await host.Db.ExecAsync("""
+            INSERT INTO "MediaProgress" ("ProfileId", "WorkId", "ProgressPositionTypeId", "PositionMs")
+            SELECT profile."ProfileId", 501, 3, 4500000 FROM "AccountProfiles" AS profile JOIN "Accounts" AS account ON account."Id" = profile."AccountId" WHERE account."Username" = 'ulrich'
+            """);
+        head = await Head();
+        Assert.Matches("class=\"btn go\" href=\"/play/1\"[^§]*?Weiterspielen", head);
+        Assert.Contains("Von vorne", head);
+        Assert.Contains("1 Std. 15 Min. gespielt", head);
+        Assert.Contains("Zuletzt heute", head);
+
+        // a save state: the big key loads the newest one
+        await host.CreateStateAsync(host.Member, [1]);
+        var newest = await host.CreateStateAsync(host.Member, [2]);
+        head = await Head();
+        Assert.Matches($"class=\"btn go\" href=\"/play/1\\?state={newest}\"[^§]*?Weiterspielen", head);
+
+        // the mark is set and taken back, the play time stays
+        const string Row = "SELECT \"IsCompleted\"::text || ' ' || \"PositionMs\"::text FROM \"MediaProgress\" WHERE \"WorkId\" = 501";
+        await Mark(true);
+        Assert.Equal(["true 4500000"], await host.Db.ColumnAsync(Row));
+        head = await Head();
+        Assert.DoesNotContain("Als durchgespielt markieren", head);
+        Assert.Contains("Durchgespielt", head);
+        await Mark(false);
+        Assert.Equal(["false 4500000"], await host.Db.ColumnAsync(Row));
+        Assert.Contains("Als durchgespielt markieren", await Head());
+    }
+
     private static IEnumerable<(HttpMethod Method, string Path)> Writes(long entry) =>
     [
         (HttpMethod.Put, Root + "/memory"),

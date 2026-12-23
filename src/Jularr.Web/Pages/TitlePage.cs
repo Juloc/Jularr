@@ -158,9 +158,10 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
     {
         var here = Href();
         var plex = _next is null && Uri.TryCreate(work.PlexUrl, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps ? work.PlexUrl : null;
-        var main = _next is { } next ? TitleHead.Main(work, next, _texts) : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true } : null;
-        var (state, percent, count) = MediaCards.Availability(work.AvailabilityStateId, work.IsRequestable ? MediaStateType.NotRequested : null, work.AvailableUnits, work.MonitoredUnits);
         var game = work.MediaTypeId == MediaType.Game;
+        var play = game ? TitleGame.Head(_body!, here) : null;
+        var main = play?.Main is { } goOn ? goOn : _next is { } next ? TitleHead.Main(work, next, _texts) : plex is not null ? new LinkButton(plex, "title.plex", true) { IconName = "play", NewTab = true } : null;
+        var (state, percent, count) = MediaCards.Availability(work.AvailabilityStateId, work.IsRequestable ? MediaStateType.NotRequested : null, work.AvailableUnits, work.MonitoredUnits);
         PostButton Request(string key, ButtonKind kind) => new(TitleRequest.Door(work.Id), key) { Kind = kind, Mini = false, IconName = Ic.Plus, Fields = TitleRequest.Fields(here) };
         LinkButton Platform(string key, ButtonKind kind) => new(TitleGameRequestPage.AddressOf(work.Id), key, kind) { IconName = Ic.Plus, Dialog = true };      // a game is asked for one of its platforms: the dialog has them
 
@@ -173,7 +174,10 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         {
             new PostButton(FavoriteHeartPage.Door(work.Id), work.IsWatchlisted ? "title.listed" : "title.list") { Kind = ButtonKind.Neutral, Mini = false, IconName = work.IsWatchlisted ? "heart" : "heart-line", Fields = [("back", here), (MediaHeart.Field, work.IsWatchlisted ? "false" : "true")] },
         };
-        if (work.IsRequestable && main is not null && state != MediaAvailability.Have) keys.Add(game ? Platform("title.request_missing", ButtonKind.Neutral) : book ? Book("title.request_missing", ButtonKind.Neutral) : Request("title.request_missing", ButtonKind.Neutral));
+        if (play?.Finished is { } finished) keys.Add(finished);
+        // with three keys there already, "request what is missing" of a game is a line of "More"
+        var askInMore = play?.Finished is not null && work.IsRequestable && main is not null && state != MediaAvailability.Have;
+        if (!askInMore && work.IsRequestable && main is not null && state != MediaAvailability.Have) keys.Add(game ? Platform("title.request_missing", ButtonKind.Neutral) : book ? Book("title.request_missing", ButtonKind.Neutral) : Request("title.request_missing", ButtonKind.Neutral));
         if (work.IsRequestable && main is null && game) main = Platform("title.request", ButtonKind.Primary);
         if (work.IsRequestable && main is null && book) main = Book("title.request", ButtonKind.Primary);
         if (album is { } music) keys.Insert(0, music.Shuffle);      // an album plays through the person's queue
@@ -181,6 +185,8 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
 
         // everything else is a line of "More"
         var more = new List<MenuItem>(6);
+        if (play?.Restart is { } restart) more.Add(restart);
+        if (askInMore) more.Add(MenuItem.Link("title.request_missing", TitleGameRequestPage.AddressOf(work.Id), Ic.Plus, dialog: true));
         // the place in the one file that is open now, not the progress of the whole title
         if (_next is { Started: true } started && !game) more.Add(MenuItem.Post("title.restart", TitleMarkPage.Door(work.Id), Ic.SkipBack, false, [.. TitleMarkPage.Fields(here, started.UnitId, EpisodeWord.Seen), ("restart", started.Href)]));
         if (work.TrailerKey is { Length: > 0 } trailer) more.Add(MenuItem.Link("title.trailer", "https://www.youtube.com/watch?v=" + Uri.EscapeDataString(trailer), Ic.Film) with { NewTab = true });
@@ -204,7 +210,7 @@ public sealed class TitlePage(BaseSessionBridge bridge, OpenWorkV1 open, ReadWor
         {
             Image = MediaCards.Image(work.BackdropUrl), Sources = MediaCards.Sources(work.BackdropUrl, MediaCards.BannerWidth), Poster = MediaCards.Image(work.PosterUrl, MediaCards.PosterWidth), PosterSources = MediaCards.Sources(work.PosterUrl, MediaCards.PosterWidth), Back = _back, ShortOnPhone = true, TextLast = true,
             Byline = TitleHead.Byline(work, _credits, _texts), SquarePoster = work.MediaTypeId == MediaType.Music,
-            Tags = [.. TitleHead.Tags(work, Count, _texts)], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count,
+            Tags = [.. TitleHead.Tags(work, Count, _texts), .. play?.Tags ?? []], Availability = state, AvailabilityPercent = percent, AvailabilityCount = count,
             Progress = TitleHead.Progress(work, _seasons, _next, _texts),
             Primary = album is null ? main : null, PrimaryPost = album is { } plays ? plays.Play : main is null && work.IsRequestable ? Request("title.request", ButtonKind.Primary) : null, Actions = [.. keys], MenuItems = [.. more], SwapParts = [TitleUnits.HeadPart, TitleUnits.ListPart],
         };
