@@ -11,7 +11,9 @@ struct PlaybackItem: Sendable, Equatable {
 
 /// What this device can play, sent at the start of a session.
 struct StartRequest: Sendable, Equatable, Encodable {
-    var containers = ["mp4", "hls"]
+    /// "hls-fmp4": the server may copy an MKV's video instead of encoding it again. Older servers ignore it. A file that
+    /// did not play is asked for with "hls" alone, which every device plays.
+    var containers = ["mp4", "hls", "hls-fmp4"]
     var videoCodecs = ["h264", "hevc"]
     var audioCodecs = ["aac", "mp3", "ac3", "eac3"]
     /// Nil leaves the sound track to the server.
