@@ -19,12 +19,13 @@ struct WatchlistView: View {
             .padding(.horizontal, 20)
         } empty: {
             switch model.watchlistView {
-            case .all: EmptyPage(text: Texts.watchlistEmpty, image: "bookmark")
+            case .all: EmptyPage(text: Texts.watchlistEmpty, image: "heart")
             case .requested: EmptyPage(text: Texts.requestedEmpty, image: "icloud.and.arrow.down")
-            case .here, .missing: EmptyPage(text: Texts.viewEmpty, image: "bookmark")
+            case .here, .missing: EmptyPage(text: Texts.viewEmpty, image: "heart")
             }
         }
         .navigationTitle(Texts.watchlist)
+        .accountMenu()
         // The request states of the titles come with the start page.
         .task { await model.loadIfNeeded() }
     }

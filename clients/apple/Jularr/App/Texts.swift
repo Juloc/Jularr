@@ -1,7 +1,7 @@
 import Foundation
 import Synchronization
 
-/// The app's words. Where the server has one of the TV app's `tv.` keys that says the same, it wins;
+/// The app's words. Where the server has one of its `tv.` or `media.` keys that says the same, it wins;
 /// German and English are built in for the rest and for the time before the server answered.
 enum Texts {
     private static let server = Mutex<[String: String]>([:])
@@ -24,7 +24,7 @@ enum Texts {
 
     static var start: String { text("Start", "Home") }
     static var library: String { text("Bibliothek", "Library") }
-    static var watchlist: String { text("Merkliste", "Watchlist") }
+    static var watchlist: String { text("Favoriten", "Favorites", key: "tv.favorites_title") }
     static var search: String { text("Suche", "Search") }
     static var all: String { text("Alle", "All", key: "tv.home_filter_all") }
     static var movies: String { text("Filme", "Movies", key: "tv.home_filter_movies") }
@@ -57,8 +57,12 @@ enum Texts {
     static var play: String { text("Abspielen", "Play", key: "tv.home_hero_play") }
     static var resume: String { text("Fortsetzen", "Resume", key: "tv.episode_resume") }
     static var details: String { text("Details", "Details", key: "tv.home_hero_details") }
-    static var remember: String { text("Merken", "Remember", key: "tv.home_hero_remember") }
-    static var remembered: String { text("Gemerkt", "Remembered", key: "tv.home_hero_remembered") }
+    static var favorite: String { text("Favorit", "Favorite") }
+
+    static func toggleFavorite(_ isFavorite: Bool) -> String {
+        isFavorite ? text("Aus Favoriten entfernen", "Remove from favorites", key: "media.favorites.remove")
+            : text("Zu Favoriten hinzufügen", "Add to favorites", key: "media.favorites.add")
+    }
     static var removeFromContinue: String { text("Aus „Weiterschauen“ entfernen", "Remove from Continue Watching", key: "tv.home_menu_remove") }
     static var load: String { text("Laden", "Load", key: "tv.details_load") }
     static var cancel: String { text("Abbrechen", "Cancel", key: "tv.details_cancel") }
@@ -197,7 +201,7 @@ enum Texts {
         }
     }
     static var back: String { text("10 Sekunden zurück", "Back 10 seconds") }
-    static var forward: String { text("10 Sekunden vor", "Forward 10 seconds") }
+    static var forward: String { text("30 Sekunden vor", "Forward 30 seconds") }
     static var pip: String { text("Bild in Bild", "Picture in picture") }
     static var filterTitle: String { text("Filter", "Filter") }
     static var sort: String { text("Sortieren nach", "Sort by") }
@@ -221,11 +225,12 @@ enum Texts {
 
     static var watchlistHere: String { text("Verfügbar", "Available", key: "tv.favorites_available") }
     static var watchlistMissing: String { text("Fehlt", "Missing", key: "tv.favorites_missing") }
-    static var watchlistEmpty: String { text("Deine Merkliste ist leer.", "Your watchlist is empty.", key: "tv.favorites_empty") }
+    static var watchlistEmpty: String { text("Du hast noch keine Favoriten.", "You have no favorites yet.", key: "media.favorites.empty") }
     static var viewEmpty: String { text("Keine passenden Titel.", "No matching titles.", key: "tv.favorites_filter_empty") }
     static var requestedEmpty: String { text("Keine offenen Anfragen.", "No open requests.", key: "tv.favorites_requested_empty") }
     static var watchlistUnreachable: String {
-        text("Die Merkliste ist gerade nicht erreichbar.", "The watchlist is not reachable right now.")
+        text("Die Favoriten sind gerade nicht erreichbar.", "Favorites are not reachable right now.",
+             key: "tv.favorites_unreachable")
     }
 
     static var searchPrompt: String { text("Titel suchen", "Search titles", key: "tv.search_placeholder") }

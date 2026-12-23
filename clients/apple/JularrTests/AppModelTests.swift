@@ -6,6 +6,8 @@ import Testing
 private struct RefusingSource: TitleSource {
     var error = APIError.forbidden
     var playback: any PlaybackSource { DemoPlayback() }
+    var settings: any SettingsSource { DemoSettings() }
+    func personWorks(_ id: String, page: Int) async throws -> TitlePage { TitlePage(titles: [], hasMore: false) }
     var title = Title(id: "1", name: "A", kind: .movie, isMovie: true, state: .missing, watchlisted: false)
     var continuing = Title(id: "2", name: "B", kind: .movie, isMovie: true, state: .available)
 

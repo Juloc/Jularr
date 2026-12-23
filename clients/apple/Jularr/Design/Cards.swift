@@ -21,6 +21,7 @@ struct TitleCard: View {
             Button { model.tap(.text, on: title) } label: { caption }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title.name), \(Texts.details)")
+                .accessibilityIdentifier("title-\(title.id)")
                 .contextMenu { TitleMenu(title: title, inContinueWatching: inContinueWatching) }
         }
         .frame(width: width)
@@ -83,8 +84,8 @@ struct TitleMenu: View {
                 case .cancelLoad: Label(Texts.cancel, systemImage: "xmark")
                 case .details: Label(Texts.details, systemImage: "info.circle")
                 case .watchlist:
-                    Label(title.watchlisted == true ? Texts.remembered : Texts.remember,
-                          systemImage: title.watchlisted == true ? "bookmark.fill" : "bookmark")
+                    Label(Texts.toggleFavorite(title.watchlisted == true),
+                          systemImage: title.watchlisted == true ? "heart.fill" : "heart")
                 case .removeFromContinue: Label(Texts.removeFromContinue, systemImage: "minus.circle")
                 }
             }
