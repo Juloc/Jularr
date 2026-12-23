@@ -29,6 +29,16 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
+        public void AlbumWithSongsMissing_TakesAnotherReleaseOfItsQuality_NotAWorseOne()
+        {
+            var partial = Target(3, "FLAC", "FLAC");
+            Assert.IsNotNull(Select(partial, "Artist - Album (2019) [FLAC]").Winner);
+            Assert.IsNull(Select(partial, "Artist - Album (2019) MP3 320").Winner);
+            Assert.IsNull(Select(partial, "Artist - Album [FLAC] taken").Winner);
+            Assert.IsNull(Select(Target(2, "FLAC", "FLAC"), "Artist - Album (2019) [FLAC]").Winner);
+        }
+
+        [TestMethod]
         [DataRow("Artist - Album (2019) [FLAC]", "Matches")]
         [DataRow("Artist - Album (2024) [FLAC]", "Matches")]
         [DataRow("Artist - Album [FLAC]", "Matches")]
@@ -45,11 +55,13 @@ namespace Jularr.Backend.Tests
                 MusicReleaseJudge.Judge(["Album"], "Artist", Offer("Artist - Album (2024)"), 2019, 12).Points.Sum(point => point.Points)));
 
         // One present file a song, all from the release "Artist - Album [FLAC] taken".
-        private static WantedTargetData Target(params string[] qualities)
+        private static WantedTargetData Target(params string[] qualities) => Target(qualities.Length, qualities);
+
+        private static WantedTargetData Target(int songs, params string[] qualities)
         {
             var files = "[" + string.Join(',', qualities.Select((quality, index) => "{\"Quality\":\"" + quality + "\",\"WorkUnitId\":" + (index + 1)
                 + ",\"Facts\":{\"ReleaseName\":\"Artist - Album [FLAC] taken\",\"SizeBytes\":30000000,\"IndexerFlags\":[],\"Movie\":false,\"OriginalLanguage\":null,\"Year\":2019,\"MediaTypeId\":6}}")) + "]";
-            return new(1, 1, MediaType.Music, null, "Album", 2019, [], 1, "Music", Definition, [], false, true, false, 0, [], [], "Artist", null, null, files, trackCount: qualities.Length);
+            return new(1, 1, MediaType.Music, null, "Album", 2019, [], 1, "Music", Definition, [], false, true, false, 0, [], [], "Artist", null, null, files, trackCount: songs);
         }
 
         private static ReleaseOffer Offer(string title) =>

@@ -230,6 +230,9 @@ namespace Jularr.Backend.Logic.Acquisition
             var present = installed is null ? [] : kind == AcquisitionKind.Music && scope is null ? ReadInstalledEvidence(target).Values.SelectMany(files => files)
                 : ReadInstalledEvidence(target).GetValueOrDefault(scope?.Unit.Id ?? 0) ?? Enumerable.Empty<InstalledFile>();
             var presentNames = present.Select(file => file.Facts.ReleaseName).ToHashSet(StringComparer.Ordinal);
+
+            // An album with songs missing takes another release of at least its quality, which brings them; that is no upgrade.
+            var lacksSongs = kind == AcquisitionKind.Music && scope is null && installed is not null && ReadInstalledEvidence(target).Keys.Count(unit => unit != 0) is > 0 and var songs && songs < target.TrackCount;
             return ReleaseSelectionEngine.Select(profile, [.. offers.Select(offer => kind switch
             {
                 AcquisitionKind.Book or AcquisitionKind.LightNovel or AcquisitionKind.Audiobook => Candidate(offer, BookReleaseJudge.Judge([target.CanonicalTitle, .. target.EditionTitles], target.Author, offer,
@@ -262,7 +265,8 @@ namespace Jularr.Backend.Logic.Acquisition
                     LanguagesAssumedOriginal = judgement.LanguagesAssumedOriginal,
                     SubtitleLanguages = judgement.SubtitleLanguages,
                     SubtitlesInChain = judgement.SubtitleLanguages.Any(language => language == "*" || profile.LanguageOrder.Contains(language, StringComparer.OrdinalIgnoreCase)),
-                    InstalledQuality = installed?.Quality,
+                    InstalledQuality = lacksSongs && judgement.Parsed is { } fill && UpgradePolicy.RankOf(profile, ReleaseQuality.GetKey(fill)) <= UpgradePolicy.RankOf(profile, installed!.Value.Quality)
+                        ? null : installed?.Quality,
                     InstalledNeedsReplacement = installed?.NeedsReplacement ?? false,
                     IsInstalledRelease = installed is not null && (presentNames.Contains(TextLimit.Cut(offer.Title, 500)!) || target.ImportedReleaseIdentities.Contains(offer.Identity, StringComparer.Ordinal)),
                     RuntimeMinutes = judgement.Parsed?.IsSeasonPack == true && scope is { Units.All.Count: > 0 } && profile.RuntimeMinutes is { } minutes

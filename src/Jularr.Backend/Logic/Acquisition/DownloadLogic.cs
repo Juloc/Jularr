@@ -46,6 +46,7 @@ namespace Jularr.Backend.Logic.Acquisition
                         WHERE
                             song."WorkId" = work."Id"
                             AND song."WorkUnitTypeId" = 5
+                            AND song."Number" <= 1000
                     ) AS "TrackCount",
                     ARRAY(
                         SELECT DISTINCT
