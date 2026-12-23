@@ -4,7 +4,6 @@ struct DetailsView: View {
     let id: String
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.scenePhase) private var scenePhase
     @State private var season: Int?
 
     var body: some View {
@@ -12,10 +11,6 @@ struct DetailsView: View {
         content(title)
             .navigationBarTitleDisplayMode(.inline)
             .task(id: id) { await model.openDetails(id) }
-            // Runs only while the page is on screen and something is on its way.
-            .task(id: scenePhase == .active && title?.state.isInProgress == true) {
-                if scenePhase == .active { await model.watchRequest(id) }
-            }
     }
 
     @ViewBuilder private func content(_ title: Title?) -> some View {

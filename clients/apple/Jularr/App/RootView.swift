@@ -130,6 +130,7 @@ struct MainTabs: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .defaultAdaptableTabBarPlacement(.sidebar)
+        .modifier(FollowRequests())
         .fullScreenCover(item: $model.playing) { request in
             let model = self.model
             PlayerView(title: request.title, assetID: request.assetID, playback: model.source.playback,
@@ -152,6 +153,19 @@ struct MainTabs: View {
                     case .person(let person): PersonView(person: person)
                     }
                 }
+        }
+    }
+}
+
+/// The one loop that keeps running requests up to date, on every page. On its own, so a new percent does not redo the tabs.
+private struct FollowRequests: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        let follows = model.followsRequests(active: scenePhase == .active)
+        content.task(id: follows) {
+            if follows { await model.followRequests() }
         }
     }
 }

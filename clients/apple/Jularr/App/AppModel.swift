@@ -23,7 +23,6 @@ enum Route: Hashable {
 final class AppModel {
     /// How old the start page may be before coming back to the app loads it again.
     static let staleAfter: TimeInterval = 5 * 60
-    static let pollInterval = Duration.seconds(5)
 
     let source: any TitleSource
     var tab = AppTab.start
@@ -56,6 +55,13 @@ final class AppModel {
     /// The essential load that failed last time.
     private(set) var failure: APIError?
     private(set) var hasLoaded = false
+    /// The round each running title was last asked about, and how the asking went.
+    @ObservationIgnored private var askedIn: [String: Int] = [:]
+    @ObservationIgnored private var round = 0
+    @ObservationIgnored private var failedRounds = 0
+    /// Titles whose request the viewer is changing right now, and how many changes were started.
+    @ObservationIgnored private var changing: Set<String> = []
+    @ObservationIgnored private var changes = 0
     /// Titles that are done but stay in the list of requests; only the demo has one.
     private var extraRequested: [String] = []
     @ObservationIgnored private var lastLoad: Date?
@@ -229,21 +235,61 @@ final class AppModel {
         }
     }
 
-    /// Asks every few seconds while the title is searched or loaded; the caller cancels when the page goes away.
-    func watchRequest(_ id: String) async {
-        while title(id)?.state.isInProgress == true {
+    // MARK: Requests on their way
+
+    /// What is worth asking about: the title of the page on screen while it is on its way, else the viewer's requests.
+    var runningRequests: [Title] {
+        if case .details(let id)? = path.last, let title = title(id) {
+            let ownRequest = data.requested.contains { $0.id == id }
+            if title.state.isInProgress || (ownRequest && title.state == .requested) { return [title] }
+        }
+        return data.requested.filter { RequestPolling.isRunning($0.state) }
+    }
+
+    func followsRequests(active: Bool) -> Bool {
+        RequestPolling.runs(active: active, covered: playing != nil || showsSettings, running: runningRequests.count)
+    }
+
+    /// The one loop of the app: asks about one title a round, until nothing is on its way; the caller cancels when
+    /// nobody can see it.
+    func followRequests() async {
+        while !runningRequests.isEmpty {
             do {
-                try await Task.sleep(for: Self.pollInterval)
-                let request = try await source.requestState(id)
-                apply(request, to: id)
-                if request?.kind == .done { await openDetails(id) }
+                try await Task.sleep(for: RequestPolling.pause(after: failedRounds))
+                guard let id = RequestPolling.next(runningRequests, asked: askedIn, round: round) else { return }
+                askedIn[id] = round
+                round += 1
+                try await ask(about: id)
+                failedRounds = 0
             } catch is CancellationError {
                 return
             } catch APIError.unauthorized {
                 return onUnauthorized()
             } catch {
-                // Offline for a moment: the next round asks again.
+                // Offline or a troubled server: the next rounds wait longer.
+                failedRounds += 1
             }
+        }
+    }
+
+    private func ask(about id: String) async throws {
+        let before = changes
+        let request = try await source.requestState(id)
+        // What the viewer changed meanwhile is newer than this answer.
+        guard before == changes, !changing.contains(id) else { return }
+        apply(request, to: id)
+        // A request that is gone or refused is no longer one of the viewer's.
+        if request == nil || request?.kind == .rejected { data.requested.removeAll { $0.id == id } }
+        // On its own: the loop may be cancelled now that this one has arrived.
+        if request?.kind == .done { Task { await arrived(id) } }
+    }
+
+    /// A title is there now: its page and the start page's new titles show it.
+    private func arrived(_ id: String) async {
+        if details[id] != nil { await openDetails(id) }
+        if let items = try? await source.recentlyAdded() {
+            data.library = items
+            await source.remember(data)
         }
     }
 
@@ -357,6 +403,9 @@ final class AppModel {
     private func ask(for title: Title, state: TitleState, _ call: () async throws -> Void) async {
         let id = title.id
         let before = (data: data.requested, page: details[id]?.request, state: title.state)
+        changes += 1
+        changing.insert(id)
+        defer { changing.remove(id) }
         details[id]?.request = RequestState(id: before.page?.id, kind: .searching)
         update(id) { $0.state = state }
         if !data.requested.contains(where: { $0.id == id }) {
@@ -377,6 +426,9 @@ final class AppModel {
 
     func cancelLoad(_ title: Title) async {
         let id = title.id
+        changes += 1
+        changing.insert(id)
+        defer { changing.remove(id) }
         var request = title.requestID ?? details[id]?.request?.id
         let before = (requested: data.requested, page: details[id], state: title.state)
         data.requested.removeAll { $0.id == id }

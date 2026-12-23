@@ -43,6 +43,8 @@ protocol TitleSource: Sendable {
     var settings: any SettingsSource { get }
     /// Continue Watching as it is now; nil where playing changes nothing.
     func continueWatching() async throws -> [Title]?
+    /// The library's part of the start page as it is now; nil where nothing arrives.
+    func recentlyAdded() async throws -> [Title]?
 
     /// What was shown last time.
     func remembered() async -> StartData?
@@ -77,6 +79,7 @@ protocol TitleSource: Sendable {
 
 extension TitleSource {
     func continueWatching() async throws -> [Title]? { nil }
+    func recentlyAdded() async throws -> [Title]? { nil }
     func moreResults(_ text: String, kind: TitleKind?, at pages: SearchPages) async throws -> MoreResults {
         MoreResults(next: SearchPages())
     }
