@@ -126,6 +126,9 @@ button.seen-sign:focus-visible { outline: 2px solid var(--accent-ink); outline-o
   button.seen-sign.open { display: none; }
   .episode-over { padding: var(--s3) 2.25rem 6px 8px; }
   .episode-over > b { font-size: var(--text-s); }
+  .name-over .episode-text { gap: 0; padding-inline: var(--s1) 0; }
+  .name-over .episode-facts > .episode-langs { padding-inline-start: var(--s1); }
+  .name-over .episode-menu { margin-inline: -2px -4px; }
 }
 /* a touch screen or a phone: the picture plays, the words lead to the episode's sheet, where the actions stand */
 @media (hover: none) and (pointer: coarse), (max-width: 599px) {
@@ -172,7 +175,7 @@ b-seasons { display: none; }
 .episode-head > .capsule.icons { align-self: center; padding: 3px; -webkit-mask-image: none; mask-image: none; }
 .episode-head > .capsule.icons > .capsule-item { width: 42px; height: 38px; min-height: 38px; padding: 0; }
 .episode-head > .capsule.icons .icon { width: 18px; height: 18px; }
-@media (max-width: 599px) { .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } .season-track > .media-arrow { display: none; } }
+@media (max-width: 599px) { .season-tabs.swipe:not(.more-right) { --fade-r: 0px; } .season-word { display: none; } .season-tab { min-width: 6.25rem; padding-inline: var(--s2); } .season-track > .media-arrow { display: none; } }
 /* a slim row (EpisodeLayout.Rows): a track, a chapter. A small raised card like a row of the explorer table; two columns where there is room, read down and then across like the back of a record */
 .episode-grid.slim { display: block; }
 .episode-grid.slim > li { display: block; break-inside: avoid; padding-block-end: 5px; }
