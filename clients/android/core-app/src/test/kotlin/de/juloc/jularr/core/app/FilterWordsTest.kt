@@ -8,7 +8,9 @@ import de.juloc.jularr.core.app.media.genreIdOfWord
 import de.juloc.jularr.core.app.media.sameGenres
 import de.juloc.jularr.core.app.media.yearText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterWordsTest {
@@ -32,6 +34,16 @@ class FilterWordsTest {
         assertEquals(YearSpan(), FilterYears.span(1950..2027, 2026))
         assertEquals(YearSpan(from = 2015), FilterYears.span(2015..2027, 2026))
         assertEquals(YearSpan(2012, 2018), FilterYears.span(2012..2018, 2026))
+    }
+
+    @Test
+    fun aDragTakesTheNearerThumbAndStopsAtTheOther() {
+        assertTrue(FilterYears.takesFirst(1950..2027, 1960, toLater = true))
+        assertFalse(FilterYears.takesFirst(1950..2027, 2020, toLater = false))
+        assertTrue(FilterYears.takesFirst(2000..2000, 2000, toLater = false))
+        assertFalse(FilterYears.takesFirst(2000..2000, 2000, toLater = true))
+        assertEquals(2010..2010, FilterYears.moved(1990..2010, first = true, year = 2020))
+        assertEquals(1990..1990, FilterYears.moved(1990..2010, first = false, year = 1980))
     }
 
     @Test

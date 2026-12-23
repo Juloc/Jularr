@@ -1,5 +1,7 @@
 package de.juloc.jularr.core.app.media
 
+import kotlin.math.abs
+
 /** The years a filter offers: quick choices counted from today, and a slider from [FIRST] to next year. */
 object FilterYears {
     const val FIRST = 1950
@@ -27,6 +29,17 @@ object FilterYears {
     /** The span of two thumbs: a thumb at an end of the slider leaves that end open. */
     fun span(thumbs: IntRange, thisYear: Int): YearSpan =
         YearSpan(thumbs.first.takeIf { it > FIRST }, thumbs.last.takeIf { it < last(thisYear) })
+
+    /** Whether a drag that starts at [year] moves the first thumb: the nearer one, or with both alike the one on its way. */
+    fun takesFirst(thumbs: IntRange, year: Int, toLater: Boolean): Boolean {
+        val first = abs(year - thumbs.first)
+        val last = abs(year - thumbs.last)
+        return if (first == last) !toLater else first < last
+    }
+
+    /** One thumb moved to [year]; it stops at the other one. */
+    fun moved(thumbs: IntRange, first: Boolean, year: Int): IntRange =
+        if (first) minOf(year, thumbs.last)..thumbs.last else thumbs.first..maxOf(year, thumbs.first)
 }
 
 /** How a span of years is said. */

@@ -73,7 +73,8 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
 - The head names the page, under it the medium (Everything, Films, Series, Anime); a tap opens the four as tiles.
 - One filter button (in the Library at the right of the head, in Search at the end of the field) opens one sheet: genres (tap once
   with, twice without), years (this year, last year, decades back to the 1990s, older, and a slider from 1950 to next year), rating,
-  watched (Library only) and order. A change works at once behind the sheet, the slider when the finger lets go.
+  watched (Library only) and order. A change works at once behind the sheet, the slider when the finger lets go. Only a sideways
+  drag moves the slider, so scrolling the sheet over it changes nothing.
 - The button carries the number of filters that are on, an order other than the first one counting as one. Under the head stands a
   line of them; each removes itself, "Clear all" all of them, and an empty list offers the same.
 - While a text is typed in Search only years and rating are offered: a text search knows no genres and has no order.
