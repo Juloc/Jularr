@@ -58,8 +58,11 @@ object PlayerLogic {
     /** The row the open panel stands on. */
     fun panelRow(page: PanelPage, rows: List<PanelRow>): Int = when {
         page.row in rows.indices -> page.row
-        else -> rows.indexOfFirst { it.checked && it.action != RowAction.Remember }.coerceAtLeast(0)
+        else -> rows.indexOfFirst { it.checked && it.action !in SWITCHES }.coerceAtLeast(0)
     }
+
+    /** Ticked rows that switch something on, unlike the ticked choice of a list. */
+    private val SWITCHES = setOf(RowAction.Remember, RowAction.SubtitleRemember, RowAction.KeepOriginalStyle)
 
     fun autoHide(ui: PlayerUi, isPlaying: Boolean): PlayerUi =
         if (isPlaying && ui.controls && ui.panels.isEmpty() && ui.chapter == null && ui.previewMs == null) ui.copy(controls = false) else ui
@@ -219,11 +222,16 @@ object PlayerLogic {
     private fun activate(ui: PlayerUi, row: PanelRow): PlayerStep {
         val action = row.action
         if (action is RowAction.Open) return PlayerStep(ui.copy(panels = ui.panels + PanelPage(action.panel)))
-        if (row.stepper) return PlayerStep(ui)
+        if (row.stepper || action is RowAction.Note) return PlayerStep(ui)
         val next = when (action) {
             // A track is the whole visit: the panel closes. So does the first point, to let the viewer move on in the film.
             is RowAction.Audio, is RowAction.Subtitle -> ui.copy(panels = emptyList())
-            RowAction.MarkPoint -> ui.copy(panels = emptyList(), controls = false)
+            RowAction.MarkPoint, RowAction.SubtitleMarkPoint -> ui.copy(panels = emptyList(), controls = false)
+            is RowAction.SearchLanguage -> ui.copy(panels = ui.panels + PanelPage(PanelId.SEARCH_RESULTS))
+            // These stay where they are: the change shows beside the panel, or the panel goes on to show it.
+            is RowAction.SecondSubtitle, is RowAction.Offer, RowAction.LineStartsNow, RowAction.KeepOriginalStyle,
+            RowAction.ResetAppearance, RowAction.SubtitleRemember, RowAction.SubtitleReset, RowAction.SubtitleRestartPoints,
+            -> ui
             RowAction.Phone -> ui.copy(panels = emptyList(), controls = false)
             RowAction.Remember, RowAction.Reset, RowAction.RestartPoints -> ui
             else -> ui.copy(panels = ui.panels.dropLast(1))

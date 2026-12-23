@@ -1,0 +1,85 @@
+package de.juloc.jularr.tv.player
+
+import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
+import de.juloc.jularr.core.api.playbackextras.TvV1SubtitleOffer
+import de.juloc.jularr.tv.subtitles.SearchStatus
+import de.juloc.jularr.tv.subtitles.SubtitleSearch
+import de.juloc.jularr.tv.subtitles.SubtitleServer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+class SubtitlePanelsTest {
+    private val tracks = listOf(
+        TvV1PlaybackTrack("s2", 3, "de", null, null, false, false, true, true),
+        TvV1PlaybackTrack("s3", 3, "en", null, null, false, false, true, false),
+        TvV1PlaybackTrack("s4", 3, "ja", null, null, false, false, false, false, isPicture = true),
+    )
+    private val all = SubtitleServer(canSearch = true, canRemember = true, keepsChoice = true)
+    private val data = PanelData(subtitles = SubtitlePanelData(tracks = tracks, first = "s2", server = all))
+
+    private fun rows(panel: PanelId, data: PanelData = this.data) = PlayerPanels.rows(panel, data, Locale.GERMAN)
+    private fun actions(panel: PanelId, data: PanelData = this.data) = rows(panel, data).map { it.action }
+
+    private fun press(panel: PanelId, action: RowAction, data: PanelData = this.data): PlayerStep {
+        val rows = rows(panel, data)
+        val ui = PlayerUi(controls = true, panels = listOf(PanelPage(panel, rows.indexOfFirst { it.action == action })))
+        return PlayerLogic.key(ui, PlayerKey.OK, PlayerContext(rows = rows))
+    }
+
+    @Test fun theListHasTheTracksAndBelowThemTheRest() {
+        assertEquals(
+            listOf(
+                RowAction.Subtitle(null), RowAction.Subtitle("s2"), RowAction.Subtitle("s3"), RowAction.Subtitle("s4"),
+                RowAction.Open(PanelId.SECOND), RowAction.Open(PanelId.SUBTITLE_SYNC), RowAction.Open(PanelId.APPEARANCE),
+                RowAction.Open(PanelId.SEARCH),
+            ),
+            actions(PanelId.SUBTITLES),
+        )
+        val off = PanelData(subtitles = SubtitlePanelData(tracks = tracks))
+        assertEquals(RowAction.Open(PanelId.APPEARANCE), actions(PanelId.SUBTITLES, off)[4])
+        assertEquals(5, actions(PanelId.SUBTITLES, off).size)
+    }
+
+    @Test fun whatAnOlderServerCannotDoIsNotOffered() {
+        val old = PanelData(subtitles = SubtitlePanelData(tracks = tracks, first = "s2"))
+        assertFalse(RowAction.Open(PanelId.SEARCH) in actions(PanelId.SUBTITLES, old))
+        assertFalse(RowAction.SubtitleRemember in actions(PanelId.SUBTITLE_SYNC, old))
+        assertTrue(RowAction.SubtitleShift in actions(PanelId.SUBTITLE_SYNC, old))
+    }
+
+    @Test fun theSecondSubtitleIsAnotherTextTrackAndItsPanelStaysOpen() {
+        assertEquals(listOf(null, "s3"), actions(PanelId.SECOND).filterIsInstance<RowAction.SecondSubtitle>().map { it.key })
+        val step = press(PanelId.SECOND, RowAction.SecondSubtitle("s3"))
+        assertEquals(PanelId.SECOND, step.ui.panel?.id)
+        assertEquals(listOf(PlayerEffect.Activate(RowAction.SecondSubtitle("s3"))), step.effects)
+    }
+
+    @Test fun lineStartsNowStaysAndTheFirstPointClosesThePanel() {
+        assertEquals(PanelId.SUBTITLE_SYNC, press(PanelId.SUBTITLE_SYNC, RowAction.LineStartsNow).ui.panel?.id)
+        val marked = press(PanelId.SUBTITLE_TWO_POINT, RowAction.SubtitleMarkPoint).ui
+        assertTrue(marked.panels.isEmpty() && !marked.controls)
+    }
+
+    @Test fun appearanceValuesChangeWithLeftAndRight() {
+        val rows = rows(PanelId.APPEARANCE)
+        val ui = PlayerUi(controls = true, panels = listOf(PanelPage(PanelId.APPEARANCE)))
+        val step = PlayerLogic.key(ui, PlayerKey.RIGHT, PlayerContext(rows = rows))
+        assertEquals(listOf(PlayerEffect.Adjust(rows.first().action, 1, 0)), step.effects)
+        // The ticked "keep original style" is a switch, so the panel opens on its first value.
+        assertEquals(0, PlayerLogic.panelRow(PanelPage(PanelId.APPEARANCE), rows))
+    }
+
+    @Test fun aLanguageOpensTheOffersAndTheyStayWhileOneLoads() {
+        val step = press(PanelId.SEARCH, RowAction.SearchLanguage("en"))
+        assertEquals(listOf(PanelId.SEARCH, PanelId.SEARCH_RESULTS), step.ui.panels.map { it.id })
+        val offer = TvV1SubtitleOffer("a1", "OpenSubtitles", "en", "Film.2020.1080p", false, 12)
+        val found = PanelData(subtitles = data.subtitles.copy(search = SubtitleSearch(SearchStatus.DONE, listOf(offer))))
+        assertEquals(PanelId.SEARCH_RESULTS, press(PanelId.SEARCH_RESULTS, RowAction.Offer("a1"), found).ui.panel?.id)
+        // A line that only says something does nothing.
+        val empty = PanelData(subtitles = data.subtitles.copy(search = SubtitleSearch(SearchStatus.RUNNING)))
+        assertTrue(press(PanelId.SEARCH_RESULTS, rows(PanelId.SEARCH_RESULTS, empty).single().action, empty).effects.isEmpty())
+    }
+}

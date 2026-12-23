@@ -18511,6 +18511,162 @@
    "Close",
    "Schließen"
   ],
+  "tv.player_more": [
+   "More",
+   "Mehr"
+  ],
+  "tv.player_subtitle_second": [
+   "Second subtitle",
+   "Zweiter Untertitel"
+  ],
+  "tv.player_subtitle_sync": [
+   "Synchronise",
+   "Synchronisieren"
+  ],
+  "tv.player_subtitle_sync_title": [
+   "Synchronise subtitles",
+   "Untertitel synchronisieren"
+  ],
+  "tv.player_appearance": [
+   "Appearance",
+   "Aussehen"
+  ],
+  "tv.player_subtitle_search": [
+   "Search subtitles",
+   "Untertitel suchen"
+  ],
+  "tv.player_subtitle_loading": [
+   "Loading subtitles …",
+   "Untertitel werden geladen …"
+  ],
+  "tv.player_subtitle_failed": [
+   "The subtitles could not be loaded.",
+   "Untertitel konnten nicht geladen werden."
+  ],
+  "tv.player_subtitle_original": [
+   "Original style",
+   "Original-Stil"
+  ],
+  "tv.player_subtitle_display": [
+   "Display",
+   "Anzeige"
+  ],
+  "tv.player_subtitle_place": [
+   "Place",
+   "Platz"
+  ],
+  "tv.player_subtitle_place_above": [
+   "Above the first",
+   "Über dem ersten"
+  ],
+  "tv.player_subtitle_place_top": [
+   "Top of the screen",
+   "Oben im Bild"
+  ],
+  "tv.player_line_now": [
+   "Line starts now",
+   "Zeile beginnt jetzt"
+  ],
+  "tv.player_line_none": [
+   "No line nearby.",
+   "Keine Zeile in der Nähe."
+  ],
+  "tv.player_press_ok": [
+   "Press OK",
+   "OK drücken"
+  ],
+  "tv.player_subtitle_drift": [
+   "Does the text drift further over time?",
+   "Text wird mit der Zeit immer schiefer?"
+  ],
+  "tv.player_subtitle_two_step1": [
+   "Point 1: shift until the text fits",
+   "Punkt 1: verschieben, bis der Text passt"
+  ],
+  "tv.player_style_background": [
+   "Background",
+   "Hintergrund"
+  ],
+  "tv.player_style_outline": [
+   "Outline",
+   "Kontur"
+  ],
+  "tv.player_style_position": [
+   "Position",
+   "Position"
+  ],
+  "tv.player_size_huge": [
+   "Very large",
+   "Sehr groß"
+  ],
+  "tv.player_color_grey": [
+   "Grey",
+   "Grau"
+  ],
+  "tv.player_background_light": [
+   "Light",
+   "Leicht"
+  ],
+  "tv.player_background_dark": [
+   "Dark",
+   "Dunkel"
+  ],
+  "tv.player_background_black": [
+   "Black",
+   "Schwarz"
+  ],
+  "tv.player_outline_shadow": [
+   "Shadow",
+   "Schatten"
+  ],
+  "tv.player_outline_line": [
+   "Border",
+   "Umriss"
+  ],
+  "tv.player_position_bottom": [
+   "Bottom",
+   "Unten"
+  ],
+  "tv.player_position_raised": [
+   "A little higher",
+   "Etwas höher"
+  ],
+  "tv.player_position_high": [
+   "High",
+   "Hoch"
+  ],
+  "tv.player_original_heading": [
+   "Anime with signs and song lyrics",
+   "Anime mit Schildern und Liedtexten"
+  ],
+  "tv.player_keep_style": [
+   "Keep original style",
+   "Original-Stil behalten"
+  ],
+  "tv.player_search_running": [
+   "Searching…",
+   "Suche läuft…"
+  ],
+  "tv.player_search_failed": [
+   "The search did not work",
+   "Die Suche hat nicht geklappt"
+  ],
+  "tv.player_search_limited": [
+   "Too many searches. Please try again later.",
+   "Zu viele Suchen. Bitte später noch einmal."
+  ],
+  "tv.player_search_none": [
+   "Nothing found",
+   "Nichts gefunden"
+  ],
+  "tv.player_search_loading": [
+   "Loading…",
+   "Wird geladen…"
+  ],
+  "tv.player_download_failed": [
+   "The download did not work",
+   "Das Laden hat nicht geklappt"
+  ],
   "tv.settings_appearance": [
    "Appearance",
    "Darstellung"
@@ -18531,9 +18687,13 @@
    "Phone as remote",
    "Handy als Fernbedienung"
   ],
-  "tv.settings_phone_soon": [
-   "Coming soon.",
-   "Kommt bald."
+  "tv.settings_phone_allow": [
+   "Let a phone steer",
+   "Handy darf steuern"
+  ],
+  "tv.settings_phone_allow_description": [
+   "Phones signed in to your account can control this TV.",
+   "Handys mit deinem Konto dürfen diesen Fernseher steuern."
   ],
   "tv.settings_mode": [
    "Mode",
