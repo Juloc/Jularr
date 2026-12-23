@@ -147,6 +147,8 @@ namespace Jularr.Backend.Logic.Media
             {
                 MediaTypeId = scope.MediaSubtypeId == MediaSubtype.Anime ? (short)0 : (short)scope.MediaTypeId,
                 Genres = data.GenreIds.Length > 0 ? [.. data.GenreIds.Select(genre => (short)genre)] : null,
+                ExcludedGenres = data.ExcludedGenreIds.Length > 0 ? [.. data.ExcludedGenreIds.Select(genre => (short)genre)] : null,
+                MinimumRating = data.MinimumRating,
                 Tags = data.TagIds.Length > 0 ? data.TagIds : null,
                 Formats = data.CatalogFormatIds.Length > 0 ? [.. data.CatalogFormatIds.Select(format => (short)format)] : null,
                 Statuses = data.ReleaseStatusIds.Length > 0 ? [.. data.ReleaseStatusIds.Select(status => (short)status)] : null,
@@ -174,7 +176,10 @@ namespace Jularr.Backend.Logic.Media
             var seasonYear = data.Season is not null && data.YearFrom == data.YearTo ? data.YearFrom : null;
             return new AniListListQuery(AniListSort(sort), data.Season is { } season ? DiscoverScopes.SeasonName((short)season) : null, seasonYear, data.CountryCode)
             {
-                Genres = [.. data.GenreIds.Select(genre => CatalogFactValues.AniListGenres.First(entry => entry.Value == genre).Key)],
+                Genres = [.. data.GenreIds.Select(AniListGenre)],
+                ExcludedGenres = [.. data.ExcludedGenreIds.Select(AniListGenre)],
+                // AniList scores out of a hundred; unlike its other comparisons, the score's keeps the named value. A title without a score never passes.
+                MinimumScore = data.MinimumRating is { } rating ? Math.Max(1, (int)Math.Ceiling(rating * 10)) : null,
                 Tags = [.. data.TagIds.Select(id => tagNames.TryGetValue(id, out var name) ? name : null).OfType<string>()],
                 Statuses = [.. data.ReleaseStatusIds.Select(status => CatalogFactValues.AniListStatuses.First(entry => entry.Value == status).Key)],
                 Sources = [.. data.CatalogSourceIds.Select(source => CatalogFactValues.AniListSources.First(entry => entry.Value == source).Key)],
@@ -188,6 +193,8 @@ namespace Jularr.Backend.Logic.Media
                 IncludesAdult = data.IncludesAdult
             };
         }
+
+        private static string AniListGenre(Genre genre) => CatalogFactValues.AniListGenres.First(entry => entry.Value == genre).Key;
 
         // AniList's format names of the choice, or every format of the scope.
         public static IReadOnlyCollection<string> AniListFormats(DiscoverFilterOptionsV1 options, ReadDiscoverFilteredDataV1 data, MediaSubtype subtype) =>
@@ -204,8 +211,10 @@ namespace Jularr.Backend.Logic.Media
                 DiscoverSort.Title => TmdbDiscoverSort.Title,
                 _ => TmdbDiscoverSort.Popularity
             },
-            GenreIds = [.. data.GenreIds.Select(genre => series && SeriesPairs.TryGetValue(genre, out var pair) ? pair
-                : CatalogFactValues.TmdbGenres.First(entry => entry.Value is [var only] && only == genre).Key).Distinct()],
+            GenreIds = TmdbGenreIds(data.GenreIds, series),
+            ExcludedGenreIds = TmdbGenreIds(data.ExcludedGenreIds, series),
+            // TMDB rates a title nobody voted on as 0.
+            MinimumRating = data.MinimumRating is { } rating ? Math.Max(0.1m, rating) : null,
             YearFrom = data.YearFrom,
             YearTo = data.YearTo,
             RuntimeFrom = data.DurationFrom,
@@ -223,6 +232,9 @@ namespace Jularr.Backend.Logic.Media
             })]
         };
 
+        private static IReadOnlyList<int> TmdbGenreIds(IEnumerable<Genre> genres, bool series) => [.. genres.Select(genre => series && SeriesPairs.TryGetValue(genre, out var pair) ? pair
+            : CatalogFactValues.TmdbGenres.First(entry => entry.Value is [var only] && only == genre).Key).Distinct()];
+
         // IGDB's query of the choice: each genre wants one of its IGDB genres, any chosen platform counts.
         public static Integrations.Data.Igdb.IgdbDiscoverQuery IgdbQuery(ReadDiscoverFilteredDataV1 data, DiscoverSort sort) => new(
             [.. data.GenreIds.Select(genre => (IReadOnlyList<int>)(GameGenres.TryGetValue(genre, out var ids) ? ids : []))],
@@ -232,7 +244,10 @@ namespace Jularr.Backend.Logic.Media
                 DiscoverSort.Score => Integrations.Data.Igdb.IgdbDiscoverSort.Rating,
                 DiscoverSort.Released => Integrations.Data.Igdb.IgdbDiscoverSort.Released,
                 _ => Integrations.Data.Igdb.IgdbDiscoverSort.Popularity
-            });
+            })
+        {
+            ExcludedGenres = [.. data.ExcludedGenreIds.SelectMany(genre => GameGenres.TryGetValue(genre, out var ids) ? ids : [])]
+        };
 
         public static IReadOnlyList<string> MusicTagsOf(IEnumerable<Genre> genres) => [.. genres.Select(genre => MusicTags.TryGetValue(genre, out var tag) ? tag : null).OfType<string>()];
 

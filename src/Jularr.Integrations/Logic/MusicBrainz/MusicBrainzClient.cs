@@ -38,10 +38,12 @@ namespace Jularr.Integrations.Logic.MusicBrainz
         }
 
         // A page of albums carrying every one of the tags, first released within the years; MusicBrainz orders them by how well they match.
-        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct)
+        public async Task<IReadOnlyList<MusicBrainzAlbum>> DiscoverAsync(IReadOnlyList<string> tags, int? yearFrom, int? yearTo, int page, CancellationToken ct, IReadOnlyList<string>? excludedTags = null)
         {
+            static string Tag(string tag) => "tag:\"" + LuceneSpecial().Replace(tag, @"\$0") + "\"";
             var terms = new List<string> { "primarytype:album" };
-            terms.AddRange(tags.Select(tag => "tag:\"" + LuceneSpecial().Replace(tag, @"\$0") + "\""));
+            terms.AddRange(tags.Select(Tag));
+            terms.AddRange((excludedTags ?? []).Select(tag => "NOT " + Tag(tag)));
             if (yearFrom is not null || yearTo is not null)
             {
                 var from = yearFrom is { } low ? Math.Clamp(low, 1800, 2200).ToString(CultureInfo.InvariantCulture) : "*";

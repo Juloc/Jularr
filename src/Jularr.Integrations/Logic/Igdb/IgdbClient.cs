@@ -38,6 +38,7 @@ namespace Jularr.Integrations.Logic.Igdb
         {
             var where = new List<string> { "cover != null", "version_parent = null" };
             where.AddRange(query.Genres.Where(ids => ids.Count > 0).Select(ids => "genres = (" + Ids(ids) + ")"));
+            if (query.ExcludedGenres.Count > 0) where.Add("genres != (" + Ids(query.ExcludedGenres) + ")");
             if (query.Platforms.Count > 0) where.Add("platforms = (" + Ids(query.Platforms) + ")");
             if (query.YearFrom is { } from) where.Add("first_release_date >= " + Seconds(from));
             if (query.YearTo is { } to) where.Add("first_release_date < " + Seconds(to + 1));

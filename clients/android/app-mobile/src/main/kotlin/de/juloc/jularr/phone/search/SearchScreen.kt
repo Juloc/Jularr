@@ -68,7 +68,7 @@ internal fun SearchScreen(
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SearchField(text, requester, callbacks.type, callbacks.submit, { focused = it })
         PillRow {
-            TypePills(ui.filters.type) { callbacks.filter(ui.filters.copy(type = it, genre = null)) }
+            TypePills(ui.filters.type) { callbacks.filter(ui.filters.withType(it)) }
             if (genres.isNotEmpty()) {
                 val chosen = ui.filters.genre?.let(::genreName) ?: R.string.mobile_genre
                 Pill(phoneString(chosen), ui.filters.genre != null, { sheet = Sheet.GENRE }, choice = true)
@@ -102,7 +102,7 @@ internal fun SearchScreen(
             phoneString(R.string.mobile_genre),
             listOf(phoneString(R.string.mobile_filter_all)) + genres.map { phoneString(it.second) },
             genres.indexOfFirst { it.first == ui.filters.genre } + 1,
-            { callbacks.filter(ui.filters.copy(genre = genres.getOrNull(it - 1)?.first)) }, close,
+            { callbacks.filter(ui.filters.withGenre(genres.getOrNull(it - 1)?.first)) }, close,
         )
         Sheet.YEAR -> {
             val years = remember { searchYears(Year.now().value) }
@@ -110,7 +110,7 @@ internal fun SearchScreen(
                 phoneString(R.string.mobile_year),
                 listOf(phoneString(R.string.mobile_filter_all)) + years.map { it.toString() },
                 years.indexOf(ui.filters.year) + 1,
-                { callbacks.filter(ui.filters.copy(year = years.getOrNull(it - 1))) }, close,
+                { callbacks.filter(ui.filters.withYear(years.getOrNull(it - 1))) }, close,
             )
         }
         null -> Unit
