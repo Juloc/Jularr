@@ -184,7 +184,7 @@ public sealed class MediaCard(string title, string href) : IComponent
         {
             // the glass pill with its icon at the top left of the cover (requestable and missing show nothing there)
             h.Open(Tag.Div); h.Class("media-corner"u8);
-            WriteMark(ref h);
+            WriteMark(ref h, Availability, AvailabilityPercent, AvailabilityCount);
             h.Close(Tag.Div);
         }
         if (MenuItems is { Length: > 0 } items)
@@ -208,15 +208,15 @@ public sealed class MediaCard(string title, string href) : IComponent
 
     /// <summary>The sign of an availability at the top left of the cover: a full green disc with a tick ("available"), a warm disc with a ring that is as full as the title is there, an arrow (downloading), a magnifier (searching), a clock (requested); it grows and shrinks
     /// with the cover, and on hover it widens into a pill with its words. Named for a screen reader. "Requestable" has no sign here: its key with the plus stands in the lower corner of the cover.</summary>
-    private void WriteMark(ref Html h)
+    internal static void WriteMark(ref Html h, MediaAvailability state, int? percent = null, (int Have, int Of)? count = null)
     {
-        var (cls, icon, _) = MediaState.Look(Availability);
-        h.Open(Tag.Span); h.Class("media-mark"u8); h.Class(cls); h.Set(Attr.Role, "img"); MediaState.Name(ref h, Availability, AvailabilityPercent, AvailabilityCount);
+        var (cls, icon, _) = MediaState.Look(state);
+        h.Open(Tag.Span); h.Class("media-mark"u8); h.Class(cls); h.Set(Attr.Role, "img"); MediaState.Name(ref h, state, percent, count);
         h.Open(Tag.Span); h.Class("media-mark-ic"u8);
-        WriteSign(ref h, Availability, icon, AvailabilityPercent, AvailabilityCount);
+        WriteSign(ref h, state, icon, percent, count);
         h.Close(Tag.Span);
         // the words ("6 / 12") come out on hover and focus of the card, as the sign widens into a pill; a phone keeps the sign only
-        h.Open(Tag.Span); h.Class("media-mark-words"u8); MediaState.Words(ref h, Availability, AvailabilityPercent, AvailabilityCount); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("media-mark-words"u8); MediaState.Words(ref h, state, percent, count); h.Close(Tag.Span);
         h.Close(Tag.Span);
     }
 

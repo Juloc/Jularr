@@ -329,14 +329,20 @@ public readonly record struct NavLink(string Href, string TextKey, bool Current 
 /// </summary>
 public sealed class Capsule(string labelKey, params NavLink[] items) : IComponent
 {
+    /// <summary>The parts are their icons alone (two views beside a row that needs the room), each with its words as its name and tooltip. Every part needs an icon.</summary>
+    public bool IconsOnly { get; init; }
+
     public void Write(ref Html h)
     {
-        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); h.Class("swipe"u8); h.AttrT(Attr.AriaLabel, labelKey);
+        h.Use("c/Swipe.js"); h.Open(Tag.Nav); h.Class("capsule"u8); h.Class("swipe"u8); if (IconsOnly) h.Class("icons"u8); h.AttrT(Attr.AriaLabel, labelKey);
         foreach (var i in items)
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, i.Href); if (i.Current) h.Set(Attr.AriaCurrent, "page");
+            if (IconsOnly && i.IconName is null) throw new InvalidOperationException("A capsule of icons alone needs an icon for every part.");
+            if (IconsOnly && i.Text is { } named) { h.Set(Attr.AriaLabel, named); h.Set(Attr.Title, named); }
+            else if (IconsOnly) { h.AttrT(Attr.AriaLabel, i.TextKey); h.AttrT(Attr.Title, i.TextKey); }
             if (i.IconName is not null) Icon.Write(ref h, i.IconName);
-            if (i.Text is { } own) h.Text(own); else h.T(i.TextKey);
+            if (!IconsOnly) { if (i.Text is { } own) h.Text(own); else h.T(i.TextKey); }
             h.Close(Tag.A);
         }
         h.Open(Tag.BSwipe); h.Close(Tag.BSwipe);

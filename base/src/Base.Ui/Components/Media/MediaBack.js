@@ -28,9 +28,19 @@ class BBack extends HTMLElement {
     if (prev && here && history.length > 1 && prev.at === address(link.href) && here.len === prev.len + 1) { event.preventDefault(); history.back(); }
   };
 
-  connectedCallback() { this.addEventListener('click', this.#click); }
+  // on a phone the way back of the same page is the key of the bar (PageBody.HeadInPage): it goes back the same way
+  #bar = null;
 
-  disconnectedCallback() { this.removeEventListener('click', this.#click); }
+  connectedCallback() {
+    this.addEventListener('click', this.#click);
+    this.#bar = document.querySelector('.shell-head.has-back.own-heading');
+    this.#bar?.addEventListener('click', this.#click);
+  }
+
+  disconnectedCallback() {
+    this.removeEventListener('click', this.#click);
+    this.#bar?.removeEventListener('click', this.#click);
+  }
 }
 
 customElements.define('b-back', BBack);
