@@ -1,5 +1,6 @@
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.User.Collection.V1
@@ -22,8 +23,18 @@ namespace Jularr.Backend.Data.User.Collection.V1
     public sealed class CollectionWorksParametersV1 : BaseParameters
     {
         public CollectionWorksParametersV1(long collectionId, int page = 1, int pageSize = 60, MediaType[]? mediaTypeIds = null, MediaSubtype[]? mediaSubtypeIds = null, int? releaseYearFrom = null,
-            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType? librarySortTypeId = null)
+            int? releaseYearTo = null, ProgressStateType? progressStateId = null, LibrarySortType? librarySortTypeId = null, string? query = null,
+            string[]? genres = null, string[]? excludedGenres = null, string[]? audioLanguages = null, string[]? subtitleLanguages = null, decimal? minimumRating = null, bool includeDetails = false,
+            LibraryAvailabilityType[]? availabilityTypeIds = null)
         {
+            Genres = genres ?? [];
+            ExcludedGenres = excludedGenres ?? [];
+            AudioLanguages = audioLanguages ?? [];
+            SubtitleLanguages = subtitleLanguages ?? [];
+            MinimumRating = minimumRating;
+            IncludeDetails = includeDetails;
+            AvailabilityTypeIds = availabilityTypeIds ?? [];
+            Query = query;
             ProgressStateId = progressStateId;
             CollectionId = collectionId;
             Page = page;
@@ -60,6 +71,32 @@ namespace Jularr.Backend.Data.User.Collection.V1
         // Without a choice a hand-picked collection keeps the order its titles were added in; recently added lists the newest first.
         [DataField(typeof(DiscoverFields), nameof(DiscoverFields.LibrarySortTypeId), false)]
         public LibrarySortType? LibrarySortTypeId { get; }
+
+        // Only titles with a name that holds this text, like the watchlist's search.
+        [DataField(typeof(WorkMetadataFields), nameof(WorkMetadataFields.Query), false)]
+        public string? Query { get; }
+
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
+        public string[] Genres { get; }
+
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.Genres))]
+        public string[] ExcludedGenres { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] AudioLanguages { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Languages))]
+        public string[] SubtitleLanguages { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Rating), false)]
+        public decimal? MinimumRating { get; }
+
+        // Only titles that are here or that the profile asked for; none lists every title of the collection.
+        [DataField(typeof(LibraryFilterFields), nameof(LibraryFilterFields.AvailabilityTypeIds))]
+        public LibraryAvailabilityType[] AvailabilityTypeIds { get; }
+
+        // As in the library: fills the detail fields of the items.
+        public bool IncludeDetails { get; }
     }
 
     public sealed class CollectionWorkParametersV1 : BaseParameters

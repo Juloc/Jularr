@@ -206,16 +206,16 @@ public sealed class DiscoverPageTests
         Assert.DoesNotContain("hero-carousel", comedies);
 
         var (_, top) = await DownloadsPageTests.GetAsync(app, "/discover/filme?list=top", member);
-        Assert.Contains("Ranked 48<", top);
-        Assert.DoesNotContain("Ranked 49<", top);
+        Assert.Contains("Ranked 50<", top);
+        Assert.DoesNotContain("Ranked 51<", top);
         Assert.Contains("/discover-rows?kind=filme&amp;list=top&amp;p=2", top);
 
-        // the third page holds the hundredth title and no pager after it
-        var (status, last) = await DownloadsPageTests.GetAsync(app, "/discover-rows?kind=filme&list=top&p=3", member);
+        // the second page holds the hundredth title and no pager after it
+        var (status, last) = await DownloadsPageTests.GetAsync(app, "/discover-rows?kind=filme&list=top&p=2", member);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Contains("Ranked 100<", last);
         Assert.DoesNotContain("Ranked 101<", last);
-        Assert.DoesNotContain("p=4", last);
+        Assert.DoesNotContain("p=3", last);
 
         var (_, byName) = await DownloadsPageTests.GetAsync(app, "/discover/filme?sort=name", member);
         Assert.Contains("A Plain Trending Film", byName);

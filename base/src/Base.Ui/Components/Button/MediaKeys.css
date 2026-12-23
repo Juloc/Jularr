@@ -15,17 +15,11 @@
 @media (min-width: 900px) { .hero-controls > a.btn:not(.top-act) { display: grid; place-items: center; } }
 .media-row-tools > .btn.media-arrow:not(.top-act) { width: 32px; height: 32px; min-height: 0; min-width: 0; padding: 0; border-radius: 50%; background: none; box-shadow: none; border: 1px solid color-mix(in oklab, var(--text) 16%, transparent); color: var(--text); }     /* quiet, a thin line, no raised plate */
 @media (max-width: 779px) { .media-row-tools > .btn.media-arrow { display: none; } }
-.media-bar-tools .btn { padding-inline: var(--s2); }
-@container (max-width: 419px) {
-  .media-bar:not(.media-bar-roomy) .media-bar-tools .media-bar-view > summary.btn:not(.icon-only) { gap: 0; font-size: 0; }     /* the icon alone (Media.css): its word is read, not seen */
-  .media-bar-tools .media-bar-dir > .btn.icon-only { min-width: 36px; width: 36px; height: 36px; min-height: 36px; }
-}
-@container (max-width: 599px) {
-  .media-bar-tools :is(.btn, .media-bar-find) { min-height: 36px; height: 36px; }
-  .media-bar .media-bar-tools .btn:not(.icon-only) { padding-inline: 8px; font-size: 0.875rem; }     /* the draft's 14 px: "Empfohlen" fits whole */
-  .media-bar .media-bar-tools .media-bar-dir > .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
-  .media-bar-tools .btn { position: relative; }
-  .media-bar-tools .btn::before { content: ""; position: absolute; inset: -4px 0; }
+.media-bar .media-bar-tools .btn:not(.top-act) { height: var(--bar-key); min-height: 0; padding-inline: var(--s2); border-radius: var(--r-btn); }
+@container (max-width: 599px) {     /* a narrow bar: round keys as high as the search field, with the icon alone (Media.css) */
+  .media-bar .media-bar-tools :is(.media-bar-filter, .media-bar-view > summary, .media-bar-sort > summary):not(.top-act) { position: relative; width: var(--bar-key); height: var(--bar-key); min-width: 0; min-height: 0; padding: 0; gap: 0; justify-content: center; border-radius: 50%; }
+  .media-bar .media-bar-tools :is(.media-bar-filter, .media-bar-view > summary) .icon { width: 20px; height: 20px; }
+  .media-bar .media-bar-tools .media-bar-sort > summary:not(.top-act) { width: auto; padding-inline: var(--s2); border-radius: var(--r-full); }
 }
 @media (max-width: 599px) {
   .hero-pill > .btn.hero-pause:not(.top-act) { width: 26px; height: 26px; }
@@ -38,21 +32,13 @@
 .media-item-acts :is(.btn, summary).icon-only:not(.top-act) { width: var(--key); height: var(--key); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }     /* one size for every key of a row */
 .media-item-acts .btn.go.icon-only:not(.top-act) { --own: var(--btn-fill); --btn-ink: var(--accent-ink); --btn-edge: var(--raised-line); --icon-area: currentColor; }     /* calm at rest: the key of every row in the full accent was a wall of buttons; the row under the pointer has it */
 .media-item:is(:hover, :focus-within) .media-item-acts .btn.go.icon-only:not(.top-act) { --own: var(--accent); --btn-ink: var(--on-accent); --btn-edge: var(--raised); }
-/* the heart (MediaHeart) of a card and of a row, one look in both: a quiet line without a plate, full and red-pink on a favourite; the hit area is larger than the key */
-:is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act) { position: relative; --own: transparent; --btn-ink: color-mix(in oklab, var(--text-3) 76%, var(--surface)); --btn-edge: none; }
-:is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act):hover { --own: var(--accent-soft); --btn-ink: var(--like); }
-:is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act)[aria-pressed="true"] { --btn-ink: var(--like); }
-.media-fav > .media-heart > .btn.icon-only:not(.top-act) { width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }
-.media-fav > .media-heart > .btn.icon-only:not(.top-act) .icon { width: 18px; height: 18px; }
+/* the heart (MediaHeart) of a card and of a row (the owner, 23 Dec: look A): the raised white key of the family, on a cover as large as the play key, in a row as every other key; a line, and full and red-pink on a favourite; the hit area is larger than the key */
+:is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act) { position: relative; --own: var(--btn-fill); --btn-edge: var(--raised); --btn-ink: var(--text-2); }
+:is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act):is(:hover, [aria-pressed="true"]) { --btn-ink: var(--like); }
+.media-fav > .media-heart > .btn.icon-only:not(.top-act) { width: var(--tool); height: var(--tool); min-width: 0; min-height: 0; padding: 0; border-radius: 50%; }
+.media-fav > .media-heart > .btn.icon-only:not(.top-act) .icon { width: 56%; height: 56%; }
 .media-item-acts > .media-heart > .btn.icon-only:not(.top-act) .icon { width: 20px; height: 20px; }
 .media-fav > .media-heart > .btn::before { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
-/* look a: the raised white key of the family, on a cover as large as the play key, in a row as every other key; look c: the same key while the pointer or the focus is there, at rest only the heart of a favourite with a thin line round it */
-:is([data-heart="a"], [data-heart="c"]) .media-fav > .media-heart > .btn.icon-only:not(.top-act) { width: var(--tool); height: var(--tool); }
-:is([data-heart="a"], [data-heart="c"]) .media-fav > .media-heart > .btn.icon-only:not(.top-act) .icon { width: 56%; height: 56%; }
-[data-heart="a"] :is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act), [data-heart="c"] .media-card:is(:hover, :focus-within) .media-fav > .media-heart > .btn.icon-only:not(.top-act) { --own: var(--btn-fill); --btn-edge: var(--raised); }
-[data-heart="a"] :is(.media-fav, .media-item-acts) > .media-heart > .btn.icon-only:not(.top-act):not([aria-pressed="true"]), [data-heart="c"] .media-fav > .media-heart > .btn.icon-only:not(.top-act):not([aria-pressed="true"]) { --btn-ink: var(--text-2); }
-[data-heart="c"] .media-card:not(:hover, :focus-within) .media-fav > .media-heart > .btn .icon { filter: var(--sign-cut); }
-@media (max-width: 599px) { [data-heart="c"] .media-card .media-fav > .media-heart > .btn.icon-only:not(.top-act) { --own: transparent; --btn-edge: none; } [data-heart="c"] .media-card .media-fav > .media-heart > .btn .icon { filter: var(--sign-cut); } }
 /* the keys of a title's own head (MediaHero.Look, TitleHead.css): one strong key a little higher than the others, the quiet ones, the round "More"; the way back a round key of glass over the picture; the heart the round white key it is on a cover */
 .title-head-keys .btn { min-width: 0; height: 44px; white-space: nowrap; }
 .title-head-keys .btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

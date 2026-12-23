@@ -39,10 +39,16 @@ public sealed class EndlessItem(Stretch stretch, params IComponent[] children) :
 /// </summary>
 public sealed class Endless(string id, string labelKey, params IComponent[] items) : IComponent
 {
-    private static readonly Attr DataAxis = Attr.Data("axis"), DataBefore = Attr.UrlOf("data-before"), DataAfter = Attr.UrlOf("data-after");
+    private static readonly Attr DataAxis = Attr.Data("axis"), DataPhone = Attr.Data("phone-axis"), DataWheel = Attr.Data("wheel"), DataBefore = Attr.UrlOf("data-before"), DataAfter = Attr.UrlOf("data-after");
 
     /// <summary>The stretches stand side by side and scroll sideways; else one under the other.</summary>
     public bool Sideways { get; init; }
+
+    /// <summary>A view that runs down on a wide window stands sideways on a phone, one stretch filling the screen and scrolling by itself, so a swipe leads to the next (the days of a calendar). Its <see cref="Strip"/> shows at every width.</summary>
+    public bool PhoneSideways { get; init; }
+
+    /// <summary>The mouse wheel and a trackpad's way down scroll this sideways view: a notch goes on by one <c>.rb-day</c>, a trackpad follows the fingers and rests at the nearest day. For a view that never scrolls down (a week of releases).</summary>
+    public bool WheelSideways { get; init; }
 
     /// <summary>The address of the part with the stretch before; null at the end.</summary>
     public string? Before { get; init; }
@@ -73,7 +79,7 @@ public sealed class Endless(string id, string labelKey, params IComponent[] item
     {
         if (!BottomSheet.IsId(id)) throw new ArgumentException("An id is 1 to 40 characters of a-z, 0-9, dash, underscore.", nameof(id));
         h.Use("c/Endless.js"); h.Use("c/Endless.css");
-        h.Open(Tag.BEndless); h.Class("endless"u8); h.Class(Sideways ? "sideways"u8 : "down"u8); if (Class is not null) h.Class(Class); h.Set(Attr.Id, id); h.Set(DataAxis, Sideways ? "x" : "y");
+        h.Open(Tag.BEndless); h.Class("endless"u8); h.Class(Sideways ? "sideways"u8 : "down"u8); if (PhoneSideways) h.Class("phone-x"u8); if (Class is not null) h.Class(Class); h.Set(Attr.Id, id); h.Set(DataAxis, Sideways ? "x" : "y"); if (PhoneSideways) h.Set(DataPhone, "x"); if (WheelSideways) h.Flag(DataWheel);
         Ends(ref h, Before, After);
         Lead?.Write(ref h);
         if (Strip is not null) { h.Open(Tag.Div); h.Class("endless-strips"u8); WriteStrip(ref h, Strip); h.Close(Tag.Div); }

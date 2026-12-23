@@ -17,10 +17,13 @@ public sealed record ReleaseItem(string Title, string Href)
     public string? Backdrop { get; init; }
     public MediaSource[] BackdropSources { get; init; } = [];
 
-    /// <summary>The medium ("Anime"), its icon and its colour, a category colour 0 to 9 that is the same everywhere.</summary>
+    /// <summary>The medium ("Anime"), its icon and its colour, a category colour 0 to 9 that is the same everywhere; null: no colour, the icon alone.</summary>
     public required string Kind { get; init; }
     public string KindIcon { get; init; } = Ic.Video;
-    public int Cat { get; init; }
+    public int? Cat { get; init; }
+
+    /// <summary>When the pictures of a tile are loaded; a tile that is seen when the page opens is <see cref="MediaLoad.Eager"/>.</summary>
+    public MediaLoad Load { get; init; } = MediaLoad.Lazy;
 
     /// <summary>What comes out ("S1 · E5"); null for a title that comes out as a whole.</summary>
     public string? Unit { get; init; }
@@ -52,7 +55,7 @@ public sealed record ReleaseItem(string Title, string Href)
     // the medium as a small raised tile in its colour, with the word for a screen reader and as a tooltip
     internal void WriteKind(ref Html h)
     {
-        h.Open(Tag.Span); h.Class("rl-kind"u8); h.Class(PartWords.Category(Cat)); h.Set(Attr.Title, Kind);
+        h.Open(Tag.Span); h.Class("rl-kind"u8); if (Cat is { } cat) h.Class(PartWords.Category(cat)); else h.Class("plain"u8); h.Set(Attr.Title, Kind);
         Icon.Write(ref h, KindIcon); h.Open(Tag.Span); h.Class("sr-only"u8); h.Text(Kind); h.Close(Tag.Span);
         h.Close(Tag.Span);
     }
@@ -60,7 +63,7 @@ public sealed record ReleaseItem(string Title, string Href)
     internal void WriteCover(ref Html h, string room)
     {
         h.Open(Tag.Span); h.Class("media-pic"u8);
-        if (Cover is not null) MediaPicture.Write(ref h, Cover, MediaLoad.Lazy, CoverSources, room); else Icon.Write(ref h, KindIcon, "l");
+        if (Cover is not null) MediaPicture.Write(ref h, Cover, Load, CoverSources, room); else Icon.Write(ref h, KindIcon, "l");
         h.Close(Tag.Span);
     }
 

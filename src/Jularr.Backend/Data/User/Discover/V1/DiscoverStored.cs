@@ -19,7 +19,7 @@ namespace Jularr.Backend.Data.User.Discover.V1
     // No sort is the list's own order; Reverse turns a chosen sort, and then leaves out the titles without the value it sorts by.
     public sealed class ReadDiscoverStoredDataV1 : BaseData
     {
-        public const int PageSize = 48;
+        public const int PageSize = 50;
 
         public ReadDiscoverStoredDataV1(string[]? scopeSlugs = null, DiscoverFeedType? discoverFeedTypeId = null, Genre[]? genreIds = null, Genre[]? excludedGenreIds = null,
             int? releaseYearFrom = null, int? releaseYearTo = null, decimal? minimumRating = null, DiscoverAvailabilityType[]? discoverAvailabilityTypeIds = null, string? query = null,

@@ -56,7 +56,7 @@ public sealed record MediaFilter
         var ends = yearFrom <= FirstYear || yearTo >= last || Number(MediaFilterParts.Rating, "rmin", 0, 0) is not null;
         var have = Has(MediaFilterParts.Availability) ? c.Query("have") : null;
         var progress = Has(MediaFilterParts.Progress) ? c.Query("progress") : null;
-        string[] ForAll(string name) => [.. Many(MediaFilterParts.Genres, name, 200).Where(word => !GenreWords.IsAdult(word))];
+        string[] ForAll(string name) => [.. Many(MediaFilterParts.Genres, name, 200).Select(GenreWords.Canonical).Distinct(StringComparer.Ordinal).Where(word => !GenreWords.IsAdult(word))];
         var not = ForAll("genre_not");
         return new MediaFilter
         {
@@ -95,6 +95,10 @@ public sealed record MediaFilter
     public ProgressStateType? ProgressStateId => Progress.Length == 0 ? null : ProgressWords.First(p => p.Word == Progress).State;
     public decimal? MinimumRating => RatingFrom;
 
+    /// <summary>The genres as the data may spell them (<see cref="GenreWords.Stored"/>).</summary>
+    public string[] StoredGenres => GenreWords.Stored(Genres);
+    public string[] StoredNotGenres => GenreWords.Stored(NotGenres);
+
     private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     private static string LanguageName(string code) => LanguageLabel.Name(code) ?? code;
@@ -115,7 +119,7 @@ public sealed record MediaFilter
             sections.Add(new("have", "mediafilter.availability", new FormSegmented("have", "mediafilter.availability", state, choices, Have)));
         }
 
-        var all = genres.Union(Genres).Union(NotGenres).Where(word => !GenreWords.IsAdult(word)).ToArray();
+        var all = genres.Select(GenreWords.Canonical).Union(Genres).Union(NotGenres).Where(word => !GenreWords.IsAdult(word)).ToArray();
         if (Parts.HasFlag(MediaFilterParts.Genres) && all.Length > 0)
             sections.Add(new("genres", "mediafilter.genres",
                 new FilterGroup("genre", "mediafilter.genres", [.. all.Select(g => new FilterOption(g, GenreWords.TextKey(g), Genres.Contains(g), GenreWords.TextKey(g) is null ? g : null, Not: NotGenres.Contains(g)))], Multi: true, Tri: true)));

@@ -47,10 +47,10 @@ b-picture { display: none; }
 .selecting .media-pick > input { inset: var(--s2) auto auto var(--s2); width: 20px; height: 20px; }     /* the box keeps its place and look */
 .media-card:has(.media-pick > input:checked) > .media-plate > .media-pic { box-shadow: var(--raised-ticked); }     /* a ticked card: an accent ring on the cover */
 /* the keys on a cover (the heart, the "..." menu, play and plus) grow and shrink with it, as the sign does: their strip or layer is as wide as the cover, so 1cqi is 1 % of it.
-   The top corners of the cover: the availability mark at the top left, at the top right the "..." menu (and above it the heart in its looks a and c, below) */
+   The top corners of the cover: the availability mark at the top left, at the top right the heart and below it the "..." menu */
 .media-tools { position: absolute; z-index: 2; inset: 0 0 auto; container-type: inline-size; padding: var(--tool-gap); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s1); pointer-events: none; }
 .media-tools > * { margin: 0; pointer-events: auto; }
-.media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: min(12rem, calc(var(--media-w) - var(--s2))); }     /* the menu is no wider than the card, so the first card of a row does not cut it at the row's edge */
+.media-tools .menu-wrap > .menu { min-width: 0; width: max-content; max-width: max(10.5rem, min(12rem, calc(var(--media-w) - var(--s2)))); hyphens: manual; }     /* the menu is about as wide as the card, so the first card of a row does not cut it at the row's edge, and wide enough for a word like "Remove" with its icon */
 .media-tools .menu-wrap > summary .icon { width: 52%; height: 52%; }
 .media-card:is(:hover, :focus-within, .selecting) .media-pick > input, .media-pick > input:checked { opacity: 1; }
 
@@ -255,6 +255,7 @@ b-picture { display: none; }
 .media-hero.compact.has-image { min-height: calc(var(--media-w) * 1.75); }
 .media-hero.compact h2 { margin: 0; font-size: 1.1875rem; line-height: 1.1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .media-facts { display: flex; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; white-space: nowrap; margin: 0; font: 600 var(--text-xs)/1.3 var(--font); }
+.media-hero.compact .media-facts { flex-wrap: wrap; height: 1.3em; }     /* one line: a fact without room falls to the unseen second line, whole */
 .media-rating { display: inline-flex; align-items: center; gap: var(--s1); }
 .media-rating .icon { width: 1.15em; height: 1.15em; color: var(--warn); --icon-area: currentColor; }
 .media-hero-poster { position: absolute; z-index: 0; top: var(--s2); inset-inline-end: var(--s3); width: calc(var(--media-w) * 0.75); aspect-ratio: 162 / 228; border-radius: var(--r-s); transform: rotate(5deg); background: var(--picture-wait-dark); box-shadow: var(--shadow-float); }
@@ -262,7 +263,7 @@ b-picture { display: none; }
 .media-hero-poster::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--picture-edge-large); pointer-events: none; }
 .media-hero.compact > .stack { position: relative; z-index: 1; }
 .media-hero.compact > .stack > p:not(.media-facts) { margin: 0; max-width: 34rem; font-size: var(--text-s); line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }     /* the description: two lines on a phone (three beside a poster), three on a wide banner */
-.media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 66%; }
+.media-hero-poster ~ .stack > :is(h2, .media-facts), .media-hero.compact > .media-hero-poster ~ .stack > p { max-width: 62%; }     /* the words end before the tilted poster */
 .media-hero.compact > .media-hero-poster ~ .stack > p:not(.media-facts) { -webkit-line-clamp: 3; }     /* a narrow column beside the poster, so one line more */
 @media (min-width: 900px) {
   .media-hero.compact.has-image { min-height: calc(var(--media-w) * 2); padding-block-start: var(--s5); }
@@ -323,14 +324,13 @@ b-picture { display: none; }
 .media-scroll > .media-list .ranked > .media-rank.two { font-size: calc(var(--pair) * 0.9); }
 
 /* the list bar: one row on a wide bar (search pill, the tabs as one track, then the buttons); a narrow bar has two rows at most: the tabs (the track scrolls sideways), then the buttons, and no search field */
-.media-bar { container-type: inline-size; margin: 0; }
+.media-bar { --bar-key: var(--control-h); container-type: inline-size; margin: 0; }     /* --bar-key: the height of the search field and of every key beside it */
+@media (max-width: 599px) { .media-bar { --bar-key: var(--input-h); } }
 .media-bar-row { display: flex; flex-flow: row wrap; align-items: center; gap: var(--s2); min-width: 0; }
-.media-bar-search { display: flex; align-items: center; flex: 1 1 100%; order: -1; min-width: 0; }     /* a flex box (not block), so the icon, which is placed by the kit's .search, stands in the middle of the pill's height */
-@container (max-width: 599px) { .media-bar-search:not(:target, :focus-within, :has(input[value]:not([value=""]))) { display: none; } }     /* a narrow bar: the search is a round key at the start of the buttons' row; the key links to the field (no script), which shows over the full width while it is the target, has focus or holds a query */
-.media-bar-find { display: inline-flex; }
+.media-bar-search { display: flex; align-items: center; flex: 1 1 0; min-width: 0; }     /* a flex box (not block), so the icon, which is placed by the kit's .search, stands in the middle of the pill's height */
 .media-bar-search > .icon { top: 50%; translate: 0 -50%; }
-.media-bar-row > .capsule { flex: 1 1 100%; min-width: 0; }
-.media-bar-tools { display: flex; flex: 1 1 100%; align-items: center; gap: var(--s1); min-width: 0; }
+.media-bar-row > .capsule { flex: 1 1 100%; order: 1; min-width: 0; }     /* a narrow bar: the tabs stand in a row of their own under the search and the keys */
+.media-bar-tools { display: flex; flex: 0 0 auto; align-items: center; gap: var(--s1); min-width: 0; }
 .media-bar-tools > * { flex: none; }
 .media-bar-tools > b-menu { flex: 0 1 auto; min-width: 0; }     /* the sort split button may shrink: its label gets an ellipsis, the arrow stays */
 .media-bar .capsule-item .icon { width: 1rem; height: 1rem; }     /* a list tab's small icon */
@@ -339,8 +339,14 @@ b-picture { display: none; }
 .media-bar-sort > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .media-bar .media-bar-sort > summary > .icon:last-child { width: 1rem; height: 1rem; transition: transform var(--dur) var(--ease); }
 .media-bar-sort[open] > summary > .icon:last-child { transform: rotate(180deg); }
-@container (max-width: 419px) { .media-bar:not(.media-bar-roomy) .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar:not(.media-bar-roomy) .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } .media-bar .media-bar-sort > summary > .icon:first-child { display: none; } }     /* a phone: the view button shows its icon only (the label stays in the link for a screen reader) */
-@container (min-width: 600px) { .media-bar-search { flex: 0 1 280px; min-width: 160px; order: 0; } .media-bar-find { display: none; } .media-bar-row > .capsule { flex: 0 1 auto; } }
+/* a narrow bar is one line (the owner, 22 Dec, as the FilterBar): the filter and the view are round keys with their icon only (the words are read, the number of filters stands at the key's corner); the sort and its direction are lines of the view panel */
+@container (max-width: 599px) {
+  .media-bar-tools { gap: var(--s2); }
+  .media-bar-filter > span:not(.list-bar-count), .media-bar-view > summary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .media-bar-filter > .list-bar-count { position: absolute; top: -3px; inset-inline-end: -3px; margin: 0; }
+  .media-bar-tools:has(.media-bar-view) > :is(b-menu:has(.media-bar-sort), .media-bar-dir) { display: none; }
+}
+@container (min-width: 600px) { .media-bar-search { flex: 0 1 280px; min-width: 160px; } .media-bar-row > .capsule { flex: 0 1 auto; order: 0; } .media-view-sort { display: none; } }
 @container (min-width: 720px) {
   .media-bar-row { flex-flow: row nowrap; }
   .media-bar-row > .capsule { flex: 0 1 auto; }
@@ -354,6 +360,9 @@ b-picture { display: none; }
 .media-view-key .icon { width: 1.5rem; height: 1.5rem; }
 .media-view-key[aria-current="true"] { background: var(--key-fill); color: var(--accent-ink); box-shadow: var(--raised); }
 .media-view-head { margin: 0; font: 650 var(--text-s)/1.3 var(--font); }
+.media-view-sort { display: grid; gap: var(--hl-gap); margin-inline: calc(var(--hl-inset) * -1); }
+.media-view-sort > .menu-label { margin: 0 var(--hl-inset); padding: 0; color: inherit; font: 650 var(--text-s)/1.3 var(--font); }     /* as "Size" above it */
+.media-view-sort > .menu-item { padding-inline: var(--s3); }
 .media-view-size { display: flex; align-items: center; gap: var(--s3); color: var(--text-2); }
 .media-view-size > .rng { flex: 1 1 auto; min-width: 0; margin: 0; }
 .media-view-size > .icon { flex: none; }
@@ -382,13 +391,10 @@ b-viewsize { display: contents; }
 .media-row.sized .media-scroll > .media-list > li:has(.media-rank.two) { flex-basis: calc(var(--pair) * 1.3); }
 .media-row.sized .media-wrap > .media-list:has(.ranked) { grid-template-columns: repeat(auto-fill, minmax(min(var(--pair), 100%), 1fr)); }
 
-/* a phone (the bar's own width under 600 px, as in the draft): slimmer controls of 36 px with the hit area kept at 44 px by a pseudo element, and the rows of the bar close together */
+/* a phone (the bar's own width under 600 px, as in the draft): the rows of the bar close together */
 @container (max-width: 599px) {
   .media-bar-row { gap: 12px; }
   .media-bar-row > .capsule { margin: 0; }
-  .media-bar .capsule .capsule-item { min-height: 30px; height: 30px; position: relative; }
-  .media-bar .capsule .capsule-item::before { content: ""; position: absolute; inset: -7px 0; }
-  .media-bar-tools { align-items: center; }
   .media-bar .media-bar-sort > summary > .icon:last-child { width: 14px; height: 14px; }
 }
 /* a phone's hero: the pill is smaller */
@@ -397,13 +403,23 @@ b-viewsize { display: contents; }
   .hero-dot { height: 34px; }
   .hero-carousel:has(.hero-controls) .media-hero { padding-block-end: calc(var(--s2) + 34px + var(--s3)); }
 }
-/* the phone's top bar holds the search (MediaListBar.TopBarSearch): the buttons' row has the room for the words, as in the draft; only a bar under 340 px goes back to icons */
-@container (max-width: 339px) { .media-bar-roomy .media-bar-filter > span:not(.list-bar-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .media-bar-roomy .media-bar-view > summary { font-size: 0; gap: 0; } .media-bar-roomy .media-bar-view > summary > .icon { width: var(--text-l); height: var(--text-l); } }
-/* the dropdown in the phone's top bar (MediaSwitch): a small accent pill at the start of the bar (TopBar.css: the slot is the left part of the phone's bar) */
+/* the medium on a phone (MediaPlace): the top bar says the page's name and under it the medium with its icon, ONE key that opens the sheet with all of them; the slot is the left part of the phone's bar (TopBar.css). MediaSwitch is the older small dropdown */
 .media-switch { flex: none; min-width: 0; }
 .media-switch .menu-wrap > summary { min-height: var(--s6); padding-inline: var(--s3) var(--s2); border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
 .media-switch .menu-wrap > summary .icon { width: 1rem; height: 1rem; }
 .top-slot:has(> .media-switch) { overflow: visible; }     /* the slot cuts what is too wide; here it cut the open menu away */
+.media-place { display: grid; justify-items: start; align-content: center; gap: 2px; min-width: 0; max-width: 100%; min-height: var(--touch); padding: 2px var(--s2); border-radius: var(--r-m); color: var(--text); text-decoration: none; }
+.media-place:active { translate: 0 1px; }
+.media-place-page { font: 600 17px/1.15 var(--font-head); letter-spacing: -0.02em; white-space: nowrap; }
+.media-place-kind { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; color: var(--accent-ink); font: 600 var(--text-s)/1.2 var(--font); white-space: nowrap; }
+.media-place-kind .icon { flex: none; width: 15px; height: 15px; }
+.media-place-kind .icon:last-child { width: 13px; height: 13px; }
+/* its sheet: one set-in tray with a place for every medium, icon over name, the chosen one the raised key */
+.media-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s1); padding: var(--s1); border-radius: var(--r-l); background: var(--set-in-fill-deep); box-shadow: var(--set-in); }
+.media-kinds > a { display: grid; justify-items: center; align-content: center; gap: var(--s2); min-height: 84px; padding: var(--s2) var(--s1); border-radius: var(--r-m); color: var(--text-2); font: 600 var(--text-s)/1.2 var(--font); text-align: center; text-decoration: none; }
+.media-kinds > a .icon { width: 26px; height: 26px; }
+.media-kinds > a[aria-current] { --own: var(--key-fill); background: var(--own); box-shadow: var(--raised); color: var(--accent-ink); }
+.media-kinds > a:active { translate: 0 1px; }
 /* the back key of a details banner: a white 3D pill with the arrow and the word "Back" inside the banner at the top left; the words leave room for it */
 .media-hero-back { position: absolute; z-index: 2; top: var(--s2); inset-inline-start: var(--s2); }
 b-back { display: contents; }
@@ -458,7 +474,7 @@ a.media-tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .media-state-ic > .media-ring + .icon { width: 9px; height: 9px; }
 .media-state.partial .media-ring { inset: 2px; width: 14px; height: 14px; stroke-width: 6.5; }
 
-/* the same places on every card (MediaCard.Corners, a calendar of releases): the key of the cover (play, request) small and round in its lower corner at the start, (in the look a) the heart in the other one, both always there, by mouse and by touch; nothing covers the middle of the picture and nothing appears on hover */
+/* the same places on every card (MediaCard.Corners, a calendar of releases): the key of the cover (play, request) small and round in its lower corner at the start, the heart in the other one, both always there, by mouse and by touch; nothing covers the middle of the picture and nothing appears on hover */
 .media-card.corners .media-tools { inset: auto 0 0; flex-direction: column-reverse; }
 .media-card.corners .media-tools .menu-wrap { opacity: 1; }
 .media-card.corners .media-mark-words { display: none; }

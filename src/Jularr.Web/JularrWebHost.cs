@@ -88,6 +88,7 @@ public static class JularrWebHost
         AddPersonChanged(builder.Services, configuration);
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
+        builder.Services.AddScoped<Pages.FavoriteReads>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
     }
 
