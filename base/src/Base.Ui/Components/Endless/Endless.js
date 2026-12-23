@@ -43,6 +43,10 @@ class BEndless extends HTMLElement {
     if (spot) this.#go(spot, false); else this.#look();
   };
   #onWheel = (e) => this.#wheel(e);
+  #finger = false;                        // a finger is on the view or its strip
+  #moved = 0;                             // when it last scrolled
+  #onFinger = (e) => { this.#finger = e.touches.length > 0; this.#moved = performance.now(); };
+  #onMove = () => { this.#moved = performance.now(); this.#onScroll(); };
   #onScroll = () => { if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#look(); }); };
   #onEnd = () => { this.#moving = 0; this.#onScroll(); };
   #onBar = (e) => this.#bar(e);
@@ -62,9 +66,10 @@ class BEndless extends HTMLElement {
     this.#x = this.#axis;
     if (this.dataset.phoneAxis) PHONE.addEventListener('change', this.#onWide);
     if ('wheel' in this.dataset) this.#view.addEventListener('wheel', this.#onWheel, { passive: false });
-    this.#view.addEventListener('scroll', this.#onScroll, { passive: true });
+    this.#view.addEventListener('scroll', this.#onMove, { passive: true });
+    for (const name of ['touchstart', 'touchend', 'touchcancel']) for (const el of [this.#view, this.#strips]) el?.addEventListener(name, this.#onFinger, { passive: true });
     this.#view.addEventListener('scrollend', this.#onEnd);
-    this.#strips?.addEventListener('scroll', this.#onScroll, { passive: true });
+    this.#strips?.addEventListener('scroll', this.#onMove, { passive: true });
     this.#strips?.addEventListener('click', this.#onBar);
     addEventListener('resize', this.#onScroll);
     document.addEventListener('keydown', this.#onKey);
@@ -258,6 +263,10 @@ class BEndless extends HTMLElement {
   }
 
   #more(side) {
+    if (this.#away[side].length && side === 'before') {
+      this.#run.before ??= this.#rested().then(() => { if (this.isConnected) this.#bring('before'); return true; }).finally(() => { this.#run.before = null; this.#onScroll(); });
+      return this.#run.before;
+    }
     if (this.#away[side].length) { this.#bring(side); return Promise.resolve(true); }
     if (!this.dataset[side]) return Promise.resolve(false);
     this.#run[side] ??= this.#fetch(side).finally(() => { this.#run[side] = null; this.#onScroll(); });
@@ -275,6 +284,8 @@ class BEndless extends HTMLElement {
       if (!box || !this.isConnected) return false;
       const strips = [...box.children].filter((n) => n.matches('.endless-strip'));
       const items = [...box.children].filter((n) => n.matches('[data-key]'));
+      if (side === 'before') await this.#rested();
+      if (!this.isConnected) return false;
       this.#into(side, items, strips);
       if (box.dataset[side]) this.dataset[side] = box.dataset[side]; else delete this.dataset[side];
       return items.length > 0;
@@ -284,9 +295,14 @@ class BEndless extends HTMLElement {
     }
   }
 
+  // what comes in ahead moves the view by its room, and a view that a finger moves (or that still runs after it) does not take that: it would stand days away. So it waits for rest; the wheel's own way knows how to go on
+  async #rested() {
+    while (this.isConnected && this.#to === null && (this.#finger || performance.now() - this.#moved < 150)) await new Promise((r) => setTimeout(r, 50));
+  }
+
   // what is far from the screen leaves the page. A stretch that holds the focus or something open stays, and so do those before it on that side
   #tidy() {
-    if (!this.isConnected || this.#running || this.#run.before || this.#run.after) return;
+    if (!this.isConnected || this.#running || this.#finger || this.#run.before || this.#run.after) return;
     const keys = [...new Set(this.#elements().map((el) => el.dataset.key))], at = keys.indexOf(this.#key);
     if (at < 0) return;
     const far = { before: keys.slice(0, Math.max(0, at - KEEP)), after: keys.slice(at + KEEP + 1).reverse() };
