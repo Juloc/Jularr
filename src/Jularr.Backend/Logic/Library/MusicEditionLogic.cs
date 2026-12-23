@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Playback;
 
 namespace Jularr.Backend.Logic.Library
@@ -80,7 +82,16 @@ namespace Jularr.Backend.Logic.Library
                     file."DurationMs",
                     file."QualityKey",
                     file."BitRate",
-                    asset."WorkUnitId"
+                    asset."WorkUnitId",
+                    NOT asset."IsProtected" AND NOT EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            "ActivityEvents" AS event
+                        WHERE
+                            event."StoredFileId" = file."Id"
+                            AND event."ActivityEventTypeId" = 7
+                    ) AS "IsFree"
                 FROM
                     "MediaAssets" AS asset
                     JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id"
@@ -95,6 +106,98 @@ namespace Jularr.Backend.Logic.Library
                 """;
             sql.Parameters.Add(work);
             return ctx.ReadSql.ReadListAsync<MusicAlbumFileData>(sql, ct);
+        }
+
+        // Which song of the other edition each song is: by its recording, else by its title and a length within three seconds; the nearest place wins.
+        public static IReadOnlyDictionary<long, int> MapEdition(IReadOnlyList<MusicUnitData> units, IReadOnlyList<MusicSongData> tracks)
+        {
+            var mapped = new Dictionary<long, int>();
+            var taken = new HashSet<int>();
+            Map((unit, track) => unit.RecordingId is not null && unit.RecordingId == track.RecordingId);
+            Map((unit, track) => TitleMatcher.Key(unit.Title ?? "") is { Length: > 0 } key && key == TitleMatcher.Key(track.Title ?? "")
+                && (unit.DurationMs is null || track.DurationMs is null || Math.Abs(unit.DurationMs.Value - track.DurationMs.Value) <= 3000));
+            return mapped;
+
+            void Map(Func<MusicUnitData, MusicSongData, bool> isSame)
+            {
+                foreach (var track in tracks.Where(track => !taken.Contains(track.Number)))
+                {
+                    if (units.Where(unit => !mapped.ContainsKey(unit.Id) && isSame(unit, track)).OrderBy(unit => Math.Abs(unit.Number - track.Number)).FirstOrDefault() is { } unit)
+                    {
+                        mapped[unit.Id] = track.Number;
+                        taken.Add(track.Number);
+                    }
+                }
+            }
+        }
+
+        // Moves an album's songs to the places of another edition before its tracklist is saved: songs in both keep their unit, those only here are removed when
+        // nothing hangs on them and else numbered behind the edition. Returns the removed count and the kept songs.
+        public static async Task<(int Removed, IReadOnlyList<MusicUnitData> Kept)> MoveToEditionAsync(this LogicContext ctx, WorkIdData work, IReadOnlyList<MusicSongData> tracks,
+            CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    work."Id"
+                FROM
+                    "Works" AS work
+                WHERE
+                    work."Id" = @Id
+                FOR UPDATE;
+                """;
+            sql.Parameters.Add(work);
+            await ctx.ReadRequiredAsync<WorkIdData>(sql, ct);
+
+            var units = await ctx.ReadMusicUnitsAsync(work, ct);
+            var mapped = MapEdition(units, tracks);
+            var only = units.Where(unit => !mapped.ContainsKey(unit.Id)).ToArray();
+            var kept = only.Where(unit => unit.IsHeld).ToArray();
+            var removed = only.Where(unit => !unit.IsHeld).ToArray();
+            var lastDisc = tracks.Max(track => track.Disc ?? 1);
+            var places = units.Where(unit => mapped.ContainsKey(unit.Id))
+                .Select(unit => new { unit.Id, Number = mapped[unit.Id], Disc = tracks.First(track => track.Number == mapped[unit.Id]).Disc ?? 1 })
+                .Concat(kept.Select((unit, index) => new { unit.Id, Number = LeftOverNumber + 1 + index, Disc = lastDisc }));
+
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                DELETE FROM
+                    "WorkUnits" AS unit
+                WHERE
+                    unit."WorkId" = @Id
+                    AND unit."Id" IN (SELECT item."Id" FROM jsonb_to_recordset(@Units::jsonb) AS item ("Id" bigint));
+                """;
+            sql.Parameters.Add(new MusicUnitRowsData(work.Id, JsonSerializer.Serialize(removed.Select(unit => new { unit.Id }))));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+
+            // Numbers are unique per album: all move aside first.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "WorkUnits"
+                SET
+                    "Number" = "Number" + 100000
+                WHERE
+                    "WorkId" = @Id
+                    AND "WorkUnitTypeId" = 5;
+
+                UPDATE
+                    "WorkUnits" AS unit
+                SET
+                    "Number" = item."Number",
+                    "DiscNumber" = item."Disc"
+                FROM
+                    jsonb_to_recordset(@Units::jsonb) AS item ("Id" bigint, "Number" integer, "Disc" integer)
+                WHERE
+                    unit."WorkId" = @Id
+                    AND unit."Id" = item."Id";
+                """;
+            sql.Parameters.Add(new MusicUnitRowsData(work.Id, JsonSerializer.Serialize(places)));
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            return (removed.Length, kept);
         }
 
         // The stored edition of the album MusicBrainz names; none for an album not here yet or read before editions were kept.

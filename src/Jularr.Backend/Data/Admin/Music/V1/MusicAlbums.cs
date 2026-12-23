@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Music.V1
 {
@@ -30,6 +31,32 @@ namespace Jularr.Backend.Data.Admin.Music.V1
         public MusicAlbumFileV1 File { get; } = file;
         public long? BestWorkUnitId { get; } = bestWorkUnitId;
         public bool IsBetter { get; } = isBetter;
+    }
+
+    public sealed class ChangeMusicEditionDataV1 : BaseData
+    {
+        public ChangeMusicEditionDataV1(string releaseId)
+        {
+            ReleaseId = releaseId;
+        }
+
+        [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumReleaseId), true)]
+        public string ReleaseId { get; }
+    }
+
+    public sealed class MusicKeptSongV1(long workUnitId, string? title) : BaseResponse
+    {
+        public long WorkUnitId { get; } = workUnitId;
+        public string? Title { get; } = title;
+    }
+
+    // KeptSongs are those only the old edition has that stay because something hangs on them.
+    public sealed class MusicEditionChangeV1(MusicAlbumAdminV1 album, int removedSongCount, IReadOnlyList<MusicKeptSongV1> keptSongs, int boundFileCount) : BaseResponse
+    {
+        public MusicAlbumAdminV1 Album { get; } = album;
+        public int RemovedSongCount { get; } = removedSongCount;
+        public IReadOnlyList<MusicKeptSongV1> KeptSongs { get; } = keptSongs;
+        public int BoundFileCount { get; } = boundFileCount;
     }
 
     // A release of the album. FittingFiles counts the album's files that would sit on one of its songs.
