@@ -3,8 +3,12 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Jularr.Backend.Data;
+using Jularr.Backend.Data.Enums.Acquisition;
+using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Public.Authentication.V1;
 using Jularr.Backend.Data.User.Listening.V1;
+using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Acquisition;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Media;
 using Jularr.Integrations.Logic.MusicBrainz;
@@ -158,6 +162,17 @@ namespace Jularr.Backend.Tests
                 JOIN "FranchiseExternalIdentities" AS identity ON identity."FranchiseId" = franchise."Id"
                 """));
             Assert.IsTrue((await ReadAsync<PageResult<NewEpisodeV1>>(host, Episodes)).Items.Single().IsRequested);
+
+            // The wish knows it is this episode of the series.
+            var wantedId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"WantedItems\""))!;
+            await using (var sql = new SqlContext(host.Fixture.Database))
+            {
+                await sql.BeginAsync(SqlAccessMode.ReadOnly);
+                var target = await new LogicContext(sql).ReadWantedTargetAsync(wantedId, default);
+                Assert.AreEqual((true, "Die drei ???", (decimal?)242m), (target.IsAudioPlayEpisode, target.SeriesName, target.SeriesPosition));
+                var intent = AcquisitionSelectionLogic.ReadIntent(target, AcquisitionKind.Audiobook, null);
+                CollectionAssert.IsSubsetOf(new[] { "Die drei ??? 242", "Die drei Fragezeichen 242" }, intent.Aliases!.ToArray());
+            }
 
             // The release group is no catalog entry of the book: nothing refreshes it as one.
             var workId = (long)(await host.ScalarAsync("SELECT \"Id\" FROM \"Works\""))!;
