@@ -73,8 +73,8 @@ struct DetailsView: View {
         .background { PageBackdrop(url: title.backdropURL ?? title.posterURL) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(Texts.toggleFavorite(title.watchlisted == true),
-                       systemImage: title.watchlisted == true ? "heart.fill" : "heart") {
+                let marked = model.favorite(of: title) == true
+                Button(Texts.toggleFavorite(marked), systemImage: marked ? "heart.fill" : "heart") {
                     Task { await model.toggleWatchlist(title) }
                 }
             }

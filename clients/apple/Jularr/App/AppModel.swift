@@ -390,18 +390,32 @@ final class AppModel {
         }
     }
 
+    /// Whether the heart is filled; nil while nobody said. A change on its way comes first, then what was said last,
+    /// then this card, the loaded favorites and any other card of the title.
+    func favorite(of title: Title) -> Bool? {
+        if let marked = pendingMarks[title.id] ?? knownFavorites[title.id] ?? title.watchlisted { return marked }
+        let lists: [[Title]] = [watchlist.titles, library.titles, data.library, data.continueItems, search.results.all]
+        for list in lists + personLists.values.map(\.titles) {
+            if let marked = list.first(where: { $0.id == title.id })?.watchlisted { return marked }
+        }
+        return details[title.id]?.head?.title.watchlisted
+    }
+
     func toggleWatchlist(_ title: Title) async {
         let id = title.id
         // What the viewer sees is what they flip.
-        var known = title.watchlisted ?? self.title(id)?.watchlisted
-        if known == nil {
+        let was: Bool
+        if let shown = favorite(of: title) {
+            was = shown
+        } else {
+            // Nobody said yet, so the heart is an outline: a tap on it must never remove a favorite.
             do {
-                known = try await source.isWatchlisted(id)
+                if try await source.isWatchlisted(id) { return setWatchlisted(true, of: id) }
             } catch {
                 return refused(error)
             }
+            was = false
         }
-        let was = known ?? false
         var card = self.title(id) ?? title
         card.watchlisted = true
         pendingMarks[id] = !was
@@ -419,6 +433,8 @@ final class AppModel {
     }
 
     private func setWatchlisted(_ value: Bool, of id: String) {
+        knownFavorites[id] = value
+        heartChanges[id, default: 0] += 1
         update(id) { $0.watchlisted = value }
         details[id]?.head?.title.watchlisted = value
     }

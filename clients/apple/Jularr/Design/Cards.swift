@@ -20,6 +20,10 @@ struct TitleCard: View {
                 .accessibilityLabel(coverLabel(marks.tag))
                 .accessibilityIdentifier("cover-\(title.id)")
                 .contextMenu { TitleMenu(title: title, inContinueWatching: inContinueWatching) }
+                // Beside the cover's button and not inside it, so a tap never does both.
+                .overlay(alignment: .topTrailing) {
+                    if marks.heart { CoverHeart(title: title) }
+                }
             Button { model.tap(.text, on: title) } label: { caption }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(title.name), \(Texts.details)")
@@ -31,7 +35,7 @@ struct TitleCard: View {
 
     private func coverLabel(_ tag: CoverTag?) -> String {
         let action = title.state == .available ? Texts.play : Texts.details
-        let parts = [title.name, action, tag.map(Texts.spokenTag)]
+        let parts: [String?] = [title.name, action, tag.map(Texts.spokenTag)]
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -95,8 +99,8 @@ struct TitleMenu: View {
                 case .cancelLoad: Label(Texts.cancel, systemImage: "xmark")
                 case .details: Label(Texts.details, systemImage: "info.circle")
                 case .watchlist:
-                    Label(Texts.toggleFavorite(title.watchlisted == true),
-                          systemImage: title.watchlisted == true ? "heart.fill" : "heart")
+                    let marked = model.favorite(of: title) == true
+                    Label(Texts.toggleFavorite(marked), systemImage: marked ? "heart.fill" : "heart")
                 case .removeFromContinue: Label(Texts.removeFromContinue, systemImage: "minus.circle")
                 }
             }

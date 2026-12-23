@@ -104,6 +104,7 @@ struct StartView: View {
 
     private func hero(_ title: Title) -> some View {
         let page = model.details[title.id]
+        let marked = model.favorite(of: title) == true
         return HeroPicture(url: title.backdropURL ?? title.posterURL, height: heroHeight) {
             VStack(alignment: .leading, spacing: 10) {
                 Button { model.tap(.text, on: title) } label: {
@@ -130,11 +131,11 @@ struct StartView: View {
                     .buttonStyle(.glassProminent)
                     .tint(Theme.neutral)
                     Button { Task { await model.toggleWatchlist(title) } } label: {
-                        Label(Texts.favorite, systemImage: title.watchlisted == true ? "heart.fill" : "heart")
+                        Label(Texts.favorite, systemImage: marked ? "heart.fill" : "heart")
                             .frame(maxWidth: wide ? nil : .infinity)
                     }
                     .buttonStyle(.glass)
-                    .accessibilityLabel(Texts.toggleFavorite(title.watchlisted == true))
+                    .accessibilityLabel(Texts.toggleFavorite(marked))
                 }
                 .controlSize(.large)
             }
