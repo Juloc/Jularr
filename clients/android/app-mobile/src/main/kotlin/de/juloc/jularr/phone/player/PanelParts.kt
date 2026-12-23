@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PhoneIcons
+import de.juloc.jularr.phone.ui.PhoneSwitch
 
 @Composable
 internal fun PanelTitle(text: String) {
@@ -55,6 +56,20 @@ internal fun PanelRow(
         Text(text, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = Phone.colors.muted, fontSize = 13.sp)
         if (checked) Icon(PhoneIcons.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A row with an on/off switch. */
+@Composable
+internal fun PanelSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).clickable { onChange(!checked) }
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        PhoneSwitch(checked, onChange)
     }
 }
 

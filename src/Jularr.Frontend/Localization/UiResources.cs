@@ -5597,11 +5597,7 @@ namespace Jularr.Frontend.Localization
             new("mobile.player_two_no_fit", "These two places do not fit together."),
             new("mobile.player_remember", "Remember for this file"),
             new("mobile.player_reset", "Reset"),
-            new("mobile.player_speed_quality", "Speed and quality"),
-            new("mobile.player_quality_original", "Original"),
             new("mobile.player_quality_original_note", "like the file"),
-            new("mobile.player_quality_high", "High"),
-            new("mobile.player_quality_saver", "Saver"),
             new("mobile.player_quality_saver_note", "little data"),
             new("mobile.player_unlock", "Hold to unlock"),
             new("mobile.player_error_title", "This video cannot be played"),
@@ -5757,6 +5753,7 @@ namespace Jularr.Frontend.Localization
             new("mobile.year", "Year"),
             new("mobile.player_jump_back", "Jump back"),
             new("mobile.player_jump_forward", "Jump forward"),
+            new("mobile.player_quality", "Quality"),
         ];
     }
 }

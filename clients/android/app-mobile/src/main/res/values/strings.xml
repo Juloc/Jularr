@@ -169,11 +169,7 @@
     <string name="mobile_player_two_no_fit">These two places do not fit together.</string>
     <string name="mobile_player_remember">Remember for this file</string>
     <string name="mobile_player_reset">Reset</string>
-    <string name="mobile_player_speed_quality">Speed and quality</string>
-    <string name="mobile_player_quality_original">Original</string>
     <string name="mobile_player_quality_original_note">like the file</string>
-    <string name="mobile_player_quality_high">High</string>
-    <string name="mobile_player_quality_saver">Saver</string>
     <string name="mobile_player_quality_saver_note">little data</string>
     <string name="mobile_player_unlock">Hold to unlock</string>
     <string name="mobile_player_error_title">This video cannot be played</string>
@@ -353,4 +349,5 @@
     <string name="mobile_remote_previous">Previous episode</string>
     <string name="mobile_player_jump_back">Jump back</string>
     <string name="mobile_player_jump_forward">Jump forward</string>
+    <string name="mobile_player_quality">Quality</string>
 </resources>

@@ -142,11 +142,7 @@
     <string name="mobile_player_two_no_fit">Die beiden Stellen passen nicht zusammen.</string>
     <string name="mobile_player_remember">Für diese Datei merken</string>
     <string name="mobile_player_reset">Zurücksetzen</string>
-    <string name="mobile_player_speed_quality">Tempo und Qualität</string>
-    <string name="mobile_player_quality_original">Original</string>
     <string name="mobile_player_quality_original_note">wie die Datei</string>
-    <string name="mobile_player_quality_high">Hoch</string>
-    <string name="mobile_player_quality_saver">Sparsam</string>
     <string name="mobile_player_quality_saver_note">wenig Daten</string>
     <string name="mobile_player_unlock">Zum Entsperren halten</string>
     <string name="mobile_player_error_title">Das Video lässt sich nicht abspielen</string>
@@ -236,7 +232,7 @@
     <string name="mobile_quality_automatic">Automatisch</string>
     <string name="mobile_quality_high">Hoch</string>
     <string name="mobile_quality_original">Original</string>
-    <string name="mobile_quality_saver">Sparsam</string>
+    <string name="mobile_quality_saver">Datensparend</string>
     <string name="mobile_search_clear">Löschen</string>
     <string name="mobile_search_failed">Die Suche ist gerade nicht erreichbar</string>
     <string name="mobile_search_hint">Filme, Serien, Anime</string>
@@ -326,4 +322,5 @@
     <string name="mobile_remote_previous">Vorherige Folge</string>
     <string name="mobile_player_jump_back">Zurück springen</string>
     <string name="mobile_player_jump_forward">Vorwärts springen</string>
+    <string name="mobile_player_quality">Qualität</string>
 </resources>

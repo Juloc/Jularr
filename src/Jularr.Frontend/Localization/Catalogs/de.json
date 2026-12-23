@@ -20651,25 +20651,9 @@
    "Reset",
    "Zurücksetzen"
   ],
-  "mobile.player_speed_quality": [
-   "Speed and quality",
-   "Tempo und Qualität"
-  ],
-  "mobile.player_quality_original": [
-   "Original",
-   "Original"
-  ],
   "mobile.player_quality_original_note": [
    "like the file",
    "wie die Datei"
-  ],
-  "mobile.player_quality_high": [
-   "High",
-   "Hoch"
-  ],
-  "mobile.player_quality_saver": [
-   "Saver",
-   "Sparsam"
   ],
   "mobile.player_quality_saver_note": [
    "little data",
@@ -21037,7 +21021,7 @@
   ],
   "mobile.quality_saver": [
    "Data saver",
-   "Sparsam"
+   "Datensparend"
   ],
   "mobile.search_clear": [
    "Clear",
@@ -21290,6 +21274,10 @@
   "mobile.player_jump_forward": [
    "Jump forward",
    "Vorwärts springen"
+  ],
+  "mobile.player_quality": [
+   "Quality",
+   "Qualität"
   ],
   "tv.playback_not_allowed": [
    "Playback is not enabled for this account.",
