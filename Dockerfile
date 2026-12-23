@@ -15,6 +15,16 @@ COPY src/Jularr.Integrations/Jularr.Integrations.csproj src/Jularr.Integrations/
 COPY src/Jularr.Backend/Jularr.Backend.csproj src/Jularr.Backend/
 COPY src/Jularr.Workers/Jularr.Workers.csproj src/Jularr.Workers/
 COPY src/Jularr.Frontend/Jularr.Frontend.csproj src/Jularr.Frontend/
+COPY src/Jularr.Web/Jularr.Web.csproj src/Jularr.Web/
+# The copy of the base that the pages of src/Jularr.Web run on, and the files its projects take their settings from.
+COPY Directory.Build.props Directory.Packages.props ./
+COPY base/build/ base/build/
+COPY base/src/Base.Accounts/Base.Accounts.csproj base/src/Base.Accounts/
+COPY base/src/Base.Core/Base.Core.csproj base/src/Base.Core/
+COPY base/src/Base.Data/Base.Data.csproj base/src/Base.Data/
+COPY base/src/Base.Service/Base.Service.csproj base/src/Base.Service/
+COPY base/src/Base.Ui/Base.Ui.csproj base/src/Base.Ui/
+COPY base/src/Base.Web/Base.Web.csproj base/src/Base.Web/
 # Native libraries only for the image's own platform, not for every system ONNX Runtime and SkiaSharp support.
 RUN --mount=type=cache,target=/root/.nuget/packages \
     dotnet restore src/Jularr.Frontend/Jularr.Frontend.csproj \

@@ -89,7 +89,8 @@ jobs:
           set -euo pipefail
           files="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
           # The new base host (job web-host), with the label too: the full regression does not hold its tests.
-          if grep -Eq '^(base/|src/Jularr[.]Web/|tests/Jularr[.]Web[.]Tests/|src/Jularr[.]Backend/Service/Core/WorkerJobs[.]cs$|database/migrations/|Directory[.](Build|Packages)[.]props$|Jularr[.]sln$|[.]github/workflows/backend-pr[.]yml$)' <<< "$files"; then
+          # The last two are the program that serves both sides, and its sign-in.
+          if grep -Eq '^(base/|src/Jularr[.]Web/|tests/Jularr[.]Web[.]Tests/|src/Jularr[.]Frontend/(Program[.]cs$|OneProgram/|Framework/HostRoutePolicy[.]cs$)|src/Jularr[.]Backend/.*(Session|SignIn|Account)|src/Jularr[.]Backend/Service/Core/WorkerJobs[.]cs$|database/migrations/|Directory[.](Build|Packages)[.]props$|Jularr[.]sln$|[.]github/workflows/backend-pr[.]yml$)' <<< "$files"; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
@@ -309,7 +310,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:18
@@ -337,6 +338,17 @@ jobs:
           key: nuget-web-host-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props') }}
           restore-keys: |
             nuget-web-host-${{ runner.os }}-
+      # The tests of the program that serves both sides render old pages, which need the built frontend assets.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: src/Jularr.Frontend/package-lock.json
+      - name: Build the frontend assets
+        working-directory: src/Jularr.Frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
       - name: Build the base host and its tests
         run: dotnet build tests/Jularr.Web.Tests --configuration Release
       - name: Run the tests of the base host

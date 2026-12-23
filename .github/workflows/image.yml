@@ -113,3 +113,22 @@ jobs:
           docker compose logs jularr | tail -20
           test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = "0"
           test "$took" -lt 20
+      - name: Start once more with the new pages on, over the database of the first start
+        env:
+          JULARR_VERSION: ci
+          JULARR_DB_PASSWORD: ci-only-database-password
+          JULARR_NEW_PAGES: all
+        run: |
+          docker compose up --detach jularr
+          container=$(docker compose ps -q jularr)
+          for _ in $(seq 1 60); do
+            health=$(docker inspect --format '{{.State.Health.Status}}' "$container")
+            if [ "$health" = "healthy" ]; then break; fi
+            sleep 2
+          done
+          docker compose logs jularr | tail -50
+          test "$health" = "healthy"
+          # no owner yet: the old pages lead to base's first setup, and the backup before base's migrations is in place
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8097/setup)" = "200"
+          curl --silent --show-error --output /dev/null --write-out '%{redirect_url}' http://127.0.0.1:8097/Setup | grep -q '/setup$'
+          docker compose exec -T jularr sh -c 'ls /data/backups | grep -q jularr-'
