@@ -794,6 +794,49 @@ namespace Jularr.Backend.Service.User.Playback.V1
         }
     }
 
+    // The init segment of copied video; the playlist names it.
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/init.mp4")]
+    public sealed class ReadPlaybackInitV1 : UserService<PlaybackSessionParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackInitV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSessionParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSessionParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetInitAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
+    [ServiceEndpoint("GET", "/api/v1/playback/sessions/{playbackSessionId:guid}/segments/{index:int}.m4s")]
+    public sealed class ReadPlaybackFragmentV1 : UserService<PlaybackSegmentParametersV1>
+    {
+        private readonly PlaybackTranscodes _transcodes;
+
+        internal ReadPlaybackFragmentV1(PlaybackTranscodes transcodes)
+        {
+            _transcodes = transcodes;
+        }
+
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<PlaybackStreamV1>()];
+        protected override ModuleRequirement GetInstanceModules(PlaybackSegmentParametersV1 parameters) => ModuleRequirement.All("Library", "Playback");
+        protected override ServicePermission GetPermission(PlaybackSegmentParametersV1 parameters, Type resultType) => new("profile.playback");
+
+        protected override async Task<IServiceOutput> OnRead()
+        {
+            var path = await _transcodes.GetFragmentAsync(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Parameters.Index, CancellationToken);
+            return new PlaybackStreamV1(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous), "video/mp4");
+        }
+    }
+
     [ServiceEndpoint("PUT", "/api/v1/playback/sessions/{playbackSessionId:guid}")]
     public sealed class UpdatePlaybackV1 : UserService<PlaybackSessionParametersV1, UpdatePlaybackDataV1>
     {

@@ -136,15 +136,26 @@ namespace Jularr.Backend.Service.User.Playback.V1
             return job.Evicted ? throw new ServiceGoneException("playback_evicted") : job.Source;
         }
 
-        public async Task<string> GetSegmentAsync(Guid sessionId, long profileId, int index, CancellationToken ct)
+        // An MPEG-TS segment of a conversion on the even grid.
+        public Task<string> GetSegmentAsync(Guid sessionId, long profileId, int index, CancellationToken ct) => WaitForAsync(sessionId, profileId, index, false, ct);
+
+        // A segment and the init segment of copied video in fragmented MP4.
+        public Task<string> GetFragmentAsync(Guid sessionId, long profileId, int index, CancellationToken ct) => WaitForAsync(sessionId, profileId, index, true, ct);
+
+        public Task<string> GetInitAsync(Guid sessionId, long profileId, CancellationToken ct) => WaitForAsync(sessionId, profileId, null, true, ct);
+
+        // A published file of the session, the init segment without an index; each kind of session serves only its own.
+        private async Task<string> WaitForAsync(Guid sessionId, long profileId, int? index, bool isFragmented, CancellationToken ct)
         {
-            if (!_jobs.TryGetValue(sessionId, out var job) || job.Source.ProfileId != profileId || index < 0 || index >= job.Source.SegmentCount)
+            if (!_jobs.TryGetValue(sessionId, out var job) || job.Source.ProfileId != profileId || isFragmented != (job.Source.Segments is not null)
+                || index is { } number && (number < 0 || number >= job.Source.SegmentCount))
             {
                 throw new KeyNotFoundException("The playback segment is unavailable.");
             }
 
-            // Seeks outside the running window restart the job.
-            var path = job.SegmentPath(index);
+            // Seeks outside the running window restart the job. The init segment asked for before anything ran starts it where the player resumes.
+            var path = index is { } segment ? job.SegmentPath(segment) : PlaybackFragments.InitPath(job.Directory);
+            var wanted = index ?? job.Source.Segments!.IndexAt(TimeSpan.FromMilliseconds(job.Source.ResumeMs));
             if (job.Source.Segments is not null) await JoinAsync(job);
             lock (job)
             {
@@ -154,11 +165,12 @@ namespace Jularr.Backend.Service.User.Playback.V1
                 }
                 if (job.CacheUnavailable) throw new ServiceUnavailableException("playback_cache_unavailable");
 
-                job.LastRequested = index;
+                if (index is { } asked) job.LastRequested = asked;
                 job.LastAccess = Stopwatch.GetTimestamp();
-                if (!File.Exists(path) && !job.Covers(index))
+                if (!File.Exists(path) && (index is null ? !job.IsRunning : !job.Covers(wanted)))
                 {
-                    Restart(job, index);
+                    job.LastRequested = wanted;
+                    Restart(job, wanted);
                 }
             }
 
@@ -182,7 +194,7 @@ namespace Jularr.Backend.Service.User.Playback.V1
                         if (process.ExitCode != 0 && !job.SoftwareFallback && !job.Source.CopyVideo && !ReferenceEquals(EncodingOf(job), TranscodePipelines.Software))
                         {
                             job.SoftwareFallback = true;
-                            Restart(job, index);
+                            Restart(job, wanted);
                         }
                         else
                         {

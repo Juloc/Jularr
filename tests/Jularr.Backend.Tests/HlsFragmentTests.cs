@@ -467,7 +467,7 @@ namespace Jularr.Backend.Tests
         private static TimeSpan[] Times(params int[] milliseconds) => milliseconds.Select(value => TimeSpan.FromMilliseconds(value)).ToArray();
 
         // A tiny Matroska file: seek head, info, tracks, one cluster, cues (or the cues in front of the cluster, without a seek head).
-        private static byte[] Mkv(byte[] cues, bool cuesFirst = false, bool openSegment = false, ulong? scale = null)
+        internal static byte[] Mkv(byte[] cues, bool cuesFirst = false, bool openSegment = false, ulong? scale = null)
         {
             var info = Element(0x1549A966, scale is { } value ? Number(0x2AD7B1, value) : []);
             var tracks = Element(0x1654AE6B, Track(1, 2), Track(2, 1), Track(3, 1));
@@ -506,7 +506,7 @@ namespace Jularr.Backend.Tests
             return Element(0x4DBB, Number(0x53AB, id), Element(0x53AC, fixedPosition));
         }
 
-        private static byte[] Cues(params (ulong Time, ulong Track)[] points) =>
+        internal static byte[] Cues(params (ulong Time, ulong Track)[] points) =>
             Element(0x1C53BB6B, points.Select(point => CuePoint(point.Time, point.Track)).ToArray());
 
         private static byte[] CuePoint(ulong time, ulong track) => Element(0xBB, Number(0xB3, time), Element(0xB7, Number(0xF7, track)));
