@@ -55,7 +55,15 @@ B1, so far: a file is bound to a song by its recording id, else by disc, number 
 
 B2: a length within three seconds only decides between songs of the same name; the edition and the artists are not stored yet (A1, B3).
 
-B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist is not built (open).
+B3: the job `musicArtists` reads kind, discography and picture (Wikimedia through MusicBrainz's Wikidata link, hosts `upload.wikimedia.org` and `thumb.wikimedia.org`, on MusicBrainz's route) of the library's artists, again after 30 days. API: `GET /api/v1/music/artists`, `/artists/{personId}`, `/artists/{personId}/picture?w=`. Following an artist: see A2.
+
+A2, as built (under `/api/v1/music`, per profile; no page yet):
+
+- `GET /artists/{personId}/follow`: `personId`, `isFollowing`, `loadsAtOnce`, `includesAlbums`, `includesEps`, `includesSingles`, `includesLive`, `includesCompilations`, `followedAt`. `PUT` takes the six switches (albums on, the rest off), `DELETE` ends following and drops its proposals. `GET /following?page=&pageSize=`: the followed artists by name.
+- The job `musicArtists` reads a followed artist after a day instead of 30 and then proposes: a release that is out, whose date is not before the day of following, of a kind that counts (live and compilation need their switch besides the kind; soundtracks, remixes and the rest never). A date of only a month or year must start after following and be over. Once per profile and release.
+- `GET /new-releases?page=&pageSize=`: newest first, without what the library has or hides and what the profile requested (rejected and withdrawn requests do not count): `id`, `personId`, `artistName`, `releaseGroupId`, `title`, `albumKindId`, `secondaryKindIds`, `firstReleaseDate`, `workId`, `coverUrl`, `proposedAt`. `DELETE /new-releases/{id}` puts one away. It is opened and requested as a missing album of the artist.
+- The bell: one notice in base's notifications per profile for what is new in a run, to the account that switched following on; an account without a base person gets none. The old host's own notification list does not show it (a new kind there needs page texts).
+- "Loads at once" requests what is proposed from then on, as that account: exclusions, blocked media, limit and approval apply. It is tried once; what is refused stays a proposal.
 
 A1, the API (no page yet), under `/api/v1/admin/music/albums/{workId}`, `media.manual.update`:
 
