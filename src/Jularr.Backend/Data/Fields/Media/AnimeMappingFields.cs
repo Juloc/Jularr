@@ -20,6 +20,10 @@ namespace Jularr.Backend.Data.Fields.Media
         public static readonly LongField Rows = new() { Minimum = 0 };
         public static readonly StringField AniListIds = new() { AllowBlank = false };
         public static readonly StringField ReleaseTimes = new() { AllowBlank = false };
+        public static readonly LongField WorkId = new() { Minimum = 1 };
+        public static readonly StringField ProviderId = new(NpgsqlDbType.Varchar) { MaximumLength = 64, Required = false };
+        public static readonly DateTimeField From = new();
+        public static readonly DateTimeField To = new();
         public static readonly StringField Works = new() { AllowBlank = false };
         public static readonly StringField MappingETag = new(NpgsqlDbType.Varchar) { MaximumLength = 200, Required = false };
     }

@@ -97,6 +97,77 @@ namespace Jularr.Backend.Data.Logic.Media
         public DateTime? GeneratedAt { get; }
     }
 
+    // The days a source is asked about.
+    internal sealed class AirTimeWindowData : BaseData
+    {
+        public AirTimeWindowData(DateTime from, DateTime to)
+        {
+            From = from;
+            To = to;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.From))]
+        public DateTime From { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.To))]
+        public DateTime To { get; }
+    }
+
+    // A series to ask TVmaze about, by the ids its Work has.
+    internal sealed class AirTimeTargetData : BaseData
+    {
+        public AirTimeTargetData(long workId, string? tvdbId, string? imdbId, string? tvMazeId)
+        {
+            WorkId = workId;
+            TvdbId = tvdbId;
+            ImdbId = imdbId;
+            TvMazeId = tvMazeId;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.WorkId))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ProviderId))]
+        public string? TvdbId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ProviderId))]
+        public string? ImdbId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ProviderId))]
+        public string? TvMazeId { get; }
+    }
+
+    internal sealed class TvMazeIdData : BaseData
+    {
+        public TvMazeIdData(long workId, string? tvMazeId)
+        {
+            WorkId = workId;
+            TvMazeId = tvMazeId;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.WorkId))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ProviderId))]
+        public string? TvMazeId { get; }
+    }
+
+    // TVmaze's moments of one Work: JSON rows of Season, Episode, AirDate and AirsAt.
+    internal sealed class TvMazeTimeData : BaseData
+    {
+        public TvMazeTimeData(long workId, string releaseTimes)
+        {
+            WorkId = workId;
+            ReleaseTimes = releaseTimes;
+        }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.WorkId))]
+        public long WorkId { get; }
+
+        [DataField(typeof(AnimeMappingFields), nameof(AnimeMappingFields.ReleaseTimes))]
+        public string ReleaseTimes { get; }
+    }
+
     // AniList's schedule: JSON rows of AniListId, Episode and AirsAt.
     internal sealed class ReleaseTimeData : BaseData
     {

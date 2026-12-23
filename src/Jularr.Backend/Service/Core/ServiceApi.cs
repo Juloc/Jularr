@@ -28,6 +28,7 @@ using Jularr.Integrations.Logic.Djvu;
 using Jularr.Integrations.Logic.Igdb;
 using Jularr.Integrations.Logic.Libretro;
 using Jularr.Integrations.Logic.MusicBrainz;
+using Jularr.Integrations.Logic.TvMaze;
 using Jularr.Integrations.Logic.Wikimedia;
 using Jularr.Integrations.Logic.Common;
 using Jularr.Integrations.Logic.Gutenberg;
@@ -443,6 +444,7 @@ namespace Jularr.Backend.Service.Core
             services.TryAddSingleton(new RequestPace<AniListClient>(AniListClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<MusicBrainzClient>(MusicBrainzClient.DefaultSpacing));
             services.TryAddSingleton(new RequestPace<IgdbClient>(IgdbClient.DefaultSpacing));
+            services.TryAddSingleton(new RequestPace<TvMazeClient>(TvMazeClient.DefaultSpacing));
             services.TryAddSingleton(new NarouPace(NarouClient.RequestInterval));
             services.TryAddSingleton<HealthChecks>();
             services.TryAddSingleton<ResourceHistory>();
@@ -492,6 +494,8 @@ namespace Jularr.Backend.Service.Core
             services.TryAddTransient<AudiobookIdentification>();
             services.TryAddTransient<AniListMetadata>();
             services.TryAddTransient<NarouMetadata>();
+            services.TryAddEnumerable(ServiceDescriptor.Transient<Jularr.Backend.Service.System.Media.V1.IAirTimeSource, Jularr.Backend.Service.System.Media.V1.AniListAirTimes>());
+            services.TryAddEnumerable(ServiceDescriptor.Transient<Jularr.Backend.Service.System.Media.V1.IAirTimeSource, Jularr.Backend.Service.System.Media.V1.TvMazeAirTimes>());
             services.TryAddTransient<AniListMatcher>();
             services.TryAddTransient<AniListAccounts>();
             services.TryAddTransient<MusicMetadata>();
@@ -603,6 +607,9 @@ namespace Jularr.Backend.Service.Core
             AddClient<MediaServerClient>(services, ExternalCallLimits.Download(30, ListTotal), 32);
             AddClient<NewznabClient>(services, ExternalCallLimits.Download(30, ListTotal), 16);
             AddClient<TmdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tmdb, provider: "tmdb");
+            // TVmaze asks for one connection only; its lookup redirects are read, not followed.
+            AddClient<TvMazeClient>(services, ExternalCallLimits.Answer(10), 8, agent: true, baseAddress: providers.TvMaze, provider: "tvmaze",
+                handler: () => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, MaxConnectionsPerServer = 1 });
             AddClient<TvdbClient>(services, ExternalCallLimits.Answer(15), 4, baseAddress: providers.Tvdb, provider: "tvdb");
             AddClient<SabnzbdClient>(services, ExternalCallLimits.Answer(15), 16);
             AddClient<QbittorrentClient>(services, ExternalCallLimits.Answer(15), 16);

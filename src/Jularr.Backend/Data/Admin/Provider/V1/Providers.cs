@@ -28,9 +28,11 @@ namespace Jularr.Backend.Data.Admin.Provider.V1
 
     public sealed class ProviderDetailsV1 : BaseResponse
     {
-        public ProviderDetailsV1(long id, string key, bool isEnabled, bool hasSecret, bool useVpn = false)
+        public ProviderDetailsV1(long id, string key, bool isEnabled, bool hasSecret, bool useVpn = false, DateTime? syncedAt = null, DateTime? syncFailedAt = null)
         {
             UseVpn = useVpn;
+            SyncedAt = syncedAt;
+            SyncFailedAt = syncFailedAt;
             HasSecret = hasSecret;
             Id = id;
             Key = key;
@@ -48,6 +50,13 @@ namespace Jularr.Backend.Data.Admin.Provider.V1
 
         [DataField(typeof(ProviderCredentialFields), nameof(ProviderCredentialFields.HasSecret))]
         public bool HasSecret { get; }
+
+        // When the provider's scheduled read last succeeded, and when it failed since then.
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.SyncedAt))]
+        public DateTime? SyncedAt { get; }
+
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.SyncedAt))]
+        public DateTime? SyncFailedAt { get; }
 
         // Reached through a VPN tunnel (never for the media servers).
         [DataField(typeof(ProviderFields), nameof(ProviderFields.UseVpn))]

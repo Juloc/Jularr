@@ -30,7 +30,9 @@ namespace Jularr.Backend.Service.Admin.Provider.V1
                     provider."Key",
                     provider."IsEnabled",
                     provider."UseVpn",
-                    provider."ProtectedSecret" IS NOT NULL AS "HasSecret"
+                    provider."ProtectedSecret" IS NOT NULL AS "HasSecret",
+                    provider."SyncedAt",
+                    provider."SyncFailedAt"
                 FROM
                     "Providers" AS provider
                 ORDER BY

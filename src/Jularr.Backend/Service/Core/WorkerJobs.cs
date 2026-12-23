@@ -104,7 +104,7 @@ namespace Jularr.Backend.Service.Core
             new("animeMappings", WorkerGroupType.Media, TimeSpan.FromHours(24), TimeSpan.FromSeconds(34), canPauseWhileUsed: true, pausesWhileUsedByDefault: true),
             // Once a day MyDubList's list of anime with a German dub; skipped while the AniList module is off.
             new("animeDubs", WorkerGroupType.Media, TimeSpan.FromHours(24), TimeSpan.FromSeconds(36), canPauseWhileUsed: true, pausesWhileUsedByDefault: true),
-            // Every six hours the exact broadcast times of the library's anime from AniList's schedule, for the calendar; skipped while the AniList module is off.
+            // Every six hours the exact broadcast times of episodes for the calendar, from AniList (anime, while its module is on) and TVmaze (series somebody waits for, while its provider is on).
             new("releaseTimes", WorkerGroupType.Media, TimeSpan.FromHours(6), TimeSpan.FromSeconds(38), canPauseWhileUsed: true),
             // Every profile's own AniList list and progress; waits while Jularr is used, as the other syncs do.
             new("aniListSync", WorkerGroupType.Media, TimeSpan.FromMinutes(5), TimeSpan.FromSeconds(45), canPauseWhileUsed: true),

@@ -124,36 +124,42 @@ namespace Jularr.Backend.Service.System.Media.V1
         }
     }
 
-    // Every six hours AniList's schedule of the last week and the next five gives the episodes of the library's anime their exact moment of release, while the AniList module is on.
-    // The AniBridge mappings say which episode at TheTVDB is meant. A limit or an unreachable AniList changes nothing.
+    // Every six hours each source of air times gives the episodes of the last week and the next five their exact moment of broadcast, the better source first (AirTimeSource).
+    // A source that is off asks nothing; one that limits or cannot be reached changes nothing, the others still run, and the job then ends with its failure.
     public sealed class SyncReleaseTimesV1 : SystemService<MediaMatchParametersV1, NoData>
     {
-        private readonly AniListMetadata _aniList;
+        private readonly IAirTimeSource[] _sources;
         private readonly TimeProvider _time;
 
-        internal SyncReleaseTimesV1(AniListMetadata aniList, TimeProvider time)
+        internal SyncReleaseTimesV1(IEnumerable<IAirTimeSource> sources, TimeProvider time)
         {
-            _aniList = aniList;
+            _sources = [.. sources.OrderBy(source => source.Source)];
             _time = time;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Execute;
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<UpdateResult>()];
-        protected override ModuleRequirement GetInstanceModules(MediaMatchParametersV1 parameters) => ModuleRequirement.All("Library", "AniList");
+        protected override ModuleRequirement GetInstanceModules(MediaMatchParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MediaMatchParametersV1 parameters, Type resultType) => new("system.media");
 
         protected override async Task<IServiceOutput> OnExecute()
         {
             var now = _time.GetUtcNow();
-            var airings = await _aniList.ReadAiringsAsync(now.AddDays(-7), now.AddDays(35), CancellationToken);
-            if (airings.Count == 0)
+            var changed = 0;
+            ServiceUnavailableException? failure = null;
+            foreach (var source in _sources)
             {
-                return new UpdateResult(false);
+                try
+                {
+                    changed += await source.RefreshAsync(Context, now, CancellationToken);
+                }
+                catch (ServiceUnavailableException exception)
+                {
+                    failure ??= exception;
+                }
             }
 
-            var rows = JsonSerializer.Serialize(airings.Select(airing => new { AniListId = airing.MediaId, airing.Episode, AirsAt = airing.AirsAt.UtcDateTime }));
-            var changed = await Context.ExecuteBatchAsync((ctx, ct) => ctx.SaveReleaseTimesAsync(new ReleaseTimeData(rows), ct), CancellationToken);
-            return new UpdateResult(changed > 0);
+            return failure is null ? new UpdateResult(changed > 0) : throw failure;
         }
     }
 

@@ -14,6 +14,21 @@ namespace Jularr.Backend.Data.Logic.Provider
         public string ProviderKey { get; }
     }
 
+    public sealed class ProviderRunData : BaseData
+    {
+        public ProviderRunData(string providerKey, bool succeeded)
+        {
+            ProviderKey = providerKey;
+            Succeeded = succeeded;
+        }
+
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.Key))]
+        public string ProviderKey { get; }
+
+        [DataField(typeof(ProviderFields), nameof(ProviderFields.Succeeded))]
+        public bool Succeeded { get; }
+    }
+
     public sealed class ProviderData : BaseData
     {
         public ProviderData(long id)

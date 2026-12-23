@@ -107,6 +107,42 @@ namespace Jularr.Backend.Logic.Provider
             }
         }
 
+        // Whether a provider is switched on; one that has no row is off.
+        public static async Task<bool> IsProviderEnabledAsync(this LogicContext ctx, ProviderParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    provider."Id"
+                FROM
+                    "Providers" AS provider
+                WHERE
+                    provider."Key" = @ProviderKey
+                    AND provider."IsEnabled";
+                """;
+            sql.Parameters.Add(parameters);
+            return (await ctx.ReadSql.ReadListAsync<ProviderData>(sql, ct)).Count > 0;
+        }
+
+        // How a provider's scheduled read ended: when it last succeeded, and since the last success when it failed.
+        public static Task<int> SaveProviderRunAsync(this LogicContext ctx, ProviderRunData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "Providers"
+                SET
+                    "SyncedAt" = CASE WHEN @Succeeded THEN now() ELSE "SyncedAt" END,
+                    "SyncFailedAt" = CASE WHEN @Succeeded THEN NULL ELSE now() END
+                WHERE
+                    "Key" = @ProviderKey;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
+        }
+
         public static Task<ProviderCredentialData?> ReadProviderCredentialAsync(this LogicContext ctx, ProviderParameters parameters, CancellationToken ct)
         {
             var sql = new SqlStatement();
