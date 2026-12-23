@@ -45,9 +45,9 @@ namespace Jularr.Backend.Data.Admin.Music.V1
         public string ReleaseId { get; }
     }
 
-    public sealed class MusicSongParametersV1 : BaseParameters
+    public sealed class MusicAlbumSongParametersV1 : BaseParameters
     {
-        public MusicSongParametersV1(long workId, long workUnitId)
+        public MusicAlbumSongParametersV1(long workId, long workUnitId)
         {
             WorkId = workId;
             WorkUnitId = workUnitId;
