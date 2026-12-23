@@ -244,6 +244,8 @@ final class PictureTests: XCTestCase {
 
     func testPlayerSettings() {
         open("player-two-subtitles", landscape: true)
+        // On a phone held sideways the second line comes only when the buttons are gone.
+        if !isPad { app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.3)).tap() }
         XCTAssertTrue(app.staticTexts["subtitles-second"].waitForExistence(timeout: 10))
         picture("player-zwei-untertitel")
         openSettings()
