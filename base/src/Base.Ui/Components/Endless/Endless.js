@@ -28,6 +28,7 @@ class BEndless extends HTMLElement {
   #rest = 0;
   #key = '';
   #day = null;
+  #wish = null;                           // where the view should have opened, while the stretch after it is not there yet to scroll so far (a short week)
   #onScroll = () => { if (!this.#frame) this.#frame = requestAnimationFrame(() => { this.#frame = 0; this.#look(); }); };
   #onEnd = () => { this.#moving = 0; this.#onScroll(); };
   #onBar = (e) => this.#bar(e);
@@ -55,7 +56,8 @@ class BEndless extends HTMLElement {
     document.addEventListener('base-swapped', this.#onSwap);      // the card may have left the page with its form
     const named = location.hash.length > 1 ? this.#items.querySelector(`#${CSS.escape(location.hash.slice(1))}`) : null;
     const spot = named ? (this.#x ? named.closest('[data-key]') : named) : this.#spot(this.#items.querySelector('[data-key]')?.dataset.key);
-    if (spot) this.#go(spot, false);
+    if (spot) { this.#go(spot, false); if (Math.abs(this.#edge(spot)) > 2) this.#wish = spot; }
+    for (const name of ['wheel', 'pointerdown', 'keydown']) this.#view.addEventListener(name, () => { this.#wish = null; }, { passive: true });      // the person moved: the wish is over
     this.#look();
   }
 
@@ -89,7 +91,7 @@ class BEndless extends HTMLElement {
     if (!head) return null;
     if (!head.dataset.today) return head;
     if (this.#x) return this.#single ? this.#items.querySelector(':scope > .today') ?? head : head;
-    return (head.querySelector('.mgrid') ? null : head.querySelector('.srow:has(> .today)')) ?? head;       // a month is entered at its grid
+    return (head.querySelector('.mgrid') ? null : head.querySelector('.srow:has(> .today), .prog-day.today')) ?? head;       // a month is entered at its grid
   }
 
   // the view runs to a place (a browser without scrollend: at most this long)
@@ -101,7 +103,8 @@ class BEndless extends HTMLElement {
     if (Math.abs(by) < 2) return;
     const calm = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!calm) this.#moving = performance.now();
-    this.#view.scrollBy({ [this.#x ? 'left' : 'top']: by, behavior: calm ? 'instant' : 'smooth' });
+    // to a place, not by a way: on a phone, where every day is a stop (scroll-snap-stop), a way of several days would end at the first one
+    this.#view.scrollTo({ [this.#x ? 'left' : 'top']: this.#at + by, behavior: calm ? 'instant' : 'smooth' });
     if (calm) this.#look();
   }
 
@@ -271,6 +274,9 @@ class BEndless extends HTMLElement {
   #into(side, items, strips) {
     this.#put(this.#items, items, side, this.#view, () => this.#items.querySelector(':scope > [data-key]'));
     if (this.#strips) this.#put(this.#strips, strips, side, this.#strips, () => this.#strips.firstElementChild);
+    if (side !== 'after' || !this.#wish) return;
+    this.#go(this.#wish, false);
+    if (!this.#wish.isConnected || Math.abs(this.#edge(this.#wish)) < 3) this.#wish = null;
   }
 
   // before: the elements come in ahead of the first one and the view moves by the room they took, so nothing on the screen moves

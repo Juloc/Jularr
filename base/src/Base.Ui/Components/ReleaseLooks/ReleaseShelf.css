@@ -1,0 +1,34 @@
+/* ReleaseShelf: the days of a week as trays side by side with the library's cards in them (class "shelf" of an Endless that runs sideways). No hours, no lines: a tray for each day, its large number stays at the top; today's tray is filled in the accent. */
+.shelf { --days: 3; --gap: var(--s2); --shelf-fill: light-dark(var(--set-in-fill-deep), color-mix(in oklab, var(--surface) 72%, var(--bg))); --shelf-today: light-dark(var(--accent), color-mix(in oklab, var(--accent) 62%, var(--bg))); }     /* the ground of a tray; in dark a closed one, because cards pass under the head, and today's a deeper accent with white words */
+.endless.sideways.shelf > .endless-view { container-type: inline-size; border-radius: var(--r-card) var(--r-card) 0 0; background: none; box-shadow: none; scroll-snap-type: x proximity; scrollbar-width: none; }
+.shelf .endless-items { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100cqw - var(--gap) * (var(--days) - 1)) / var(--days)); column-gap: var(--gap); width: max-content; min-width: 100%; min-height: 100%; }
+@container (min-width: 560px) { .shelf .endless-items { --days: 4; } }
+@container (min-width: 760px) { .shelf .endless-items { --days: 5; } }
+@container (min-width: 940px) { .shelf .endless-items { --days: 6; } }
+@container (min-width: 1080px) { .shelf .endless-items { --days: 7; } }
+.shelf-day { display: flex; flex-direction: column; min-width: 0; padding: 0 var(--s2) var(--s4); border-radius: var(--r-card); background: var(--shelf-fill); box-shadow: var(--set-in); scroll-snap-align: start; }
+.shelf-day > .gd { position: sticky; top: 0; z-index: 4; flex-direction: row; justify-content: space-between; align-items: center; margin: 2px -7px 0; padding: var(--s2) 13px var(--s2); border-radius: var(--r-card) var(--r-card) 0 0; background: var(--shelf-fill); }
+.shelf-day .gd-w { order: 2; font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.shelf-day .gd-n { width: auto; height: auto; font-size: 34px; font-weight: 600; letter-spacing: -0.04em; }
+.shelf-day.today { --own: var(--shelf-today); background: var(--own); box-shadow: var(--raised); }
+.shelf-day.today > .gd { background: var(--shelf-today); }
+.shelf-day.today :is(.gd-w, .gd-n), .shelf-day.today .shelf-none { color: light-dark(var(--on-accent), var(--on-scrim)); }
+.shelf-day.today > .gd .gd-n { background: none; box-shadow: none; }
+.shelf-cards { display: flex; flex-direction: column; gap: var(--s3); }
+@container (min-width: 1960px) { .shelf-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); } }     /* a very wide window (2560): two cards beside each other in a tray, so the week is seen at once */
+.shelf-card { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; }
+.shelf-card > .swap-part { min-width: 0; }
+.shelf-time { position: relative; z-index: 3; align-self: center; margin-bottom: -8px; padding: 5px 13px; border-radius: var(--r-full); background: var(--surface); color: var(--text); box-shadow: var(--raised); font: 750 14px/1.15 var(--font); font-variant-numeric: tabular-nums; }     /* a tab on the upper edge of the cover: it lies a little over the picture and never on the sign or the heart */
+.shelf-card:not(:has(> .shelf-time)) { padding-top: 18px; }     /* the covers of a line stand at one height, with a time or without */
+.shelf-none { margin: var(--s2) 0; color: var(--text-3); font-size: var(--text-s); text-align: center; text-wrap: balance; }
+@media (min-width: 600px) and (max-width: 899px) { .shelf-day { padding-bottom: var(--endless-foot, 0); } }
+@media (max-width: 599px) {
+  .endless.sideways.shelf > .endless-view { scroll-snap-type: x mandatory; overflow-y: hidden; border-radius: 0; }
+  .shelf .endless-items { display: flex; column-gap: 0; width: auto; min-height: 0; height: 100%; }
+  .shelf .endless-items > .shelf-day { flex: 0 0 100%; padding: var(--s2) var(--s1) var(--endless-foot, var(--s7)); border-radius: 0; background: none; box-shadow: none; overflow-y: auto; scroll-snap-align: start; scroll-snap-stop: always; }
+  .shelf-day > .gd { display: none; }
+  .shelf-day.today .shelf-none { color: var(--text-2); }
+  .shelf-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: var(--s3) var(--s2); }
+  .shelf-card:not(:has(> .shelf-time)) { padding-top: 0; }
+  .shelf-none { margin: var(--s6) 0; font-size: var(--text-m); }
+}

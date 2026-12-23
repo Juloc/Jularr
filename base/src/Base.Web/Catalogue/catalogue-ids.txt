@@ -239,6 +239,9 @@ video
 wake-a-sleeping-resource
 week-grid-and-weekday-strip
 week-of-releases
+week-of-releases--plates
+week-of-releases--programme
+week-of-releases--shelf
 week-square-year-grid
 weekday-chips
 widget-grid

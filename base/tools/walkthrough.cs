@@ -2307,6 +2307,7 @@ await BehaveOwn("the bar's button sends the chosen rows to the confirmation, a d
             expect(await Eval("document.getElementById('media-view-size').value") == "53", "the old address size=5 is not the size 53");
             var before = double.Parse(await Eval(width), System.Globalization.CultureInfo.InvariantCulture);
             await Eval("(() => { window.__same = 1; const s = document.getElementById('media-view-size'); s.value = 90; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+            await Until($"{width} > {before.ToString(System.Globalization.CultureInfo.InvariantCulture)} + 60");        // the slider writes once per frame
             var after = double.Parse(await Eval(width), System.Globalization.CultureInfo.InvariantCulture);
             expect(after > before + 60, $"the cards did not grow while the slider moved ({before:0} to {after:0} px)");
             await Eval("(() => { document.getElementById('media-view-size').dispatchEvent(new Event('change', { bubbles: true })); return 1; })()");

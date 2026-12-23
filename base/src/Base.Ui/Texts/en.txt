@@ -182,6 +182,7 @@ period.m10 = Oct
 period.m11 = Nov
 period.m12 = Dec
 releases.all = Show everything without a time
+release.details = Details
 calbar.label = Calendar navigation
 calbar.today = Today
 calbar.previous = Back

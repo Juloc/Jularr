@@ -10,3 +10,6 @@
 .calbar-segs { display: none; }
 span.calbar-date:hover { background: none; }
 @media (min-width: 900px) { .calbar.segs .calbar-segs { display: inline-flex; } .calbar-segs > .capsule { min-width: 0; width: auto; } .calbar.segs .calbar-end > b-menu { display: none; } }
+/* with the views beside it the range stands in large type; between 900 and 1399 px its short wording */
+@media (min-width: 900px) { .calbar.segs > .calbar-date { font-size: 22px; } }
+@media (min-width: 900px) and (max-width: 1399px) { .calbar.segs > .calbar-date > .calbar-long { display: none; } .calbar.segs > .calbar-date > .calbar-short { display: inline; } }

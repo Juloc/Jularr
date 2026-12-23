@@ -108,7 +108,7 @@
 :root[data-side="narrow"] { --side-w: 197px; }
 @media (min-width: 900px) {
   :root[data-side="narrow"] .shell-main { padding-inline: 22px 32px; }
-  :root[data-side="narrow"] .side .nav-item { height: 37px; }
+  :root[data-side="narrow"] .side .nav-item:not(.nav-area) { height: 37px; }
   :root[data-side="narrow"] .side .nav-item .icon { width: 18px; height: 18px; }
 }
 

@@ -123,6 +123,50 @@ internal static partial class CatalogueExamples
         // end
     }
 
+    // the releases of the three drafts below, one of each medium
+    private static ReleaseItem KitRelease(string id, string title, string kind, string icon, int cat, string? unit, string? time, MediaAvailability state) => new(title, "/base/catalog")
+    {
+        Id = id, Kind = kind, KindIcon = icon, Cat = cat, Unit = unit, Time = time, DayWords = "Tuesday, 22 December", Availability = state,
+        Primary = state == MediaAvailability.Have ? new LinkButton("/base/catalog", "media.play", ButtonKind.Primary) { IconName = "play" } : null, Heart = new MediaHeart("/base/catalog/media/like", state == MediaAvailability.Have),
+    };
+
+    [Example("Calendar", "Week of releases, plates", "A draft of the week of releases as in a calendar app: each release is a coloured plate in the colour of its medium with a small cover, the title and what comes out; a press opens a small window beside it (the browser's popover, no script). The plates stand in a ReleaseWeek with Plates.", typeof(ReleasePlate), typeof(ReleaseItem))]
+    private static IComponent KitReleasePlatesExample()
+    {
+        // show
+        var monday = new DateOnly(2026, 12, 21);
+        ReleaseDay Day(int i, params Release[] releases) => new(monday.AddDays(i), releases);
+        var week = new ReleaseWeek(new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog"), monday.AddDays(1), [
+            Day(0, new Release(new ReleasePlate(KitRelease("kp-1", "The Lighthouse", "Series", Ic.Monitor, 0, "S1 · E5", "17:30", MediaAvailability.Have)), 1050)), Day(1, new Release(new ReleasePlate(KitRelease("kp-2", "Night Train", "Film", Ic.Video, 1, null, null, MediaAvailability.Missing)))),
+            Day(2), Day(3, new Release(new ReleasePlate(KitRelease("kp-3", "Paper Garden", "Anime", Ic.Spark, 3, "S2 · E1", "15:00", MediaAvailability.Upcoming)), 900)), Day(4), Day(5), Day(6)]) { NoneKey = "catalog.releases.none", Now = 960, Plates = true };
+        return new Endless("catalog-plates", "catalog.kp2.week", week) { Sideways = true, Class = "rw plates", Rail = ReleaseWeek.Hours };
+        // end
+    }
+
+    [Example("Calendar", "Week of releases, shelf", "A draft of the week of releases as seven trays side by side with the library's own cards in them, sorted by the time, which stands as a tab on the upper edge of the cover; today's tray is filled in the accent.", typeof(ReleaseShelf), typeof(ReleaseShelfDay))]
+    private static IComponent KitReleaseShelfExample()
+    {
+        // show
+        var monday = new DateOnly(2026, 12, 21);
+        MediaCard Card(string title, MediaAvailability state) => new(title, "/base/catalog") { Kind = "Series", KindAsIcon = true, Year = "S1 · E5", Availability = state };
+        var shelf = new ReleaseShelf(new Stretch("2026-12-21", "21–27 December 2026", "21–27 Dec", "/base/catalog"), monday.AddDays(1), [
+            new(monday, [("17:30", Card("The Lighthouse", MediaAvailability.Have))]), new(monday.AddDays(1), [("15:00", Card("Paper Garden", MediaAvailability.Requested)), (null, Card("Night Train", MediaAvailability.Have))]),
+            .. Enumerable.Range(2, 5).Select(i => new ReleaseShelfDay(monday.AddDays(i), []))]) { NoneKey = "catalog.releases.none" };
+        return new Endless("catalog-shelf", "catalog.kp2.week", shelf) { Sideways = true, Class = "shelf" };
+        // end
+    }
+
+    [Example("Calendar", "Week of releases, programme", "A draft of the week of releases as the programme of a cinema: the days one under the other, the day large at the left, wide tiles like small banners at the right that scroll sideways; the row of today is larger.", typeof(ReleaseProgram), typeof(ReleaseProgramDay), typeof(ReleaseTile))]
+    private static IComponent KitReleaseProgramExample()
+    {
+        // show
+        var monday = new DateOnly(2026, 12, 21);
+        return new ReleaseProgram(monday.AddDays(1), [
+            new(monday.AddDays(1), [KitRelease("kt-1", "Paper Garden", "Anime", Ic.Spark, 3, "S2 · E1", "15:00", MediaAvailability.Have), KitRelease("kt-2", "The Lighthouse", "Series", Ic.Monitor, 0, "S1 · E5", "17:30", MediaAvailability.Requested)]),
+            new(monday.AddDays(2), [KitRelease("kt-3", "Night Train", "Film", Ic.Video, 1, null, null, MediaAvailability.Upcoming)]), new(monday.AddDays(3), [])]) { NoneKey = "catalog.releases.none" };
+        // end
+    }
+
     [Example("Calendar", "Twelve months of a year", "A year as twelve small months (Google's year view): seven columns of days from the first day of the week, a dot under a day that has entries, today a filled circle in the accent, and every day a link. No script.", typeof(YearMonths))]
     private static IComponent KitYearMonthsExample()
     {

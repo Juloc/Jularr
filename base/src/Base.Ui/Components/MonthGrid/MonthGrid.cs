@@ -37,7 +37,7 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
     /// <summary>The address a day without entries leads to (a new entry for that day); null for no link.</summary>
     public Func<DateOnly, string>? Add { get; init; }
 
-    /// <summary>The day's page (<see cref="MonthDay.Href"/>) opens as a dialog over the page, for days with <see cref="MonthDay.Covers"/>; without script it is a page.</summary>
+    /// <summary>The day's page (<see cref="MonthDay.Href"/>) opens as a dialog over the page; without script it is a page.</summary>
     public bool DayDialog { get; init; }
 
     private static readonly Attr DataDay = Attr.Data("day");
@@ -81,7 +81,7 @@ public sealed class MonthGrid(string labelKey, Period month, DateOnly today, IRe
         if (has) h.Class("has"u8);
         h.Set(DataDay, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         h.Open(href is null ? Tag.Div : Tag.A); h.Class("mg-day"u8);
-        if (href is not null) { h.Set(Attr.Href, href); if (day == today) h.Set(Attr.AriaCurrent, "date"); }
+        if (href is not null) { if (has) DayLink(ref h, href); else h.Set(Attr.Href, href); if (day == today) h.Set(Attr.AriaCurrent, "date"); }
         h.Open(Tag.Span); h.Class("mg-num"u8); h.Number(day.Day); h.Close(Tag.Span);
         if (has)
         {
