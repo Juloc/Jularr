@@ -504,7 +504,10 @@ namespace Jularr.Backend.Service.User.Media.V1
                     {{WorkCardProjection.Columns}},
                     entry."WorkId" IS NOT NULL AS "IsWatchlisted"
                 FROM
-                    "Works" AS work
+                    -- Driven by the person's credits: walking every Work and testing the credit last ran into the statement timeout on a large catalog.
+                    unnest(ARRAY(SELECT DISTINCT credit."WorkId" FROM "WorkPeople" AS credit WHERE credit."PersonId" = @PersonId)) AS credited ("Id")
+                    -- OFFSET 0 keeps the index lookup per credited title.
+                    CROSS JOIN LATERAL (SELECT * FROM "Works" AS one WHERE one."Id" = credited."Id" OFFSET 0) AS work
                     JOIN LATERAL (
                         SELECT
                             profileWork."Title",
@@ -522,15 +525,6 @@ namespace Jularr.Backend.Service.User.Media.V1
                     LEFT JOIN "WatchlistEntries" AS entry ON entry."WorkId" = work."Id" AND entry."ProfileId" = @ProfileId
                 WHERE
                     NOT visible."IsHidden"
-                    AND EXISTS (
-                        SELECT
-                            1
-                        FROM
-                            "WorkPeople" AS credit
-                        WHERE
-                            credit."WorkId" = work."Id"
-                            AND credit."PersonId" = @PersonId
-                    )
                 ORDER BY
                     work."ReleaseYear" NULLS LAST,
                     visible."Title",
@@ -541,6 +535,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             sql.Parameters.Add(new PersonParametersV1(Parameters.PersonId));
             sql.Parameters.Add(LanguageCodes.Aliases);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.DisableJit = true;
             sql.Page = Page;
             return await Context.ReadSql.ReadPageAsync<LibraryItemV1>(sql, CancellationToken);
         }
