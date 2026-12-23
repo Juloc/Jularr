@@ -6,6 +6,7 @@ using Jularr.Backend.Data.Enums.Account;
 using Jularr.Backend.Data.Enums.Library;
 using Jularr.Backend.Data.Logic.Playback;
 using Jularr.Backend.Logic.Playback;
+using Jularr.Integrations.Data.Media;
 using Jularr.Integrations.Logic.Media;
 
 namespace Jularr.Backend.Tests
@@ -62,6 +63,39 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(today.CopyVideo, "without the new way HEVC is converted as before");
             Assert.IsTrue(copied.CopyVideo);
             Assert.AreEqual(copiesAudio, copied.CopyAudio);
+        }
+
+        [TestMethod]
+        public void Arguments_WithoutFragments_StayTheGridsOwn()
+        {
+            var arguments = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 3, 6, 0, 1, true, false, [], []));
+
+            CollectionAssert.AreEqual(new[] { "-hide_banner", "-loglevel", "error", "-nostdin", "-readrate", "1.5", "-readrate_initial_burst", "30", "-ss", "18", "-i", "/media/film.mkv",
+                "-map", "0:0", "-map", "0:1", "-sn", "-dn", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k", "-output_ts_offset", "18", "-f", "hls", "-hls_time", "6",
+                "-hls_segment_type", "mpegts", "-hls_list_size", "0", "-hls_flags", "temp_file", "-start_number", "3", "-hls_segment_filename", Path.Combine("/cache/s", "segment%d.ts"),
+                Path.Combine("/cache/s", "ffmpeg.m3u8") }, arguments.ToArray());
+        }
+
+        [TestMethod]
+        public void Arguments_Fragments_CopyFromTheKeyframeIntoOnePiecePerKeyframe()
+        {
+            var request = new TranscodeRequest("/media/film.mkv", "/cache/s", 2, 6, 0, 1, true, false, [], []) { Fragmented = new FragmentedOutput(20.8m, true), AudioOffsetMs = 250 };
+
+            var arguments = MediaTranscoder.BuildArguments(request).ToList();
+
+            Assert.AreEqual("20.95", arguments[arguments.IndexOf("-ss") + 1]);
+            Assert.AreEqual("20.95", arguments[arguments.IndexOf("-output_ts_offset") + 1]);
+            Assert.AreEqual("hvc1", arguments[arguments.IndexOf("-tag:v") + 1]);
+            Assert.AreEqual("fmp4", arguments[arguments.IndexOf("-hls_segment_type") + 1]);
+            Assert.AreEqual("0.1", arguments[arguments.IndexOf("-hls_time") + 1]);
+            Assert.AreEqual("0", arguments[arguments.IndexOf("-start_number") + 1]);
+            Assert.AreEqual("/cache/s/piece%d.m4s", arguments[arguments.IndexOf("-hls_segment_filename") + 1]);
+            CollectionAssert.Contains(arguments, "-noaccurate_seek");
+
+            var first = MediaTranscoder.BuildArguments(new TranscodeRequest("/media/film.mkv", "/cache/s", 0, 6, 0, 1, true, true, [], []) { Fragmented = new FragmentedOutput(0m, false) }).ToList();
+            Assert.AreEqual("0", first[first.IndexOf("-ss") + 1]);
+            CollectionAssert.DoesNotContain(first, "-noaccurate_seek");
+            CollectionAssert.DoesNotContain(first, "-tag:v");
         }
 
         private static HashSet<string> Set(params string[] values) => new(values, StringComparer.OrdinalIgnoreCase);
