@@ -55,6 +55,7 @@ Not in it: reading, music, games, admin pages, offline downloads. The old web sh
   switching off or shifting never reopens the stream. The server is asked with `positionMs` and may answer with a part
   (`Jularr-Subtitle-Until`); the next part is asked for 60 s before its end, or at once after a jump outside it. A server without
   parts sends the whole track. A failed load is said once and tried again after 10 s, at most three times; the choice stays.
+- A playback start answered with `playback_file_missing` says on the error page that the file is no longer on the server.
 - Settings > Playback keeps a default quality for Wi-Fi and one for mobile (metered) data on the phone. Until one is chosen the server
   decides. A choice in the player holds for that file only.
 

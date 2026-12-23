@@ -20935,6 +20935,10 @@
    "Subtitles could not be loaded",
    "Untertitel konnten nicht geladen werden"
   ],
+  "mobile.player_error_missing": [
+   "The file is no longer on the server.",
+   "Die Datei ist nicht mehr auf dem Server."
+  ],
   "mobile.player_less": [
    "Less",
    "Weniger"

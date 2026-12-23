@@ -14,11 +14,12 @@ import de.juloc.jularr.core.app.player.Neighbours
 import de.juloc.jularr.core.model.ClientMediaSegment
 import java.io.IOException
 
-internal enum class PlayerError { OFFLINE, STORAGE, OTHER }
+internal enum class PlayerError { OFFLINE, STORAGE, MISSING, OTHER }
 
-/** What a failed session start means to the viewer: no answer, the storage, or anything else. */
+/** What a failed session start means to the viewer: no answer, the storage, a file that is gone, or anything else. */
 internal fun playerErrorOf(failure: Exception): PlayerError = when {
     failure is AppApiException && failure.code.startsWith("storage_") -> PlayerError.STORAGE
+    failure is AppApiException && failure.code == "playback_file_missing" -> PlayerError.MISSING
     failure is IOException && failure !is AppApiException -> PlayerError.OFFLINE
     else -> PlayerError.OTHER
 }
