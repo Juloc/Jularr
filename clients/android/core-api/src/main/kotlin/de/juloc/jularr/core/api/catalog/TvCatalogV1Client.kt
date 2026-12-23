@@ -17,6 +17,8 @@ data class TvRequestStateV1(
     /** Only when nothing was found in the searched language: the languages the title is there in. */
     val foundLanguages: List<String>,
     val isKeptSearching: Boolean,
+    /** What holds the request up, as the server names it; null when nothing does, or the server is older. */
+    val blockedReasonKey: String? = null,
 )
 
 /** One of the profile's own requests, as the request list has it. */

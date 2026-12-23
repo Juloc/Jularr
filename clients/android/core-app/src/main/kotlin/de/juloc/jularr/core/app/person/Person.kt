@@ -6,6 +6,8 @@ import de.juloc.jularr.core.app.media.CardMark
 import de.juloc.jularr.core.app.media.Languages
 import de.juloc.jularr.core.app.media.MediaTypes
 import de.juloc.jularr.core.app.media.cardMark
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class PersonTitle(val workId: Long, val title: String, val imageUrl: String?, val available: Boolean, val mark: CardMark)
 
@@ -34,17 +36,31 @@ fun personRows(works: List<TvWorkCardV1>, languages: Languages?): PersonRows {
     return PersonRows(inLibrary, more)
 }
 
-/** The person first, as their titles can take the server a while; then every page of the titles. */
-suspend fun loadPerson(api: TvCatalogV1Client, personId: Long, languages: suspend () -> Languages?, onPart: (PersonData) -> Unit) {
+/**
+ * The person first, as their titles can take the server a while; then the titles so far after each page. A failure is
+ * thrown, and what [onPart] was told before it stays.
+ */
+suspend fun loadPerson(
+    api: TvCatalogV1Client,
+    personId: Long,
+    languages: suspend () -> Languages?,
+    onPart: (PersonData) -> Unit,
+) = coroutineScope {
+    val wanted = async { languages() }
     val person = api.person(personId)
     onPart(PersonData(person.name, person.imageUrl, rows = null))
     val works = mutableListOf<TvWorkCardV1>()
     for (page in 1..MAX_PAGES) {
         val result = api.personWorks(personId, page, PAGE_SIZE)
         works += result.items
-        if (result.items.size < PAGE_SIZE) break
+        val last = result.items.size < PAGE_SIZE || page == MAX_PAGES
+        val rows = personRows(works, wanted.await())
+        // A page without a film or series shows nothing yet; the placeholders stay for the next one.
+        if (last || rows.inLibrary.isNotEmpty() || rows.more.isNotEmpty()) {
+            onPart(PersonData(person.name, person.imageUrl, rows))
+        }
+        if (last) break
     }
-    onPart(PersonData(person.name, person.imageUrl, personRows(works, languages())))
 }
 
 private const val PAGE_SIZE = 100

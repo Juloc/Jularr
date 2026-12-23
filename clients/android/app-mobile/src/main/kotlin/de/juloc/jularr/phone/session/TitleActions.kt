@@ -3,8 +3,16 @@ package de.juloc.jularr.phone.session
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.juloc.jularr.core.app.details.DetailsPart
 import de.juloc.jularr.core.app.details.DetailsRepository
+import de.juloc.jularr.core.app.details.DetailsState
+import de.juloc.jularr.core.app.details.MainAction
+import de.juloc.jularr.core.app.details.action
+import de.juloc.jularr.core.app.details.oneTapLocale
+import de.juloc.jularr.core.app.details.with
+import de.juloc.jularr.core.app.media.Answer
 import de.juloc.jularr.core.app.media.Watchlist
+import de.juloc.jularr.core.app.request.RequestsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -34,11 +42,18 @@ internal sealed interface TitleEvent {
 internal class TitleActions(
     private val watchlist: Watchlist,
     private val details: DetailsRepository,
+    private val requests: RequestsStore,
     private val scope: CoroutineScope,
 ) {
     var menu by mutableStateOf<MenuTitle?>(null)
         private set
     var failed by mutableStateOf(false)
+        private set
+    /** A title was just asked for from its menu. */
+    var asked by mutableStateOf(false)
+        private set
+    /** Set while the open menu's title can be asked for. */
+    var loadable by mutableStateOf<DetailsState?>(null)
         private set
     val remembered = watchlist.state
 
@@ -71,7 +86,25 @@ internal class TitleActions(
 
     fun openMenu(title: MenuTitle) {
         menu = title
+        loadable = null
         scope.launch { watchlist.load(title.workId) }
+        if (!title.playable) scope.launch { offerLoad(title.workId) }
+    }
+
+    private suspend fun offerLoad(workId: Long) {
+        val state = details.toRequest(workId)
+        val own = requests.read(workId) as? Answer.Ok ?: return
+        val known = state.with(DetailsPart.Own(own.value))
+        if (menu?.workId == workId && known.action == MainAction.Request) loadable = known
+    }
+
+    /** Asks for the title of [state]; where the viewer has to choose a language, its page opens instead. */
+    fun load(state: DetailsState) {
+        val workId = state.head?.workId ?: return
+        val locale = oneTapLocale(state.locales, state.languages) ?: return openDetails(workId)
+        scope.launch {
+            if (requests.request(workId, locale.id)) show(failure = false) else fail()
+        }
     }
 
     fun closeMenu() {
@@ -88,12 +121,16 @@ internal class TitleActions(
         scope.launch { if (!watchlist.toggle(workId)) fail() }
     }
 
-    fun fail() {
-        failed = true
+    fun fail() = show(failure = true)
+
+    private fun show(failure: Boolean) {
+        failed = failure
+        asked = !failure
         clearing?.cancel()
         clearing = scope.launch {
             delay(MESSAGE_MILLIS)
             failed = false
+            asked = false
         }
     }
 

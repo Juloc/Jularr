@@ -19,7 +19,7 @@ import de.juloc.jularr.phone.ui.phoneString
 internal fun CenterButtons(binding: PlayerBinding, side: Dp, main: Dp, gap: Dp, modifier: Modifier = Modifier) {
     val state = binding.state
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-        SkipButton(forward = false, side) { binding.use { binding.controller.seekBy(-PhoneSettings.skipMs) } }
+        SkipButton(forward = false, side) { binding.use { binding.controller.seekBy(-PhoneSettings.backMs) } }
         if (state.buffering) {
             Spinner(size = main, color = Phone.colors.text)
         } else {
@@ -30,6 +30,6 @@ internal fun CenterButtons(binding: PlayerBinding, side: Dp, main: Dp, gap: Dp, 
                 size = main, iconSize = main * 0.44f, fill = Phone.colors.accent, tint = Phone.colors.onAccent,
             )
         }
-        SkipButton(forward = true, side) { binding.use { binding.controller.seekBy(PhoneSettings.skipMs) } }
+        SkipButton(forward = true, side) { binding.use { binding.controller.seekBy(PhoneSettings.forwardMs) } }
     }
 }

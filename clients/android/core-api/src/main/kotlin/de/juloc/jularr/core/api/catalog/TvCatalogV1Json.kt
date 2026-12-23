@@ -49,6 +49,7 @@ internal fun JSONObject.requestState(): TvRequestStateV1 = TvRequestStateV1(
     searchLanguage = getString("searchLanguage"),
     foundLanguages = stringArray("foundLanguages"),
     isKeptSearching = optBoolean("isKeptSearching"),
+    blockedReasonKey = nullableString("blockedReasonKey"),
 )
 
 internal fun JSONObject.ownRequest(): TvOwnRequestV1 = TvOwnRequestV1(

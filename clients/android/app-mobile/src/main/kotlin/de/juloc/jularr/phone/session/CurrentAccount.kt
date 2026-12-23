@@ -70,7 +70,7 @@ internal class CurrentAccount(
     }
     private val requests = RequestsStore(catalog, { rights })
     private val detailsRepository = DetailsRepository(catalog, { rights }, languages)
-    val titles = TitleActions(Watchlist(catalog), detailsRepository, scope)
+    val titles = TitleActions(Watchlist(catalog), detailsRepository, requests, scope)
 
     /** The account's TVs and the steering of one of them. */
     val remote = RemoteHolder(
