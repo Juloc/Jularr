@@ -58,7 +58,7 @@ Each is a branch from `dev`, under about 500 changed lines, with tests. B = back
 | B6 | Faster start: ROM and emulator are kept by the browser and checked by their mark instead of loaded again | no |
 | W1 | Play screen on base: `/emulator` on the new host with its own security rule; full screen, gamepad, touch, save states with picture and time | yes |
 | W2 | Games start: continue, systems, lists, filter by system | yes |
-| W3 | The part of a game on the shared title page `/title/{id}` of the redesign: versions with region, saves, play time, finished; "Download" for a game the browser cannot play | yes |
+| W3 | A game on `/title/{id}` (its look is open, see "Versions, state address and finished"): versions with region, saves, play time, finished; "Download" for a game the browser cannot play | yes |
 | W4 | Admin: assign a file with its platform, BIOS files | admin |
 | L1 | PlayStation 1 and other disc systems (needs A2, W4 and a test on real devices) | small |
 | L2 | A real trending list and "within 30 days" from IGDB (#1253) | list names |
@@ -90,7 +90,7 @@ Built without a page of their own:
 - `/play/{id}?state={entry}` loads this save state after the start, once. Only one of the person's own states of this game counts; anything else starts the game as usual. "Zurück" of the play page leads to `/title/{workId}`.
 - Finished is the title's progress mark (`IsCompleted`), set and taken away by the progress service. It lives on the row of the play time, which stays.
 
-2026-12-23, the owner: a game has no page of its own; its page becomes part of the shared `/title/{id}` of the redesign. The title page of PR 2348 waits for that.
+Open (2026-12-23): how a game looks on `/title/{id}`, the shared title page of the redesign or the pictures of 2026-12-22 (PR 2348). The owner wants to see both first; until then no page is built.
 
 ## The play screen (W1)
 
