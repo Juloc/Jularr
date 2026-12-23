@@ -157,8 +157,9 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                     candidates.Add(file);
                 }
 
+                var gameSheets = mediaType == MediaType.Game ? await GameSetTexts.ReadAsync(source, sourceDirectory, candidates, ct) : null;
                 placements = ImportPlacementLogic.Plan(mediaType, download.MediaSubtypeId, download.CanonicalTitle, download.ReleaseYear, download.QualityKey,
-                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, mediaType == MediaType.Music ? songs : known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters);
+                    candidates, patterns, facts, download.Author, download.TrackCount, download.PlatformName, mediaType == MediaType.Music ? songs : known, tags, ImportPlacementLogic.KnownValues(target), unplaced, chapters, gameSheets);
             }
             catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
             {
@@ -345,6 +346,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
 
             var imported = new List<ImportedFile>();
             var targets = new Dictionary<string, string>(StringComparer.Ordinal);
+            var relativePaths = new Dictionary<string, string>(StringComparer.Ordinal);
             var media = new List<(string RelativePath, ImportPlacementData Placement)>();
             try
             {
@@ -387,6 +389,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         var relativePath = stem + placement.Extension;
                         var placed = await StorageFileTransfer.PlaceAsync(source, StoragePath.Combine(sourceDirectory, placement.SourcePath), library, StoragePath.Combine(directory, relativePath), ct);
                         imported.Add(new ImportedFile(relativePath, placed.Length, StoredFileLogic.StoredTime(placed.ModifiedAt), request.FactsFor(placement.SourcePath), request.Languages?.GetValueOrDefault(placement.SourcePath)));
+                        relativePaths[placement.SourcePath] = relativePath;
                         targets[placement.SourcePath] = libraryName + " /" + StoragePath.Combine(directory, relativePath);
                         if (placement.IsMedia)
                         {
@@ -447,6 +450,14 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                         assigned.Add((placement.FurtherEpisodes.Count > 0
                             ? await ctx.AssignStoredFileRangeAsync(assignment, placement.FurtherEpisodes, token)
                             : await ctx.AssignStoredFileAsync(assignment, token)).Id);
+                    }
+
+                    // The other files of a game's set join the asset of its start.
+                    var setFiles = placements.Where(placement => placement.IsSetFile)
+                        .Select(placement => new GameSetFile(relativePaths[placement.SourcePath], placement.PartNumber)).ToArray();
+                    if (setFiles.Length > 0)
+                    {
+                        await ctx.ApplyGameFileSetsAsync(root.Id, [new GameSet(setFiles)], token);
                     }
 
                     // As the library scan saves it, so the next scan finds the same audiobook. A new release is another version beside an earlier one, as with e-books.
