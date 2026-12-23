@@ -174,8 +174,9 @@ namespace Jularr.Backend.Service.System.Media.V1
             }
 
             var sql = new SqlStatement();
+            var wanted = assetId is null ? """file."Id" = @Id""" : """asset."Id" = @Id""";
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     file."Id" AS "StoredFileId",
                     file."RelativePath",
@@ -192,7 +193,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                     JOIN "StorageMounts" AS mount ON mount."Id" = root."StorageMountId"
                     LEFT JOIN "StorageMountStates" AS state ON state."StorageMountId" = mount."Id"
                 WHERE
-                    (@StoredFileId::bigint IS NULL AND asset."Id" = @MediaAssetId OR file."Id" = @StoredFileId)
+                    {{wanted}}
                     AND file."MissingSince" IS NULL
                     AND NOT file."IsSubtitle"
                     AND coalesce(state."StorageAvailabilityTypeId", 1) = 1
@@ -201,7 +202,7 @@ namespace Jularr.Backend.Service.System.Media.V1
                     file."Id"
                 LIMIT 1;
                 """;
-            sql.Parameters.Add(new PlaybackSubtitleLookupData(assetId ?? 0, item.ProfileId, null, assetId is null ? item.Id : null));
+            sql.Parameters.Add(assetId is { } id ? new MediaAssetIdData(id) : new StoredFileIdData(item.Id));
             return await ctx.ReadSql.ReadOptionalAsync<PlaybackSubtitleSourceData>(sql, ct);
         }
 
