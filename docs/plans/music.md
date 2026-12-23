@@ -101,6 +101,14 @@ B6, as built (the lists and facts the pages show; all under `/api/v1/music`, `pr
 - `POST /artists/{personId}/missing/{releaseGroupId}/work` answers `workId`: the album as the title Discover would keep (the same way, one title however often asked). A page opens it, or requests it with `POST /api/v1/works/{workId}/requests`.
 - `GET /artists/{personId}` also answers `ownAlbumCount` of `allAlbumCount`: albums proper (kind album without a secondary kind), ours of those we have and those we lack.
 
+A3, as built (no page changed):
+
+- A scan reads codec, bit depth, sample rate and bitrate of each audio file of a music library with the tag reader (not ffprobe), 200 files a pass, once per version of a file.
+- The quality comes from that: FLAC, WAV and WavPack by bit depth (`FLAC`, `FLAC-24`), `ALAC`, `AAC`, `OPUS` (new), MP3 as `MP3-320` (315 kbit/s and up), `MP3-V0` (variable, from 220, or from 170 when the name says V0) or `MP3`, anything else `AUDIO`. The name counts only where the stream says nothing. A quality a person set stays until the file changes.
+- An album is as good as the weakest of its present songs; the release it came from is never taken again. With songs missing it also takes another release of at least its quality.
+- A release whose years are all before the album's, or that names fewer than half its songs, waits for a person; the album's year and number of songs weigh more.
+- A manual import shows the name's quality until the next scan has read the file.
+
 Unrecognised music files are listed with the audiobooks ([audiobooks.md](audiobooks.md), "Unrecognised files").
 
 Order: B1 and B2 first (they repair what is wrong today), then B4 with W1, B3 with W3, then the rest. W and P start only after the owner's yes to the pictures.

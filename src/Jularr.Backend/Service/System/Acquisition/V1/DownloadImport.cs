@@ -228,7 +228,8 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             }
 
             var commit = await CommitAsync(context, new ImportCommitRequest(root, download.WorkId, download.GamePlatformId, placements, source, sourceDirectory, files,
-                path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision) : facts,
+                path => download.MediaTypeId == MediaType.Game ? new ReleaseFact(TextLimit.Cut(Path.GetFileName(path), 500)!, facts.ReleaseGroup, facts.QualityKey, facts.Edition, facts.Revision)
+                    : tags?.GetValueOrDefault(path) is { } heard ? facts with { QualityKey = MusicFileQuality.Of(heard, facts.QualityKey) } : facts,
                 download.OperationId, null, mediaType, acquisitionProfile, FinishesDownload: !unmatched), ct);
             // A storage that comes back heals by itself on the next pass; a name conflict or a refused assignment waits for a person, who can import the files by hand from the queue.
             if (commit.FailureKey is { } failure)
@@ -843,6 +844,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
                 ReleaseName = facts?.ReleaseName;
                 ReleaseGroup = facts?.ReleaseGroup;
                 QualityKey = facts?.QualityKey;
+                IsQualityChosen = facts?.IsChosen ?? false;
                 Edition = facts?.Edition;
                 Revision = facts?.Revision ?? 1;
             }
@@ -853,6 +855,7 @@ namespace Jularr.Backend.Service.System.Acquisition.V1
             public string? ReleaseName { get; }
             public string? ReleaseGroup { get; }
             public string? QualityKey { get; }
+            public bool IsQualityChosen { get; }
             public string? Edition { get; }
             public int Revision { get; }
             public string[]? ChosenAudioLanguages { get; }

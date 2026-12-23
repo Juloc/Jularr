@@ -82,7 +82,8 @@ namespace Jularr.Backend.Logic.Library
                     UPDATE
                         "StoredFiles" AS file
                     SET
-                        "QualityKey" = @QualityKey
+                        "QualityKey" = @QualityKey,
+                        "IsQualityChosen" = TRUE
                     WHERE
                         @QualityKey IS NOT NULL
                         AND file."Id" = ANY (@StoredFileIds)

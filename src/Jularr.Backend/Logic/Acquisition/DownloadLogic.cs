@@ -38,6 +38,16 @@ namespace Jularr.Backend.Logic.Acquisition
                     work."MediaSubtypeId",
                     work."CanonicalTitle",
                     work."ReleaseYear"::integer AS "ReleaseYear",
+                    (
+                        SELECT
+                            count(*)::integer
+                        FROM
+                            "WorkUnits" AS song
+                        WHERE
+                            song."WorkId" = work."Id"
+                            AND song."WorkUnitTypeId" = 5
+                            AND song."Number" <= 1000
+                    ) AS "TrackCount",
                     ARRAY(
                         SELECT DISTINCT
                             title."Title"
