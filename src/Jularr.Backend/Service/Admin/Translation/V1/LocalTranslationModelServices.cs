@@ -14,6 +14,7 @@ namespace Jularr.Backend.Service.Admin.Translation.V1
     // Every machine of the order as its last check found it; the first that answered with a model is the one that translates. Reading the page asks no machine
     // and starts no Codex CLI: the translationMachines job checks every thirty seconds, Check now (CheckTranslationMachinesV1) at once.
     [ServiceEndpoint("GET", "/api/v1/admin/translation/models")]
+    [SentByItself]
     public sealed class ReadLocalTranslationModelsV1 : AdminService<LocalTranslationModelsParametersV1>
     {
         private readonly LocalTranslationOptions _options;
