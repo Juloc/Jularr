@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import de.juloc.jularr.core.api.playbackextras.TvV1PlaybackTrack
 import de.juloc.jularr.core.api.playbackextras.TvV1SkipModes
 import de.juloc.jularr.tv.R
+import de.juloc.jularr.tv.TvLanguage
 import de.juloc.jularr.tv.TvTexts
 import de.juloc.jularr.tv.subtitles.AppearanceField
 import java.util.Locale
@@ -76,6 +77,9 @@ enum class VideoFormat { FIT, ZOOM, STRETCH }
 data class PanelData(
     val tracks: List<TvV1PlaybackTrack> = emptyList(),
     val selectedAudio: String? = null,
+    /** The two-letter codes of the languages the viewer wants to hear and read, which the track menus start with. */
+    val wantedAudio: String? = null,
+    val wantedSubtitle: String? = null,
     val subtitles: SubtitlePanelData = SubtitlePanelData(),
     val sync: AudioSync = AudioSync(),
     val remember: Boolean = true,
@@ -123,9 +127,9 @@ object PlayerPanels {
 
     fun rows(panel: PanelId, data: PanelData, locale: Locale = TvTexts.locale): List<PanelRow> = when (panel) {
         PanelId.AUDIO -> audio(data, locale)
-        PanelId.SUBTITLES -> SubtitlePanels.tracks(data.subtitles, locale)
+        PanelId.SUBTITLES -> SubtitlePanels.tracks(data.subtitles, data.wantedSubtitle, locale)
         PanelId.APPEARANCE -> SubtitlePanels.appearance(data.subtitles)
-        PanelId.SECOND -> SubtitlePanels.second(data.subtitles, locale)
+        PanelId.SECOND -> SubtitlePanels.second(data.subtitles, data.wantedSubtitle, locale)
         PanelId.SUBTITLE_SYNC -> SubtitlePanels.sync(data.subtitles, locale)
         PanelId.SUBTITLE_TEMPO -> SubtitlePanels.tempo(data.subtitles, locale)
         PanelId.SUBTITLE_TWO_POINT -> SubtitlePanels.twoPoint(data.subtitles)
@@ -153,10 +157,23 @@ object PlayerPanels {
     fun languageName(track: TvV1PlaybackTrack, locale: Locale = TvTexts.locale): String {
         val code = track.language?.takeIf { it.isNotBlank() }
             ?: return track.title?.takeIf { it.isNotBlank() } ?: track.key
-        return Locale.forLanguageTag(code).getDisplayLanguage(locale)
+        return Locale.forLanguageTag(TvLanguage.code(code)).getDisplayLanguage(locale)
             .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
             ?.replaceFirstChar { it.titlecase(locale) }
             ?: code
+    }
+
+    /** A track menu's order: the wanted language, then the app's, then the rest, each as the file has it. */
+    fun ordered(tracks: List<TvV1PlaybackTrack>, wanted: String?, locale: Locale): List<TvV1PlaybackTrack> {
+        val app = TvLanguage.code(locale.language)
+        return tracks.sortedBy {
+            when (it.language?.let(TvLanguage::code)) {
+                null -> 2
+                wanted -> 0
+                app -> 1
+                else -> 2
+            }
+        }
     }
 
     fun channelText(channels: Int?): String? = when (channels) {
@@ -169,7 +186,7 @@ object PlayerPanels {
     }
 
     private fun audio(data: PanelData, locale: Locale): List<PanelRow> {
-        val tracks = data.tracks.filter { it.isAudio && it.isSupported }.map {
+        val tracks = ordered(data.tracks.filter { it.isAudio && it.isSupported }, data.wantedAudio, locale).map {
             PanelRow(
                 RowAction.Audio(it.key),
                 plain(languageName(it, locale)),

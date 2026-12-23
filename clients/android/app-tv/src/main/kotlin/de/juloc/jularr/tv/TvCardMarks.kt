@@ -21,6 +21,11 @@ internal object TvLanguage {
     private val threeLetter = mapOf(
         "jpn" to "ja", "eng" to "en", "ger" to "de", "deu" to "de", "fre" to "fr", "fra" to "fr", "spa" to "es", "ita" to "it",
         "dut" to "nl", "nld" to "nl", "pol" to "pl", "por" to "pt", "rus" to "ru", "kor" to "ko", "chi" to "zh", "zho" to "zh",
+        // The other languages with a bibliographic code of their own, which files and subtitles use, and their second spelling.
+        "alb" to "sq", "sqi" to "sq", "arm" to "hy", "hye" to "hy", "baq" to "eu", "eus" to "eu", "bur" to "my", "mya" to "my",
+        "cze" to "cs", "ces" to "cs", "geo" to "ka", "kat" to "ka", "gre" to "el", "ell" to "el", "ice" to "is", "isl" to "is",
+        "mac" to "mk", "mkd" to "mk", "mao" to "mi", "mri" to "mi", "may" to "ms", "msa" to "ms", "per" to "fa", "fas" to "fa",
+        "rum" to "ro", "ron" to "ro", "slo" to "sk", "slk" to "sk", "tib" to "bo", "bod" to "bo", "wel" to "cy", "cym" to "cy",
     )
 
     fun code(value: String): String {

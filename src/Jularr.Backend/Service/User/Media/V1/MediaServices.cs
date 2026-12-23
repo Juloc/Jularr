@@ -770,7 +770,7 @@ namespace Jularr.Backend.Service.User.Media.V1
             // Here when a video has a present file; requested while its target searches it; not yet aired episodes are upcoming.
             var sql = new SqlStatement();
             sql.Statement =
-                """
+                $$"""
                 SELECT
                     episode."Id",
                     season."Number"::integer AS "SeasonNumber",
@@ -819,6 +819,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                         GROUP BY
                             asset."Id"
                         ORDER BY
+                            {{PreferredAssetOrder.Key("asset")}} DESC,
                             asset."Id"
                         LIMIT 1
                     ) AS playable ON TRUE
@@ -835,6 +836,7 @@ namespace Jularr.Backend.Service.User.Media.V1
                 """;
             sql.Parameters.Add(Parameters);
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<WorkEpisodeV1>(await Context.ReadSql.ReadListAsync<WorkEpisodeV1>(sql, CancellationToken));
         }
     }
