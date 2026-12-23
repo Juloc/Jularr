@@ -46,6 +46,11 @@ public sealed class RenamePageTests
         Assert.Contains("name=\"all\"", body);
         Assert.Contains("checked", body);
         Assert.Contains("action=\"/admin/libraries/rename/apply\"", body);
+        // "Plan again" is a page action, before the list, and the text says "du"
+        Assert.Contains("action=\"/admin/libraries/rename/plan\"", body);
+        Assert.True(body.IndexOf("/admin/libraries/rename/plan", StringComparison.Ordinal) < body.IndexOf("class=\"inline-change\"", StringComparison.Ordinal));
+        Assert.Contains("Entferne das", body);
+        Assert.DoesNotContain("Entfernen Sie", body);
         Assert.DoesNotContain("<style", body);
 
         var (memberStatus, memberBody) = await DownloadsPageTests.GetAsync(app, "/admin/libraries/rename", member);

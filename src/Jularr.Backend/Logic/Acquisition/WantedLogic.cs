@@ -10,7 +10,7 @@ namespace Jularr.Backend.Logic.Acquisition
     {
         public static async Task RecordRequestTargetAsync(this LogicContext ctx, AcquisitionRequestData request, CancellationToken ct)
         {
-            // One shared target per Work, per platform for games; a new target takes the requested quality, an existing one keeps its own.
+            // One shared target per Work, per platform for games and per kind (e-book, audiobook) for books; a new target takes the requested quality, an existing one keeps its own.
             var sql = new SqlStatement();
             sql.Statement =
                 """
@@ -18,17 +18,21 @@ namespace Jularr.Backend.Logic.Acquisition
                     INSERT INTO "WantedItems" (
                         "WorkId",
                         "GamePlatformId",
+                        "IsAudiobook",
                         "AcquisitionProfileId"
                     )
                     SELECT
                         @WorkId,
                         @GamePlatformId,
+                        kind."IsAudiobook",
                         request."AcquisitionProfileId"
                     FROM
                         "AcquisitionRequests" AS request
+                        CROSS JOIN LATERAL (VALUES (FALSE, request."IsEbookWanted"), (TRUE, request."IsAudiobookWanted")) AS kind ("IsAudiobook", "IsAsked")
                     WHERE
                         request."Id" = @Id
-                    ON CONFLICT ("WorkId", "GamePlatformId") DO UPDATE SET
+                        AND kind."IsAsked"
+                    ON CONFLICT ("WorkId", "GamePlatformId", "IsAudiobook") DO UPDATE SET
                         "WorkId" = EXCLUDED."WorkId",
                         -- An approved request is an event: a target that waits for the feed is due again (the search takes only what lacks a file, quality or language).
                         "NextSearchAt" = CASE WHEN "WantedItems"."NextSearchAt" = 'infinity' THEN NULL ELSE "WantedItems"."NextSearchAt" END
@@ -46,7 +50,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     target;
                 """;
             sql.Parameters.Add(request);
-            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) != 1)
+            if (await ctx.ExecuteAsyncForAffectedRows(sql, ct) < 1)
             {
                 throw new InvalidOperationException("The request target was not recorded.");
             }
@@ -60,12 +64,14 @@ namespace Jularr.Backend.Logic.Acquisition
                 """
                 INSERT INTO "WantedItems" (
                     "WorkId",
+                    "IsAudiobook",
                     "AcquisitionProfileId",
                     "LibraryRootId",
                     "IsPaused"
                 )
                 SELECT
                     work."Id",
+                    @IsAudiobook,
                     profile."AcquisitionProfileId",
                     root."Id",
                     @IsPaused
@@ -78,14 +84,14 @@ namespace Jularr.Backend.Logic.Acquisition
                         AND root."MediaTypeId" = work."MediaTypeId"
                 WHERE
                     work."Id" = @WorkId
-                ON CONFLICT ("WorkId", "GamePlatformId") DO NOTHING;
+                ON CONFLICT ("WorkId", "GamePlatformId", "IsAudiobook") DO NOTHING;
                 """;
             sql.Parameters.Add(data);
             return await ctx.ExecuteAsyncForAffectedRows(sql, ct) == 1;
         }
 
         // A target that is not searched now waits for the feed, as a Sonarr series added without its search; the sources without a feed first search it after a day.
-        public static async Task DeferFirstWantedSearchAsync(this LogicContext ctx, long workId, CancellationToken ct)
+        public static async Task DeferFirstWantedSearchAsync(this LogicContext ctx, long workId, CancellationToken ct, bool isAudiobook = false)
         {
             var sql = new SqlStatement();
             sql.Statement =
@@ -97,9 +103,10 @@ namespace Jularr.Backend.Logic.Acquisition
                     "PeriodicSearchAt" = now() + interval '1 day'
                 WHERE
                     "WorkId" = @Id
+                    AND "IsAudiobook" = @IsAudiobook
                     AND "NextSearchAt" IS NULL;
                 """;
-            sql.Parameters.Add(new WorkIdData(workId));
+            sql.Parameters.Add(new WantedKindData(workId, isAudiobook));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 

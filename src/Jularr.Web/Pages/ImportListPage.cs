@@ -161,9 +161,10 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
         if (_none) page.Add(Notice.Warn("import.none"));
         if (listing.ProviderFailure is not null) page.Add(Notice.Warn("import.provider_failure"));
         else if (listing.Unsearched > 0) page.Add(Notice.Info(new Say("import.unsearched", ("n", listing.Unsearched.ToString(CultureInfo.InvariantCulture)))));
+        var titles = rows.ToDictionary(r => r.Index, r => r.Title ?? "");
         var columns = new Column<MediaImportRowV1>[]
         {
-            new("import.col.title", static (ref Html h, MediaImportRowV1 r) =>
+            new("import.col.title", (ref Html h, MediaImportRowV1 r) =>
             {
                 var on = r.StatusTypeId is not (MediaImportStatusType.Invalid or MediaImportStatusType.Duplicate);
                 h.Open(Tag.Label); h.Class("check"u8);
@@ -171,6 +172,7 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
                 if (on) { if (r.IsIncluded) h.Flag(Attr.Checked); } else h.Flag(Attr.Disabled);
                 h.Open(Tag.Span); h.Text(r.Title ?? ""); h.Close(Tag.Span);
                 h.Close(Tag.Label);
+                PreviewCause(ref h, r, titles);
             }),
             new("import.col.year", static (ref Html h, MediaImportRowV1 r) => { if (r.ReleaseYear is { } y) h.Text(Number(y)); }) { Width = ColumnWidth.Narrow, From = ColumnFrom.M },
             new("import.col.match", static (ref Html h, MediaImportRowV1 r) =>
@@ -193,6 +195,63 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
             new ActionBar(null, null, new LinkButton(Path, "common.cancel", ButtonKind.Quiet), Button.Primary("import.run", Ic.Check))) { Id = "queue" });
     }
 
+    // ---- the cause in words, under the title of a row ----
+
+    // every value the backend writes (MediaImportParser and MediaImportPlanner) has its words; anything else gets the general sentence
+    private static void PreviewCause(ref Html h, MediaImportRowV1 r, IReadOnlyDictionary<int, string> titles)
+    {
+        if (r.StatusTypeId == MediaImportStatusType.Duplicate && r.DuplicateOf is { } first)
+        {
+            var row = Number(first + 1);
+            var title = titles.GetValueOrDefault(first, "");
+            Under(ref h);
+            h.T("import.cause.duplicate", ("n", row), ("title", title));
+            h.Close(Tag.Div);
+        }
+        else if (r.Problem is { Length: > 0 } problem)
+        {
+            var key = "import.problem." + problem.Replace('_', '-');
+            Under(ref h);
+            h.T(h.Texts.Has(key) ? key : "import.cause.other");
+            // the detail names the field of the person's own list; a type mismatch only repeats the Type column
+            if (r.ProblemDetail is { Length: > 0 } detail && problem != "type_mismatch") h.Text(" (" + detail + ")");
+            h.Close(Tag.Div);
+        }
+    }
+
+    // a finished row that did not do what was asked says why; a row still on its way says what is being done
+    private static void JobCause(ref Html h, MediaImportJobRowV1 r)
+    {
+        var detail = r.Detail?.Replace('_', '-');
+        // provider-retry is a step while the row runs; once it ended, it says that the provider did not answer
+        var cause = detail is "no-match" or "isbn-no-match" or "needs-review" or "unavailable" or "rate-limited" ? "import.cause." + detail : null;
+        string? key = r.OutcomeTypeId switch
+        {
+            null => detail is null ? null : cause ?? (h.Texts.Has("import.progress." + detail) ? "import.progress." + detail : "import.progress.other"),
+            MediaImportOutcomeType.NotFound => cause ?? "import.cause.not-found",
+            MediaImportOutcomeType.Unavailable => cause ?? "import.cause.unavailable",
+            MediaImportOutcomeType.NeedsReview => cause ?? "import.cause.review",
+            MediaImportOutcomeType.Excluded => "import.problem.excluded",
+            // a title that is there failed at the monitoring
+            MediaImportOutcomeType.Failed => r.WorkId is null ? "import.cause.failed" : "import.cause.monitor-failed",
+            _ => null,
+        };
+        if (key is null) return;
+        Under(ref h);
+        if (key == "import.cause.needs-review" && r.CandidateCount is { } count && count > 0) h.T("import.cause.needs-review-count", ("n", Number(count)));
+        else h.T(key);
+        h.Close(Tag.Div);
+    }
+
+    private static void Under(ref Html h) { h.Open(Tag.Div); h.Class("muted"u8); }
+
+    // the error of a stopped job: the codes of the backend's ServiceError, in the words of the Logs page where it has them
+    private static string JobErrorKey(Html h, string error)
+    {
+        var code = error.Replace('_', '-');
+        return h.Texts.Has("import.error." + code) ? "import.error." + code : h.Texts.Has("logs.error." + code) ? "logs.error." + code : "import.job.failed_text";
+    }
+
     private static string ActionName(string action) => action switch { "3" => "search", "2" => "monitor", _ => "add" };
 
     // ---- step 3: the job ----
@@ -208,17 +267,18 @@ public sealed class ImportListPage(BaseSessionBridge bridge, PreviewMediaImportV
             h.Text(" "); h.T("import.job.count", ("done", Number(job.ProcessedCount)), ("total", Number(job.TotalCount)));
         });
         page.Add(new Card("import.job.title", line, running ? new LinkButton(Path + "?job=" + job.JobId.ToString("D"), "import.job.refresh", ButtonKind.Tonal) : new LinkButton(Path, "import.job.another", ButtonKind.Tonal)));
-        if (job.ErrorKey is not null) page.Add(Notice.Danger("import.job.failed_text"));
+        if (job.ErrorKey is { } error) page.Add(Notice.Danger(new Compose((ref Html h) => h.T(JobErrorKey(h, error)))));
         var columns = new Column<MediaImportJobRowV1>[]
         {
             new("import.col.title", static (ref Html h, MediaImportJobRowV1 r) =>
             {
                 if (r.WorkId is { } id) { h.Open(Tag.A); h.Set(Attr.Href, WorkPage.Path + Number(id)); h.Text(r.Title ?? ""); h.Close(Tag.A); }
                 else h.Text(r.Title ?? "");
+                JobCause(ref h, r);
             }),
             new("import.col.result", static (ref Html h, MediaImportJobRowV1 r) =>
             {
-                if (r.OutcomeTypeId is { } outcome) h.T("import.outcome." + outcome.ToString().ToLowerInvariant());
+                if (r.OutcomeTypeId is { } outcome) { var key = "import.outcome." + outcome.ToString().ToLowerInvariant(); h.T(h.Texts.Has(key) ? key : "import.cause.other"); }
                 else h.T("import.job.waiting");
             }) { State = false },
         };

@@ -188,7 +188,10 @@ namespace Jularr.Backend.Logic.Acquisition
             : ReleaseFacts.OfPath(Path.ChangeExtension(path, null), mediaType == MediaType.Movie)?.ReleaseGroup;
 
         // The files a person can import: the videos of a film or series (no samples or extras), the ebooks and comics of a book, in the order of their names.
-        public static StorageFile[] Importable(MediaType mediaType, IEnumerable<StorageFile> files) => [.. files.Where(file => mediaType == MediaType.Book
+        // An audiobook wish takes audio and no document; every other wish of a book takes documents and no audio.
+        public static StorageFile[] Importable(MediaType mediaType, IEnumerable<StorageFile> files, bool isAudiobook = false) => [.. files.Where(file => isAudiobook
+                ? LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Audio && !MediaPathParser.IsSample(file.RelativePath)
+                : mediaType == MediaType.Book
                 ? LibraryFileTypes.GetAssetType(file.RelativePath) is MediaAssetType.Ebook or MediaAssetType.Comic
                 : LibraryFileTypes.GetAssetType(file.RelativePath) == MediaAssetType.Video && !MediaPathParser.IsSample(file.RelativePath) && !ImportJudgement.IsExtra(file.RelativePath))
             .OrderBy(file => ImportPlacementLogic.NaturalKey(file.RelativePath), StringComparer.OrdinalIgnoreCase)];
@@ -202,10 +205,10 @@ namespace Jularr.Backend.Logic.Acquisition
         });
 
         // A download is finished once every file it holds is imported, or when the person says so after they imported or left out what they wanted.
-        public static bool CompletesDownload(MediaType mediaType, IEnumerable<StorageFile> files, IEnumerable<string> handled, bool finishes)
+        public static bool CompletesDownload(MediaType mediaType, IEnumerable<StorageFile> files, IEnumerable<string> handled, bool finishes, bool isAudiobook = false)
         {
             var done = handled.ToHashSet(StringComparer.Ordinal);
-            return finishes || Importable(mediaType, files).All(file => done.Contains(file.RelativePath));
+            return finishes || Importable(mediaType, files, isAudiobook).All(file => done.Contains(file.RelativePath));
         }
 
         // The quality a file's name says: a film's or episode's release quality, a book's format.

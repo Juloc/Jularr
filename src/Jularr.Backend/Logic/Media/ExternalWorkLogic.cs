@@ -507,15 +507,56 @@ namespace Jularr.Backend.Logic.Media
             return await ctx.ReadSql.ReadListAsync<ExternalWorkTasteShelfData>(sql, ct);
         }
 
-        public static async Task<IReadOnlyList<ExternalWorkShelfItemData>> ReadExternalWorkShelvesAsync(this LogicContext ctx, ExternalWorkShelfQueryData data, CancellationToken ct)
+        public static async Task<IReadOnlyList<ExternalWorkShelfItemData>> ReadExternalWorkShelvesAsync(this LogicContext ctx, ExternalWorkShelfQueryData data, CancellationToken ct) =>
+            data.ShelfList.Count == 0 ? [] : await ctx.ReadSql.ReadListAsync<ExternalWorkShelfItemData>(ShelfStatement(data), ct);
+
+        // One SELECT per shelf, each with its own constants (ExternalWorkShelfSql), joined in one round trip. Read as one set of rows instead,
+        // the planner does not know a shelf's values, takes the wrong index and reads the whole catalog.
+        public static SqlStatement ShelfStatement(ExternalWorkShelfQueryData data)
         {
-            // A shelf without a type (0) reads every type of its subtype, as anime's filter does with films and series.
-            // Feed numbers as DiscoverFeedType: 1 trending, 2 top, 3 new, 4 upcoming, 5 this season, 6 next season, 7 popular, 8 manhwa, 9 top 100;
-            // only the shelf's own list is read, in the order of its index. A chosen order (DiscoverSort) narrows the same way and sorts what it finds;
-            // trending then reads the whole catalog, trending titles first.
+            var shelves = new ExternalWorkShelfSql(data.ShelfList);
+            var branches = string.Join("\nUNION ALL\n", Enumerable.Range(0, shelves.Count)
+                .Select(index => ShelfBranch.Replace(ShelfRow, ExternalWorkShelfSql.Row(index), StringComparison.Ordinal)));
             var sql = new SqlStatement { DisableJit = true };
             sql.Statement =
-                """
+                $"""
+                SELECT
+                    "Shelf",
+                    "Namespace",
+                    "Value",
+                    "Title",
+                    "ReleaseYear",
+                    "Overview",
+                    "Creator",
+                    "ImageUrl",
+                    "BackdropUrl",
+                    "Rating",
+                    "WorkId",
+                    "MediaStateTypeId",
+                    "PlexUrl",
+                    "CatalogFormatId"
+                FROM (
+                {branches}
+                ) AS shelves
+                ORDER BY
+                    "Shelf",
+                    "Place";
+                """;
+            sql.Parameters.Add(data);
+            sql.Parameters.Add(shelves);
+            sql.Parameters.Add(new ExternalWorkRankingData(ShelfSize, TasteCandidates, TopVotes, data.Today.AddDays(-NewWithinDays), data.Today.AddDays(UpcomingWithinDays), DiscoverScopes.Season(data.Today, 0),
+                DiscoverScopes.Season(data.Today, 1)));
+            return sql;
+        }
+
+        private const string ShelfRow = "/*shelf*/";
+
+        // A shelf without a type (0) reads every type of its subtype, as anime's filter does with films and series.
+        // Feed numbers as DiscoverFeedType: 1 trending, 2 top, 3 new, 4 upcoming, 5 this season, 6 next season, 7 popular, 8 manhwa, 9 top 100;
+        // only the shelf's own list is read, in the order of its index. A chosen order (DiscoverSort) narrows the same way and sorts what it finds;
+        // trending then reads the whole catalog, trending titles first.
+        private const string ShelfBranch =
+            """
                 SELECT
                     shelf."Shelf",
                     work."CatalogNamespace" AS "Namespace",
@@ -530,12 +571,10 @@ namespace Jularr.Backend.Logic.Media
                     work."Id" AS "WorkId",
                     known."MediaStateTypeId",
                     known."PlexUrl",
-                    work."CatalogFormatId"
+                    work."CatalogFormatId",
+                    picked."Place"
                 FROM
-                    jsonb_to_recordset(@Shelves::jsonb) AS shelf ("Shelf" integer, "Namespace" text, "MediaTypeId" smallint, "MediaSubtypeId" smallint, "Feed" smallint, "Sort" smallint,
-                        "Genres" smallint[], "Tags" integer[], "Formats" smallint[], "Statuses" smallint[], "Sources" smallint[], "Sites" integer[], "Country" text, "Season" smallint,
-                        "YearFrom" integer, "YearTo" integer, "EpisodesFrom" integer, "EpisodesTo" integer, "ChaptersFrom" integer, "ChaptersTo" integer, "VolumesFrom" integer,
-                        "VolumesTo" integer, "DurationFrom" integer, "DurationTo" integer, "Adult" boolean, "GermanDub" boolean, "AnyGenres" smallint[], "Unseen" boolean, "FromFeeds" boolean, "Stored" boolean, "TasteScope" text, "TasteRank" smallint)
+                    /*shelf*/ AS shelf
                     CROSS JOIN LATERAL unnest(CASE
                         -- A profile's stored "For you" shelf: an indexed read of what the job computed, minus what the profile has watched or kept since.
                         WHEN shelf."Stored" IS TRUE THEN ARRAY(
@@ -564,6 +603,30 @@ namespace Jularr.Backend.Logic.Media
                                 CASE WHEN shelf."AnyGenres" IS NOT NULL THEN cardinality(ARRAY(SELECT unnest(work."GenreIds") INTERSECT SELECT unnest(shelf."AnyGenres"))) END DESC NULLS LAST,
                                 listed."Position",
                                 work."Id"
+                            LIMIT @Limit OFFSET @Offset)
+                        -- The most popular titles of one type, however they are narrowed: read in the order of the index until the page is full. Sorting what
+                        -- the filters leave reads the whole catalog, over ten seconds with a million films.
+                        WHEN shelf."Sort" = 2 AND shelf."Feed" = 0 AND shelf."MediaTypeId" <> 0 AND shelf."AnyGenres" IS NULL AND shelf."Unseen" IS NOT TRUE
+                            AND shelf."GermanDub" IS NOT TRUE THEN ARRAY(
+                            SELECT work."Id" FROM "Works" AS work
+                            WHERE work."CatalogNamespace" = shelf."Namespace" AND work."MediaTypeId" = shelf."MediaTypeId" AND coalesce(work."MediaSubtypeId", 0) = shelf."MediaSubtypeId"
+                                AND (shelf."Adult" IS TRUE OR NOT work."IsAdult") AND work."ImageUrl" IS NOT NULL
+                                AND (shelf."Genres" IS NULL OR work."GenreIds" @> shelf."Genres")
+                                AND (shelf."Tags" IS NULL OR work."TagIds" @> shelf."Tags")
+                                AND (shelf."Sites" IS NULL OR work."SiteIds" && shelf."Sites")
+                                AND (shelf."Formats" IS NULL OR work."CatalogFormatId" = ANY(shelf."Formats"))
+                                AND (shelf."Statuses" IS NULL OR work."ReleaseStatusId" = ANY(shelf."Statuses"))
+                                AND (shelf."Sources" IS NULL OR work."CatalogSourceId" = ANY(shelf."Sources"))
+                                AND (shelf."Country" IS NULL OR work."CountryOfOrigin" = shelf."Country")
+                                AND (shelf."Season" IS NULL OR work."Season" = shelf."Season")
+                                AND (shelf."YearFrom" IS NULL OR CASE WHEN shelf."Season" IS NULL THEN work."ReleaseYear" ELSE work."SeasonYear" END >= shelf."YearFrom")
+                                AND (shelf."YearTo" IS NULL OR CASE WHEN shelf."Season" IS NULL THEN work."ReleaseYear" ELSE work."SeasonYear" END <= shelf."YearTo")
+                                AND (shelf."EpisodesFrom" IS NULL OR work."Episodes" >= shelf."EpisodesFrom") AND (shelf."EpisodesTo" IS NULL OR work."Episodes" <= shelf."EpisodesTo")
+                                AND (shelf."ChaptersFrom" IS NULL OR work."Chapters" >= shelf."ChaptersFrom") AND (shelf."ChaptersTo" IS NULL OR work."Chapters" <= shelf."ChaptersTo")
+                                AND (shelf."VolumesFrom" IS NULL OR work."Volumes" >= shelf."VolumesFrom") AND (shelf."VolumesTo" IS NULL OR work."Volumes" <= shelf."VolumesTo")
+                                AND (shelf."DurationFrom" IS NULL OR work."DurationMinutes" >= shelf."DurationFrom")
+                                AND (shelf."DurationTo" IS NULL OR work."DurationMinutes" <= shelf."DurationTo")
+                            ORDER BY work."Popularity" DESC NULLS LAST, work."Id"
                             LIMIT @Limit OFFSET @Offset)
                         WHEN shelf."Sort" > 0 THEN ARRAY(
                             SELECT work."Id" FROM "Works" AS work
@@ -710,15 +773,7 @@ namespace Jularr.Backend.Logic.Media
                                 OFFSET 0
                             ) AS state ON TRUE
                     ) AS known ON TRUE
-                ORDER BY
-                    shelf."Shelf",
-                    picked."Place";
-                """;
-            sql.Parameters.Add(data);
-            sql.Parameters.Add(new ExternalWorkRankingData(ShelfSize, TasteCandidates, TopVotes, data.Today.AddDays(-NewWithinDays), data.Today.AddDays(UpcomingWithinDays), DiscoverScopes.Season(data.Today, 0),
-                DiscoverScopes.Season(data.Today, 1)));
-            return await ctx.ReadSql.ReadListAsync<ExternalWorkShelfItemData>(sql, ct);
-        }
+            """;
 
         // Typed words as a prefix search: every word has to begin a word of the title.
         public static string? SearchTerms(string query)

@@ -6,6 +6,9 @@ using Jularr.Integrations.Data.Media;
 
 namespace Jularr.Integrations.Logic.Media
 {
+    // One subtitle stream of a file into one output file.
+    internal sealed record SubtitleOutput(int StreamIndex, string Format, string Path);
+
     internal sealed class MediaTranscoder
     {
         // Fast start and seek, then paced near real time.
@@ -14,6 +17,12 @@ namespace Jularr.Integrations.Logic.Media
 
         // A read from the loopback stream server (a file on a direct share) that stalls this long, such as on a NAS that stopped answering, ends the run.
         internal static readonly TimeSpan DefaultInputTimeout = TimeSpan.FromSeconds(30);
+
+        // Attachments sit in the header of the container, so hardly any of the streams is analysed: in front of "-i".
+        internal static readonly string[] HeaderOnly = ["-probesize", "32768", "-analyzeduration", "100000"];
+
+        // A large file on a slow share is read whole for its embedded subtitles.
+        private static readonly TimeSpan SubtitleTimeout = TimeSpan.FromMinutes(30);
 
         public string? ExecutablePath { get; set; }
         public bool IsAvailable => !string.IsNullOrWhiteSpace(ExecutablePath);
@@ -157,26 +166,11 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // A text subtitle stream or file as WebVTT; bounded so a stuck read never holds a request.
+        // A text subtitle stream or file as WebVTT (or ASS); a stream alone in Matroska stays as it is, for picture subtitles. Bounded so a stuck read never runs for good.
         public async Task<bool> ConvertSubtitleAsync(string inputPath, string? inputFormat, int? streamIndex, string outputPath, CancellationToken ct, string outputFormat = "webvtt")
         {
-            if (!IsAvailable)
-            {
-                throw new ProviderUnavailableException();
-            }
-
-            var start = new ProcessStartInfo(ExecutablePath!)
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            // Only local files; a subtitle file is read as what its name says, never sniffed.
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
-            {
-                start.ArgumentList.Add(argument);
-            }
+            var start = SubtitleStart(inputPath);
+            start.ArgumentList.Add("-nostdin");
 
             if (inputFormat is not null)
             {
@@ -193,13 +187,133 @@ namespace Jularr.Integrations.Logic.Media
                 start.ArgumentList.Add("0:" + stream.ToString(CultureInfo.InvariantCulture));
             }
 
-            foreach (var argument in (string[])["-f", outputFormat, outputPath])
+            foreach (var argument in (string[])[.. outputFormat == "matroska" ? (string[])["-c", "copy"] : [], "-f", outputFormat, outputPath])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            return await RunSubtitlesAsync(start, ct);
+        }
+
+        // Several subtitle streams of one file in a single read of it: text in the format of each output, "matroska" copies the stream as it is.
+        public async Task<bool> ExtractSubtitlesAsync(string inputPath, IReadOnlyList<SubtitleOutput> outputs, CancellationToken ct)
+        {
+            var start = SubtitleStart(inputPath);
+            foreach (var argument in (string[])["-nostdin", "-i", inputPath])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            foreach (var output in outputs)
+            {
+                foreach (var argument in (string[])["-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                    .. output.Format == "matroska" ? (string[])["-c", "copy"] : [], "-f", output.Format, output.Path])
+                {
+                    start.ArgumentList.Add(argument);
+                }
+            }
+
+            return await RunSubtitlesAsync(start, ct);
+        }
+
+        // One subtitle stream from a place in the film, the times staying the film's own: input seeking, and the offset back. FFmpeg would read on to the next cue
+        // behind the window, so the video is read along unwritten and its progress says when to stop: past the end, or past what is needed once the budget is spent.
+        // Returns how far the window reaches, null when the run failed.
+        public async Task<TimeSpan?> ExtractSubtitleWindowAsync(string inputPath, SubtitleOutput output, bool copy, bool hasVideo, TimeSpan from, TimeSpan length, TimeSpan needed,
+            TimeSpan budget, CancellationToken ct)
+        {
+            // Cues this close behind the video's progress may not be written yet.
+            var margin = TimeSpan.FromSeconds(5);
+            var start = SubtitleStart(inputPath);
+            start.RedirectStandardInput = true;
+            var seek = from.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture);
+            foreach (var argument in (string[])["-progress", "pipe:1", "-stats_period", "0.5", "-ss", seek, "-i", inputPath, "-map", "0:" + output.StreamIndex.ToString(CultureInfo.InvariantCulture),
+                .. copy ? (string[])["-c", "copy"] : [], "-t", length.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture), "-output_ts_offset", seek, "-f", output.Format, output.Path,
+                .. hasVideo ? (string[])["-map", "0:V:0", "-c", "copy", "-output_ts_offset", seek, "-f", "null", "-"] : []])
             {
                 start.ArgumentList.Add(argument);
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(5));
+            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            try
+            {
+                using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token);
+                var clock = Stopwatch.StartNew();
+                TimeSpan? stopped = null;
+                try
+                {
+                    while (await process.StandardOutput.ReadLineAsync(timeout.Token) is { } line)
+                    {
+                        const string Progress = "out_time_us=";
+                        if (stopped is not null || !line.StartsWith(Progress, StringComparison.Ordinal)
+                            || !long.TryParse(line.AsSpan(Progress.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var microseconds))
+                        {
+                            continue;
+                        }
+
+                        var reached = TimeSpan.FromMicroseconds(microseconds);
+                        stopped = reached > from + length + margin ? from + length : clock.Elapsed > budget && reached > needed + margin ? reached - margin : null;
+                        if (stopped is not null)
+                        {
+                            try
+                            {
+                                await process.StandardInput.WriteAsync('q');
+                                await process.StandardInput.FlushAsync(timeout.Token);
+                            }
+                            catch (IOException)
+                            {
+                                // It ended on its own meanwhile.
+                            }
+                        }
+                    }
+
+                    await process.WaitForExitAsync(timeout.Token);
+                    await errors;
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill(true);
+                    ct.ThrowIfCancellationRequested();
+                    return null;
+                }
+
+                return process.ExitCode == 0 && File.Exists(output.Path) ? stopped ?? from + length : null;
+            }
+            catch (Win32Exception)
+            {
+                throw new ProviderUnavailableException();
+            }
+        }
+
+        // Only local files.
+        private ProcessStartInfo SubtitleStart(string inputPath)
+        {
+            if (!IsAvailable)
+            {
+                throw new ProviderUnavailableException();
+            }
+
+            var start = new ProcessStartInfo(ExecutablePath!)
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout)])
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            return start;
+        }
+
+        private static async Task<bool> RunSubtitlesAsync(ProcessStartInfo start, CancellationToken ct)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(SubtitleTimeout);
             try
             {
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
@@ -225,9 +339,9 @@ namespace Jularr.Integrations.Logic.Media
             }
         }
 
-        // Takes one attachment of a container (a font) out into a file of our own naming; the name inside the container is never used as a path.
-        // FFmpeg ends this run with a complaint that it has no output, the file is what counts.
-        public async Task DumpAttachmentAsync(string inputPath, int streamIndex, string outputPath, CancellationToken ct)
+        // Takes attachments of a container (fonts) out in one run, into files of our own naming; the names inside the container are never used as paths.
+        // FFmpeg ends this run with a complaint that it has no output, the files are what counts. False when the run was cut off and a file may be half written.
+        public async Task<bool> DumpAttachmentsAsync(string inputPath, IReadOnlyList<(int StreamIndex, string Path)> outputs, CancellationToken ct)
         {
             if (!IsAvailable)
             {
@@ -241,14 +355,14 @@ namespace Jularr.Integrations.Logic.Media
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout),
-                "-dump_attachment:" + streamIndex.ToString(CultureInfo.InvariantCulture), outputPath, "-i", inputPath])
+            foreach (var argument in (string[])["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-protocol_whitelist", InputProtocols(inputPath), .. ReadTimeout(inputPath, InputTimeout), .. HeaderOnly,
+                .. outputs.SelectMany(x => new[] { "-dump_attachment:" + x.StreamIndex.ToString(CultureInfo.InvariantCulture), x.Path }), "-i", inputPath])
             {
                 start.ArgumentList.Add(argument);
             }
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromMinutes(2));
+            timeout.CancelAfter(TimeSpan.FromMinutes(5));
             try
             {
                 using var process = Process.Start(start) ?? throw new ProviderUnavailableException();
@@ -263,7 +377,10 @@ namespace Jularr.Integrations.Logic.Media
                 {
                     process.Kill(true);
                     ct.ThrowIfCancellationRequested();
+                    return false;
                 }
+
+                return true;
             }
             catch (Win32Exception)
             {
@@ -353,7 +470,7 @@ namespace Jularr.Integrations.Logic.Media
                 arguments.AddRange(["-force_key_frames", "expr:gte(t,n_forced*" + segment + ")"]);
             }
 
-            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", "aac", "-ac", "2", "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
+            arguments.AddRange(request.CopyAudio ? ["-c:a", "copy"] : ["-c:a", request.AudioEncoder, "-ac", request.AudioChannels.ToString(CultureInfo.InvariantCulture), "-b:a", request.AudioKilobits.ToString(CultureInfo.InvariantCulture) + "k"]);
 
             // Later audio starts with silence; earlier audio drops its first moments. Both count from the point the conversion starts at, so a seek keeps the same shift.
             if (retimed)

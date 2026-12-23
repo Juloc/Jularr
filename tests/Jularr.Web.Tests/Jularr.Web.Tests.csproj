@@ -15,5 +15,7 @@
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <ProjectReference Include="..\..\src\Jularr.Web\Jularr.Web.csproj" />
+    <!-- the old host, for the route table both hosts share in one process (HostRoutePolicyTests) -->
+    <ProjectReference Include="..\..\src\Jularr.Frontend\Jularr.Frontend.csproj" />
   </ItemGroup>
 </Project>

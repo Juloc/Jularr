@@ -30,6 +30,13 @@ internal object PlayerColors {
     val SubtitleWhite = Color.White
     val SubtitleYellow = Color(0xFFFFE45C)
     val SubtitleShadow = Color.Black
+    val SubtitleGrey = Color(0xFFB9BAC0)
+    val SubtitleBoxLight = Color(0x59000000)
+    val SubtitleBoxDark = Color(0xBB000000)
+    val SubtitleBoxBlack = Color.Black
+
+    /** Beside a subtitle panel the picture stays readable: what is changed there is seen at once. */
+    val DimLight = Color(0x550A0C10)
 
     val TopShade = Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))
     val BottomShade = Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000), Color(0xE0000000)))

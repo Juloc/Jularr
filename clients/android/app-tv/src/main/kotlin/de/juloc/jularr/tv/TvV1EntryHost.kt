@@ -30,11 +30,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Clean-start authentication gate for the original TV app. Reuses the original setup and
- * centered-panel components. It does not enter the legacy controller after pairing: that
- * controller still requests /api/client/v1 and must only be reconnected with the v1 catalog.
+ * The sign-in gate: server choice, device pairing and the account picker.
  *
- * [onAuthenticated] renders the live V1 catalog after device authentication.
+ * [onAuthenticated] renders the app once the device is signed in.
  */
 @Composable
 internal fun TvV1EntryHost(
@@ -52,7 +50,7 @@ internal fun TvV1EntryHost(
     var phase by remember { mutableStateOf(if (storedOrigin == null) TvV1EntryPhase.Setup else TvV1EntryPhase.Restoring) }
     var pairing by remember { mutableStateOf<DevicePairingStarted?>(null) }
     var capabilities by remember { mutableStateOf<InstanceCapabilities?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Exception?>(null) }
     var discovered by remember { mutableStateOf<List<DiscoveredJularrServer>>(emptyList()) }
     var discovering by remember { mutableStateOf(false) }
     var discoveryRevision by remember { mutableStateOf(0) }
@@ -106,7 +104,7 @@ internal fun TvV1EntryHost(
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
-                    error = failure.tvV1FriendlyError()
+                    error = failure
                     phase = TvV1EntryPhase.Failed
                 }
             }
@@ -125,9 +123,7 @@ internal fun TvV1EntryHost(
                                 delay(5_000L)
                                 val claimed = session.claimPairing(started.pairingId)
                                 if (claimed.isPaired) {
-                                    val paired = requireNotNull(session.restore()) {
-                                        "The paired device no longer has a valid session."
-                                    }
+                                    val paired = session.restore() ?: throw TvSignInLost()
                                     storeCapabilities(paired)
                                     capabilities = paired
                                     phase = TvV1EntryPhase.Authenticated
@@ -144,7 +140,7 @@ internal fun TvV1EntryHost(
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (failure: Exception) {
-                    error = failure.tvV1FriendlyError()
+                    error = failure
                     phase = TvV1EntryPhase.Failed
                 }
             }
@@ -178,7 +174,7 @@ internal fun TvV1EntryHost(
     when (phase) {
         TvV1EntryPhase.Setup -> TvSetupScreen(
             initialOrigin = origin.orEmpty(),
-            error = error,
+            error = error?.let { tvV1ErrorText(it) },
             busy = false,
             discovering = discovering,
             discovered = discovered,
@@ -224,7 +220,7 @@ internal fun TvV1EntryHost(
             if (checking) {
                 TvCenteredPanel(
                     title = "Jularr TV",
-                    description = "Verbindung zur Jularr-Instanz wird geprüft.",
+                    description = tvString(R.string.tv_setup_button_connecting),
                 ) {
                     Text(origin.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -276,10 +272,10 @@ internal fun TvV1EntryHost(
         )
 
         TvV1EntryPhase.Failed -> TvCenteredPanel(
-            title = "Verbindung fehlgeschlagen",
+            title = tvString(R.string.tv_connect_failed),
             description = origin.orEmpty(),
         ) {
-            Text(error ?: "Unbekannter Verbindungsfehler", color = MaterialTheme.colorScheme.error)
+            Text(error?.let { tvV1ErrorText(it) }.orEmpty(), color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
                     error = null
@@ -304,8 +300,12 @@ private const val CHECKING_DELAY_MILLIS = 500L
 
 private enum class TvV1EntryPhase { Setup, Restoring, Pairing, Authenticated, AccountSelection, Failed }
 
-private fun Exception.tvV1FriendlyError(): String =
-    when (this) {
-        is AppApiException -> "Serverfehler $statusCode ($code)"
-        else -> message ?: "Verbindung zur Jularr-Instanz fehlgeschlagen."
-    }
+/** The server no longer knows the device it has just paired. */
+private class TvSignInLost : Exception()
+
+@Composable
+private fun tvV1ErrorText(failure: Exception): String = when (failure) {
+    is AppApiException -> tvString(R.string.tv_connect_server_error, failure.statusCode, failure.code)
+    is TvSignInLost -> tvString(R.string.tv_connect_signed_out)
+    else -> failure.message ?: tvString(R.string.tv_home_error_unreachable)
+}

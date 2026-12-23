@@ -127,6 +127,7 @@
  "Plex",
  "Podcast",
  "Port",
+ "Position",
  "Print",
  "qBittorrent",
  "RAM",
@@ -228,5 +229,7 @@
  "Specials / OVA",
  "https://jularr.example",
  "{0} MB",
- "{0} h"
+ "{0} h",
+ "Tempo",
+ "Pink"
 ]

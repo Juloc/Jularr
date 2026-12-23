@@ -100,8 +100,7 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
 
     public override void Define(PageBody page)
     {
-        page.Title("downloads.title");
-        page.Add(DownloadViews.Tabs(Path));
+        DownloadViews.Head(page, Path);
         if (_moduleOff) { page.Add(new EmptyState(Ic.Shield, "vpn.module_off", "vpn.module_off_text", ModulesPage, "vpn.module_off_link", Ic.Shield)); return; }
 
         // ONE main action (check the first tunnel) when there is a profile; adding and editing profiles lead to the old page from the "⋮" (UI-30)
@@ -167,13 +166,10 @@ public sealed class VpnPage(BaseSessionBridge bridge, ReadInstanceModulesV1 read
         var rows = _sources.Where(source => _group is null || source.Group == _group).ToList();
         if (_q.Length > 0) rows = [.. rows.Where(source => source.Name.Contains(_q, StringComparison.OrdinalIgnoreCase))];
         var here = Address(_group, _q);
-        var keep = new List<(string, string)>();
-        if (_group is { } kept) keep.Add(("group", Groups.First(x => x.Group == kept).Slug));
-
-        var items = new List<MenuItem> { MenuItem.Heading("vpn.filter.group"), MenuItem.Link("downloads.all", Address(null, _q), current: _group is null) };
-        foreach (var (group, slug, title) in Groups) items.Add(MenuItem.Link(title, Address(group, _q), current: _group == group));
-        var chips = _group is { } on ? new[] { new ToolbarChip("", Address(null, _q), TitleOf(on)) } : [];
-        var bar = new Toolbar("vpn.bar", Path) { SearchPlaceholderKey = "vpn.search", SearchValue = _q, Keep = keep, Chips = chips, Menu = new Menu("vpn.filter.group", [.. items]) { IconName = Ic.Grid } };
+        var bar = new FilterBar("vpn.bar", Path, [FilterItem.Select("group", "vpn.filter.group", [new("", "downloads.all"), .. Groups.Select(x => new Choice(x.Slug, x.Title))], _group is { } on ? Groups.First(x => x.Group == on).Slug : "")])
+        {
+            SearchPlaceholderKey = "vpn.search", SearchValue = _q,
+        };
 
         Column<Source>[] columns =
         [

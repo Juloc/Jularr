@@ -17,12 +17,13 @@ namespace Jularr.Frontend.Pages.User.Requests
 {
     // The profile's own requests: one row each with its live steps, narrowed by status and media type, and a side panel for one request with its history and withdrawal.
     public sealed class RequestsModel(ReadAuthenticationV1 authentication, ReadProfileMediaV1 readMedia, ReadRequestsV1 read, ReadRequestStepsV1 readSteps, WithdrawRequestV1 withdraw,
-        SaveRequestSourceLinkV1 sourceLink, IAntiforgery antiforgery, UiText texts, FrontendAssets assets) : JularrPage
+        ReadRequestStateV1 readState, SaveRequestSourceLinkV1 sourceLink, IAntiforgery antiforgery, UiText texts, FrontendAssets assets) : JularrPage
     {
         private PageResult<RequestDetailsV1>? _requests;
         private IReadOnlyList<ProfileMediaV1> _media = [];
         private IReadOnlyList<RequestStepV1> _steps = [];
         private ScopeSelection? _scopes;
+        private string? _blockedReason;
 
         [BindProperty(SupportsGet = true, Name = "state")]
         public RequestListFilterType State { get; set; } = RequestListFilterType.All;
@@ -169,6 +170,7 @@ namespace Jularr.Frontend.Pages.User.Requests
                 new LiveProgress(LiveKeys.Request(item.Id)).Request(item.AcquisitionRequestStatusTypeId).Steps(),
                 new Dl([.. facts]).Class("request-drawer__facts")
             };
+            if (_blockedReason is { } reason) body.Insert(1, new P(new Text("request.blocked." + reason)).Attribute("role", "status"));
             if (_steps.Count > 0)
             {
                 body.Add(new Div(new H3(new Text("requests.activity")),
@@ -235,9 +237,16 @@ namespace Jularr.Frontend.Pages.User.Requests
             _scopes = null;
             var (types, subtypes) = Scopes.Filter();
             _requests = await read.ExecuteAsync<PageResult<RequestDetailsV1>>(new ReadRequestsParametersV1(Math.Max(1, PageNumber), 48, State, Sort, types, subtypes), HttpContext.RequestAborted);
-            if (RequestId is { } selected && _requests.Items.Any(item => item.Id == selected))
+            if (RequestId is { } selected && _requests.Items.FirstOrDefault(item => item.Id == selected) is { } chosen)
             {
                 _steps = await readSteps.ExecuteAsync<BaseDataList<RequestStepV1>>(new RequestParametersV1(selected), HttpContext.RequestAborted);
+                // What holds it up on the server; the state is read per Work, so only the chosen request's own answer counts.
+                if (chosen.AcquisitionRequestStatusTypeId is AcquisitionRequestStatusType.Approved or AcquisitionRequestStatusType.Searching
+                    or AcquisitionRequestStatusType.Downloading or AcquisitionRequestStatusType.Importing)
+                {
+                    var state = await readState.ExecuteAsync<RequestStateV1>(new CreateRequestParametersV1(chosen.WorkId), cancellationToken: HttpContext.RequestAborted);
+                    _blockedReason = state.Id == chosen.Id ? state.BlockedReasonKey : null;
+                }
             }
         }
 

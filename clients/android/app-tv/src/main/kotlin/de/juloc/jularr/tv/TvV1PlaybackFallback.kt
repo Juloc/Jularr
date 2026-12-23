@@ -7,8 +7,14 @@ import de.juloc.jularr.core.api.playback.TvPlaybackV1Capabilities
 data class TvPlaybackFailure(val errorCode: Int, val mimeType: String?)
 
 internal sealed interface TvPlaybackFallback {
-    /** Start a new session without [codec] (a server codec name such as `hevc`), from the last position. */
-    data class RetryWithout(val codec: String) : TvPlaybackFallback
+    /**
+     * Start a new session without [codec] (a server codec name such as `hevc`), from the last position.
+     * With [fileOnly] the failure says nothing about other files in that codec.
+     */
+    data class RetryWithout(val codec: String, val fileOnly: Boolean = false) : TvPlaybackFallback
+
+    /** The sound output refused what it claimed to take: start again for stereo. */
+    object RetryStereo : TvPlaybackFallback
 
     /** Show the error page. */
     object ShowError : TvPlaybackFallback
@@ -22,6 +28,13 @@ internal object TvV1PlaybackFallback {
         PlaybackException.ERROR_CODE_DECODING_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    )
+
+    private val audioOutputErrors = setOf(
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED,
+        PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED,
     )
 
     private val codecByMime = mapOf(
@@ -49,6 +62,17 @@ internal object TvV1PlaybackFallback {
     private var remembered: Map<String, Set<Long>> = emptyMap()
     private val failedInThisRun: MutableSet<String> = linkedSetOf()
     private var loaded = false
+    /** Dolby Vision failures: hevc is left out for these files alone, until the app is closed. */
+    private val failedAlone: MutableMap<Long, String> = hashMapOf()
+
+    /** Files whose surround sound the output refused: stereo until the app is closed, as the output can change. */
+    private val stereoFiles: MutableSet<Long> = hashSetOf()
+
+    fun rememberStereo(mediaAssetId: Long) {
+        stereoFiles += mediaAssetId
+    }
+
+    fun stereoOnly(mediaAssetId: Long): Boolean = mediaAssetId in stereoFiles
 
     /** Reads what failed on this TV in earlier runs, once per app run. */
     fun load(files: TvJsonFiles, appVersion: Long) {
@@ -57,7 +81,12 @@ internal object TvV1PlaybackFallback {
         remembered = parse(files.read(FAILED_FILE), appVersion)
     }
 
-    fun remember(files: TvJsonFiles, appVersion: Long, codec: String, mediaAssetId: Long) {
+    fun remember(files: TvJsonFiles, appVersion: Long, failure: TvPlaybackFallback.RetryWithout, mediaAssetId: Long) {
+        val codec = failure.codec
+        if (failure.fileOnly) {
+            failedAlone[mediaAssetId] = codec
+            return
+        }
         failedInThisRun += codec
         remembered = remembered + (codec to remembered[codec].orEmpty() + mediaAssetId)
         files.write(FAILED_FILE, format(remembered, appVersion))
@@ -66,12 +95,15 @@ internal object TvV1PlaybackFallback {
     /** The server could not play with what was left: what was remembered is worth less than a new try. */
     fun forget(files: TvJsonFiles, appVersion: Long) {
         failedInThisRun.clear()
+        failedAlone.clear()
+        stereoFiles.clear()
         remembered = emptyMap()
         files.write(FAILED_FILE, format(remembered, appVersion))
     }
 
     /** The codecs a request for this file does not claim. */
-    fun excluded(mediaAssetId: Long): Set<String> = failedInThisRun + excluded(remembered, mediaAssetId)
+    fun excluded(mediaAssetId: Long): Set<String> =
+        failedInThisRun + excluded(remembered, mediaAssetId) + listOfNotNull(failedAlone[mediaAssetId])
 
     fun excluded(remembered: Map<String, Set<Long>>, mediaAssetId: Long): Set<String> =
         remembered.filterValues { mediaAssetId in it || it.size >= FILES_FOR_A_CODEC }.keys
@@ -93,11 +125,18 @@ internal object TvV1PlaybackFallback {
     private const val FAILED_FILE = "failed-files.txt"
     private const val FILES_FOR_A_CODEC = 3
 
-    fun decide(failure: TvPlaybackFailure, alreadyRetried: Boolean): TvPlaybackFallback {
+    /** [surround] says the session asked for surround sound; without it there is no stereo to fall back to. */
+    fun decide(failure: TvPlaybackFailure, alreadyRetried: Boolean, surround: Boolean = false): TvPlaybackFallback {
+        if (surround && (failure.errorCode in audioOutputErrors ||
+                failure.errorCode in decoderErrors && failure.mimeType?.startsWith("audio/") == true)
+        ) {
+            return TvPlaybackFallback.RetryStereo
+        }
         if (alreadyRetried || failure.errorCode !in decoderErrors) return TvPlaybackFallback.ShowError
-        val codec = failure.mimeType?.lowercase()?.let(codecByMime::get) ?: return TvPlaybackFallback.ShowError
+        val mime = failure.mimeType?.lowercase()
+        val codec = mime?.let(codecByMime::get) ?: return TvPlaybackFallback.ShowError
         if (codec in conversionTargets) return TvPlaybackFallback.ShowError
-        return TvPlaybackFallback.RetryWithout(codec)
+        return TvPlaybackFallback.RetryWithout(codec, fileOnly = mime == "video/dolby-vision")
     }
 
     fun without(capabilities: TvPlaybackV1Capabilities, codecs: Set<String>): TvPlaybackV1Capabilities =

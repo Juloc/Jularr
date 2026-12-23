@@ -349,6 +349,43 @@ namespace Jularr.Backend.Data.Logic.AniList
         public DateTime UpdatedAt { get; }
     }
 
+    // A progress a person set and AniList took: the units behind it leave here, and the entry takes AniList's answer.
+    internal sealed class AniListSetData : BaseData
+    {
+        public AniListSetData(long profileId, int mediaId, int progress, int progressVolumes, string status, DateTime updatedAt, string undone)
+        {
+            ProfileId = profileId;
+            MediaId = mediaId;
+            Progress = progress;
+            ProgressVolumes = progressVolumes;
+            Status = status;
+            UpdatedAt = updatedAt;
+            Undone = undone;
+        }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.ProfileId))]
+        public long ProfileId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
+        public int MediaId { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Progress))]
+        public int Progress { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Progress))]
+        public int ProgressVolumes { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.Status))]
+        public string Status { get; }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.RequiredMoment))]
+        public DateTime UpdatedAt { get; }
+
+        // JSON rows of WorkId and WorkUnitId that are unwatched again.
+        [DataField(typeof(AniListFields), nameof(AniListFields.Rows))]
+        public string Undone { get; }
+    }
+
     // A write that failed: tried again after a growing wait.
     internal sealed class AniListFailedData : BaseData
     {
@@ -391,9 +428,10 @@ namespace Jularr.Backend.Data.Logic.AniList
     // The entry of the profile's list that stands for a title of the library.
     internal sealed class WorkAniListEntryData : BaseData
     {
-        public WorkAniListEntryData(int mediaId, bool isManga, string status, int progress, int progressVolumes, int? totalCount, int? totalVolumes, string? lastError, bool isPushEnabled, bool isExpired,
+        public WorkAniListEntryData(long listEntryId, int mediaId, bool isManga, string status, int progress, int progressVolumes, int? totalCount, int? totalVolumes, string? lastError, bool isPushEnabled, bool isExpired,
             string? failureCode)
         {
+            ListEntryId = listEntryId;
             LastError = lastError;
             IsPushEnabled = isPushEnabled;
             IsExpired = isExpired;
@@ -406,6 +444,9 @@ namespace Jularr.Backend.Data.Logic.AniList
             TotalCount = totalCount;
             TotalVolumes = totalVolumes;
         }
+
+        [DataField(typeof(AniListFields), nameof(AniListFields.ListEntryId))]
+        public long ListEntryId { get; }
 
         [DataField(typeof(AniListFields), nameof(AniListFields.MediaId))]
         public int MediaId { get; }

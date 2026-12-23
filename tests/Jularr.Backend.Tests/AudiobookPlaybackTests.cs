@@ -17,7 +17,7 @@ namespace Jularr.Backend.Tests
     [TestClass]
     public sealed class AudiobookPlaybackTests
     {
-        private static readonly StartPlaybackDataV1 Browser = Capabilities(null);
+        internal static readonly StartPlaybackDataV1 Browser = Capabilities(null);
 
         [TestMethod]
         public void Timeline_PlacesBordersUnknownLengthsAndAddedParts()
