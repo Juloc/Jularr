@@ -2,7 +2,7 @@ import Foundation
 
 /// The demo data, for the picture tests and as a preview. Every change succeeds and stays on the device.
 struct DemoSource: TitleSource {
-    var playsVideo: Bool { true }
+    var playback: any PlaybackSource { DemoPlayback() }
 
     func catalog() throws -> Catalog {
         guard let url = Bundle.main.url(forResource: "demo", withExtension: "json") else {
