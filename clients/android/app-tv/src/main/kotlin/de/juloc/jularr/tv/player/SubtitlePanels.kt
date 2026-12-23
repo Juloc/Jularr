@@ -37,9 +37,9 @@ internal object SubtitlePanels {
     private val SEARCH_LANGUAGES = listOf("de", "en", "ja", "fr", "es", "it")
     private val hardOfHearing = Regex("""\b(SDH|CC)\b|hearing|hörgesch""", RegexOption.IGNORE_CASE)
 
-    fun tracks(data: SubtitlePanelData, locale: Locale): List<PanelRow> {
+    fun tracks(data: SubtitlePanelData, wanted: String?, locale: Locale): List<PanelRow> {
         val off = PanelRow(RowAction.Subtitle(null), res(R.string.tv_player_off), checked = data.first == null)
-        val tracks = data.tracks.map {
+        val tracks = PlayerPanels.ordered(data.tracks, wanted, locale).map {
             PanelRow(
                 RowAction.Subtitle(it.key),
                 plain(PlayerPanels.languageName(it, locale)),
@@ -73,9 +73,9 @@ internal object SubtitlePanels {
     /** What can show beside the first: any other text track. */
     private fun others(data: SubtitlePanelData) = data.tracks.filter { it.key != data.first && !it.isPicture }
 
-    fun second(data: SubtitlePanelData, locale: Locale): List<PanelRow> {
+    fun second(data: SubtitlePanelData, wanted: String?, locale: Locale): List<PanelRow> {
         val off = PanelRow(RowAction.SecondSubtitle(null), res(R.string.tv_player_off), checked = data.second == null)
-        val tracks = others(data).map {
+        val tracks = PlayerPanels.ordered(others(data), wanted, locale).map {
             PanelRow(
                 RowAction.SecondSubtitle(it.key),
                 plain(PlayerPanels.languageName(it, locale)),

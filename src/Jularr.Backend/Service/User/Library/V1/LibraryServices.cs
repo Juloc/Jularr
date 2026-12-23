@@ -8,6 +8,7 @@ using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Service.User.Library.V1
@@ -168,7 +169,7 @@ namespace Jularr.Backend.Service.User.Library.V1
             // Started, unfinished items with a file that can be played now, and the next episode after a finished one, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
             var sql = new SqlStatement { DisableJit = true };
             sql.Statement =
-                """
+                $$"""
                 WITH started AS MATERIALIZED (
                     SELECT
                         progress."Id",
@@ -242,6 +243,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     ORDER BY
                         candidate."WorkId",
                         candidate."WorkUnitId",
+                        {{PreferredAssetOrder.Key("candidate")}} DESC,
                         candidate."Id"
                 ), playableStarted AS MATERIALIZED (
                     -- A begun unit, or the first unfinished episode after the one finished last (specials left out); the one the profile touched last wins per title.
@@ -335,6 +337,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 LIMIT 20;
                 """;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<ContinueItemV1>(await Context.ReadSql.ReadListAsync<ContinueItemV1>(sql, CancellationToken));
         }
     }

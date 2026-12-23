@@ -20,23 +20,29 @@ namespace Jularr.Backend.Service.System.Media.V1
     // What happens with new proposals: the bell, and for artists that load at once the request.
     internal sealed class FollowedReleaseDelivery(MetadataCatalog catalog, BaseNotices notices, AcquisitionSearchSignal searchSignal)
     {
-        private const string Kind = "music.new-release";
-
         // One notice per profile for all that is new since the last one; the bell is base's (see BaseNotices).
-        public async Task NotifyAsync(LogicContext context, CancellationToken ct)
+        public Task NotifyAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueReleaseNoticesAsync(token), Draft,
+            (ctx, ids, token) => ctx.MarkReleaseNoticesSentAsync(new FollowedReleaseListData(ids), token), ct);
+
+        // The same for the new episodes of followed audio play series.
+        public Task NotifyEpisodesAsync(LogicContext context, CancellationToken ct) => SendNoticesAsync(context, (ctx, token) => ctx.ReadDueEpisodeNoticesAsync(token), EpisodeDraft,
+            (ctx, ids, token) => ctx.MarkEpisodeNoticesSentAsync(new AudioSeriesProposalListData(ids), token), ct);
+
+        private async Task SendNoticesAsync(LogicContext context, Func<LogicContext, CancellationToken, Task<IReadOnlyList<FollowedReleaseNoticeData>>> read,
+            Func<IReadOnlyList<FollowedReleaseNoticeData>, NotificationDraft> draft, Func<LogicContext, long[], CancellationToken, Task> mark, CancellationToken ct)
         {
             if (!notices.IsAvailable)
             {
                 return;
             }
 
-            var due = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadDueReleaseNoticesAsync(token), ct, mode: SqlAccessMode.ReadOnly);
+            var due = await context.ExecuteBatchAsync(read, ct, mode: SqlAccessMode.ReadOnly);
             foreach (var mine in due.GroupBy(item => (item.ProfileId, item.BaseUserId)))
             {
                 var items = mine.ToArray();
                 try
                 {
-                    await notices.SendAsync(mine.Key.BaseUserId, Draft(items), ct);
+                    await notices.SendAsync(mine.Key.BaseUserId, draft(items), ct);
                 }
                 catch (NpgsqlException)
                 {
@@ -46,7 +52,7 @@ namespace Jularr.Backend.Service.System.Media.V1
 
                 await context.ExecuteBatchAsync(async (ctx, token) =>
                 {
-                    await ctx.MarkReleaseNoticesSentAsync(new FollowedReleaseListData([.. items.Select(item => item.Id)]), token);
+                    await mark(ctx, [.. items.Select(item => item.Id)], token);
                     return true;
                 }, ct);
             }
@@ -59,8 +65,19 @@ namespace Jularr.Backend.Service.System.Media.V1
             var title = items.Count == 1 ? items[0].Title : german ? $"{items.Count} neue Veröffentlichungen" : $"{items.Count} new releases";
             var body = (german ? "Neu von " : "New from ") + artists + ".";
             // A key per newest proposal: sent again after a crash, it replaces itself.
-            return new NotificationDraft(Kind, Cut(title, NotificationRules.MaxTitle), Cut(body, NotificationRules.MaxBody), null, "info",
+            return new NotificationDraft("music.new-release", Cut(title, NotificationRules.MaxTitle), Cut(body, NotificationRules.MaxBody), null, "info",
                 "follow-" + items[0].ProfileId + "-" + items.Max(item => item.Id));
+        }
+
+        // "ArtistName" is the series here.
+        private static NotificationDraft EpisodeDraft(IReadOnlyList<FollowedReleaseNoticeData> items)
+        {
+            var german = items[0].Locale.StartsWith("de", StringComparison.OrdinalIgnoreCase);
+            var series = string.Join(", ", items.Select(item => item.ArtistName).Distinct());
+            var title = items.Count == 1 ? items[0].Title : german ? $"{items.Count} neue Folgen" : $"{items.Count} new episodes";
+            var body = (items.Count == 1 ? german ? "Neue Folge von " : "New episode of " : german ? "Neue Folgen von " : "New episodes of ") + series + ".";
+            return new NotificationDraft("audiobooks.new-episode", Cut(title, NotificationRules.MaxTitle), Cut(body, NotificationRules.MaxBody), null, "info",
+                "follow-series-" + items[0].ProfileId + "-" + items.Max(item => item.Id));
         }
 
         private static string Cut(string text, int length) => text.Length <= length ? text : text[..length];
