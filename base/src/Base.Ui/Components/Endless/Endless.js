@@ -345,10 +345,10 @@ class BEndless extends HTMLElement {
   #wheel(e) {
     if (!this.#x || PHONE.matches || e.ctrlKey || e.shiftKey || e.altKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
     e.preventDefault();
-    this.classList.add('wheeling');                // no snapping while it runs
     clearTimeout(this.#calm);
     if (e.deltaMode === 0 && Math.abs(e.deltaY) < 50) {                // a trackpad: with the fingers, then to the nearest day
       this.#stop();
+      this.classList.add('wheeling');              // no snapping while it runs
       this.#view.scrollLeft += e.deltaY;
       const on = e.deltaY > 0;
       this.#calm = setTimeout(() => {              // to the day it was going to; a small push goes back
@@ -357,6 +357,7 @@ class BEndless extends HTMLElement {
       }, 180);
       return;
     }
+    this.classList.add('wheeling');
     const from = this.#to ?? this.#at, days = this.#days();
     const next = e.deltaY > 0 ? days.find((d) => d > from + 4) : days.findLast((d) => d < from - 4);
     if (next !== undefined) { this.#glideTo(next); return; }
