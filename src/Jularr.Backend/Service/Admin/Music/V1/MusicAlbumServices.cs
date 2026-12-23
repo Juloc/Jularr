@@ -1,17 +1,15 @@
 using System.Globalization;
 using Jularr.Backend.Data.Admin.Music.V1;
 using Jularr.Backend.Data.Common;
-using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Data.Enums.Service;
-using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Data.User.Music.V1;
-using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Media;
 using Jularr.Backend.Service.Admin.Media.V1;
 using Jularr.Backend.Service.Core;
+using Jularr.Integrations.Data.MusicBrainz;
 
 namespace Jularr.Backend.Service.Admin.Music.V1
 {
@@ -29,41 +27,10 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
+        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
 
-        protected override async Task<IServiceOutput> OnRead() => await ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
-
-        public static async Task<MusicAlbumAdminV1> ReadAsync(LogicContext context, StorageAccess storage, long workId, CancellationToken ct)
-        {
-            var work = new WorkIdData(workId);
-            var (head, units, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
-                (await ctx.ReadMusicAlbumHeadAsync(work, token) ?? throw new KeyNotFoundException("This album does not exist."),
-                    await ctx.ReadMusicUnitsAsync(work, token), await ctx.ReadMusicAlbumFilesAsync(work, token)), ct, mode: SqlAccessMode.ReadOnly);
-
-            var songs = units.Select(MusicAlbumFiles.Song).ToArray();
-            var positions = MusicTrackMatching.Positions(songs);
-            var unitIds = units.Select(unit => unit.Id).ToHashSet();
-
-            // A song shows its best file.
-            var current = files.Where(file => file.WorkUnitId is not null).GroupBy(file => file.WorkUnitId!.Value)
-                .ToDictionary(group => group.Key, group => group.Aggregate((best, file) => MusicAlbumFiles.IsBetter(file, best) ? file : best));
-            var loose = files.Where(file => file.WorkUnitId is not { } unit || !unitIds.Contains(unit)).ToArray();
-            var claims = await MusicAlbumFiles.ReadClaimsAsync(context, storage, loose, ct);
-            var looseFiles = loose.Select(file =>
-            {
-                var claim = claims[file.Id];
-                var match = MusicTrackMatching.Match(songs, [claim], sharesSongs: false);
-                var unit = match.TryGetValue(claim.Path, out var number) ? units.First(entry => entry.Number == number) : null;
-                var isBetter = unit is not null && current.TryGetValue(unit.Id, out var there) && MusicAlbumFiles.IsBetter(file, there);
-                return new MusicLooseFileV1(MusicAlbumFiles.Describe(file, claim.DurationMs), unit?.Id, isBetter);
-            }).ToArray();
-
-            var list = units.OrderBy(unit => positions[unit.Number].Disc).ThenBy(unit => unit.Number).Select(unit => new MusicAlbumSongV1(unit.Id, positions[unit.Number].Disc,
-                positions[unit.Number].Track, unit.Title, unit.DurationMs, unit.Number <= MusicEditionLogic.LeftOverNumber,
-                current.TryGetValue(unit.Id, out var file) ? MusicAlbumFiles.Describe(file) : null)).ToArray();
-            var edition = list.Where(song => song.IsInEdition).ToArray();
-            return new MusicAlbumAdminV1(workId, head.Title, head.Artists, head.Year, head.ReleaseGroupId, head.ReleaseId, edition.Length, edition.Count(song => song.File is not null),
-                files.Sum(file => file.SizeBytes), list, looseFiles);
-        }
+        protected override async Task<IServiceOutput> OnRead() =>
+            await MusicAlbumFiles.ReadAlbumAsync(Context, Parameters.WorkId, (IReadOnlyDictionary<long, MusicFileClaim>)Prepared!, CancellationToken);
     }
 
     // The releases MusicBrainz has of the album, earliest first.
@@ -83,14 +50,12 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
 
-        protected override async Task<IServiceOutput> OnRead()
+        // MusicBrainz and the files are asked before the read transaction.
+        protected override async Task<object?> OnPrepareAsync()
         {
-            var work = new WorkIdData(Parameters.WorkId);
-            var (head, files) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
-                (await ctx.ReadMusicAlbumHeadAsync(work, ct) ?? throw new KeyNotFoundException("This album does not exist."), await ctx.ReadMusicAlbumFilesAsync(work, ct)),
-                CancellationToken, mode: SqlAccessMode.ReadOnly);
-            var editions = await _music.ReadEditionsAsync(head.ReleaseGroupId ?? throw new KeyNotFoundException("MusicBrainz does not know this album."), CancellationToken);
-            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, files, CancellationToken);
+            var head = await MusicAlbumFiles.ReadHeadAsync(Context, Parameters.WorkId, CancellationToken);
+            var editions = await _music.ReadEditionsAsync(head.ReleaseGroupId!, CancellationToken);
+            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
             return new BaseDataList<MusicAlbumEditionV1>([.. editions.OrderBy(edition => edition.Date ?? "9999", StringComparer.Ordinal).ThenBy(edition => edition.Id, StringComparer.Ordinal)
                 .Select(edition =>
                 {
@@ -101,6 +66,8 @@ namespace Jularr.Backend.Service.Admin.Music.V1
                         edition.Id == head.ReleaseId);
                 })]);
         }
+
+        protected override Task<IServiceOutput> OnRead() => Task.FromResult((IServiceOutput)Prepared!);
     }
 
     // Another release names the album's tracklist. Loose files are then matched to the songs without a file.
@@ -121,58 +88,30 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override ModuleRequirement GetInstanceModules(MusicAlbumParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicAlbumParametersV1 parameters, Type resultType) => new("media.manual.update");
 
-        protected override async Task<IServiceOutput> OnUpdate()
+        protected override async Task<object?> OnPrepareAsync()
         {
-            var work = new WorkIdData(Parameters.WorkId);
-            var head = await Context.ExecuteBatchAsync((ctx, ct) => ctx.ReadMusicAlbumHeadAsync(work, ct), CancellationToken, mode: SqlAccessMode.ReadOnly);
-            var group = head?.ReleaseGroupId ?? throw new KeyNotFoundException("This album does not exist.");
-
-            // Read before the write batch; the release must be one of this album.
+            // The release must be one of this album.
+            var group = (await MusicAlbumFiles.ReadHeadAsync(Context, Parameters.WorkId, CancellationToken)).ReleaseGroupId!;
             var details = await _music.ReadAsync(group, CancellationToken, Data.ReleaseId);
             if (details.ReleaseGroupId != group || details.Tracks.Count == 0)
             {
                 throw new DataValidationException(nameof(ChangeMusicEditionDataV1.ReleaseId), "unknown_reference");
             }
 
-            var tracks = details.Tracks.Select(track => new MusicSongData(track.Number, track.Disc, track.Title, track.RecordingId, track.DurationMs)).ToArray();
-            var (removed, kept) = await Context.ExecuteBatchAsync(async (ctx, ct) =>
-            {
-                var moved = await ctx.MoveToEditionAsync(work, tracks, ct);
-                await MusicMetadata.SaveAsync(ctx, details, ct);
-                await ctx.RequestLibraryRenamePlanAsync(ct);
-                return moved;
-            }, CancellationToken);
-
-            var bound = await BindAsync(work);
-            var album = await ReadMusicAlbumAdminV1.ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
-            return new MusicEditionChangeV1(album, removed, [.. kept.Select(unit => new MusicKeptSongV1(unit.Id, unit.Title))], bound);
+            return (details, await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken));
         }
 
-        // Only files Jularr placed itself move; what a person assigned stays.
-        private async Task<int> BindAsync(WorkIdData work)
+        protected override async Task<IServiceOutput> OnUpdate()
         {
-            var (units, files) = await Context.ExecuteBatchAsync(async (ctx, ct) => (await ctx.ReadMusicUnitsAsync(work, ct), await ctx.ReadMusicAlbumFilesAsync(work, ct)),
-                CancellationToken, mode: SqlAccessMode.ReadOnly);
-            var loose = files.Where(file => file.WorkUnitId is null && file.IsFree).ToArray();
-            var claims = await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, loose, CancellationToken);
-            var match = MusicTrackMatching.Match([.. units.Select(MusicAlbumFiles.Song)], [.. claims.Values], sharesSongs: true);
-            var taken = files.Where(file => file.WorkUnitId is not null).Select(file => file.WorkUnitId!.Value).ToHashSet();
-            var open = units.Where(unit => !taken.Contains(unit.Id) && unit.Number <= MusicEditionLogic.LeftOverNumber).Select(unit => unit.Number).ToHashSet();
-            var bound = 0;
-            foreach (var file in loose)
-            {
-                if (match.TryGetValue(claims[file.Id].Path, out var number) && open.Contains(number))
-                {
-                    await Context.ExecuteBatchAsync(async (ctx, ct) =>
-                    {
-                        await ctx.UnassignStoredFileAsync(new StoredFileParameters(file.Id), ct);
-                        return await ctx.AssignStoredFileAsync(new StoredFileAssignmentData(file.Id, work.Id, null, WorkUnitType.Track, number, null, null, false), ct);
-                    }, CancellationToken);
-                    bound++;
-                }
-            }
-
-            return bound;
+            var (details, claims) = ((MusicBrainzAlbumDetails, IReadOnlyDictionary<long, MusicFileClaim>))Prepared!;
+            var work = new WorkIdData(Parameters.WorkId);
+            var tracks = details.Tracks.Select(track => new MusicSongData(track.Number, track.Disc, track.Title, track.RecordingId, track.DurationMs)).ToArray();
+            var (removed, kept) = await Context.MoveToEditionAsync(work, tracks, CancellationToken);
+            await MusicMetadata.SaveAsync(Context, details, CancellationToken);
+            var bound = await Context.BindLooseFilesAsync(work, claims, CancellationToken);
+            await Context.RequestLibraryRenamePlanAsync(CancellationToken);
+            var album = await MusicAlbumFiles.ReadAlbumAsync(Context, Parameters.WorkId, claims, CancellationToken);
+            return new MusicEditionChangeV1(album, removed, [.. kept.Select(unit => new MusicKeptSongV1(unit.Id, unit.Title))], bound);
         }
     }
 
@@ -191,18 +130,16 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicSongParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicSongParametersV1 parameters, Type resultType) => new("media.manual.update");
+        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
 
         protected override async Task<IServiceOutput> OnUpdate()
         {
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
-            {
-                await ctx.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, Data.StoredFileId, Auth.AccountId, ct);
-                return true;
-            }, CancellationToken);
-            return await ReadMusicAlbumAdminV1.ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+            await Context.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, Data.StoredFileId, Auth.AccountId, CancellationToken);
+            return await MusicAlbumFiles.ReadAlbumAsync(Context, Parameters.WorkId, (IReadOnlyDictionary<long, MusicFileClaim>)Prepared!, CancellationToken);
         }
     }
 
+    // Takes a song's file off; it stays with the album.
     [ServiceEndpoint("DELETE", "/api/v1/admin/music/albums/{workId:long}/songs/{workUnitId:long}/file")]
     public sealed class RemoveMusicSongFileV1 : AdminService<MusicSongParametersV1, NoData>
     {
@@ -217,15 +154,12 @@ namespace Jularr.Backend.Service.Admin.Music.V1
         protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
         protected override ModuleRequirement GetInstanceModules(MusicSongParametersV1 parameters) => ModuleRequirement.All("Library");
         protected override ServicePermission GetPermission(MusicSongParametersV1 parameters, Type resultType) => new("media.manual.update");
+        protected override async Task<object?> OnPrepareAsync() => await MusicAlbumFiles.ReadClaimsAsync(Context, _storage, Parameters.WorkId, CancellationToken);
 
         protected override async Task<IServiceOutput> OnDelete()
         {
-            await Context.ExecuteBatchAsync(async (ctx, ct) =>
-            {
-                await ctx.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, null, Auth.AccountId, ct);
-                return true;
-            }, CancellationToken);
-            return await ReadMusicAlbumAdminV1.ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+            await Context.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, null, Auth.AccountId, CancellationToken);
+            return await MusicAlbumFiles.ReadAlbumAsync(Context, Parameters.WorkId, (IReadOnlyDictionary<long, MusicFileClaim>)Prepared!, CancellationToken);
         }
     }
 }
