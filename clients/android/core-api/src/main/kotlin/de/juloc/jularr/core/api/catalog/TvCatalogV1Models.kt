@@ -28,6 +28,15 @@ data class TvWorkCardV1(
     val progressPercent: Int,
 )
 
+/** What the server knows about a title for this profile; [isWatchlisted] is null on a server that does not say. */
+data class TvLibraryStateV1(
+    val id: Long,
+    val availabilityStateId: Int,
+    val availableUnits: Int,
+    val monitoredUnits: Int,
+    val isWatchlisted: Boolean?,
+)
+
 data class TvContinueItemV1(
     val workId: Long,
     val mediaAssetId: Long,

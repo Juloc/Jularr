@@ -24,24 +24,27 @@ internal fun SettingsPanel(binding: PlayerBinding) {
     val locale = playerLocale()
     fun trackName(key: String?) = state.tracks.firstOrNull { it.key == key }?.let { Tracks.languageName(it, locale) }
 
-    PanelRow(phoneString(R.string.mobile_player_quality), { screen.open(PlayerPanel.QUALITY) }, value = qualityText(state))
+    PanelRow(
+        phoneString(R.string.mobile_player_quality), { screen.open(PlayerPanel.QUALITY) },
+        value = qualityText(state), opens = true,
+    )
     PanelRow(
         phoneString(R.string.mobile_player_tempo), { screen.open(PlayerPanel.SPEED) },
-        value = TimeText.speed(state.speed, locale),
+        value = TimeText.speed(state.speed, locale), opens = true,
     )
-    PanelRow(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }, value = trackName(state.audioKey))
+    PanelRow(phoneString(R.string.mobile_player_audio), { screen.open(PlayerPanel.AUDIO) }, value = trackName(state.audioKey), opens = true)
     PanelRow(
         phoneString(R.string.mobile_player_subtitles), { screen.open(PlayerPanel.SUBTITLES) },
-        value = trackName(state.subtitleKey) ?: phoneString(R.string.mobile_player_off),
+        value = trackName(state.subtitleKey) ?: phoneString(R.string.mobile_player_off), opens = true,
     )
     PanelDivider()
     PanelRow(
         phoneString(R.string.mobile_player_jump_back), { screen.open(PlayerPanel.JUMP_BACK) },
-        value = phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.back),
+        value = phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.back), opens = true,
     )
     PanelRow(
         phoneString(R.string.mobile_player_jump_forward), { screen.open(PlayerPanel.JUMP_FORWARD) },
-        value = phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.forward),
+        value = phoneString(R.string.mobile_player_seconds, PhoneSettings.jump.forward), opens = true,
     )
     PanelDivider()
     PanelSwitch(phoneString(R.string.mobile_playback_swipe), PhoneSettings.swipeLevels) {

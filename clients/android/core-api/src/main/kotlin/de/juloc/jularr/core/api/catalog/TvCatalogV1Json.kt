@@ -82,6 +82,14 @@ internal fun JSONObject.workCard(): TvWorkCardV1 = TvWorkCardV1(
     progressPercent = getInt("progressPercent"),
 )
 
+internal fun JSONObject.libraryState(): TvLibraryStateV1 = TvLibraryStateV1(
+    id = getLong("id"),
+    availabilityStateId = getInt("availabilityStateId"),
+    availableUnits = getInt("availableUnits"),
+    monitoredUnits = getInt("monitoredUnits"),
+    isWatchlisted = if (isNull("isWatchlisted")) null else getBoolean("isWatchlisted"),
+)
+
 internal fun JSONObject.continueItem(): TvContinueItemV1 = TvContinueItemV1(
     workId = getLong("workId"),
     mediaAssetId = getLong("mediaAssetId"),

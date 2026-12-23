@@ -121,6 +121,11 @@ internal class TitleActions(
         scope.launch { if (!watchlist.toggle(workId)) fail() }
     }
 
+    /** A tap on a cover's heart. */
+    fun tapHeart(workId: Long) {
+        scope.launch { if (!watchlist.tap(workId)) fail() }
+    }
+
     fun fail() = show(failure = true)
 
     private fun show(failure: Boolean) {

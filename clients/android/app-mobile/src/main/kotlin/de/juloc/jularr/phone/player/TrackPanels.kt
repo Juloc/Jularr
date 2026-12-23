@@ -10,11 +10,21 @@ import de.juloc.jularr.phone.ui.PhoneIcons
 import de.juloc.jularr.phone.ui.phoneString
 import java.util.Locale
 
+/** An offset on a row that leads to it; nothing while there is none. */
+private fun shownOffset(offsetMs: Int): String? = if (offsetMs == 0) null else AudioSyncMath.offsetText(offsetMs)
+
 @Composable
-private fun TrackRow(track: TvV1PlaybackTrack, locale: Locale, value: String?, checked: Boolean, onClick: () -> Unit) {
+private fun TrackRow(
+    track: TvV1PlaybackTrack,
+    locale: Locale,
+    value: String?,
+    checked: Boolean,
+    busy: Boolean = false,
+    onClick: () -> Unit,
+) {
     val language = track.language?.takeIf { it.isNotBlank() }
     val flag: (@Composable () -> Unit)? = language?.let { code -> @Composable { Flag(code) } }
-    PanelRow(Tracks.languageName(track, locale), onClick, value, checked, leading = flag)
+    PanelRow(Tracks.languageName(track, locale), onClick, value, checked, leading = flag, busy = busy)
 }
 
 @Composable
@@ -30,7 +40,7 @@ internal fun AudioPanel(binding: PlayerBinding) {
     val sync = state.sync.shown
     PanelRow(
         phoneString(R.string.mobile_player_sync), { binding.screen.open(PlayerPanel.SYNC) },
-        value = AudioSyncMath.offsetText(sync.offsetMs), icon = PlayerIcons.Sync,
+        value = shownOffset(sync.offsetMs), icon = PlayerIcons.Sync, opens = true,
     )
 }
 
@@ -45,15 +55,17 @@ internal fun SubtitlePanel(binding: PlayerBinding) {
     )
     Tracks.subtitles(state.tracks).forEach { track ->
         val note = if (track.isForced) phoneString(R.string.mobile_player_forced) else null
-        TrackRow(track, locale, note, track.key == state.subtitleKey) { binding.choices.subtitle(track.key) }
+        val chosen = track.key == state.subtitleKey
+        TrackRow(track, locale, note, chosen, busy = chosen && state.subtitleLoading) { binding.choices.subtitle(track.key) }
     }
     PanelDivider()
     PanelRow(
         phoneString(R.string.mobile_player_look), { binding.screen.open(PlayerPanel.STYLE) },
         value = sizeName(prefs.size) + ", " + colorName(prefs.color).lowercase(locale), icon = PlayerIcons.Appearance,
+        opens = true,
     )
     PanelRow(
         phoneString(R.string.mobile_player_shift), { binding.screen.open(PlayerPanel.SHIFT) },
-        value = AudioSyncMath.offsetText(state.subtitleShiftMs), icon = PlayerIcons.Sync,
+        value = shownOffset(state.subtitleShiftMs), icon = PlayerIcons.Sync, opens = true,
     )
 }

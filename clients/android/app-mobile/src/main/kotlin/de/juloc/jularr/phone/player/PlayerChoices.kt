@@ -33,7 +33,7 @@ internal class PlayerChoices(private val controller: PlayerController, private v
     fun subtitle(key: String?) {
         state.subtitleKey = key
         state.subtitleShiftMs = 0
-        controller.applySubtitle()
+        controller.applySubtitle(chosen = true)
     }
 
     fun shiftSubtitle(direction: Int) {

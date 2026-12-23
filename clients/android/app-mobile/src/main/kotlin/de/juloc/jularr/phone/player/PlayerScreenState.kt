@@ -9,8 +9,8 @@ internal enum class PlayerPanel {
     SETTINGS, QUALITY, SPEED, AUDIO, SUBTITLES, STYLE, SHIFT, SYNC, TWO_POINT, JUMP_BACK, JUMP_FORWARD, CHAPTERS
 }
 
-/** A brightness or volume swipe that is running; [level] is 0 to 1. */
-internal data class LevelSwipe(val volume: Boolean, val level: Float)
+/** A brightness or volume swipe that is running; [level] is 0 to 1, null "automatic". */
+internal data class LevelSwipe(val volume: Boolean, val level: Float?)
 
 /** A double tap that just skipped: the side and how far in this run. */
 internal data class SkipFlash(val side: Int, val totalMs: Long)

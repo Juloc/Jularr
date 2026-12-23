@@ -112,6 +112,8 @@ namespace Jularr.Integrations.Logic.Tmdb
                 parameters.Add(new(dateField + ".lte", DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             }
             if (query.GenreIds.Count > 0) parameters.Add(new("with_genres", string.Join(',', query.GenreIds)));
+            if (query.ExcludedGenreIds.Count > 0) parameters.Add(new("without_genres", string.Join(',', query.ExcludedGenreIds)));
+            if (query.MinimumRating is { } rating) parameters.Add(new("vote_average.gte", rating.ToString(CultureInfo.InvariantCulture)));
             if (query.YearFrom is { } from) parameters.Add(new(dateField + ".gte", from.ToString(CultureInfo.InvariantCulture) + "-01-01"));
             if (query.YearTo is { } to) parameters.Add(new(dateField + ".lte", to.ToString(CultureInfo.InvariantCulture) + "-12-31"));
             if (query.RuntimeFrom is { } shortest) parameters.Add(new("with_runtime.gte", shortest.ToString(CultureInfo.InvariantCulture)));
