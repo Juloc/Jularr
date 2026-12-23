@@ -175,4 +175,57 @@ namespace Jularr.Backend.Service.Admin.Music.V1
             return bound;
         }
     }
+
+    // Puts one of the album's files on a song; the file that was there stays with the album.
+    [ServiceEndpoint("PUT", "/api/v1/admin/music/albums/{workId:long}/songs/{workUnitId:long}/file")]
+    public sealed class SetMusicSongFileV1 : AdminService<MusicSongParametersV1, SetMusicSongFileDataV1>
+    {
+        private readonly StorageAccess _storage;
+
+        internal SetMusicSongFileV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicSongParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicSongParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnUpdate()
+        {
+            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, Data.StoredFileId, Auth.AccountId, ct);
+                return true;
+            }, CancellationToken);
+            return await ReadMusicAlbumAdminV1.ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+        }
+    }
+
+    [ServiceEndpoint("DELETE", "/api/v1/admin/music/albums/{workId:long}/songs/{workUnitId:long}/file")]
+    public sealed class RemoveMusicSongFileV1 : AdminService<MusicSongParametersV1, NoData>
+    {
+        private readonly StorageAccess _storage;
+
+        internal RemoveMusicSongFileV1(StorageAccess storage)
+        {
+            _storage = storage;
+        }
+
+        protected override ServiceOperationType GetOperationType() => ServiceOperationType.Delete;
+        protected override IReadOnlyList<ServiceResultType> GetResultTypes() => [ServiceResultType.Default<MusicAlbumAdminV1>()];
+        protected override ModuleRequirement GetInstanceModules(MusicSongParametersV1 parameters) => ModuleRequirement.All("Library");
+        protected override ServicePermission GetPermission(MusicSongParametersV1 parameters, Type resultType) => new("media.manual.update");
+
+        protected override async Task<IServiceOutput> OnDelete()
+        {
+            await Context.ExecuteBatchAsync(async (ctx, ct) =>
+            {
+                await ctx.SetSongFileAsync(new WorkIdData(Parameters.WorkId), Parameters.WorkUnitId, null, Auth.AccountId, ct);
+                return true;
+            }, CancellationToken);
+            return await ReadMusicAlbumAdminV1.ReadAsync(Context, _storage, Parameters.WorkId, CancellationToken);
+        }
+    }
 }

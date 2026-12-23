@@ -1,8 +1,14 @@
 using System.Text.Json;
+using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Enums.Media;
+using Jularr.Backend.Data.Enums.Operation;
+using Jularr.Backend.Data.Logic.Operation;
 using Jularr.Backend.Data.Logic.Library;
 using Jularr.Backend.Data.Logic.Media;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Logic.Media;
+using Jularr.Backend.Logic.Operation;
 using Jularr.Backend.Logic.Playback;
 
 namespace Jularr.Backend.Logic.Library
@@ -198,6 +204,35 @@ namespace Jularr.Backend.Logic.Library
             sql.Parameters.Add(new MusicUnitRowsData(work.Id, JsonSerializer.Serialize(places)));
             await ctx.ExecuteAsyncForAffectedRows(sql, ct);
             return (removed.Length, kept);
+        }
+
+        // Puts a file of the album on a song, or takes the song's file off with no file. What was there stays with the album as a loose file; a person's
+        // choice is kept from the matching of scans and imports.
+        public static async Task SetSongFileAsync(this LogicContext ctx, WorkIdData work, long workUnitId, long? storedFileId, long? accountId, CancellationToken ct)
+        {
+            var unit = (await ctx.ReadMusicUnitsAsync(work, ct)).FirstOrDefault(entry => entry.Id == workUnitId)
+                ?? throw new KeyNotFoundException("This album has no such song.");
+            var files = await ctx.ReadMusicAlbumFilesAsync(work, ct);
+            var chosen = storedFileId is null ? null : files.FirstOrDefault(file => file.Id == storedFileId)
+                ?? throw new DataValidationException(nameof(StoredFileParameters.StoredFileId), "unknown_reference");
+            foreach (var file in files.Where(file => file.WorkUnitId == unit.Id && file.Id != chosen?.Id))
+            {
+                await MoveAsync(file.Id, null);
+            }
+
+            if (chosen is not null && chosen.WorkUnitId != unit.Id)
+            {
+                await MoveAsync(chosen.Id, unit.Number);
+            }
+
+            await ctx.RequestLibraryRenamePlanAsync(ct);
+
+            async Task MoveAsync(long fileId, int? number)
+            {
+                await ctx.UnassignStoredFileAsync(new StoredFileParameters(fileId), ct);
+                await ctx.AssignStoredFileAsync(new StoredFileAssignmentData(fileId, work.Id, null, number is null ? null : WorkUnitType.Track, number, null, null, true), ct);
+                await ctx.RecordActivityAsync(new ActivityEventData(ActivityEventType.ManualImport, storedFileId: fileId, accountId: accountId), ct);
+            }
         }
 
         // The stored edition of the album MusicBrainz names; none for an album not here yet or read before editions were kept.

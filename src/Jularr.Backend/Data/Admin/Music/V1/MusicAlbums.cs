@@ -1,4 +1,5 @@
 using Jularr.Backend.Data.Common;
+using Jularr.Backend.Data.Fields.Library;
 using Jularr.Backend.Data.Fields.Media;
 
 namespace Jularr.Backend.Data.Admin.Music.V1
@@ -42,6 +43,32 @@ namespace Jularr.Backend.Data.Admin.Music.V1
 
         [DataField(typeof(WorkUnitFields), nameof(WorkUnitFields.AlbumReleaseId), true)]
         public string ReleaseId { get; }
+    }
+
+    public sealed class MusicSongParametersV1 : BaseParameters
+    {
+        public MusicSongParametersV1(long workId, long workUnitId)
+        {
+            WorkId = workId;
+            WorkUnitId = workUnitId;
+        }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkId { get; }
+
+        [DataField(typeof(WorkFields), nameof(WorkFields.Id))]
+        public long WorkUnitId { get; }
+    }
+
+    public sealed class SetMusicSongFileDataV1 : BaseData
+    {
+        public SetMusicSongFileDataV1(long storedFileId)
+        {
+            StoredFileId = storedFileId;
+        }
+
+        [DataField(typeof(StoredFileFields), nameof(StoredFileFields.Id))]
+        public long StoredFileId { get; }
     }
 
     public sealed class MusicKeptSongV1(long workUnitId, string? title) : BaseResponse
