@@ -7,6 +7,7 @@ on:
     paths:
       - "clients/android/app-tv/**"
       - "clients/android/core-api/**"
+      - "clients/android/core-app/**"
       - "clients/android/core-model/**"
       - "clients/android/core-player/**"
       - "clients/android/core-session/**"
@@ -24,6 +25,7 @@ on:
     paths:
       - "clients/android/app-tv/**"
       - "clients/android/core-api/**"
+      - "clients/android/core-app/**"
       - "clients/android/core-model/**"
       - "clients/android/core-player/**"
       - "clients/android/core-session/**"
@@ -75,6 +77,7 @@ jobs:
         run: >-
           gradle --stacktrace --parallel --build-cache
           :core-api:testDebugUnitTest
+          :core-app:testDebugUnitTest
           :core-model:testDebugUnitTest
           :core-player:testDebugUnitTest
           :core-session:testDebugUnitTest
@@ -83,6 +86,7 @@ jobs:
           :app-tv:testDebugUnitTest
           :app-tv:lintDebug
           :core-api:lintDebug
+          :core-app:lintDebug
           :core-model:lintDebug
           :core-player:lintDebug
           :core-session:lintDebug

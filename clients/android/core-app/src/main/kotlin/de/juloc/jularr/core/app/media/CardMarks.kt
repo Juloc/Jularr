@@ -1,5 +1,8 @@
 package de.juloc.jularr.core.app.media
 
+import java.util.Locale
+import java.util.MissingResourceException
+
 /** What a poster says about a title in the viewer's own language. */
 sealed interface CardMark {
     data object None : CardMark
@@ -18,14 +21,36 @@ sealed interface CardMark {
 
 /** Language codes the way the website reads them: three-letter and regional codes become the two letters of the language. */
 object LanguageCode {
-    private val threeLetter = mapOf(
-        "jpn" to "ja", "eng" to "en", "ger" to "de", "deu" to "de", "fre" to "fr", "fra" to "fr", "spa" to "es", "ita" to "it",
-        "dut" to "nl", "nld" to "nl", "pol" to "pl", "por" to "pt", "rus" to "ru", "kor" to "ko", "chi" to "zh", "zho" to "zh",
+    /** Java and Android before the codes changed still name Indonesian, Hebrew, Yiddish and Javanese this way. */
+    private val old = mapOf("in" to "id", "iw" to "he", "ji" to "yi", "jw" to "jv")
+
+    /** The languages whose ISO 639-2 code for libraries (B), which files and subtitles use, differs from the other one (T). */
+    private val bibliographic = mapOf(
+        "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "chi" to "zh", "cze" to "cs", "dut" to "nl", "fre" to "fr",
+        "geo" to "ka", "ger" to "de", "gre" to "el", "ice" to "is", "mac" to "mk", "mao" to "mi", "may" to "ms", "per" to "fa",
+        "rum" to "ro", "slo" to "sk", "tib" to "bo", "wel" to "cy",
     )
+
+    /** ISO 639-2, B and T, to ISO 639-1; the T codes are the ones the platform knows. */
+    private val threeLetter: Map<String, String> by lazy {
+        bibliographic + Locale.getISOLanguages().mapNotNull { two ->
+            val three = try {
+                Locale(two).isO3Language
+            } catch (missing: MissingResourceException) {
+                return@mapNotNull null
+            }
+            if (three.length == 3) three to (old[two] ?: two) else null
+        }
+    }
 
     fun of(value: String): String {
         val code = value.trim().lowercase()
-        return threeLetter[code] ?: if (code.length > 2 && (code[2] == '-' || code[2] == '_')) code.substring(0, 2) else code
+        val language = code.substringBefore('-').substringBefore('_')
+        return when (language.length) {
+            2 -> old[language] ?: language
+            3 -> threeLetter[language] ?: code
+            else -> code
+        }
     }
 }
 
