@@ -87,8 +87,8 @@ internal static class TitleAniList
     private static EntryCard Entry(TitleBody t, TitleAniListState s)
     {
         var door = TitleAniListPage.Door(t.Work.Id);
-        return new EntryCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", "1"), new ScoreSet(t.Draft["form"] switch { 'b' => TwoColumns(t, s), 'c' => OneLine(t, s), _ => AsAniList(t, s) })) { Autosave = true },
-            new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts });
+        return new EntryCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", "1"), new ScoreSet(t.Draft["form"] switch { 'b' => TwoColumns(t, s), 'c' => OneLine(t, s), _ => AsAniList(t, s) })) { Autosave = true })
+        { Behind = new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts } };
     }
 
     private const string GoneForm = "anilist-gone";
@@ -97,8 +97,8 @@ internal static class TitleAniList
     {
         var words = new Compose((ref Html h) => { h.T("title.anilist.by_itself"); if (s.MetAt is { } at) { h.Text(" "); h.T("title.anilist.met"); h.Text(" "); h.Ago(at); h.Text("."); } });
         var keys = new List<IComponent>(first);
-        if (TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Quiet) { IconName = "external", NewTab = true });
-        keys.Add(new Button("title.anilist.remove", ButtonKind.Quiet) { IconName = Ic.Trash, FormId = GoneForm });
+        if (TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });
+        keys.Add(new Button("title.anilist.remove", ButtonKind.Neutral) { IconName = Ic.Trash, FormId = GoneForm });
         return new EntryFoot(words, [.. keys]);
     }
 
@@ -118,24 +118,30 @@ internal static class TitleAniList
     private static FormStepper Repeats(TitleBody t, TitleAniListState s) => new("repeats", t.Work.MediaTypeId == MediaType.Book ? "title.anilist.f.repeats_read" : "title.anilist.f.repeats", FormState.Empty, 0, 99, s.Here.Repeats);
     private static FormControl Notes(TitleAniListState s) => new("notes", "title.anilist.f.notes", FormState.Empty, ControlKind.Multiline, 500, s.Here.Notes);
     private static IComponent[] Lists(TitleAniListState s) => [.. TitleAniListState.Lists.Select((name, i) => (IComponent)new FormCheck("list" + i.ToString(Plain), "", FormState.Empty, s.Here.Lists.Contains(i)) { PlainLabel = name })];
-    private static FormSelect ListPick(TitleAniListState s) => new("lists", "title.anilist.f.lists", FormState.Empty, [.. TitleAniListState.Lists.Select((name, i) => new Choice(i.ToString(Plain), "", Text: name))]) { Multiple = true, Chosen = [.. s.Here.Lists.Select(i => i.ToString(Plain))] };
+    private static FormSelect ListPick(TitleAniListState s) => new("lists", "title.anilist.f.lists", FormState.Empty, [.. TitleAniListState.Lists.Select((name, i) => new Choice(i.ToString(Plain), "", Text: name))]) { Multiple = true, Dropdown = true, Chosen = [.. s.Here.Lists.Select(i => i.ToString(Plain))] };
     private static FormCheck Private(TitleAniListState s) => new("private", "title.anilist.f.private", FormState.Empty, s.Here.Private);
 
     // ---- the three arrangements ----
 
     private static IComponent[] AsAniList(TitleBody t, TitleAniListState s) =>
-        [new PanelCols([new EntryGrid(Status(t, s), Total(s, numberOnly: true), Progress(t, s), Started(s), Finished(s), Repeats(t, s)), Notes(s)], [new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(t, s)]), new EntryGrid(Categories(s)) { Columns = 4 }];
+        [new PanelCols([new EntryGrid(Status(t, s), Total(s, numberOnly: true), Progress(t, s), Started(s), Finished(s), Repeats(t, s)), Notes(s), new EntryGrid(Categories(s)) { Columns = 4 }], [new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(t, s)])];
 
     private static IComponent[] TwoColumns(TitleBody t, TitleAniListState s) =>
         [new PanelCols([new EntryGrid(Status(t, s), Progress(t, s), Started(s), Finished(s), Repeats(t, s), ListPick(s)) { Columns = 2 }], [new EntryGrid([Total(s, row: true), .. Categories(s, row: true)]) { Columns = 1 }]) { Even = true }, Notes(s), Foot(t, s, Private(s))];
 
     private static IComponent[] OneLine(TitleBody t, TitleAniListState s)
     {
-        var scores = string.Join(" \u00b7 ", TitleAniListState.Categories.Select((name, i) => (name, score: s.Here.Scores.ElementAtOrDefault(i))).Where(x => x.score is not null).Select(x => x.name + " " + MediaCards.OneDecimal(t.Texts, x.score!.Value)));
+        // the words of a closed row, the same the row writes itself while one changes its fields
+        string Row(params string?[] words) => string.Join(" \u00b7 ", words.Where(x => !string.IsNullOrEmpty(x)));
+        string Score(decimal score) => score == decimal.Truncate(score) ? score.ToString("0", Plain) : MediaCards.OneDecimal(t.Texts, score);
+        string? Date(string iso) => DateOnly.TryParseExact(iso, "yyyy-MM-dd", Plain, DateTimeStyles.None, out var day) ? t.Day(day) : null;
+        var again = s.Here.Repeats == 0 ? null : MediaCards.Plain(t.Texts, t.Work.MediaTypeId == MediaType.Book ? "title.anilist.f.repeats_read" : "title.anilist.f.repeats") + " " + s.Here.Repeats.ToString(Plain);
         return [new EntryGrid(Status(t, s), Progress(t, s), Total(s, numberOnly: true)),
-            new FoldRows(new FoldRow("title.anilist.categories", new EntryGrid(Categories(s)) { Columns = 4 }) { Icon = Ic.Star, Value = scores, EmptyKey = "title.anilist.none" },
-                new FoldRow("title.anilist.more", new EntryGrid(Started(s), Finished(s), Repeats(t, s)), Notes(s)) { Icon = Ic.Calendar, Value = DateOnly.TryParseExact(s.Here.Started, "yyyy-MM-dd", Plain, DateTimeStyles.None, out var day) ? t.Day(day) + (s.Here.Notes.Length > 0 ? " \u00b7 " + s.Here.Notes : "") : s.Here.Notes, EmptyKey = "title.anilist.none" },
-                new FoldRow("title.anilist.f.lists", [.. Lists(s), Private(s)]) { Icon = Ic.List, Value = string.Join(" \u00b7 ", s.Here.Lists.Select(i => TitleAniListState.Lists[i])), EmptyKey = "title.anilist.none" }), Foot(t, s)];
+            new FoldRows(
+                new FoldRow("title.anilist.categories", new EntryGrid(Categories(s)) { Columns = 4 }) { Icon = Ic.Star, Live = true, EmptyKey = "title.anilist.none", Value = Row([.. TitleAniListState.Categories.Select((name, i) => s.Here.Scores.ElementAtOrDefault(i) is { } score ? name + " " + Score(score) : null)]) },
+                new FoldRow("title.anilist.more", new EntryGrid(Started(s), Finished(s), Repeats(t, s)), Notes(s)) { Icon = Ic.Calendar, Live = true, EmptyKey = "title.anilist.none", Value = Row(Date(s.Here.Started), Date(s.Here.Finished), again, s.Here.Notes) },
+                new FoldRow("title.anilist.f.lists", [.. Lists(s), Private(s)]) { Icon = Ic.List, Live = true, EmptyKey = "title.anilist.none", Value = Row([.. s.Here.Lists.Select(i => TitleAniListState.Lists[i]), s.Here.Private ? MediaCards.Plain(t.Texts, "title.anilist.f.private") : null]) }),
+            Foot(t, s)];
     }
 }
 
