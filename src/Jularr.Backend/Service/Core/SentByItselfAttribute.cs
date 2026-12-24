@@ -11,4 +11,8 @@ namespace Jularr.Backend.Service.Core
 
         public bool Covers(HttpRequest request) => Handlers.Length == 0 || Handlers.Contains(request.Query["handler"].ToString(), StringComparer.OrdinalIgnoreCase);
     }
+
+    // On a route that alone knows whether a request was use of Jularr: the gate does not count it, the service does.
+    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    public sealed class CountsItsOwnUseAttribute : Attribute;
 }

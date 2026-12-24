@@ -1,44 +1,9 @@
 import SwiftUI
 
-/// Shift and tempo of the sound. Every change is a new session, once the touches stop.
-struct AudioSyncPage: View {
-    let model: PlayerModel
-
-    var body: some View {
-        let sync = model.shownSync
-        Form {
-            Section {
-                // Apple's stepper repeats while it is held.
-                Stepper {
-                    LabeledContent(Texts.shift, value: ShiftText.milliseconds(Int64(sync.offsetMs)))
-                } onIncrement: {
-                    model.chooseSync(model.shownSync.shifted(1))
-                } onDecrement: {
-                    model.chooseSync(model.shownSync.shifted(-1))
-                }
-            }
-            Section {
-                Picker(Texts.matchTempo, selection: Binding(get: { sync.tempo }, set: {
-                    model.chooseSync(AudioSync(offsetMs: model.shownSync.offsetMs, tempo: $0))
-                })) {
-                    ForEach(tempos(with: sync.tempo), id: \.self) { Text(verbatim: Texts.tempoPreset($0)).tag($0) }
-                }
-                .pickerStyle(.inline)
-            }
-            Section {
-                Button(Texts.reset) { model.resetSync() }
-            }
-        }
-        .navigationTitle(Texts.audioSync)
-    }
-
-    private func tempos(with current: Double) -> [Double] {
-        AudioSync.presets.contains(current) ? AudioSync.presets : AudioSync.presets + [current]
-    }
-}
-
+/// Also the page of the app's settings, which leaves the rows as the system draws them.
 struct SubtitleStylePage: View {
     @Binding var style: SubtitleStyle
+    var rowFill: Color?
 
     var body: some View {
         Form {
@@ -46,14 +11,17 @@ struct SubtitleStylePage: View {
                 ForEach(SubtitleStyle.Size.allCases, id: \.self) { Text(Texts.sizeName($0)).tag($0) }
             }
             .pickerStyle(.inline)
+            .listRowBackground(rowFill)
             Picker(Texts.colourTitle, selection: $style.colour) {
                 ForEach(SubtitleStyle.Colour.allCases, id: \.self) { Text(Texts.colourName($0)).tag($0) }
             }
             .pickerStyle(.inline)
+            .listRowBackground(rowFill)
             Section {
                 Toggle(Texts.background, isOn: $style.background)
                     .tint(.green)
             }
+            .listRowBackground(rowFill)
         }
         .navigationTitle(Texts.subtitleStyle)
     }
@@ -67,7 +35,7 @@ struct SubtitleTimingPage: View {
         let shown = [model.subtitleKey, model.secondSubtitleKey].compactMap { key in
             model.tracks.subtitles.first { $0.key == key }
         }
-        Form {
+        List {
             ForEach(Array(shown.enumerated()), id: \.element.key) { index, track in
                 Section(Texts.track(track, number: index + 1)) {
                     Stepper {
@@ -79,6 +47,7 @@ struct SubtitleTimingPage: View {
                     }
                     Button(Texts.reset) { model.resetSubtitleShift(track.key) }
                 }
+                .listRowBackground(PanelStyle.row)
             }
         }
         .navigationTitle(Texts.subtitleTiming)

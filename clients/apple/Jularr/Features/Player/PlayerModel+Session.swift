@@ -52,6 +52,7 @@ extension PlayerModel {
             guard number == fileNumber, !closed else { return }
             assetID = asset
             Task { await loadExtras(asset, number) }
+            if !title.isMovie { Task { await loadSeasons(number) } }
             await open(at: nil)
         } catch {
             if number == fileNumber, !closed { failed(error) }
@@ -77,6 +78,11 @@ extension PlayerModel {
                 countLoaded()
             }
             guard let opened, number == openNumber, !closed else { return }
+            // Not to be remembered: the server forgets what the start just kept.
+            if syncChoice != nil, !remembersSync {
+                let source = source
+                save { try await source.resetAudioSync(asset) }
+            }
             attach(opened, at: seconds ?? Double(opened.plan.resumeMs) / 1000)
         } catch APIError.server(_, "playback_conversion_unavailable"?)
                     where number == openNumber && !closed && (syncChoice != nil || quality != .automatic) {
@@ -102,6 +108,12 @@ extension PlayerModel {
         player.defaultRate = Float(speed)
         seek(to: seconds)
         if wantsPlay { player.play() }
+    }
+
+    /// Also for a player that was opened without the series known, as from "Continue watching".
+    private func loadSeasons(_ number: Int) async {
+        guard let found = try? await source.seasons(of: title), number == fileNumber, !closed else { return }
+        seasons = found
     }
 
     private func loadExtras(_ asset: Int64, _ number: Int) async {
@@ -288,8 +300,13 @@ extension PlayerModel {
     }
 
     func goNext(fromCard: Bool) async {
-        guard let next = item?.next, !closed else { return }
-        let completed = PlaybackRules.isCompleted(ended: ended, nextFromCard: fromCard)
+        guard let next = item?.next else { return }
+        await switchTo(next, completed: PlaybackRules.isCompleted(ended: ended, nextFromCard: fromCard))
+    }
+
+    /// Ends this file's session and starts another file in the same player.
+    func switchTo(_ next: Int64, completed: Bool) async {
+        guard !closed else { return }
         restart?.cancel()
         flushShifts()
         // Cleared first, so the card cannot ask a second time.
@@ -307,6 +324,8 @@ extension PlayerModel {
         (assetID, nextItem, audioKey, audioStreamIndex, subtitleKey) = (next, nil, nil, nil, nil)
         (tracks, markers, chapters, preview) = (PlaybackTracks(), [], [], .none)
         (secondSubtitleKey, syncChoice, appliedSync, sessionID, facts) = (nil, nil, AudioSync(), nil, nil)
+        restartSyncPoints()
+        remembersSync = true
         (position, duration, ended, cardDismissed, wantsPlay) = (0, 0, false, false, true)
         budget = PlaybackRules.RestartBudget()
         skipped = []

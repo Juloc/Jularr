@@ -67,8 +67,8 @@ namespace Jularr.Backend.Data.Logic.Acquisition
                 : Math.Clamp((int)Math.Round(((double)Successes / Samples - 0.5) * 2 * MaximumPoints), -MaximumPoints, MaximumPoints);
     }
 
-    // A present file a release is measured against. Languages null: the release's audio is no reason for or against it.
-    internal sealed record InstalledVersion(string Quality, int FormatScore, IReadOnlyList<string>? Languages, bool NeedsReplacement);
+    // A present file a release is measured against. No languages: its audio is unknown.
+    internal sealed record InstalledVersion(string Quality, int FormatScore, IReadOnlyList<string> Languages, bool NeedsReplacement);
 
     // One normalized release as selection sees it.
     internal sealed class SelectionCandidate

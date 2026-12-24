@@ -31,7 +31,7 @@ namespace Jularr.Backend.Tests
             ReleaseParser.TryParse("Example.S01E01.1080p.WEB-DL.x264-GRP", out var parsed);
             var candidate = new SelectionCandidate("replacement", parsed, 1000L * 1_048_576, "source", 1, null, ReleaseIdentityEvidence.Exact("Exact"), new SelectionCoverage(1, 1, 0))
             {
-                Rivals = [new(installed.Quality, installed.FormatScore, null, installed.NeedsReplacement)]
+                Rivals = [new(installed.Quality, installed.FormatScore, [], installed.NeedsReplacement)]
             };
             Assert.IsNotNull(ReleaseSelectionEngine.Select(profile, [candidate]).Winner);
         }
@@ -87,7 +87,7 @@ namespace Jularr.Backend.Tests
             ReleaseParser.TryParse("Example.S01E01.1080p.WEB-DL.x264-GRP", out var parsed);
             var candidate = new SelectionCandidate("new", parsed, 1000L * 1_048_576, "source", 1, null, ReleaseIdentityEvidence.Exact("Exact"), new SelectionCoverage(1, 1, 0))
             {
-                Rivals = [new("WEBDL-1080p", 0, null, true)]
+                Rivals = [new("WEBDL-1080p", 0, [], true)]
             };
             Assert.IsNull(ReleaseSelectionEngine.Select(Profile(upgrades: false), [candidate]).Winner);
         }

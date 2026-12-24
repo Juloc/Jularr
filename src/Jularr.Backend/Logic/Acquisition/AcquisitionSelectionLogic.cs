@@ -115,13 +115,13 @@ namespace Jularr.Backend.Logic.Acquisition
             var versions = Versions(profile, files);
             var best = versions
                 .OrderBy(file => file.NeedsReplacement).ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
-                .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages!)).Take(1).ToArray();
+                .ThenBy(file => UpgradePolicy.LanguageRank(profile, file.Languages)).Take(1).ToArray();
             if (best.Length == 0) return null;
 
             // What a video's language chains still lack is judged on all its files together; one with unknown audio leaves nothing open.
             var languages = profile.IsVideo && UpgradePolicy.FirstLanguages(profile).Length > 0
-                ? versions.Any(file => file.Languages!.Count == 0) ? [] : [.. versions.SelectMany(file => file.Languages!).Distinct(StringComparer.OrdinalIgnoreCase)]
-                : best[0].Languages!;
+                ? versions.Any(file => file.Languages.Count == 0) ? [] : [.. versions.SelectMany(file => file.Languages).Distinct(StringComparer.OrdinalIgnoreCase)]
+                : best[0].Languages;
             return (best[0].Quality, best[0].FormatScore, languages, best[0].NeedsReplacement);
         }
 
@@ -142,7 +142,7 @@ namespace Jularr.Backend.Logic.Acquisition
         private static InstalledVersion? Rival(QualityProfile profile, InstalledVersion[] files, IReadOnlyList<string> languages)
         {
             var brought = UpgradePolicy.FirstsIn(profile, languages);
-            var rivals = files.Where(file => file.Languages!.Count == 0 || brought.All(first => UpgradePolicy.Carries(file.Languages, first))).ToArray();
+            var rivals = files.Where(file => file.Languages.Count == 0 || brought.All(first => UpgradePolicy.Carries(file.Languages, first))).ToArray();
             if (rivals.Length == 0)
             {
                 if (profile.UpgradeAllowed) return null;
@@ -152,8 +152,8 @@ namespace Jularr.Backend.Logic.Acquisition
             // Language before quality: a file with more first languages than the release stays the only one, a better release in one of them would double it.
             return rivals
                 .OrderBy(file => file.NeedsReplacement)
-                .ThenByDescending(file => UpgradePolicy.LanguageValue(profile, file.Languages!).Covered)
-                .ThenBy(file => UpgradePolicy.LanguageValue(profile, file.Languages!).Step)
+                .ThenByDescending(file => UpgradePolicy.LanguageValue(profile, file.Languages).Covered)
+                .ThenBy(file => UpgradePolicy.LanguageValue(profile, file.Languages).Step)
                 .ThenBy(file => UpgradePolicy.RankOf(profile, file.Quality)).ThenByDescending(file => file.FormatScore)
                 .FirstOrDefault();
         }
