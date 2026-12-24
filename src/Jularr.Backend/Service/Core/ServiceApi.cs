@@ -198,6 +198,8 @@ namespace Jularr.Backend.Service.Core
                 configuration.GetSection("Backup").Bind(options);
                 options.Path = Folder(options.Path, "backups");
                 options.KeyDirectory = keyDirectory;
+                var baseData = configuration["BASE_DATA"] is { Length: > 0 } own ? own : Path.Combine(DataFolder(configuration), Jularr.Shared.BaseHostIdentity.DataFolder);
+                options.BaseKeyFile = Path.Combine(baseData, Base.Accounts.SecretBox.KeyFileName);
             });
             services.AddSingleton(new PostgresBackupTools
             {

@@ -15,6 +15,9 @@ namespace Jularr.Backend.Service.Core
     {
         public const string DumpName = "database.dump";
         public const string SealedKeysName = "keys.sealed";
+
+        // Base's secret key in a backup: beside the key ring, sealed with it or plain like it.
+        public const string BaseKeyName = "base-secret.key";
         private const int KeyIterations = 600_000;
         private static readonly byte[] SealedMagic = "JKR1"u8.ToArray();
         private const string ManifestName = "backup.json";
@@ -65,7 +68,7 @@ namespace Jularr.Backend.Service.Core
         public static string Folder(string? chosen, BackupOptions options) => string.IsNullOrWhiteSpace(chosen) ? options.Path : chosen;
 
         // The same options with the Owner's folder.
-        public static BackupOptions In(BackupOptions options, string folder) => new() { Path = folder, KeyDirectory = options.KeyDirectory, Passphrase = options.Passphrase };
+        public static BackupOptions In(BackupOptions options, string folder) => new() { Path = folder, KeyDirectory = options.KeyDirectory, Passphrase = options.Passphrase, BaseKeyFile = options.BaseKeyFile };
 
         // A folder the Owner names must exist and take a file; checked when it is saved, so a backup never fails on it later.
         public static bool IsUsable(string folder)
@@ -125,11 +128,12 @@ namespace Jularr.Backend.Service.Core
 
                 if (options.Passphrase is { Length: > 0 } passphrase)
                 {
-                    SealKeys(options.KeyDirectory, Path.Combine(partial, SealedKeysName), passphrase);
+                    SealKeys(options.KeyDirectory, Path.Combine(partial, SealedKeysName), passphrase, options.BaseKeyFile);
                 }
                 else
                 {
                     CopyKeys(options.KeyDirectory, Path.Combine(partial, "keys"));
+                    if (File.Exists(options.BaseKeyFile)) WriteBaseKey(Path.Combine(partial, BaseKeyName), File.ReadAllBytes(options.BaseKeyFile));
                 }
 
                 await WriteManifestAsync(partial, now, schemaVersion, fingerprint, kind, ct);
@@ -145,7 +149,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // The key ring as one file: a ZIP of its keys, AES-GCM with a key from the passphrase.
-        public static void SealKeys(string? from, string file, string passphrase)
+        public static void SealKeys(string? from, string file, string passphrase, string? baseKeyFile = null)
         {
             if (from is null || !Directory.Exists(from))
             {
@@ -158,6 +162,11 @@ namespace Jularr.Backend.Service.Core
                 foreach (var key in Directory.EnumerateFiles(from, "*.xml"))
                 {
                     zip.CreateEntryFromFile(key, Path.GetFileName(key));
+                }
+
+                if (File.Exists(baseKeyFile))
+                {
+                    zip.CreateEntryFromFile(baseKeyFile, BaseKeyName);
                 }
             }
 
@@ -182,7 +191,7 @@ namespace Jularr.Backend.Service.Core
         }
 
         // A wrong passphrase changes nothing.
-        public static void UnsealKeys(string file, string? to, string passphrase)
+        public static void UnsealKeys(string file, string? to, string passphrase, string? baseKeyFile = null)
         {
             // Without a key folder there is nothing to bring back, as with plain copies.
             if (to is null)
@@ -212,6 +221,13 @@ namespace Jularr.Backend.Service.Core
                     var target = Path.Combine(to, entry.Name);
                     if (!File.Exists(target)) entry.ExtractToFile(target);
                 }
+
+                if (baseKeyFile is not null && zip.GetEntry(BaseKeyName) is { } sealedBaseKey)
+                {
+                    using var copy = new MemoryStream();
+                    using (var stream = sealedBaseKey.Open()) stream.CopyTo(copy);
+                    RestoreBaseKey(baseKeyFile, copy.ToArray());
+                }
             }
             finally
             {
@@ -221,6 +237,29 @@ namespace Jularr.Backend.Service.Core
         }
 
         private static byte[] Derive(string passphrase, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(passphrase, salt, KeyIterations, HashAlgorithmName.SHA256, 32);
+
+        // The restored database is sealed with the key of its own time: that key takes the place of a newer one, which is kept beside it.
+        public static void RestoreBaseKey(string file, byte[] key)
+        {
+            if (File.Exists(file))
+            {
+                if (File.ReadAllBytes(file).AsSpan().SequenceEqual(key))
+                {
+                    return;
+                }
+
+                File.Move(file, file + ".replaced-" + Guid.NewGuid().ToString("N"));
+            }
+
+            CreatePrivate(System.IO.Path.GetDirectoryName(file)!);
+            WriteBaseKey(file, key);
+        }
+
+        private static void WriteBaseKey(string file, byte[] key)
+        {
+            File.WriteAllBytes(file, key);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
 
         public static void CopyKeys(string? from, string? to)
         {

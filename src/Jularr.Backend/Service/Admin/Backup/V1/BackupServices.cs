@@ -203,7 +203,7 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                 {
                     try
                     {
-                        BackupFiles.UnsealKeys(sealedKeys, _options.KeyDirectory, Data.Passphrase ?? "");
+                        BackupFiles.UnsealKeys(sealedKeys, _options.KeyDirectory, Data.Passphrase ?? "", _options.BaseKeyFile);
                     }
                     catch (CryptographicException)
                     {
@@ -212,6 +212,8 @@ namespace Jularr.Backend.Service.Admin.Backup.V1
                 }
 
                 BackupFiles.CopyKeys(Path.Combine(folder, "keys"), _options.KeyDirectory);
+                var baseKey = Path.Combine(folder, BackupFiles.BaseKeyName);
+                if (_options.BaseKeyFile is { } keyFile && File.Exists(baseKey)) BackupFiles.RestoreBaseKey(keyFile, File.ReadAllBytes(baseKey));
                 try
                 {
                     await _tools.RestoreAsync(Path.Combine(folder, BackupFiles.DumpName), CancellationToken);

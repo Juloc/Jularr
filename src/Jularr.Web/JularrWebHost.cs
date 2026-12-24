@@ -84,7 +84,7 @@ public static class JularrWebHost
         setting("BASE_DB") is { Length: > 0 } given ? given : setting("JULARR_DB") is { Length: > 0 } jularr ? jularr : null;
 
     /// <summary>Base's data folder inside Jularr's own (DataPath), when <c>BASE_DATA</c> is not set.</summary>
-    public const string BaseDataFolder = "base";
+    public const string BaseDataFolder = Jularr.Shared.BaseHostIdentity.DataFolder;
 
     /// <summary>Makes the app of this program: <see cref="Add"/>, then <see cref="Map"/>. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)

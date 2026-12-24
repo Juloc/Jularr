@@ -9,4 +9,7 @@ internal static class BaseHostIdentity
     public const string AppId = "jularr";
 
     public const string Schema = "base";
+
+    /// <summary>Base's folder under the data folder; its secret key lives there.</summary>
+    public const string DataFolder = "base";
 }

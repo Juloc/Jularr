@@ -163,4 +163,17 @@ public sealed class OneProgramReturnTests
 
         Assert.Equal("false", await install.ScalarAsync($"select \"IsEnabled\"::text from \"Accounts\" where \"Id\" = {install.Member}"));
     }
+
+    [Fact]
+    public async Task ABackupHoldsBasesSecretKey()
+    {
+        await using var install = await Install.ExistingAsync();
+        Directory.CreateDirectory(Path.Combine(install.Data, "base"));
+        await File.WriteAllTextAsync(Path.Combine(install.Data, "base", "secret.key"), "made-up-key");
+
+        await using var program = await install.StartAsync("all");
+
+        var backup = Assert.Single(Directory.GetDirectories(install.Backups));
+        Assert.Equal("made-up-key", await File.ReadAllTextAsync(Path.Combine(backup, "base-secret.key")));
+    }
 }
