@@ -58,4 +58,13 @@ public sealed class TitleHeadTests
     [InlineData("  ", "")]
     [InlineData(null, "")]
     public void TheSummaryLosesOnlyTheClosingNoteOfItsCatalog(string? overview, string expected) => Assert.Equal(expected, TitleHead.Synopsis(overview));
+
+    [Theory]
+    [InlineData("ger", "Deutsch")]
+    [InlineData("deu", "Deutsch")]
+    [InlineData("de", "Deutsch")]
+    [InlineData("eng", "Englisch")]
+    [InlineData("jpn", "Japanisch")]
+    public void ALanguageIsNamedTheSameWhetherAFileOrACatalogSaysIt(string code, string expected) =>
+        Assert.Equal(expected, TitleHead.Language(Texts.Load(typeof(Html).Assembly, typeof(MediaCards).Assembly)["de"], code));
 }

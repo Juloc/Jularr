@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Service.Core
 {
@@ -41,6 +42,9 @@ namespace Jularr.Backend.Service.Core
                 return code;
             }
         }
+
+        // The two letters texts and flags are kept under; null for an unknown code.
+        public static string? TwoLetter(string? code) => LanguageCodes.ToTwoLetter(code);
 
         private static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpper(name[0], CultureInfo.InvariantCulture) + name[1..];
     }
