@@ -159,9 +159,11 @@ public sealed class OneProgramReturnTests
         await using (var program = await install.StartAsync("all")) { }
         await install.Db.ExecAsync($"update base.users set state = 'blocked' where id = '{await install.PersonAsync(install.Member)}'");
 
-        await using var again = await install.StartAsync("all");
+        var logs = new Logged();
+        await using var again = await install.StartAsync("all", logs: logs);
 
         Assert.Equal("false", await install.ScalarAsync($"select \"IsEnabled\"::text from \"Accounts\" where \"Id\" = {install.Member}"));
+        Assert.Contains($"The account {install.Member} is disabled", logs.All, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -76,6 +76,7 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
             else if (person.State == PersonState.Blocked && await accounts.FindAccountAsync(person.Id, ct) is { } blocked && !await accounts.IsLastOwnerAsync(blocked, ct))
             {
                 await accounts.BlockAsync(blocked, ct);
+                log.LogWarning("The account {Account} is disabled: its person {Person} is blocked on base.", blocked, person.Id);
             }
 
             var role = AccountRoles.ToBase(account.AccountRoleTypeId);
