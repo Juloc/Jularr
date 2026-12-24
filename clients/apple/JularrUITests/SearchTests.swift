@@ -40,9 +40,9 @@ final class SearchTests: XCTestCase {
         let field = openSearch()
         picture("feld-\(name)")
         field.tap()
-        field.typeText("sil")
-        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(field.value as? String, "sil")
+        field.typeText("dar")
+        XCTAssertTrue(app.staticTexts["Dark"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(field.value as? String, "dar")
         picture("getippt-\(name)")
         field.typeText("\n")
         XCTAssertTrue(app.staticTexts["In deiner Bibliothek"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
@@ -63,11 +63,11 @@ final class SearchTests: XCTestCase {
             let field = openSearch()
             field.tap()
             field.typeText("der")
-            let name = "Spider-Man: Brand New Day"
+            let name = "Der weiße Hai"
             XCTAssertTrue(app.staticTexts[name].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             picture("fehlende-getippt-\(appearance)")
             field.typeText("\n")
-            let missing = app.buttons["title-spiderman"].firstMatch
+            let missing = app.buttons["title-jaws"].firstMatch
             XCTAssertTrue(app.staticTexts["In deiner Bibliothek"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
             for _ in 0..<4 where !(missing.exists && missing.isHittable) { app.swipeUp() }
             XCTAssertTrue(missing.exists, app.debugDescription)
@@ -108,7 +108,7 @@ final class SearchTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["search-online"].firstMatch.exists, app.debugDescription)
         picture("online-sucht")
         XCTAssertTrue(app.descendants(matching: .any)["search-only-own"].firstMatch.waitForExistence(timeout: 40), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Dark"].firstMatch.exists)
         picture("online-schweigt")
     }
 
@@ -117,10 +117,10 @@ final class SearchTests: XCTestCase {
         let field = openSearch()
         let before = server.requests.count
         field.tap()
-        field.typeText("sil")
-        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: timeout), "\(server.requests)")
+        field.typeText("dar")
+        XCTAssertTrue(app.staticTexts["Dark"].firstMatch.waitForExistence(timeout: timeout), "\(server.requests)")
         for path in ["/discover/suggestions", "/discover/search"] {
-            XCTAssertTrue(server.requests.dropFirst(before).contains { $0.contains(path) && $0.contains("sil") }, "\(server.requests)")
+            XCTAssertTrue(server.requests.dropFirst(before).contains { $0.contains(path) && $0.contains("dar") }, "\(server.requests)")
         }
     }
 }

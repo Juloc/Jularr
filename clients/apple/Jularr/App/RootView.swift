@@ -82,13 +82,13 @@ private struct DemoRootView: View {
     init(screen: DemoScreen, model: AppModel) {
         self.screen = screen
         let detail: String? = switch screen {
-        case .series: "devil"
-        case .film: "hailmary"
-        case .filmMissing: "spiderman"
-        case .filmSearching: "doomsday"
-        case .filmLoading: "godzilla"
-        case .filmNotGerman: "odyssee"
-        case .filmNowhere: "frisco"
+        case .series: "spyfamily"
+        case .film: "interstellar"
+        case .filmMissing: "jaws"
+        case .filmSearching: "titanic"
+        case .filmLoading: "jurassic"
+        case .filmNotGerman: "casablanca"
+        case .filmNowhere: "chernobyl"
         default: nil
         }
         if let detail { model.path = [.details(detail)] }
@@ -118,8 +118,8 @@ private struct DemoRootView: View {
         case .libraryNothing: model.setLibraryFilter(LibraryFilter(kind: .movie, genre: "Fantasy"))
         case .libraryEmpty: model.library.seed(none)
         case .watchlistEmpty: model.watchlist.seed(none)
-        case .search: model.search.seed(recents: ["Frieren", "Dune"])
-        case .searchHits: model.search.seed(query: "di", results: DemoSource().searchResults("di", kind: nil))
+        case .search: model.search.seed(recents: ["Violet Evergarden", "Dune"])
+        case .searchHits: model.search.seed(query: "in", results: DemoSource().searchResults("in", kind: nil))
         case .searchNothing: model.search.seed(query: "qqq", results: SearchResults())
         default: break
         }
@@ -151,7 +151,7 @@ private struct DemoRootView: View {
 
     @ViewBuilder private func player(_ scene: DemoPlayback.Scene, scrubbing: Bool = false,
                                      rebuffering: Bool = false) -> some View {
-        if let title = model.title("devil") {
+        if let title = model.title("spyfamily") {
             PlayerView(title: title, playback: DemoPlayback(scene: scene), scrubbing: scrubbing, rebuffering: rebuffering)
         }
     }

@@ -114,7 +114,7 @@ final class AppModel {
         data = snapshot.start
         details = snapshot.details
         hasLoaded = true
-        extraRequested = ["panem"]
+        extraRequested = ["lotr"]
         viewerLanguages = ["de"]
         library.seed(demo.libraryPage(libraryFilter))
         watchlist.seed(demo.watchlistPage())
