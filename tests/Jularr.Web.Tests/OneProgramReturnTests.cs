@@ -1,7 +1,7 @@
 using System.Net;
-using Microsoft.Extensions.DependencyInjection;
 using Base.Accounts;
 using Jularr.Backend.Data.Enums.Account;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Jularr.Web.Tests;
 
@@ -261,7 +261,7 @@ public sealed class OneProgramReturnTests
 
         await using var again = await install.StartAsync("all");
 
-        Assert.True(await SignsInAsync(again, "olivia", Install.OwnerPassword));
+        Assert.True(await SignsInAsync(again, "ulrich", Install.MemberPassword));
     }
 
     [Fact]
