@@ -76,7 +76,8 @@ enum Texts {
     static var notify: String { text("Benachrichtigen", "Notify me", key: "tv.details_notify") }
 
     static func languageName(_ code: String) -> String {
-        Locale(identifier: german ? "de" : "en").localizedString(forLanguageCode: code) ?? code.uppercased()
+        let bare = Language.code(code)
+        return Locale(identifier: german ? "de" : "en").localizedString(forLanguageCode: bare) ?? bare.uppercased()
     }
 
     static func notIn(_ code: String) -> String {
@@ -160,9 +161,8 @@ enum Texts {
 
     /// The flag and language, with the track's own name or "forced" behind it.
     static func track(_ track: PlaybackTrack, number: Int) -> String {
-        let flag = track.language.map { Flags.text([$0]) } ?? ""
-        let name = track.language.map { languageName($0) } ?? track.title ?? text("Spur {0}", "Track {0}", "\(number)")
-        let named = flag.isEmpty ? name : "\(flag) \(name)"
+        let named = track.language.map { Flags.named($0, languageName($0)) }
+            ?? track.title ?? text("Spur {0}", "Track {0}", "\(number)")
         var extra = track.language == nil ? nil : track.title
         if track.isForced { extra = text("Nur fremdsprachige Dialoge", "Foreign speech only", key: "tv.player_subtitle_forced") }
         return extra.map { "\(named) · \($0)" } ?? named

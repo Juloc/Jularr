@@ -15,6 +15,7 @@ using Jularr.Backend.Service.Admin.Provider.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Service.System.Acquisition.V1;
 using Jularr.Integrations.Data.MusicBrainz;
+using Jularr.Integrations.Logic.Apple;
 using Jularr.Integrations.Logic.Dnb;
 using Jularr.Integrations.Logic.Fanart;
 using Jularr.Integrations.Logic.MusicBrainz;
@@ -37,10 +38,12 @@ namespace Jularr.Backend.Service.System.Media.V1
         private readonly IDataProtector _protector;
         private readonly FollowedReleaseDelivery _delivery;
         private readonly DnbClient _dnb;
+        private readonly AppleBooksClient _apple;
 
         internal RefreshMusicArtistsV1(MusicBrainzClient musicBrainz, WikimediaClient wikimedia, FanartClient fanart, IDataProtectionProvider protection, MetadataCatalog catalog,
-            BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger<RefreshMusicArtistsV1> logger, DnbClient dnb)
+            BaseNotices notices, AcquisitionSearchSignal searchSignal, ILogger<RefreshMusicArtistsV1> logger, DnbClient dnb, AppleBooksClient apple)
         {
+            _apple = apple;
             _fanart = fanart;
             _protector = protection.CreateProtector(SaveProviderSecretV1.ProtectorPurpose);
             _musicBrainz = musicBrainz;
@@ -136,8 +139,8 @@ namespace Jularr.Backend.Service.System.Media.V1
 
             // Followed audio play series go with this job; MusicBrainz is not asked again once it was away.
             var moreSeries = await new AudioSeriesPass(_musicBrainz, _delivery).RunAsync(Context, isAway, CancellationToken);
-            // Followed book authors too; the DNB has its own pace and outages.
-            var moreAuthors = await new BookAuthorPass(_dnb, _delivery).RunAsync(Context, CancellationToken);
+            // Followed book authors too; the DNB and Apple have their own pace and outages.
+            var moreAuthors = await new BookAuthorPass(_dnb, _apple, _delivery).RunAsync(Context, CancellationToken);
             return new UpdateResult(!isAway && (due.Count > PassSize || moreSeries) || moreAuthors);
         }
 
