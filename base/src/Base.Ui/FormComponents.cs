@@ -143,7 +143,8 @@ public sealed class FormControl : IComponent
     private readonly FormState _state;
     private readonly ControlKind _kind;
     private int _maxLength;
-    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal;
+    private bool _labelHidden, _required, _echo = true, _raw, _autofocus, _reveal, _first;
+    private static readonly Attr DataFirst = Attr.Data("first");
     private string? _placeholderKey, _autocomplete, _inputmode, _class, _capitalize, _hintKey, _min, _max, _pattern;
     private (string Name, string Value)[]? _hintWords, _placeholderWords;
     private IReadOnlyList<string>? _suggestions;
@@ -192,6 +193,9 @@ public sealed class FormControl : IComponent
     public FormControl Hint(string key, params (string Name, int Value)[] numbers) { _hintKey = key; _hintWords = FieldFrame.Words(numbers); return this; }
 
     /// <summary>The smallest and largest value of a number or a date, for the browser.</summary>
+    /// <summary>The field the person starts in when this form stands in the floating window (<c>data-first</c>): a multiline text gets the cursor at its very top. Without the window it changes nothing.</summary>
+    public FormControl First() { _first = true; return this; }
+
     public FormControl Range(string? min, string? max) { _min = min; _max = max; return this; }
 
     /// <summary>What the browser may fill in (<c>autocomplete</c>) and which keyboard a phone shows (<c>inputmode</c>).</summary>
@@ -283,7 +287,7 @@ public sealed class FormControl : IComponent
         {
             if (_kind == ControlKind.Search) { h.Open(Tag.Div); h.Class("search"u8); Icon.Write(ref h, Ic.Search); }
             if (_reveal) { h.Use("kit.js"); h.Open(Tag.Div); h.Class("input-group"u8); h.Class("pw"u8); }
-            if (_kind == ControlKind.Date) DatePickerOpen(ref h);
+            if (_kind == ControlKind.Date) { DatePickerOpen(ref h); DateRange.WriteButton(ref h, value, "", false, _placeholderKey ?? "datepicker.empty", null, _id, _hintKey, error); }
             h.Open(Tag.Input); h.Class("input"u8); if (_class is not null) h.Class(_class);
             h.Set(Attr.Id, _id); h.Set(Attr.NameOf, _name);
             h.Set(Attr.Type, _kind switch { ControlKind.Password => "password", ControlKind.Number => "number", ControlKind.Date => "date", ControlKind.Month => "month", ControlKind.Time => "time", ControlKind.Search => "search", _ => "text" });
@@ -324,6 +328,7 @@ public sealed class FormControl : IComponent
         if (_raw) { h.Set(Attr.Autocapitalize, _capitalize!); h.Set(Attr.Spellcheck, "false"); }
         if (_required) h.Flag(Attr.Required);
         if (focus) h.Flag(Attr.Autofocus);
+        if (_first) h.Flag(DataFirst);
         if (_maxLength > 0) h.Set(Attr.Maxlength, _maxLength.ToString(System.Globalization.CultureInfo.InvariantCulture));
         FieldFrame.Described(ref h, _id, _hintKey, error);
     }
@@ -423,8 +428,60 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
     /// <summary>The label stands inside the field ("State: All") instead of above it: with script the dropdown writes the label before its value and the label element is only for a screen reader; without script the label stays above.</summary>
     public bool LabelInside { get; init; }
 
+    /// <summary>The label is for a screen reader only: the field stands beside the thing it is about and in one line with it.</summary>
+    public bool HideLabel { get; init; }
+
     /// <summary>A label that is plain text (a name the app gives or another app told, not a text of a catalogue): written escaped instead of looking up <c>labelKey</c>, like <see cref="FormCheck.PlainLabel"/>. Never markup (SEC-05).</summary>
     public string? PlainLabel { get; init; }
+
+    // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
+    private Choice[] Shown => Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+
+    /// <summary>
+    /// The text of the several-choices field, the same rule as Dropdown.js (<c>chosenText</c>): the names joined while they are short, else "first +n", else "n chosen". A rule of length and not of measuring, so the server writes it and
+    /// the script changes nothing when the page has loaded.
+    /// </summary>
+    internal static string ChosenText(IReadOnlyList<string> names, string any, string chosen)
+    {
+        if (names.Count == 0) return any;
+        var joined = string.Join(", ", names);
+        if (names.Count == 1 || joined.Length <= NamesFit) return joined;
+        var first = names[0] + " +" + (names.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return first.Length <= NamesFit ? first : chosen.Replace("{n}", names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    private const int NamesFit = 18;
+
+    // the button in the look of a field, written finished (Dropdown.js only wires it); without script the stylesheet shows the select instead
+    private void WriteButton(ref Html h, string id, string chosen, string? error)
+    {
+        var shown = Shown;
+        Choice? selected = null;
+        List<string> names = [];
+        foreach (var c in shown)
+        {
+            if (Multiple) { if (Chosen is not null && Chosen.Contains(c.Value)) names.Add(c.Text ?? h.Plain(c.TextKey)); }
+            else if (c.Value == chosen) selected = c;
+        }
+        if (!Multiple && selected is null && shown.Length > 0) selected = shown[0];      // what the browser would pick
+        var none = Multiple ? names.Count == 0 : selected is null;
+        var text = Multiple ? ChosenText(names, h.Plain("dropdown.any"), h.Plain("dropdown.chosen")) : selected is { } one ? one.Text ?? h.Plain(one.TextKey) : "";
+        var sub = Multiple ? null : selected?.Sub;
+        h.Open(Tag.Button); h.Class("dd-button"u8); h.Set(Attr.Type, "button");     // the combobox attributes come with the script that makes it one (Dropdown.js): nothing seen, and the page stays small
+        if (names.Count > 1) h.Set(Attr.Title, string.Join(", ", names));
+        FieldFrame.Described(ref h, id, _hintKey, error);
+        h.Open(Tag.Span); h.Class("dd-value"u8); if (sub is not null) h.Class("two"u8); if (none) h.Class("none"u8);
+        if (LabelInside)
+        {
+            h.Open(Tag.Span); h.Class("dd-prefix"u8); h.Text((PlainLabel ?? h.Plain(labelKey)) + ": "); h.Close(Tag.Span);
+            h.Open(Tag.Span); h.Class("dd-v"u8); h.Text(text); h.Close(Tag.Span);
+        }
+        else h.Text(text);
+        if (sub is not null) { h.Open(Tag.Span); h.Class("dd-sub"u8); h.Text(sub); h.Close(Tag.Span); }
+        h.Close(Tag.Span);
+        Icon.WriteSmall(ref h, Ic.Down);
+        h.Close(Tag.Button);
+    }
 
     public void Write(ref Html h)
     {
@@ -433,7 +490,7 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
         var chosen = state.ValueIn(h.FormId, name, start);
         var scripted = Dropdown || Search;
         FieldFrame.Begin(ref h, error);
-        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
+        h.Open(Tag.Label); if (LabelInside) h.Class("in-label"u8); if (HideLabel) h.Class("sr-only"u8); h.Set(Attr.For, id); if (PlainLabel is null) h.T(labelKey); else h.Text(PlainLabel); h.Close(Tag.Label);
         if (scripted)
         {
             h.Use("c/Dropdown.js");
@@ -443,14 +500,14 @@ public sealed class FormSelect(string name, string labelKey, FormState state, Ch
             if (Search) h.Flag(DataSearch);
             h.AttrT(DataSearchLabel, "dropdown.search"); h.AttrT(DataNothing, "dropdown.nothing");
             if (Multiple) { h.AttrT(DataAny, "dropdown.any"); h.AttrT(DataChosen, "dropdown.chosen"); }
+            WriteButton(ref h, id, chosen, error);
         }
         h.Open(Tag.Select); h.Class("select"u8); h.Set(Attr.Id, id); h.Set(Attr.NameOf, name);
         if (Multiple) h.Flag(Attr.Multiple);
         if (error is not null && state.ClaimFocus()) h.Flag(Attr.Autofocus);
         FieldFrame.Described(ref h, id, _hintKey, error);
         string? group = null;
-        // several choices: what is chosen stands at the top of the list (also without script), the rest keeps its order; a list in groups keeps its order
-        var shown = Multiple && Chosen is { Count: > 0 } && !choices.Any(static c => c.Group is not null) ? [.. choices.Where(c => Chosen.Contains(c.Value)), .. choices.Where(c => !Chosen.Contains(c.Value))] : choices;
+        var shown = Shown;
         foreach (var c in shown)
         {
             if (c.Group != group)
@@ -502,13 +559,16 @@ public sealed class FormSwitch(string name, string labelKey, FormState state, bo
     /// <summary>Words of the page for the places of the label (<c>{app}</c> in the text); null: the label has none.</summary>
     public (string Name, string Value)[]? Words { get; init; }
 
+    /// <summary>The label is for a screen reader only: the switch stands beside the thing it is about (a row, a tile), so the eye needs no word, and the label says which one ("Access to Calendar").</summary>
+    public bool HideLabel { get; init; }
+
     public void Write(ref Html h)
     {
         var on = state.Owns(h.FormId) ? state.ValueIn(h.FormId, name) == "1" : start;
         h.Open(Tag.Label); h.Class("switch"u8); h.Class("reverse"u8);
         h.Open(Tag.Input); h.Set(Attr.Type, "checkbox"); h.Set(Attr.Role, "switch"); h.Set(Attr.NameOf, name); h.Set(Attr.Value, "1"); if (on) h.Flag(Attr.Checked); state.WhenAttr(ref h, name, "1");
         h.Open(Tag.Span); h.Class("sw"u8); h.Close(Tag.Span);
-        h.Open(Tag.Span); h.Class("switch-text"u8);
+        h.Open(Tag.Span); h.Class("switch-text"u8); if (HideLabel) h.Class("sr-only"u8);
         h.Open(Tag.Span); if (Words is { } words) h.T(labelKey, words); else h.T(labelKey); h.Close(Tag.Span);
         if (hintKey is not null) { h.Open(Tag.Span); h.Class("field-hint"u8); h.T(hintKey); h.Close(Tag.Span); }
         h.Close(Tag.Span);
@@ -763,8 +823,10 @@ public sealed class Hint : IComponent
         }
         var action = _action is { } a && h.Texts.Has(a.LabelKey) && RequestChecks.IsLocalPath(a.Href) ? a : (HintAction?)null;
         // the region of the 0.x toasts (fixed above the menu); without script nothing removes the line, so the stylesheet fades it out after a few seconds (pages.css; later when it has a link)
+        h.Use("c/Toast.css");
         h.Open(Tag.Div); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Open(Tag.Div); h.Class("toast"u8); h.Class("ok"u8); h.Class("hint"u8); if (action is not null) h.Class("has-action"u8); h.Set(Attr.Role, "status");
+        Toast.Sign(ref h, Ic.Check, true);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         if (named) h.T(key, WordsOf(_values, _name!));
         else if (_values.Length > 0) h.T(key, _values);

@@ -23,7 +23,6 @@ export function icon(host, name) {
   const filled = host.dataset.pack === 'filled';
   svg.setAttribute('class', filled ? 'icon filled' : 'icon');
   svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
   const use = document.createElementNS(SVG, 'use');
   use.setAttribute('href', host.dataset.icons + '#' + name.replace(/-filled$/, ''));
   svg.append(use);
@@ -33,10 +32,21 @@ export function icon(host, name) {
 /**
  * A part that arrives after the page brings its stylesheets (decision 862): the answer names them in the header X-Base-Styles (addresses of files of this server, comma separated). Each is linked in the head
  * when the page does not have it yet, and this waits until it has loaded (or failed, or five seconds have passed), so the part is never shown without its look. Call it before the part goes into the page.
+ * The answer names the modules of its parts too (X-Base-Scripts): each the page lacks is linked (the browser runs a module once), so a part the page did not hold starts when it arrives.
  */
 export async function styled(answer) {
   const list = (answer.headers.get('X-Base-Styles') || '').split(',').map((u) => u.trim()).filter((u) => /^\/a\/[0-9a-f]{16}\/[A-Za-z0-9._\/-]+\.css$/.test(u));
   await linked(list);
+  const modules = (answer.headers.get('X-Base-Scripts') || '').split(',').map((u) => u.trim()).filter((u) => /^\/a\/[0-9a-f]{16}\/[A-Za-z0-9._\/-]+\.js$/.test(u));
+  // a module that cannot load leaves the plain markup, which works without script
+  await Promise.all(modules.map((src) => new Promise((resolve) => {
+    if (document.head.querySelector(`script[src="${src}"]`)) return resolve();
+    const script = document.createElement('script');
+    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('error', resolve, { once: true });
+    setTimeout(resolve, 5000);
+    script.type = 'module'; script.src = src; document.head.append(script);
+  })));
 }
 
 /** Links each of these stylesheets of this server that the page lacks and waits until all have loaded (or failed, or five seconds have passed). The caller has checked the addresses. */
@@ -63,14 +73,22 @@ export function onPage(run) {
 }
 
 /**
+ * What of a fetched page or part must never come into this page: a script, and what stands there for a browser without script. A noscript is parsed without script here, so its content is real elements: the refresh of a job panel
+ * would run and read the page again every few seconds. Every script that takes nodes from an answer calls this on them first.
+ */
+export function inert(root) {
+  for (const node of root.querySelectorAll('script, noscript')) node.remove();
+  return root;
+}
+
+/**
  * The ONE place that turns text into nodes (SEC-05): a fragment that the own server wrote (a part that arrives later). The caller has checked that the answer came from this origin. The markup
- * is parsed inertly (a template), and any script element in it is dropped; the people's own texts in it were encoded by the server's writer.
+ * is parsed inertly (a template), and any script or noscript element in it is dropped; the people's own texts in it were encoded by the server's writer.
  */
 export function fragment(markup) {
   const template = document.createElement('template');
   template.innerHTML = markup;
-  for (const script of template.content.querySelectorAll('script')) script.remove();
-  return template.content;
+  return inert(template.content);
 }
 
 let say = null;

@@ -274,7 +274,7 @@ namespace Jularr.Backend.Data.Logic.Media
             Shelf = shelf;
             Namespace = @namespace;
             MediaTypeId = (short)mediaTypeId;
-            // JSON rows carry no NULL numbers here; 0 stands for no subtype.
+            // 0 stands for no subtype.
             MediaSubtypeId = mediaSubtypeId is { } subtype ? (short)subtype : (short)0;
             Feed = (short)(feed ?? 0);
         }
@@ -289,6 +289,8 @@ namespace Jularr.Backend.Data.Logic.Media
 
         // Discover's filters on a sorted shelf; null narrows nothing.
         public short[]? Genres { get; init; }
+        public short[]? ExcludedGenres { get; init; }
+        public decimal? MinimumRating { get; init; }
         public int[]? Tags { get; init; }
         public short[]? Formats { get; init; }
         public short[]? Statuses { get; init; }
@@ -414,11 +416,15 @@ namespace Jularr.Backend.Data.Logic.Media
     {
         public ExternalWorkShelfQueryData(IReadOnlyList<ExternalWorkShelfData> shelves, long profileId, DateOnly today, int offset = 0)
         {
+            ShelfList = shelves;
             Shelves = JsonSerializer.Serialize(shelves);
             ProfileId = profileId;
             Today = today;
             Offset = offset;
         }
+
+        // The whole catalog's statement binds each shelf by itself; kept lists take them as JSON.
+        internal IReadOnlyList<ExternalWorkShelfData> ShelfList { get; }
 
         [DataField(typeof(ExternalWorkFields), nameof(ExternalWorkFields.Shelves))]
         public string Shelves { get; }

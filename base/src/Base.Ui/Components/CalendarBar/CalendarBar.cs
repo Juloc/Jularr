@@ -13,7 +13,7 @@ namespace Base.Ui;
 /// <param name="dateHref">The address to choose a date (see <see cref="DateDialog"/>); null: the date is plain text.</param>
 /// <param name="viewKey">The text key of the current view's name, the words of the menu's button.</param>
 /// <param name="views">The lines of the menu; the current view with <c>current: true</c>.</param>
-public sealed class CalendarBar(string todayHref, string previousHref, string nextHref, string dateLong, string dateShort, string? dateHref, string viewKey, params MenuItem[] views) : IComponent
+public sealed partial class CalendarBar(string todayHref, string previousHref, string nextHref, string dateLong, string dateShort, string? dateHref, string viewKey, params MenuItem[] views) : IComponent
 {
     /// <summary>The date's address is a dialog page, opened over the page like <see cref="LinkButton.Dialog"/>; without script it is a page of the shell.</summary>
     public bool DateDialog { get; init; }
@@ -45,7 +45,7 @@ public sealed class CalendarBar(string todayHref, string previousHref, string ne
     {
         if (!Keys) h.Use("c/Menu.js");
         h.Use("c/CalendarKeys.css");
-        h.Open(Tag.Div); h.Class("calbar"u8); if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (Keys) h.Class("keys"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
+        h.Open(Tag.Div); h.Class("calbar"u8); if (InTopBar) { h.Use("c/CalendarTop.css"); h.Class("in-top"u8); } if (Segments.Length > 0) h.Class("segs"u8); if (PhoneSwipes) h.Class("swipes"u8); if (Keys) h.Class("keys"u8); if (For is not null) h.Set(DataFor, For); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "calbar.label");
 
         h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Class("calbar-today"u8); h.Set(Attr.Href, todayHref);
         if (PhoneSwipes || Keys) { h.AttrT(Attr.Title, "calbar.today"); Icon.Write(ref h, Ic.Calendar); h.Open(Tag.Span); h.T("calbar.today"); h.Close(Tag.Span); } else h.T("calbar.today");

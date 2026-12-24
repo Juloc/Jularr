@@ -88,6 +88,51 @@ The overview (all `profile.media.read`, only what the profile's library shows, n
 - `GET /api/v1/audiobooks?page=&pageSize=`: one entry per audiobook: `mediaAssetId`, `workId`, `title`, `volumeNumber`, `authors`, `narrators` (name, figure), `languageCode`, `kind` (audiobook or audio play), `seriesId`, `seriesName`, `seriesPosition`, `totalDurationMs`, `coverUrl`, `addedAt` and the own place (`positionMs`, `isCompleted`, `updatedAt`). Filters `kind`, `query` (title, author, narrator), `narratorId`, `seriesId`, `language`, `state` (new, started, finished; a finished one that grew is started). `sort`: added (newest first, the default), title, author, last heard.
 - `GET /api/v1/audiobooks/narrators` and `/series` (paged, by name): `id`, `name`, `number`, `coverUrl`.
 
+## Admin API
+
+Module `Library`, permission `media.manual.update`. A recording is corrected whole, never part by part.
+
+- `GET /api/v1/admin/works/{workId}/audiobooks`: every recording of a book: `mediaAssetId`, `kind` (null for files that are no audiobook yet), `narrators` (name, figure), `languageCode`, `volumeNumber`, `durationMs` (null when a part's length is unknown), `sizeBytes`, `quality`, `parts` (number, title, durationMs, storedFileId) and `missingPartNumbers` (only numbers below the highest one of the parts that are there).
+- `PUT /api/v1/admin/audiobooks/{mediaAssetId}` with `workId`, `volumeNumber`, `kind`, `narrators` (name, figure) and `languageCode`: all files of the recording at once; what is left out is emptied. Listening places move along. The answer is `mediaAssetId`, which can be a new one. The recording is then protected: a scan saves later parts as it was set, not as the tags say, and no automatic import or upgrade replaces or deletes its files (only a replacement an admin confirms does). Each file gets a part number of its own: files that are there keep theirs first, a second one of a number or one without a number takes a free one behind the highest.
+
+A book without an e-book and without a poster shows its audiobook's cover (the picture in the first file, else the one beside it), taken by the library scan; a poster wins.
+
+## Following an audio play series
+
+As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed episode can be requested, and a switch per series requests new ones at once. Authors: see below; any page comes later.
+
+- The source is MusicBrainz's "Release group series" (no new service, no key). Several series carry nearly the same name, so the person picks one from the search.
+- `GET /api/v1/audiobooks/series-sources?query=` (`profile.requests.update`): `id` (MusicBrainz), `name`, `disambiguation`.
+- `PUT` and `DELETE /api/v1/audiobooks/series-follows/{seriesId}` (`profile.requests.update`): PUT takes `loadsAtOnce` (off by default, also when followed again without it); a series not stored yet is read first (503 when MusicBrainz is away). Ending drops its proposals. `GET /series-follows?page=&pageSize=`: `seriesId`, `name`, `loadsAtOnce`, `followedAt`.
+- The job `musicArtists` reads a followed series once a day, three per run, and proposes each entry that is out and dated on or after the day of following (month and year dates as for artists). Once per profile and episode. A failure keeps what was stored.
+- `GET /api/v1/audiobooks/new-episodes?page=&pageSize=`: newest first: `id`, `seriesId`, `seriesName`, `number`, `title`, `firstReleaseDate`, `coverUrl` (`/new-episodes/{id}/cover?w=`), `proposedAt`, `isInLibrary` (a file of this release group is there), `isRequested` (the profile asked for its audiobook). `DELETE /new-episodes/{id}` puts one away.
+- One notice per profile and run at base's bell, without episodes the library has, to the account that followed.
+- `POST /api/v1/audiobooks/new-episodes/{id}/request` (`profile.requests.update`, modules `Library` and `Requests`): only the profile's own proposal that is not put away. Makes the episode's Work and an ordinary request for the audiobook alone, in the profile's language, with its limit and approval; a refusal leaves nothing behind. Answers `id` of the request; asked again it is the same one.
+- With the switch on, the daily run requests each episode proposed from then on, as the account that switched it on, five per run and each once. A refused one stays a proposal and stops no other; the notice goes out as before.
+- The episode's Work is a plain book with title, year, the release group as `musicbrainz` identity, the Cover Art Archive's cover address, and the series as franchise (place from a plain number). Such a book takes no details from MusicBrainz, and a release group that is a book is neither opened nor loaded as an album. One already held as an album is refused (`in_use`).
+- Finding it: for such a wish a release that says audio play is not marked. It has to name the title's words and the episode's number (leading zeros and "Folge" count as nothing, `ß` and umlauts as release names write them); beside them only the series' words, "Fragezeichen" for "???" and a bit rate. Any other word or number (another episode or series, a box) keeps it from the automatic choice. The search also asks for series and number. Other books are judged as before.
+
+## Following a book author
+
+As built (data and API, no page; module `Library`; per profile). Following proposes; a proposed title can be requested, and a switch per author requests new ones at once.
+
+- Two sources: the catalog of the Deutsche Nationalbibliothek (`services.dnb.de/sru/dnb`, no key, one request a second; German, and the source of who the author is) and Apple's public search (below). A person is known by the GND id. Read are all records of the author (`aunidref`, at most ten pages of a hundred), of them the spoken word (336 `spw`) in German. The catalog's own language filter is not used: it leaves older audiobooks out, and their reissues would look new.
+- One title is one entry across CDs, downloads and reissues: without article, additions in brackets, "X liest Y," and "- Kein Thriller". An audio play is an entry of its own. Its date is the earliest of its records: the month of the imprint or the announced month, else the year.
+- Apple (`itunes.apple.com/search`, `media=audiobook&attribute=authorTerm&limit=200`, the German and the American store, no key, one request at a time, four seconds apart) is asked by the author's name. A result counts only when one of the persons it names (split at "," and "&") is that name, case and accents aside, and its description is clearly German or English; the description is not stored, and no cover, sample or link is taken (Apple allows those only to promote its shop). "Hörspiel" or "Dramatized Adaptation" in the title makes an audio play. The date is the month.
+- An entry has a language (`de`, `en`; every DNB entry is German) and both sources fill the same one by the same title key; its date is the earliest of both. Each source has its own read and try time on the author, so one being away neither stops nor delays the other. What the first full read of a source finds counts as there before; a source that answers 200 results in a store removes nothing. Apple writes a subtitle into the title: "Title: Subtitle" is not proposed beside "Title" of the same year, nor when the DNB has "Title" and only Apple the longer one.
+- A title is proposed to a profile only in one of its content languages (first or second), to a profile without any in German. "In the library" and "requested" count per language.
+- `GET /api/v1/audiobooks/author-sources?query=` (`profile.requests.update`): `authorId` (GND), `name`, `lifeDates`, `recordCount` (among the first hundred records found).
+- `PUT` (`loadsAtOnce`) and `DELETE /api/v1/audiobooks/author-follows/{authorId}` (`profile.requests.update`): of an author not stored yet only the first page is read, for name and life dates (503 when the DNB is away, 404 when it shows no such author), and the job is woken to read the titles. Ending drops the proposals. `GET /author-follows?page=&pageSize=`: `authorId`, `name`, `lifeDates`, `personId` (the library's author of the same name, else null), `loadsAtOnce`, `followedAt`.
+- The job `musicArtists` reads an author just followed first, then each followed one once a day, three per run, and proposes, once per profile and title: a title of a month from the month of following on, when that month begins; a title of a year alone (most new downloads) when that year has begun, is not before the year of following and the title appeared after following. What the first full read of an author found counts as there before. A failure keeps what was stored.
+- `GET /api/v1/audiobooks/new-audiobooks?page=&pageSize=`: newest first: `id`, `authorId`, `authorName`, `title`, `kind` (edition format 3 audiobook, 5 audio play), `narrators`, `firstReleaseDate`, `isbns`, `proposedAt`, `language`, `isInLibrary` (an audio file of one of the ISBNs, or of a book of the author with this title, read or played alike), `isRequested` (the profile has a request for the book's audiobook that is not rejected or withdrawn; a request that names no recording counts for reading and audio play). `DELETE /new-audiobooks/{id}` puts one away.
+- One notice per profile and run at base's bell, without titles the library has, to the account that followed.
+- `POST /api/v1/audiobooks/new-audiobooks/{id}/request` (`profile.requests.update`, modules `Library` and `Requests`): only the profile's own proposal that is not put away. An ordinary request for the audiobook alone that names the proposed recording (reading or audio play), searched in the title's language (not the profile's), with its limit and approval; refused (`in_use`) while the profile has a running audiobook request for the book in another language; a refusal leaves nothing behind. Answers `id` of the request; asked again it is the same one.
+- The book is a plain book the library already has (one of the ISBNs, or a title of the author's, its own, an edition's or a localized one), else a new one with title, year and author. Never a second Work beside the e-book.
+- The request's audiobook wish keeps the kind (`AcquisitionRequests.AudioEditionFormatId`: 3 reading, 5 audio play, empty either; migration 0112; the ordinary request API leaves it empty). For a play a release that says audio play is taken, any other waits for a person (marked `OtherEdition`, a text of its own is open), and the search also asks "title Hörspiel". The wanted target has a kind only while every request behind it names the same one.
+- A book has one audiobook wish so far: a play is refused (`in_use`) while the book has a reading's files or a running audiobook request that is not for a play, and a reading while it has a play's files or a running play request. Open: two wishes of one book side by side, a wanted state met only by the edition of its format, and the import saving a play wish's files as an audio play even without the tag.
+- With the switch on, the daily run requests each reading and audio play proposed from then on, as the account that switched it on, five per run and each once, without what the library has or the profile asked for. A refused one stays a proposal, is logged and stops no other; the notice goes out as before.
+- Later: a page.
+
 ## Slices
 
 Each is a branch from `dev`, under about 500 changed lines, with its tests, merged with green checks.
@@ -139,3 +184,17 @@ Not planned: making audio (Novel Studio does that), protected files (AAX), podca
 
 - 2026-12-22, the owner: the look of the second pictures and the menu entry "Hörbücher" (see [music.md](music.md), which shares player and bar).
 - A wanted book does not mean its audiobook: the request asks for e-book, audiobook or both.
+
+## Unrecognised files (admin, music and audiobooks)
+
+`GET /api/v1/admin/library/unidentified?kind=&level=&page=&pageSize=` (`media.manual.update`, module `Library`): the unassigned audio files of book and music libraries, one row per folder with its disc folders, else per file in the library itself. `kind`: 1 music, 2 audiobook; `level`: 1 sure, 2 check, 3 unknown; sure rows first.
+
+- A row: `libraryRootId`, `kind`, `name`, `folder`, `storedFileIds`, `fileCount`, `durationMs` (null when a file's is unknown), `level`, `suggestion` and up to three `alternatives` (`workId`, `title`, `creator`, `coverUrl`), `reasons`, `missingPartNumbers`, `missingSongCount`.
+- Judged from the paths and probed lengths alone, against the works of our library: no file is opened, no provider asked, so there is no percentage.
+- `reasons`: 1 title exact, 2 title in the name, 3 creator named, 4 creator not named, 5 several works, 6 parts missing, 7 songs missing, 8 files that fit no song, 9 length matches, 10 length differs, 11 nothing matches.
+- Sure: exactly the title, the author or artist named, no other work as good, nothing missing and, for an album, every file fits a song with a fitting length.
+
+`POST /api/v1/admin/library/unidentified/accept` with `rows` (at most 200): `storedFileIds` (all files of the row) and `workId` (its suggestion or one of its alternatives). Answers `acceptedCount` and `failed` (`storedFileIds`, `workId`, `reason`: `row_changed`, `unknown_reference` or `invalid_transition`); a row is taken whole or not at all, and a failed one stops no other.
+
+- The files count as placed by hand. An audiobook is formed from the paths; the next scan reads its tags (narrators, language) and keeps the work.
+- An album's files take the songs they fit; a file that fits none joins the album alone and stays open for the scan.

@@ -3,7 +3,9 @@ package de.juloc.jularr.phone.connect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.juloc.jularr.core.api.InstanceAddressClient
 import de.juloc.jularr.core.api.TvServerDiscoveryClient
+import de.juloc.jularr.core.app.server.PublicAddress
 import de.juloc.jularr.core.app.server.ServerOrigin
 import de.juloc.jularr.core.model.DevicePairingStarted
 import de.juloc.jularr.core.model.DiscoveredJularrServer
@@ -47,9 +49,9 @@ internal class ConnectModel(
         scope.launch {
             try {
                 val candidates = ServerOrigin.fromInput(address)
-                val pairing = candidates.firstNotNullOfOrNull { reach(it) }
+                val reached = candidates.firstNotNullOfOrNull { reachBest(it) }
                     ?: error("No Jularr server answers at this address.")
-                onConnected(pairing.started)
+                onConnected(reached.started)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -60,6 +62,10 @@ internal class ConnectModel(
             }
         }
     }
+
+    /** A server found at home is used under its public address when it has one, so the app also works away from home. */
+    private suspend fun reachBest(origin: String): Reached? =
+        PublicAddress.of(origin, InstanceAddressClient()::publicUrl)?.let { reach(it) } ?: reach(origin)
 
     /** Selects the server when it answers like Jularr; null lets the next address be tried. */
     private suspend fun reach(origin: String): Reached? = try {

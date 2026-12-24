@@ -97,8 +97,6 @@ public sealed class ListenQueueList(string labelKey) : IComponent
             h.Open(Tag.Template); h.Set(Attr.Id, id);
             h.Open(Tag.Li); h.Class("sort-row"u8);
             h.Open(Tag.Div); h.Class("row"u8);
-            // base's SortableList.js writes the place number into every row and throws without one; a queue shows none
-            h.Open(Tag.Span); h.Class("sort-n"u8); h.Flag(Attr.Hidden); h.Close(Tag.Span);
             h.Open(Tag.Button); h.Set(Attr.Type, "button"); h.Class("queue-song"u8);
             h.Open(Tag.Span); h.Class("queue-art"u8); Icon.Write(ref h, Ic.Headphones); h.Open(Tag.Img); h.Set(Attr.Alt, ""); h.Flag(Attr.Hidden); h.Close(Tag.Img); h.Close(Tag.Span);
             h.Open(Tag.Span); h.Class("queue-names"u8); h.Open(Tag.B); h.Close(Tag.B); h.Open(Tag.Span); h.Close(Tag.Span); h.Close(Tag.Span);

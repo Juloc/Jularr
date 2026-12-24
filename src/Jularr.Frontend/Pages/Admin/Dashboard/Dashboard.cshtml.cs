@@ -166,7 +166,7 @@ namespace Jularr.Frontend.Pages.Admin.Dashboard
             double Share(long bytes) => total > 0 ? (double)bytes / total : 0;
             return new Div(
                 new Div(new Span(new ValueText(mount.Name)), new Strong(new ValueText(ByteSize.Format(Math.Max(0, total - free)) + " / " + ByteSize.Format(total)))).Class("dashboard-storage__line"),
-                new ShareBar([new(ShareTone.First, Share(mount.VideoBytes), "dashboard.storage.video"), new(ShareTone.Second, Share(mount.BookBytes), "dashboard.storage.books"),
+                new SegmentBar([new(ShareTone.First, Share(mount.VideoBytes), "dashboard.storage.video"), new(ShareTone.Second, Share(mount.BookBytes), "dashboard.storage.books"),
                     new(ShareTone.Fourth, Share(mount.MusicBytes), "dashboard.storage.music"), new(ShareTone.Third, Share(mount.GameBytes), "dashboard.storage.games"),
                     new(ShareTone.Other, Share(other), "dashboard.storage.other"), new(ShareTone.Free, Share(free))], "dashboard.storage")).Class("dashboard-storage__mount");
         }

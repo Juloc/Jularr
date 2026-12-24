@@ -61,6 +61,9 @@ namespace Jularr.Integrations.Data.AniList
 
         // What Discover's filters narrow it by; an empty choice narrows nothing. Genres and tags must all match, the others any one.
         public IReadOnlyList<string> Genres { get; init; } = [];
+        public IReadOnlyList<string> ExcludedGenres { get; init; } = [];
+        // The least average score, out of a hundred.
+        public int? MinimumScore { get; init; }
         public IReadOnlyList<string> Tags { get; init; } = [];
         public IReadOnlyList<string> Statuses { get; init; } = [];
         public IReadOnlyList<string> Sources { get; init; } = [];

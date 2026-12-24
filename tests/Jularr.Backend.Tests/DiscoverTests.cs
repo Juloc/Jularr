@@ -1804,6 +1804,20 @@ namespace Jularr.Backend.Tests
             using var titled = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", 1, DiscoverSort.Title, genreIds: [Genre.Mecha]));
             Assert.AreEqual("303,302,301", string.Join(",", (await titled.Content.ReadFromJsonAsync<DiscoverFilteredV1>())!.CatalogItems.Select(item => item.ExternalId)));
 
+            // Excluded genres: none of them may be there; a minimum rating leaves out titles below it and titles without one.
+            await host.Fixture.RunSqlAsync("""UPDATE "Works" SET "Rating" = CASE "Id" WHEN 9301 THEN 8.4 WHEN 9302 THEN 7.5 WHEN 9303 THEN 6.0 END WHERE "Id" BETWEEN 9301 AND 9308""");
+            Assert.AreEqual("302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Mecha], excludedGenreIds: [Genre.Sports])));
+            Assert.AreEqual("", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Mecha, Genre.Sports])));
+            Assert.AreEqual("308:Manga", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", excludedGenreIds: [Genre.Sports], yearFrom: 2019)));
+            Assert.AreEqual("301:Tv,302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", minimumRating: 7.5m)));
+            Assert.AreEqual("301:Tv", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.ScienceFiction], minimumRating: 8, yearFrom: 2020, yearTo: 2021)));
+            Assert.AreEqual("302:Ova", await FilterAsync(new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Sports], minimumRating: 7, yearFrom: 2020, yearTo: 2021)));
+            Assert.AreEqual("", await FilterAsync(new ReadDiscoverFilteredDataV1("manga", minimumRating: 0)));
+            using var both = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Mecha], excludedGenreIds: [Genre.Mecha]));
+            Assert.AreEqual(HttpStatusCode.BadRequest, both.StatusCode, "A genre cannot be both wanted and excluded.");
+            using var lacked = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.Western]));
+            Assert.AreEqual(HttpStatusCode.BadRequest, lacked.StatusCode, "An excluded genre the scope lacks is refused like a wanted one.");
+
             // A choice the scope does not offer is refused, not ignored.
             using var foreign = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", genreIds: [Genre.Western]));
             Assert.AreEqual(HttpStatusCode.BadRequest, foreign.StatusCode);
@@ -1848,6 +1862,19 @@ namespace Jularr.Backend.Tests
             var shows = QueryHelpers.ParseQuery(tmdb.Requests.Last(request => request.AbsolutePath == "/3/discover/tv").Query);
             Assert.AreEqual("10759,10765", shows["with_genres"].ToString());
             Assert.AreEqual("0", shows["with_status"].ToString());
+
+            // Excluded genres and a minimum rating go to the providers in their own names and scales.
+            using var rated = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("anime", excludedGenreIds: [Genre.ScienceFiction], minimumRating: 7.5m));
+            Assert.AreEqual(HttpStatusCode.OK, rated.StatusCode, await rated.Content.ReadAsStringAsync());
+            using var narrowed = JsonDocument.Parse(aniList.Variables[^1]);
+            Assert.AreEqual("Sci-Fi", narrowed.RootElement.GetProperty("excludedGenres")[0].GetString());
+            Assert.AreEqual(75, narrowed.RootElement.GetProperty("minimumScore").GetInt32());
+
+            using var films = await host.SendAsync(HttpMethod.Post, "/api/v1/discover/filtered", new ReadDiscoverFilteredDataV1("movies", excludedGenreIds: [Genre.Horror], minimumRating: 7.5m));
+            Assert.AreEqual(HttpStatusCode.OK, films.StatusCode, await films.Content.ReadAsStringAsync());
+            var without = QueryHelpers.ParseQuery(tmdb.Requests.Last(request => request.AbsolutePath == "/3/discover/movie").Query);
+            Assert.AreEqual("27", without["without_genres"].ToString());
+            Assert.AreEqual("7.5", without["vote_average.gte"].ToString());
         }
 
         [TestMethod]

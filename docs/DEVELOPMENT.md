@@ -11,7 +11,7 @@
 - `src/Jularr.Frontend`: host, pages, components, assets. `src/Jularr.Backend`: services, logic, SQL.
 - `src/Jularr.Workers`: background timers and queues. `src/Jularr.Integrations`: external providers.
 - `database`: frozen baseline and `migrations/`. `tests`: Backend tests and Playwright browser tests.
-- `clients/android`: phone and TV apps. `scripts`, `.github/workflows`: tooling and CI.
+- `clients/android`: phone and TV apps. `clients/apple`: iPhone and iPad app (SwiftUI, no packages). `scripts`, `.github/workflows`: tooling and CI.
 - `src/Jularr.Web`: the pages on base. A host starts them in three steps of `JularrWebHost`: `Add(builder, hostHasJularrServices)`,
   `Map(app)` (base's middleware covers every request that passes it), `PrepareAsync(app)`, then its own start. Base's data folder is
   `BASE_DATA`, else `base` under `DataPath`.
@@ -27,7 +27,8 @@ Tests need the isolated test server (never the dev database). Where `/tmp` is tm
 
 ```bash
 docker run -d --name jularr-test-pg -p 127.0.0.1:15433:5432 -e POSTGRES_USER=jularr_test \
-  -e POSTGRES_PASSWORD=isolated-test-password -e POSTGRES_DB=jularr_test_admin postgres:18
+  -e POSTGRES_PASSWORD=isolated-test-password -e POSTGRES_DB=jularr_test_admin postgres:18 \
+  -c fsync=off -c synchronous_commit=off -c full_page_writes=off   # throwaway data only: tests do not wait for the disk
 export JULARR_TEST_DB='Host=127.0.0.1;Port=15433;Username=jularr_test;Password=isolated-test-password;Database=jularr_test_admin'
 dotnet test tests/Jularr.Backend.Tests --filter "FullyQualifiedName~StorageTests"
 ```
@@ -54,6 +55,8 @@ Before a PR that changes something visible, run `scripts/walkthrough.sh` (a fres
 
 Android (in `clients/android`, JDK 17, Android SDK 36): `gradle :app-tv:testDebugUnitTest :app-mobile:testDebugUnitTest`.
 The phone app to try on a phone (shrunk like a release, signed with the debug key): `gradle :app-mobile:assemblePreview`.
+
+Apple (in `clients/apple`, Xcode 26): there is no Mac, so GitHub builds it (workflow `Apple`, branches `apple/**` and PRs that touch it). It takes pictures of every demo screen on an iPhone and an iPad simulator, side by side; the unit tests run on the iPhone. The pictures are in the run's artifacts `pictures-iphone` and `pictures-ipad`. For a real device the workflow `Apple device build` packs an unsigned app after every change on `dev` (artifact `Jularr-unsigned-ipa`); whoever installs it signs it with an own Apple account. Demo data only shows with the launch argument `-demo <screen>` (`App/DemoLaunch.swift`). `-demo-width <points>` with it narrows the window as split screen does; the iPad pictures `ipad-schmal-*` (375 pt) and `ipad-halb-*` (590 pt) use it. Without it, a connected account opens Start, Library, Watchlist and Search with its server's titles (`Data/Server`) and plays their videos (`Data/Server/ServerPlayback`, `Features/Player`). The player's gear opens its settings; tapping, double tapping, holding, pinching and swiping down work on the video, and the lock screen shows and controls what plays. A person under a title's cast has a page with their titles. Search loads further pages of the library and of the film and series search as the viewer reaches the end; the anime catalog answers once. While a request is waiting, searching or loading and a page shows, one loop asks about one title every 10 s (`Model/RequestPolling`). The account menu of the four tabs opens the settings (`Features/Settings`): appearance and accent colour and the subtitle look stay on the device; playback, languages, signed-in devices and statistics are the server's. Covers, the last start page and the last searches are kept per account in the app's Caches and go with the account.
 
 CI runs on PRs to `main` and `dev`; the label `ci/full` adds the full regression. The required checks of `dev` are `test` and `authorship`; `test` is decided by one Backend run per head commit (`backend-pr.yml`, concurrency group per PR). Adding `ci/full` starts a Backend run with the full regression that replaces the running one; while the label is set, every push runs the full regression, so add it when the PR is ready to merge and merge only after that run is done. A draft runs no tests and its `test` fails until it is ready for review. In every workflow only a newer push of the same PR cancels a run; runs on `dev`, `main` and tags and nightly runs are never cancelled. A `test` cancelled by hand blocks the merge until `gh run rerun <run-id>`. In `backend.yml` the smoke and shard jobs have `needs: build` (no polling for the artifact): they start only when the build is done and hold no runner while it waits in the queue; the `gate` still fails when the build, smoke or a shard is not `success`. The classes in `NIGHTLY` / `NIGHTLY_E2E` of `scripts/ci-select-backend-tests.py` run only nightly (or `gh workflow run backend.yml -f nightly=true`) and in PRs that touch their area.
 
@@ -101,6 +104,7 @@ The owner's local preview (`scripts/run-main-preview.ps1`) runs only `origin/mai
 - Store timestamps as UTC and render them with `LocalTime`.
 - Server-rendered HTML from the C# components; every route works without JavaScript.
 - Every visible text is a UI resource key declared in English in `src/Jularr.Frontend/Localization/UiResources.cs`; no hard-coded language.
+  The iPhone and iPad app's keys are listed in `Localization/apple-keys.txt` (its own are `apple.*`); every one has a text in English, German and Indonesian (`UiLocalizationTests`; a further language also joins the list there).
   The TV app's texts are keys `tv.*` there too: it loads them at start (`/api/v1/localization/texts/current?prefix=tv.`) and uses `tvString`,
   never `stringResource`; its `strings.xml` keeps the same English as the fallback (`Tools/tv-texts.test.mjs` checks both).
   The TV home's rows and their order come from `/api/v1/tv/home` (`ReadTvHomeV1.DiscoverRows`); the app draws the kinds it knows and skips the rest.

@@ -32,6 +32,7 @@ public sealed class Agenda(string labelKey, DateOnly today, IReadOnlyList<Agenda
 
     public void Write(ref Html h)
     {
+        h.Use("c/Agenda.css");
         if (NoneKey is not null || days.Any(d => d.Cards is not null || d.NoneKey is not null)) h.Use("c/AgendaCards.css");
         h.Open(Tag.Section); h.Class("card"u8); h.Class("sched"u8); if (days.Any(d => d.Cards is not null)) h.Class("has-cards"u8); h.AttrT(Attr.AriaLabel, labelKey);
         if (Title is { Length: > 0 }) { h.Open(Tag.H2); h.Class("sm-title"u8); h.Text(Title); h.Close(Tag.H2); }

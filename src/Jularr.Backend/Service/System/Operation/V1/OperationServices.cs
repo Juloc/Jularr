@@ -140,10 +140,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
         private readonly ILogger<ExecuteLibraryScanV1> _logger;
         private readonly BookWorkMatching _books;
         private readonly AudiobookIdentification _audiobooks;
+        private readonly LibraryReplacements _replacements;
 
         internal ExecuteLibraryScanV1(StorageAccess storage, MediaProbeClient probe, GameRomIdentification roms, MusicTagIdentification music, WorkMetadata metadata, ILogger<ExecuteLibraryScanV1> logger, BookWorkMatching books,
-            AudiobookIdentification audiobooks)
+            AudiobookIdentification audiobooks, LibraryReplacements replacements)
         {
+            _replacements = replacements;
             _audiobooks = audiobooks;
             _logger = logger;
             _books = books;
@@ -223,10 +225,15 @@ namespace Jularr.Backend.Service.System.Operation.V1
             // A file no scan takes by its name may be held already: a game's installer or .md ROM an import placed, an .m4b a music library took before. The scan still sees those.
             var scanned = LibraryFileTypes.GetScanExtensions(root.MediaTypeId, root.MediaSubtypeId);
             var held = root.MediaTypeId is MediaType.Game or MediaType.Music ? await ReadHeldPathsAsync(root.Id, scanned) : [];
-            IReadOnlySet<string> extensions = held.Count == 0 ? scanned : scanned.Concat(held.Select(LibraryFileTypes.Extension)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            // Tracks and playlists of a game are no game by their name: they are taken in once the whole root is known, as files of a set only.
+            var isGames = root.MediaTypeId == MediaType.Game;
+            var gameFiles = new List<StorageFile>();
+            var parts = new List<StorageFile>();
+            var extensions = scanned.Concat(held.Select(LibraryFileTypes.Extension)).Concat(isGames ? GameFileSet.PartExtensions : []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             await foreach (var file in storage.EnumerateFilesAsync(directory, extensions, state, CancellationToken))
             {
-                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath))
+                var isPart = isGames && GameFileSet.PartExtensions.Contains(LibraryFileTypes.Extension(file.RelativePath));
+                if (!scanned.Contains(LibraryFileTypes.Extension(file.RelativePath)) && !held.Contains(file.RelativePath) && !isPart)
                 {
                     continue;
                 }
@@ -247,7 +254,24 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     folders.Add(StoragePath.Parent(file.RelativePath));
                 }
 
+                if (isGames)
+                {
+                    gameFiles.Add(file);
+                    if (isPart && !held.Contains(file.RelativePath))
+                    {
+                        parts.Add(file);
+                        continue;
+                    }
+                }
+
                 await AddAsync(file);
+            }
+
+            var gameSets = isGames ? GameFileSet.Find([.. gameFiles.Select(file => file.RelativePath)], await GameSetTexts.ReadAsync(storage, directory, gameFiles, CancellationToken)) : [];
+            var members = gameSets.SelectMany(set => set.Files).Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+            foreach (var part in parts.Where(part => members.Contains(part.RelativePath)))
+            {
+                await AddAsync(part);
             }
 
             foreach (var text in texts.Where(text => !folders.Contains(StoragePath.Parent(text.RelativePath))))
@@ -284,6 +308,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
             if (root.MediaTypeId == MediaType.Game)
             {
                 await _roms.IdentifyAsync(Context, root.Id, storage, directory, CancellationToken);
+                await Context.ExecuteBatchAsync(async (ctx, ct) =>
+                {
+                    await ctx.ClearWaitingGameFilesAsync(root.Id, ct);
+                    await ctx.ApplyGameFileSetsAsync(root.Id, gameSets, ct);
+                    return true;
+                }, CancellationToken);
             }
 
             // Albums tagged with their MusicBrainz release group name their album.
@@ -307,11 +337,19 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
             // Books, manga and light novels: a folder whose title names one Work (here or in the catalog) is that Work.
             var unfinishedBooks = root.MediaTypeId == MediaType.Book && await AssignBookFoldersAsync(root.Id, root.MediaSubtypeId);
+            if (root.MediaTypeId == MediaType.Book)
+            {
+                await _audiobooks.KeepPostersAsync(Context, root.Id, storage, directory, CancellationToken);
+            }
+
+            // Imported videos whose tracks are now read may replace earlier versions; one imported while this scan ran is analysed by the next.
+            await _replacements.ReplaceProbedAsync(Context, root.Id, CancellationToken);
+            var unprobed = _probe.IsAvailable && await Context.ExecuteBatchAsync((ctx, ct) => ctx.HasUnprobedReplacementAsync(new LibraryRootIdData(root.Id), ct), CancellationToken);
 
             await Context.ExecuteBatchAsync((ctx, ct) => ctx.UpdateOperationAsync(new OperationProgressData(Parameters.OperationId, processed, OperationStatusType.Completed), ct), CancellationToken);
-            if (unfinished || unfinishedBooks || unfinishedAudiobooks)
+            if (unfinished || unfinishedBooks || unfinishedAudiobooks || unprobed)
             {
-                // Titles still waiting for their catalog entry are taken by the next scan, which starts once this one is completed.
+                // Titles still waiting for their catalog entry and videos still to analyse are taken by the next scan, which starts once this one is completed.
                 await Context.ExecuteBatchAsync(async (ctx, ct) =>
                 {
                     await ctx.QueueLibraryScanAsync(new OperationCreationData(OperationKind.LibraryScan, root.Id, null), ct);
@@ -1060,15 +1098,20 @@ namespace Jularr.Backend.Service.System.Operation.V1
 
         // The title of a book folder names its Work: a Work here whose title the folder's words contain (a download's release name carries it), else the
         // most relevant catalog entry with that title or with its title and author inside the path. Volumes keep their numbers, a single book is the whole Work.
-        // Returns whether folders were left because the catalog failed or the time was up, so that the next scan takes them.
+        // Files of folders never asked come first; an answer marks them ("TagsCheckedAt"), and later scans ask them again only after the new ones.
+        // Returns whether new folders were left because the catalog failed or the time was up while others were answered, so that the next scan takes them:
+        // without an answer to a new one, a catalog that is down or a long list of unknown titles would start one scan after the other.
         private async Task<bool> AssignBookFoldersAsync(long libraryRootId, MediaSubtype? subtype)
         {
             var folders = new Dictionary<string, long?>(StringComparer.Ordinal);
             var unresolved = new Dictionary<string, string>(StringComparer.Ordinal);
+            var open = new HashSet<string>(StringComparer.Ordinal);
             var lookups = Stopwatch.StartNew();
             var catalogLookups = 0;
             var catalogFailures = 0;
             var deferred = false;
+            var answered = false;
+            var isChecked = false;
             var knownWords = await _books.ReadKnownWordsAsync(Context, subtype, CancellationToken);
             for (var afterId = 0L; ;)
             {
@@ -1079,14 +1122,21 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         """
                         SELECT file."Id", file."RelativePath", file."SizeBytes", file."ModifiedAt", NULL::bigint AS "WorkId"
                         FROM "StoredFiles" AS file
-                        WHERE file."LibraryRootId" = @LibraryRootId AND file."Id" > @AfterId
+                        WHERE file."LibraryRootId" = @LibraryRootId AND file."Id" > @AfterId AND (file."TagsCheckedAt" IS NOT NULL) = @IsTagsChecked
                             AND file."MediaAssetId" IS NULL AND file."MissingSince" IS NULL AND NOT file."IsSubtitle"
                         ORDER BY file."Id"
                         LIMIT 100;
                         """;
-                    sql.Parameters.Add(new StoredFileCursorData(libraryRootId, afterId));
+                    sql.Parameters.Add(new BookFileCursorData(libraryRootId, afterId, isChecked));
                     return ctx.ReadSql.ReadListAsync<StoredFileCandidateData>(sql, ct);
                 }, CancellationToken);
+                if (files.Count == 0 && !isChecked)
+                {
+                    isChecked = true;
+                    afterId = 0;
+                    continue;
+                }
+
                 if (files.Count == 0)
                 {
                     foreach (var (folder, example) in unresolved)
@@ -1094,9 +1144,10 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         _logger.LogWarning("Library scan {LibraryRootId}: the folder {Folder} names no single Work here or in the catalog, for example {Example}", libraryRootId, folder, example);
                     }
 
-                    return deferred && catalogLookups > 0;
+                    return deferred && answered;
                 }
 
+                var answeredIds = new List<long>();
                 foreach (var file in files)
                 {
                     afterId = file.Id;
@@ -1124,10 +1175,22 @@ namespace Jularr.Backend.Service.System.Operation.V1
                         if (workId is null)
                         {
                             unresolved[key] = file.RelativePath + " (" + why + ")";
-                            deferred |= failed || !catalogAllowed;
+                            if (failed || !catalogAllowed)
+                            {
+                                open.Add(key);
+                            }
                         }
 
                         folders[key] = workId;
+                    }
+
+                    if (open.Contains(key))
+                    {
+                        deferred |= !isChecked;
+                    }
+                    else if (!isChecked)
+                    {
+                        answeredIds.Add(file.Id);
                     }
 
                     if (workId is null)
@@ -1144,6 +1207,12 @@ namespace Jularr.Backend.Service.System.Operation.V1
                     {
                         // A volume or chapter structure the Work does not allow stays for manual review.
                     }
+                }
+
+                if (answeredIds.Count > 0)
+                {
+                    answered = true;
+                    await Context.ExecuteBatchAsync((ctx, ct) => ctx.MarkTagsCheckedAsync(new AudiobookIdsData([.. answeredIds]), ct), CancellationToken);
                 }
             }
         }

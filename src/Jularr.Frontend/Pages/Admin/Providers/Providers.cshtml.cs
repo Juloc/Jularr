@@ -23,12 +23,12 @@ namespace Jularr.Frontend.Pages.Admin.Providers
         DisconnectMediaServerV1 disconnectServer, ReadMediaServerLinksV1 readLinks, SaveMediaServerLinkV1 saveLink, ReadProfileChoicesV1 readProfiles, FrontendAssets assets, IAntiforgery antiforgery,
         UiText texts, StartPlexServerPinV1 startPin, CompletePlexServerPinV1 completePin) : JularrPage
     {
-        // Providers that take a key (IGDB adds the Twitch application id; Hardcover's token names book series, AcoustID's key untagged music, TVDB's project key episodes).
-        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid"];
+        // Providers that take a key (IGDB adds the Twitch application id; Hardcover's token names book series, AcoustID's key untagged music, TVDB's project key episodes, fanart.tv's artist pictures).
+        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid", "fanarttv"];
         private static readonly string[] ServerKeys = ["plex", "jellyfin", "emby"];
 
         // The cards follow this order, as in the mockup: movies and series first, then books, music, games, then the servers.
-        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid", "plex", "jellyfin", "emby"];
+        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "syosetu", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid", "fanarttv", "plex", "jellyfin", "emby"];
 
         private readonly Dictionary<MediaServerType, (MediaServerDetailsV1 Server, BaseDataList<MediaServerLinkV1> Links)> _servers = [];
         private BaseDataList<ProfileChoiceV1>? _profiles;
@@ -80,7 +80,7 @@ namespace Jularr.Frontend.Pages.Admin.Providers
             }
 
             var shown = IsSetup ? visible : visible.Where(provider => ServerKeys.Contains(provider.Key) == IsServers).ToList();
-            page.Content.Add(new CardGrid([.. shown.Select(provider => Card(provider, csrf))]).Paged(_providers?.Items.Count ?? 0, _providers?.PageSize ?? 25));
+            page.Content.Add(new FeatureGrid([.. shown.Select(provider => Card(provider, csrf))]).Paged(_providers?.Items.Count ?? 0, _providers?.PageSize ?? 25));
             if ((IsServers || IsSetup) && Links(csrf) is { } links) page.Content.Add(links);
             if (FormError is not null && _secretFailedFor is null && _plexInput is null && _serverInput is null && _signInInput is null) page.Content.Add(new P(ErrorText.Of(FormError)).Attribute("role", "alert"));
         }
@@ -172,7 +172,7 @@ namespace Jularr.Frontend.Pages.Admin.Providers
             {
                 var anilist = provider.Key == "anilist";
                 if (provider.Key is "igdb" or "anilist") form.Text(item => item.ClientId, anilist ? "admin.providers.anilistClientId" : "admin.providers.clientId");
-                form.Password(item => item.Secret, anilist ? "admin.providers.anilistClientSecret" : provider.Key == "igdb" ? "admin.providers.clientSecret" : "admin.providers.secret", "new-password");
+                form.Password(item => item.Secret, anilist ? "admin.providers.anilistClientSecret" : provider.Key == "igdb" ? "admin.providers.clientSecret" : provider.Key == "fanarttv" ? "admin.providers.projectKey" : "admin.providers.secret", "new-password");
                 form.Save();
             }, Home + "?providerId=" + provider.Id.ToString(CultureInfo.InvariantCulture) + "&handler=Secret", csrf, new SaveProviderSecretDataV1(null), _secretFailedFor == provider.Id ? FormError : null);
 

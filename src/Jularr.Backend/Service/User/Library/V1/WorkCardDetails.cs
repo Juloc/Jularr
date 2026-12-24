@@ -1,3 +1,5 @@
+using Jularr.Backend.Service.User.Playback.V1;
+
 namespace Jularr.Backend.Service.User.Library.V1
 {
     // The detail columns a list of rows asks for on top of the card, read for the page's Works alone in the same statement.
@@ -31,7 +33,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 JOIN "StoredFiles" AS added ON added."MediaAssetId" = asset."Id" AND added."MissingSince" IS NULL AND NOT added."IsSubtitle"
                 WHERE asset."WorkId" = work."Id"
             ) AS "AddedAt",
-            play."PlayAssetId",
+            preferred."Id" AS "PlayAssetId",
             play."PlayAssetTypeId",
             play."PlayUnitTypeId",
             play."PlayUnitNumber",
@@ -41,13 +43,14 @@ namespace Jularr.Backend.Service.User.Library.V1
             play."Progression"
             """;
 
-        public const string Joins =
-            """
+        public static readonly string Joins =
+            $$"""
             CROSS JOIN LATERAL (
-                -- Specials (season 0) count neither as a season nor as episodes.
+                -- Specials (season 0) count neither as a season nor as episodes. A song kept behind its album's edition (above MusicEditionLogic.LeftOverNumber) counts only with a file.
                 SELECT
                     nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" = 1 AND unit."Number" > 0), 0)::integer AS "SeasonCount",
-                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0), 0)::integer AS "UnitCount"
+                    nullif(count(*) FILTER (WHERE unit."WorkUnitTypeId" IN (2, 3, 5) AND coalesce(parent."Number", 1) > 0 AND (unit."WorkUnitTypeId" <> 5 OR unit."Number" <= 1000
+                        OR EXISTS (SELECT 1 FROM "MediaAssetUnitCoverage" AS held WHERE held."WorkUnitId" = unit."Id"))), 0)::integer AS "UnitCount"
                 FROM
                     "WorkUnits" AS unit
                     LEFT JOIN "WorkUnits" AS parent ON parent."Id" = unit."ParentWorkUnitId"
@@ -129,6 +132,8 @@ namespace Jularr.Backend.Service.User.Library.V1
                     asset."Id"
                 LIMIT 1
             ) AS play ON TRUE
+            -- Of that unit's files the one in the preferred audio language.
+            {{PreferredAssetOrder.OfSameUnit("play.\"PlayAssetId\"")}}
             """;
     }
 }

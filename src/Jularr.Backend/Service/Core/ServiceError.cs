@@ -113,6 +113,7 @@ namespace Jularr.Backend.Service.Core
             OperationCanceledException { InnerException: PostgresException { SqlState: PostgresErrorCodes.QueryCanceled } } => new(StatusCodes.Status503ServiceUnavailable, "database_busy"),
             IOException => new(StatusCodes.Status503ServiceUnavailable, "storage_unavailable"),
             ServiceUnavailableException unavailable => new(StatusCodes.Status503ServiceUnavailable, unavailable.Code),
+            ServiceMissingException missing => new(StatusCodes.Status404NotFound, missing.Code),
             ServiceGoneException gone => new(StatusCodes.Status410Gone, gone.Code),
             ArgumentException => new(StatusCodes.Status400BadRequest, "invalid_request"),
             _ => new(StatusCodes.Status500InternalServerError, "internal_error")

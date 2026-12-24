@@ -29,7 +29,7 @@ namespace Jularr.Frontend.Pages.Admin.Network
             page.Asset("Framework/Components/FileInput.entry.ts");
             var csrf = antiforgery.GetAndStoreTokens(HttpContext).RequestToken;
 
-            page.Content.Add(new CardGrid([.. _profiles.Select(profile => Card(profile, csrf))]));
+            page.Content.Add(new FeatureGrid([.. _profiles.Select(profile => Card(profile, csrf))]));
             foreach (var profile in _profiles)
             {
                 page.Content.Add(Modal.Confirm(assets, "vpn-delete-" + Id(profile.Id), "admin.vpn.deleteTitle", "admin.vpn.delete",

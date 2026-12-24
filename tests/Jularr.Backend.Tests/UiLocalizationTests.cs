@@ -2,6 +2,7 @@ using Jularr.Backend.Tests.Infrastructure;
 using System.Reflection;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Jularr.Backend.Data.Common;
 using Jularr.Backend.Data.Enums.Localization;
 using Jularr.Backend.Data.Enums.Sql;
@@ -120,6 +121,8 @@ namespace Jularr.Backend.Tests
             var response = await client.GetFromJsonAsync<ReadUiTextsResultV1>("/api/v1/localization/texts/5");
             Assert.AreEqual("de", response!.Locale);
             Assert.AreEqual("Changed A", response["a"]);
+            var narrowed = await client.GetFromJsonAsync<ReadUiTextsResultV1>("/api/v1/localization/texts/5?prefix=a");
+            CollectionAssert.AreEquivalent(new[] { "a" }, narrowed!.Texts.Keys.ToArray());
             var locales = await client.GetFromJsonAsync<BaseDataList<UiLocaleDetailsV1>>("/api/v1/localization/locales");
             Assert.IsNotNull(locales);
             Assert.IsTrue(locales.Any(locale => locale.Locale == "en"));
@@ -174,7 +177,7 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ShippedLanguages_FillMissingAndMachineTexts_ButNeverWhatSomeoneWrote()
+        public async Task ShippedLanguages_RenewTheirTexts_ButNeverWhatSomeoneWrote()
         {
             await using var fixture = await Fixture.CreateAsync();
             UiTextResource[] resources = [new("greet", "Hello {name}"), new("bye", "Bye"), new("count", "{0} titles")];
@@ -190,6 +193,12 @@ namespace Jularr.Backend.Tests
                 SELECT string_agg(message."Key" || '=' || translation."Text" || ':' || translation."UiTranslationStatusTypeId", ',')
                 FROM "UiTranslations" AS translation JOIN "UiTranslationMessages" AS message ON message."Id" = translation."UiTranslationMessageId"
                 WHERE translation."UiLocaleId" = {locale}
+                """));
+
+            // A reviewed text follows the next shipped one although its English stayed the same.
+            await SynchronizeAsync(fixture, [Catalog("xx", true, "Hi {name}")], resources);
+            Assert.AreEqual("Hi {name}:3", await ScalarAsync<string>(fixture, $"""
+                SELECT "Text" || ':' || "UiTranslationStatusTypeId" FROM "UiTranslations" WHERE "UiLocaleId" = {locale}
                 """));
 
             // What someone wrote stays; a machine-made text follows the next shipped one.
@@ -239,6 +248,57 @@ namespace Jularr.Backend.Tests
                 .Where(resource => german.TryGetValue(resource.Key, out var text) && text.Item1 != resource.EnglishText)
                 .Select(resource => resource.Key).ToArray();
             Assert.AreEqual(0, outdated.Length, "German texts that follow an older English: " + string.Join(", ", outdated));
+        }
+
+        // The catalogs that have every text of the iPhone and iPad app, beside the English of UiResources. A further language
+        // needs its texts in its catalog and its locale here.
+        private static readonly string[] AppleAppLanguages = ["de", "id"];
+
+        [TestMethod]
+        public void AppleAppKeys_EveryAppLanguage_HasThemForTheCurrentEnglishWithTheSamePlaceholders()
+        {
+            var keys = AppleAppKeys();
+            var english = Jularr.Frontend.Localization.UiResources.English.ToDictionary(resource => resource.Key, resource => resource.EnglishText, StringComparer.Ordinal);
+            var catalogs = Jularr.Frontend.Localization.UiCatalogs.Load();
+            static string Placeholders(string text) => string.Join(',', Regex.Matches(text, @"\{\d+\}").Select(match => match.Value).Order(StringComparer.Ordinal));
+
+            Assert.IsTrue(keys.Length > 0 && keys.Distinct(StringComparer.Ordinal).Count() == keys.Length);
+            var wrong = keys.Where(key => !english.ContainsKey(key)).Select(key => "en " + key)
+                .Concat(AppleAppLanguages.Select(locale => catalogs.Single(catalog => catalog.Locale == locale)).SelectMany(catalog => keys.Where(key => english.ContainsKey(key)
+                        && (!catalog.Texts.TryGetValue(key, out var text) || text.Item1 != english[key] || string.IsNullOrWhiteSpace(text.Item2)
+                            || Placeholders(text.Item2) != Placeholders(english[key])))
+                    .Select(key => catalog.Locale + " " + key)))
+                .ToArray();
+            Assert.AreEqual(0, wrong.Length, "Missing, outdated or broken Apple app texts: " + string.Join(", ", wrong));
+        }
+
+        [TestMethod]
+        public void TvPhoneAndMediaKeys_Indonesian_HasEveryGermanKeyWithTheSamePlaceholders()
+        {
+            var catalogs = Jularr.Frontend.Localization.UiCatalogs.Load();
+            var german = catalogs.Single(catalog => catalog.Locale == "de").Texts;
+            var indonesian = catalogs.Single(catalog => catalog.Locale == "id").Texts;
+            static bool Covered(string key) => key.StartsWith("tv.", StringComparison.Ordinal) || key.StartsWith("mobile.", StringComparison.Ordinal)
+                || key.StartsWith("media.", StringComparison.Ordinal);
+            static string Placeholders(string text) => string.Join(',', Regex.Matches(text, @"\{\d+\}").Select(match => match.Value).Order(StringComparer.Ordinal));
+
+            var keys = german.Keys.Where(Covered).ToArray();
+            Assert.IsTrue(keys.Length > 0);
+            var wrong = keys.Where(key => !indonesian.TryGetValue(key, out var text) || string.IsNullOrWhiteSpace(text.Item2)
+                || Placeholders(text.Item2) != Placeholders(german[key].Item1)).ToArray();
+            Assert.AreEqual(0, wrong.Length, "Missing or broken Indonesian texts: " + string.Join(", ", wrong));
+        }
+
+        // Every key the Apple app shows, one per line.
+        private static string[] AppleAppKeys()
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Jularr.sln")))
+            {
+                directory = directory.Parent;
+            }
+
+            return File.ReadAllLines(Path.Combine(directory!.FullName, "src", "Jularr.Frontend", "Localization", "apple-keys.txt"));
         }
 
         private static Task SynchronizeAsync(Fixture fixture, params UiTextResource[] resources) => SynchronizeAsync(fixture, [], resources);

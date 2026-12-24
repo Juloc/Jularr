@@ -28,7 +28,9 @@ import de.juloc.jularr.core.app.home.HomeCard
 import de.juloc.jularr.core.app.home.HomeRow
 import de.juloc.jularr.core.app.home.HomeRowStyle
 import de.juloc.jularr.core.app.home.HomeTitle
+import de.juloc.jularr.core.app.media.TagPlace
 import de.juloc.jularr.phone.ui.CardDimens
+import de.juloc.jularr.phone.ui.CoverLook
 import de.juloc.jularr.phone.ui.Phone
 import de.juloc.jularr.phone.ui.PosterCard
 import de.juloc.jularr.phone.ui.WideCard
@@ -65,12 +67,18 @@ internal fun HomeRowView(row: HomeRow, callbacks: HomeCallbacks) {
 @Composable
 private fun PosterOf(card: HomeCard, rowKey: String, callbacks: HomeCallbacks, modifier: Modifier = Modifier) {
     val playable = card.inLibrary
+    // The rows of the own library only say what is missing; the requested row has its own marks.
+    val tag = when (rowKey) {
+        "requested" -> TagPlace.NONE
+        "recent", "series", "movies" -> TagPlace.COUNT_ONLY
+        else -> TagPlace.BOTH
+    }
     PosterCard(
         card.title, card.imageUrl, card.mark,
         onPlay = { if (playable) callbacks.onPlay(card) else callbacks.onDetails(card) },
         onDetails = { callbacks.onDetails(card) },
         onMenu = { callbacks.onMenu(card, rowKey, null) },
-        modifier = modifier, playsOnTap = playable,
+        modifier = modifier, playsOnTap = playable, look = CoverLook(card.workId, tag, units = card.units),
     )
 }
 
@@ -82,6 +90,7 @@ private fun ContinueCard(card: HomeCard, rowKey: String, callbacks: HomeCallback
         onPlay = { callbacks.onPlay(card) },
         onDetails = { callbacks.onDetails(card) },
         onMenu = { callbacks.onMenu(card, rowKey, line) },
+        look = CoverLook(card.workId, TagPlace.NONE),
     )
 }
 

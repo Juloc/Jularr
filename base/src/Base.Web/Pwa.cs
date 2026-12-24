@@ -41,6 +41,8 @@ internal static class Pwa
             files[Catalogue.CatalogueSamplePages.Path(sample.Name)] = ("image/svg+xml", new(() => Catalogue.CatalogueSamplePages.Read(sample.Name)!));
         if (options.AppIcon is { } set)      // opt-in: the designed files replace the drawn ones and add the small favicons
             foreach (var (path, type) in AppIcons.Served) files[path] = (type, new(() => AppIcons.Read(set, path)));
+        if (options.AppPictures)      // opt-in: the picture of every embedded set, one fixed address each (an unknown id has no route)
+            foreach (var id in AppIcons.Ids) files[AppPictures.PathOf(id)] = ("image/svg+xml", new(() => AppIcons.Read(id, "/icon.svg")));
         // an app always has its page without a network: the worker answers a page with it, never with a kept page
         files["/offline.html"] = ("text/html; charset=utf-8", new(() => Encoding.UTF8.GetBytes(pages.OfflineHtml())));
         var own = app.ServiceProvider.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
@@ -278,7 +280,7 @@ internal static class Pwa
               <main class="auth">
                 <div class="auth-card">
                   <div class="state" role="status">
-                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{{glyph}}</svg></span>
+                    <span class="btile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{{glyph}}</svg></span>
                     <h1 class="auth-title">Keine Verbindung <span class="muted">/ No connection</span></h1>
                     <p class="auth-line">Die App braucht eine Verbindung zum Server. Sobald sie wieder da ist, geht es hier weiter.</p>
                     <p class="auth-line">The app needs a connection to its server. As soon as it is back, it goes on here.</p>

@@ -17,7 +17,7 @@ namespace Jularr.Backend.Logic.Library
                 """
                 INSERT INTO
                     "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "LastSeenAt", "ReleaseName", "ReleaseGroup", "QualityKey", "Edition", "Revision", "ChosenAudioLanguages",
-                        "ChosenSubtitleLanguages")
+                        "ChosenSubtitleLanguages", "IsQualityChosen")
                 SELECT
                     @LibraryRootId,
                     item."RelativePath",
@@ -30,10 +30,11 @@ namespace Jularr.Backend.Logic.Library
                     item."Edition",
                     item."Revision",
                     item."ChosenAudioLanguages",
-                    item."ChosenSubtitleLanguages"
+                    item."ChosenSubtitleLanguages",
+                    coalesce(item."IsQualityChosen", FALSE)
                 FROM
                     jsonb_to_recordset(@Files::jsonb) AS item("RelativePath" text, "SizeBytes" bigint, "ModifiedAt" timestamptz, "ReleaseName" text, "ReleaseGroup" text, "QualityKey" text,
-                        "Edition" text, "Revision" smallint, "ChosenAudioLanguages" varchar(3)[], "ChosenSubtitleLanguages" varchar(3)[])
+                        "Edition" text, "Revision" smallint, "ChosenAudioLanguages" varchar(3)[], "ChosenSubtitleLanguages" varchar(3)[], "IsQualityChosen" boolean)
                 ON CONFLICT ("LibraryRootId", "RelativePath") DO UPDATE
                 SET
                     "SizeBytes" = EXCLUDED."SizeBytes",
@@ -49,8 +50,27 @@ namespace Jularr.Backend.Logic.Library
                         ELSE EXCLUDED."ReleaseGroup"
                     END,
                     "QualityKey" = CASE
-                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" AND "StoredFiles"."ReleaseName" IS NOT NULL THEN "StoredFiles"."QualityKey"
+                        WHEN EXCLUDED."IsQualityChosen" THEN EXCLUDED."QualityKey"
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt"
+                            AND ("StoredFiles"."ReleaseName" IS NOT NULL OR "StoredFiles"."IsQualityChosen" OR "StoredFiles"."AudioCheckedAt" IS NOT NULL) THEN "StoredFiles"."QualityKey"
                         ELSE EXCLUDED."QualityKey"
+                    END,
+                    "IsQualityChosen" = EXCLUDED."IsQualityChosen"
+                        OR "StoredFiles"."IsQualityChosen" AND "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt",
+                    "AudioCodec" = CASE
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" THEN "StoredFiles"."AudioCodec"
+                    END,
+                    "AudioBitDepth" = CASE
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" THEN "StoredFiles"."AudioBitDepth"
+                    END,
+                    "AudioSampleRate" = CASE
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" THEN "StoredFiles"."AudioSampleRate"
+                    END,
+                    "AudioBitRate" = CASE
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" THEN "StoredFiles"."AudioBitRate"
+                    END,
+                    "AudioCheckedAt" = CASE
+                        WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" THEN "StoredFiles"."AudioCheckedAt"
                     END,
                     "Edition" = CASE
                         WHEN "StoredFiles"."SizeBytes" = EXCLUDED."SizeBytes" AND "StoredFiles"."ModifiedAt" = EXCLUDED."ModifiedAt" AND "StoredFiles"."ReleaseName" IS NOT NULL THEN "StoredFiles"."Edition"
@@ -362,6 +382,24 @@ namespace Jularr.Backend.Logic.Library
 
             // Chapters and the markers they and a sidecar file give.
             await ctx.SaveMediaFileMarkersAsync(data, ct);
+        }
+
+        // Their title was looked up once (audio: with its tags); a changed file starts over.
+        public static Task<int> MarkTagsCheckedAsync(this LogicContext ctx, AudiobookIdsData data, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "StoredFiles"
+                SET
+                    "TagsCheckedAt" = now()
+                WHERE
+                    "Id" = ANY(@Ids)
+                    AND "TagsCheckedAt" IS NULL;
+                """;
+            sql.Parameters.Add(data);
+            return ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
     }
 }

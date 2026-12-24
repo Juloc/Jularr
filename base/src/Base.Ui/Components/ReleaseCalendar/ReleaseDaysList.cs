@@ -25,13 +25,13 @@ internal static class ReleaseDaysList
         foreach (var d in days)
         {
             if (d.Releases.Count == 0 && !empty) continue;
-            h.Open(Tag.Section); h.Class("rc-under-day"u8); h.Set(Attr.Id, Id(d.Day));
+            h.Open(Tag.Section); h.Class("rk-under-day"u8); h.Set(Attr.Id, Id(d.Day));
             h.Open(Tag.H2); ReleaseParts.Number(ref h, d.Day, d.Day == today);
             h.Open(Tag.Span);
             if (d.Day == today) h.T("releases.list_today", "weekday", h.Plain(ReleaseParts.LongWeekday(d.Day))); else h.T(ReleaseParts.LongWeekday(d.Day));
             h.Close(Tag.Span);
             h.Close(Tag.H2);
-            h.Open(Tag.Div); if (small) h.Class("rc-two"u8); else { h.Class("rc-one"u8); h.Class("rc-big"u8); }
+            h.Open(Tag.Div); if (small) h.Class("rk-two"u8); else { h.Class("rk-one"u8); h.Class("rk-big"u8); }
             foreach (var c in d.Ordered()) c.Write(ref h, time: true, lazy: true);
             if (d.Releases.Count == 0) ReleaseParts.None(ref h, "releases.none_day");
             h.Close(Tag.Div);

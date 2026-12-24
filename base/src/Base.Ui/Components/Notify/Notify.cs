@@ -7,7 +7,42 @@ namespace Base.Ui;
 /// One notification as the shell shows it (decision 399): written by the base's page, the centre of the desk and the toast from the stored row, so this part knows no table. <see cref="Title"/> and <see cref="Body"/> are plain text (written encoded, SEC-05);
 /// <see cref="Link"/> is a path of this server or an https address (anything else is not written as a link). <see cref="Level"/> is <c>info</c>, <c>ok</c>, <c>warn</c> or <c>danger</c>; <see cref="App"/> is the name of the app that sent it, the heading of its group.
 /// </summary>
-public sealed record NoticeEntry(long Id, string App, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read);
+public sealed record NoticeEntry(long Id, string App, string Title, string Body, string? Link, string Level, DateTimeOffset At, bool Read, IReadOnlyList<NoticeAction>? Actions = null);
+
+/// <summary>One button of a notification (decision 949): its words as text, the page of this server it posts to, the accent look or the outline, and an icon.</summary>
+public sealed record NoticeAction(string Text, string Path, bool Primary = false, string? Icon = null, string? Confirms = null);
+
+/// <summary>
+/// Told by the page pipeline after a page took the post of a notification's button and answered with a redirect or a page (decision 949): <paramref name="id"/> and <paramref name="path"/> are what the request says, so the implementation
+/// must check that the notification is the caller's and has a button to that path.
+/// </summary>
+public interface INoticeAnswers
+{
+    ValueTask AnsweredAsync(RequestScope scope, Caller caller, long id, string path, CancellationToken ct);
+}
+
+/// <summary>The buttons of a notification: each a form of its own that posts to the app's page with the session's token, the notification's id (<see cref="IdField"/>) and the page the person is on (<see cref="BackField"/>). Works without script.</summary>
+public static class NoticeButtons
+{
+    public const string IdField = "_notice", BackField = "_back";
+
+    internal static bool Any(NoticeEntry e) => e.Actions is { Count: > 0 };
+
+    internal static void Write(ref Html h, NoticeEntry e, string? back)
+    {
+        if (!Any(e)) return;
+        var to = RequestChecks.LocalOrNull(back) ?? Bell.Address;
+        h.Use("c/NoticeAnswers.css");
+        h.Open(Tag.Div); h.Class("notice-answers"u8);
+        foreach (var a in e.Actions!)
+        {
+            if (!RequestChecks.IsLocalPath(a.Path)) continue;        // a token of the form never travels to another server
+            new PostButton(a.Path, "") { Text = a.Text, Confirms = a.Confirms, Mini = true, Kind = a.Primary ? ButtonKind.Primary : ButtonKind.Outline, IconName = a.Icon,
+                Fields = [(IdField, e.Id.ToString(CultureInfo.InvariantCulture)), (BackField, to)] }.Write(ref h);
+        }
+        h.Close(Tag.Div);
+    }
+}
 
 /// <summary>
 /// The notifications grouped by app (SHELL-05): per app its name over its entries, newest first; an unread entry has a dot, a danger or a warning is tinted, the title is the link when the entry has one. Each entry has two small forms (mark as read, dismiss) and the
@@ -65,6 +100,7 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
             {
                 if (e.App != app) continue;
                 h.Open(Tag.Li); h.Class("notice-item"u8); if (e.Level is "danger" or "warn" or "ok") h.Class(e.Level); if (!e.Read) h.Class("unread"u8);
+                if (!e.Read) { h.Open(Tag.Span); h.Class("notice-new"u8); h.Set(Attr.AriaHidden, "true"); Icon.WriteSmall(ref h, Ic.Bell); h.Close(Tag.Span); }      // unread: a symbol, never a dot
                 h.Open(Tag.Div); h.Class("notice-main"u8);
                 var linked = e.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
                 // the app's name again inside the entry: a phone has no group heading, each card says whose it is (hidden on a wide screen)
@@ -76,6 +112,7 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
                 h.Close(linked ? Tag.A : Tag.B);
                 Moment(ref h, e.At);
                 if (e.Body.Length > 0) { h.Open(Tag.Span); h.Class("notice-body"u8); h.Text(e.Body); h.Close(Tag.Span); }
+                NoticeButtons.Write(ref h, e, next);
                 h.Close(Tag.Div);
                 h.Open(Tag.Div); h.Class("notice-acts"u8);
                 if (!e.Read) Do(ref h, "read", "notif.mark_read", Ic.Check, true, e.Id);
@@ -104,18 +141,26 @@ public sealed class NoticeList(IReadOnlyList<NoticeEntry> entries, string action
 /// </summary>
 public sealed class NoticeToast(NoticeEntry entry) : IComponent
 {
+    /// <summary>The page the person is on: where an answer with a button brings them back (a path of this server; none: the notifications page).</summary>
+    public string? Next { get; init; }
+
     public void Write(ref Html h)
     {
         var linked = entry.Link is { } l && (RequestChecks.IsLocalPath(l) || l.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
-        h.Open(Tag.Div); h.Class("toast"u8); h.Class("hint"u8); if (entry.Level is "ok" or "danger") h.Class(entry.Level); if (linked) h.Class("has-action"u8); h.Set(Attr.Role, entry.Level == "danger" ? "alert" : "status");
+        var danger = entry.Level == "danger";
+        h.Use("c/Toast.css");
+        h.Open(Tag.Div); h.Class("toast"u8); h.Class("hint"u8); if (entry.Level is "ok" or "danger") h.Class(entry.Level); if (linked) h.Class("has-action"u8); if (NoticeButtons.Any(entry)) h.Class("has-answers"u8); h.Set(Attr.Role, danger ? "alert" : "status");
+        Toast.Sign(ref h, entry.Level is "ok" or "danger" ? Toast.IconOf(entry.Level) : Ic.Bell, !danger);
         h.Open(Tag.Span); h.Class("toast-text"u8);
         h.Open(Tag.B); h.Text(entry.Title); h.Close(Tag.B);
-        if (entry.Body.Length > 0) { h.Text(" "); h.Text(entry.Body); }
+        if (entry.Body.Length > 0) { h.Open(Tag.Span); h.Class("toast-sub"u8); h.Text(entry.Body); h.Close(Tag.Span); }
         h.Close(Tag.Span);
         if (linked)
         {
-            h.Open(Tag.A); h.Class("btn"u8); h.Class("link"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
+            h.Open(Tag.A); h.Class("btn"u8); h.Class("toast-action"u8); h.Set(Attr.Href, entry.Link!); if (!RequestChecks.IsLocalPath(entry.Link!)) h.NewTab(); h.T("notif.toast_open"); h.Close(Tag.A);
         }
+        NoticeButtons.Write(ref h, entry, Next);
+        if (danger) Toast.CloseKey(ref h);
         h.Close(Tag.Div);
     }
 }
@@ -161,7 +206,7 @@ public static class NotifyHost
 
     public static void Write(ref Html h)
     {
-        h.Use("c/Notify.js");
+        h.Use("c/Notify.js"); h.Use("c/Toast.css");
         h.Open(Tag.BNotify); h.Class("toasts"u8); h.Set(Attr.Role, "region"); h.Set(Attr.AriaLive, "polite"); h.AttrT(Attr.AriaLabel, "toast.region");
         h.Set(Attr.UrlOf("data-stream"), Stream); h.Set(Attr.UrlOf("data-toast"), ToastAt); h.Set(Attr.UrlOf("data-profile"), ProfileAt); h.Set(Attr.UrlOf("data-tray"), TrayAt);
         h.Close(Tag.BNotify);
@@ -176,6 +221,7 @@ public static class DeskPanel
 {
     public static void Write(ref Html h, int unread)
     {
+        h.Use("c/DeskFrame.css");
         h.Open(Tag.Div); h.Class("notice-panel"u8); h.Set(Attr.UrlOf("data-src"), NotifyHost.PanelAt);
         // the sign while the list is fetched (K11): the script shows it when the panel opens and takes it away when the list is there
         h.Open(Tag.Div); h.Class("notice-loading"u8); h.Set(Attr.Role, "status"); h.Flag(Attr.Hidden);

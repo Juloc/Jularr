@@ -9,6 +9,7 @@ using Jularr.Backend.Data.User.Discover.V1;
 using Jularr.Backend.Data.User.Library.V1;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Service.Core;
+using Jularr.Backend.Service.User.Playback.V1;
 using Jularr.Backend.Logic.Media;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -109,6 +110,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     work."Id",
                     visible."Title",
                     work."ReleaseYear",
+                    work."Rating",
                     available."AddedAt"
                 FROM
                     "ProfileWorks" AS visible
@@ -185,6 +187,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 LibrarySortType.Year => "work.\"ReleaseYear\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 LibrarySortType.Progress => "workProgress.\"ProgressPercent\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 LibrarySortType.Title => "work.\"Title\", work.\"Id\"",
+                LibrarySortType.Rating => "work.\"Rating\" DESC NULLS LAST, work.\"Title\", work.\"Id\"",
                 _ => "work.\"AddedAt\" DESC NULLS LAST, work.\"Title\", work.\"Id\""
             };
             var useProgress = parameters.LibrarySortTypeId == LibrarySortType.Progress || parameters.ProgressStateId is not null;
@@ -303,7 +306,7 @@ namespace Jularr.Backend.Service.User.Library.V1
             // Started, unfinished items with a file that can be played now, and the next episode after a finished one, one per title: the unit the profile touched last. Set-based over the profile's started Works alone: its view and the assets are never read for the catalog, and no per-item lookup runs.
             var sql = new SqlStatement { DisableJit = true, KeepsPlan = true };
             sql.Statement =
-                """
+                $$"""
                 WITH started AS MATERIALIZED (
                     SELECT
                         progress."Id",
@@ -377,6 +380,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                     ORDER BY
                         candidate."WorkId",
                         candidate."WorkUnitId",
+                        {{PreferredAssetOrder.Key("candidate")}} DESC,
                         candidate."Id"
                 ), playableStarted AS MATERIALIZED (
                     -- A begun unit, or the first unfinished episode after the one finished last (specials left out); the one the profile touched last wins per title.
@@ -470,6 +474,7 @@ namespace Jularr.Backend.Service.User.Library.V1
                 LIMIT 20;
                 """;
             sql.Parameters.Add(new ProfileParameters(Auth.ProfileId!.Value));
+            sql.Parameters.Add(LanguageCodes.Aliases);
             return new BaseDataList<ContinueItemV1>(await Context.ReadSql.ReadListAsync<ContinueItemV1>(sql, CancellationToken));
         }
     }

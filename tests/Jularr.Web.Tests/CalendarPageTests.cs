@@ -64,29 +64,29 @@ public sealed class CalendarPageTests
             return body;
         }
         // the board without the phone's strip and day after it
-        static string Board(string page) => page[..page.IndexOf("class=\"rc-phone", StringComparison.Ordinal)];
+        static string Board(string page) => page[..page.IndexOf("class=\"rk-phone", StringComparison.Ordinal)];
 
         // the week, with the person's own titles only; the person of the test has told no zone, so a time is the installation's: UTC
         var week = await Page("/calendar");
         var board = Board(week);
         Assert.Contains("21. bis 27. Dezember", week);
         Assert.Contains("Example Film", board); Assert.Contains("Example Anime", board); Assert.Contains("S1 · F5", board); Assert.DoesNotContain("Not On The List", week);
-        Assert.Contains("<a class=\"rc-card\" href=\"/title/7002\">", board);
+        Assert.Contains("<a class=\"rk-card\" href=\"/title/7002\">", board);
         // a date without a time stands in the row without one, before the hours; a time stands in its hour
-        Assert.Matches("class=\"rc-oz rc-r2\">ohne Uhrzeit.*S1 · F7.*16:00</div>.*>16:30</b>", board);
+        Assert.Matches("class=\"rk-oz rk-r2\">ohne Uhrzeit.*S1 · F7.*16:00</div>.*>16:30</b>", board);
         Assert.Contains("day=2026-12-16", week); Assert.Contains("day=2026-12-30", week);
         Assert.Contains("Nur meine", week); Assert.Contains("list=all", week);
 
         // the day, with the line of now (12:00) before the releases still to come
         var day = await Page("/calendar?view=day");
-        Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Contains("rc-strip", day);
+        Assert.Contains("Heute, Mittwoch, 23. Dezember", day); Assert.Contains("Example Film", day); Assert.Contains("rk-strip", day);
         var timed = await Page("/calendar?view=day&day=2026-12-25");
-        Assert.Contains("<time>16:30</time>", timed); Assert.DoesNotContain("rc-now", timed); Assert.DoesNotContain("rc-oben", timed);
+        Assert.Contains("<time>16:30</time>", timed); Assert.DoesNotContain("rk-now", timed); Assert.DoesNotContain("rk-oben", timed);
 
         // the month: each release on its own day, also two without a time on two days
         var month = await Page("/calendar?view=month");
-        Assert.Contains("Dezember 2026", month); Assert.Contains("rc-mon", month);
-        Assert.Equal(4, Regex.Count(month, "class=\"rc-tz\""));
+        Assert.Contains("Dezember 2026", month); Assert.Contains("rk-mon", month);
+        Assert.Equal(4, Regex.Count(month, "class=\"rk-tz\""));
         Assert.Contains("href=\"/calendar?view=day&amp;list=mine&amp;day=2026-12-28\"", month);
         // on a phone a press on a day goes to it in the list below the month's keys
         Assert.Contains("href=\"#day-2026-12-28\"", month); Assert.Contains("id=\"day-2026-12-28\"", month);
@@ -117,7 +117,7 @@ public sealed class CalendarPageTests
         var token = await app.Services.GetRequiredService<SessionStore>().CreateAsync(stranger.Id, "192.0.2.7", "test");
         var (refused, body) = await DownloadsPageTests.GetAsync(app, "/calendar", token);
         Assert.NotEqual(HttpStatusCode.OK, refused);
-        Assert.DoesNotContain("rc-card", body);
+        Assert.DoesNotContain("rk-card", body);
         await app.StopAsync();
     }
 }

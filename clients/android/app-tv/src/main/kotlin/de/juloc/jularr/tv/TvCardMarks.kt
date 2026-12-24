@@ -1,5 +1,7 @@
 package de.juloc.jularr.tv
 
+import de.juloc.jularr.core.app.media.LanguageCode
+
 /** What a poster says about a title in the viewer's own language. */
 internal sealed interface TvCardMark {
     data object None : TvCardMark
@@ -18,15 +20,7 @@ internal sealed interface TvCardMark {
 
 /** Language codes the way the website reads them: three-letter and regional codes become the two letters of the language. */
 internal object TvLanguage {
-    private val threeLetter = mapOf(
-        "jpn" to "ja", "eng" to "en", "ger" to "de", "deu" to "de", "fre" to "fr", "fra" to "fr", "spa" to "es", "ita" to "it",
-        "dut" to "nl", "nld" to "nl", "pol" to "pl", "por" to "pt", "rus" to "ru", "kor" to "ko", "chi" to "zh", "zho" to "zh",
-    )
-
-    fun code(value: String): String {
-        val code = value.trim().lowercase()
-        return threeLetter[code] ?: if (code.length > 2 && (code[2] == '-' || code[2] == '_')) code.substring(0, 2) else code
-    }
+    fun code(value: String): String = LanguageCode.of(value)
 }
 
 /** The languages the viewer wants to hear and read, as two-letter codes. */

@@ -43,6 +43,8 @@ namespace Jularr.Backend.Tests
             }
 
             Assert.AreEqual("1:2", await host.ScalarAsync("""SELECT (SELECT count(*) FROM "AcquisitionRequests") || ':' || (SELECT count(*) FROM "WantedItems")"""));
+            // The ordinary request names no recording: a reading is taken as before and an audio play waits (below).
+            Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(\"AudioEditionFormatId\") FROM \"AcquisitionRequests\""));
 
             // Manga is wished for as before.
             using var refused = await host.SendAsync(HttpMethod.Post, "/api/v1/works/12/requests", new CreateRequestDataV1(await ReadLocaleAsync(host), bookWantTypeId: BookWantType.Audiobook));

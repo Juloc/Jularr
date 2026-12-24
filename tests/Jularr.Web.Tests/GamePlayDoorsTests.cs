@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Base.Service;
+using Jularr.Backend.Data.Enums.Playback;
+using Jularr.Backend.Data.User.Game.V1;
 using Jularr.Web.Game;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -64,11 +66,12 @@ public sealed class GamePlayDoorsTests
             return WebUtility.HtmlDecode(found.Groups[1].Value);
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, Person? who, byte[]? body = null, string? token = null, string origin = "http://localhost")
+        public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, Person? who, byte[]? body = null, string? token = null, string origin = "http://localhost", string? mark = null)
         {
             var client = App.GetTestClient();
             var request = new HttpRequestMessage(method, path);
             request.Headers.Host = "localhost";
+            if (mark is not null) request.Headers.TryAddWithoutValidation("If-None-Match", mark);
             if (who is not null) request.Headers.Add("Cookie", Cookies.SessionName(new AppId(JularrWebHost.AppIdValue), false) + "=" + who.Session);
             if (method != HttpMethod.Get)
             {
@@ -128,6 +131,82 @@ public sealed class GamePlayDoorsTests
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Put, Root + "/memory", host.Member, [1, 2, 3]));
         Assert.Equal(HttpStatusCode.OK, await host.StatusAsync(HttpMethod.Post, Root + "/states?picture=0", host.Member, [4]));
         Assert.Equal(HttpStatusCode.NoContent, await host.StatusAsync(HttpMethod.Post, Root + "/play-time?seconds=60", host.Member));
+    }
+
+    [Fact]
+    public async Task ThePlayPageLoadsOnlyAnOwnStateNamedInTheAddress()
+    {
+        var saves = new GameSaveEntryV1[]
+        {
+            new(7, GameSaveType.State, false, false, null, false, 3, DateTime.UnixEpoch, DateTime.UnixEpoch, 1),
+            new(8, GameSaveType.Memory, true, false, null, false, 3, DateTime.UnixEpoch, DateTime.UnixEpoch, 1),
+        };
+        Assert.Equal(7, Pages.GamePlayPage.StateOf("7", saves));
+        foreach (var value in new[] { null, "", "8", "9", "-7", "+7", " 7", "7a", "7.0", "99999999999999999999" }) Assert.Null(Pages.GamePlayPage.StateOf(value, saves));
+
+        await using var host = await Host.StartAsync();
+        var id = await host.CreateStateAsync(host.Member, [1, 2, 3]);
+
+        var (_, own) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Member.Session);
+        Assert.Contains("data-start-state=\"" + id + "\"", own);
+        Assert.Contains("<b-back>", own);
+        Assert.Contains("href=\"/title/", own);
+        Assert.DoesNotContain("href=\"/games/files\"", own);
+        var (status, foreign) = await DownloadsPageTests.GetAsync(host.App, "/play/1?state=" + id, host.Admin.Session);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.DoesNotContain("data-start-state", foreign);
+    }
+
+    [Fact]
+    public async Task TheRomStaysInTheBrowserAndEveryStartStillAsksForTheRight()
+    {
+        await using var host = await Host.StartAsync();
+        var folder = Directory.CreateTempSubdirectory("jularr-rom").FullName;
+        try
+        {
+            var file = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "Games")).FullName, "Example Quest (USA).gba");
+            await File.WriteAllBytesAsync(file, [1, 2, 3, 4]);
+            await host.Db.ExecAsync($"UPDATE \"StorageMounts\" SET \"SharePath\" = '{folder}'");
+
+            async Task<(HttpStatusCode Status, string Cache, string? Mark, byte[] Body)> RomAsync(Person? who, string? mark = null)
+            {
+                using var answer = await host.SendAsync(HttpMethod.Get, Root + "/rom", who, mark: mark);
+                return (answer.StatusCode, answer.Headers.CacheControl?.ToString() ?? "", answer.Headers.ETag?.ToString(), await answer.Content.ReadAsByteArrayAsync());
+            }
+
+            var first = await RomAsync(host.Member);
+            Assert.Equal((HttpStatusCode.OK, "no-cache, private"), (first.Status, first.Cache));
+            Assert.Equal([1, 2, 3, 4], first.Body);
+            Assert.StartsWith("\"", first.Mark);
+
+            var again = await RomAsync(host.Member, first.Mark);
+            Assert.Equal((HttpStatusCode.NotModified, "no-cache, private"), (again.Status, again.Cache));
+            Assert.Empty(again.Body);
+
+            await File.WriteAllBytesAsync(file, [5, 6, 7, 8, 9]);
+            var changed = await RomAsync(host.Member, first.Mark);
+            Assert.Equal(HttpStatusCode.OK, changed.Status);
+            Assert.Equal([5, 6, 7, 8, 9], changed.Body);
+            Assert.NotEqual(first.Mark, changed.Mark);
+
+            // the right mark opens nothing without the right
+            var signedOut = await RomAsync(null, changed.Mark);
+            await host.Db.ExecAsync(HideFromMember);
+            var hidden = await RomAsync(host.Member, changed.Mark);
+            foreach (var (refused, status) in new[] { (signedOut, HttpStatusCode.Unauthorized), (hidden, HttpStatusCode.NotFound) })
+            {
+                Assert.Equal((status, "no-store, private"), (refused.Status, refused.Cache));
+                Assert.Null(refused.Mark);
+                Assert.Equal(-1, refused.Body.AsSpan().IndexOf<byte>([5, 6, 7, 8, 9]));
+            }
+
+            using var memory = await host.SendAsync(HttpMethod.Get, Root + "/memory", host.Admin);
+            Assert.Equal("no-store, private", memory.Headers.CacheControl?.ToString());
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     private static byte[] Json(string text) => System.Text.Encoding.UTF8.GetBytes(text);

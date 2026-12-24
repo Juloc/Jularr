@@ -5,6 +5,7 @@ import de.juloc.jularr.core.api.catalog.TvDiscoverCatalogItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverItemV1
 import de.juloc.jularr.core.api.catalog.TvDiscoverTasteShelfV1
 import de.juloc.jularr.core.api.catalog.TvWorkCardV1
+import de.juloc.jularr.core.app.media.CoverUnits
 import de.juloc.jularr.core.app.media.MediaTypes
 import de.juloc.jularr.core.app.media.TitleFormat
 import de.juloc.jularr.core.app.request.RequestKind
@@ -23,6 +24,8 @@ fun libraryCard(card: TvWorkCardV1): HomeCard? {
         year = card.releaseYear, rating = card.rating, format = TitleFormat.of(card.mediaTypeId, card.mediaSubtypeId),
         inLibrary = true, target = HomeTarget.Work(card.id),
         audioLanguages = card.audioLanguages, subtitleLanguages = card.subtitleLanguages,
+        units = CoverUnits(card.availabilityStateId, card.availableUnits, card.monitoredUnits),
+        watchlisted = card.isWatchlisted,
     )
 }
 

@@ -28,10 +28,12 @@ internal static class PageDocument
     /// <summary>Whether the client asks for a page: a browser's <c>Accept</c> names <c>text/html</c>. A script or a tool that does not keeps the short plain text.</summary>
     public static bool AcceptsHtml(HttpRequest request) => request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
 
-    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null)
+    public static void WriteHead(Html h, string? titleKey, string? titleText, string? appName, TextSet set, Caller? caller, Assets assets, PageUses uses, bool installable = false, Look? look = null, string? styleNonce = null, string? deskOrigin = null, bool designedIcons = false, string? scheme = null, bool keyboardResizes = false, bool appTouch = false)
     {
         h.Raw("<!doctype html>"u8);
-        h.Open(Tag.Html); h.Set(Attr.Lang, set.Language);
+        h.Open(Tag.Html);
+        if (appTouch) h.Class("app-touch"u8);      // decision 996: AppTouch.css and AppTouch.js read it
+        h.Set(Attr.Lang, set.Language);
         // the person's choice sits on the root element from the first byte, so the page never flashes the wrong light or dark (the 0.x scheme attribute of tokens.css)
         // a preview of the catalogue names the scheme for this answer only (PageBody.Alone); it wins over the person's choice and is never stored
         if (scheme is "light" or "dark") h.Set(Attr.DataScheme, scheme);
@@ -44,7 +46,13 @@ internal static class PageDocument
         if (steps.Side == Side.Narrow) h.Set(Attr.DataSide, Look.Word(steps.Side));      // opt-in: written only for an app that names it
         h.Open(Tag.Head);
         h.Open(Tag.Meta); h.Set(Attr.Charset, "utf-8");
-        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, "width=device-width, initial-scale=1");
+        h.Open(Tag.Meta); h.Set(Attr.NameOf, "viewport"); h.Set(Attr.Content, (keyboardResizes, appTouch) switch
+        {
+            (false, false) => "width=device-width, initial-scale=1",
+            (true, false) => "width=device-width, initial-scale=1, interactive-widget=resizes-content",
+            (false, true) => "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
+            (true, true) => "width=device-width, initial-scale=1, interactive-widget=resizes-content, maximum-scale=1, user-scalable=no",
+        });
         // light or dark before the first stylesheet is there: without it the browser draws the empty page white, a white flash between two pages of a dark app. The scheme the page is fixed to, else the one of the device
         h.Open(Tag.Meta); h.Set(Attr.NameOf, "color-scheme"); h.Set(Attr.Content, scheme is "light" or "dark" ? scheme : caller?.Theme is "light" or "dark" ? caller.Theme : "light dark");
         // the nonce of a page that declared StyleNonce, for its script to read (SEC-02); no other page has the element
@@ -77,12 +85,16 @@ internal static class PageDocument
         {
             h.Open(Tag.Link); h.Set(Attr.Rel, "preload"); h.Set(Attr.As, "font"); h.Set(Attr.Type, "font/woff2"); h.Set(Attr.Crossorigin, "anonymous"); h.Set(Attr.Href, assets.Url(fontFile));
         }
+        // decision 996: first of all stylesheets, so its layer of touch-action is the lowest of all and every part with a touch-action of its own keeps it
+        if (appTouch) Style(ref h, assets, "c/AppTouch.css");
         foreach (var file in Always) Style(ref h, assets, file);
         // a part that names a file the build does not have is a mistake of the code: it stops here, not in the browser as a 404
         foreach (var file in uses.Files) if (!assets.Has(file)) throw new InvalidOperationException($"A part of the page uses the file '{file}', which is not in the build.");
         // the order of the cascade: the base's files, the files of the parts the page used, the app's stylesheet, then the files of the page itself (a later one may refine an earlier one)
-        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file)) Style(ref h, assets, file);
+        foreach (var file in uses.Files) if (IsStyle(file) && !IsPageFile(file) && !KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         if (assets.Has("app.css")) Style(ref h, assets, "app.css");
+        // the views that override the app's frame around them (KitCss.AfterApp, decision 972)
+        foreach (var file in uses.Files) if (KitCss.AfterApp.Contains(file)) Style(ref h, assets, file);
         foreach (var file in uses.Files) if (IsStyle(file) && IsPageFile(file)) Style(ref h, assets, file);
         if (AccentFile(caller?.Accent) is { } accent)
         {
@@ -90,6 +102,7 @@ internal static class PageDocument
         }
         // the modules last: a module is deferred by the browser anyway, and a page that used no scripted part links none (CODE-06, PAGE-01)
         if (deskOrigin is not null && assets.Has("dock.js")) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("dock.js")); h.Close(Tag.Script); }      // first, so the page's own modules find baseDock
+        if (appTouch) { h.Open(Tag.Script); h.Set(Attr.Type, "module"); h.Set(Attr.Src, assets.Url("c/AppTouch.js")); h.Close(Tag.Script); }
         // a live region keeps a copy of the markup the server wrote, so its module runs before any other changes it (module scripts run in the order they are linked)
         foreach (var file in uses.Files.OrderByDescending(static f => f == "c/LiveRegion.js"))
             if (file.EndsWith(".js", StringComparison.Ordinal))
@@ -108,6 +121,9 @@ internal static class PageDocument
     /// <summary>The name of the header that lists the stylesheets of the parts an answer holds (addresses, comma separated).</summary>
     public const string StylesHeader = "X-Base-Styles";
 
+    /// <summary>The name of the header that lists the scripts of the parts an answer holds (addresses, comma separated).</summary>
+    public const string ScriptsHeader = "X-Base-Scripts";
+
     /// <summary>
     /// A part that arrives after the page (a deferred part, a swap, a stream, a dialog fetched by script) brings its stylesheets: the answer names them in this header, and the script of the part waits for them before it
     /// shows the part (<c>styled()</c> in dom.js), so nothing ever appears without its look. A file the page has linked is not linked twice (the script looks), a page that holds the part itself links it in its head.
@@ -118,6 +134,11 @@ internal static class PageDocument
         foreach (var file in uses.Files)
             if (IsStyle(file) && assets.Has(file)) list = list is null ? assets.Url(file) : list + "," + assets.Url(file);
         if (list is not null) response.Headers[StylesHeader] = list;
+        // its modules too: a part the page did not hold (a button of a dialog that copies) would otherwise never start. Not a "*.first.js" file: that runs before the first paint or not at all
+        string? scripts = null;
+        foreach (var file in uses.Files)
+            if (file.EndsWith(".js", StringComparison.Ordinal) && !file.EndsWith(".first.js", StringComparison.Ordinal) && assets.Has(file)) scripts = scripts is null ? assets.Url(file) : scripts + "," + assets.Url(file);
+        if (scripts is not null) response.Headers[ScriptsHeader] = scripts;
     }
 
     private static bool IsStyle(string file) => file.EndsWith(".css", StringComparison.Ordinal);

@@ -18,9 +18,9 @@ namespace Jularr.Frontend.Pages.Setup.Providers
         ReadMediaServerV1 readServer, SaveMediaServerV1 saveServer, FrontendAssets assets, IAntiforgery antiforgery, UiText texts) : JularrPage
     {
         // Providers that take a key; IGDB and AniList add the application id the key belongs to.
-        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid"];
+        private static readonly string[] KeyProviders = ["tmdb", "tvdb", "igdb", "anilist", "hardcover", "acoustid", "fanarttv"];
         private static readonly string[] Pairs = ["igdb", "anilist"];
-        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid"];
+        private static readonly string[] Order = ["tmdb", "tvdb", "anilist", "openlibrary", "musicbrainz", "igdb", "hardcover", "acoustid", "fanarttv"];
 
         private IReadOnlyList<ProviderDetailsV1> _providers = [];
         private SetupProgressV1? _progress;
@@ -42,7 +42,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
             // The media servers, each connecting with its address and key.
             var servers = new List<IUiComponent> { PlexCard(csrf) };
             if (texts.Can(null, "ProgressSync", "Library")) servers.AddRange(_servers.Keys.Select(type => ServerCard(type, csrf)));
-            page.Content.Add(new CardGrid([.. servers]).Class("card-grid setup-servers"));
+            page.Content.Add(new FeatureGrid([.. servers]).Class("card-grid setup-servers"));
 
             // AniList's application belongs to the profiles' sign-in; the catalog itself needs no key, so its fields exist only with the AniList module.
             var anilist = texts.Can(null, "AniList");
@@ -51,7 +51,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
             var form = new Form<SaveSetupProvidersDataV1>(fields =>
             {
                 fields.Hidden(item => item.Version);
-                fields.Wrap(cards => new CardGrid([.. cards]).Class("card-grid setup-providers"), grid =>
+                fields.Wrap(cards => new FeatureGrid([.. cards]).Class("card-grid setup-providers"), grid =>
                 {
                     foreach (var provider in shown)
                     {
@@ -63,7 +63,7 @@ namespace Jularr.Frontend.Pages.Setup.Providers
                             if (Pairs.Contains(provider.Key) && keyed) row.Text(data => data.ClientId, ClientIdText(provider.Key));
                             if (KeyProviders.Contains(provider.Key) && keyed)
                             {
-                                row.Password(data => data.Secret, Pairs.Contains(provider.Key) ? ClientSecretText(provider.Key) : "admin.providers.secret", "new-password",
+                                row.Password(data => data.Secret, Pairs.Contains(provider.Key) ? ClientSecretText(provider.Key) : provider.Key == "fanarttv" ? "admin.providers.projectKey" : "admin.providers.secret", "new-password",
                                     new FieldHelp(Placeholder: provider.HasSecret ? "setup.providers.keySaved" : null, Trailing: new PasswordReveal(assets)));
                             }
                         }, item => item.Key == provider.Key));

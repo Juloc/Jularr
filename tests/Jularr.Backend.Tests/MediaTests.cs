@@ -157,6 +157,10 @@ namespace Jularr.Backend.Tests
             CollectionAssert.AreEqual(new long[] { 50, 60, 10, 20, 30, 40 }, await LibraryAsync(host, "librarySortTypeId=2"));
             CollectionAssert.AreEqual(new long[] { 20, 10, 50, 60, 30, 40 }, await LibraryAsync(host, "librarySortTypeId=4"));
 
+            // Highest rating first; titles without one come last, and ties are ordered by title.
+            await host.Fixture.RunSqlAsync("UPDATE \"Works\" SET \"Rating\" = CASE \"Id\" WHEN 20 THEN 9 ELSE 8 END WHERE \"Id\" IN (10, 20, 40)");
+            CollectionAssert.AreEqual(new long[] { 20, 10, 40, 50, 60, 30 }, await LibraryAsync(host, "librarySortTypeId=5"));
+
             // A page holds the cards of its own titles, in the order of the whole list, and the next page goes on from there.
             CollectionAssert.AreEqual(new long[] { 60, 40 }, await LibraryAsync(host, "librarySortTypeId=3&page=2&pageSize=2"));
             using var page = await host.SendAsync(HttpMethod.Get, "/api/v1/library?librarySortTypeId=3&page=1&pageSize=2");
@@ -581,6 +585,19 @@ namespace Jularr.Backend.Tests
                 var states = (await batch.Content.ReadFromJsonAsync<BaseDataList<WorkAvailabilityStateV1>>())!;
                 Assert.AreEqual(3, states.Count);
                 Assert.AreEqual(MediaAvailabilityState.PreferredSubtitles, states.Single(item => item.Id == 30).AvailabilityStateId);
+            }
+
+            // A favourite without any file says so; another profile's favourite does not.
+            await host.Fixture.RunSqlAsync($$"""
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (45, 1, 'Favourite without a file'), (46, 1, 'Favourite of another profile');
+                INSERT INTO "WatchlistEntries" ("ProfileId", "WorkId") VALUES ({{host.Fixture.ProfileAId}}, 45), ({{host.Fixture.ProfileBId}}, 46);
+                """);
+            using (var batch = await host.SendAsync(HttpMethod.Get, "/api/v1/library/availability?workIds=45&workIds=46"))
+            {
+                Assert.AreEqual(HttpStatusCode.OK, batch.StatusCode, await batch.Content.ReadAsStringAsync());
+                var states = (await batch.Content.ReadFromJsonAsync<BaseDataList<WorkAvailabilityStateV1>>())!;
+                Assert.IsTrue(states.Single(item => item.Id == 45).IsWatchlisted);
+                Assert.IsFalse(states.Single(item => item.Id == 46).IsWatchlisted);
             }
 
             // With no explicit content choice the menu language never labels files as wrong.

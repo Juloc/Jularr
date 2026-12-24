@@ -105,6 +105,25 @@ namespace Jularr.Backend.Logic.Provider
             {
                 throw new KeyNotFoundException("The provider was not found.");
             }
+
+            if (data.ProtectedSecret is null)
+            {
+                return;
+            }
+
+            // With a new fanart.tv key every artist read before is due again, so that its picture is asked for there too.
+            sql = new SqlStatement();
+            sql.Statement =
+                """
+                UPDATE
+                    "MusicArtists" AS artist
+                SET
+                    "ReadAt" = 'epoch'
+                WHERE
+                    EXISTS (SELECT 1 FROM "Providers" AS provider WHERE provider."Id" = @Id AND provider."Key" = 'fanarttv');
+                """;
+            sql.Parameters.Add(data);
+            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
         }
 
         public static Task<ProviderCredentialData?> ReadProviderCredentialAsync(this LogicContext ctx, ProviderParameters parameters, CancellationToken ct)

@@ -49,6 +49,8 @@ namespace Jularr.Integrations.Logic.AniList
             if (!query.IncludesAdult) variables["adult"] = false;
             if (query.Genres.Count > 0) variables["genres"] = query.Genres;
             if (query.Tags.Count > 0) variables["tags"] = query.Tags;
+            if (query.ExcludedGenres.Count > 0) variables["excludedGenres"] = query.ExcludedGenres;
+            if (query.MinimumScore is { } score) variables["minimumScore"] = score;
             if (query.Statuses.Count > 0) variables["statuses"] = query.Statuses;
             if (query.Sources.Count > 0) variables["sources"] = query.Sources;
             if (query.SiteIds.Count > 0) variables["sites"] = query.SiteIds;
@@ -63,10 +65,10 @@ namespace Jularr.Integrations.Logic.AniList
             }
 
             using var document = await PostAsync("query ($page: Int, $type: MediaType, $formats: [MediaFormat], $sort: [MediaSort], $season: MediaSeason, $seasonYear: Int, $country: CountryCode, "
-                + "$adult: Boolean, $genres: [String], $tags: [String], $statuses: [MediaStatus], $sources: [MediaSource], $sites: [Int], $startAfter: FuzzyDateInt, $startBefore: FuzzyDateInt, "
+                + "$adult: Boolean, $genres: [String], $excludedGenres: [String], $minimumScore: Int, $tags: [String], $statuses: [MediaStatus], $sources: [MediaSource], $sites: [Int], $startAfter: FuzzyDateInt, $startBefore: FuzzyDateInt, "
                 + "$episodesAbove: Int, $episodesBelow: Int, $chaptersAbove: Int, $chaptersBelow: Int, $volumesAbove: Int, $volumesBelow: Int, $durationAbove: Int, $durationBelow: Int) { "
                 + "Page(page: $page, perPage: 20) { media(type: $type, format_in: $formats, sort: $sort, season: $season, seasonYear: $seasonYear, countryOfOrigin: $country, isAdult: $adult, "
-                + "genre_in: $genres, tag_in: $tags, status_in: $statuses, source_in: $sources, licensedById_in: $sites, startDate_greater: $startAfter, startDate_lesser: $startBefore, "
+                + "genre_in: $genres, genre_not_in: $excludedGenres, averageScore_greater: $minimumScore, tag_in: $tags, status_in: $statuses, source_in: $sources, licensedById_in: $sites, startDate_greater: $startAfter, startDate_lesser: $startBefore, "
                 + "episodes_greater: $episodesAbove, episodes_lesser: $episodesBelow, chapters_greater: $chaptersAbove, chapters_lesser: $chaptersBelow, volumes_greater: $volumesAbove, "
                 + "volumes_lesser: $volumesBelow, duration_greater: $durationAbove, duration_lesser: $durationBelow) { "
                 + Fields + " } } }", variables, ct);

@@ -83,6 +83,13 @@ fun requestLocale(locales: List<DetailsLocale>, chosen: Long?, wanted: Languages
         ?: locales.firstOrNull { wanted != null && LanguageCode.of(it.code) == wanted.audio }
         ?: locales.firstOrNull()
 
+/**
+ * For asking from a card's menu: the language that needs no question, the only one or the one of the viewer's audio. Null
+ * when the viewer has to choose, which happens on the title's page.
+ */
+fun oneTapLocale(locales: List<DetailsLocale>, wanted: Languages?): DetailsLocale? =
+    locales.singleOrNull() ?: locales.firstOrNull { wanted != null && LanguageCode.of(it.code) == wanted.audio }
+
 /** The season whose episodes show: the viewer's pick, else the season of the next episode, else the first regular one. */
 fun shownSeason(seasons: List<DetailsSeason>, chosen: Int?, next: DetailsEpisode?): Int? =
     chosen?.takeIf { number -> seasons.any { it.number == number } }
