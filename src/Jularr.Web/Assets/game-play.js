@@ -34,12 +34,12 @@ function start(root) {
 
     // ---- the doors ----
 
-    async function call(method, path, body) {
+    async function call(method, path, body, cache = "no-store") {
         try {
             const headers = method === "GET" ? {} : { "X-Base-Token": token };
             // a small body still arrives when the page is being left
             const keepalive = method !== "GET" && (body?.byteLength ?? 0) < 60_000;
-            const answer = await fetch(door + path, { method, headers, body, keepalive, credentials: "same-origin", cache: "no-store" });
+            const answer = await fetch(door + path, { method, headers, body, keepalive, credentials: "same-origin", cache });
             return answer;
         } catch {
             return null;
@@ -338,6 +338,8 @@ function start(root) {
     }
 
     async function boot() {
+        // The ROM waits for nothing: it comes while the save memory is read. The browser keeps it and asks with its mark, so the server checks the right every time.
+        const romComing = call("GET", "/rom", undefined, "no-cache").then(answer => answer?.ok ? answer.arrayBuffer() : null).catch(() => null);
         const kept = await keeper.sendKept();
         if (kept.state === "conflict") await conflict(kept.entryId);
         let memory = kept.state === "unsent" ? kept.data : null;
@@ -351,11 +353,11 @@ function start(root) {
                 keeper.loaded(memory, Number(stored.headers.get("X-Revision")));
             }
         }
-        const rom = await call("GET", "/rom");
-        if (!rom?.ok) return failed();
+        const rom = await romComing;
+        if (!rom) return failed();
         await controlsKnown;
         frame.start({
-            rom: await rom.arrayBuffer(), fileName: file, core, language: document.documentElement.lang,
+            rom, fileName: file, core, language: document.documentElement.lang,
             memory: memory ? memory.slice().buffer : undefined, options: { volume: one("[data-volume]").value / 100 }
         });
     }

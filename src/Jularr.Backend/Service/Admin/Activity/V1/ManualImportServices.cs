@@ -99,7 +99,7 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         {
             if (wantedItemId is { } own && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(own, token), ct) is { MediaTypeId: MediaType.Game })
             {
-                return ProposeGame(await ReadTargetAsync(context, own, ct), files, handled, reasons);
+                return ProposeGame(await ReadTargetAsync(context, own, ct), files, handled, reasons, await GameSetTexts.ReadAsync(source, directory, files, ct));
             }
 
             if (wantedItemId is { } wish && await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(wish, token), ct) is { IsAudiobook: true })
@@ -180,14 +180,15 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
         }
 
         // Every file of a game's download but its release files, the proposed main file first, so an import of one file after the other takes it first.
-        private static IReadOnlyList<ManualImportFileV1> ProposeGame(ManualImportTarget loaded, IReadOnlyList<StorageFile> files, IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons)
+        private static IReadOnlyList<ManualImportFileV1> ProposeGame(ManualImportTarget loaded, IReadOnlyList<StorageFile> files, IReadOnlySet<string> handled, IReadOnlyDictionary<string, string> reasons,
+            IReadOnlyDictionary<string, string> sheets)
         {
             var target = loaded.Target;
             var title = target.CanonicalTitle + (target.ReleaseYear is { } year ? " (" + year.ToString(CultureInfo.InvariantCulture) + ")" : "");
             var release = files.Where(file => !ImportPlacementLogic.IsReleaseNoise(file.RelativePath)).OrderBy(file => ImportPlacementLogic.NaturalKey(file.RelativePath), StringComparer.OrdinalIgnoreCase).ToArray();
             var placements = target.PlatformName is null ? []
                 : ImportPlacementLogic.Plan(MediaType.Game, null, target.CanonicalTitle, target.ReleaseYear, null, release, loaded.Patterns, null, platform: target.PlatformName,
-                    known: ImportPlacementLogic.KnownValues(target)).ToDictionary(placement => placement.SourcePath, StringComparer.Ordinal) is var planned ? planned : [];
+                    known: ImportPlacementLogic.KnownValues(target), gameSheets: sheets).ToDictionary(placement => placement.SourcePath, StringComparer.Ordinal) is var planned ? planned : [];
             var main = placements.Values.FirstOrDefault(placement => placement.IsMedia)?.SourcePath;
             return [.. release.OrderByDescending(file => file.RelativePath == main).Select(file => new ManualImportFileV1(file.RelativePath, file.SizeBytes, null, null, null,
                 placements.TryGetValue(file.RelativePath, out var placement) ? placement.TargetStem + placement.Extension : null, null, handled.Contains(file.RelativePath),
@@ -377,7 +378,8 @@ namespace Jularr.Backend.Service.Admin.Activity.V1
                 }
 
                 var placements = audiobook?.Placements ?? ImportPlacementLogic.PlanChosen(target.MediaTypeId, target.MediaSubtypeId, target.CanonicalTitle, target.ReleaseYear, files, Numbers(members),
-                    loaded.Patterns, loaded.Units, qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName);
+                    loaded.Patterns, loaded.Units, qualities, ImportPlacementLogic.KnownValues(target), loaded.Chapters, target.PlatformName,
+                    isGame ? await GameSetTexts.ReadAsync(source, directory, files, ct) : null);
 
                 // A film, episode or book is placed once for each file; a game's files are one release with one main file.
                 if (placements.Count(placement => placement.IsMedia) != (isGame ? 1 : members.Length))

@@ -47,7 +47,8 @@ namespace Jularr.Backend.Service.User.Game.V1
                             candidate."MediaAssetId" = version."Id"
                             AND candidate."MissingSince" IS NULL
                         ORDER BY
-                            candidate."Id"
+                """ + " " + GameFileSetLogic.ServedOrder("candidate") + "\n" +
+                """
                         LIMIT 1
                     ) AS file ON TRUE
                     LEFT JOIN "GameReleases" AS release ON release."WorkVersionId" = version."WorkVersionId"

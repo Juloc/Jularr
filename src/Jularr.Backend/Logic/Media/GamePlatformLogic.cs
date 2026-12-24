@@ -5,6 +5,39 @@ namespace Jularr.Backend.Logic.Media
 {
     internal static class GamePlatformLogic
     {
+        // For a listed platform ("listed" is its WorkPlatforms row). Both false: the person can request the game for it.
+        public const string PlatformIsAvailable =
+            """
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "MediaAssets" AS asset
+                    JOIN "GameReleases" AS release ON release."WorkVersionId" = asset."WorkVersionId"
+                    JOIN "StoredFiles" AS file ON file."MediaAssetId" = asset."Id" AND file."MissingSince" IS NULL
+                WHERE
+                    asset."WorkId" = listed."WorkId"
+                    AND release."GamePlatformId" = listed."GamePlatformId"
+                -- Ask for this Work alone, not for every file of the library.
+                OFFSET 0
+            )
+            """;
+
+        public const string PlatformIsRequested =
+            """
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    "AcquisitionRequests" AS running
+                WHERE
+                    running."WorkId" = listed."WorkId"
+                    AND running."GamePlatformId" = listed."GamePlatformId"
+                    AND running."RequestedByProfileId" = @ProfileId
+                    AND running."AcquisitionRequestStatusTypeId" BETWEEN 1 AND 5
+            )
+            """;
+
         public static async Task SaveWorkPlatformsAsync(this LogicContext ctx, WorkPlatformsData data, CancellationToken ct)
         {
             // Platforms are shared identities; a game lists the ones its provider names, each once.

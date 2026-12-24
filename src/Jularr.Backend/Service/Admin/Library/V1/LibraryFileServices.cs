@@ -64,7 +64,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
                     LEFT JOIN "Works" AS work ON work."Id" = asset."WorkId"
                 WHERE
                     (@LibraryRootId::bigint IS NULL OR file."LibraryRootId" = @LibraryRootId)
-                    AND (NOT @OnlyUnmatched OR file."MediaAssetId" IS NULL)
+                    AND (NOT @OnlyUnmatched OR (file."MediaAssetId" IS NULL AND NOT (root."MediaTypeId" = 7 AND coalesce(file."PartNumber", 1) > 1)))
                     AND NOT file."IsSubtitle"
                     AND (@Presence = 0 OR (@Presence = 1) = (file."MissingSince" IS NULL))
                     AND (@Search::varchar IS NULL OR file."RelativePath" ILIKE '%' || replace(replace(replace(@Search, '\', '\\'), '%', '\%'), '_', '\_') || '%'
@@ -132,6 +132,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
             var data = new StoredFileAssignmentData(Parameters.StoredFileId, Data.WorkId, Data.Title, Data.WorkUnitTypeId, Data.UnitNumber, Data.ParentUnitNumber, Data.GamePlatformId,
                 true);
             var asset = await Context.AssignStoredFileAsync(data, CancellationToken);
+            await Context.QueueGameSetScanAsync(Parameters.StoredFileId, CancellationToken);
             await Context.RequestLibraryRenamePlanAsync(CancellationToken);
             await Context.RecordActivityAsync(new ActivityEventData(ActivityEventType.ManualImport, storedFileId: Parameters.StoredFileId, accountId: Auth.AccountId), CancellationToken);
             return new AssignLibraryFileResultV1(asset.Id);
@@ -181,6 +182,7 @@ namespace Jularr.Backend.Service.Admin.Library.V1
             var asset = await Context.ExecuteBatchAsync(async (ctx, ct) =>
             {
                 var assigned = await ctx.AssignStoredFileAsync(data, ct);
+                await ctx.QueueGameSetScanAsync(Parameters.StoredFileId, ct);
                 await ctx.RequestLibraryRenamePlanAsync(ct);
                 await ctx.RecordActivityAsync(new ActivityEventData(ActivityEventType.ManualImport, storedFileId: Parameters.StoredFileId, accountId: Auth.AccountId), ct);
                 return assigned;
