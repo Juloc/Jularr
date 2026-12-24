@@ -61,4 +61,42 @@ final class SearchTests: XCTestCase {
         start(landscape: true)
         typeAndSearch("quer")
     }
+
+    /// The whole way against a server of its own: connect, pair, then search; the question has to arrive there.
+    func testSearchReachesTheServer() throws {
+        let server = try FakeServer()
+        XCTAssertGreaterThan(server.port, 0)
+        XCUIDevice.shared.orientation = isPad ? .landscapeLeft : .portrait
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(de)", "-AppleLocale", "de_DE"]
+        app.launch()
+
+        let address = app.textFields["server-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 60), app.debugDescription)
+        address.tap()
+        address.typeText("http://127.0.0.1:\(server.port)\n")
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Suchen', 'Suche', 'Search'} AND elementType IN {9, 75, 48, 58}")).firstMatch
+        if !entry.waitForExistence(timeout: 40) {
+            picture("server-kein-start")
+            XCTFail("\(server.requests)\n\(app.debugDescription)")
+        }
+        picture("server-1-start")
+        entry.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), app.debugDescription)
+        field.tap()
+        Thread.sleep(forTimeInterval: 2)
+        picture("server-2-feld")
+        field.typeText("sil")
+        Thread.sleep(forTimeInterval: 4)
+        picture("server-3-getippt")
+        print("ASKED \(server.requests)")
+        XCTAssertTrue(server.requests.contains { $0.contains("/discover/suggestions") && $0.contains("sil") }, "\(server.requests)")
+        field.typeText("\n")
+        Thread.sleep(forTimeInterval: 4)
+        picture("server-4-enter")
+        print("ASKED \(server.requests)")
+        XCTAssertTrue(server.requests.contains { $0.contains("/discover/search") && $0.contains("sil") }, "\(server.requests)")
+        XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
 }

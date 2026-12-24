@@ -30,7 +30,8 @@ jobs:
           OS: ${{ matrix.os }}
         run: |
           xcodebuild build-for-testing -quiet -project clients/apple/Jularr.xcodeproj -scheme Jularr \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath derived ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath derived ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
           udid=$(xcrun simctl create try "$DEVICE" "com.apple.CoreSimulator.SimRuntime.$OS")
           xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
           xcodebuild test-without-building -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
