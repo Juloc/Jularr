@@ -16,6 +16,9 @@ namespace Jularr.Backend.Data.Fields.Playback
         public static readonly BoolField IsEnded = new();
         public static readonly BoolField IsCompleted = new();
         public static readonly BoolField IsStarted = new();
+        // By the reporting device's own clock: when something was watched and when the report is sent.
+        public static readonly DateTimeField WatchedAt = new();
+        public static readonly DateTimeField SentAt = new();
         public static readonly StringArrayField Formats = new() { ItemMaximumLength = 32 };
         public static readonly StringField StreamUrl = new(NpgsqlDbType.Text) { MaximumLength = 256, Required = false };
         // The signed, time-limited address a cast device plays from (it cannot sign in).

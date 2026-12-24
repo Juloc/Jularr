@@ -308,12 +308,56 @@ namespace Jularr.Backend.Logic.Playback
                 }
             }
 
-            // Completion stays; a finished item restarts at zero.
-            sql = new SqlStatement();
+            await ctx.WriteMediaProgressAsync(new MediaProgressData(session.Id, data.ProfileId, data.PositionMs, data.DurationMs, data.IsCompleted), ct);
+
+            return session.IsMoved;
+        }
+
+        // Progress watched earlier counts only when it is newer than the server's; whether it was taken.
+        public static async Task<bool> SaveLateMediaProgressAsync(this LogicContext ctx, MediaProgressData data, CancellationToken ct)
+        {
+            if (await ctx.WriteMediaProgressAsync(data, ct) is not { } saved)
+            {
+                return false;
+            }
+
+            if (data.IsCompleted)
+            {
+                // AniList is told of what was completed since it was last checked; this was completed before that.
+                var sql = new SqlStatement();
+                sql.Statement =
+                    """
+                    UPDATE
+                        "AniListEntries" AS entry
+                    SET
+                        "PushCheckedAt" = @WatchedAt
+                    FROM
+                        "AniListEntryUnits" AS covered
+                        JOIN "MediaAssets" AS asset ON asset."WorkId" = covered."WorkId" AND asset."WorkUnitId" IS NOT DISTINCT FROM covered."WorkUnitId"
+                    WHERE
+                        asset."Id" = @Id
+                        AND covered."ProfileId" = @ProfileId
+                        AND entry."ProfileId" = covered."ProfileId"
+                        AND entry."MediaId" = covered."MediaId"
+                        AND entry."PushCheckedAt" > @WatchedAt;
+                    """;
+                sql.Parameters.Add(new MediaProgressData(data.Id, data.ProfileId, data.PositionMs, data.DurationMs, data.IsCompleted, saved.UpdatedAt));
+                await ctx.ExecuteAsyncForAffectedRows(sql, ct);
+            }
+
+            return true;
+        }
+
+        // The one writer of a video's progress, for a playback session and for what was watched without a network. Null when a late report
+        // changes nothing: it is not newer than the stored one (30 seconds are the time a report may travel) or says the same.
+        private static Task<MediaProgressSavedData?> WriteMediaProgressAsync(this LogicContext ctx, MediaProgressData data, CancellationToken ct)
+        {
+            // Completion stays; a finished item restarts at zero. A late report was watched as long before now as the device says passed.
+            var sql = new SqlStatement();
             sql.Statement =
                 """
                 INSERT INTO
-                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt")
+                    "MediaProgress" ("ProfileId", "WorkId", "WorkUnitId", "ProgressPositionTypeId", "PositionMs", "DurationMs", "IsCompleted", "CompletedAt", "UpdatedAt")
                 SELECT
                     @ProfileId,
                     asset."WorkId",
@@ -322,9 +366,11 @@ namespace Jularr.Backend.Logic.Playback
                     CASE WHEN @IsCompleted THEN 0 ELSE @PositionMs END,
                     @DurationMs,
                     @IsCompleted,
-                    CASE WHEN @IsCompleted THEN now() END
+                    CASE WHEN @IsCompleted THEN seen."At" END,
+                    seen."At"
                 FROM
                     "MediaAssets" AS asset
+                    CROSS JOIN (SELECT now() - greatest(@SentAt::timestamptz - @WatchedAt::timestamptz, interval '0') AS "At") AS seen
                 WHERE
                     asset."Id" = @Id
                 ON CONFLICT ("ProfileId", "WorkId", "WorkUnitId") DO UPDATE
@@ -333,13 +379,17 @@ namespace Jularr.Backend.Logic.Playback
                     "DurationMs" = COALESCE(EXCLUDED."DurationMs", "MediaProgress"."DurationMs"),
                     "IsCompleted" = "MediaProgress"."IsCompleted" OR EXCLUDED."IsCompleted",
                     "CompletedAt" = COALESCE("MediaProgress"."CompletedAt", EXCLUDED."CompletedAt"),
-                    "UpdatedAt" = now();
+                    "UpdatedAt" = EXCLUDED."UpdatedAt"
+                WHERE
+                    @WatchedAt::timestamptz IS NULL
+                    OR "MediaProgress"."UpdatedAt" < EXCLUDED."UpdatedAt" - interval '30 seconds'
+                    AND ("MediaProgress"."PositionMs", "MediaProgress"."DurationMs", "MediaProgress"."IsCompleted")
+                        IS DISTINCT FROM (EXCLUDED."PositionMs", COALESCE(EXCLUDED."DurationMs", "MediaProgress"."DurationMs"), "MediaProgress"."IsCompleted" OR EXCLUDED."IsCompleted")
+                RETURNING
+                    "UpdatedAt";
                 """;
             sql.Parameters.Add(data);
-            sql.Parameters.Add(new MediaAssetIdData(session.Id));
-            await ctx.ExecuteAsyncForAffectedRows(sql, ct);
-
-            return session.IsMoved;
+            return ctx.ReadOptionalAsync<MediaProgressSavedData>(sql, ct);
         }
 
         // Once per session, when half of the song or four minutes were heard. The source is the queue's that holds the song, else its album.

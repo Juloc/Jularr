@@ -16,8 +16,9 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
   a file on a NAS, and it finds a cut or mixed copy.
 - Right: `Accounts.MayDownload`, on by default, a switch beside the account's others. The client reads it as the permission
   `profile.offline`; without it both routes answer 403.
-- Progress watched without a network: one more playback service that takes the place, "completed" and the time it was watched. The newer one
-  wins, sending it twice changes nothing. No second store of progress.
+- Progress watched without a network: `PUT /api/v1/playback/assets/{mediaAssetId}/progress` takes the place, "completed", when it was watched
+  and when it is sent, both by the phone's clock. The server counts it as watched as long ago as lies between the two, so a wrong clock cannot
+  beat a newer state. The newer one wins, sending it again changes nothing. No second store of progress.
 - A phone's download is not use of Jularr and does not hold background jobs up.
 
 ## 2. Server: the smaller version
