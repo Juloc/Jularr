@@ -12,11 +12,16 @@ FROM "Profiles" AS profile
 CREATE TRIGGER "TR_Accounts_WantedState_Update" AFTER UPDATE OF "IsEnabled" ON "Accounts" FOR EACH ROW
     WHEN (OLD."IsEnabled" IS DISTINCT FROM NEW."IsEnabled") EXECUTE FUNCTION "RequestWantedState"();
 
--- What a video file's languages are read from: its evidence and the sound tracks read from it. Apart from "Evidence", so the custom formats are not evaluated again.
+-- What a video file's languages are read from: its evidence and the sound tracks read from it, one without a language as null (it could be any, so "AudioLanguageCodes"
+-- would not do). Apart from "Evidence", so the custom formats are not evaluated again. A scalar subquery: it costs nothing where the column is not asked for.
 CREATE OR REPLACE VIEW "StoredFileFormatEvidence" AS
 SELECT file."Id" AS "StoredFileId", work."Id" AS "WorkId", asset."WorkUnitId", work."MediaTypeId", file."QualityKey", facts."Evidence",
-    CASE WHEN work."MediaTypeId" IN (1, 2) AND cardinality(file."AudioLanguageCodes") > 0
-        THEN facts."Evidence" || jsonb_build_object('Audio', file."AudioLanguageCodes") ELSE facts."Evidence" END AS "LanguageEvidence"
+    CASE WHEN work."MediaTypeId" IN (1, 2) THEN coalesce(facts."Evidence" || (
+        SELECT jsonb_build_object('Audio', jsonb_agg(DISTINCT track."Language"))
+        FROM "MediaTracks" AS track
+        WHERE track."StoredFileId" = file."Id" AND track."MediaTrackTypeId" = 2
+        HAVING count(*) > 0
+    ), facts."Evidence") ELSE facts."Evidence" END AS "LanguageEvidence"
 FROM "StoredFiles" AS file
     JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
     JOIN "Works" AS work ON work."Id" = asset."WorkId"

@@ -9,6 +9,8 @@ using Jularr.Backend.Data.Enums.Sql;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
+using Jularr.Backend.Data.Logic.Library;
+using Jularr.Backend.Logic.Library;
 using Jularr.Backend.Logic.Network;
 using Jularr.Backend.Logic.Worker;
 using Jularr.Backend.Service.Core;
@@ -832,6 +834,40 @@ namespace Jularr.Backend.Tests
             await ExecuteAsync(cs, """INSERT INTO "WorkerJobs" ("Key", "IsPaused") VALUES ('wantedSearch', TRUE) ON CONFLICT ("Key") DO UPDATE SET "IsPaused" = TRUE;""");
             Assert.IsTrue(await logic.IsWorkerJobPausedAsync("wantedSearch", default));
             await context.CommitAsync();
+        }
+
+        // An untagged sound track could be any language: the views and the replacing see it, so a better file in one language does not remove the file.
+        [TestMethod]
+        public async Task UntaggedSoundTrack_IsSeen_AndKeepsTheFile()
+        {
+            var cs = TestPostgres.ResolveConnectionString(nameof(UntaggedSoundTrack_IsSeen_AndKeepsTheFile));
+            await new DatabaseBaseline(cs).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs,
+                """
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Films', 3, '/films', FALSE);
+                INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Films', 1, 1, 'films');
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (901, 1, 'Film');
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (901, 901);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (901, 901, 901), (902, 901, 901);
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (701, 901);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 901, 901, 1), (2, 901, 902, 1);
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "ProbedAt", "QualityKey", "ReleaseName") VALUES
+                    (31, 1, 'a.mkv', 1, now(), 1, now(), now(), 'WEBDL-1080p', 'Film.2020.German.1080p.WEB-DL.H264-AAA'),
+                    (32, 1, 'b.mkv', 1, now(), 2, now(), now(), 'Bluray-1080p', 'Film.2020.German.1080p.BluRay.H264-BBB');
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced") VALUES
+                    (31, 1, 2, 'aac', 'ger', TRUE, FALSE), (31, 2, 2, 'aac', NULL, FALSE, FALSE), (32, 1, 2, 'aac', 'ger', TRUE, FALSE);
+                """);
+
+            await using var source = NpgsqlDataSource.Create(cs);
+            await using var sql = new SqlContext(source);
+            await sql.BeginAsync(SqlAccessMode.ReadWrite);
+            var replaced = (await new LogicContext(sql).ReadReplacedFilesAsync(new ReplacingAssetsData([2], false), default)).Single();
+            await sql.CommitAsync();
+
+            var profile = new QualityProfile("1", "Movies", ["Bluray-1080p", "WEBDL-1080p"], ["Bluray-1080p", "WEBDL-1080p"], true, "Bluray-1080p", null, null) { IsVideo = true, LanguageOrder = ["de"] };
+            Assert.IsFalse(ReplacementLogic.Replaces(profile, [("de", null, true)], [], replaced));
+            StringAssert.Contains(replaced.EarlierTracks, "null");
+            Assert.AreEqual("[\"ger\", null]", (string)(await ScalarAsync(cs, """SELECT "LanguageEvidence" ->> 'Audio' FROM "StoredFileFormatEvidence" WHERE "StoredFileId" = 31"""))!);
         }
 
         [TestMethod]

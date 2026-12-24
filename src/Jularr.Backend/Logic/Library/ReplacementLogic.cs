@@ -167,7 +167,8 @@ namespace Jularr.Backend.Logic.Library
                     LEFT JOIN LATERAL (
                         SELECT
                             jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
-                                'Audio', heard."AudioLanguageCodes", 'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
+                                'Audio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2), '[]'),
+                                'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
                         FROM
                             "StoredFiles" AS heard
                         WHERE
@@ -177,7 +178,8 @@ namespace Jularr.Backend.Logic.Library
                     LEFT JOIN LATERAL (
                         SELECT
                             jsonb_agg(jsonb_build_object('RelativePath', heard."RelativePath", 'IsSubtitle', heard."IsSubtitle", 'IsProbed', heard."ProbedAt" IS NOT NULL,
-                                'Audio', heard."AudioLanguageCodes", 'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
+                                'Audio', coalesce((SELECT jsonb_agg(track."Language") FROM "MediaTracks" AS track WHERE track."StoredFileId" = heard."Id" AND track."MediaTrackTypeId" = 2), '[]'),
+                                'Subtitles', heard."SubtitleLanguageCodes"))::text AS "Files"
                         FROM
                             "StoredFiles" AS heard
                         WHERE
@@ -449,7 +451,8 @@ namespace Jularr.Backend.Logic.Library
                 return false;
             }
 
-            if (IsBetter(profile, file))
+            // Both sides have been read: what the tracks say counts, a release name that promises more does not.
+            if (IsBetter(profile, file, earlier.Sound, replacing.Sound))
             {
                 return true;
             }
@@ -468,7 +471,7 @@ namespace Jularr.Backend.Logic.Library
             // Equal in every other way: the earlier one is not better than the new one the other way round either.
             return replacing.Subtitles.Except(had).Any(language => IsWanted(wanted, language, has))
                 && !IsBetter(profile, new ReplacedFileData(file.NewMediaAssetId, file.StoredFileId, file.StorageMountId, file.RootPath, file.RelativePath,
-                    file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence));
+                    file.NewQualityKey, file.NewRevision, file.EarlierQualityKey, file.EarlierRevision, file.NewEvidence, file.EarlierEvidence), replacing.Sound, earlier.Sound);
         }
 
         // A first language always counts; English as a chain's second language only while the offered languages lack that chain's first one.
@@ -493,20 +496,23 @@ namespace Jularr.Backend.Logic.Library
                 [.. videos.SelectMany(video => video.Subtitles).Concat(beside).Select(LanguageCodes.ToTwoLetter).OfType<string>().Distinct()]);
         }
 
-        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string[] Audio, string[] Subtitles);
+        private sealed record TrackedFile(string RelativePath, bool IsSubtitle, bool IsProbed, string?[] Audio, string[] Subtitles);
 
         // An import compares the same quality, format and language evidence as selection; later revisions also replace equal versions.
         // When either quality is unknown to the profile, only the administrator decides.
-        public static bool IsBetter(QualityProfile profile, ReplacedFileData file)
+        // The sound of a video is what was read from its tracks where the caller has read them, else what its evidence states.
+        public static bool IsBetter(QualityProfile profile, ReplacedFileData file, IReadOnlyList<string>? earlierSound = null, IReadOnlyList<string>? newSound = null)
         {
             var earlier = UpgradePolicy.RankOf(profile, file.EarlierQualityKey);
             var replacing = UpgradePolicy.RankOf(profile, file.NewQualityKey);
             if (replacing == int.MaxValue || earlier == int.MaxValue) return false;
 
             // A video's language comes before its quality, as in selection: the file that serves the chain better stays.
-            if (profile.IsVideo && file.EarlierEvidence is { } beforeJson && file.NewEvidence is { } afterJson
-                && StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(beforeJson)!) is { Count: > 0 } beforeLanguages
-                && StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(afterJson)!) is { Count: > 0 } afterLanguages)
+            static IReadOnlyList<string>? Stated(string? evidence) =>
+                evidence is null ? null : StoredFileFormatLogic.AudioLanguages(JsonSerializer.Deserialize<StoredReleaseEvidence>(evidence)!);
+
+            if (profile.IsVideo && (earlierSound ?? Stated(file.EarlierEvidence)) is { Count: > 0 } beforeLanguages
+                && (newSound ?? Stated(file.NewEvidence)) is { Count: > 0 } afterLanguages)
             {
                 if (UpgradePolicy.IsBetterLanguage(profile, afterLanguages, beforeLanguages)) return true;
                 if (UpgradePolicy.IsBetterLanguage(profile, beforeLanguages, afterLanguages)) return false;
