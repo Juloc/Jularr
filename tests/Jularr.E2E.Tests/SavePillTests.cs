@@ -25,6 +25,18 @@ namespace Jularr.E2E.Tests
             await Assertions.Expect(pill).ToBeHiddenAsync();
             await Assertions.Expect(page.Locator("[data-form-save]").First).ToBeHiddenAsync();
 
+            // The pill is the last thing of the page to arrive; the forms' own buttons are gone before it, or the page would move when they go.
+            Assert.IsTrue(await page.EvaluateAsync<bool>("""
+                () => {
+                    const pill = document.querySelector('[data-save-pill]'), home = pill.parentNode, next = pill.nextSibling;
+                    pill.remove();
+                    const buttons = [...document.querySelectorAll('[data-form-save]')];
+                    const gone = buttons.length > 0 && buttons.every(button => getComputedStyle(button).display === 'none');
+                    home.insertBefore(pill, next);
+                    return gone;
+                }
+                """), "The save buttons show until the pill has arrived.");
+
             // Two changes show in the pill; discarding restores the saved page without asking.
             var original = await file.InputValueAsync();
             await file.FillAsync("{Title} ({Year}) pill");
