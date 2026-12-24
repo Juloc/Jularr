@@ -66,7 +66,7 @@ internal sealed record TitleAniListState(WorkAniListV1 Entry, AniListEntry Here,
     }
 }
 
-/// <summary>The AniList tab: the fields of the person's entry as AniList's own editor has them, saved at each change. DRAFT: three arrangements of the same fields (<c>d_form</c>): A as AniList, B two columns, C one line and the rest folded. Not connected (<c>d_konto=b</c> shows it): one invitation.</summary>
+/// <summary>The AniList tab: the fields of the person's entry as AniList's own editor has them, saved at each change. Not connected (<c>d_konto=b</c> shows it): one invitation.</summary>
 internal static class TitleAniList
 {
     private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
@@ -79,70 +79,49 @@ internal static class TitleAniList
             return [new InviteCard(Ic.Link, "title.anilist.invite", "title.anilist.invite_text", new IComponent?[] { new LinkButton(AniListSettingsPage.Path, "title.anilist.connect", true) { IconName = Ic.Link }, open is null ? null : new LinkButton(open, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true } }.OfType<IComponent>().ToArray())];
         if (state.Here.Gone || !state.Entry.IsOnList && !state.Changed)
             return [new InviteCard(Ic.Plus, "title.anilist.not_listed", "title.anilist.not_listed_text", new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("status", "PLANNING"), Button.Primary("title.anilist.add", Ic.Plus)) { Layout = "", SwapParts = Parts })];
-        return [Entry(t, state)];
+        // the form of "take off the list" cannot stand inside the entry's own, which saves itself; its key names it
+        return [Entry(t, state), new El(Tag.Div, new Form(TitleAniListPage.Door(t.Work.Id), new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts }).Class("sr-only")];
     }
 
     private static string StatusWord(TitleBody t, string status) => MediaCards.Plain(t.Texts, "title.anilist.status." + status.ToLowerInvariant() + (t.Work.MediaTypeId == MediaType.Book && status == "CURRENT" ? "_read" : ""));
 
-    private static EntryCard Entry(TitleBody t, TitleAniListState s)
+    private static PanelCard Entry(TitleBody t, TitleAniListState s)
     {
         var door = TitleAniListPage.Door(t.Work.Id);
-        return new EntryCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", "1"), new ScoreSet(t.Draft["form"] switch { 'b' => TwoColumns(t, s), 'c' => OneLine(t, s), _ => AsAniList(t, s) })) { Autosave = true })
-        { Behind = new Form(door, new HiddenField("back", t.Href()), new HiddenField("gone", "1")) { Layout = "", Id = GoneForm, SwapParts = Parts } };
+        // short fields that belong together stand beside each other on a phone: status and score, how far and how often again, begun and finished
+        var fields = new EntryGrid(Status(t, s), Total(s), Progress(t, s), Started(s), Finished(s), Repeats(t, s)) { OnPhone = [0, 1, 2, 5, 3, 4] };
+        return new PanelCard(new Form(door, new HiddenField("back", t.Href()), new HiddenField("whole", "1"),
+            new ScoreSet(new EntryLayout(fields, Notes(s), new EntryGrid(Categories(s)) { Columns = 4 }, new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(t, s)))) { Autosave = true });
     }
 
     private const string GoneForm = "anilist-gone";
 
-    private static EntryFoot Foot(TitleBody t, TitleAniListState s, params IComponent[] first)
+    private static EntryFoot Foot(TitleBody t, TitleAniListState s)
     {
         var words = new Compose((ref Html h) => { h.T("title.anilist.by_itself"); if (s.MetAt is { } at) { h.Text(" "); h.T("title.anilist.met"); h.Text(" "); h.Ago(at); h.Text("."); } });
-        var keys = new List<IComponent>(first);
+        var keys = new List<IComponent>(2);
         if (TitleHead.AniListHref(t.Work) is { } href) keys.Add(new LinkButton(href, "title.anilist.open", ButtonKind.Neutral) { IconName = "external", NewTab = true });
         keys.Add(new Button("title.anilist.remove", ButtonKind.Neutral) { IconName = Ic.Trash, FormId = GoneForm });
         return new EntryFoot(words, [.. keys]);
     }
 
-    // ---- the fields, the same in every arrangement ----
+    // ---- the fields ----
 
     private static FormSelect Status(TitleBody t, TitleAniListState s) => new("status", "title.anilist.f.status", FormState.Empty, [.. AniListEntry.States.Select(x => new Choice(x, "", Text: StatusWord(t, x)))], s.Here.Status);
 
     private static FormStepper Progress(TitleBody t, TitleAniListState s) => new("progress", t.Work.MediaTypeId != MediaType.Book ? "title.tab.episodes" : s.Entry.IsVolume ? "title.tab.volumes" : "title.tab.chapters", FormState.Empty, 0, s.Entry.Total ?? 9999, s.Here.Progress)
         { After = s.Entry.Total is { } total ? MediaCards.Fill(t.Texts, "title.anilist.total", total) : null };
 
-    private static ScoreField Total(TitleAniListState s, bool row = false, bool numberOnly = false) => new("score", "title.anilist.f.score", FormState.Empty, TitleAniListState.Max, TitleAniListState.Step, s.Here.Score) { OwnName = "own", Own = s.Here.OwnScore, Row = row, NumberOnly = numberOnly, Pull = 0.5m };
+    private static ScoreField Total(TitleAniListState s) => new("score", "title.anilist.f.score", FormState.Empty, TitleAniListState.Max, TitleAniListState.Step, s.Here.Score) { OwnName = "own", Own = s.Here.OwnScore };
 
-    private static IComponent[] Categories(TitleAniListState s, bool row = false) => [.. TitleAniListState.Categories.Select((name, i) => (IComponent)new ScoreField("score" + i.ToString(Plain), "", FormState.Empty, TitleAniListState.Max, TitleAniListState.Step, s.Here.Scores.ElementAtOrDefault(i)) { Label = name, Row = row, Pull = 0.5m })];
+    private static IComponent[] Categories(TitleAniListState s) => [.. TitleAniListState.Categories.Select((name, i) => (IComponent)new ScoreField("score" + i.ToString(Plain), "", FormState.Empty, TitleAniListState.Max, TitleAniListState.Step, s.Here.Scores.ElementAtOrDefault(i)) { Label = name, Pull = 0.5m })];
 
     private static FormControl Started(TitleAniListState s) => new("started", "title.anilist.f.started", FormState.Empty, ControlKind.Date, start: s.Here.Started);
     private static FormControl Finished(TitleAniListState s) => new("finished", "title.anilist.f.finished", FormState.Empty, ControlKind.Date, start: s.Here.Finished);
     private static FormStepper Repeats(TitleBody t, TitleAniListState s) => new("repeats", t.Work.MediaTypeId == MediaType.Book ? "title.anilist.f.repeats_read" : "title.anilist.f.repeats", FormState.Empty, 0, 99, s.Here.Repeats);
     private static FormControl Notes(TitleAniListState s) => new("notes", "title.anilist.f.notes", FormState.Empty, ControlKind.Multiline, 500, s.Here.Notes);
     private static IComponent[] Lists(TitleAniListState s) => [.. TitleAniListState.Lists.Select((name, i) => (IComponent)new FormCheck("list" + i.ToString(Plain), "", FormState.Empty, s.Here.Lists.Contains(i)) { PlainLabel = name })];
-    private static FormSelect ListPick(TitleAniListState s) => new("lists", "title.anilist.f.lists", FormState.Empty, [.. TitleAniListState.Lists.Select((name, i) => new Choice(i.ToString(Plain), "", Text: name))]) { Multiple = true, Dropdown = true, Chosen = [.. s.Here.Lists.Select(i => i.ToString(Plain))] };
     private static FormCheck Private(TitleAniListState s) => new("private", "title.anilist.f.private", FormState.Empty, s.Here.Private);
-
-    // ---- the three arrangements ----
-
-    private static IComponent[] AsAniList(TitleBody t, TitleAniListState s) =>
-        [new PanelCols([new EntryGrid(Status(t, s), Total(s, numberOnly: true), Progress(t, s), Started(s), Finished(s), Repeats(t, s)), Notes(s), new EntryGrid(Categories(s)) { Columns = 4 }], [new EntryChecks("title.anilist.f.lists", [.. Lists(s), Private(s)]), Foot(t, s)])];
-
-    private static IComponent[] TwoColumns(TitleBody t, TitleAniListState s) =>
-        [new PanelCols([new EntryGrid(Status(t, s), Progress(t, s), Started(s), Finished(s), Repeats(t, s), ListPick(s)) { Columns = 2 }], [new EntryGrid([Total(s, row: true), .. Categories(s, row: true)]) { Columns = 1 }]) { Even = true }, Notes(s), Foot(t, s, Private(s))];
-
-    private static IComponent[] OneLine(TitleBody t, TitleAniListState s)
-    {
-        // the words of a closed row, the same the row writes itself while one changes its fields
-        string Row(params string?[] words) => string.Join(" \u00b7 ", words.Where(x => !string.IsNullOrEmpty(x)));
-        string Score(decimal score) => score == decimal.Truncate(score) ? score.ToString("0", Plain) : MediaCards.OneDecimal(t.Texts, score);
-        string? Date(string iso) => DateOnly.TryParseExact(iso, "yyyy-MM-dd", Plain, DateTimeStyles.None, out var day) ? t.Day(day) : null;
-        var again = s.Here.Repeats == 0 ? null : MediaCards.Plain(t.Texts, t.Work.MediaTypeId == MediaType.Book ? "title.anilist.f.repeats_read" : "title.anilist.f.repeats") + " " + s.Here.Repeats.ToString(Plain);
-        return [new EntryGrid(Status(t, s), Progress(t, s), Total(s, numberOnly: true)),
-            new FoldRows(
-                new FoldRow("title.anilist.categories", new EntryGrid(Categories(s)) { Columns = 4 }) { Icon = Ic.Star, Live = true, EmptyKey = "title.anilist.none", Value = Row([.. TitleAniListState.Categories.Select((name, i) => s.Here.Scores.ElementAtOrDefault(i) is { } score ? name + " " + Score(score) : null)]) },
-                new FoldRow("title.anilist.more", new EntryGrid(Started(s), Finished(s), Repeats(t, s)), Notes(s)) { Icon = Ic.Calendar, Live = true, EmptyKey = "title.anilist.none", Value = Row(Date(s.Here.Started), Date(s.Here.Finished), again, s.Here.Notes) },
-                new FoldRow("title.anilist.f.lists", [.. Lists(s), Private(s)]) { Icon = Ic.List, Live = true, EmptyKey = "title.anilist.none", Value = Row([.. s.Here.Lists.Select(i => TitleAniListState.Lists[i]), s.Here.Private ? MediaCards.Plain(t.Texts, "title.anilist.f.private") : null]) }),
-            Foot(t, s)];
-    }
 }
 
 /// <summary>DRAFT: the one post door of a title's AniList entry: the fields that are sent change, the others stay; <c>gone</c> takes the title off the list; the hint takes the last change back.</summary>
@@ -171,13 +150,7 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, Jularr.Backend.Se
             // a field that was not sent stays; a wrong one is refused as a whole
             bool Sent(string name) => form.GetAll(name).Count > 0;
             int? Whole(string name, int max) => int.TryParse(form.Get(name), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number <= max ? number : null;
-            bool Score(string name, out decimal? score)
-            {
-                score = null;
-                if (form.Get(name) is { Length: 0 }) return true;
-                if (!decimal.TryParse(form.Get(name), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) || number > TitleAniListState.Max || number % TitleAniListState.Step != 0) return false;
-                score = number == 0 ? null : number; return true;
-            }
+            bool Score(string name, out decimal? score) => ScoreField.TryRead(form.Get(name), TitleAniListState.Max, TitleAniListState.Step, out score);
             string? Day(string name) => form.Get(name) is { Length: 0 } ? "" : DateOnly.TryParseExact(form.Get(name), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? form.Get(name) : null;
             if (Sent("status")) { if (!AniListEntry.States.Contains(form.Get("status"))) return Refused(); here = here with { Status = form.Get("status") }; }
             if (Sent("progress")) { if (Whole("progress", most) is not { } progress) return Refused(); here = here with { Progress = progress }; }
@@ -194,7 +167,7 @@ public sealed class TitleAniListPage(BaseSessionBridge bridge, Jularr.Backend.Se
             if (Sent("finished")) { if (Day("finished") is not { } finished) return Refused(); here = here with { Finished = finished }; }
             if (Sent("notes")) { if (form.Get("notes").Length > 500) return Refused(); here = here with { Notes = form.Get("notes").Trim() }; }
             // a box that is not ticked is not sent, so the boxes count only when the whole entry was sent
-            if (form.Get("whole") == "1") here = here with { Private = form.Get("private") == "1", Lists = [.. Enumerable.Range(0, TitleAniListState.Lists.Length).Where(i => form.Get("list" + i.ToString(CultureInfo.InvariantCulture)) == "1" || form.GetAll("lists").Contains(i.ToString(CultureInfo.InvariantCulture)))] };
+            if (form.Get("whole") == "1") here = here with { Private = form.Get("private") == "1", Lists = [.. Enumerable.Range(0, TitleAniListState.Lists.Length).Where(i => form.Get("list" + i.ToString(CultureInfo.InvariantCulture)) == "1")] };
             await state.SaveAsync(c, id, here);
             return Taken("title.anilist.hint_saved");
 
