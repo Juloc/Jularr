@@ -198,6 +198,8 @@ namespace Jularr.Backend.Service.Core
                 configuration.GetSection("Backup").Bind(options);
                 options.Path = Folder(options.Path, "backups");
                 options.KeyDirectory = keyDirectory;
+                var baseData = configuration["BASE_DATA"] is { Length: > 0 } own ? own : Path.Combine(DataFolder(configuration), Jularr.Shared.BaseHostIdentity.DataFolder);
+                options.BaseKeyFile = Path.Combine(baseData, Base.Accounts.SecretBox.KeyFileName);
             });
             services.AddSingleton(new PostgresBackupTools
             {
@@ -255,10 +257,10 @@ namespace Jularr.Backend.Service.Core
             services.AddAuthentication()
                 .AddScheme<AuthenticationSchemeOptions, DeviceBearerHandler>(DeviceBearerScheme, null)
                 .AddScheme<AuthenticationSchemeOptions, BaseSessionHandler>(BaseSessionScheme, null)
-                // A device token first, then the base host's session cookie (it wins over the old cookie), else the old cookie.
+                // A device token first; with base as the sign-in then its session cookie (it wins over the old cookie); else the old cookie.
                 .AddPolicyScheme(SessionScheme, null, options => options.ForwardDefaultSelector = http =>
                     http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? DeviceBearerScheme
-                    : http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
+                    : http.RequestServices.GetService<HostSignIn>() is { IsBase: true } && http.RequestServices.GetService<SessionReader>() is not null && BaseSessionHandler.HasCookie(http.Request) ? BaseSessionScheme
                     : CookieAuthenticationDefaults.AuthenticationScheme);
             services.PostConfigure<Microsoft.AspNetCore.Authentication.AuthenticationOptions>(options =>
             {
@@ -928,11 +930,16 @@ namespace Jularr.Backend.Service.Core
             // Clear only after committed logout.
             if (result is ISessionEndResult { EndsCurrentSession: true })
             {
-                // with base as the sign-in the browser leaves it here as well: base's session cookie, and this host's own from before with its row
-                if (http.RequestServices.GetService<HostSignIn>() is { IsBase: true })
+                // with base as the sign-in this host's own session from before ends too; base's session ends with the sign-out in any case
+                var isBase = http.RequestServices.GetService<HostSignIn>() is { IsBase: true };
+                if (isBase)
                 {
                     await http.RequestServices.GetRequiredService<OldSessionSignOut>().EndAsync(http, http.RequestAborted);
-                    BaseSessionHandler.DeleteCookies(http);
+                }
+
+                if (isBase || BaseSessionHandler.HasCookie(http.Request))
+                {
+                    await BaseSessionHandler.SignOutAsync(http, http.RequestAborted);
                 }
 
                 await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

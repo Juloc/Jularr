@@ -34,6 +34,8 @@ public static class JularrWebHost
         Embeddable = true,
         ActionsDock = true,
         Registration = new RegistrationOptions { Role = "member" },
+        // The people of the import keep signing in with their old password however late they first come: it counted on this server until then.
+        ImportValidFor = TimeSpan.FromDays(3650),
         // Jularr's own setup after base's first account (the old /Setup wizard): JularrSetup
         Setup = JularrSetup.Steps,
         Roles =
@@ -84,7 +86,7 @@ public static class JularrWebHost
         setting("BASE_DB") is { Length: > 0 } given ? given : setting("JULARR_DB") is { Length: > 0 } jularr ? jularr : null;
 
     /// <summary>Base's data folder inside Jularr's own (DataPath), when <c>BASE_DATA</c> is not set.</summary>
-    public const string BaseDataFolder = "base";
+    public const string BaseDataFolder = Jularr.Shared.BaseHostIdentity.DataFolder;
 
     /// <summary>Makes the app of this program: <see cref="Add"/>, then <see cref="Map"/>. <paramref name="configure"/> lets the program or a test change the host (the connection, the test server).</summary>
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null)
@@ -107,7 +109,10 @@ public static class JularrWebHost
         var configuration = builder.Configuration;
         if (ResolveConnection(key => configuration[key]) is { } connection) configuration["BASE_DB"] = connection;
         if (string.IsNullOrEmpty(configuration["BASE_DATA"])) configuration["BASE_DATA"] = Path.Combine(ServiceApi.DataFolder(configuration), BaseDataFolder);
-        builder.AddBase(define?.Invoke(Options) ?? Options);
+        // the people come over right after base's migrations, so base offers no first setup (and logs no code) where there is somebody
+        var start = new PeopleStart();
+        builder.Services.AddSingleton(start);
+        builder.AddBase((define?.Invoke(Options) ?? Options) with { AfterMigrations = start.RunAsync });
         if (!hostHasJularrServices)
         {
             // The backend's services on the same database as the old host (it reads JULARR_DB); its jobs and migrations stay in the old host (see AddJularrBackendServices).
@@ -118,6 +123,9 @@ public static class JularrWebHost
         }
 
         AddPersonChanged(builder.Services, configuration);
+        // one sign-in: the backend takes base's session, refuses its own passwords, and what it ends or changes reaches base
+        builder.Services.AddSingleton<OneSignIn>();
+        builder.Services.AddSingleton<HostSignIn>(provider => provider.GetRequiredService<OneSignIn>());
         // Jularr's card on base's person page (request rule, blocked media, transcoding priority, source checks), instead of the old Accounts and Request users pages
         builder.Services.AddScoped<IPersonCard, Pages.PersonJularrCard>();
         builder.Services.AddSingleton<IRegistrationHook, JoinHook>();
@@ -156,10 +164,11 @@ public static class JularrWebHost
         if (string.IsNullOrWhiteSpace(app.Configuration["BASE_DB"]))
             throw new InvalidOperationException("BASE_DB is not set: Jularr.Web needs the database (BASE_DB, or JULARR_DB for the database of the old host).");
         ct.ThrowIfCancellationRequested();
+        if (importPeople || AccountImport.IsOn(app.Configuration[AccountImport.SwitchName]))
+            app.Services.GetRequiredService<PeopleStart>().Step = () => ImportPeopleAsync(app, ct);
         await app.StartBaseAsync();
         ct.ThrowIfCancellationRequested();
         await StoreRegistrationModeAsync(app, ct);
-        if (importPeople || AccountImport.IsOn(app.Configuration[AccountImport.SwitchName])) await ImportPeopleAsync(app, ct);
     }
 
     /// <summary>Stage 1.3b: base's person changes reach Jularr's own accounts (one hook; the connection is BASE_DB, read when the hook is first used).</summary>
@@ -197,4 +206,12 @@ public static class JularrWebHost
         await PrepareAsync(app);
         await app.StartAsync();
     }
+}
+
+// What this start does right after base's migrations (BaseAppOptions.AfterMigrations); set before base is started.
+internal sealed class PeopleStart
+{
+    public Func<Task>? Step { get; set; }
+
+    public Task RunAsync() => Step?.Invoke() ?? Task.CompletedTask;
 }

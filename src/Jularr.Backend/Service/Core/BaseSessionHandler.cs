@@ -11,6 +11,7 @@ using Jularr.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -24,7 +25,30 @@ namespace Jularr.Backend.Service.Core
         SessionAuthentication authentication, SqlDatabase database, IOptions<AuthenticationOptions> authenticationOptions, TimeProvider time, SessionReader? reader = null)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
-        // Takes base's session cookies from the browser (the session itself ended with its row).
+        // Signing out of this browser leaves base as well, whichever sign-in is in charge: the session behind base's cookie ends and the cookie goes.
+        public static async Task SignOutAsync(HttpContext http, CancellationToken ct)
+        {
+            var reader = http.RequestServices.GetService<SessionReader>();
+            var data = http.RequestServices.GetKeyedService<NpgsqlDataSource>(ServiceApi.BaseDataSource);
+            if (reader is not null && data is not null)
+            {
+                try
+                {
+                    if (await reader.ResolveAsync(http.Request, new AppId(BaseHostIdentity.AppId), ct) is { } who)
+                    {
+                        await new SessionStore(data).DeleteByIdAsync(who.UserId, who.Id, ct);
+                    }
+                }
+                catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UndefinedTable)
+                {
+                    // Base never ran on this database: there is no session to end.
+                }
+            }
+
+            DeleteCookies(http);
+        }
+
+        // Takes base's session cookies from the browser.
         public static void DeleteCookies(HttpContext http)
         {
             var app = new AppId(BaseHostIdentity.AppId);

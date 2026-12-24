@@ -86,6 +86,7 @@ namespace Jularr.Backend.Service.Admin.Account.V1
     public sealed class UpdateAccountV1 : AdminService<AccountParametersV1, UpdateAccountDataV1>
     {
         private readonly HostSignIn _signIn;
+        private AccountChange? _change;
 
         internal UpdateAccountV1(HostSignIn signIn)
         {
@@ -103,15 +104,22 @@ namespace Jularr.Backend.Service.Admin.Account.V1
             // Complete account replacement.
             var data = new AccountUpdateData(Parameters.AccountId, Data.DisplayName, Data.AccountRoleTypeId, Data.IsEnabled, Data.MayConfirmSources, Data.TranscodingPriority);
             var before = _signIn.IsBase ? await Context.ReadAccountStateAsync(Parameters.AccountId, CancellationToken) : null;
+            _change = null;
             await Context.UpdateAccountAsync(data, CancellationToken);
 
-            // base learns of it in the same step; a refusal of base undoes the change here
+            // base loses what the account loses in the same step (a refusal undoes the change here) and gains only after the commit
             if (before is not null && await Context.FindPersonOfAccountAsync(Parameters.AccountId, CancellationToken) is { } person)
             {
-                await _signIn.AccountChangedAsync(new AccountChange(person, before.AccountRoleTypeId, before.IsEnabled, Data.AccountRoleTypeId, Data.IsEnabled), CancellationToken);
+                _change = new AccountChange(person, before.AccountRoleTypeId, before.IsEnabled, Data.AccountRoleTypeId, Data.IsEnabled);
+                await _signIn.AccountChangedAsync(_change, CancellationToken);
             }
 
             return new UpdateResult(true);
+        }
+
+        protected override void OnCommitted()
+        {
+            if (_change is { } change) _signIn.AccountCommittedAsync(change, CancellationToken.None).GetAwaiter().GetResult();
         }
     }
 

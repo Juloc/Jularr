@@ -25,8 +25,14 @@ namespace Jularr.Backend.Service.Core
         /// <summary>Ends a session of base (only asked when <see cref="IsBase"/>).</summary>
         protected virtual Task EndBaseSessionAsync(Guid basePersonId, Guid baseSessionId, CancellationToken ct) => Task.CompletedTask;
 
-        /// <summary>An administrator changed the role or the state of an account that has a base person. A refusal (base's last administrator) throws.</summary>
+        /// <summary>
+        /// An administrator changes the role or the state of an account that has a base person: what the change takes away reaches base now, before the
+        /// account is committed. A refusal (base's last administrator) throws and undoes the change.
+        /// </summary>
         public virtual Task AccountChangedAsync(AccountChange change, CancellationToken ct) => Task.CompletedTask;
+
+        /// <summary>The same change once the account is committed: only now does base give the person more (a higher role, an unblock).</summary>
+        public virtual Task AccountCommittedAsync(AccountChange change, CancellationToken ct) => Task.CompletedTask;
 
         // The base session behind a revoked row ends with it.
         internal async Task RowRevokedAsync(LogicContext context, SessionRevocationData row, CancellationToken ct)

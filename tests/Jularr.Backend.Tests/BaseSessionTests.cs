@@ -7,13 +7,14 @@ using Jularr.Backend.Data.Public.Device.V1;
 using Jularr.Backend.Data.User.Device.V1;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Data.Public.Authentication.V1;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Npgsql;
 using Host = Jularr.Backend.Tests.AuthenticationTests.Host;
 
 namespace Jularr.Backend.Tests
 {
-    // Step 1.3a: a browser signed in at the base host is signed in at the old host too. The sessions here are made with base's own SessionStore and UserStore in the schema "base" of the test database.
+    // Step 1.3a: with base as the sign-in, a browser signed in at base is signed in at the old host too. The sessions here are made with base's own SessionStore and UserStore in the schema "base" of the test database.
     [TestClass]
     public sealed class BaseSessionTests
     {
@@ -41,6 +42,16 @@ namespace Jularr.Backend.Tests
 
             public ValueTask DisposeAsync() => db.DisposeAsync();
         }
+
+        // What the program with the new pages registers: base is the sign-in, so its session opens this host too.
+        internal sealed class BaseSignsIn : HostSignIn
+        {
+            public bool On { get; set; } = true;
+            public override bool IsBase => On;
+        }
+
+        private static Task<Host> CreateBaseHostAsync(bool razor = false, BaseSignsIn? signIn = null) =>
+            Host.CreateAsync(razor: razor, services: services => services.AddSingleton<HostSignIn>(signIn ?? new BaseSignsIn()));
 
         private static void UseBaseCookie(Host host, string token, bool keepOld = false)
         {
@@ -77,7 +88,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task AValidBaseSessionOfAMappedPerson_AnswersAsThatAccount_OnTheApiAndOnAPage_WithTheMainProfile()
         {
-            await using var host = await Host.CreateAsync(razor: true);
+            await using var host = await CreateBaseHostAsync(razor: true);
             await using var people = await BasePeople.CreateAsync(host);
             var (person, token) = await people.SignInAsync("olivia");
             await MapAsync(host, 41, person.Id);
@@ -99,30 +110,25 @@ namespace Jularr.Backend.Tests
         }
 
         [TestMethod]
-        public async Task ABaseSession_WinsOverTheOldCookie_AndAStaleOrUnmappedOneLeavesTheOldCookieInCharge()
+        public async Task WhileBaseIsNotTheSignIn_ItsSessionOpensNothingHere()
         {
-            await using var host = await Host.CreateAsync();
+            await using var host = await Host.CreateAsync(razor: true);
             await using var people = await BasePeople.CreateAsync(host);
-            await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
-            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
-            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
+            var (person, token) = await people.SignInAsync("olivia");
+            await MapAsync(host, 41, person.Id);
+            UseBaseCookie(host, token);
 
-            // A base person without an account here: the old cookie decides.
-            var (stranger, token) = await people.SignInAsync("stranger");
-            UseBaseCookie(host, token, keepOld: true);
-            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
+            Assert.IsFalse((await StateAsync(host)).IsAuthenticated);
+            using var api = await host.SendAsync(HttpMethod.Get, "/api/v1/profiles");
+            Assert.AreEqual(HttpStatusCode.Unauthorized, api.StatusCode);
+            using var page = await host.SendAsync(HttpMethod.Get, "/Admin/Localization?UiLocaleId=1");
+            Assert.AreNotEqual(HttpStatusCode.OK, page.StatusCode);
             Assert.AreEqual(0L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL"));
 
-            // A base session that ended: the same.
-            await people.Sessions.DeleteAsync(SessionTokens.Hash(token));
+            // The host's own sign-in is untouched by the cookie beside it.
+            using var login = await host.SendAsync(HttpMethod.Post, "/api/v1/auth/login", new LoginDataV1("a@example.test", "test-password-123"));
+            Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
             Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
-
-            // Mapped and live, base answers (a row for it appears).
-            await MapAsync(host, 41, stranger.Id);
-            var (_, fresh) = (stranger, await people.Sessions.CreateAsync(stranger.Id, "192.0.2.7", "test"));
-            UseBaseCookie(host, fresh, keepOld: true);
-            Assert.IsTrue((await StateAsync(host)).IsAuthenticated);
-            Assert.AreEqual(1L, await host.ScalarAsync("SELECT count(*) FROM \"AccountSessions\" WHERE \"BaseSessionId\" IS NOT NULL"));
         }
 
         [TestMethod]
@@ -145,7 +151,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task ABaseRowWhoseBaseSessionEnded_IsRevokedWhenTheAccountMeetsTheHandlerAgain()
         {
-            await using var host = await Host.CreateAsync();
+            await using var host = await CreateBaseHostAsync();
             await using var people = await BasePeople.CreateAsync(host);
             var (person, first) = await people.SignInAsync("olivia");
             var second = await people.Sessions.CreateAsync(person.Id, "192.0.2.7", "test");
@@ -165,7 +171,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task AnUnmappedBasePerson_IsRefused_WithoutAnAccountOrARow()
         {
-            await using var host = await Host.CreateAsync(razor: true);
+            await using var host = await CreateBaseHostAsync(razor: true);
             await using var people = await BasePeople.CreateAsync(host);
             var (_, token) = await people.SignInAsync("nobody");
             UseBaseCookie(host, token);
@@ -180,7 +186,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task ABlockedBasePerson_IsRefused()
         {
-            await using var host = await Host.CreateAsync();
+            await using var host = await CreateBaseHostAsync();
             await using var people = await BasePeople.CreateAsync(host);
             var (person, token) = await people.SignInAsync("olivia");
             await MapAsync(host, 41, person.Id);
@@ -196,7 +202,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task ASessionEndedInBase_IsRefusedOnTheVeryNextRequest()
         {
-            await using var host = await Host.CreateAsync();
+            await using var host = await CreateBaseHostAsync();
             await using var people = await BasePeople.CreateAsync(host);
             var (person, token) = await people.SignInAsync("olivia");
             await MapAsync(host, 41, person.Id);
@@ -212,7 +218,8 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task ADeviceToken_StillWorks_AndIsNeverAnsweredFromABaseCookie()
         {
-            await using var host = await Host.CreateAsync();
+            var signIn = new BaseSignsIn { On = false };       // the device is paired with the host's own sign-in, as before the switch
+            await using var host = await CreateBaseHostAsync(signIn: signIn);
             await using var people = await BasePeople.CreateAsync(host);
             await host.Fixture.RunSqlAsync("UPDATE \"InstanceModules\" SET \"IsEnabled\" = TRUE WHERE \"Key\" = 'Devices'");
             await host.SendAsync(HttpMethod.Get, "/api/v1/auth");
@@ -228,6 +235,7 @@ namespace Jularr.Backend.Tests
             var deviceToken = paired.Headers.GetValues(ServiceApi.DeviceTokenHeader).Single();
 
             // The device answers with its own session, with no cookie and with a base cookie of a person who has no account here.
+            signIn.On = true;
             host.Cookies.Clear();
             using var plain = await host.SendAsAppAsync(HttpMethod.Get, "/api/v1/auth", deviceToken);
             Assert.IsTrue((await plain.Content.ReadFromJsonAsync<AuthenticationResultV1>())!.IsAuthenticated);
@@ -253,7 +261,7 @@ namespace Jularr.Backend.Tests
         [TestMethod]
         public async Task TheRowOfABaseSession_IsNotUsableAfterItIsRevoked()
         {
-            await using var host = await Host.CreateAsync();
+            await using var host = await CreateBaseHostAsync();
             await using var people = await BasePeople.CreateAsync(host);
             var (person, token) = await people.SignInAsync("olivia");
             await MapAsync(host, 41, person.Id);
