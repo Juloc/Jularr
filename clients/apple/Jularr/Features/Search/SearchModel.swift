@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 /// What is typed, what was found and what was searched before. Only the newest question may answer.
 @MainActor @Observable
@@ -22,6 +23,8 @@ final class SearchModel {
     private(set) var turn = 0
     @ObservationIgnored private var moreTask: Task<Void, Never>?
     @ObservationIgnored private var isLoadingMore = false
+    /// What was typed never stands in it.
+    private static let log = Logger(subsystem: "de.juloc.jularr", category: "search")
     private let source: any TitleSource
     private let debounce: Duration
     @ObservationIgnored private var generation = 0
@@ -126,14 +129,22 @@ final class SearchModel {
             (phase, suggestions, results) = (.start, [], SearchResults())
             return
         }
+        Self.log.notice("asks \(asked): \(text.count) characters")
         // Old suggestions stay while the next ones are on their way.
         if phase != .suggesting || !suggesting { phase = .searching }
         task = Task {
             do {
                 if wait > .zero { try await Task.sleep(for: wait) }
                 if suggesting {
-                    let found = (try? await source.suggestions(text, kind: kind)) ?? []
+                    var found: [Title] = []
+                    do {
+                        found = try await source.suggestions(text, kind: kind)
+                    } catch {
+                        // The search itself comes next and shows what is wrong.
+                        Self.log.error("suggestions \(asked): \(String(describing: error), privacy: .public)")
+                    }
                     guard asked == generation else { return }
+                    Self.log.notice("suggestions \(asked): \(found.count) titles")
                     if !found.isEmpty {
                         (suggestions, phase) = (found, .suggesting)
                         return
@@ -142,10 +153,12 @@ final class SearchModel {
                 }
                 let found = try await source.search(text, kind: kind)
                 guard asked == generation else { return }
+                Self.log.notice("search \(asked): \(found.all.count) titles")
                 (results, phase) = (found, found.isEmpty ? .nothing : .results)
             } catch is CancellationError {
             } catch {
                 guard asked == generation else { return }
+                Self.log.error("search \(asked): \(String(describing: error), privacy: .public)")
                 let error = error as? APIError ?? .invalidResponse
                 if error == .unauthorized { onUnauthorized() }
                 phase = .failed(error)
