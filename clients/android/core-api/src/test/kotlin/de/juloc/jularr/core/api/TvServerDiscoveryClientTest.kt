@@ -38,7 +38,7 @@ class TvServerDiscoveryClientTest {
 
     @Test
     fun everyOtherHostOfAPrivateNetworkIsAsked() {
-        // Built from numbers: the check for private data in the repository refuses written addresses.
+        // Built from numbers, so that no home network address is written into the repository.
         val own = address(10, 0, 0, 5)
 
         val hosts = probeHosts(listOf(own to 24))
