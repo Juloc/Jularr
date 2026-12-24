@@ -31,6 +31,10 @@ namespace Jularr.Backend.Service.Core
         /// <summary>The password this host holds for every mapped base person that has one.</summary>
         public Task<IReadOnlyList<MappedPasswordData>> ReadMappedPasswordsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadMappedPasswordsAsync(token), ct);
 
+        /// <summary>Whether the person set or changed a password on base after that moment.</summary>
+        public Task<bool> HasPasswordSetOnBaseSinceAsync(Guid baseUserId, DateTime since, CancellationToken ct) =>
+            RunAsync((ctx, token) => ctx.HasPasswordSetOnBaseSinceAsync(new PersonSinceParameters(baseUserId, since), token), ct);
+
         /// <summary>The base sessions that are still live although their row here is revoked.</summary>
         public Task<IReadOnlyList<BaseSessionRefData>> ReadRevokedLiveBaseSessionsAsync(CancellationToken ct) => RunAsync((ctx, token) => ctx.ReadRevokedLiveBaseSessionsAsync(token), ct);
 

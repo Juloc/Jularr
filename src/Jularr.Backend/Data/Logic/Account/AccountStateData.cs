@@ -41,6 +41,22 @@ namespace Jularr.Backend.Data.Logic.Account
         public bool IsEnabled { get; }
     }
 
+    // A base person and a moment, to ask what base's history holds for them since then.
+    public sealed class PersonSinceParameters : BaseData
+    {
+        public PersonSinceParameters(Guid baseUserId, DateTime changedAt)
+        {
+            BaseUserId = baseUserId;
+            ChangedAt = changedAt;
+        }
+
+        [DataField(typeof(AccountBaseUserFields), nameof(AccountBaseUserFields.BaseUserId))]
+        public Guid BaseUserId { get; }
+
+        [DataField(typeof(AccountPasswordFields), nameof(AccountPasswordFields.ChangedAt))]
+        public DateTime ChangedAt { get; }
+    }
+
     // The password this host still holds for a base person, and when it was last changed here.
     public sealed class MappedPasswordData : BaseData
     {

@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
+using Base.Accounts;
 using Jularr.Backend.Data.Enums.Account;
 
 namespace Jularr.Web.Tests;
@@ -278,5 +280,49 @@ public sealed class OneProgramReturnTests
         Assert.Null(again.Failure);
         Assert.Equal("active,member", await PersonAsync(install, install.Member));
         Assert.Contains("another Owner is one", logs.All, StringComparison.Ordinal);
+    }
+
+    private static Task OldPasswordAsync(Install install, long account, string password, string changedAt) =>
+        install.Db.ExecAsync($"update \"AccountPasswords\" set \"PasswordHash\" = '{OldAccounts.Hash(password)}', \"ChangedAt\" = {changedAt} where \"AccountId\" = {account}");
+
+    [Fact]
+    public async Task AnOlderPasswordThanTheOneSeenBeforeReplacesNothing()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all")) { }
+        await OldPasswordAsync(install, install.Member, NewPassword, "now()");
+        await using (var program = await install.StartAsync("all")) { }
+        // as a restored database brings it back
+        await OldPasswordAsync(install, install.Member, Install.MemberPassword, "now() - interval '1 day'");
+
+        await using var again = await install.StartAsync("all");
+
+        Assert.True(await SignsInAsync(again, "ulrich", NewPassword));
+        Assert.False(await SignsInAsync(again, "ulrich", Install.MemberPassword));
+    }
+
+    [Fact]
+    public async Task APasswordSetOnBaseMeanwhileStaysAndOnlyTheSessionsEnd()
+    {
+        await using var install = await Install.ExistingAsync();
+        const string OnBase = "made-up-password-set-on-base-4";
+        Browser member;
+        await using (var program = await install.StartAsync("all"))
+        {
+            member = await program.SignedInAsync("ulrich", Install.MemberPassword);
+            var users = program.App.Services.GetRequiredService<UserStore>();
+            var person = (await users.FindByNameAsync("ulrich"))!;
+            await users.SetPasswordAsync(person.Id, await program.App.Services.GetRequiredService<PasswordHasher>().HashAsync(OnBase), endSessions: false);
+            await program.App.Services.GetRequiredService<AuditStore>().AddAsync(person.Name, "password.changed");
+        }
+
+        await OldPasswordAsync(install, install.Member, NewPassword, "now()");
+        var logs = new Logged();
+        await using var again = await install.StartAsync("all", logs: logs);
+
+        Assert.False(await member.Copy(again.App).BaseIsSignedInAsync());
+        Assert.True(await SignsInAsync(again, "ulrich", OnBase));
+        Assert.False(await SignsInAsync(again, "ulrich", NewPassword));
+        Assert.Contains("it stays, their sessions ended", logs.All, StringComparison.Ordinal);
     }
 }

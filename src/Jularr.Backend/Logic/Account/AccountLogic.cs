@@ -176,6 +176,27 @@ namespace Jularr.Backend.Logic.Account
             return await ctx.ReadSql.ReadListAsync<MappedPasswordData>(sql, ct);
         }
 
+        // Whether the person set or changed a password on base after that moment (base's history).
+        public static async Task<bool> HasPasswordSetOnBaseSinceAsync(this LogicContext ctx, PersonSinceParameters parameters, CancellationToken ct)
+        {
+            var sql = new SqlStatement();
+            sql.Statement =
+                """
+                SELECT
+                    EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            base.account_audit AS done
+                        WHERE
+                            done.user_id = @BaseUserId
+                            AND done.event IN ('password.changed', 'password.added', 'invite.used')
+                            AND done.at > @ChangedAt);
+                """;
+            sql.Parameters.Add(parameters);
+            return await ctx.ReadSql.ExecuteScalarAsync(sql, ct) is true;
+        }
+
         // The accounts whose person has replaced the password on base since it was last set here. Base's tables exist only where it ever ran.
         public static async Task<IReadOnlyList<long>> ReadAccountsWithPasswordReplacedOnBaseAsync(this LogicContext ctx, CancellationToken ct)
         {

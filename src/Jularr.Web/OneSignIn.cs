@@ -14,7 +14,7 @@ namespace Jularr.Web;
 /// </summary>
 public sealed class OneSignIn(UserStore users, SessionStore sessions, RememberedDeviceStore devices, AuditStore audit, PeopleImport people, SettingsStore settings, ILogger<OneSignIn> log) : HostSignIn
 {
-    /// <summary>The person's setting that says which change of the old host's password base has taken over.</summary>
+    /// <summary>The person's setting that says which change of the old host's password base has seen, and when.</summary>
     private const string OldPasswordKey = "jularr.old_password";
 
     public override bool IsBase => true;
@@ -100,26 +100,33 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
         return false;
     }
 
-    // A password changed here since base last took it over replaces the person's password on base, as the import brought it over.
+    // A password changed here since base last saw it replaces the person's password on base, as the import brought it over. Not an older one (a restored
+    // database), and never over a password the person set on base meanwhile: then only the sessions end.
     private async Task TakeOverPasswordsAsync(PersonChangeAccounts accounts, CancellationToken ct)
     {
         foreach (var old in await accounts.ReadMappedPasswordsAsync(ct))
         {
             if (await users.FindByIdAsync(old.BaseUserId, ct) is not { Outside: false } person) continue;
-            var changed = JsonSerializer.Serialize(old.ChangedAt.ToString("O"));
-            if ((await settings.GetAllAsync(person.Id, ct)).TryGetValue(OldPasswordKey, out var taken) && taken == changed) continue;
+            var seen = (await settings.GetAllAsync(person.Id, ct)).TryGetValue(OldPasswordKey, out var stored) ? JsonSerializer.Deserialize<SeenPassword>(stored) : null;
+            if (seen is not null && old.ChangedAt <= seen.Changed) continue;
             if (person.PasswordHash != LegacyHashes.Store(old.PasswordHash))
             {
-                if (!await people.ReplacePasswordAsync(person.Id, old.PasswordHash, ct))
+                if (await accounts.HasPasswordSetOnBaseSinceAsync(person.Id, seen?.At ?? old.ChangedAt, ct))
                 {
-                    log.LogWarning("The password of the person {Person} could not be taken over: its form is unknown to base.", person.Id);
-                    continue;
+                    await EndAllAsync(person.Id, ct);
+                    log.LogWarning("The person {Person} has a password set on base since: it stays, their sessions ended.", person.Id);
+                }
+                else if (!await people.ReplacePasswordAsync(person.Id, old.PasswordHash, ct))
+                {
+                    log.LogWarning("The person {Person} keeps the password they have on base: it is not one an import may replace.", person.Id);
                 }
             }
 
-            await settings.SetAsync(person.Id, OldPasswordKey, changed, ct);
+            await settings.SetAsync(person.Id, OldPasswordKey, JsonSerializer.Serialize(new SeenPassword(old.ChangedAt, DateTime.UtcNow)), ct);
         }
     }
+
+    private sealed record SeenPassword(DateTime Changed, DateTime At);
 
     private static int Rank(string? role) => role == Roles.Admin ? 2 : role == JularrWebHost.MediaManagerRole ? 1 : 0;
 
