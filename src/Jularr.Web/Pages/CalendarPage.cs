@@ -222,13 +222,25 @@ public abstract class CalendarBase(BaseSessionBridge bridge, ReadAuthenticationV
         static string Key(CalendarView view) => "calendar.view." + view.ToString().ToLowerInvariant();
         CalendarView[] views = [CalendarView.Day, CalendarView.Week, CalendarView.Month];
         string Step(int by) => _board.At(CalendarStep.Move(query.View, _board.Chosen, by)).Href;
+        NavLink[] segments = [.. views.Select(v => new NavLink((query with { View = v }).Href, Key(v), v == query.View))];
         page.Add(new CalendarBar((query with { Day = null }).Href, Step(-1), Step(1), _board.Title(false), _board.Title(true), null, Key(query.View))
         {
             Keys = true,
-            Segments = [.. views.Select(v => new NavLink((query with { View = v }).Href, Key(v), v == query.View))],
+            Segments = segments,
             Trailing = new CalendarToggle((query with { All = !query.All }).Href, "calendar.list.mine", Ic.HeartLine, !query.All),
         });
+        page.Add(new Compose((ref Html h) => h.Use("calendar-fit.css")));
+        // a week and a month of a phone open at today, far below the bar: the views stand once more and stay in sight (calendar-fit.css)
+        if (query.View != CalendarView.Day) page.Add(new Compose((ref Html h) => Switch(ref h, segments)));
         page.Add(_board.View());
+    }
+
+    // Stopgap for base ReleaseCalendar/CalendarBar: base's bar cannot keep its views in sight; the classes are the bar's, so the switch looks like its own
+    private static void Switch(ref Html h, NavLink[] segments)
+    {
+        h.Open(Tag.Div); h.Class("calbar"u8); h.Class("keys"u8); h.Class("cal-switch"u8);
+        h.Open(Tag.Span); h.Class("calbar-segs"u8); new Capsule("calbar.view", segments).Write(ref h); h.Close(Tag.Span);
+        h.Close(Tag.Div);
     }
 }
 
