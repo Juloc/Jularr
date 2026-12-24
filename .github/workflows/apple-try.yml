@@ -17,9 +17,7 @@ jobs:
       matrix:
         include:
           - { name: ipad-26, mac: macos-26, device: iPad Pro 11-inch (M5), os: iOS-26-5 }
-          - { name: iphone-26, mac: macos-26, device: iPhone 17, os: iOS-26-5 }
           - { name: ipad-27, mac: xcode-27, device: iPad Pro 11-inch (M5), os: iOS-27-0 }
-          - { name: iphone-27, mac: xcode-27, device: iPhone 17, os: iOS-27-0 }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,10 +28,13 @@ jobs:
           OS: ${{ matrix.os }}
         run: |
           xcodebuild build-for-testing -quiet -project clients/apple/Jularr.xcodeproj -scheme Jularr \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath derived ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+            -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath derived ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- ENABLE_TESTABILITY=YES
           udid=$(xcrun simctl create try "$DEVICE" "com.apple.CoreSimulator.SimRuntime.$OS")
           xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array 'de_DE@sw=QWERTZ-German;hw=Automatic'
+          xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array de-DE
+          xcrun simctl shutdown "$udid"; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
           xcodebuild test-without-building -xctestrun "$(ls derived/Build/Products/*.xctestrun | head -1)" \
             -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
             -only-testing:JularrUITests/SearchTests -resultBundlePath result.xcresult

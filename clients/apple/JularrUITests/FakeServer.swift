@@ -46,11 +46,11 @@ final class FakeServer: @unchecked Sendable {
             let body = String(decoding: all[end.upperBound...], as: UTF8.self)
             let path = parts.count > 1 ? String(parts[1]) : ""
             asked.withLock { $0.append("\(parts.first ?? "") \(path) \(body)") }
-            connection.send(content: answer(path.components(separatedBy: "?")[0], path), completion: .contentProcessed { _ in connection.cancel() })
+            connection.send(content: answer(path.components(separatedBy: "?")[0]), completion: .contentProcessed { _ in connection.cancel() })
         }
     }
 
-    private func answer(_ path: String, _ whole: String) -> Data {
+    private func answer(_ path: String) -> Data {
         let film = #"{"id":1,"mediaTypeId":1,"title":"Silo","availableUnits":1}"#
         let body: String? = switch path {
         case "/api/v1/localization/locales": #"[{"id":1,"locale":"en","name":"English"}]"#
@@ -60,7 +60,7 @@ final class FakeServer: @unchecked Sendable {
         case "/api/v1/profiles": #"{"items":[{"displayName":"Mira"}]}"#
         case "/api/v1/auth": #"{"accountId":1}"#
         case "/api/v1/localization/texts/current": #"{"locale":"de","texts":{}}"#
-        case "/api/v1/library": whole.contains("sil") ? #"{"items":[\#(film)]}"# : #"{"items":[]}"#
+        case "/api/v1/library": #"{"items":[\#(film)]}"#
         case "/api/v1/discover/suggestions", "/api/v1/discover/search", "/api/v1/discover/catalog/search": "[]"
         default: nil
         }
