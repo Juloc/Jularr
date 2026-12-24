@@ -845,14 +845,20 @@ namespace Jularr.Backend.Service.User.Playback.V1
         }
     }
 
+    // A player that stands paused reports the same place again by itself: that is no use of Jularr and holds no job up.
+    [CountsItsOwnUse]
     [ServiceEndpoint("PUT", "/api/v1/playback/sessions/{playbackSessionId:guid}")]
     public sealed class UpdatePlaybackV1 : UserService<PlaybackSessionParametersV1, UpdatePlaybackDataV1>
     {
         private readonly PlaybackTranscodes _transcodes;
 
-        internal UpdatePlaybackV1(PlaybackTranscodes transcodes)
+        private readonly UserActivity _activity;
+        private bool _isUse;
+
+        internal UpdatePlaybackV1(PlaybackTranscodes transcodes, UserActivity activity)
         {
             _transcodes = transcodes;
+            _activity = activity;
         }
 
         protected override ServiceOperationType GetOperationType() => ServiceOperationType.Update;
@@ -863,13 +869,16 @@ namespace Jularr.Backend.Service.User.Playback.V1
         protected override async Task<IServiceOutput> OnUpdate()
         {
             var data = new PlaybackUpdateData(Parameters.PlaybackSessionId, Auth.ProfileId!.Value, Data.PositionMs, Data.DurationMs, Data.IsEnded, Data.IsCompleted, Data.IsStarted);
-            await Context.UpdatePlaybackAsync(data, CancellationToken);
+            var isMoved = await Context.UpdatePlaybackAsync(data, CancellationToken);
+            _isUse = isMoved || Data.IsStarted || Data.IsEnded;
 
             return new UpdateResult(true);
         }
 
         protected override void OnCommitted()
         {
+            if (_isUse) _activity.Touch();
+
             // The conversion must survive any rollback of the session update.
             if (Data.IsEnded) _transcodes.Stop(Parameters.PlaybackSessionId);
         }

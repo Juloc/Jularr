@@ -733,6 +733,11 @@ namespace Jularr.Backend.Service.Core
                     route.WithMetadata(sentByItself);
                 }
 
+                if (type.GetCustomAttribute<CountsItsOwnUseAttribute>() is { } countsItself)
+                {
+                    route.WithMetadata(countsItself);
+                }
+
                 if (definition.ServiceArea == ServiceArea.Public)
                 {
                     route.RequireRateLimiting(endpoint.RateLimit ?? "public").WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
