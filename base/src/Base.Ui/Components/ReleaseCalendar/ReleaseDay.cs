@@ -6,6 +6,9 @@ namespace Base.Ui;
 /// </summary>
 public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
 {
+    /// <summary>Up to so many releases a wide page shows the large card, so a quiet day does not leave the page empty.</summary>
+    public const int Few = 10;
+
     /// <summary>The time now in the person's zone, for today's line; null: no line.</summary>
     public TimeOnly? Now { get; init; }
 
@@ -24,7 +27,7 @@ public sealed class ReleaseDay(ReleaseDate date, DateOnly today) : IComponent
     // its name shows on a phone only, a wide page has it in its bar
     private static void Body(ref Html h, ReleaseDate date, DateOnly today, TimeOnly? now)
     {
-        h.Open(Tag.Div); h.Class("rc-tag"u8); h.Class("rc-big"u8);
+        h.Open(Tag.Div); h.Class("rc-tag"u8); h.Class("rc-big"u8); if (date.Releases.Count <= Few) h.Class("rc-few"u8);
         h.Open(Tag.H2); ReleaseParts.DayName(ref h, date.Day, today); h.Close(Tag.H2);
         var all = date.Ordered();
         var first = all.FindIndex(r => r.Time is not null);

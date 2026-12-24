@@ -155,11 +155,29 @@
 .rc-oben { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); padding: 16px; border-radius: 20px; background: var(--set-in-fill); box-shadow: var(--set-in); }
 .rc-oben > p { grid-column: 1 / -1; margin: 0; font-weight: 650; color: var(--text-2); }
 .rc-lauf { display: flex; flex-wrap: wrap; gap: 24px 16px; align-items: stretch; }
-.rc-slot { display: grid; gap: 12px; align-content: start; flex: 1 1 270px; min-width: 0; max-width: 560px; }
+.rc-slot { display: grid; gap: 12px; align-content: start; flex: 1 1 270px; min-width: 0; }
 .rc-slot > time { padding-bottom: 12px; border-bottom: 4px solid var(--accent-soft); font-size: 24px; line-height: 1.2; font-weight: 720; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .rc-rei { display: grid; gap: 12px; align-content: start; }
 .rc-now { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min-content; color: var(--accent-ink); font-weight: 700; line-height: 1.2; text-align: center; overflow-wrap: normal; }
 .rc-now::after { content: ""; flex: 1; width: 3px; border-radius: 2px; background: var(--accent); }
+
+/* a quiet day: the large card, in one of two sizes, never anything between them */
+@container rc (min-width: 600px) {
+  .rc-few { --rc-kw: 120px; --rc-kh: 194px; }
+  .rc-few .rc-title { font-size: 18px; }
+  .rc-few .rc-oben { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+}
+@container rc (min-width: 1900px) {
+  .rc-few { --rc-kw: 200px; --rc-kh: 314px; gap: 32px; }
+  .rc-few .rc-card { gap: 22px; border-radius: 22px; }
+  .rc-few .rc-title { font-size: 23px; }
+  .rc-few .rc-under { gap: 10px; margin-top: 14px; font-size: 17px; }
+  .rc-few .rc-sign { width: 32px; height: 32px; }
+  .rc-few .rc-sign .icon { width: 18px; height: 18px; }
+  .rc-few .rc-oben { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+  .rc-few .rc-oben > p { font-size: 16px; }
+  .rc-few .rc-slot > time { font-size: 32px; }
+}
 
 /* the days under each other (a phone): the strip or the month's keys stay in view above them */
 b-releasedays { display: block; }
