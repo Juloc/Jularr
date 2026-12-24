@@ -194,8 +194,6 @@
 @keyframes listen-bar { from { transform: scaleY(.3); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .listen-bars > i { animation: none; } .listen-bars > i:first-child { transform: scaleY(.6); } .listen-bars > i:last-child { transform: scaleY(.8); } }
 
-/* the artist page: the covers of music are square (stopgap, base has no square card yet); a missing album without a cover keeps a calm tile */
+/* the artist page: the covers of music are square (stopgap, base has no square card yet); what the library lacks is a little dimmed, its plus is not */
 .square-covers .media-card .media-pic { aspect-ratio: 1; }
-.square-covers .take-pic > .media-pic:not(:has(img)) { background: linear-gradient(160deg, var(--tile-fill), var(--ico-bg)); }
-@container (min-width: 640px) { .square-covers .take-grid { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); } }
-@media (min-width: 600px) { .square-covers .take { grid-template-columns: 7rem minmax(0, 1fr); } }
+.square-covers.dim .media-pic > img { opacity: .55; }

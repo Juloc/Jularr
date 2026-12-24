@@ -40,10 +40,10 @@ internal static class TitlePeople
 }
 
 /// <summary>A person: their picture, their name and every title of theirs the profile may see, as the library's cards. Reached from the people of a title.</summary>
-// a music artist takes the artist's read, the newest albums' genres and, on the tabbed overview, their songs
+// a music artist takes the artist's read, the newest albums' genres and, on the overview, the most played songs
 [Page(Start + "{id}", Base.Service.Permissions.Session), Budget(Calls = 14, Trips = 60, Kb = 320)]
 public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, ReadPersonWorksV1 readWorks, ReadAuthenticationV1 authentication, ReadProfileV1 readProfile, TextCatalog catalog,
-    ReadMusicArtistV1 readArtist, ReadWorkV1 readWork, ReadAlbumSongsV1 readSongs) : Page
+    ReadMusicArtistV1 readArtist, ReadWorkV1 readWork, ReadArtistTopSongsDraftV1 readTop) : Page
 {
     public const string Start = "/person/";
 
@@ -91,13 +91,7 @@ public sealed class PersonPage(BaseSessionBridge bridge, ReadPersonV1 read, Read
         var genres = new List<string>(6);
         foreach (var album in newest.Take(3))
             genres.AddRange(((await readWork.ExecuteAsync<WorkDetailsV1>(new WorkParametersV1(album.WorkId), c.Ct)).Genres ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var songs = new List<SongV1>(10);
-        if (draft["kuenstler"] == 'b' && tab == TitleArtist.Over)
-            foreach (var album in newest.Take(4))
-            {
-                if (songs.Count >= 10) break;
-                songs.AddRange((await readSongs.ExecuteAsync<BaseDataList<SongV1>>(new MusicAlbumParametersV1(album.WorkId), c.Ct)).Where(x => x.MediaAssetId is not null).Take(10 - songs.Count));
-            }
+        IReadOnlyList<SongV1> songs = tab == TitleArtist.Over ? await readTop.ExecuteAsync<BaseDataList<SongV1>>(new MusicArtistParametersV1(id), c.Ct) : [];
         var cover = newest.Select(x => MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth)).FirstOrDefault(x => x is not null);
         return new ArtistView(music, _texts, draft, _back, cover, [.. GenreWords.Shown(_texts, genres.Distinct(StringComparer.OrdinalIgnoreCase)).Take(3)], songs,
             [.. _works.Where(x => x.MediaTypeId != MediaType.Music)], _profile, _size)

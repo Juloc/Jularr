@@ -45,13 +45,15 @@ internal static class TitleArtist
 
     public static void Define(PageBody page, ArtistView a)
     {
-        page.HeadInPage(MediaCards.Plain(a.Texts, "title.role.artist")).Back(a.Back);
-        page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, LibraryKind.Of(MediaType.Music, null)));
+        // a phone's bar names the place ("Musik"), as on a title's page
+        var kind = LibraryKind.Of(MediaType.Music, null);
+        page.HeadInPage(MediaCards.Plain(a.Texts, kind?.TextKey ?? "mylibrary.all")).Back(a.Back);
+        page.Place(LibraryKind.PlaceOf(DiscoverQuery.Route, kind));
         page.Add(a.Draft.Panel(open: false));
         page.Add(FavoriteHearts.Script);
         page.Add(Head(a));
         page.Add(a.Draft["kuenstler"] == 'b' ? Tabbed(a) : new TabPanel(null, new PanelCols(
-            [.. new IComponent?[] { AlbumsPart(a), SinglesPart(a), MissingPart(a), OthersPart(a) }.OfType<IComponent>()], [Facts(a)])));
+            [.. new IComponent?[] { MostPlayedPart(a), AlbumsPart(a), SinglesPart(a), MissingPart(a), OthersPart(a) }.OfType<IComponent>()], [Facts(a)])));
     }
 
     private static TabPanel Tabbed(ArtistView a)
@@ -62,7 +64,7 @@ internal static class TitleArtist
         {
             Albums => [AlbumsPart(a), SinglesPart(a)],
             Missing => [MissingPart(a)],
-            _ => [new PanelCols([.. new IComponent?[] { SongsPart(a), NewestPart(a), OthersPart(a) }.OfType<IComponent>()], [Facts(a)])],
+            _ => [new PanelCols([.. new IComponent?[] { MostPlayedPart(a), AlbumsPart(a), OthersPart(a) }.OfType<IComponent>()], [Facts(a)])],
         };
         return new TabPanel(bar, shown) { Name = "artist" };
     }
@@ -103,13 +105,13 @@ internal static class TitleArtist
 
     private static bool IsShort(MusicArtistAlbumV1 x) => x.AlbumKindId is AlbumKind.Ep or AlbumKind.Single;
 
-    private static IComponent Covers(ArtistView a, IEnumerable<MusicArtistAlbumV1> albums, bool oneRow = false)
+    private static IComponent Covers(ArtistView a, IEnumerable<MusicArtistAlbumV1> albums)
     {
         var from = a.Href();
         var row = new MediaRow([.. albums.Select(x => new MediaCard(x.Title, TitlePage.AddressOf(x.WorkId) + "?from=" + Uri.EscapeDataString(from))
         {
             Image = MediaCards.Image(x.PosterUrl, MediaCards.PosterWidth), Sources = MediaCards.Sources(x.PosterUrl, MediaCards.PosterWidth), KindIcon = Ic.Music, Year = x.Year?.ToString(CultureInfo.InvariantCulture),
-        })]) { Wrap = !oneRow, Size = a.Size, EagerFirst = 8 };
+        })]) { Wrap = true, Size = a.Size, EagerFirst = 8 };
         return new SquareCovers(row);
     }
 
@@ -125,30 +127,32 @@ internal static class TitleArtist
         return new PanelPart("artist.singles", singles.Length == 0 ? new EmptyState(Ic.Music, "artist.no_singles") { Compact = true } : Covers(a, singles));
     }
 
-    private static PanelPart NewestPart(ArtistView a) => new("artist.newest_albums", a.Music.Albums.Count == 0 ? new EmptyState(Ic.Music, "artist.no_albums") { Compact = true }
-        : Covers(a, a.Music.Albums.OrderByDescending(x => x.Year).Take(10), oneRow: true)) { MoreHref = a.Href(Albums) };
-
+    // the same cards in the same grid as the albums, a little dimmed, with the small plus of a title that can be wished for
     private static PanelPart MissingPart(ArtistView a)
     {
         var missing = a.Music.Missing.OrderByDescending(x => x.FirstReleaseDate, StringComparer.Ordinal).ToArray();
         if (missing.Length == 0) return new PanelPart("artist.missing", new EmptyState(Ic.Check, "artist.none_missing") { Compact = true });
-        var cards = missing.Select(x =>
+        var here = a.Href();
+        var cards = missing.Select((x, at) =>
         {
             var year = x.FirstReleaseDate is { Length: >= 4 } date ? date[..4] : null;
             var word = MediaCards.Plain(a.Texts, x.AlbumKindId switch { AlbumKind.Ep => "artist.release.ep", AlbumKind.Single => "artist.release.single", _ => "artist.release.album" });
-            return new TakeCard(x.Title)
+            var id = "missing-" + (at + 1).ToString(CultureInfo.InvariantCulture);
+            // one that has no title yet has no page of its own: its name stays on this one
+            return new MediaCard(x.Title, x.WorkId is { } work ? TitlePage.AddressOf(work) + "?from=" + Uri.EscapeDataString(here) : here + "#" + id)
             {
-                Square = true, KindIcon = Ic.Music, Image = x.CoverUrl + "?w=250", Sub = new Text(year is null ? word : year + " · " + word),
-                Key = new PostButton(PersonWishPage.Door(a.Id), "artist.wish") { Kind = ButtonKind.Neutral, Mini = false, IconName = Ic.Plus, Fields = [("release", x.ReleaseGroupId), ("back", a.Href())] },
+                Id = id, Image = x.CoverUrl + "?w=250", Sources = [new(250, x.CoverUrl + "?w=250"), new(500, x.CoverUrl + "?w=500")], KindIcon = Ic.Music, Year = year is null ? word : year + " · " + word,
+                Availability = MediaAvailability.Requestable, CoverPost = new MediaPost(PersonWishPage.Door(a.Id), ("release", x.ReleaseGroupId), ("back", here)), CoverKey = "media.cover.request",
             };
         });
-        return new PanelPart("artist.missing", new SquareCovers(new TakeGrid([.. cards]))) { Note = missing.Length.ToString(CultureInfo.InvariantCulture) };
+        return new PanelPart("artist.missing", new SquareCovers(new MediaRow([.. cards]) { Wrap = true, Size = a.Size }, dim: true)) { Note = missing.Length.ToString(CultureInfo.InvariantCulture) };
     }
 
-    private static PanelPart SongsPart(ArtistView a)
+    // the five songs of the artist this profile has played most; none played: no section
+    private static PanelPart? MostPlayedPart(ArtistView a)
     {
+        if (a.Songs.Count == 0) return null;
         var here = a.Href();
-        var albums = a.Music.Albums.ToDictionary(x => x.WorkId, x => x.Title);
         var tracks = a.Songs.Select((x, at) =>
         {
             var id = x.WorkUnitId.ToString(CultureInfo.InvariantCulture);
@@ -156,23 +160,23 @@ internal static class TitleArtist
             return new Track((at + 1).ToString(CultureInfo.InvariantCulture), string.IsNullOrWhiteSpace(x.Title) ? MediaCards.UnitText(a.Texts, WorkUnitType.Track, x.Number, null)! : x.Title,
                 "/Player/" + x.MediaAssetId!.Value.ToString(CultureInfo.InvariantCulture), x.DurationMs is > 0 and { } length ? TitleUnits.Clock(length) : null)
             {
-                Id = "u" + id, Artists = albums.GetValueOrDefault(x.AlbumWorkId), Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", here)),
+                Id = "u" + id, Artists = x.AlbumTitle, Heart = new MediaHeart(SongHeartPage.Door(x.WorkUnitId), x.IsLiked, ("back", here)),
                 MenuItems = [MenuItem.Post("title.play_next", door, Ic.SkipNext, false, ("back", here), ("next", id)), MenuItem.Post("title.play_later", door, Ic.List, false, ("back", here), ("later", id))],
             };
         }).ToArray();
-        return new PanelPart("artist.newest_songs", tracks.Length == 0 ? new EmptyState(Ic.Music, "title.no_units") { Compact = true } : new TrackList(tracks));
+        return new PanelPart("artist.most_played", new TrackList(tracks));
     }
 
     private static PanelPart? OthersPart(ArtistView a) => a.Others.Count == 0 ? null
         : new PanelPart("artist.others", new MediaRow([.. a.Others.Select(x => TitleShelf.Card(x, a.Texts, a.Profile, a.Href()))]) { Wrap = true, Size = a.Size });
 
     // the covers of music are square; base's cards are upright (stopgap until base has a square shape, rule in listen-player.css)
-    private sealed class SquareCovers(IComponent child) : IComponent
+    private sealed class SquareCovers(IComponent child, bool dim = false) : IComponent
     {
         public void Write(ref Html h)
         {
             h.Use("listen-player.css");
-            h.Open(Tag.Div); h.Class("square-covers"u8);
+            h.Open(Tag.Div); h.Class("square-covers"u8); if (dim) h.Class("dim"u8);
             child.Write(ref h);
             h.Close(Tag.Div);
         }
