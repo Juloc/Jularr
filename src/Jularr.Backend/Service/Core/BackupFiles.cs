@@ -257,7 +257,7 @@ namespace Jularr.Backend.Service.Core
                 File.Move(file, file + ".replaced-" + Guid.NewGuid().ToString("N"));
             }
 
-            CreatePrivate(System.IO.Path.GetDirectoryName(file)!);
+            CreatePrivate(Path.GetDirectoryName(file)!);
             WriteBaseKey(file, key);
         }
 
