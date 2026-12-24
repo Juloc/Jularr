@@ -59,6 +59,9 @@ jobs:
         id: old
         continue-on-error: true
         run: &test |
+          # The other build's account must not be there.
+          xcrun simctl uninstall "$UDID" de.juloc.jularr.ios || true
+          xcrun simctl keychain "$UDID" reset
           mkdir -p "run-$NAME" && tar -C "run-$NAME" -xzf "products-$NAME/products.tgz"
           xcodebuild test-without-building -xctestrun "$(ls run-$NAME/*.xctestrun | head -1)" \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
@@ -82,6 +85,7 @@ jobs:
               for test in json.load(open(f"out-{name}/manifest.json")):
                   for a in test.get("attachments", []):
                       n = re.sub(r"_\d+_[0-9A-Fa-f-]{36}(?=\.)", "", a["suggestedHumanReadableName"])
+                      n = re.sub(r"[^\w.-]", "-", n)
                       shutil.copy(f"out-{name}/" + a["exportedFileName"], f"pictures/{name}-{n}")
           PY
       - uses: actions/upload-artifact@v7

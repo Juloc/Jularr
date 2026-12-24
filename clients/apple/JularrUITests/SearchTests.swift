@@ -55,7 +55,7 @@ final class SearchTests: XCTestCase {
         press("silo")
         Thread.sleep(forTimeInterval: 4)
         picture("\(name)-3-getippt")
-        print("FIELD \(name) \(String(describing: field.value)) ASKED \(server?.requests.filter { $0.contains("sil") } ?? [])")
+        print("FIELD \(name) \(String(describing: field.value)) ASKED \(server?.requests.filter { $0.lowercased().contains("sil") } ?? [])")
         XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: 10), "\(server?.requests ?? [])\n\(app.debugDescription)")
         app.keyboards.buttons.matching(NSPredicate(format: "label IN {'Suchen', 'suchen', 'Search', 'search'}")).firstMatch.tap()
         Thread.sleep(forTimeInterval: 3)
@@ -78,12 +78,6 @@ final class SearchTests: XCTestCase {
         play()
         go("Favoriten")
         search("demo", server: nil)
-        if isPad {
-            XCUIDevice.shared.orientation = .landscapeRight
-            go("Start")
-            go("Suchen")
-            picture("demo-5-zurueck")
-        }
     }
 
     private func play() {
@@ -112,7 +106,17 @@ final class SearchTests: XCTestCase {
         go("Favoriten")
         search("server", server: server)
         print("ASKED \(server.requests)")
-        XCTAssertTrue(server.requests.contains { $0.contains("/discover/suggestions") && $0.contains("sil") }, "\(server.requests)")
-        XCTAssertTrue(server.requests.contains { $0.contains("/discover/search") && $0.contains("sil") }, "\(server.requests)")
+        XCTAssertTrue(server.requests.contains { $0.contains("/discover/suggestions") && $0.lowercased().contains("sil") }, "\(server.requests)")
+        XCTAssertTrue(server.requests.contains { $0.contains("/discover/search") && $0.lowercased().contains("sil") }, "\(server.requests)")
+        // As every day: the app was closed, and the account is known already.
+        app.terminate()
+        let before = server.requests.count
+        app.launch()
+        search("wieder", server: server)
+        let later = server.requests.dropFirst(before)
+        print("ASKED AGAIN \(Array(later))")
+        for path in ["/discover/suggestions", "/discover/search"] {
+            XCTAssertTrue(later.contains { $0.contains(path) && $0.lowercased().contains("sil") }, "\(Array(later))")
+        }
     }
 }
