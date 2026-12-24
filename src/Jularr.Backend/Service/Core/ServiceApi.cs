@@ -799,7 +799,8 @@ namespace Jularr.Backend.Service.Core
             async ([AsParameters] TParameters parameters, [FromServices] TService service, HttpContext http,
                 [FromServices] IAntiforgery antiforgery, CancellationToken cancellationToken) =>
             {
-                if (service.OperationType != ServiceOperationType.Read && !IsAppRequest(http))
+                // A GET only reads or prepares, so a browser fetches it without a token (the download routes work in short batches to wake a disk).
+                if (service.OperationType != ServiceOperationType.Read && !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !IsAppRequest(http))
                 {
                     await antiforgery.ValidateRequestAsync(http);
                 }

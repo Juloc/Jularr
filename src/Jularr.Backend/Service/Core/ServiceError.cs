@@ -98,6 +98,7 @@ namespace Jularr.Backend.Service.Core
             InvalidCredentialsException credentials => new(StatusCodes.Status401Unauthorized, "invalid_credentials", credentials.Field),
             UnauthorizedAccessException => new(StatusCodes.Status401Unauthorized, "authentication_required"),
             SecurityException => new(StatusCodes.Status403Forbidden, "permission_denied"),
+            ServiceForbiddenException forbidden => new(StatusCodes.Status403Forbidden, forbidden.Code),
             KeyNotFoundException => new(StatusCodes.Status404NotFound, "not_found"),
             AntiforgeryValidationException => new(StatusCodes.Status400BadRequest, "invalid_antiforgery_token"),
             BadHttpRequestException request => new(request.StatusCode, "invalid_request"),

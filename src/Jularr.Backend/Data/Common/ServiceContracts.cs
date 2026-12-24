@@ -68,6 +68,12 @@ namespace Jularr.Backend.Data.Common
         public string Code { get; } = code;
     }
 
+    // The account may not do this, told with its own code.
+    public sealed class ServiceForbiddenException(string code) : Exception("The requested operation is not allowed.")
+    {
+        public string Code { get; } = code;
+    }
+
     // A resource that existed is gone for good, such as a conversion that was stopped to make room.
     public sealed class ServiceGoneException(string code) : Exception("The requested resource is gone.")
     {
