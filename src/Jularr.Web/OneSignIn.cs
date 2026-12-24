@@ -55,10 +55,13 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
 
         var mapped = await accounts.ReadMappedPeopleAsync(ct);
 
-        // The Owner comes first: only with another administrator can a former one be lowered or blocked.
+        // The Owner comes first: only with another administrator can a former one be lowered or blocked. Raised only while no enabled Owner administers base.
+        var administered = await HasOwnerAsync(accounts, ct);
         foreach (var owner in mapped.Where(m => m.IsEnabled && m.AccountRoleTypeId == AccountRoleType.Owner))
         {
-            if (await users.FindByIdAsync(owner.BaseUserId, ct) is { } person && person.Role != Roles.Admin) await ChangeRoleAsync(person, Roles.Admin, ct);
+            if (await users.FindByIdAsync(owner.BaseUserId, ct) is not { } person || person.Role == Roles.Admin) continue;
+            if (administered) log.LogWarning("The person {Person} has an Owner account and is no administrator on base; another Owner is one, so the role stays.", person.Id);
+            else await ChangeRoleAsync(person, Roles.Admin, ct);
         }
 
         var left = new List<Guid>();

@@ -259,4 +259,22 @@ public sealed class OneProgramReturnTests
 
         Assert.True(await SignsInAsync(again, "olivia", Install.OwnerPassword));
     }
+
+    [Fact]
+    public async Task AFurtherOwnerIsNotRaisedOnBaseWhileAnOwnerAdministersIt()
+    {
+        await using var install = await Install.ExistingAsync();
+        await using (var program = await install.StartAsync("all"))
+        {
+            await program.SignedInAsync("olivia", Install.OwnerPassword);
+        }
+
+        await RoleAsync(install, install.Member, "owner");
+        var logs = new Logged();
+        await using var again = await install.StartAsync("all", logs: logs);
+
+        Assert.Null(again.Failure);
+        Assert.Equal("active,member", await PersonAsync(install, install.Member));
+        Assert.Contains("another Owner is one", logs.All, StringComparison.Ordinal);
+    }
 }
