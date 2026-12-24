@@ -55,7 +55,7 @@ namespace Jularr.Backend.Service.User.Offline.V1
             var (container, contentType) = LibraryFileTypes.GetStream(source.RelativePath);
             var subtitles = Subtitles(rows, asset);
             var file = new OfflineFileV1("/api/v1/offline/media/" + assetId.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "/content", content.Length, container, contentType,
-                source.Width, source.Height, source.DurationMs, source.DynamicRange, etag, OfflineFingerprint.Algorithm, fingerprint);
+                source.VideoCodec, source.BitDepth, source.Width, source.Height, source.DurationMs, source.DynamicRange, etag, OfflineFingerprint.Algorithm, fingerprint);
             var audio = rows.Where(row => row.MediaTrackTypeId == MediaTrackType.Audio).Take(MaximumTracks)
                 .Select(row => new OfflineAudioV1(row.StreamIndex!.Value, row.Language, LanguageCodes.ToTwoLetter(row.Language), row.Title, row.Channels, row.Codec, row.IsDefault)).ToList();
             return new OfflineManifestV1(source.MediaAssetId, source.WorkId, source.MediaTypeId == MediaType.Movie ? "film" : "episode", source.Title, source.UnitTitle,

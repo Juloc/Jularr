@@ -38,13 +38,16 @@ namespace Jularr.Backend.Data.User.Offline.V1
         public long SizeBytes { get; } = sizeBytes;
     }
 
-    public sealed class OfflineFileV1(string route, long sizeBytes, string container, string mime, int? width, int? height, long? durationMs, string? dynamicRange, string etag,
+    public sealed class OfflineFileV1(string route, long sizeBytes, string container, string mime, string? videoCodec, int? bitDepth, int? width, int? height, long? durationMs, string? dynamicRange, string etag,
         string fingerprintAlgorithm, string fingerprint) : BaseResponse
     {
         public string Route { get; } = route;
         public long SizeBytes { get; } = sizeBytes;
         public string Container { get; } = container;
         public string Mime { get; } = mime;
+        // With these a device knows before the download whether it can play the original.
+        public string? VideoCodec { get; } = videoCodec;
+        public int? BitDepth { get; } = bitDepth;
         public int? Width { get; } = width;
         public int? Height { get; } = height;
         public long? DurationMs { get; } = durationMs;

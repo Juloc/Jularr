@@ -11,7 +11,7 @@ namespace Jularr.Backend.Data.Logic.Offline
     {
         public OfflineSourceData(long mediaAssetId, long workId, MediaType mediaTypeId, string title, decimal? seasonNumber, decimal? episodeNumber, string? unitTitle, long storedFileId,
             string relativePath, string rootRelativePath, long libraryRootId, long storageMountId, bool wakeOnDemand, string? wakeMacAddress, string? wakeBroadcastAddress, long? durationMs,
-            int? width, int? height, string? dynamicRange, string? posterUrl)
+            string? videoCodec, int? bitDepth, int? width, int? height, string? dynamicRange, string? posterUrl)
         {
             MediaAssetId = mediaAssetId;
             WorkId = workId;
@@ -29,6 +29,8 @@ namespace Jularr.Backend.Data.Logic.Offline
             WakeMacAddress = wakeMacAddress;
             WakeBroadcastAddress = wakeBroadcastAddress;
             DurationMs = durationMs;
+            VideoCodec = videoCodec;
+            BitDepth = bitDepth;
             Width = width;
             Height = height;
             DynamicRange = dynamicRange;
@@ -82,6 +84,12 @@ namespace Jularr.Backend.Data.Logic.Offline
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.DurationMs))]
         public long? DurationMs { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Codec))]
+        public string? VideoCodec { get; }
+
+        [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.BitDepth), false)]
+        public int? BitDepth { get; }
 
         [DataField(typeof(MediaTrackFields), nameof(MediaTrackFields.Width))]
         public int? Width { get; }

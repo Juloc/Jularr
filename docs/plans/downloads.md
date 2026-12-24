@@ -9,8 +9,8 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
 
 ## 1. Server: contract and right
 
-- `GET /api/v1/offline/media/{mediaAssetId}/manifest`: only reads, never starts work. The file (size, container, picture size, duration,
-  ETag, check value), its audio tracks, its subtitles and fonts, markers and poster, each with the route that serves it, and the versions on offer.
+- `GET /api/v1/offline/media/{mediaAssetId}/manifest`: only reads, never starts work. The file (size, container, codec, bit depth, picture
+  size, duration, ETag, check value), its audio tracks, its subtitles and fonts, markers and poster, each with the route that serves it, and the versions on offer.
 - `GET .../content`: the file with `Range` and `If-Range`. The strong ETag is stored file, size and time of change; another file answers a
   resumed download with the whole new file, never with mixed bytes. The check value is SHA-256 over length, first and last 64 KiB: cheap for
   a file on a NAS, and it finds a cut or mixed copy.
@@ -24,9 +24,11 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
 ## 2. Server: the smaller version
 
 - One size: 720p H.264 with stereo sound, a finished MP4, made by the existing hardware pipelines. Not offered when the original is no larger.
+- It carries every audio track (at most 8) with its language, so every account finds its own; all subtitles come apart from it.
 - Asked for with a `POST`, made by a queued operation: one at a time over the whole server, playback goes first, restart-safe.
 - Its own folder and budget, apart from playback's: at most 8 GB, 10 GB of the disk stay free, else the job waits. A version goes 24 hours
   after it was fetched and 48 hours after it was made; leftovers go at start.
+- A season is made one episode after another within the 8 GB; a copy that was fetched and checked makes room at once. The phone says why it waits.
 
 ## 3. Phone: the engine, nothing visible
 
@@ -34,6 +36,12 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
   sent. `app-mobile` adds the worker (WorkManager), the transfer and the files.
 - A copy belongs to server address and profile, never to the sign-in slot: switching the account or a lost sign-in deletes nothing, another
   account's copies are neither named nor shown, only their space counts. A withdrawn right deletes that account's copies at the next contact.
+- What was chosen by hand is loaded first and completely. "Next episodes by itself" only keeps three unwatched episodes on the phone, counting
+  every copy and all that waits; it starts when fewer are left, in the size last used for the series, over the end of a season too. An episode
+  taken off by hand does not come back by itself.
+- When the phone cannot play the original (codec, bit depth), the smaller version is proposed and the original says why not.
+- Signing out asks whether the copies go, "delete" first; switching the account keeps them all.
+- Every sending of late progress sets the time it is sent anew.
 - A new version of a file is loaded beside the old one and takes its place only when it is checked.
 - Playing: the playback client is wrapped. A kept title answers with the local file and tracks and writes progress to the waiting list; all
   else goes to the server. `core-player` and the TV app stay as they are.
@@ -42,6 +50,7 @@ switches it off; 20 GB by default, 1 GB always stays free, Wi-Fi only unless cha
 ## 4. Pages
 
 Pictures first: the button on the details page with the choice of size, the page "Downloads", settings, no network, too little room, errors.
-Built only after the owner's yes.
+The owner said yes to them on 24 December 2026; what differs from them is shown to him first. A size that does not fit says so in its line, for a
+film and for a season. "Delete watched" is offered only when it frees enough on its own.
 
 Later with the same contract: books, manga, music, audiobooks and games, and the browser.

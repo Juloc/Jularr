@@ -35,6 +35,8 @@ namespace Jularr.Backend.Service.User.Offline.V1
                     mount."WakeMacAddress",
                     mount."WakeBroadcastAddress",
                     file."DurationMs",
+                    video."Codec" AS "VideoCodec",
+                    video."BitDepth",
                     video."Width",
                     video."Height",
                     video."DynamicRange",
@@ -61,6 +63,8 @@ namespace Jularr.Backend.Service.User.Offline.V1
                     JOIN "StorageMounts" AS mount ON mount."Id" = root."StorageMountId"
                     LEFT JOIN LATERAL (
                         SELECT
+                            track."Codec",
+                            track."BitDepth",
                             track."Width",
                             track."Height",
                             track."DynamicRange"

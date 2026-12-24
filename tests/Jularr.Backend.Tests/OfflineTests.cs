@@ -107,9 +107,9 @@ namespace Jularr.Backend.Tests
                 INSERT INTO "StoredFiles" ("LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt")
                 SELECT "LibraryRootId", replace("RelativePath", 'Film.mp4', name), 1, now(), "MediaAssetId", now()
                 FROM "StoredFiles", (VALUES ('Film.de.srt'), ('Film.en.forced.ass')) AS beside (name) WHERE "MediaAssetId" = {assetId};
-                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "Width", "Height", "Channels", "DynamicRange", "IsDefault", "IsForced")
-                SELECT "Id", stream, type, codec, language, width, height, channels, range, TRUE, FALSE
-                FROM "StoredFiles", (VALUES (0, 1, 'hevc', NULL, 1920, 800, NULL, 'HDR10'), (1, 2, 'aac', 'ger', NULL, NULL, 6, NULL)) AS stream_ (stream, type, codec, language, width, height, channels, range)
+                INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "Width", "Height", "Channels", "BitDepth", "DynamicRange", "IsDefault", "IsForced")
+                SELECT "Id", stream, type, codec, language, width, height, channels, depth, range, TRUE, FALSE
+                FROM "StoredFiles", (VALUES (0, 1, 'hevc', NULL, 1920, 800, NULL, 10, 'HDR10'), (1, 2, 'aac', 'ger', NULL, NULL, 6, NULL, NULL)) AS stream_ (stream, type, codec, language, width, height, channels, depth, range)
                 WHERE "RelativePath" LIKE '%Film.mp4';
                 UPDATE "StoredFiles" SET "DurationMs" = 60000 WHERE "RelativePath" LIKE '%Film.mp4';
                 INSERT INTO "MediaChapters" ("StoredFileId", "ChapterIndex", "StartMs", "EndMs", "Title") SELECT "Id", number, start, stop, name FROM "StoredFiles", (VALUES (0, 0, 30000, 'One'), (1, 30000, 60000, 'Two')) AS chapter (number, start, stop, name) WHERE "RelativePath" LIKE '%Film.mp4';
@@ -125,6 +125,7 @@ namespace Jularr.Backend.Tests
             var file = film.GetProperty("file");
             Assert.AreEqual((8L, "video/mp4", 1920, 800, 60000L, "HDR10"), (file.GetProperty("sizeBytes").GetInt64(), file.GetProperty("mime").GetString(), file.GetProperty("width").GetInt32(),
                 file.GetProperty("height").GetInt32(), file.GetProperty("durationMs").GetInt64(), file.GetProperty("dynamicRange").GetString()));
+            Assert.AreEqual(("hevc", 10), (file.GetProperty("videoCodec").GetString(), file.GetProperty("bitDepth").GetInt32()));
             Assert.AreEqual(await OfflineFingerprint.ComputeAsync(new MemoryStream(System.Text.Encoding.ASCII.GetBytes(Original)), CancellationToken.None), file.GetProperty("fingerprint").GetString());
             Assert.AreEqual(("original", 8L), (film.GetProperty("versions")[0].GetProperty("name").GetString(), film.GetProperty("versions")[0].GetProperty("sizeBytes").GetInt64()));
             var audio = film.GetProperty("audio")[0];

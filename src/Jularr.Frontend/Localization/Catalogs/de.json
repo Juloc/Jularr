@@ -13126,7 +13126,7 @@
   ],
   "errors.offline_not_allowed": [
    "Downloading to devices is switched off for this account.",
-   "Das Herunterladen aufs Gerät ist für dieses Konto ausgeschaltet."
+   "Für diesen Account ist das Herunterladen aufs Gerät ausgeschaltet."
   ],
   "errors.playback_file_missing": [
    "The file is no longer in the library folder. Scan the library again.",
@@ -13281,8 +13281,8 @@
    "Darf aufs Gerät herunterladen"
   ],
   "hint.AccountFields.MayDownload.info": [
-   "Films and episodes can be kept on a phone and watched without a network.",
-   "Filme und Folgen können auf dem Handy bleiben und ohne Netz laufen."
+   "Films and episodes can be kept on a phone and watched without internet.",
+   "Filme und Folgen aufs Handy laden und ohne Internet ansehen."
   ],
   "operation.type.TranscodeBenchmark": [
    "Transcoding benchmark",

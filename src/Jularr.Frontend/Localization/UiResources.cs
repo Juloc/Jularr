@@ -2796,7 +2796,7 @@ namespace Jularr.Frontend.Localization
             new("admin.accounts.transcodingPriority", "Transcoding priority"),
             new("hint.AccountFields.TranscodingPriority.info", "When the server is full, this account's conversion stops the newest one of an account without priority."),
             new("admin.accounts.mayDownload", "May download to devices"),
-            new("hint.AccountFields.MayDownload.info", "Films and episodes can be kept on a phone and watched without a network."),
+            new("hint.AccountFields.MayDownload.info", "Films and episodes can be kept on a phone and watched without internet."),
             new("operation.type.TranscodeBenchmark", "Transcoding benchmark"),
             new("player.status.playback_capacity_exhausted", "Server busy: transcoding is unavailable right now."),
             new("player.status.playback_cache_unavailable", "Playback cache is full or its storage is unavailable"),
