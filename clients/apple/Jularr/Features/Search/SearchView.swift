@@ -10,6 +10,10 @@ struct SearchView: View {
     private static let fieldPlace: SearchFieldPlacement =
         UIDevice.current.userInterfaceIdiom == .pad ? .navigationBarDrawer(displayMode: .always) : .automatic
 
+    /// There the page's name stays while one types; else the field jumps into the bar's right half.
+    private static let whileTyping: SearchPresentationToolbarBehavior =
+        UIDevice.current.userInterfaceIdiom == .pad ? .avoidHidingContent : .automatic
+
     var body: some View {
         let search = model.search
         ScrollView {
@@ -35,6 +39,7 @@ struct SearchView: View {
         .accountMenu()
         .searchable(text: Binding(get: { search.query }, set: { search.type($0) }), placement: Self.fieldPlace,
                     prompt: Text(Texts.searchPrompt))
+        .searchPresentationToolbarBehavior(Self.whileTyping)
         .onSubmit(of: .search) { search.submit() }
         .onChange(of: model.paths[.search]?.count ?? 0) { old, new in
             if new > old { search.record() }

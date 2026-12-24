@@ -76,7 +76,8 @@ final class SearchTests: XCTestCase {
 
         let field = openSearch()
         field.tap()
-        field.typeText("sil\n")
+        field.typeText("sil")
+        // This server suggests nothing, so the search follows by itself. Return at once would skip the suggestions.
         XCTAssertTrue(app.staticTexts["Silo"].firstMatch.waitForExistence(timeout: 20), "\(server.requests)")
         for path in ["/discover/suggestions", "/discover/search"] {
             XCTAssertTrue(server.requests.contains { $0.contains(path) && $0.contains("sil") }, "\(server.requests)")
