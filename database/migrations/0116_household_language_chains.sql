@@ -12,23 +12,52 @@ FROM "Profiles" AS profile
 CREATE TRIGGER "TR_Accounts_WantedState_Update" AFTER UPDATE OF "IsEnabled" ON "Accounts" FOR EACH ROW
     WHEN (OLD."IsEnabled" IS DISTINCT FROM NEW."IsEnabled") EXECUTE FUNCTION "RequestWantedState"();
 
+-- What a video file's languages are read from: its evidence and the sound tracks read from it. Apart from "Evidence", so the custom formats are not evaluated again.
+CREATE OR REPLACE VIEW "StoredFileFormatEvidence" AS
+SELECT file."Id" AS "StoredFileId", work."Id" AS "WorkId", asset."WorkUnitId", work."MediaTypeId", file."QualityKey", facts."Evidence",
+    CASE WHEN work."MediaTypeId" IN (1, 2) AND cardinality(file."AudioLanguageCodes") > 0
+        THEN facts."Evidence" || jsonb_build_object('Audio', file."AudioLanguageCodes") ELSE facts."Evidence" END AS "LanguageEvidence"
+FROM "StoredFiles" AS file
+    JOIN "MediaAssets" AS asset ON asset."Id" = file."MediaAssetId"
+    JOIN "Works" AS work ON work."Id" = asset."WorkId"
+    LEFT JOIN LATERAL (
+        SELECT taken."IndexerFlags"
+        FROM "AcquisitionReleases" AS taken JOIN "WantedItems" AS wanted ON wanted."Id" = taken."WantedItemId"
+        WHERE wanted."WorkId" = work."Id" AND left(taken."Title", 500) = file."ReleaseName"
+        ORDER BY taken."Id" DESC LIMIT 1
+    ) AS release ON TRUE
+    CROSS JOIN LATERAL (
+        SELECT jsonb_build_object(
+            'ReleaseName', coalesce(file."ReleaseName", file."RelativePath"),
+            'SizeBytes', file."SizeBytes",
+            'IndexerFlags', coalesce(release."IndexerFlags", '{}'::varchar[]),
+            'Movie', work."MediaTypeId" = 1,
+            'MediaTypeId', work."MediaTypeId",
+            'OriginalLanguage', work."OriginalLanguage",
+            'Year', work."ReleaseYear"
+        ) AS "Evidence"
+    ) AS facts
+WHERE file."MissingSince" IS NULL AND NOT file."IsSubtitle";
+
 -- The household's first languages hold for requested films and series too: a request's chain comes first, the monitored chains follow it, so another account's language is still wanted.
 -- Books and everything else keep the chains as in 0087; a title's own chain still replaces every other source.
+-- The request of a disabled account counts only for a title nobody else wants in a language.
 CREATE OR REPLACE VIEW "WantedItemChains" AS
 WITH sources AS (
-    SELECT own."WantedItemId", own."FirstLanguage", own."SecondLanguage", own."UsesOriginal", 0::bigint AS "Rank", 0 AS "Source"
+    SELECT own."WantedItemId", own."FirstLanguage", own."SecondLanguage", own."UsesOriginal", 0::bigint AS "Rank", 0 AS "Source", FALSE AS "IsDisabled"
     FROM "WantedItemLanguageChains" AS own
     UNION ALL
     SELECT target."WantedItemId", coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1)))::varchar(2),
         (CASE WHEN requester."FirstContentLanguage" = coalesce(request."ContentLanguage", lower(split_part(locale."Locale", '-', 1))) THEN requester."SecondContentLanguage" END)::varchar(2),
-        coalesce(requester."LanguageUsesOriginal", TRUE), request."Id", 0
+        coalesce(requester."LanguageUsesOriginal", TRUE), request."Id", 0, coalesce(NOT account."IsEnabled", FALSE)
     FROM "RequestTargets" AS target
         JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
         JOIN "UiLocales" AS locale ON locale."Id" = request."UiLocaleId"
         LEFT JOIN "Profiles" AS requester ON requester."Id" = request."RequestedByProfileId"
+        LEFT JOIN "Accounts" AS account ON account."Id" = requester."OwnerAccountId"
     WHERE NOT EXISTS (SELECT 1 FROM "WantedItemLanguageChains" AS own WHERE own."WantedItemId" = target."WantedItemId")
     UNION ALL
-    SELECT wanted."Id", chain."FirstLanguage", chain."SecondLanguage", chain."UsesOriginal", chain."ProfileId", 1
+    SELECT wanted."Id", chain."FirstLanguage", chain."SecondLanguage", chain."UsesOriginal", chain."ProfileId", 1, FALSE
     FROM "WantedItems" AS wanted
         JOIN "Works" AS work ON work."Id" = wanted."WorkId"
         CROSS JOIN "InstanceSettings" AS settings
@@ -40,7 +69,7 @@ WITH sources AS (
                 JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
             WHERE target."WantedItemId" = wanted."Id"))
     UNION ALL
-    SELECT wanted."Id", settings."MonitoredFirstLanguage", settings."MonitoredSecondLanguage", settings."MonitoredUsesOriginal", 0, 1
+    SELECT wanted."Id", settings."MonitoredFirstLanguage", settings."MonitoredSecondLanguage", settings."MonitoredUsesOriginal", 0, 1, FALSE
     FROM "WantedItems" AS wanted
         JOIN "Works" AS work ON work."Id" = wanted."WorkId"
         CROSS JOIN "InstanceSettings" AS settings
@@ -50,9 +79,13 @@ WITH sources AS (
             SELECT 1 FROM "RequestTargets" AS target
                 JOIN "AcquisitionRequests" AS request ON request."Id" = target."AcquisitionRequestId" AND request."AcquisitionRequestStatusTypeId" BETWEEN 2 AND 6
             WHERE target."WantedItemId" = wanted."Id"))
+), counted AS (
+    SELECT sources.*, bool_and(sources."IsDisabled") OVER (PARTITION BY sources."WantedItemId") AS "IsOnlyDisabled"
+    FROM sources
 ), first_of_each AS (
     SELECT DISTINCT ON (sources."WantedItemId", sources."FirstLanguage") sources.*
-    FROM sources
+    FROM counted AS sources
+    WHERE NOT sources."IsDisabled" OR sources."IsOnlyDisabled"
     ORDER BY sources."WantedItemId", sources."FirstLanguage", sources."Source", sources."Rank"
 )
 SELECT

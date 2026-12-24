@@ -418,7 +418,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
         // The new releases a feed showed for one wanted title, judged as a search's would be (profile, languages, blocked releases, formats, upgrades), and the best taken at once.
         // A series or Manga judges each release for the season, episodes or volumes it names; a season pack goes before its episodes. Returns the titles grabbed.
         public async Task<IReadOnlyList<string>> TakeFromFeedAsync(LogicContext context, long wantedItemId, IReadOnlyList<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients,
-            CancellationToken ct)
+            bool secondVersions, CancellationToken ct)
         {
             var target = await context.ExecuteBatchAsync((ctx, token) => ctx.ReadWantedTargetAsync(wantedItemId, token), ct);
             if (target.IsPaused || target.Definition is null)
@@ -450,7 +450,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                         }
 
                         var scope = AcquisitionSelectionLogic.ReadUnitScope(units, parent, start);
-                        if (await TakeBestAsync(context, target, profile, kind, scope, group.Select(item => item.Offer), clients, ct) is { } winner)
+                        if (await TakeBestAsync(context, target, profile, kind, scope, group.Select(item => item.Offer), clients, secondVersions, ct) is { } winner)
                         {
                             grabbed.Add(winner.Offer.Title);
                             units = AcquisitionSelectionLogic.Claim(units, scope, kind, winner.Parsed);
@@ -461,7 +461,7 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
                 }
             }
 
-            if (!target.IsDownloading && await TakeBestAsync(context, target, profile, kind, null, offers, clients, ct) is { } taken)
+            if (!target.IsDownloading && await TakeBestAsync(context, target, profile, kind, null, offers, clients, secondVersions, ct) is { } taken)
             {
                 grabbed.Add(taken.Offer.Title);
             }
@@ -471,10 +471,10 @@ namespace Jularr.Backend.Service.Admin.Wanted.V1
 
         // The automatic choice among the releases, grabbed; a refused grab (a running download, a limit, no client) leaves the title for the next release.
         private async Task<(ReleaseOffer Offer, ReleaseInfo? Parsed)?> TakeBestAsync(LogicContext context, WantedTargetData target, QualityProfile profile, AcquisitionKind kind, UnitScope? scope,
-            IEnumerable<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients, CancellationToken ct)
+            IEnumerable<ReleaseOffer> offers, IReadOnlyList<AcquisitionConnectionData> clients, bool secondVersions, CancellationToken ct)
         {
             var byIdentity = offers.GroupBy(offer => offer.Identity, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Aggregate(AcquisitionSelectionLogic.Merge), StringComparer.Ordinal);
-            var selection = AcquisitionSelectionLogic.Select(profile, target, kind, scope, byIdentity.Values, automatic: true);
+            var selection = AcquisitionSelectionLogic.Select(profile, target, kind, scope, byIdentity.Values, automatic: true, secondVersions: secondVersions);
             if (selection.Winner is not { } winner)
             {
                 return null;

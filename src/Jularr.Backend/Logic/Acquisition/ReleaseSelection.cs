@@ -156,8 +156,8 @@ namespace Jularr.Backend.Logic.Acquisition
                 return new CandidateEvaluation(candidate, SelectionDecision.ManualReview, score, reliability, reasons);
             }
 
-            // What is no upgrade of the present quality is only taken by hand, as another version.
-            if (candidate.Rivals.FirstOrDefault(rival => !(rival.NeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, rival.Quality, score.QualityKey, false,
+            // What is no upgrade of the present quality is only taken by hand, as another version; a file with more of the wanted languages stays even when its quality is no longer allowed.
+            if (candidate.Rivals.FirstOrDefault(rival => UpgradePolicy.LosesFirstLanguage(profile, rival.Languages, candidate.Languages) || !(rival.NeedsReplacement && profile.UpgradeAllowed) && !UpgradePolicy.IsUpgrade(profile, rival.Quality, score.QualityKey, false,
                 rival.FormatScore, score.FormatScore, rival.Languages, candidate.Languages)) is { } kept)
             {
                 reasons.Add(new SelectionReason(SelectionReasonKind.Quality, "NotAnUpgrade", kept.Quality));

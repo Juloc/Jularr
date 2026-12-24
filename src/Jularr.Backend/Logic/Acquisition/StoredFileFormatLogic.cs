@@ -2,6 +2,7 @@ using System.Text.Json;
 using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Data.Enums.Media;
 using Jularr.Backend.Infrastructure.Sql;
+using Jularr.Backend.Logic.Media;
 
 namespace Jularr.Backend.Logic.Acquisition
 {
@@ -65,11 +66,11 @@ namespace Jularr.Backend.Logic.Acquisition
             var sql = new SqlStatement();
             sql.Statement =
                 """
-                SELECT evidence."StoredFileId", evidence."Evidence"::text AS "Evidence"
+                SELECT evidence."StoredFileId", evidence."LanguageEvidence"::text AS "Evidence"
                 FROM "StoredFileFormatEvidence" AS evidence
                     JOIN "StoredFiles" AS file ON file."Id" = evidence."StoredFileId"
                 WHERE evidence."MediaTypeId" IN (1, 2, 3)
-                    AND file."ReleaseLanguageEvidence" IS DISTINCT FROM evidence."Evidence"
+                    AND file."ReleaseLanguageEvidence" IS DISTINCT FROM evidence."LanguageEvidence"
                     AND EXISTS (SELECT 1 FROM "WantedItems" AS wanted WHERE wanted."WorkId" = evidence."WorkId")
                 ORDER BY evidence."StoredFileId"
                 LIMIT 100;
@@ -88,7 +89,7 @@ namespace Jularr.Backend.Logic.Acquisition
                 UPDATE "StoredFiles" AS file
                 SET "ReleaseLanguages" = row."Languages", "ReleaseLanguageEvidence" = row."Evidence"::jsonb
                 FROM jsonb_to_recordset(@Rows::jsonb) AS row("StoredFileId" bigint, "Evidence" text, "Languages" varchar[])
-                    JOIN "StoredFileFormatEvidence" AS evidence ON evidence."StoredFileId" = row."StoredFileId" AND evidence."Evidence" = row."Evidence"::jsonb
+                    JOIN "StoredFileFormatEvidence" AS evidence ON evidence."StoredFileId" = row."StoredFileId" AND evidence."LanguageEvidence" = row."Evidence"::jsonb
                 WHERE file."Id" = row."StoredFileId";
                 """;
             sql.Parameters.Add(new StoredFileEvidenceBatchData(JsonSerializer.Serialize(rows)));
@@ -96,13 +97,18 @@ namespace Jularr.Backend.Logic.Acquisition
             return pending.Count;
         }
 
-        // The languages a stored file's release name states: the audio of a film or series (a name without one is the original language of the work, none when it has none),
-        // the languages of a book's name.
+        // The languages of a stored file: the audio of a film or series, which is what its release name states and the sound tracks read from it, and the languages of a book's name.
+        // A video name without a language only stands for the original language of the work while the tracks do not tell; none when the work has none.
         public static IReadOnlyList<string> AudioLanguages(StoredReleaseEvidence facts, ReleaseCandidate? candidate = null)
         {
             if (facts.MediaTypeId is MediaType.Movie or MediaType.Series)
             {
-                return ReleaseParser.TryParse(facts.ReleaseName, out var parsed) ? VideoReleaseJudge.Languages(parsed, facts.OriginalLanguage).Languages : [];
+                var (named, assumed) = ReleaseParser.TryParse(facts.ReleaseName, out var parsed) ? VideoReleaseJudge.Languages(parsed, facts.OriginalLanguage) : ([], true);
+                var codes = (facts.Audio ?? []).Select(LanguageCodes.ToTwoLetter).ToArray();
+                var heard = codes.OfType<string>().Select(code => code.ToUpperInvariant());
+
+                // A track of no known language could be any: then what the name leaves open stays as it is.
+                return codes.Length == 0 || assumed && codes.Contains(null) ? named : assumed ? [.. heard.Distinct()] : [.. named.Union(heard)];
             }
 
             return (candidate ?? Candidate(facts))?.Languages ?? [];

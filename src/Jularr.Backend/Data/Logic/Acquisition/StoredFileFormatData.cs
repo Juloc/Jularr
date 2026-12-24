@@ -51,6 +51,7 @@ namespace Jularr.Backend.Data.Logic.Acquisition
         public string Rows { get; }
     }
 
-    internal sealed record StoredReleaseEvidence(string ReleaseName, long SizeBytes, string[] IndexerFlags, bool Movie, string? OriginalLanguage, int? Year, MediaType MediaTypeId);
+    // Audio: the language codes of the sound tracks read from a video file; only the evidence for languages has them.
+    internal sealed record StoredReleaseEvidence(string ReleaseName, long SizeBytes, string[] IndexerFlags, bool Movie, string? OriginalLanguage, int? Year, MediaType MediaTypeId, string[]? Audio = null);
     internal sealed record StoredFileFormatMatch(long StoredFileId, long CustomFormatId, long FormatVersion, string Evidence, bool Matches, bool IsValid);
 }

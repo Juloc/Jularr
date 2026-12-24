@@ -128,8 +128,8 @@ namespace Jularr.Backend.Logic.Library
                     earlierMedia."Revision" AS "EarlierRevision",
                     replacingMedia."QualityKey" AS "NewQualityKey",
                     replacingMedia."Revision" AS "NewRevision",
-                    earlierFacts."Evidence"::text AS "EarlierEvidence",
-                    newFacts."Evidence"::text AS "NewEvidence",
+                    earlierFacts."LanguageEvidence"::text AS "EarlierEvidence",
+                    newFacts."LanguageEvidence"::text AS "NewEvidence",
                     earlierTracks."Files" AS "EarlierTracks",
                     newTracks."Files" AS "NewTracks"
                 FROM

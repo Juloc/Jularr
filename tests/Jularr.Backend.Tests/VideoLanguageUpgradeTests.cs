@@ -217,7 +217,10 @@ namespace Jularr.Backend.Tests
             Assert.IsFalse(Open(Household(Files(("Bluray-1080p", German), ("WEBDL-1080p", "Example Movie")).Replace("\"OriginalLanguage\":\"ja\"", "\"OriginalLanguage\":null", StringComparison.Ordinal))));
 
         // A feed's season pack for a season of two episodes; each given file belongs to its episode.
-        private static SelectionResult Pack(string pack, params (int Episode, string Name)[] files)
+        private static SelectionResult Pack(string pack, params (int Episode, string Name)[] files) => Episodes(pack, null, files);
+
+        // The same for one searched episode.
+        private static SelectionResult Episodes(string release, int? searched, params (int Episode, string Name)[] files)
         {
             var installed = "[" + string.Join(",", files.Select(file => File(file.Name)[1..^1].Replace("\"WorkUnitId\":null", "\"WorkUnitId\":" + (10 + file.Episode), StringComparison.Ordinal))) + "]";
             var target = new WantedTargetData(1, 1, MediaType.Series, null, "Example Show", 2020, [], 1, "Series", Definition, [], false, true, false, 0, [], [], null, null, null, installed,
@@ -225,7 +228,7 @@ namespace Jularr.Backend.Tests
             var profile = AcquisitionSelectionLogic.ReadProfile(target);
             var units = AcquisitionSelectionLogic.ReassessUnits(profile, target, [.. Enumerable.Range(1, 2).Select(number =>
                 new UnitStateData(10 + number, 1, number, true, files.Any(file => file.Episode == number), false, null, null, false))]);
-            return AcquisitionSelectionLogic.Select(profile, target, AcquisitionKind.Tv, AcquisitionSelectionLogic.ReadUnitScope(units, 1, null), [Offer(pack)], automatic: true);
+            return AcquisitionSelectionLogic.Select(profile, target, AcquisitionKind.Tv, AcquisitionSelectionLogic.ReadUnitScope(units, 1, searched), [Offer(release)], automatic: true);
         }
 
         private static readonly (int, string)[] GermanSeason = [(1, "Example.Show.S01E01.German.1080p.WEB-DL.H264-BBB"), (2, "Example.Show.S01E02.German.1080p.WEB-DL.H264-BBB")];
@@ -250,6 +253,82 @@ namespace Jularr.Backend.Tests
 
         [TestMethod]
         public void SeasonPack_BesideASeasonWithAMissingEpisode_IsTaken() => Assert.IsNotNull(Pack(GermanPack, GermanSeason[0]).Winner);
+
+        // Episode 1 has both languages in the best quality, so only episode 2 is searched for: what would leave a second file for episode 1 is not taken.
+        private const string FinishedEpisode = "Example.Show.S01E01.German.Indonesian.1080p.BluRay.H264-BBB";
+
+        private static void KeptBeside(SelectionResult result)
+        {
+            Assert.IsNull(result.Winner);
+            Assert.AreEqual("NotAnUpgrade", result.Ranked.Single().Reasons[^1].Code);
+        }
+
+        [TestMethod]
+        public void SeasonPack_WithAnEpisodeThatHasBothLanguages_IsNotTakenForTheOthers()
+        {
+            KeptBeside(Pack("Example.Show.S01.German.1080p.BluRay.H264-PPP", (1, FinishedEpisode), GermanSeason[1]));
+            KeptBeside(Pack("Example.Show.S01.Indonesian.1080p.WEB-DL.H264-PPP", (1, FinishedEpisode), GermanSeason[1]));
+        }
+
+        [TestMethod]
+        public void DoubleEpisode_WithAnEpisodeThatHasBothLanguages_IsNotTakenForTheOther()
+        {
+            KeptBeside(Episodes("Example.Show.S01E01E02.Indonesian.1080p.WEB-DL.H264-PPP", 2, (1, FinishedEpisode), GermanSeason[1]));
+            Assert.IsNotNull(Episodes("Example.Show.S01E02.Indonesian.1080p.WEB-DL.H264-PPP", 2, (1, FinishedEpisode), GermanSeason[1]).Winner);
+            Assert.IsNotNull(Episodes("Example.Show.S01E01E02.Indonesian.1080p.WEB-DL.H264-PPP", 2, GermanSeason).Winner);
+        }
+
+        // The only file has both languages in a quality the profile no longer allows: a release in one of them would lie beside it, one with both replaces it.
+        [TestMethod]
+        public void QualityNoLongerAllowed_BothLanguagesInOneFile_AreNotJoinedByOne()
+        {
+            var target = Household(Files(("WEBDL-720p", "Example.Movie.2020.German.Indonesian.720p.WEB-DL.H264-DDD")));
+            var profile = AcquisitionSelectionLogic.ReadProfile(target);
+            Assert.IsTrue(AcquisitionSelectionLogic.Installed(profile, target)!.Value.NeedsReplacement);
+
+            Kept(target, German);
+            Taken(target, Multi);
+            Taken(Household(Files(("WEBDL-720p", German720))), German);
+        }
+
+        private static string Heard(string installed, params string[] codes) =>
+            installed.Replace("\"MediaTypeId\":1", "\"MediaTypeId\":1,\"Audio\":[" + string.Join(",", codes.Select(code => "\"" + code + "\"")) + "]", StringComparison.Ordinal);
+
+        // The sound tracks read from a file count beside its name, so a language that is there is never downloaded again.
+        [TestMethod]
+        public void SoundTracks_ALanguageTheNameDoesNotState_IsThere()
+        {
+            Kept(Household(Heard(File(German), "ger", "ind")), Indonesian);
+            Kept(Household(Heard(File(Original), "deu", "id")), Indonesian);
+            Taken(Household(Heard(File(German), "ger", "und")), Indonesian);
+
+            // A name without a language is the original only while the tracks do not tell.
+            string[] Languages(string name, params string[] codes) =>
+                [.. StoredFileFormatLogic.AudioLanguages(new StoredReleaseEvidence(name, 1, [], true, "ja", 2020, MediaType.Movie, codes))];
+            CollectionAssert.AreEqual(new[] { "DE" }, Languages(Original, "ger"));
+            CollectionAssert.AreEqual(new[] { "JA" }, Languages(Original, "ger", "und"));
+            CollectionAssert.AreEqual(new[] { "JA" }, Languages(Original));
+            CollectionAssert.AreEqual(new[] { "DE", "EN" }, Languages(German, "eng"));
+        }
+
+        // While the search for wanted titles is paused, the feed brings no second version; one file with everything, or a wanted language instead of the original, still comes.
+        [TestMethod]
+        public void WithoutSecondVersions_OnlyWhatReplacesTheFileIsTaken()
+        {
+            string? Winner(string installed, string title)
+            {
+                var target = Household(installed);
+                return AcquisitionSelectionLogic.Select(AcquisitionSelectionLogic.ReadProfile(target), target, AcquisitionKind.Movie, null, [Offer(title)], automatic: true, secondVersions: false)
+                    .Winner?.Candidate.Parsed!.RawTitle;
+            }
+
+            const string better = "Example.Movie.2020.Indonesian.1080p.BluRay.H264-EEE";
+            Assert.IsNull(Winner(File(German), Indonesian));
+            Assert.IsNull(Winner(File(German), better));
+            Assert.IsNull(Winner(Files(("WEBDL-1080p", Original), ("WEBDL-1080p", German)), better));
+            Assert.AreEqual(Multi, Winner(File(German), Multi));
+            Assert.AreEqual(German, Winner(File(Original), German));
+        }
 
         [TestMethod]
         public void Order_GermanIn720p_GoesBeforeIndonesianIn1080p()

@@ -10,6 +10,7 @@ using Jularr.Backend.Data.Logic.Acquisition;
 using Jularr.Backend.Infrastructure.Sql;
 using Jularr.Backend.Logic.Acquisition;
 using Jularr.Backend.Logic.Network;
+using Jularr.Backend.Logic.Worker;
 using Jularr.Backend.Service.Core;
 using Jularr.Backend.Tests.Infrastructure;
 using Jularr.Frontend.Framework;
@@ -789,6 +790,50 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual("701 702", (string)(await ScalarAsync(cs, """SELECT string_agg("WantedItemId"::text, ' ' ORDER BY "WantedItemId") FROM "WantedBelowCutoff" """))!);
         }
 
+        // The sound tracks of a video reach the languages of its file, not the evidence of the custom formats; the feed reads the Owner's pause of the search.
+        [TestMethod]
+        public async Task SoundTracks_ReachTheLanguagesOfAStoredFile()
+        {
+            var cs = TestPostgres.ResolveConnectionString(nameof(SoundTracks_ReachTheLanguagesOfAStoredFile));
+            await new DatabaseBaseline(cs).StartAsync(CancellationToken.None);
+            await ExecuteAsync(cs,
+                """
+                INSERT INTO "StorageMounts" ("Id", "Name", "StorageProtocolTypeId", "SharePath", "IsReadOnly") OVERRIDING SYSTEM VALUE VALUES (1, 'Films', 3, '/films', FALSE);
+                INSERT INTO "LibraryRoots" ("Id", "Name", "MediaTypeId", "StorageMountId", "RelativePath") VALUES (1, 'Films', 1, 1, 'films');
+                INSERT INTO "Works" ("Id", "MediaTypeId", "CanonicalTitle") VALUES (901, 1, 'Film');
+                INSERT INTO "WorkEditions" ("Id", "WorkId") VALUES (901, 901);
+                INSERT INTO "WorkVersions" ("Id", "WorkId", "WorkEditionId") VALUES (901, 901, 901);
+                INSERT INTO "WantedItems" ("Id", "WorkId") VALUES (701, 901);
+                INSERT INTO "MediaAssets" ("Id", "WorkId", "WorkVersionId", "MediaAssetTypeId") VALUES (1, 901, 901, 1);
+                INSERT INTO "StoredFiles" ("Id", "LibraryRootId", "RelativePath", "SizeBytes", "ModifiedAt", "MediaAssetId", "LastSeenAt", "ReleaseName") VALUES
+                    (31, 1, 'a.mkv', 1, now(), 1, now(), 'Film.2020.German.1080p.WEB-DL.H264-AAA');
+                """);
+
+            async Task<string> LanguagesAsync()
+            {
+                await using var source = NpgsqlDataSource.Create(cs);
+                await using var sql = new SqlContext(source);
+                await sql.BeginAsync(SqlAccessMode.ReadWrite);
+                await new LogicContext(sql).RefreshStoredFileFormatsAsync(default);
+                await sql.CommitAsync();
+                return (string)(await ScalarAsync(cs, """SELECT array_to_string("ReleaseLanguages", ',') FROM "StoredFiles" WHERE "Id" = 31"""))!;
+            }
+
+            Assert.AreEqual("de", await LanguagesAsync());
+            await ExecuteAsync(cs, """INSERT INTO "MediaTracks" ("StoredFileId", "StreamIndex", "MediaTrackTypeId", "Codec", "Language", "IsDefault", "IsForced") VALUES (31, 1, 2, 'aac', 'ger', TRUE, FALSE), (31, 2, 2, 'aac', 'ind', FALSE, FALSE);""");
+            Assert.AreEqual("de,id", await LanguagesAsync());
+            Assert.AreEqual("f", (string)(await ScalarAsync(cs, """SELECT CASE WHEN "Evidence" ? 'Audio' THEN 't' ELSE 'f' END FROM "StoredFileFormatEvidence" WHERE "StoredFileId" = 31"""))!);
+
+            await using var paused = NpgsqlDataSource.Create(cs);
+            await using var context = new SqlContext(paused);
+            await context.BeginAsync(SqlAccessMode.ReadWrite);
+            var logic = new LogicContext(context);
+            Assert.IsFalse(await logic.IsWorkerJobPausedAsync("wantedSearch", default));
+            await ExecuteAsync(cs, """INSERT INTO "WorkerJobs" ("Key", "IsPaused") VALUES ('wantedSearch', TRUE) ON CONFLICT ("Key") DO UPDATE SET "IsPaused" = TRUE;""");
+            Assert.IsTrue(await logic.IsWorkerJobPausedAsync("wantedSearch", default));
+            await context.CommitAsync();
+        }
+
         [TestMethod]
         public async Task HouseholdChains_ARequestedFilmAlsoWantsTheMonitoredLanguages_ABookAndAnOwnChainDoNot()
         {
@@ -815,8 +860,21 @@ namespace Jularr.Backend.Tests
             const string chains = """SELECT string_agg("WantedItemId" || ':' || languages, ' ' ORDER BY "WantedItemId") FROM (SELECT "WantedItemId", string_agg("FirstLanguage", ',' ORDER BY "Position") AS languages FROM "WantedItemChains" GROUP BY "WantedItemId") AS chains""";
             Assert.AreEqual("701:id,de 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
 
-            // A disabled account's language is wanted no more.
-            await ExecuteAsync(cs, """UPDATE "Accounts" SET "IsEnabled" = FALSE WHERE "Id" = 41;""");
+            // A disabled account's language is wanted no more, and the stored states are worked out again.
+            async Task Enable(int account, bool isEnabled)
+            {
+                await ExecuteAsync(cs, $"""DELETE FROM "WantedStateRequests"; UPDATE "Accounts" SET "DisplayName" = "DisplayName" || '.' WHERE "Id" = {account};""");
+                Assert.AreEqual(0L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+                await ExecuteAsync(cs, $"""UPDATE "Accounts" SET "IsEnabled" = {isEnabled} WHERE "Id" = {account};""");
+                Assert.AreEqual(1L, await ScalarAsync(cs, """SELECT count(*) FROM "WantedStateRequests" """));
+            }
+
+            // The disabled account asked for the titles itself: the film wants only what the others read, the book nobody else wants keeps its language.
+            await Enable(42, false);
+            Assert.AreEqual("701:de 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
+            await Enable(42, true);
+            Assert.AreEqual("701:id,de 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
+            await Enable(41, false);
             Assert.AreEqual("701:id 702:id 703:en", (string)(await ScalarAsync(cs, chains))!);
 
             // A fixed chain for monitored titles also follows the request.

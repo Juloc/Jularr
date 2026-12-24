@@ -191,7 +191,7 @@ namespace Jularr.Backend.Logic.Acquisition
                     coalesce((
                         SELECT
                             jsonb_agg(jsonb_build_object('Quality', evidence."QualityKey", 'WorkUnitId', coalesce(coverage."WorkUnitId", evidence."WorkUnitId"),
-                                'Facts', evidence."Evidence", 'RuntimeMinutes', installed."DurationMs" / 60000.0))
+                                'Facts', evidence."LanguageEvidence", 'RuntimeMinutes', installed."DurationMs" / 60000.0))
                         FROM
                             "StoredFileFormatEvidence" AS evidence
                             JOIN "StoredFiles" AS installed ON installed."Id" = evidence."StoredFileId"
