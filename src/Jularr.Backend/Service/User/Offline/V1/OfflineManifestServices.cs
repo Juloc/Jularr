@@ -60,8 +60,12 @@ namespace Jularr.Backend.Service.User.Offline.V1
                 .Select(row => new OfflineAudioV1(row.StreamIndex!.Value, row.Language, LanguageCodes.ToTwoLetter(row.Language), row.Title, row.Channels, row.Codec, row.IsDefault)).ToList();
             return new OfflineManifestV1(source.MediaAssetId, source.WorkId, source.MediaTypeId == MediaType.Movie ? "film" : "episode", source.Title, source.UnitTitle,
                 source.SeasonNumber, source.EpisodeNumber, [new OfflineVersionV1("original", "ready", content.Length)], file, audio, subtitles,
-                subtitles.Any(track => track.Format == "ass") ? asset + "/fonts" : null, markers, [.. chapters.Take(MaximumChapters)], Poster(source));
+                HasFonts(source.RelativePath, subtitles) ? asset + "/fonts" : null, markers, [.. chapters.Take(MaximumChapters)], Poster(source));
         }
+
+        // Only a Matroska file carries fonts of its own, and only a styled subtitle draws with them.
+        private static bool HasFonts(string relativePath, List<OfflineSubtitleV1> subtitles) =>
+            Path.GetExtension(relativePath).Equals(".mkv", StringComparison.OrdinalIgnoreCase) && subtitles.Any(track => track.Format == "ass");
 
         // The subtitles the player could show, each with the route that gives the whole track.
         private List<OfflineSubtitleV1> Subtitles(IReadOnlyList<PlaybackTrackRowData> rows, string asset) =>

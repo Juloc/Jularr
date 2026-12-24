@@ -680,8 +680,10 @@ namespace Jularr.Backend.Service.Core
                     continue;
                 }
 
+                // A GET that hands out a file may have to queue a scan for a gone one, so it works in short batches as an Execute service without a body.
                 var method = definition.OperationType switch
                 {
+                    ServiceOperationType.Execute when endpoint.Method == "GET" && type.BaseType is { } shared && TakesNoData(shared) => "GET",
                     ServiceOperationType.Read => "GET",
                     ServiceOperationType.Create or ServiceOperationType.Execute => "POST",
                     ServiceOperationType.Update => "PUT",
@@ -761,6 +763,16 @@ namespace Jularr.Backend.Service.Core
             return endpoints;
         }
 
+        private static bool TakesNoData(Type? contract)
+        {
+            while (contract is not null && (!contract.IsGenericType || contract.GetGenericTypeDefinition() != typeof(Service<,>)))
+            {
+                contract = contract.BaseType;
+            }
+
+            return contract?.GetGenericArguments()[1] == typeof(NoData);
+        }
+
         // A whole file or long list may take this long, as long as data keeps coming.
         private static readonly TimeSpan FileTotal = TimeSpan.FromHours(6);
         private static readonly TimeSpan ListTotal = TimeSpan.FromMinutes(10);
@@ -799,7 +811,7 @@ namespace Jularr.Backend.Service.Core
             async ([AsParameters] TParameters parameters, [FromServices] TService service, HttpContext http,
                 [FromServices] IAntiforgery antiforgery, CancellationToken cancellationToken) =>
             {
-                // A GET only reads or prepares, so a browser fetches it without a token (the download routes work in short batches to wake a disk).
+                // A GET only reads or prepares, so a downloader fetches it without a token (the offline routes work in short batches to wake a disk).
                 if (service.OperationType != ServiceOperationType.Read && !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !IsAppRequest(http))
                 {
                     await antiforgery.ValidateRequestAsync(http);
