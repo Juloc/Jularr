@@ -58,7 +58,7 @@ struct DemoCatalogTests {
     @Test func bundledDemoParses() throws {
         let catalog = try DemoSource().catalog()
         #expect(catalog.titles.count == 25)
-        #expect(catalog.titles.first { $0.id == "godzilla" }?.state == .downloading(percent: 42))
+        #expect(catalog.titles.first { $0.id == "kupferwald" }?.state == .downloading(percent: 64))
     }
 
     @Test func unknownStateIsRefused() {
