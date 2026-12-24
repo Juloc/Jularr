@@ -77,4 +77,17 @@ namespace Jularr.Backend.Data.User.Download.V1
         public string Format { get; } = format;
         public string Route { get; } = route;
     }
+
+    // The file's bytes: the response honours Range and If-Range against the entity tag.
+    public sealed class DownloadContentV1(Stream content, string contentType, string etag) : BaseResponse, ITaggedFileOutput
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public Stream Content { get; } = content;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ContentType { get; } = contentType;
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ETag { get; } = etag;
+    }
 }

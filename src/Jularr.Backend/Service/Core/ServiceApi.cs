@@ -825,6 +825,13 @@ namespace Jularr.Backend.Service.Core
                     return WriteCacheableFile(http, stored);
                 }
 
+                if (result is ITaggedFileOutput tagged)
+                {
+                    http.Response.Headers.CacheControl = "private,no-cache";
+                    http.Response.Headers.XContentTypeOptions = "nosniff";
+                    return (IResult)Results.Stream(tagged.Content, tagged.ContentType, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue(tagged.ETag), enableRangeProcessing: true);
+                }
+
                 if (result is IFileOutput file)
                 {
                     http.Response.Headers.CacheControl = file is IImmutableFileOutput ? "private,max-age=31536000,immutable" : "private,no-store";

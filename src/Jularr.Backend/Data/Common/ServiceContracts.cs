@@ -37,6 +37,12 @@ namespace Jularr.Backend.Data.Common
         TimeSpan? MaxAge { get; }
     }
 
+    // A file a client fetches in parts over several requests: its strong entity tag makes Range and If-Range refuse to mix two versions.
+    public interface ITaggedFileOutput : IFileOutput
+    {
+        string ETag { get; }
+    }
+
     public interface IBinaryOutput
     {
         byte[] Bytes { get; }
