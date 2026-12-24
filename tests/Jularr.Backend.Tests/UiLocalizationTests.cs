@@ -272,6 +272,23 @@ namespace Jularr.Backend.Tests
             Assert.AreEqual(0, wrong.Length, "Missing, outdated or broken Apple app texts: " + string.Join(", ", wrong));
         }
 
+        [TestMethod]
+        public void TvPhoneAndMediaKeys_Indonesian_HasEveryGermanKeyWithTheSamePlaceholders()
+        {
+            var catalogs = Jularr.Frontend.Localization.UiCatalogs.Load();
+            var german = catalogs.Single(catalog => catalog.Locale == "de").Texts;
+            var indonesian = catalogs.Single(catalog => catalog.Locale == "id").Texts;
+            static bool Covered(string key) => key.StartsWith("tv.", StringComparison.Ordinal) || key.StartsWith("mobile.", StringComparison.Ordinal)
+                || key.StartsWith("media.", StringComparison.Ordinal);
+            static string Placeholders(string text) => string.Join(',', Regex.Matches(text, @"\{\d+\}").Select(match => match.Value).Order(StringComparer.Ordinal));
+
+            var keys = german.Keys.Where(Covered).ToArray();
+            Assert.IsTrue(keys.Length > 0);
+            var wrong = keys.Where(key => !indonesian.TryGetValue(key, out var text) || string.IsNullOrWhiteSpace(text.Item2)
+                || Placeholders(text.Item2) != Placeholders(german[key].Item1)).ToArray();
+            Assert.AreEqual(0, wrong.Length, "Missing or broken Indonesian texts: " + string.Join(", ", wrong));
+        }
+
         // Every key the Apple app shows, one per line.
         private static string[] AppleAppKeys()
         {

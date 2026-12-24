@@ -7571,6 +7571,3070 @@
   "apple.system_local_network": [
    "Jularr connects to your server in your home network.",
    "Jularr terhubung ke server Anda di jaringan rumah."
+  ],
+  "media.availability.PreferredSubtitles": [
+   "Available with subtitles in a preferred language.",
+   "Tersedia dengan subtitle dalam bahasa pilihan."
+  ],
+  "media.availability.PartialPreferredSubtitles": [
+   "{0} of {1} monitored episodes or units are available, with matching subtitles where needed.",
+   "{0} dari {1} episode atau unit yang dipantau tersedia, dengan subtitle yang sesuai bila diperlukan."
+  ],
+  "media.availability.Paused": [
+   "No usable file available; automatic search is paused.",
+   "Tidak ada file yang dapat dipakai; pencarian otomatis dijeda."
+  ],
+  "media.availability.tag.PreferredSubtitles": [
+   "With subtitles",
+   "Dengan subtitle"
+  ],
+  "media.availability.tag.PartialPreferredSubtitles": [
+   "{0}/{1} · subtitles",
+   "{0}/{1} · subtitle"
+  ],
+  "media.availability.tag.Paused": [
+   "Paused",
+   "Dijeda"
+  ],
+  "media.preview.runtime": [
+   "{0}h {1}m",
+   "{0} j {1} mnt"
+  ],
+  "media.episodeCode": [
+   "S{0} E{1}",
+   "M{0} E{1}"
+  ],
+  "media.episodeOnly": [
+   "E{0}",
+   "E{0}"
+  ],
+  "media.timeLeft.minutes": [
+   "{0} min left",
+   "sisa {0} mnt"
+  ],
+  "media.timeLeft.hours": [
+   "{0} h left",
+   "sisa {0} j"
+  ],
+  "media.timeLeft.hoursMinutes": [
+   "{0} h {1} min left",
+   "sisa {0} j {1} mnt"
+  ],
+  "media.progressShare": [
+   "Progress",
+   "Progres"
+  ],
+  "media.availability.tag.Available": [
+   "Available",
+   "Tersedia"
+  ],
+  "media.availability.tag.Missing": [
+   "Unavailable",
+   "Tidak tersedia"
+  ],
+  "media.availability.tag.ProfileAudio": [
+   "Available",
+   "Tersedia"
+  ],
+  "media.availability.tag.OtherAudio": [
+   "Other language",
+   "Bahasa lain"
+  ],
+  "media.availability.tag.Partial": [
+   "{0}/{1}",
+   "{0}/{1}"
+  ],
+  "media.availability.tag.PartialOtherAudio": [
+   "{0}/{1}",
+   "{0}/{1}"
+  ],
+  "media.availability.tag.Downloading": [
+   "Downloading",
+   "Mengunduh"
+  ],
+  "media.availability.tag.Searching": [
+   "Searching",
+   "Mencari"
+  ],
+  "media.availability.tag.Requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "media.openDetails": [
+   "Open details",
+   "Buka detail"
+  ],
+  "media.cardMenu": [
+   "More actions for this title",
+   "Tindakan lain untuk judul ini"
+  ],
+  "media.favorites.manage": [
+   "Manage favorites in Details",
+   "Kelola favorit di Detail"
+  ],
+  "media.preview.trailer": [
+   "Trailer",
+   "Trailer"
+  ],
+  "media.preview.pauseTrailer": [
+   "Pause trailer",
+   "Jeda trailer"
+  ],
+  "media.preview.muteTrailer": [
+   "Mute trailer",
+   "Bisukan trailer"
+  ],
+  "media.preview.unmuteTrailer": [
+   "Unmute trailer",
+   "Bunyikan trailer"
+  ],
+  "media.germanDub": [
+   "German dub",
+   "Dub Jerman"
+  ],
+  "tv.setup_title": [
+   "Connect Jularr",
+   "Hubungkan Jularr"
+  ],
+  "tv.setup_description": [
+   "Enter the address of your Jularr server.",
+   "Masukkan alamat server Jularr Anda."
+  ],
+  "tv.setup_placeholder_server": [
+   "https://jularr.example",
+   "https://jularr.example"
+  ],
+  "tv.setup_button_connecting": [
+   "Connecting…",
+   "Menghubungkan…"
+  ],
+  "tv.login_title": [
+   "Sign in",
+   "Masuk"
+  ],
+  "tv.login_label_username": [
+   "User name",
+   "Nama pengguna"
+  ],
+  "tv.login_placeholder_username": [
+   "Jularr user",
+   "Pengguna Jularr"
+  ],
+  "tv.login_label_password": [
+   "Password",
+   "Kata sandi"
+  ],
+  "tv.login_placeholder_password": [
+   "Password",
+   "Kata sandi"
+  ],
+  "tv.login_button_signing_in": [
+   "Signing in…",
+   "Sedang masuk…"
+  ],
+  "tv.login_button_sign_in": [
+   "Sign in",
+   "Masuk"
+  ],
+  "tv.login_button_change_server": [
+   "Change server",
+   "Ganti server"
+  ],
+  "tv.setup_discovering": [
+   "Searching your network for Jularr…",
+   "Mencari Jularr di jaringan Anda…"
+  ],
+  "tv.setup_discover_again": [
+   "Search again",
+   "Cari lagi"
+  ],
+  "tv.setup_discovered_heading": [
+   "Found on your network",
+   "Ditemukan di jaringan Anda"
+  ],
+  "tv.setup_discovered_connect": [
+   "Connect",
+   "Hubungkan"
+  ],
+  "tv.setup_manual_heading": [
+   "Or enter a server address",
+   "Atau masukkan alamat server"
+  ],
+  "tv.pairing_title": [
+   "Connect this TV",
+   "Hubungkan TV ini"
+  ],
+  "tv.pairing_starting": [
+   "Getting a code…",
+   "Mengambil kode…"
+  ],
+  "tv.pairing_start_failed": [
+   "Could not reach the server. Retrying…",
+   "Server tidak terjangkau. Mencoba lagi…"
+  ],
+  "tv.pairing_instructions": [
+   "On your phone or computer, go to {0}/Pair and enter this code.",
+   "Di ponsel atau komputer, buka {0}/Pair lalu masukkan kode ini."
+  ],
+  "tv.pairing_waiting": [
+   "Waiting for approval…",
+   "Menunggu persetujuan…"
+  ],
+  "tv.pairing_use_password": [
+   "Sign in with password instead",
+   "Masuk dengan kata sandi saja"
+  ],
+  "tv.pairing_use_code": [
+   "Use a code instead",
+   "Pakai kode saja"
+  ],
+  "tv.sidebar_watchlist": [
+   "Favorites",
+   "Favorit"
+  ],
+  "tv.sidebar_activity": [
+   "Activity",
+   "Aktivitas"
+  ],
+  "tv.sidebar_profile": [
+   "Profile",
+   "Profil"
+  ],
+  "tv.home_search_placeholder": [
+   "Search Jularr",
+   "Cari di Jularr"
+  ],
+  "tv.home_filter_books": [
+   "Books & Light Novels",
+   "Buku & Novel Ringan"
+  ],
+  "tv.home_filter_manga": [
+   "Manga",
+   "Manga"
+  ],
+  "tv.home_filter_audiobooks": [
+   "Audiobooks",
+   "Buku audio"
+  ],
+  "tv.home_button_sort": [
+   "Sort: Recently Added",
+   "Urutkan: Baru Ditambahkan"
+  ],
+  "tv.top_tab_library": [
+   "Library",
+   "Pustaka"
+  ],
+  "tv.top_tab_collections": [
+   "Collections",
+   "Koleksi"
+  ],
+  "tv.home_row_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.home_empty": [
+   "No anime in the library yet.",
+   "Belum ada anime di pustaka."
+  ],
+  "tv.home_hero_remember": [
+   "Add to favorites",
+   "Tambah ke Favorit"
+  ],
+  "tv.home_menu_continue": [
+   "Continue playing",
+   "Lanjutkan"
+  ],
+  "tv.home_menu_load_play": [
+   "Load and play",
+   "Unduh dan putar"
+  ],
+  "tv.home_menu_load": [
+   "Load only",
+   "Unduh saja"
+  ],
+  "tv.home_ready_title": [
+   "{0} is ready",
+   "{0} sudah siap"
+  ],
+  "tv.home_ready_line": [
+   "On the home page under “Requested”",
+   "Di beranda, pada bagian “Diminta”"
+  ],
+  "tv.mark_searching": [
+   "Searching",
+   "Sedang dicari"
+  ],
+  "tv.mark_downloading": [
+   "Loading, {0} %",
+   "Mengunduh, {0}%"
+  ],
+  "tv.mark_ready": [
+   "Ready to watch",
+   "Siap ditonton"
+  ],
+  "tv.mark_audio": [
+   "Audio in {0}",
+   "Audio {0}"
+  ],
+  "tv.mark_subtitles": [
+   "Subtitles in {0}",
+   "Subtitle {0}"
+  ],
+  "tv.home_format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "tv.update_hint_available": [
+   "Update {0} is ready. Open to install.",
+   "Pembaruan {0} siap. Buka untuk memasang."
+  ],
+  "tv.update_hint_required": [
+   "This server needs a newer Jularr TV app. Open to update.",
+   "Server ini memerlukan aplikasi TV Jularr yang lebih baru. Buka untuk memperbarui."
+  ],
+  "tv.home_no_media_of_type": [
+   "No media of this type in the connected TV library.",
+   "Tidak ada media jenis ini di pustaka TV yang terhubung."
+  ],
+  "tv.home_browse": [
+   "Browse library / Search",
+   "Jelajahi pustaka / Cari"
+  ],
+  "tv.details_continue": [
+   "Continue",
+   "Lanjutkan"
+  ],
+  "tv.details_not_in_library": [
+   "This title is not in your library yet.",
+   "Judul ini belum ada di pustaka Anda."
+  ],
+  "tv.details_versions": [
+   "Versions",
+   "Versi"
+  ],
+  "tv.details_unavailable": [
+   "This kind of title is not shown on the TV yet.",
+   "Judul jenis ini belum ditampilkan di TV."
+  ],
+  "tv.player_skip_outro": [
+   "Skip outro",
+   "Lewati outro"
+  ],
+  "tv.player_skip_section": [
+   "Skip section",
+   "Lewati bagian"
+  ],
+  "tv.player_more": [
+   "More",
+   "Lainnya"
+  ],
+  "tv.player_subtitle_sync": [
+   "Synchronise",
+   "Sinkronkan"
+  ],
+  "tv.player_subtitle_sync_title": [
+   "Synchronise subtitles",
+   "Sinkronkan subtitle"
+  ],
+  "tv.player_subtitle_sync_first": [
+   "First: {0}",
+   "Pertama: {0}"
+  ],
+  "tv.player_subtitle_sync_second": [
+   "Second: {0}",
+   "Kedua: {0}"
+  ],
+  "tv.player_appearance": [
+   "Appearance",
+   "Tampilan"
+  ],
+  "tv.player_subtitle_search": [
+   "Search subtitles",
+   "Cari subtitle"
+  ],
+  "tv.player_subtitle_loading": [
+   "Loading subtitles …",
+   "Memuat subtitle…"
+  ],
+  "tv.player_subtitle_failed": [
+   "The subtitles could not be loaded.",
+   "Subtitle tidak dapat dimuat."
+  ],
+  "tv.player_subtitle_original": [
+   "Original style",
+   "Gaya asli"
+  ],
+  "tv.player_subtitle_display": [
+   "Display",
+   "Tampilan"
+  ],
+  "tv.player_subtitle_place": [
+   "Place",
+   "Posisi"
+  ],
+  "tv.player_subtitle_place_above": [
+   "Above the first",
+   "Di atas yang pertama"
+  ],
+  "tv.player_subtitle_place_top": [
+   "Top of the screen",
+   "Bagian atas layar"
+  ],
+  "tv.player_line_now": [
+   "Line starts now",
+   "Baris mulai sekarang"
+  ],
+  "tv.player_line_none": [
+   "No line nearby.",
+   "Tidak ada baris di dekat sini."
+  ],
+  "tv.player_press_ok": [
+   "Press OK",
+   "Tekan OK"
+  ],
+  "tv.player_subtitle_drift": [
+   "Does the text drift further over time?",
+   "Apakah teks makin meleset seiring waktu?"
+  ],
+  "tv.player_subtitle_two_step1": [
+   "Point 1: shift until the text fits",
+   "Titik 1: geser sampai teks pas"
+  ],
+  "tv.player_style_outline": [
+   "Outline",
+   "Garis tepi"
+  ],
+  "tv.player_style_position": [
+   "Position",
+   "Posisi"
+  ],
+  "tv.player_size_huge": [
+   "Very large",
+   "Sangat besar"
+  ],
+  "tv.player_color_grey": [
+   "Grey",
+   "Abu-abu"
+  ],
+  "tv.player_background_light": [
+   "Light",
+   "Tipis"
+  ],
+  "tv.player_background_dark": [
+   "Dark",
+   "Gelap"
+  ],
+  "tv.player_background_black": [
+   "Black",
+   "Hitam"
+  ],
+  "tv.player_outline_shadow": [
+   "Shadow",
+   "Bayangan"
+  ],
+  "tv.player_outline_line": [
+   "Border",
+   "Garis"
+  ],
+  "tv.player_position_bottom": [
+   "Bottom",
+   "Bawah"
+  ],
+  "tv.player_position_raised": [
+   "A little higher",
+   "Agak ke atas"
+  ],
+  "tv.player_position_high": [
+   "High",
+   "Tinggi"
+  ],
+  "tv.player_original_heading": [
+   "Anime with signs and song lyrics",
+   "Anime dengan papan teks dan lirik lagu"
+  ],
+  "tv.player_keep_style": [
+   "Keep original style",
+   "Pertahankan gaya asli"
+  ],
+  "tv.player_search_running": [
+   "Searching…",
+   "Mencari…"
+  ],
+  "tv.player_search_failed": [
+   "The search did not work",
+   "Pencarian gagal"
+  ],
+  "tv.player_search_limited": [
+   "Too many searches. Please try again later.",
+   "Terlalu banyak pencarian. Coba lagi nanti."
+  ],
+  "tv.player_search_none": [
+   "Nothing found",
+   "Tidak ditemukan"
+  ],
+  "tv.player_search_loading": [
+   "Loading…",
+   "Memuat…"
+  ],
+  "tv.player_download_failed": [
+   "The download did not work",
+   "Unduhan gagal"
+  ],
+  "tv.settings_updates": [
+   "Updates and info",
+   "Pembaruan dan info"
+  ],
+  "tv.settings_phone": [
+   "Phone as remote",
+   "Ponsel sebagai remote"
+  ],
+  "tv.settings_phone_allow": [
+   "Let a phone steer",
+   "Izinkan kontrol ponsel"
+  ],
+  "tv.settings_phone_allow_description": [
+   "Phones signed in to your account can control this TV.",
+   "Ponsel yang masuk ke akun Anda dapat mengontrol TV ini."
+  ],
+  "tv.settings_mode": [
+   "Mode",
+   "Mode"
+  ],
+  "tv.settings_mode_description": [
+   "Dark is the default; light for bright rooms.",
+   "Gelap adalah bawaan; terang untuk ruangan yang terang."
+  ],
+  "tv.settings_accent_description": [
+   "For the main button, progress and focus.",
+   "Untuk tombol utama, progres, dan fokus."
+  ],
+  "tv.settings_motion": [
+   "Reduce motion",
+   "Kurangi gerakan"
+  ],
+  "tv.settings_motion_description": [
+   "For slow TVs: calmer transitions.",
+   "Untuk TV yang lambat: transisi lebih tenang."
+  ],
+  "tv.settings_skip": [
+   "Intro and credits",
+   "Intro dan kredit"
+  ],
+  "tv.settings_skip_button": [
+   "Show button",
+   "Tampilkan tombol"
+  ],
+  "tv.settings_skip_automatic": [
+   "Skip automatically",
+   "Lewati otomatis"
+  ],
+  "tv.settings_skip_mixed": [
+   "Set differently",
+   "Berbeda-beda"
+  ],
+  "tv.settings_quality": [
+   "Picture quality",
+   "Kualitas gambar"
+  ],
+  "tv.settings_quality_automatic": [
+   "Automatic",
+   "Otomatis"
+  ],
+  "tv.settings_quality_original": [
+   "Original",
+   "Asli"
+  ],
+  "tv.settings_quality_high": [
+   "High",
+   "Tinggi"
+  ],
+  "tv.settings_quality_saver": [
+   "Data saver",
+   "Hemat data"
+  ],
+  "tv.settings_audio_group": [
+   "Audio",
+   "Audio"
+  ],
+  "tv.settings_subtitle_group": [
+   "Subtitles",
+   "Subtitle"
+  ],
+  "tv.settings_subtitle_when": [
+   "When",
+   "Kapan"
+  ],
+  "tv.settings_subtitle_forced": [
+   "Forced only",
+   "Hanya dialog berbahasa asing"
+  ],
+  "tv.settings_accounts_here": [
+   "{0} on this TV",
+   "{0} di TV ini"
+  ],
+  "tv.settings_sessions": [
+   "Devices and sessions",
+   "Perangkat dan sesi"
+  ],
+  "tv.settings_sessions_active": [
+   "{0} active",
+   "{0} aktif"
+  ],
+  "tv.settings_sessions_this_tv": [
+   "This TV",
+   "TV ini"
+  ],
+  "tv.settings_sessions_since": [
+   "Signed in since {0}.",
+   "Masuk sejak {0}."
+  ],
+  "tv.settings_sessions_current_hint": [
+   "You can sign out other devices here.",
+   "Anda dapat mengeluarkan perangkat lain di sini."
+  ],
+  "tv.settings_sessions_end_hint": [
+   "Press OK to sign this device out.",
+   "Tekan OK untuk mengeluarkan perangkat ini."
+  ],
+  "tv.settings_sessions_failed": [
+   "The sessions could not be loaded.",
+   "Sesi tidak dapat dimuat."
+  ],
+  "tv.settings_stats_week": [
+   "This week",
+   "Minggu ini"
+  ],
+  "tv.settings_stats_month": [
+   "This month",
+   "Bulan ini"
+  ],
+  "tv.settings_stats_year": [
+   "This year",
+   "Tahun ini"
+  ],
+  "tv.settings_stats_minutes": [
+   "{0} min",
+   "{0} mnt"
+  ],
+  "tv.settings_sign_out_question": [
+   "Sign out on this TV?",
+   "Keluar di TV ini?"
+  ],
+  "tv.settings_server_question": [
+   "Connect to another server?",
+   "Hubungkan ke server lain?"
+  ],
+  "tv.settings_check_now": [
+   "Check now",
+   "Periksa sekarang"
+  ],
+  "tv.settings_checked_now": [
+   "Checked just now",
+   "Baru saja diperiksa"
+  ],
+  "tv.settings_checked_minutes": [
+   "Checked {0} min ago",
+   "Diperiksa {0} mnt lalu"
+  ],
+  "tv.settings_checked_hours": [
+   "Checked {0} h ago",
+   "Diperiksa {0} jam lalu"
+  ],
+  "tv.settings_checked_days": [
+   "Checked {0} days ago",
+   "Diperiksa {0} hari lalu"
+  ],
+  "tv.settings_app_version": [
+   "Version",
+   "Versi"
+  ],
+  "tv.settings_licences": [
+   "Licences",
+   "Lisensi"
+  ],
+  "tv.settings_megabytes": [
+   "{0} MB",
+   "{0} MB"
+  ],
+  "tv.settings_update_you_have": [
+   "You have {0}",
+   "Versi Anda {0}"
+  ],
+  "tv.settings_update_loading": [
+   "Downloading update",
+   "Mengunduh pembaruan"
+  ],
+  "tv.settings_update_progress": [
+   "{0} · {1} of {2} MB",
+   "{0} · {1} dari {2} MB"
+  ],
+  "tv.settings_update_ready": [
+   "Ready to install",
+   "Siap dipasang"
+  ],
+  "tv.settings_update_permission": [
+   "Android asks once whether Jularr may install apps.",
+   "Android meminta izin sekali agar Jularr boleh memasang aplikasi."
+  ],
+  "tv.settings_update_failed": [
+   "Update failed",
+   "Pembaruan gagal"
+  ],
+  "tv.settings_update_check_failed": [
+   "Could not check for updates.",
+   "Tidak dapat memeriksa pembaruan."
+  ],
+  "tv.settings_update_download_failed": [
+   "The download failed.",
+   "Unduhan gagal."
+  ],
+  "tv.settings_update_rejected": [
+   "Update refused: package or signature does not match this app.",
+   "Pembaruan ditolak: paket atau tanda tangan tidak cocok dengan aplikasi ini."
+  ],
+  "tv.search_empty_query": [
+   "Start typing to search your library.",
+   "Ketik untuk mencari di pustaka."
+  ],
+  "tv.search_no_results": [
+   "No titles match “{0}”.",
+   "Tidak ada judul yang cocok dengan “{0}”."
+  ],
+  "tv.watchlist_title": [
+   "Favorites",
+   "Favorit"
+  ],
+  "tv.watchlist_unavailable": [
+   "This Jularr server doesn't support the watchlist yet. Use the Jularr web app to manage your watchlist for now.",
+   "Server Jularr ini belum mendukung daftar tontonan. Untuk saat ini, kelola di aplikasi web Jularr."
+  ],
+  "tv.watchlist_empty": [
+   "Your watchlist is empty. Follow a title in the Jularr web app to see it here.",
+   "Daftar tontonan Anda kosong. Ikuti judul di aplikasi web Jularr agar muncul di sini."
+  ],
+  "tv.watchlist_media_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "tv.watchlist_media_tv": [
+   "TV",
+   "Serial"
+  ],
+  "tv.watchlist_media_movie": [
+   "Movie",
+   "Film"
+  ],
+  "tv.watchlist_media_manga": [
+   "Manga",
+   "Manga"
+  ],
+  "tv.watchlist_media_light_novel": [
+   "Light Novel",
+   "Novel Ringan"
+  ],
+  "tv.watchlist_media_book": [
+   "Book",
+   "Buku"
+  ],
+  "tv.watchlist_in_library": [
+   "In library",
+   "Di pustaka"
+  ],
+  "tv.activity_title": [
+   "Activity",
+   "Aktivitas"
+  ],
+  "tv.activity_empty": [
+   "Nothing played yet.",
+   "Belum ada yang diputar."
+  ],
+  "tv.activity_unavailable_note": [
+   "Recent activity isn't available from the server yet, so this shows Continue Watching instead.",
+   "Aktivitas terbaru belum tersedia dari server, jadi yang tampil adalah Lanjutkan Menonton."
+  ],
+  "tv.activity_status_finished": [
+   "Finished",
+   "Selesai"
+  ],
+  "tv.activity_status_in_progress": [
+   "{0}%",
+   "{0}%"
+  ],
+  "tv.activity_last_played": [
+   "Last played {0}",
+   "Terakhir diputar {0}"
+  ],
+  "tv.profile_change_server": [
+   "Change server",
+   "Ganti server"
+  ],
+  "tv.account_select_title": [
+   "Select account",
+   "Pilih akun"
+  ],
+  "tv.account_select_loading": [
+   "Connecting to account…",
+   "Menghubungkan ke akun…"
+  ],
+  "tv.account_select_description": [
+   "Choose a saved account and server.",
+   "Pilih akun dan server yang tersimpan."
+  ],
+  "tv.account_select_current": [
+   "Current account",
+   "Akun saat ini"
+  ],
+  "tv.account_select_other_account": [
+   "Add account",
+   "Tambah akun"
+  ],
+  "tv.account_select_sign_out": [
+   "Sign out",
+   "Keluar"
+  ],
+  "tv.action_back": [
+   "Back",
+   "Kembali"
+  ],
+  "tv.action_sign_in": [
+   "Sign in",
+   "Masuk"
+  ],
+  "tv.message_home_unavailable_title": [
+   "Home unavailable",
+   "Beranda tidak tersedia"
+  ],
+  "tv.message_home_unavailable_body": [
+   "Sign in again to load your Jularr library.",
+   "Masuk lagi untuk memuat pustaka Jularr Anda."
+  ],
+  "tv.message_anime_unavailable_title": [
+   "Anime unavailable",
+   "Anime tidak tersedia"
+  ],
+  "tv.message_anime_unavailable_body": [
+   "Could not load this anime.",
+   "Anime ini tidak dapat dimuat."
+  ],
+  "tv.message_episode_unavailable_title": [
+   "Episode unavailable",
+   "Episode tidak tersedia"
+  ],
+  "tv.message_episode_unavailable_body": [
+   "Could not load this episode.",
+   "Episode ini tidak dapat dimuat."
+  ],
+  "tv.update_toggle_automatic_checks": [
+   "Automatically check for updates",
+   "Periksa pembaruan otomatis"
+  ],
+  "tv.update_status_checking": [
+   "Checking for updates…",
+   "Memeriksa pembaruan…"
+  ],
+  "tv.update_status_up_to_date": [
+   "Jularr is up to date.",
+   "Jularr sudah yang terbaru."
+  ],
+  "tv.update_available_title": [
+   "Update available: v{0}",
+   "Pembaruan tersedia: v{0}"
+  ],
+  "tv.update_action_update_now": [
+   "Update now",
+   "Perbarui sekarang"
+  ],
+  "tv.update_action_later": [
+   "Later",
+   "Nanti"
+  ],
+  "tv.update_action_install": [
+   "Install",
+   "Pasang"
+  ],
+  "tv.update_failed_checksum": [
+   "The downloaded update failed verification. Please retry.",
+   "Verifikasi pembaruan yang diunduh gagal. Coba lagi."
+  ],
+  "tv.update_action_retry": [
+   "Retry",
+   "Coba lagi"
+  ],
+  "tv.anime_episode_count": [
+   "{0} episodes",
+   "{0} episode"
+  ],
+  "tv.anime_season_header": [
+   "Season {0}",
+   "Musim {0}"
+  ],
+  "tv.episode_status_ready": [
+   "Ready to play",
+   "Siap diputar"
+  ],
+  "tv.episode_status_media_unavailable": [
+   "Media unavailable",
+   "Media tidak tersedia"
+  ],
+  "tv.episode_status_japanese_subtitles": [
+   "Japanese learning subtitles",
+   "Subtitle belajar bahasa Jepang"
+  ],
+  "tv.episode_status_watched": [
+   "Watched",
+   "Ditonton"
+  ],
+  "tv.episode_continue_at": [
+   "Continue at {0}",
+   "Lanjutkan dari {0}"
+  ],
+  "tv.episode_progress_percent": [
+   "{0}%",
+   "{0}%"
+  ],
+  "tv.episode_vocabulary": [
+   "Vocabulary · {0} known · {1} learning · {2} new",
+   "Kosakata · {0} dikuasai · {1} dipelajari · {2} baru"
+  ],
+  "tv.episode_play": [
+   "Play",
+   "Putar"
+  ],
+  "tv.episode_loading": [
+   "Loading…",
+   "Memuat…"
+  ],
+  "tv.episode_episodes_button": [
+   "Episodes",
+   "Episode"
+  ],
+  "tv.episode_number": [
+   "E{0}",
+   "E{0}"
+  ],
+  "tv.episode_season_and_number": [
+   "Season {0} · Episode {1}",
+   "Musim {0} · Episode {1}"
+  ],
+  "tv.episode_japanese_label": [
+   "日本語",
+   "日本語"
+  ],
+  "tv.watchlist_filter_books": [
+   "Books",
+   "Buku"
+  ],
+  "tv.watchlist_filter_empty": [
+   "No watchlist items match this category.",
+   "Tidak ada item daftar tontonan di kategori ini."
+  ],
+  "tv.watchlist_sort_newest": [
+   "Recently added",
+   "Baru ditambahkan"
+  ],
+  "tv.watchlist_sort_oldest": [
+   "Oldest first",
+   "Terlama dahulu"
+  ],
+  "tv.watchlist_sort_title_asc": [
+   "Title A–Z",
+   "Judul A–Z"
+  ],
+  "tv.watchlist_sort_title_desc": [
+   "Title Z–A",
+   "Judul Z–A"
+  ],
+  "tv.watchlist_status_airing": [
+   "Airing",
+   "Sedang tayang"
+  ],
+  "tv.watchlist_status_continuing": [
+   "Continuing",
+   "Berlanjut"
+  ],
+  "tv.watchlist_status_ended": [
+   "Ended",
+   "Tamat"
+  ],
+  "tv.watchlist_status_upcoming": [
+   "Upcoming",
+   "Segera hadir"
+  ],
+  "tv.watchlist_status_hiatus": [
+   "On hiatus",
+   "Hiatus"
+  ],
+  "tv.watchlist_status_cancelled": [
+   "Cancelled",
+   "Dibatalkan"
+  ],
+  "tv.watchlist_episode_number": [
+   "S{0} E{1}",
+   "M{0} E{1}"
+  ],
+  "tv.watchlist_not_in_library": [
+   "This title is not in your Jularr library yet.",
+   "Judul ini belum ada di pustaka Jularr Anda."
+  ],
+  "tv.watchlist_unsupported_media": [
+   "Opening this media type is not yet supported in the TV app.",
+   "Aplikasi TV belum dapat membuka jenis media ini."
+  ],
+  "tv.sidebar_settings": [
+   "Settings",
+   "Pengaturan"
+  ],
+  "tv.settings_off": [
+   "Off",
+   "Nonaktif"
+  ],
+  "tv.search_heading": [
+   "Search",
+   "Cari"
+  ],
+  "tv.search_description": [
+   "Discover titles in your connected library.",
+   "Temukan judul di pustaka yang terhubung."
+  ],
+  "tv.search_extended_placeholder": [
+   "Title, genre or keyword",
+   "Judul, genre, atau kata kunci"
+  ],
+  "tv.search_results_count": [
+   "{0} results",
+   "{0} hasil"
+  ],
+  "tv.search_empty_library": [
+   "No matching titles of this type in the TV library.",
+   "Tidak ada judul jenis ini yang cocok di pustaka TV."
+  ],
+  "tv.favorites_all": [
+   "All",
+   "Semua"
+  ],
+  "tv.favorites_empty": [
+   "No favorites yet.",
+   "Belum ada favorit."
+  ],
+  "tv.rail_account_switch": [
+   "Switch account",
+   "Ganti akun"
+  ],
+  "tv.search_genre": [
+   "Genre",
+   "Genre"
+  ],
+  "tv.search_year": [
+   "Year",
+   "Tahun"
+  ],
+  "tv.search_country": [
+   "Country",
+   "Negara"
+  ],
+  "tv.search_any_genre": [
+   "All genres",
+   "Semua genre"
+  ],
+  "tv.search_any_year": [
+   "All years",
+   "Semua tahun"
+  ],
+  "tv.search_any_country": [
+   "All countries",
+   "Semua negara"
+  ],
+  "tv.search_sort_trending": [
+   "Trending",
+   "Sedang tren"
+  ],
+  "tv.search_sort_popularity": [
+   "Popularity",
+   "Popularitas"
+  ],
+  "tv.search_sort_score": [
+   "Average score",
+   "Skor rata-rata"
+  ],
+  "tv.search_sort_favourites": [
+   "Favorites",
+   "Favorit"
+  ],
+  "tv.search_sort_added": [
+   "Date added",
+   "Tanggal ditambahkan"
+  ],
+  "tv.search_sort_released": [
+   "Release date",
+   "Tanggal rilis"
+  ],
+  "tv.search_sort_title": [
+   "Title",
+   "Judul"
+  ],
+  "tv.search_country_us": [
+   "United States",
+   "Amerika Serikat"
+  ],
+  "tv.search_country_gb": [
+   "United Kingdom",
+   "Inggris Raya"
+  ],
+  "tv.search_country_de": [
+   "Germany",
+   "Jerman"
+  ],
+  "tv.search_country_fr": [
+   "France",
+   "Prancis"
+  ],
+  "tv.search_country_es": [
+   "Spain",
+   "Spanyol"
+  ],
+  "tv.search_country_it": [
+   "Italy",
+   "Italia"
+  ],
+  "tv.search_country_jp": [
+   "Japan",
+   "Jepang"
+  ],
+  "tv.search_country_kr": [
+   "South Korea",
+   "Korea Selatan"
+  ],
+  "tv.search_country_cn": [
+   "China",
+   "Tiongkok"
+  ],
+  "tv.search_country_in": [
+   "India",
+   "India"
+  ],
+  "tv.search_country_tw": [
+   "Taiwan",
+   "Taiwan"
+  ],
+  "tv.search_genre_action": [
+   "Action",
+   "Aksi"
+  ],
+  "tv.search_genre_adventure": [
+   "Adventure",
+   "Petualangan"
+  ],
+  "tv.search_genre_comedy": [
+   "Comedy",
+   "Komedi"
+  ],
+  "tv.search_genre_drama": [
+   "Drama",
+   "Drama"
+  ],
+  "tv.search_genre_ecchi": [
+   "Ecchi",
+   "Ecchi"
+  ],
+  "tv.search_genre_fantasy": [
+   "Fantasy",
+   "Fantasi"
+  ],
+  "tv.search_genre_hentai": [
+   "Hentai",
+   "Hentai"
+  ],
+  "tv.search_genre_horror": [
+   "Horror",
+   "Horor"
+  ],
+  "tv.search_genre_mahou_shoujo": [
+   "Mahou Shoujo",
+   "Mahou Shoujo"
+  ],
+  "tv.search_genre_mecha": [
+   "Mecha",
+   "Mecha"
+  ],
+  "tv.search_genre_music": [
+   "Music",
+   "Musik"
+  ],
+  "tv.search_genre_mystery": [
+   "Mystery",
+   "Misteri"
+  ],
+  "tv.search_genre_psychological": [
+   "Psychological",
+   "Psikologis"
+  ],
+  "tv.search_genre_romance": [
+   "Romance",
+   "Romantis"
+  ],
+  "tv.search_genre_science_fiction": [
+   "Science fiction",
+   "Fiksi ilmiah"
+  ],
+  "tv.search_genre_slice_of_life": [
+   "Slice of life",
+   "Slice of Life"
+  ],
+  "tv.search_genre_sports": [
+   "Sports",
+   "Olahraga"
+  ],
+  "tv.search_genre_supernatural": [
+   "Supernatural",
+   "Supernatural"
+  ],
+  "tv.search_genre_thriller": [
+   "Thriller",
+   "Thriller"
+  ],
+  "tv.search_genre_animation": [
+   "Animation",
+   "Animasi"
+  ],
+  "tv.search_genre_crime": [
+   "Crime",
+   "Kriminal"
+  ],
+  "tv.search_genre_documentary": [
+   "Documentary",
+   "Dokumenter"
+  ],
+  "tv.search_genre_family": [
+   "Family",
+   "Keluarga"
+  ],
+  "tv.search_genre_history": [
+   "History",
+   "Sejarah"
+  ],
+  "tv.search_genre_tv_movie": [
+   "TV movie",
+   "Film TV"
+  ],
+  "tv.search_genre_war": [
+   "War",
+   "Perang"
+  ],
+  "tv.search_genre_western": [
+   "Western",
+   "Western"
+  ],
+  "tv.search_genre_kids": [
+   "Kids",
+   "Anak-anak"
+  ],
+  "tv.search_genre_news": [
+   "News",
+   "Berita"
+  ],
+  "tv.search_genre_reality": [
+   "Reality",
+   "Reality show"
+  ],
+  "tv.search_genre_soap": [
+   "Soap",
+   "Sinetron"
+  ],
+  "tv.search_genre_talk": [
+   "Talk",
+   "Gelar wicara"
+  ],
+  "tv.search_genre_politics": [
+   "Politics",
+   "Politik"
+  ],
+  "tv.anime_continue": [
+   "Continue watching",
+   "Lanjutkan menonton"
+  ],
+  "tv.anime_play": [
+   "Play",
+   "Putar"
+  ],
+  "tv.anime_resume_info": [
+   "S{0} E{1} · {2}%",
+   "M{0} E{1} · {2}%"
+  ],
+  "tv.anime_specials": [
+   "Specials / OVA",
+   "Spesial / OVA"
+  ],
+  "tv.anime_no_episodes": [
+   "No episodes in this season.",
+   "Tidak ada episode di musim ini."
+  ],
+  "tv.anime_media_indexed": [
+   "In library · check playback availability",
+   "Di pustaka · cek apakah bisa diputar"
+  ],
+  "tv.anime_progress": [
+   "Continue",
+   "Lanjutkan"
+  ],
+  "tv.companion_title": [
+   "Phone remote",
+   "Remote ponsel"
+  ],
+  "tv.companion_qr_failed": [
+   "Could not create the QR code.",
+   "Kode QR tidak dapat dibuat."
+  ],
+  "tv.companion_instructions": [
+   "Scan the QR code with your phone and confirm the sign-in to Jularr.",
+   "Pindai kode QR dengan ponsel Anda dan konfirmasi masuk ke Jularr."
+  ],
+  "tv.companion_expires": [
+   "Invitation valid until: {0}",
+   "Undangan berlaku sampai: {0}"
+  ],
+  "tv.companion_connecting": [
+   "Connecting…",
+   "Menghubungkan…"
+  ],
+  "tv.companion_new_code": [
+   "Create a new QR code",
+   "Buat kode QR baru"
+  ],
+  "tv.companion_disconnect": [
+   "Disconnect remote",
+   "Putuskan remote"
+  ],
+  "tv.companion_pair_failed": [
+   "The phone could not be connected.",
+   "Ponsel tidak dapat dihubungkan."
+  ],
+  "tv.companion_disconnect_failed": [
+   "The phone could not be disconnected.",
+   "Ponsel tidak dapat diputuskan."
+  ],
+  "tv.companion_ended": [
+   "The connection to the phone has ended. Connect it again.",
+   "Koneksi ke ponsel berakhir. Hubungkan lagi."
+  ],
+  "tv.companion_unreachable": [
+   "The phone remote is not reachable right now.",
+   "Remote ponsel sedang tidak terjangkau."
+  ],
+  "tv.account_pair_another": [
+   "Pair another account",
+   "Pasangkan akun lain"
+  ],
+  "tv.action_cancel": [
+   "Cancel",
+   "Batal"
+  ],
+  "tv.action_retry": [
+   "Try again",
+   "Coba lagi"
+  ],
+  "tv.credits_loading": [
+   "Loading cast and crew…",
+   "Memuat pemeran dan kru…"
+  ],
+  "tv.credits_empty": [
+   "No cast and crew listed.",
+   "Pemeran dan kru tidak tercantum."
+  ],
+  "tv.credits_back": [
+   "Back to details",
+   "Kembali ke detail"
+  ],
+  "tv.person_no_local_works": [
+   "No films or series of this person in the library.",
+   "Tidak ada film atau serial orang ini di pustaka."
+  ],
+  "tv.sessions_end_confirm": [
+   "End this session?",
+   "Akhiri sesi ini?"
+  ],
+  "tv.sessions_end": [
+   "End session",
+   "Akhiri sesi"
+  ],
+  "tv.action_refresh": [
+   "Refresh",
+   "Segarkan"
+  ],
+  "tv.profile_open": [
+   "Open profile",
+   "Buka profil"
+  ],
+  "tv.profile_others": [
+   "Other profiles",
+   "Profil lain"
+  ],
+  "tv.profile_none": [
+   "No profiles available.",
+   "Tidak ada profil."
+  ],
+  "tv.movie_version_title": [
+   "Choose a version",
+   "Pilih versi"
+  ],
+  "tv.movie_version_none": [
+   "No playable versions on this page.",
+   "Tidak ada versi yang dapat diputar di halaman ini."
+  ],
+  "tv.movie_version_loading": [
+   "Loading more versions…",
+   "Memuat versi lain…"
+  ],
+  "tv.movie_version_more": [
+   "Load more versions",
+   "Muat versi lain"
+  ],
+  "tv.playback_error_title": [
+   "Playback failed",
+   "Pemutaran gagal"
+  ],
+  "tv.playback_error_text": [
+   "This title could not be played on this TV. Try again or go back.",
+   "Judul ini tidak dapat diputar di TV ini. Coba lagi atau kembali."
+  ],
+  "tv.playback_preparing": [
+   "Preparing playback…",
+   "Menyiapkan pemutaran…"
+  ],
+  "tv.request_created": [
+   "Request created. You can follow it under Requests.",
+   "Permintaan dibuat. Pantau di Permintaan."
+  ],
+  "tv.request_title": [
+   "Request this title",
+   "Minta judul ini"
+  ],
+  "tv.request_loading_locales": [
+   "Loading languages…",
+   "Memuat bahasa…"
+  ],
+  "tv.request_no_locales": [
+   "No request language available.",
+   "Tidak ada bahasa permintaan."
+  ],
+  "tv.stats_most_watched": [
+   "Most watched",
+   "Paling sering ditonton"
+  ],
+  "tv.player_episode": [
+   "Episode {0}",
+   "Episode {0}"
+  ],
+  "tv.player_chapter_of": [
+   "Chapter {0} of {1}",
+   "Bab {0} dari {1}"
+  ],
+  "tv.player_previous": [
+   "Previous episode",
+   "Episode sebelumnya"
+  ],
+  "tv.player_play": [
+   "Play",
+   "Putar"
+  ],
+  "tv.player_sync_hint": [
+   "Is the sound out of step with the picture?",
+   "Apakah suara tidak pas dengan gambar?"
+  ],
+  "tv.player_sync_drift": [
+   "Does the sound drift further over time?",
+   "Apakah suara makin meleset seiring waktu?"
+  ],
+  "tv.player_sync_two": [
+   "Match at two points",
+   "Cocokkan di dua titik"
+  ],
+  "tv.player_sync_assistant": [
+   "Assistant",
+   "Asisten"
+  ],
+  "tv.player_sync_remember": [
+   "Remember for this file",
+   "Ingat untuk file ini"
+  ],
+  "tv.player_tempo_pal_to_film": [
+   "PAL sound on film picture",
+   "Suara PAL pada gambar film"
+  ],
+  "tv.player_tempo_film_to_pal": [
+   "Film sound on PAL picture",
+   "Suara film pada gambar PAL"
+  ],
+  "tv.player_tempo_custom": [
+   "Own value",
+   "Nilai sendiri"
+  ],
+  "tv.player_tempo_steps": [
+   "0.1 % steps",
+   "Langkah 0,1%"
+  ],
+  "tv.player_two_step1": [
+   "Point 1: shift until the sound fits",
+   "Titik 1: geser sampai suara pas"
+  ],
+  "tv.player_two_mark": [
+   "Keep this point",
+   "Simpan titik ini"
+  ],
+  "tv.player_two_step2": [
+   "Point 2: much later, shift again",
+   "Titik 2: jauh setelahnya, geser lagi"
+  ],
+  "tv.player_two_apply": [
+   "Match with point 1",
+   "Cocokkan dengan titik 1"
+  ],
+  "tv.player_two_restart": [
+   "Start over",
+   "Mulai ulang"
+  ],
+  "tv.player_two_too_close": [
+   "Go at least a minute away from point 1",
+   "Beri jarak minimal satu menit dari titik 1"
+  ],
+  "tv.player_two_no_fit": [
+   "These two points do not fit together",
+   "Kedua titik ini tidak cocok"
+  ],
+  "tv.player_subtitle_sdh": [
+   "For the hard of hearing",
+   "Untuk tunarungu"
+  ],
+  "tv.player_quality_auto": [
+   "Automatic",
+   "Otomatis"
+  ],
+  "tv.player_quality_value": [
+   "{0} · {1}p",
+   "{0} · {1}p"
+  ],
+  "tv.player_style_value": [
+   "{0}, {1}",
+   "{0}, {1}"
+  ],
+  "tv.player_phone_remote": [
+   "Phone as remote",
+   "Ponsel sebagai remote"
+  ],
+  "tv.player_play_now": [
+   "Play now",
+   "Putar sekarang"
+  ],
+  "tv.player_watch_credits": [
+   "Watch credits",
+   "Tonton kredit"
+  ],
+  "tv.account_unnamed": [
+   "Account {0}",
+   "Akun {0}"
+  ],
+  "tv.account_code_hint": [
+   "Open Jularr on your phone or computer, go to Settings, Pair a device, and enter this code.",
+   "Buka Jularr di ponsel atau komputer, masuk ke Pengaturan, Pasangkan perangkat, lalu masukkan kode ini."
+  ],
+  "tv.account_code_note": [
+   "The code is valid for 10 minutes. This TV remembers the account.",
+   "Kode berlaku 10 menit. TV ini mengingat akunnya."
+  ],
+  "tv.person_more": [
+   "More titles",
+   "Judul lainnya"
+  ],
+  "tv.person_title_in_library": [
+   "1 title in your library",
+   "1 judul di pustaka Anda"
+  ],
+  "tv.person_titles_in_library": [
+   "{0} titles in your library",
+   "{0} judul di pustaka Anda"
+  ],
+  "tv.person_unreachable": [
+   "This person cannot be loaded right now.",
+   "Orang ini sedang tidak dapat dimuat."
+  ],
+  "mobile.connect_title": [
+   "Connect Jularr",
+   "Hubungkan Jularr"
+  ],
+  "mobile.connect_network": [
+   "In your network",
+   "Di jaringan Anda"
+  ],
+  "mobile.connect_address": [
+   "Server address",
+   "Alamat server"
+  ],
+  "mobile.connect_button": [
+   "Connect",
+   "Hubungkan"
+  ],
+  "mobile.connect_unreachable": [
+   "Server not reachable. Is the address right?",
+   "Server tidak terjangkau. Apakah alamatnya benar?"
+  ],
+  "mobile.remote_close": [
+   "Close the remote",
+   "Tutup remote"
+  ],
+  "mobile.remote_control": [
+   "Control",
+   "Kontrol"
+  ],
+  "mobile.remote_down": [
+   "Down",
+   "Bawah"
+  ],
+  "mobile.remote_hits": [
+   "Results",
+   "Hasil"
+  ],
+  "mobile.remote_left": [
+   "Left",
+   "Kiri"
+  ],
+  "mobile.remote_no_answer": [
+   "The TV did not answer. Is the Jularr app open there?",
+   "TV tidak menjawab. Apakah aplikasi Jularr terbuka di sana?"
+  ],
+  "mobile.remote_not_open": [
+   "Jularr is not open there",
+   "Jularr tidak terbuka di sana"
+  ],
+  "mobile.remote_nothing": [
+   "Nothing is playing right now",
+   "Tidak ada yang sedang diputar"
+  ],
+  "mobile.remote_open": [
+   "Open the remote",
+   "Buka remote"
+  ],
+  "mobile.remote_pad_hint": [
+   "Tap or swipe on the pad",
+   "Ketuk atau geser di bidang ini"
+  ],
+  "mobile.remote_play_on": [
+   "Play on",
+   "Putar di"
+  ],
+  "mobile.remote_playback": [
+   "Playback",
+   "Pemutaran"
+  ],
+  "mobile.remote_previous": [
+   "Previous episode",
+   "Episode sebelumnya"
+  ],
+  "mobile.remote_ready": [
+   "Ready",
+   "Siap"
+  ],
+  "mobile.remote_right": [
+   "Right",
+   "Kanan"
+  ],
+  "mobile.remote_search_on_tv": [
+   "Search on the TV",
+   "Cari di TV"
+  ],
+  "mobile.remote_switch": [
+   "Choose a TV",
+   "Pilih TV"
+  ],
+  "mobile.remote_this_phone": [
+   "This phone",
+   "Ponsel ini"
+  ],
+  "mobile.remote_turned_off": [
+   "Turned off on the TV",
+   "Dimatikan di TV"
+  ],
+  "mobile.remote_type": [
+   "Type",
+   "Ketik"
+  ],
+  "mobile.remote_unreachable": [
+   "TV not reachable",
+   "TV tidak terjangkau"
+  ],
+  "mobile.remote_up": [
+   "Up",
+   "Atas"
+  ],
+  "mobile.sign_in_title": [
+   "Sign in",
+   "Masuk"
+  ],
+  "mobile.sign_in_browser": [
+   "Sign in with the browser",
+   "Masuk lewat browser"
+  ],
+  "mobile.sign_in_or": [
+   "or",
+   "atau"
+  ],
+  "mobile.sign_in_code_hint": [
+   "On a computer, open Settings, Pair a device, and enter this code",
+   "Di komputer, buka Pengaturan, Pasangkan perangkat, lalu masukkan kode ini"
+  ],
+  "mobile.sign_in_waiting": [
+   "Waiting for confirmation",
+   "Menunggu konfirmasi"
+  ],
+  "mobile.account_who": [
+   "Who is watching?",
+   "Siapa yang menonton?"
+  ],
+  "mobile.account_add": [
+   "Account",
+   "Akun"
+  ],
+  "mobile.account_unnamed": [
+   "Account {0}",
+   "Akun {0}"
+  ],
+  "mobile.tab_home": [
+   "Home",
+   "Beranda"
+  ],
+  "mobile.tab_search": [
+   "Search",
+   "Cari"
+  ],
+  "mobile.tab_library": [
+   "Library",
+   "Pustaka"
+  ],
+  "mobile.tab_watchlist": [
+   "Favorites",
+   "Favorit"
+  ],
+  "mobile.filter_all": [
+   "All",
+   "Semua"
+  ],
+  "mobile.filter_movies": [
+   "Movies",
+   "Film"
+  ],
+  "mobile.filter_series": [
+   "Series",
+   "Serial"
+  ],
+  "mobile.filter_anime": [
+   "Anime",
+   "Anime"
+  ],
+  "mobile.settings_title": [
+   "Settings",
+   "Pengaturan"
+  ],
+  "mobile.settings_switch": [
+   "Switch",
+   "Ganti"
+  ],
+  "mobile.settings_sign_out": [
+   "Sign out",
+   "Keluar"
+  ],
+  "mobile.back": [
+   "Back",
+   "Kembali"
+  ],
+  "mobile.state_offline": [
+   "No connection to the server",
+   "Tidak ada koneksi ke server"
+  ],
+  "mobile.state_retry": [
+   "Try again",
+   "Coba lagi"
+  ],
+  "mobile.mark_download": [
+   "Not in your library yet",
+   "Belum ada di pustaka"
+  ],
+  "mobile.mark_searching": [
+   "Searching",
+   "Sedang dicari"
+  ],
+  "mobile.mark_downloading": [
+   "Loading, {0} %",
+   "Mengunduh, {0}%"
+  ],
+  "mobile.mark_ready": [
+   "Ready to watch",
+   "Siap ditonton"
+  ],
+  "mobile.mark_requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "mobile.mark_audio": [
+   "Audio in {0}",
+   "Audio {0}"
+  ],
+  "mobile.mark_subtitles": [
+   "Subtitles in {0}",
+   "Subtitle {0}"
+  ],
+  "mobile.mark_missing": [
+   "Not in {0}",
+   "Tidak ada {0}"
+  ],
+  "mobile.card_play": [
+   "{0}, play",
+   "{0}, putar"
+  ],
+  "mobile.card_details": [
+   "{0}, details",
+   "{0}, detail"
+  ],
+  "mobile.card_menu": [
+   "More actions",
+   "Tindakan lain"
+  ],
+  "mobile.cover_available": [
+   "Available",
+   "Tersedia"
+  ],
+  "mobile.cover_count": [
+   "{0} / {1}",
+   "{0} / {1}"
+  ],
+  "mobile.play": [
+   "Play",
+   "Putar"
+  ],
+  "mobile.remember": [
+   "Favorite",
+   "Favorit"
+  ],
+  "mobile.request_search_paused": [
+   "Search is paused on the server",
+   "Pencarian dijeda di server"
+  ],
+  "mobile.request_storage_full": [
+   "The server has no free space",
+   "Ruang server sudah penuh"
+  ],
+  "mobile.request_storage_unavailable": [
+   "The server's storage cannot be reached",
+   "Penyimpanan server tidak terjangkau"
+  ],
+  "mobile.request_sources_unavailable": [
+   "No source can be reached",
+   "Tidak ada sumber yang terjangkau"
+  ],
+  "mobile.details_cast_error": [
+   "The cast could not be loaded",
+   "Pemeran tidak dapat dimuat"
+  ],
+  "mobile.menu_favorite_add": [
+   "Add to favorites",
+   "Tambahkan ke Favorit"
+  ],
+  "mobile.menu_favorite_remove": [
+   "Remove from favorites",
+   "Hapus dari Favorit"
+  ],
+  "mobile.resume": [
+   "Continue watching",
+   "Lanjutkan menonton"
+  ],
+  "mobile.details": [
+   "Details",
+   "Detail"
+  ],
+  "mobile.menu_remove": [
+   "Remove from this row",
+   "Hapus dari baris ini"
+  ],
+  "mobile.action_failed": [
+   "That did not work.",
+   "Tidak berhasil."
+  ],
+  "mobile.home_retry": [
+   "Retry",
+   "Coba lagi"
+  ],
+  "mobile.home_empty_title": [
+   "Nothing in your library yet",
+   "Pustaka masih kosong"
+  ],
+  "mobile.home_empty_text": [
+   "Search for a title and load it. It then shows up here.",
+   "Cari judul lalu unduh. Judul itu akan muncul di sini."
+  ],
+  "mobile.home_empty_action": [
+   "Search titles",
+   "Cari judul"
+  ],
+  "mobile.row_continue": [
+   "Continue watching",
+   "Lanjutkan menonton"
+  ],
+  "mobile.row_requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "mobile.row_top_ten": [
+   "Top 10 today",
+   "Top 10 hari ini"
+  ],
+  "mobile.row_for_you": [
+   "For you",
+   "Untuk Anda"
+  ],
+  "mobile.row_recent": [
+   "Recently added",
+   "Baru ditambahkan"
+  ],
+  "mobile.format_movie": [
+   "Movie",
+   "Film"
+  ],
+  "mobile.format_series": [
+   "Series",
+   "Serial"
+  ],
+  "mobile.resume_place": [
+   "S{0} E{1}",
+   "M{0} E{1}"
+  ],
+  "mobile.minutes_left": [
+   "{0} min left",
+   "Sisa {0} mnt"
+  ],
+  "mobile.minutes": [
+   "{0} min",
+   "{0} mnt"
+  ],
+  "mobile.details_resume": [
+   "Resume",
+   "Lanjutkan"
+  ],
+  "mobile.details_resume_place": [
+   "Resume · S{0} E{1}",
+   "Lanjutkan · M{0} E{1}"
+  ],
+  "mobile.details_resume_left": [
+   "Resume · {0} min left",
+   "Lanjutkan · sisa {0} mnt"
+  ],
+  "mobile.details_load": [
+   "Load",
+   "Unduh"
+  ],
+  "mobile.details_load_play": [
+   "Load and play",
+   "Unduh dan putar"
+  ],
+  "mobile.details_downloading": [
+   "Loading · {0} %",
+   "Mengunduh · {0}%"
+  ],
+  "mobile.details_close_app": [
+   "You can close the app.",
+   "Aplikasi boleh ditutup."
+  ],
+  "mobile.details_cancel": [
+   "Cancel",
+   "Batal"
+  ],
+  "mobile.details_load_language": [
+   "Load {0}",
+   "Unduh {0}"
+  ],
+  "mobile.details_language_missing": [
+   "Nothing was found in {0}.",
+   "Tidak ada yang ditemukan dalam {0}."
+  ],
+  "mobile.details_notify": [
+   "Notify me",
+   "Beri tahu saya"
+  ],
+  "mobile.details_nowhere": [
+   "Found nowhere. Jularr keeps searching and tells you.",
+   "Tidak ditemukan. Jularr terus mencari dan akan memberi tahu Anda."
+  ],
+  "mobile.details_versions": [
+   "Versions",
+   "Versi"
+  ],
+  "mobile.details_season": [
+   "Season",
+   "Musim"
+  ],
+  "mobile.details_season_number": [
+   "Season {0}",
+   "Musim {0}"
+  ],
+  "mobile.details_specials": [
+   "Specials",
+   "Spesial"
+  ],
+  "mobile.details_seasons_count": [
+   "{0} seasons",
+   "{0} musim"
+  ],
+  "mobile.details_episode_count": [
+   "{0} episodes",
+   "{0} episode"
+  ],
+  "mobile.details_episode_missing": [
+   "{0} episodes · missing",
+   "{0} episode · belum ada"
+  ],
+  "mobile.details_episode": [
+   "Episode {0}",
+   "Episode {0}"
+  ],
+  "mobile.details_watched": [
+   "Watched",
+   "Ditonton"
+  ],
+  "mobile.details_cast": [
+   "Cast and crew",
+   "Pemeran & kru"
+  ],
+  "mobile.details_related": [
+   "Similar titles",
+   "Judul serupa"
+  ],
+  "mobile.details_error": [
+   "This title could not be loaded",
+   "Judul ini tidak dapat dimuat"
+  ],
+  "mobile.person_in_library": [
+   "In your library",
+   "Di pustaka Anda"
+  ],
+  "mobile.person_more": [
+   "More titles",
+   "Judul lainnya"
+  ],
+  "mobile.person_role_actor": [
+   "Actor",
+   "Pemeran"
+  ],
+  "mobile.person_role_guest": [
+   "Guest star",
+   "Bintang tamu"
+  ],
+  "mobile.person_role_director": [
+   "Director",
+   "Sutradara"
+  ],
+  "mobile.person_role_writer": [
+   "Writer",
+   "Penulis skenario"
+  ],
+  "mobile.person_role_music": [
+   "Music",
+   "Musik"
+  ],
+  "mobile.person_role_idea": [
+   "Creator",
+   "Kreator"
+  ],
+  "mobile.person_role_author": [
+   "Author",
+   "Penulis"
+  ],
+  "mobile.person_role_illustrator": [
+   "Illustrator",
+   "Ilustrator"
+  ],
+  "mobile.person_role_art": [
+   "Art",
+   "Seni"
+  ],
+  "mobile.person_role_developer": [
+   "Developer",
+   "Pengembang"
+  ],
+  "mobile.person_role_voice": [
+   "Voice",
+   "Pengisi suara"
+  ],
+  "mobile.person_role_translator": [
+   "Translator",
+   "Penerjemah"
+  ],
+  "mobile.player_skip_intro": [
+   "Skip intro",
+   "Lewati intro"
+  ],
+  "mobile.player_skip_recap": [
+   "Skip recap",
+   "Lewati ringkasan"
+  ],
+  "mobile.player_skip_credits": [
+   "Skip credits",
+   "Lewati kredit"
+  ],
+  "mobile.player_skip_preview": [
+   "Skip preview",
+   "Lewati cuplikan"
+  ],
+  "mobile.player_chapters": [
+   "Chapters",
+   "Bab"
+  ],
+  "mobile.player_chapter": [
+   "Chapter {0}",
+   "Bab {0}"
+  ],
+  "mobile.player_audio": [
+   "Audio",
+   "Audio"
+  ],
+  "mobile.player_subtitles": [
+   "Subtitles",
+   "Subtitle"
+  ],
+  "mobile.player_next_episode": [
+   "Next episode",
+   "Episode berikutnya"
+  ],
+  "mobile.player_next_in": [
+   "Next episode in {0}",
+   "Episode berikutnya dalam {0}"
+  ],
+  "mobile.player_play_now": [
+   "Play now",
+   "Putar sekarang"
+  ],
+  "mobile.player_watch_credits": [
+   "Watch credits",
+   "Tonton kredit"
+  ],
+  "mobile.player_season": [
+   "Season {0}",
+   "Musim {0}"
+  ],
+  "mobile.player_episode": [
+   "Episode {0}",
+   "Episode {0}"
+  ],
+  "mobile.player_episodes": [
+   "Episodes",
+   "Episode"
+  ],
+  "mobile.player_playing": [
+   "Playing now",
+   "Sedang diputar"
+  ],
+  "mobile.player_minutes": [
+   "{0} min",
+   "{0} mnt"
+  ],
+  "mobile.player_seconds": [
+   "{0} sec",
+   "{0} dtk"
+  ],
+  "mobile.player_sync": [
+   "Adjust audio",
+   "Sesuaikan audio"
+  ],
+  "mobile.player_off": [
+   "Off",
+   "Nonaktif"
+  ],
+  "mobile.player_forced": [
+   "foreign parts only",
+   "hanya bagian asing"
+  ],
+  "mobile.player_look": [
+   "Appearance",
+   "Tampilan"
+  ],
+  "mobile.player_look_title": [
+   "Subtitle appearance",
+   "Tampilan subtitle"
+  ],
+  "mobile.player_size": [
+   "Size",
+   "Ukuran"
+  ],
+  "mobile.player_size_small": [
+   "Small",
+   "Kecil"
+  ],
+  "mobile.player_size_medium": [
+   "Medium",
+   "Sedang"
+  ],
+  "mobile.player_size_large": [
+   "Large",
+   "Besar"
+  ],
+  "mobile.player_color": [
+   "Colour",
+   "Warna"
+  ],
+  "mobile.player_color_white": [
+   "White",
+   "Putih"
+  ],
+  "mobile.player_color_yellow": [
+   "Yellow",
+   "Kuning"
+  ],
+  "mobile.player_background": [
+   "Background",
+   "Latar"
+  ],
+  "mobile.player_background_shadow": [
+   "Shadow",
+   "Bayangan"
+  ],
+  "mobile.player_background_box": [
+   "Box",
+   "Kotak"
+  ],
+  "mobile.player_shift": [
+   "Shift",
+   "Geser"
+  ],
+  "mobile.player_tempo": [
+   "Tempo",
+   "Tempo"
+  ],
+  "mobile.player_two_points": [
+   "Adjust at two places",
+   "Sesuaikan di dua titik"
+  ],
+  "mobile.player_two_step1": [
+   "Shift until the sound fits, then mark this place.",
+   "Geser sampai suara pas, lalu tandai titik ini."
+  ],
+  "mobile.player_two_mark": [
+   "Mark this place",
+   "Tandai titik ini"
+  ],
+  "mobile.player_two_step2": [
+   "Go at least a minute further, shift until it fits, then apply.",
+   "Maju minimal satu menit, geser sampai pas, lalu terapkan."
+  ],
+  "mobile.player_two_apply": [
+   "Apply",
+   "Terapkan"
+  ],
+  "mobile.player_two_restart": [
+   "Start over",
+   "Mulai ulang"
+  ],
+  "mobile.player_two_too_close": [
+   "The two places are too close together.",
+   "Kedua titik terlalu berdekatan."
+  ],
+  "mobile.player_two_no_fit": [
+   "These two places do not fit together.",
+   "Kedua titik ini tidak cocok."
+  ],
+  "mobile.player_remember": [
+   "Remember for this file",
+   "Ingat untuk file ini"
+  ],
+  "mobile.player_reset": [
+   "Reset",
+   "Atur ulang"
+  ],
+  "mobile.player_quality_original_note": [
+   "like the file",
+   "seperti file"
+  ],
+  "mobile.player_quality_saver_note": [
+   "little data",
+   "hemat data"
+  ],
+  "mobile.player_unlock": [
+   "Hold to unlock",
+   "Tahan untuk buka kunci"
+  ],
+  "mobile.player_error_title": [
+   "This video cannot be played",
+   "Video ini tidak dapat diputar"
+  ],
+  "mobile.player_error_offline": [
+   "The server does not answer. Your place is saved.",
+   "Server tidak menjawab. Posisi Anda tersimpan."
+  ],
+  "mobile.player_error_storage": [
+   "The server cannot reach its media storage. Your place is saved.",
+   "Server tidak dapat mengakses penyimpanan media. Posisi Anda tersimpan."
+  ],
+  "mobile.player_error_other": [
+   "The server cannot play this file. Your place is saved.",
+   "Server tidak dapat memutar file ini. Posisi Anda tersimpan."
+  ],
+  "mobile.player_waking": [
+   "Waking the storage, try {0} of {1}",
+   "Menyalakan disk, percobaan {0} dari {1}"
+  ],
+  "mobile.player_play": [
+   "Play",
+   "Putar"
+  ],
+  "mobile.player_pause": [
+   "Pause",
+   "Jeda"
+  ],
+  "mobile.player_rewind": [
+   "Back {0} seconds",
+   "Mundur {0} detik"
+  ],
+  "mobile.player_forward": [
+   "Forward {0} seconds",
+   "Maju {0} detik"
+  ],
+  "mobile.player_lock": [
+   "Lock the screen",
+   "Kunci layar"
+  ],
+  "mobile.player_pip": [
+   "Picture in picture",
+   "Picture-in-picture"
+  ],
+  "mobile.player_rotate": [
+   "Turn the screen",
+   "Putar layar"
+  ],
+  "mobile.player_close": [
+   "Close the player",
+   "Tutup pemutar"
+  ],
+  "mobile.player_seek": [
+   "Position",
+   "Posisi"
+  ],
+  "mobile.player_brightness": [
+   "Brightness",
+   "Kecerahan"
+  ],
+  "mobile.player_volume": [
+   "Volume",
+   "Volume"
+  ],
+  "mobile.player_brightness_automatic": [
+   "Automatic",
+   "Otomatis"
+  ],
+  "mobile.player_subtitles_failed": [
+   "Subtitles could not be loaded",
+   "Subtitle tidak dapat dimuat"
+  ],
+  "mobile.player_error_missing": [
+   "The file is no longer on the server.",
+   "File sudah tidak ada di server."
+  ],
+  "mobile.player_less": [
+   "Less",
+   "Kurangi"
+  ],
+  "mobile.player_more": [
+   "More",
+   "Tambah"
+  ],
+  "mobile.look_less_motion": [
+   "Less motion",
+   "Kurangi gerakan"
+  ],
+  "mobile.playback_player": [
+   "Player",
+   "Pemutar"
+  ],
+  "mobile.playback_swipe": [
+   "Swipe for brightness and volume",
+   "Geser untuk kecerahan dan volume"
+  ],
+  "mobile.playback_pip": [
+   "Picture in picture when leaving",
+   "Picture-in-picture saat keluar"
+  ],
+  "mobile.accent_amber": [
+   "Amber",
+   "Kuning ambar"
+  ],
+  "mobile.accent_blue": [
+   "Blue",
+   "Biru"
+  ],
+  "mobile.accent_pink": [
+   "Pink",
+   "Merah muda"
+  ],
+  "mobile.accent_teal": [
+   "Teal",
+   "Toska"
+  ],
+  "mobile.accent_violet": [
+   "Violet",
+   "Ungu"
+  ],
+  "mobile.accent_white": [
+   "White and black",
+   "Putih dan hitam"
+  ],
+  "mobile.devices_active": [
+   "{0} active",
+   "{0} aktif"
+  ],
+  "mobile.devices_browser": [
+   "Browser",
+   "Browser"
+  ],
+  "mobile.devices_others": [
+   "Other devices",
+   "Perangkat lain"
+  ],
+  "mobile.devices_sign_out": [
+   "Sign out",
+   "Keluar"
+  ],
+  "mobile.devices_sign_out_question": [
+   "Sign out {0}?",
+   "Keluarkan {0}?"
+  ],
+  "mobile.devices_since": [
+   "Signed in since {0}",
+   "Masuk sejak {0}"
+  ],
+  "mobile.devices_this": [
+   "This phone",
+   "Ponsel ini"
+  ],
+  "mobile.genre": [
+   "Genre",
+   "Genre"
+  ],
+  "mobile.genre_action": [
+   "Action",
+   "Aksi"
+  ],
+  "mobile.genre_adventure": [
+   "Adventure",
+   "Petualangan"
+  ],
+  "mobile.genre_animation": [
+   "Animation",
+   "Animasi"
+  ],
+  "mobile.genre_comedy": [
+   "Comedy",
+   "Komedi"
+  ],
+  "mobile.genre_crime": [
+   "Crime",
+   "Kriminal"
+  ],
+  "mobile.genre_documentary": [
+   "Documentary",
+   "Dokumenter"
+  ],
+  "mobile.genre_drama": [
+   "Drama",
+   "Drama"
+  ],
+  "mobile.genre_ecchi": [
+   "Ecchi",
+   "Ecchi"
+  ],
+  "mobile.genre_family": [
+   "Family",
+   "Keluarga"
+  ],
+  "mobile.genre_fantasy": [
+   "Fantasy",
+   "Fantasi"
+  ],
+  "mobile.genre_hentai": [
+   "Hentai",
+   "Hentai"
+  ],
+  "mobile.genre_history": [
+   "History",
+   "Sejarah"
+  ],
+  "mobile.genre_horror": [
+   "Horror",
+   "Horor"
+  ],
+  "mobile.genre_kids": [
+   "Kids",
+   "Anak-anak"
+  ],
+  "mobile.genre_mahou_shoujo": [
+   "Magical girls",
+   "Gadis penyihir"
+  ],
+  "mobile.genre_mecha": [
+   "Mecha",
+   "Mecha"
+  ],
+  "mobile.genre_music": [
+   "Music",
+   "Musik"
+  ],
+  "mobile.genre_mystery": [
+   "Mystery",
+   "Misteri"
+  ],
+  "mobile.genre_news": [
+   "News",
+   "Berita"
+  ],
+  "mobile.genre_politics": [
+   "Politics",
+   "Politik"
+  ],
+  "mobile.genre_psychological": [
+   "Psychological",
+   "Psikologis"
+  ],
+  "mobile.genre_reality": [
+   "Reality",
+   "Reality show"
+  ],
+  "mobile.genre_romance": [
+   "Romance",
+   "Romantis"
+  ],
+  "mobile.genre_science_fiction": [
+   "Sci-Fi",
+   "Fiksi ilmiah"
+  ],
+  "mobile.genre_slice_of_life": [
+   "Slice of life",
+   "Slice of Life"
+  ],
+  "mobile.genre_soap": [
+   "Soap",
+   "Sinetron"
+  ],
+  "mobile.genre_sports": [
+   "Sports",
+   "Olahraga"
+  ],
+  "mobile.genre_supernatural": [
+   "Supernatural",
+   "Supernatural"
+  ],
+  "mobile.genre_talk": [
+   "Talk",
+   "Gelar wicara"
+  ],
+  "mobile.genre_thriller": [
+   "Thriller",
+   "Thriller"
+  ],
+  "mobile.genre_tv_movie": [
+   "TV movie",
+   "Film TV"
+  ],
+  "mobile.genre_war": [
+   "War",
+   "Perang"
+  ],
+  "mobile.genre_western": [
+   "Western",
+   "Western"
+  ],
+  "mobile.languages_audio": [
+   "Sound",
+   "Audio"
+  ],
+  "mobile.languages_language": [
+   "Language",
+   "Bahasa"
+  ],
+  "mobile.languages_look": [
+   "Style",
+   "Gaya"
+  ],
+  "mobile.languages_original": [
+   "Original",
+   "Asli"
+  ],
+  "mobile.languages_profile": [
+   "Like the profile",
+   "Sesuai profil"
+  ],
+  "mobile.languages_subtitles": [
+   "Subtitles",
+   "Subtitle"
+  ],
+  "mobile.languages_when": [
+   "When",
+   "Kapan"
+  ],
+  "mobile.library_empty": [
+   "Nothing here yet",
+   "Belum ada apa pun di sini"
+  ],
+  "mobile.look_accent": [
+   "Accent colour",
+   "Warna aksen"
+  ],
+  "mobile.look_dark": [
+   "Dark",
+   "Gelap"
+  ],
+  "mobile.look_light": [
+   "Light",
+   "Terang"
+  ],
+  "mobile.look_mode": [
+   "Mode",
+   "Mode"
+  ],
+  "mobile.look_phone": [
+   "Like the phone",
+   "Sesuai ponsel"
+  ],
+  "mobile.playback_autoplay": [
+   "Next episode automatically",
+   "Putar episode berikutnya otomatis"
+  ],
+  "mobile.playback_skip": [
+   "Intro and credits",
+   "Intro dan kredit"
+  ],
+  "mobile.playback_speed": [
+   "Speed",
+   "Kecepatan"
+  ],
+  "mobile.quality_automatic": [
+   "Automatic",
+   "Otomatis"
+  ],
+  "mobile.quality_high": [
+   "High",
+   "Tinggi"
+  ],
+  "mobile.quality_original": [
+   "Original",
+   "Asli"
+  ],
+  "mobile.quality_saver": [
+   "Data saver",
+   "Hemat data"
+  ],
+  "mobile.search_clear": [
+   "Clear",
+   "Hapus"
+  ],
+  "mobile.search_failed": [
+   "Search is not reachable right now",
+   "Pencarian sedang tidak terjangkau"
+  ],
+  "mobile.search_hint": [
+   "Search titles",
+   "Cari judul"
+  ],
+  "mobile.search_nothing": [
+   "Nothing found",
+   "Tidak ditemukan"
+  ],
+  "mobile.search_nothing_hint": [
+   "Check the spelling or search for the original title.",
+   "Periksa ejaan atau cari dengan judul asli."
+  ],
+  "mobile.search_own": [
+   "In your library",
+   "Di pustaka Anda"
+  ],
+  "mobile.search_popular": [
+   "Popular",
+   "Populer"
+  ],
+  "mobile.seen": [
+   "Watched",
+   "Ditonton"
+  ],
+  "mobile.seen_seen": [
+   "Watched",
+   "Ditonton"
+  ],
+  "mobile.seen_unseen": [
+   "Not watched",
+   "Belum ditonton"
+  ],
+  "mobile.settings_appearance": [
+   "Appearance",
+   "Tampilan"
+  ],
+  "mobile.settings_devices": [
+   "Devices and sessions",
+   "Perangkat dan sesi"
+  ],
+  "mobile.settings_languages": [
+   "Languages and subtitles",
+   "Bahasa dan subtitle"
+  ],
+  "mobile.settings_playback": [
+   "Playback",
+   "Pemutaran"
+  ],
+  "mobile.settings_sign_out_question": [
+   "Sign out of this account?",
+   "Keluar dari akun ini?"
+  ],
+  "mobile.settings_statistics": [
+   "Statistics",
+   "Statistik"
+  ],
+  "mobile.settings_updates": [
+   "Updates and info",
+   "Pembaruan dan info"
+  ],
+  "mobile.skip_automatic": [
+   "Skip automatically",
+   "Lewati otomatis"
+  ],
+  "mobile.skip_button": [
+   "Show a button",
+   "Tampilkan tombol"
+  ],
+  "mobile.skip_off": [
+   "Off",
+   "Nonaktif"
+  ],
+  "mobile.rating": [
+   "Rating",
+   "Rating"
+  ],
+  "mobile.kind_all": [
+   "Everything",
+   "Semua"
+  ],
+  "mobile.kind_label": [
+   "Media: {0}",
+   "Media: {0}"
+  ],
+  "mobile.close": [
+   "Close",
+   "Tutup"
+  ],
+  "mobile.filter": [
+   "Filter",
+   "Filter"
+  ],
+  "mobile.filter_count": [
+   "Filter, {0} active",
+   "Filter, {0} aktif"
+  ],
+  "mobile.filter_reset": [
+   "Reset",
+   "Atur ulang"
+  ],
+  "mobile.filter_show": [
+   "Show",
+   "Tampilkan"
+  ],
+  "mobile.filter_without": [
+   "Without {0}",
+   "Tanpa {0}"
+  ],
+  "mobile.filter_remove": [
+   "Remove {0}",
+   "Hapus {0}"
+  ],
+  "mobile.filter_clear_all": [
+   "Clear all",
+   "Hapus semua"
+  ],
+  "mobile.filter_clear": [
+   "Clear filters",
+   "Hapus filter"
+  ],
+  "mobile.genre_key_with": [
+   "tap once: included",
+   "ketuk sekali: dengan"
+  ],
+  "mobile.genre_key_without": [
+   "twice: without",
+   "dua kali: tanpa"
+  ],
+  "mobile.genre_with": [
+   "{0}, included",
+   "{0}, disertakan"
+  ],
+  "mobile.genre_without": [
+   "{0}, excluded",
+   "{0}, dikecualikan"
+  ],
+  "mobile.genre_any": [
+   "{0}, not chosen",
+   "{0}, tidak dipilih"
+  ],
+  "mobile.year_all": [
+   "All years",
+   "Semua tahun"
+  ],
+  "mobile.year_older": [
+   "Older",
+   "Sebelumnya"
+  ],
+  "mobile.year_decade": [
+   "{0}s",
+   "{0}-an"
+  ],
+  "mobile.year_from": [
+   "From {0}",
+   "Sejak {0}"
+  ],
+  "mobile.year_to": [
+   "Up to {0}",
+   "Sampai {0}"
+  ],
+  "mobile.year_between": [
+   "{0} to {1}",
+   "{0} sampai {1}"
+  ],
+  "mobile.thumb_from": [
+   "From year {0}",
+   "Dari tahun {0}"
+  ],
+  "mobile.thumb_to": [
+   "To year {0}",
+   "Sampai tahun {0}"
+  ],
+  "mobile.rating_from": [
+   "★ {0} and up",
+   "★ {0} ke atas"
+  ],
+  "mobile.sort_newest": [
+   "Newest",
+   "Terbaru"
+  ],
+  "mobile.sort_first": [
+   "{0} first",
+   "{0} dahulu"
+  ],
+  "mobile.search_hits": [
+   "Matches",
+   "Hasil"
+  ],
+  "mobile.sort": [
+   "Sort",
+   "Urutkan"
+  ],
+  "mobile.sort_added": [
+   "Recently added",
+   "Baru ditambahkan"
+  ],
+  "mobile.sort_title": [
+   "Title",
+   "Judul"
+  ],
+  "mobile.state_not_allowed": [
+   "This account may not see this",
+   "Akun ini tidak boleh melihatnya"
+  ],
+  "mobile.statistics_empty": [
+   "Nothing watched in this time",
+   "Tidak ada tontonan di periode ini"
+  ],
+  "mobile.statistics_episodes": [
+   "Episodes",
+   "Episode"
+  ],
+  "mobile.statistics_hours": [
+   "{0} h {1} min",
+   "{0} j {1} mnt"
+  ],
+  "mobile.statistics_minutes": [
+   "{0} min",
+   "{0} mnt"
+  ],
+  "mobile.statistics_month": [
+   "Month",
+   "Bulan"
+  ],
+  "mobile.statistics_top": [
+   "Watched the most",
+   "Paling banyak ditonton"
+  ],
+  "mobile.statistics_watched": [
+   "watched",
+   "ditonton"
+  ],
+  "mobile.statistics_week": [
+   "Week",
+   "Minggu"
+  ],
+  "mobile.statistics_year": [
+   "Year",
+   "Tahun"
+  ],
+  "mobile.subtitles_always": [
+   "Always",
+   "Selalu"
+  ],
+  "mobile.subtitles_forced": [
+   "Forced only",
+   "Hanya dialog berbahasa asing"
+  ],
+  "mobile.subtitles_foreign": [
+   "With foreign sound",
+   "Saat audio berbahasa asing"
+  ],
+  "mobile.subtitles_off": [
+   "Off",
+   "Nonaktif"
+  ],
+  "mobile.updates_automatic": [
+   "Check automatically",
+   "Periksa otomatis"
+  ],
+  "mobile.updates_available": [
+   "Version {0} is here",
+   "Versi {0} sudah ada"
+  ],
+  "mobile.updates_check": [
+   "Check now",
+   "Periksa sekarang"
+  ],
+  "mobile.updates_checked_days": [
+   "{0} days ago",
+   "{0} hari lalu"
+  ],
+  "mobile.updates_checked_hours": [
+   "{0} h ago",
+   "{0} jam lalu"
+  ],
+  "mobile.updates_checked_minutes": [
+   "{0} min ago",
+   "{0} mnt lalu"
+  ],
+  "mobile.updates_checked_now": [
+   "Just now",
+   "Baru saja"
+  ],
+  "mobile.updates_checking": [
+   "Checking",
+   "Memeriksa"
+  ],
+  "mobile.updates_current": [
+   "Up to date",
+   "Sudah terbaru"
+  ],
+  "mobile.updates_failed": [
+   "That did not work",
+   "Tidak berhasil"
+  ],
+  "mobile.updates_have": [
+   "You have {0} · {1} MB",
+   "Versi Anda {0} · {1} MB"
+  ],
+  "mobile.updates_install": [
+   "Update",
+   "Perbarui"
+  ],
+  "mobile.updates_licences": [
+   "Licences",
+   "Lisensi"
+  ],
+  "mobile.updates_loading": [
+   "Loading {0} %",
+   "Mengunduh {0}%"
+  ],
+  "mobile.updates_new": [
+   "New",
+   "Baru"
+  ],
+  "mobile.updates_server": [
+   "Server",
+   "Server"
+  ],
+  "mobile.updates_version": [
+   "Version",
+   "Versi"
+  ],
+  "mobile.watchlist_empty": [
+   "You have no favorites yet",
+   "Anda belum punya favorit"
+  ],
+  "mobile.watchlist_empty_hint": [
+   "Tap the heart on a title.",
+   "Ketuk ikon hati pada judul."
+  ],
+  "mobile.watchlist_here": [
+   "Here",
+   "Tersedia"
+  ],
+  "mobile.watchlist_missing": [
+   "Still missing",
+   "Belum ada"
+  ],
+  "mobile.watchlist_requested": [
+   "Requested",
+   "Diminta"
+  ],
+  "mobile.year": [
+   "Year",
+   "Tahun"
+  ],
+  "mobile.player_jump_back": [
+   "Jump back",
+   "Lompat mundur"
+  ],
+  "mobile.player_jump_forward": [
+   "Jump forward",
+   "Lompat maju"
+  ],
+  "mobile.player_quality": [
+   "Quality",
+   "Kualitas"
+  ],
+  "mobile.playback_quality_wifi": [
+   "Quality on Wi-Fi",
+   "Kualitas via Wi-Fi"
+  ],
+  "mobile.playback_quality_mobile": [
+   "Quality on mobile data",
+   "Kualitas via data seluler"
+  ],
+  "tv.playback_missing_title": [
+   "Nothing to play",
+   "Tidak ada yang bisa diputar"
+  ],
+  "tv.sign_out_not_allowed": [
+   "Signing out is not enabled for this session.",
+   "Keluar tidak diaktifkan untuk sesi ini."
+  ],
+  "tv.connect_failed": [
+   "Connection failed",
+   "Koneksi gagal"
+  ],
+  "tv.connect_server_error": [
+   "Server error {0} ({1})",
+   "Kesalahan server {0} ({1})"
+  ],
+  "tv.connect_signed_out": [
+   "This TV is no longer signed in.",
+   "TV ini sudah tidak masuk lagi."
+  ],
+  "tv.setup_address_scheme": [
+   "The address must start with http:// or https://.",
+   "Alamat harus diawali http:// atau https://."
+  ],
+  "tv.setup_address_host": [
+   "The address needs a server name.",
+   "Alamat memerlukan nama server."
+  ],
+  "tv.setup_address_extra": [
+   "The address must not contain a password, ? or #.",
+   "Alamat tidak boleh memuat kata sandi, ?, atau #."
+  ],
+  "tv.setup_address_path": [
+   "Enter the address without a path.",
+   "Masukkan alamat tanpa path."
   ]
  }
 }
