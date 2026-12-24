@@ -40,32 +40,49 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
     }
 
     /// <summary>
-    /// At the start: what changed on the accounts while the new pages were off reaches base, only in the direction that takes something away. A disabled
-    /// account's person is blocked and a person whose account has a lower role gets that role; nobody is unblocked or raised.
+    /// At the start: what changed on the accounts while the new pages were off reaches base. Only an enabled Owner is raised; everything else takes
+    /// something away. Nobody may keep more on base than the account allows; otherwise it throws and the program does not start.
     /// </summary>
     public async Task CatchUpAsync(PersonChangeAccounts accounts, CancellationToken ct)
     {
-        foreach (var mapped in await accounts.ReadMappedPeopleAsync(ct))
+        var mapped = await accounts.ReadMappedPeopleAsync(ct);
+        // The Owner comes first: only with another administrator can a former one be lowered or blocked.
+        foreach (var owner in mapped.Where(m => m.IsEnabled && m.AccountRoleTypeId == AccountRoleType.Owner))
         {
-            if (await users.FindByIdAsync(mapped.BaseUserId, ct) is not { } person) continue;
-            if (!mapped.IsEnabled && person.State == PersonState.Active && !await BlockAsync(person, ct))
-                log.LogWarning("The person {Person} has a disabled account and is base's last administrator: not blocked.", person.Id);
-
-            var role = AccountRoles.ToBase(mapped.AccountRoleTypeId);
-            if (Rank(person.Role) <= Rank(role)) continue;
-            if (!await users.TrySetRoleAsync(person.Id, role, ct)) { log.LogWarning("The person {Person} is base's last administrator: the role stays.", person.Id); continue; }
-            await EndAllAsync(person.Id, ct);
-            await audit.AddAsync(person.Name, "person.role", null, $"from the account, {person.Role} to {role}", ct);
+            if (await users.FindByIdAsync(owner.BaseUserId, ct) is { } person && person.Role != Roles.Admin) await ChangeRoleAsync(person, Roles.Admin, ct);
         }
+
+        var left = new List<Guid>();
+        foreach (var account in mapped)
+        {
+            if (await users.FindByIdAsync(account.BaseUserId, ct) is not { } person) continue;
+            var isKept = !account.IsEnabled && person.State == PersonState.Active && !await BlockAsync(person, ct);
+
+            var role = AccountRoles.ToBase(account.AccountRoleTypeId);
+            if (Rank(person.Role) > Rank(role)) isKept |= !await ChangeRoleAsync(person, role, ct);
+            if (isKept) left.Add(person.Id);
+        }
+
+        if (left.Count > 0)
+            throw new InvalidOperationException($"Base keeps more than the account allows for the person(s) {string.Join(", ", left)}: no other administrator can sign in.");
     }
 
     private static int Rank(string? role) => role == Roles.Admin ? 2 : role == JularrWebHost.MediaManagerRole ? 1 : 0;
 
-    // false: the person is base's last administrator
+    // false: nobody else could administer, the role stays
+    private async Task<bool> ChangeRoleAsync(UserRow person, string role, CancellationToken ct)
+    {
+        if (!await users.TrySetRoleAsync(person.Id, role, ct)) return false;
+        await EndAllAsync(person.Id, ct);        // as on the old side: another role signs the person out everywhere
+        await audit.AddAsync(person.Name, "person.role", null, $"from the account, {person.Role} to {role}", ct);
+        return true;
+    }
+
+    // false: nobody else could administer, the person stays
     private async Task<bool> BlockAsync(UserRow person, CancellationToken ct)
     {
         if (person.State == PersonState.Blocked) { await EndAllAsync(person.Id, ct); return true; }
-        if (person.Role == Roles.Admin && person.State == PersonState.Active && await users.CountActiveAdminsAsync(ct) <= 1) return false;
+        if (person.Role == Roles.Admin && person.State == PersonState.Active && await users.CountOtherActiveAdminsAsync(person.Id, ct) == 0) return false;
         await users.SetStateAsync(person.Id, PersonState.Blocked, ct);
         await EndAllAsync(person.Id, ct);
         await audit.AddAsync(person.Name, "person.block", null, "from the account", ct);
