@@ -23,8 +23,9 @@ final class SearchTests: XCTestCase {
     }
 
     private func go(_ label: String) {
+        let labels = label == "Suchen" ? ["Suchen", "Suche", "Search"] : [label]
         let entry = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label == %@ AND elementType IN {9, 75}", label)).firstMatch
+            .matching(NSPredicate(format: "label IN %@ AND elementType IN {9, 75}", labels as NSArray)).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 60), "\(label)\n\(app.debugDescription)")
         entry.tap()
         Thread.sleep(forTimeInterval: 1.5)
