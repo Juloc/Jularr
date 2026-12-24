@@ -22,8 +22,9 @@ namespace Jularr.Backend.Data.Logic.Library
     // A file an administrator chose, or a subtitle beside a chosen media file, with the library it lies in.
     internal sealed class DeletableFileData : BaseData
     {
-        public DeletableFileData(long storedFileId, long storageMountId, string rootPath, string relativePath, bool isMissing, bool isMedia)
+        public DeletableFileData(long storedFileId, long storageMountId, string rootPath, string relativePath, bool isMissing, bool isMedia, long? setAssetId)
         {
+            SetAssetId = setAssetId;
             StoredFileId = storedFileId;
             StorageMountId = storageMountId;
             RootPath = rootPath;
@@ -43,6 +44,10 @@ namespace Jularr.Backend.Data.Logic.Library
 
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.RelativePath))]
         public string RelativePath { get; }
+
+        // The asset of a game's file: its files go together.
+        [DataField(typeof(MediaAssetFields), nameof(MediaAssetFields.Id), false)]
+        public long? SetAssetId { get; }
 
         // A file a scan no longer finds has nothing to delete on disk; only its record goes.
         [DataField(typeof(StoredFileFields), nameof(StoredFileFields.IsMissing))]

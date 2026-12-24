@@ -113,6 +113,44 @@
     addEventListener("keydown", event => { if (!event.repeat) send("input", { by: "key" }); }, true);
     addEventListener("touchstart", () => send("input", { by: "touch" }), { capture: true, passive: true });
 
+    // This frame has no origin, so the browser keeps nothing it loads. The page can: it is asked for the emulator's files. Null means: load it here.
+    const wanted = new Map();
+    let lastWanted = 0;
+
+    function pageFile(path) {
+        const id = ++lastWanted;
+        return new Promise(resolve => {
+            const end = data => { clearTimeout(timer); wanted.delete(id); resolve(isBytes(data) ? data : null); };
+            const timer = setTimeout(end, 60000, null);
+            wanted.set(id, end);
+            send("file", { id, path });
+        });
+    }
+
+    async function pageAddress(path, type) {
+        const data = await pageFile(path);
+        return data ? URL.createObjectURL(new Blob([data], { type })) : null;
+    }
+
+    // What the emulator downloads itself (the core, its report, the unpackers) is asked of the page first and read the way the emulator reads an answer.
+    function fromPage(made) {
+        const load = made.prototype.downloadFile;
+        made.prototype.downloadFile = async function (path, progress, notWithPath, options) {
+            const data = !notWithPath && typeof path === "string" && options?.method === "GET" ? await pageFile(this.config.dataPath + path) : null;
+            if (!data) return load.call(this, path, progress, notWithPath, options);
+            let value = data;
+            if (options.responseType !== "arraybuffer") {
+                value = new TextDecoder().decode(data);
+                try {
+                    value = JSON.parse(value);
+                } catch {
+                    // text that is no JSON stays text
+                }
+            }
+            return { data: value, headers: { "content-length": String(data.byteLength) } };
+        };
+    }
+
     // EmulatorJS hears keys on its own element, not on the document: whenever the frame gets the keyboard, it goes there
     const takeKeys = () => emulator?.elements?.parent?.focus({ preventScroll: true });
     addEventListener("focus", takeKeys);
@@ -215,6 +253,8 @@
         const volume = options?.volume;
         let made;
         Object.defineProperty(window, "EJS_emulator", { configurable: true, get: () => made, set: value => { made = value; hook(value, saved); } });
+        let Emulator;
+        Object.defineProperty(window, "EmulatorJS", { configurable: true, get: () => Emulator, set: value => { Emulator = value; fromPage(value); } });
         Object.assign(window, {
             EJS_player: "#game",
             EJS_core: core,
@@ -231,11 +271,25 @@
             // Jularr's page brings the buttons; the save memory is read by this script
             EJS_defaultOptions: { "save-save-interval": "0", "virtual-gamepad": "disabled" }
         });
+        if (core === "melonds") touchAsMouse(document.querySelector("#game"));
+        load(window.EJS_language);
+    }
+
+    // The style sheet stays loaded from here: the frame's policy takes no blob address for it.
+    async function load(language) {
+        const data = "/emulator/data/";
+        const [loaderAt, emulatorAt, wordsAt] = await Promise.all([
+            pageAddress(data + "loader.js", "text/javascript"),
+            pageAddress(data + "emulator.min.js", "text/javascript"),
+            language === "en-US" ? null : pageAddress(`${data}localization/${language}.json`, "application/json")
+        ]);
+        window.EJS_paths = {};
+        if (emulatorAt) window.EJS_paths["emulator.min.js"] = emulatorAt;
+        if (wordsAt) window.EJS_paths[language] = wordsAt;
         const loader = document.createElement("script");
-        loader.src = "/emulator/data/loader.js";
+        loader.src = loaderAt ?? data + "loader.js";
         loader.addEventListener("error", () => fail("load"));
         document.body.append(loader);
-        if (core === "melonds") touchAsMouse(document.querySelector("#game"));
     }
 
     // the emulator's own bindings, as they were before the first change
@@ -296,6 +350,7 @@
         const message = event.data;
         if (!message || typeof message.kind !== "string") return;
         if (message.kind === "start") return start(message);
+        if (message.kind === "file") return wanted.get(message.id)?.(message.data);
         if (message.kind === "end") {
             if (started) {
                 reportMemory();

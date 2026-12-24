@@ -55,7 +55,7 @@ namespace Jularr.Backend.Service.Core
         {
             var (settings, files) = await context.ExecuteBatchAsync(async (ctx, token) =>
                 (await ctx.ReadReplacementSettingsAsync(token), await ctx.ReadDeletableFilesAsync(new DeletableFilesQueryData([.. storedFileIds]), token)), ct);
-            var (gone, kept) = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing)), ct);
+            var (gone, kept) = await MoveOutAsync(context, settings, files.Select(file => new FileToRetire(file.StoredFileId, null, file.StorageMountId, file.RootPath, file.RelativePath, file.IsMissing, file.SetAssetId)), ct);
             if (gone.Count > 0)
             {
                 var chosen = files.Where(file => file.IsMedia || storedFileIds.Contains(file.StoredFileId)).Select(file => file.StoredFileId).ToHashSet();
@@ -112,9 +112,17 @@ namespace Jularr.Backend.Service.Core
                 return files;
             }
 
+            // Once a file of a game's set stays, its other files are left alone too.
+            var keptSets = new Dictionary<long, FileKeptReason>();
             foreach (var file in files)
             {
                 ct.ThrowIfCancellationRequested();
+                if (file.SetAssetId is { } set && keptSets.TryGetValue(set, out var reason))
+                {
+                    kept.Add(reason);
+                    continue;
+                }
+
                 if (file.IsMissing)
                 {
                     retired.Add(new RetiredFile(file.StoredFileId, file.NewMediaAssetId, null, null, null));
@@ -135,12 +143,14 @@ namespace Jularr.Backend.Service.Core
                     else
                     {
                         kept.Add(recycled.KeptReason ?? FileKeptReason.Other);
+                        if (file.SetAssetId is { } stays) keptSets[stays] = kept[^1];
                     }
                 }
                 catch (Exception exception) when (exception is NasMountException or IOException or UnauthorizedAccessException)
                 {
                     // The library or the recycle folder cannot be opened.
                     kept.Add(LibraryRecycleBin.Kept(_logger, source, exception));
+                    if (file.SetAssetId is { } stays) keptSets[stays] = kept[^1];
                 }
             }
 
@@ -153,7 +163,7 @@ namespace Jularr.Backend.Service.Core
                 reasons.Count == 0 ? null : reasons.GroupBy(reason => reason).OrderByDescending(group => group.Count()).ThenBy(group => group.Key).First().Key;
         }
 
-        private sealed record FileToRetire(long StoredFileId, long? NewMediaAssetId, long StorageMountId, string RootPath, string RelativePath, bool IsMissing);
+        private sealed record FileToRetire(long StoredFileId, long? NewMediaAssetId, long StorageMountId, string RootPath, string RelativePath, bool IsMissing, long? SetAssetId = null);
 
         private sealed record RetiredFile(long StoredFileId, long? NewMediaAssetId, long? StorageMountId, string? FolderPath, string? RecycledPath);
     }
