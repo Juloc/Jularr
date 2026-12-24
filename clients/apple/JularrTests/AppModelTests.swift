@@ -112,15 +112,15 @@ struct WatchlistSyncTests {
 
     @Test func markingAndUnmarkingElsewhereReachTheList() async throws {
         let model = try AppModel(demo: DemoSource())
-        let dark = try #require(model.title("dark"))
-        await model.toggleWatchlist(dark)
-        #expect(model.watchlisted.first?.id == "dark")
-        #expect(model.title("dark")?.watchlisted == true)
-        await model.toggleWatchlist(try #require(model.title("dark")))
-        #expect(!model.watchlisted.contains { $0.id == "dark" })
-        await model.toggleWatchlist(try #require(model.title("violet")))
-        #expect(!model.watchlisted.contains { $0.id == "violet" })
-        #expect(model.library.titles.first { $0.id == "violet" }?.watchlisted == false)
+        let varnholm = try #require(model.title("varnholm"))
+        await model.toggleWatchlist(varnholm)
+        #expect(model.watchlisted.first?.id == "varnholm")
+        #expect(model.title("varnholm")?.watchlisted == true)
+        await model.toggleWatchlist(try #require(model.title("varnholm")))
+        #expect(!model.watchlisted.contains { $0.id == "varnholm" })
+        await model.toggleWatchlist(try #require(model.title("yunasbriefe")))
+        #expect(!model.watchlisted.contains { $0.id == "yunasbriefe" })
+        #expect(model.library.titles.first { $0.id == "yunasbriefe" }?.watchlisted == false)
     }
 
     @Test func theViewsSplitTheList() throws {

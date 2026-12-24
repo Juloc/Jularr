@@ -17,9 +17,9 @@ struct DemoPlayback: PlaybackSource {
     /// The demo series' episodes; its file 1 is the one that plays and file 2 follows it.
     func seasons(of title: Title) async throws -> [Season] {
         let catalog = try DemoSource().catalog()
-        let pictures = ["violet", "fullmetal", "stranger", "witcher", "mandalorian", "wednesday", "office", "codegeass"]
+        let pictures = ["yunasbriefe", "funkenschmiede", "glasinsel", "moorgaenger", "staubreiter", "kraehenstein", "kopierraum", "rotemasken"]
             .compactMap { id in catalog.titles.first { $0.id == id }?.backdropURL }
-        let episodes = (catalog.extras["spyfamily"]?.episodes ?? []).enumerated().map { index, known in
+        let episodes = (catalog.extras["nudelladen"]?.episodes ?? []).enumerated().map { index, known in
             var episode = known
             episode.assetID = Int64(100 + index)
             if known.season == 2, known.number == 6 { episode.assetID = 1 }
@@ -34,7 +34,7 @@ struct DemoPlayback: PlaybackSource {
 
     func item(_ asset: Int64) async throws -> PlaybackItem {
         let catalog = try DemoSource().catalog()
-        let series = catalog.titles.first { $0.id == "spyfamily" }
+        let series = catalog.titles.first { $0.id == "nudelladen" }
         var episodes: [Episode] = []
         if let series { episodes = try await seasons(of: series).flatMap(\.episodes) }
         guard let place = episodes.firstIndex(where: { $0.assetID == asset }) else { return PlaybackItem(assetID: asset) }
@@ -76,7 +76,7 @@ struct DemoPlayback: PlaybackSource {
         }
     }
 
-    private static let chapterList = [("Vorspann", 0), ("Ankunft", 90), ("In der Schule", 210), ("Der Angriff", 360),
+    private static let chapterList = [("Vorspann", 0), ("Ankunft", 90), ("Im Nudelladen", 210), ("Der Regen", 360),
                                       ("Abspann", 540)]
 
     func chapters(_ asset: Int64) async throws -> [PlaybackChapter] {
@@ -94,7 +94,7 @@ struct DemoPlayback: PlaybackSource {
     func sheet(_ asset: Int64, _ number: Int) async throws -> Data {
         let titles = try DemoSource().catalog().titles
         var pictures: [UIImage] = []
-        for id in ["spyfamily", "witcher", "fullmetal", "stranger", "violet"] {
+        for id in ["nudelladen", "moorgaenger", "funkenschmiede", "glasinsel", "yunasbriefe"] {
             if let url = titles.first(where: { $0.id == id })?.backdropURL,
                let image = await ImageStore.shared.load(url, size: CGSize(width: 320, height: 180)) {
                 pictures.append(image)

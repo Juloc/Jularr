@@ -35,9 +35,12 @@ extension Catalog {
     }
 
     private struct Entry: Decodable {
-        let id, title, state, poster, backdrop, overview: String
+        let id, title, state, overview: String
         let year: Int
         let rating: Double
+        /// What its drawn pictures show, and in which colour.
+        let motif: DemoArt.Motif
+        let hue: Double
         let kind: TitleKind
         let languages: [String]
         let percent, runtimeMinutes, seasons: Int?
@@ -54,8 +57,8 @@ extension Catalog {
         let titles = try file.titles.map { entry in
             var title = Title(id: entry.id, name: entry.title, year: entry.year, rating: entry.rating, kind: entry.kind,
                   isMovie: entry.kind == .movie, state: try state(entry.state, percent: entry.percent),
-                  posterURL: URL(string: "https://image.tmdb.org/t/p/w500\(entry.poster)"),
-                  backdropURL: URL(string: "https://image.tmdb.org/t/p/w1280\(entry.backdrop)"),
+                  posterURL: DemoArt.url(entry.motif, hue: entry.hue, title: entry.title),
+                  backdropURL: DemoArt.url(entry.motif, hue: entry.hue, title: nil),
                   overview: entry.overview, languages: entry.languages, resume: entry.resume, watchlisted: false)
             title.subtitleLanguages = entry.subtitles
             if !title.isMovie && title.state == .available {

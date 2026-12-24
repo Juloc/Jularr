@@ -17,7 +17,7 @@ struct DemoSource: TitleSource {
         default: break
         }
         let titles = (try? catalog().titles) ?? []
-        let shown = ["interstellar", "violet", "jurassic", "jaws", "witcher", "stranger"]
+        let shown = ["umlaufbahn", "yunasbriefe", "kupferwald", "tarnbucht", "moorgaenger", "glasinsel"]
         return TitlePage(titles: shown.compactMap { id in titles.first { $0.id == id } }, hasMore: false)
     }
 
@@ -77,8 +77,8 @@ struct DemoSource: TitleSource {
         return data
     }
 
-    private static let genres = ["violet": "Fantasy", "mandalorian": "Action", "spyfamily": "Komödie", "witcher": "Drama",
-                                 "office": "Komödie", "wednesday": "Drama", "stranger": "Fantasy", "fullmetal": "Action"]
+    private static let genres = ["yunasbriefe": "Fantasy", "staubreiter": "Action", "nudelladen": "Komödie", "moorgaenger": "Drama",
+                                 "kopierraum": "Komödie", "kraehenstein": "Drama", "glasinsel": "Fantasy", "funkenschmiede": "Action"]
 
     /// Everything there is to watch, narrowed and ordered as the server would.
     func libraryPage(_ filter: LibraryFilter) -> TitlePage {
@@ -96,7 +96,7 @@ struct DemoSource: TitleSource {
         return TitlePage(titles: titles, hasMore: false)
     }
 
-    private static let marked = ["interstellar", "titanic", "violet", "casablanca", "jurassic", "witcher", "jaws", "fullmetal", "codegeass"]
+    private static let marked = ["umlaufbahn", "letztefaehre", "yunasbriefe", "morgenwind", "kupferwald", "moorgaenger", "tarnbucht", "funkenschmiede", "rotemasken"]
 
     func watchlistPage() -> TitlePage {
         let titles = (try? catalog().titles) ?? []

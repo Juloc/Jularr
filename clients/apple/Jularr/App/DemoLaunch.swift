@@ -25,13 +25,13 @@ extension DemoScreen {
     var person: CastMember? {
         let id: String
         switch self {
-        case .person: id = "Matthew McConaughey"
+        case .person: id = "Mara Ellingsen"
         case .personLoading: id = "demo-loading"
         case .personEmpty: id = "demo-empty"
         case .personError: id = "demo-error"
         default: return nil
         }
-        return CastMember(id: id, name: "Matthew McConaughey", role: "Cooper", roleID: PersonRole.actor.rawValue)
+        return CastMember(id: id, name: "Mara Ellingsen", role: "Kommandantin Voss", roleID: PersonRole.actor.rawValue)
     }
 
     /// Nil for a screen without the settings.

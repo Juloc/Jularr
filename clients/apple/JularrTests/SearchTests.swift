@@ -149,10 +149,10 @@ struct RecentSearchesTests {
     @Test func keptPerAccountAndRemovedWithIt() {
         let (one, two) = (UUID(), UUID())
         var recents = RecentSearches(directory: AccountCache.directory(one, in: root))
-        recents.add("Dune")
-        recents.add("Casablanca")
-        recents.remove("Casablanca")
-        #expect(RecentSearches(directory: AccountCache.directory(one, in: root)).texts == ["Dune"])
+        recents.add("Staubreiter")
+        recents.add("Varnholm")
+        recents.remove("Varnholm")
+        #expect(RecentSearches(directory: AccountCache.directory(one, in: root)).texts == ["Staubreiter"])
         #expect(RecentSearches(directory: AccountCache.directory(two, in: root)).texts.isEmpty)
         AccountCache.remove(one, in: root)
         #expect(RecentSearches(directory: AccountCache.directory(one, in: root)).texts.isEmpty)
@@ -163,7 +163,7 @@ struct RecentSearchesTests {
 extension ServerStubTests {
     @Test func oneDeadCatalogDoesNotHideTheOthers() async throws {
         let client = ServerStub.client([
-            "/api/v1/library": .init(body: #"{"items":[{"id":1,"mediaTypeId":1,"title":"Dune","availableUnits":1}]}"#),
+            "/api/v1/library": .init(body: #"{"items":[{"id":1,"mediaTypeId":1,"title":"Staubreiter","availableUnits":1}]}"#),
             "/api/v1/discover/search": .init(status: 500),
             "/api/v1/discover/catalog/search": .init(status: 500)
         ])
@@ -175,7 +175,7 @@ extension ServerStubTests {
 
     @Test func theLibraryComesBeforeASlowCatalog() async throws {
         let client = ServerStub.client([
-            "/api/v1/library": .init(body: #"{"items":[{"id":1,"mediaTypeId":1,"title":"Dune","availableUnits":1}]}"#),
+            "/api/v1/library": .init(body: #"{"items":[{"id":1,"mediaTypeId":1,"title":"Staubreiter","availableUnits":1}]}"#),
             "/api/v1/discover/search": .init(body: "[]", delay: 1),
             "/api/v1/discover/catalog/search": .init(body: "[]", delay: 1)
         ])

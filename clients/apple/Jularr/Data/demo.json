@@ -1,165 +1,163 @@
 {
- "hero": "dark",
+ "hero": "varnholm",
  "continueWatching": [
-  "spyfamily",
-  "future",
-  "bigbang",
-  "bebop",
-  "stranger"
+  "nudelladen",
+  "zeitkiosk",
+  "flurfunk",
+  "sternkurier",
+  "glasinsel"
  ],
  "requested": [
-  "jurassic",
-  "titanic",
-  "casablanca",
-  "chernobyl"
+  "kupferwald",
+  "letztefaehre",
+  "morgenwind",
+  "wachturm"
  ],
  "topTen": [
-  "casablanca",
-  "vikings",
-  "lotr",
-  "chernobyl",
-  "jaws",
-  "interstellar",
-  "witcher",
-  "mandalorian",
-  "violet",
-  "gump"
+  "morgenwind",
+  "karawane",
+  "neunlaternen",
+  "wachturm",
+  "tarnbucht",
+  "umlaufbahn",
+  "moorgaenger",
+  "staubreiter",
+  "yunasbriefe",
+  "lindqvist"
  ],
  "recentlyAdded": [
-  "mandalorian",
-  "office",
-  "wednesday",
-  "witcher",
-  "codegeass",
-  "fullmetal",
-  "violet",
-  "evangelion",
-  "poets",
-  "doctorwho"
+  "staubreiter",
+  "kopierraum",
+  "kraehenstein",
+  "moorgaenger",
+  "rotemasken",
+  "funkenschmiede",
+  "yunasbriefe",
+  "himmelsgarten",
+  "papierboote",
+  "wanderuhr"
  ],
  "related": [
-  "witcher",
-  "jurassic",
-  "titanic",
-  "casablanca",
-  "lotr",
-  "jaws"
+  "moorgaenger",
+  "kupferwald",
+  "letztefaehre",
+  "morgenwind",
+  "neunlaternen",
+  "tarnbucht"
  ],
  "titles": [
   {
-   "id": "dark",
-   "title": "Dark",
-   "year": 2017,
-   "rating": 8.4,
+   "id": "varnholm",
+   "title": "Varnholm",
+   "year": 2021,
+   "rating": 8.1,
    "kind": "series",
    "state": "available",
-   "poster": "/apbrbWs8M9lyOpJYU5WXrpFbk1Z.jpg",
-   "backdrop": "/3lBDg3i6nn5R2NKFCJ6oKyUo2j5.jpg",
    "languages": [
     "de"
    ],
-   "overview": "In einer Kleinstadt verschwindet ein Junge. Die Suche nach ihm führt vier Familien durch die Zeit.",
+   "overview": "Auf einer Insel im Norden geht jede Nacht ein Leuchtturm an, den es seit hundert Jahren nicht mehr gibt. Eine Vermesserin will wissen, wer ihn anzündet.",
    "seasons": 3,
    "episodes": [
     {
      "season": 1,
      "number": 1,
-     "name": "Der Junge im Wald",
+     "name": "Das erste Licht",
      "minutes": 51,
      "progress": 1
     },
     {
      "season": 1,
      "number": 2,
-     "name": "Zwei Uhren",
+     "name": "Karten ohne Küste",
      "minutes": 44,
      "progress": 0
     },
     {
      "season": 2,
      "number": 1,
-     "name": "Ein anderer Morgen",
+     "name": "Ein Boot zu viel",
      "minutes": 53,
      "progress": 0
     },
     {
      "season": 2,
      "number": 2,
-     "name": "Der lange Weg zurück",
+     "name": "Ebbe",
      "minutes": 55,
      "progress": 0
     }
-   ]
+   ],
+   "motif": "sea",
+   "hue": 205
   },
   {
-   "id": "spyfamily",
-   "title": "Spy × Family",
-   "year": 2022,
-   "rating": 8.5,
+   "id": "nudelladen",
+   "title": "Kitsu und der Nudelladen",
+   "year": 2019,
+   "rating": 7.8,
    "kind": "anime",
    "state": "available",
-   "poster": "/3r4LYFuXrg3G8fepysr4xSLWnQL.jpg",
-   "backdrop": "/c2bUvZG7uwdM4AmH0wT8HXXKeBg.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Ein Spion braucht für seinen Auftrag eine Familie. Er ahnt nicht, dass seine Frau eine Killerin ist und seine Tochter Gedanken liest.",
-   "seasons": 3,
+   "overview": "Ein Fuchsgeist verliert eine Wette und muss ein Jahr lang in einem kleinen Nudelladen aushelfen. Das Geschirr hat Angst vor ihm.",
+   "seasons": 2,
    "episodes": [
     {
      "season": 1,
      "number": 1,
-     "name": "Eine Familie für den Auftrag",
+     "name": "Eine Wette zu viel",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 1,
      "number": 2,
-     "name": "Der erste Schultag",
+     "name": "Brühe für Anfänger",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 1,
      "number": 3,
-     "name": "Ausflug zu dritt",
+     "name": "Der Gast ohne Schatten",
      "minutes": 24,
      "progress": 1
     },
     {
      "season": 2,
      "number": 6,
-     "name": "Regen über der Stadt",
+     "name": "Regen über der Laternengasse",
      "minutes": 24,
      "progress": 0.63
     },
     {
      "season": 2,
      "number": 7,
-     "name": "Das verlorene Heft",
+     "name": "Das verschwundene Rezept",
      "minutes": 24,
      "progress": 0
     },
     {
      "season": 2,
      "number": 8,
-     "name": "Ein Abend ohne Plan",
+     "name": "Ein freier Abend",
      "minutes": 24,
      "progress": 0
     },
     {
      "season": 2,
      "number": 9,
-     "name": "Der Hund weiß es besser",
+     "name": "Der Koch von gegenüber",
      "minutes": 24,
      "progress": 0
     },
     {
      "season": 2,
      "number": 10,
-     "name": "Zurück nach Hause",
+     "name": "Neujahr mit Fuchs",
      "minutes": 24,
      "progress": 0
     }
@@ -168,393 +166,395 @@
     "label": "S2 F6",
     "secondsLeft": 540,
     "progress": 0.63
-   }
+   },
+   "motif": "lanterns",
+   "hue": 12
   },
   {
-   "id": "future",
-   "title": "Zurück in die Zukunft",
-   "year": 1985,
-   "rating": 8.3,
+   "id": "zeitkiosk",
+   "title": "Der Zeitkiosk",
+   "year": 2017,
+   "rating": 7.6,
    "kind": "movie",
    "state": "available",
-   "poster": "/fNOH9f1aA7XRTzl1sAOx9iF553Q.jpg",
-   "backdrop": "/5bzPWQ2dFUl2aZKkp7ILJVVkRed.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Schüler reist mit einem umgebauten Sportwagen ins Jahr 1955 und bringt dort seine eigene Zukunft in Gefahr.",
-   "runtimeMinutes": 116,
+   "overview": "Am Bahnhof steht ein Kiosk, der die Zeitung von morgen verkauft. Eine Kundin liest darin ihren eigenen Namen.",
+   "runtimeMinutes": 108,
    "resume": {
     "label": "",
-    "secondsLeft": 4180,
+    "secondsLeft": 3890,
     "progress": 0.4
-   }
+   },
+   "motif": "city",
+   "hue": 265
   },
   {
-   "id": "bebop",
-   "title": "Cowboy Bebop",
-   "year": 1998,
-   "rating": 8.5,
+   "id": "sternkurier",
+   "title": "Sternkurier Nao",
+   "year": 2015,
+   "rating": 8.0,
    "kind": "anime",
    "state": "available",
-   "poster": "/xDiXDfZwC6XYC6fxHI1jl3A3Ill.jpg",
-   "backdrop": "/xNutNK5HUSZO8jzOK5Vksaz44sq.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Eine kleine Mannschaft jagt im Weltraum nach Verbrechern und ist dabei immer knapp bei Kasse.",
+   "overview": "Nao bringt Pakete von Mond zu Mond und kommt grundsätzlich zu spät. Dann hat eine Sendung Beine.",
    "seasons": 1,
    "resume": {
     "label": "S1 F9",
     "secondsLeft": 640,
     "progress": 0.55
-   }
+   },
+   "motif": "space",
+   "hue": 230
   },
   {
-   "id": "stranger",
-   "title": "Stranger Things",
-   "year": 2016,
-   "rating": 8.6,
+   "id": "glasinsel",
+   "title": "Die Glasinsel",
+   "year": 2020,
+   "rating": 8.3,
    "kind": "series",
    "state": "available",
-   "poster": "/49WJfeN0moxb9IPfGn8AIqMGskD.jpg",
-   "backdrop": "/56v2KjBlU4XaOv9rVYEQypROD7P.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Vier Freunde suchen ihren verschwundenen Freund und treffen auf ein Mädchen mit besonderen Kräften.",
-   "seasons": 5,
+   "overview": "Vier Geschwister erben eine Insel, auf der alles aus Glas ist, sogar der Regen.",
+   "seasons": 2,
    "resume": {
     "label": "S2 F5",
     "secondsLeft": 900,
     "progress": 0.7
-   }
+   },
+   "motif": "sea",
+   "hue": 170
   },
   {
-   "id": "bigbang",
-   "title": "The Big Bang Theory",
-   "year": 2007,
-   "rating": 7.9,
+   "id": "flurfunk",
+   "title": "Flurfunk Nordseite",
+   "year": 2018,
+   "rating": 7.4,
    "kind": "series",
    "state": "available",
-   "poster": "/ooBGRQBdbGzBxAVfExiO8r7kloA.jpg",
-   "backdrop": "/7RySzFeK3LPVMXcPtqfZnl6u4p1.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Zwei Physiker verstehen das Weltall, aber nicht ihre neue Nachbarin.",
-   "seasons": 12,
+   "overview": "Im dritten Stock eines Amtes weiß jeder alles, nur nicht, wofür die Abteilung da ist.",
+   "seasons": 5,
    "resume": {
     "label": "S4 F12",
     "secondsLeft": 1020,
     "progress": 0.2
-   }
+   },
+   "motif": "city",
+   "hue": 35
   },
   {
-   "id": "interstellar",
-   "title": "Interstellar",
-   "year": 2014,
-   "rating": 8.5,
+   "id": "umlaufbahn",
+   "title": "Umlaufbahn Neun",
+   "year": 2023,
+   "rating": 8.4,
    "kind": "movie",
    "state": "available",
-   "poster": "/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
-   "backdrop": "/xJHokMbljvjADYdit5fK5VQsXEG.jpg",
    "languages": [
     "de",
     "en"
    ],
-   "overview": "Die Erde kann die Menschen kaum noch ernähren. Ein früherer Pilot sucht jenseits eines Wurmlochs nach einer neuen Heimat.",
-   "runtimeMinutes": 169,
+   "overview": "Die Besatzung einer alten Raumstation bekommt Funksprüche von einer zweiten Station, die genauso heißt. Kommandantin Voss antwortet.",
+   "runtimeMinutes": 137,
    "cast": [
-    "Matthew McConaughey",
-    "Anne Hathaway",
-    "Jessica Chastain",
-    "Michael Caine",
-    "Matt Damon"
-   ]
+    "Mara Ellingsen",
+    "Tomas Reuterholm",
+    "Ilka Sandvoss",
+    "Jon Aberleth",
+    "Petra Colmsee"
+   ],
+   "motif": "space",
+   "hue": 285
   },
   {
-   "id": "jurassic",
-   "title": "Jurassic Park",
-   "year": 1993,
-   "rating": 8.0,
+   "id": "kupferwald",
+   "title": "Im Kupferwald",
+   "year": 2024,
+   "rating": 7.5,
    "kind": "movie",
    "state": "downloading",
-   "poster": "/oU7Oq2kFAAlGqbU4VoAE36g4hoI.jpg",
-   "backdrop": "/79bJL9ydAMYVltuNTt4VhxORqIz.jpg",
    "languages": [
     "de"
    ],
-   "overview": "In einem Freizeitpark mit lebenden Dinosauriern fällt der Strom aus.",
+   "overview": "Ein Förster entdeckt Bäume, die nachts ihren Platz wechseln.",
    "percent": 64,
-   "runtimeMinutes": 127
+   "runtimeMinutes": 121,
+   "motif": "forest",
+   "hue": 22
   },
   {
-   "id": "titanic",
-   "title": "Titanic",
-   "year": 1997,
-   "rating": 7.9,
+   "id": "letztefaehre",
+   "title": "Die letzte Fähre nach Norrby",
+   "year": 2025,
+   "rating": 7.2,
    "kind": "movie",
    "state": "searching",
-   "poster": "/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg",
-   "backdrop": "/sCzcYW9h55WcesOqA12cgEr9Exw.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Auf der ersten Fahrt eines Ozeandampfers verlieben sich zwei junge Menschen aus ganz verschiedenen Welten.",
-   "runtimeMinutes": 194
+   "overview": "Zwölf Fremde warten im Nebel auf ein Schiff, das im Fahrplan nicht mehr steht.",
+   "runtimeMinutes": 112,
+   "motif": "boats",
+   "hue": 195
   },
   {
-   "id": "casablanca",
+   "id": "morgenwind",
    "subtitles": [
     "de"
    ],
-   "title": "Casablanca",
-   "year": 1942,
-   "rating": 8.1,
+   "title": "Café Morgenwind",
+   "year": 2022,
+   "rating": 7.9,
    "kind": "movie",
    "state": "notGerman",
-   "poster": "/5K7cOHoay2mZusSLezBOY0Qxh8a.jpg",
-   "backdrop": "/rrsG3xYrWifoduZtsIZ4ntoDfBY.jpg",
    "languages": [
     "en"
    ],
-   "overview": "In einer Bar in Marokko steht ein Mann plötzlich wieder vor seiner großen Liebe.",
-   "runtimeMinutes": 102
+   "overview": "Am Rand der Wüste öffnet ein Café nur bei Sonnenaufgang.",
+   "runtimeMinutes": 98,
+   "motif": "dunes",
+   "hue": 38
   },
   {
-   "id": "chernobyl",
-   "title": "Chernobyl",
-   "year": 2019,
-   "rating": 8.6,
+   "id": "wachturm",
+   "title": "Wachturm Elf",
+   "year": 2024,
+   "rating": 8.2,
    "kind": "series",
    "state": "nowhere",
-   "poster": "/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
-   "backdrop": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
    "languages": [],
-   "overview": "Nach der Explosion in einem Kernkraftwerk kämpfen Helfer gegen die Folgen und um die Wahrheit.",
-   "seasons": 1
+   "overview": "Zwei Wächter bewachen eine Grenze, an die sich niemand mehr erinnert.",
+   "seasons": 1,
+   "motif": "mountains",
+   "hue": 140
   },
   {
-   "id": "vikings",
-   "title": "Vikings",
-   "year": 2013,
-   "rating": 8.1,
+   "id": "karawane",
+   "title": "Karawane ins Eis",
+   "year": 2023,
+   "rating": 7.7,
    "kind": "series",
    "state": "missing",
-   "poster": "/bQLrHIRNEkE3PdIWQrZHynQZazu.jpg",
-   "backdrop": "/aq2yEMgRQBPfRkrO0Repo2qhUAT.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Bauer aus dem Norden wagt die Fahrt über das offene Meer nach Westen.",
-   "seasons": 6
+   "overview": "Eine Händlerfamilie zieht mit sechzig Schlitten über ein gefrorenes Meer.",
+   "seasons": 2,
+   "motif": "mountains",
+   "hue": 215
   },
   {
-   "id": "jaws",
-   "title": "Der weiße Hai",
-   "year": 1975,
-   "rating": 7.7,
+   "id": "tarnbucht",
+   "title": "Der Schatten über Tarnbucht",
+   "year": 2021,
+   "rating": 7.1,
    "kind": "movie",
    "state": "missing",
-   "poster": "/lxM6kqilAdpdhqUl2biYp5frUxE.jpg",
-   "backdrop": "/p3DeIBpSrg0R0yCIRhgEMvfY7mb.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Polizeichef will die Strände seiner Insel sperren, weil dort ein Hai jagt.",
-   "runtimeMinutes": 124
+   "overview": "In einem Fischerdorf verschwinden erst die Möwen und dann die Boote.",
+   "runtimeMinutes": 104,
+   "motif": "sea",
+   "hue": 250
   },
   {
-   "id": "lotr",
-   "title": "Der Herr der Ringe: Die Gefährten",
-   "year": 2001,
-   "rating": 8.4,
+   "id": "neunlaternen",
+   "title": "Die Karte der neun Laternen: Aufbruch im Nebel",
+   "year": 2016,
+   "rating": 8.2,
    "kind": "movie",
    "state": "available",
-   "poster": "/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg",
-   "backdrop": "/x2RS3uTcsJJ9IfjNPcgDmukoEcQ.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Hobbit soll einen gefährlichen Ring vernichten und bricht mit acht Gefährten auf.",
-   "runtimeMinutes": 179
+   "overview": "Eine Kartenzeichnerin folgt neun Lichtern, die auf keiner Karte stehen.",
+   "runtimeMinutes": 154,
+   "motif": "lanterns",
+   "hue": 300
   },
   {
-   "id": "evangelion",
+   "id": "himmelsgarten",
    "here": 6,
    "total": 12,
-   "title": "Neon Genesis Evangelion",
-   "year": 1995,
-   "rating": 8.5,
+   "title": "Himmelsgarten 07",
+   "year": 2014,
+   "rating": 8.1,
    "kind": "anime",
    "state": "available",
-   "poster": "/y2ah9t0navXyIvoHg1uIbIHO3tt.jpg",
-   "backdrop": "/lifOU6WaFP0lvjEJpv4csrGnr2F.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Ein Junge soll mit einem riesigen Kampfroboter die Menschheit verteidigen.",
-   "seasons": 1
+   "overview": "Auf der siebten Plattform über den Wolken wachsen die letzten Apfelbäume, und jemand stiehlt sie.",
+   "seasons": 1,
+   "motif": "space",
+   "hue": 330
   },
   {
-   "id": "gump",
-   "title": "Forrest Gump",
-   "year": 1994,
-   "rating": 8.5,
+   "id": "lindqvist",
+   "title": "Herr Lindqvist wartet",
+   "year": 2012,
+   "rating": 8.0,
    "kind": "movie",
    "state": "available",
-   "poster": "/arw2vcBveWOVZr6pxd9XTd1TdQa.jpg",
-   "backdrop": "/qdIMHd4sEfJSckfVJfKQvisL02a.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Mann erzählt auf einer Parkbank sein erstaunliches Leben.",
-   "runtimeMinutes": 142
+   "overview": "Ein Rentner setzt sich jeden Tag an dieselbe Haltestelle, obwohl dort kein Bus mehr fährt.",
+   "runtimeMinutes": 95,
+   "motif": "forest",
+   "hue": 95
   },
   {
-   "id": "poets",
-   "title": "Der Club der toten Dichter",
-   "year": 1989,
-   "rating": 8.3,
+   "id": "papierboote",
+   "title": "Der Sommer der Papierboote",
+   "year": 2011,
+   "rating": 7.9,
    "kind": "movie",
    "state": "available",
-   "poster": "/ai40gM7SUaGA6fthvsd87o8IQq4.jpg",
-   "backdrop": "/hpzQHv8cA7j2Dn2CphOFYmllXzj.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein neuer Lehrer bringt seinen Schülern bei, selbst zu denken.",
-   "runtimeMinutes": 128
+   "overview": "Drei Kinder schicken Briefe den Fluss hinunter und bekommen eines Tages Antwort.",
+   "runtimeMinutes": 101,
+   "motif": "boats",
+   "hue": 50
   },
   {
-   "id": "codegeass",
-   "title": "Code Geass",
-   "year": 2006,
-   "rating": 8.5,
+   "id": "rotemasken",
+   "title": "Prinz der roten Masken",
+   "year": 2013,
+   "rating": 8.2,
    "kind": "anime",
    "state": "available",
-   "poster": "/x316WCogkeIwNY4JR8zTCHbI2nQ.jpg",
-   "backdrop": "/jjlHf9ruKb0BMpR1sobMONIYKcy.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Ein Schüler bekommt die Kraft, anderen Menschen einen Befehl zu geben, und beginnt einen Aufstand.",
-   "seasons": 2
+   "overview": "Ein Prinz tauscht mit einem Schauspieler die Rollen und findet nicht mehr zurück.",
+   "seasons": 3,
+   "motif": "lanterns",
+   "hue": 350
   },
   {
-   "id": "fullmetal",
-   "title": "Fullmetal Alchemist: Brotherhood",
-   "year": 2009,
-   "rating": 8.7,
-   "kind": "anime",
-   "state": "available",
-   "poster": "/5ZFUEOULaVml7pQuXxhpR2SmVUw.jpg",
-   "backdrop": "/A6tMQAo6t6eRFCPhsrShmxZLqFB.jpg",
-   "languages": [
-    "de",
-    "ja"
-   ],
-   "overview": "Zwei Brüder suchen nach einem Stein, der ihnen ihre Körper zurückgeben kann.",
-   "seasons": 1
-  },
-  {
-   "id": "violet",
-   "here": 6,
-   "total": 12,
-   "title": "Violet Evergarden",
+   "id": "funkenschmiede",
+   "title": "Funkenschmiede Rin",
    "year": 2018,
-   "rating": 8.4,
+   "rating": 8.3,
    "kind": "anime",
    "state": "available",
-   "poster": "/ImvHbM4GsJJykarnOzhtpG6ax6.jpg",
-   "backdrop": "/aLqtWLA6NQHBwQHvHDq5z4EKUm0.jpg",
    "languages": [
     "de",
     "ja"
    ],
-   "overview": "Eine frühere Soldatin schreibt Briefe für andere und lernt dabei, was Gefühle bedeuten.",
-   "seasons": 1
+   "overview": "Rin schmiedet Werkzeuge, die ihren eigenen Willen haben.",
+   "seasons": 2,
+   "motif": "mountains",
+   "hue": 18
   },
   {
-   "id": "witcher",
+   "id": "yunasbriefe",
    "here": 6,
    "total": 12,
-   "title": "The Witcher",
+   "title": "Yunas Briefe",
+   "year": 2020,
+   "rating": 8.5,
+   "kind": "anime",
+   "state": "available",
+   "languages": [
+    "de",
+    "ja"
+   ],
+   "overview": "Yuna trägt Briefe aus, die nie abgeschickt wurden.",
+   "seasons": 1,
+   "motif": "dunes",
+   "hue": 320
+  },
+  {
+   "id": "moorgaenger",
+   "here": 6,
+   "total": 12,
+   "title": "Der Moorgänger",
    "year": 2019,
+   "rating": 7.8,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Eine Landärztin und ein schweigsamer Führer suchen im Moor nach einem versunkenen Dorf.",
+   "seasons": 2,
+   "motif": "forest",
+   "hue": 155
+  },
+  {
+   "id": "kopierraum",
+   "title": "Kopierraum 3",
+   "year": 2016,
+   "rating": 7.7,
+   "kind": "series",
+   "state": "available",
+   "languages": [
+    "de"
+   ],
+   "overview": "Der einzige funktionierende Kopierer der Firma bringt Menschen zusammen, die sich nicht leiden können.",
+   "seasons": 4,
+   "motif": "city",
+   "hue": 190
+  },
+  {
+   "id": "staubreiter",
+   "title": "Staubreiter",
+   "year": 2022,
    "rating": 8.0,
    "kind": "series",
    "state": "available",
-   "poster": "/7vjaCdMw15FEbXyLQTVa04URsPm.jpg",
-   "backdrop": "/jBJWaqoSCiARWtfV0GlqHrcdidd.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Monsterjäger sucht seinen Platz in einer Welt, in der oft die Menschen die schlimmeren Ungeheuer sind.",
-   "seasons": 4
+   "overview": "Auf einem trockenen Planeten bringt eine Botin Wasser zu denen, die es nicht bezahlen können.",
+   "seasons": 2,
+   "motif": "dunes",
+   "hue": 20
   },
   {
-   "id": "office",
-   "title": "The Office",
-   "year": 2005,
-   "rating": 8.6,
+   "id": "kraehenstein",
+   "title": "Internat Krähenstein",
+   "year": 2023,
+   "rating": 7.9,
    "kind": "series",
    "state": "available",
-   "poster": "/7DJKHzAi83BmQrWLrYYOqcoKfhR.jpg",
-   "backdrop": "/mLyW3UTgi2lsMdtueYODcfAB9Ku.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Kamerateam begleitet den Alltag in einer kleinen Papierfirma.",
-   "seasons": 9
+   "overview": "Die neue Schülerin merkt schnell, dass das Internat mehr Türen hat als Zimmer.",
+   "seasons": 2,
+   "motif": "mountains",
+   "hue": 275
   },
   {
-   "id": "mandalorian",
-   "title": "The Mandalorian",
-   "year": 2019,
-   "rating": 8.4,
-   "kind": "series",
-   "state": "available",
-   "poster": "/sWgBv7LV2PRoQgkxwlibdGXKz1S.jpg",
-   "backdrop": "/9ijMGlJKqcslswWUzTEwScm82Gs.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Ein Kopfgeldjäger soll ein Kind ausliefern und beschützt es stattdessen.",
-   "seasons": 3
-  },
-  {
-   "id": "wednesday",
-   "title": "Wednesday",
-   "year": 2022,
-   "rating": 8.4,
-   "kind": "series",
-   "state": "available",
-   "poster": "/9PFonBhy4cQy7Jz20NpMygczOkv.jpg",
-   "backdrop": "/iHSwvRVsRyxpX7FE7GbviaDvgGZ.jpg",
-   "languages": [
-    "de"
-   ],
-   "overview": "Eine sehr ernste Schülerin untersucht an ihrem neuen Internat eine Reihe von Morden.",
-   "seasons": 2
-  },
-  {
-   "id": "doctorwho",
-   "title": "Doctor Who",
-   "year": 2005,
+   "id": "wanderuhr",
+   "title": "Die Wanderuhr",
+   "year": 2009,
    "rating": 7.6,
    "kind": "series",
    "state": "available",
-   "poster": "/4edFyasCrkH4MKs6H4mHqlrxA6b.jpg",
-   "backdrop": "/sRfl6vyzGWutgG0cmXmbChC4iN6.jpg",
    "languages": [
     "de"
    ],
-   "overview": "Ein Zeitreisender besucht in einer blauen Telefonzelle fremde Welten.",
-   "seasons": 13
+   "overview": "Eine Standuhr zieht von Haus zu Haus und stellt überall die Zeit ein wenig um.",
+   "seasons": 7,
+   "motif": "forest",
+   "hue": 60
   }
  ]
 }

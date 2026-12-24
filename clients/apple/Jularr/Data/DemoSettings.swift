@@ -38,9 +38,9 @@ struct DemoSettings: SettingsSource {
         return ViewingStatistics(
             watchedMs: Int64(factor) * (7 * hour + hour / 3),
             completed: [.init(mediaTypeID: 1, count: 2 * factor), .init(mediaTypeID: 2, count: 11 * factor)],
-            top: [.init(id: 1, title: "Violet Evergarden", durationMs: Int64(factor) * 3 * hour),
-                  .init(id: 2, title: "Dark", durationMs: Int64(factor) * 2 * hour),
-                  .init(id: 3, title: "Interstellar", durationMs: Int64(factor) * hour * 3 / 2),
-                  .init(id: 4, title: "Stranger Things", durationMs: Int64(factor) * hour / 2)])
+            top: [.init(id: 1, title: "Yunas Briefe", durationMs: Int64(factor) * 3 * hour),
+                  .init(id: 2, title: "Varnholm", durationMs: Int64(factor) * 2 * hour),
+                  .init(id: 3, title: "Umlaufbahn Neun", durationMs: Int64(factor) * hour * 3 / 2),
+                  .init(id: 4, title: "Die Glasinsel", durationMs: Int64(factor) * hour / 2)])
     }
 }
