@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ipad-26, mac: macos-26-intel, device: iPad Pro 11-inch (M5), os: iOS-26-5 }
-          - { name: iphone-26, mac: macos-26-intel, device: iPhone 17, os: iOS-26-5 }
+          - { name: ipad-26, mac: macos-26, device: iPad Pro 11-inch (M5), os: iOS-26-5 }
+          - { name: iphone-26, mac: macos-26, device: iPhone 17, os: iOS-26-5 }
           - { name: ipad-27, mac: xcode-27, device: iPad Pro 11-inch (M5), os: iOS-27-0 }
           - { name: iphone-27, mac: xcode-27, device: iPhone 17, os: iOS-27-0 }
     steps:
