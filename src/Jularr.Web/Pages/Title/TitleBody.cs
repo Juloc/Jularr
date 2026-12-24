@@ -149,7 +149,8 @@ internal sealed class TitleBody
         if (known.Work.MediaTypeId == MediaType.Music && body.Artist is { } artist)
         {
             body.ArtistPicture = artist.ImageUrl;
-            try { body.ArtistPicture = (await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistV1>().ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).Artist.PictureUrl ?? artist.ImageUrl; }
+            // the music pages' picture only when this host can show it, else the person's stays
+            try { if ((await c.Request.HttpContext.RequestServices.GetRequiredService<ReadMusicArtistV1>().ExecuteAsync<MusicArtistV1>(new MusicArtistParametersV1(artist.PersonId), c.Ct)).Artist.PictureUrl is { } own && MediaCards.Image(own) is not null) body.ArtistPicture = own; }
             catch (SecurityException) { }
             catch (KeyNotFoundException) { }
         }

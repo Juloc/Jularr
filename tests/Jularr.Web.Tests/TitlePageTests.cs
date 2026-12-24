@@ -355,7 +355,8 @@ public sealed class TitlePageTests
         await using var db = await TestDatabase.CreateAsync();
         await JularrSchema.InstallAsync(db);
         await db.ExecAsync(Seed + """
-            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" = 'AniList';
+            UPDATE "InstanceModules" SET "IsEnabled" = TRUE WHERE "Key" IN ('AniList', 'DiscoverCache', 'LocalDiscovery');
+            UPDATE "ExternalWorkSyncs" SET "CompletedAt" = now() WHERE "Namespace" = 'tmdb_movie';
             INSERT INTO "People" ("Id", "Name") VALUES (1, 'Ada Made-Up'), (2, 'Ben Made-Up'), (3, 'Cleo Made-Up');
             INSERT INTO "WorkPeople" ("WorkId", "PersonId", "PersonRoleId", "Position", "Credit") VALUES (502, 1, 1, 1, 'The Keeper'), (502, 2, 3, 1, NULL), (502, 3, 5, 1, NULL);
             INSERT INTO "WorkExternalIdentities" ("WorkId", "Namespace", "Value") VALUES (502, 'anilist', '4711');

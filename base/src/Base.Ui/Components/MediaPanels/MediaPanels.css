@@ -33,7 +33,8 @@
 .fact-group dd .lang-flags { margin-inline-end: var(--s1); vertical-align: -1px; }
 .fact-star { display: inline-flex; align-items: center; gap: 0.3em; }
 .fact-star > .icon { width: 1em; height: 1em; color: var(--partly); --icon-area: currentColor; }
-.fact-groups.as-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: var(--s3); }
+.fact-groups.as-tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+@media (min-width: 600px) { .fact-groups.as-tiles { grid-template-columns: repeat(auto-fit, minmax(max(22%, min(40%, (62rem - 100%) * 999)), 1fr)); } }     /* two beside each other, four from 62rem on, never three and one */
 .as-tiles > .fact-group { display: grid; align-content: start; gap: var(--s3); padding: var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
 .as-tiles .fact-icon { width: 2.75rem; height: 2.75rem; border-radius: var(--r-m); }
 .as-tiles .fact-icon > .icon { width: 1.5rem; height: 1.5rem; }
@@ -43,10 +44,11 @@
 .as-tiles dl > div:not(:first-child) { display: grid; grid-template-columns: 6.75rem minmax(0, 1fr); align-items: baseline; gap: var(--s2); }
 .as-tiles dl > div:not(:first-child) > dt { font-size: var(--text-s); }
 .as-tiles dl > div:not(:first-child) > dd { min-width: 0; font-size: var(--text-s); }
-.fact-groups.as-sheet { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: var(--s4) var(--s5); padding: var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
+.fact-groups.as-sheet { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(16rem, 100%), 22%, min(40%, (68rem - 100%) * 999)), 1fr)); gap: var(--s4) var(--s5); padding: var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
 .as-sheet > .fact-group { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
 .as-sheet > .fact-group > h3 { color: var(--text); font: 650 var(--text-m)/1.3 var(--font); }
 .as-sheet dl { padding-inline-start: calc(2rem + var(--s2)); gap: var(--s1); }
+@container (max-width: 20rem) { .as-sheet dl { padding-inline-start: 0; } }     /* a narrow sheet: the values need the room */
 .as-sheet dl > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; gap: var(--s2); }
 .as-sheet dt { color: var(--text-2); font-size: var(--text-s); }
 .as-sheet dd { font-size: var(--text-s); }
@@ -248,7 +250,8 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 @container (min-width: 1548px) { .next-episodes .episode-grid > li:nth-child(-n + 6) { display: grid; } }
 @container (min-width: 1808px) { .next-episodes .episode-grid > li:nth-child(-n + 7) { display: grid; } }
 
-.next-side .episode-grid.pic-side .episode-tile .episode-keys { display: none; }     /* the narrow column beside the large one: the words need the room, the menu has the actions */
+.next-side .episode-grid.pic-side .episode-tile :is(.episode-keys, .episode-acts) { display: none; }     /* the narrow column beside the large one: the words need the room, the menu has the actions */
+.next-side .episode-grid.pic-side .episode-tile:has(.episode-acts) .episode-menu { display: block; }
 
 /* the one episode to go on with, large */
 .lead-wrap { container-type: inline-size; min-width: 0; }
@@ -287,7 +290,7 @@ a.mp-one:hover strong { color: var(--accent-ink); }
 .sync-table .differs > td:last-child { color: var(--text-3); }
 
 /* what a person says of a title: three plates with one thing each, its controls inside */
-.own-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: var(--s3); }
+.own-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: var(--s3); }
 .own-tile { display: grid; align-content: start; gap: var(--s3); min-width: 0; padding: var(--s4); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--plate); }
 .own-tile > h3 { display: flex; align-items: center; gap: var(--s2); margin: 0; color: var(--text-2); font: 600 var(--text-s)/1.3 var(--font); }
 .own-tile > h3 > .icon { width: 1.125rem; height: 1.125rem; color: var(--accent-ink); }
