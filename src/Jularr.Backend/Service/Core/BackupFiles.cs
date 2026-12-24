@@ -190,13 +190,13 @@ namespace Jularr.Backend.Service.Core
             File.WriteAllBytes(file, [.. SealedMagic, .. salt, .. nonce, .. tag, .. sealedKeys]);
         }
 
-        // A wrong passphrase changes nothing.
-        public static void UnsealKeys(string file, string? to, string passphrase, string? baseKeyFile = null)
+        // A wrong passphrase changes nothing. Base's secret key, when the file holds one, is handed back: it goes to its place only with the database it seals.
+        public static byte[]? UnsealKeys(string file, string? to, string passphrase)
         {
             // Without a key folder there is nothing to bring back, as with plain copies.
             if (to is null)
             {
-                return;
+                return null;
             }
 
             var content = File.ReadAllBytes(file);
@@ -222,12 +222,18 @@ namespace Jularr.Backend.Service.Core
                     if (!File.Exists(target)) entry.ExtractToFile(target);
                 }
 
-                if (baseKeyFile is not null && zip.GetEntry(BaseKeyName) is { } sealedBaseKey)
+                if (zip.GetEntry(BaseKeyName) is not { } sealedBaseKey)
                 {
-                    using var copy = new MemoryStream();
-                    using (var stream = sealedBaseKey.Open()) stream.CopyTo(copy);
-                    RestoreBaseKey(baseKeyFile, copy.ToArray());
+                    return null;
                 }
+
+                using var copy = new MemoryStream();
+                using (var stream = sealedBaseKey.Open())
+                {
+                    stream.CopyTo(copy);
+                }
+
+                return copy.ToArray();
             }
             finally
             {
