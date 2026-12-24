@@ -325,4 +325,31 @@ public sealed class OneProgramReturnTests
         Assert.False(await SignsInAsync(again, "ulrich", NewPassword));
         Assert.Contains("it stays, their sessions ended", logs.All, StringComparison.Ordinal);
     }
+
+    private static async Task SetOnBaseAsync(Running program, string name, string password)
+    {
+        var users = program.App.Services.GetRequiredService<UserStore>();
+        var person = (await users.FindByNameAsync(name))!;
+        await users.SetPasswordAsync(person.Id, await program.App.Services.GetRequiredService<PasswordHasher>().HashAsync(password), endSessions: false);
+        await program.App.Services.GetRequiredService<AuditStore>().AddAsync(person.Name, "password.changed");
+    }
+
+    [Fact]
+    public async Task APasswordSetOnBaseStaysThroughALaterSwitchOffToo()
+    {
+        await using var install = await Install.ExistingAsync();
+        const string OnBase = "made-up-password-set-on-base-4";
+        await using (var program = await install.StartAsync("all"))
+        {
+            await SetOnBaseAsync(program, "ulrich", OnBase);
+        }
+
+        await OldPasswordAsync(install, install.Member, NewPassword, "now()");
+        await using (var program = await install.StartAsync("all")) { }
+        await OldPasswordAsync(install, install.Member, Install.MemberPassword, "now()");
+
+        await using var again = await install.StartAsync("all");
+
+        Assert.True(await SignsInAsync(again, "ulrich", OnBase));
+    }
 }

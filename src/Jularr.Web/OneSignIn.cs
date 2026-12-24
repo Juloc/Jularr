@@ -109,12 +109,15 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
             if (await users.FindByIdAsync(old.BaseUserId, ct) is not { Outside: false } person) continue;
             var seen = (await settings.GetAllAsync(person.Id, ct)).TryGetValue(OldPasswordKey, out var stored) ? JsonSerializer.Deserialize<SeenPassword>(stored) : null;
             if (seen is not null && old.ChangedAt <= seen.Changed) continue;
+            var at = DateTime.UtcNow;
             if (person.PasswordHash != LegacyHashes.Store(old.PasswordHash))
             {
-                if (await accounts.HasPasswordSetOnBaseSinceAsync(person.Id, seen?.At ?? old.ChangedAt, ct))
+                var since = seen?.At ?? old.ChangedAt;
+                if (await accounts.HasPasswordSetOnBaseSinceAsync(person.Id, since, ct))
                 {
                     await EndAllAsync(person.Id, ct);
                     log.LogWarning("The person {Person} has a password set on base since: it stays, their sessions ended.", person.Id);
+                    at = since;        // base's password has to stay after a later change here as well
                 }
                 else if (!await people.ReplacePasswordAsync(person.Id, old.PasswordHash, ct))
                 {
@@ -122,7 +125,7 @@ public sealed class OneSignIn(UserStore users, SessionStore sessions, Remembered
                 }
             }
 
-            await settings.SetAsync(person.Id, OldPasswordKey, JsonSerializer.Serialize(new SeenPassword(old.ChangedAt, DateTime.UtcNow)), ct);
+            await settings.SetAsync(person.Id, OldPasswordKey, JsonSerializer.Serialize(new SeenPassword(old.ChangedAt, at)), ct);
         }
     }
 
